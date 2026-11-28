@@ -17,8 +17,10 @@ it('provides an installable manifest confined to the admin app', () => {
     background_color: '#f7f9fe',
   })
   const styles = readFileSync('apps/web/src/styles.css', 'utf8')
-  expect(styles).toContain(`--cobalt: ${manifest.theme_color};`)
-  expect(styles).toContain(`--bg: ${manifest.background_color};`)
+  const lightTokens = /:root\s*\{([^}]+)\}/.exec(styles)?.[1]
+  expect(lightTokens).toContain(`--cobalt: ${manifest.theme_color};`)
+  expect(lightTokens).toContain('--bg: var(--light-bg);')
+  expect(lightTokens).toContain(`--light-bg: ${manifest.background_color};`)
 })
 
 it('ships actual PNGs at each declared size, including both maskable sizes and Apple', () => {

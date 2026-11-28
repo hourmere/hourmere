@@ -25,7 +25,7 @@
   --dark-muted: #a9b3c9;
   --light-border: #d6deef;
   --dark-border: #283252;
-  --light-border-strong: #7a8ab0;
+  --light-border-strong: #7a8ab0; /* 3:1 or more against light backgrounds */
   --dark-border-strong: #64719a;
   --light-link: var(--cobalt);
   --dark-link: #8faeff;
@@ -63,9 +63,7 @@
   --text: var(--light-text);
   --muted: var(--light-muted);
   --border: var(--light-border);
-  --border-strong: var(
-    --light-border-strong
-  ); /* 3:1 or more against the light backgrounds (form borders) */
+  --border-strong: var(--light-border-strong);
   --link: var(--light-link);
   --accent: var(--light-accent);
   --accent-hover: var(--light-accent-hover);

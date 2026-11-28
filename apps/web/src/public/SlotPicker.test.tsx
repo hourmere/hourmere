@@ -740,12 +740,16 @@ describe('slot picker CSS contracts', () => {
     const themes = rules(tokens).filter((rule) => rule.selectorText === ':root')
     expect(themes).toHaveLength(2)
     for (const theme of themes) {
-      expect(
-        contrast(
-          theme.style.getPropertyValue('--border-strong'),
-          theme.style.getPropertyValue('--surface'),
-        ),
-      ).toBeGreaterThanOrEqual(3)
+      const color = (name: string): string => {
+        const value = (
+          theme.style.getPropertyValue(name) ||
+          declaration(themes, ':root', name) ||
+          ''
+        ).trim()
+        const reference = /^var\(\s*(--[\w-]+)\s*\)$/.exec(value)?.[1]
+        return reference ? color(reference) : value
+      }
+      expect(contrast(color('--border-strong'), color('--surface'))).toBeGreaterThanOrEqual(3)
     }
   })
 
