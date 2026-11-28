@@ -1,3 +1,4 @@
+// Keep this module side-effect-free. Only the explicitly enabled audit build uses it.
 export type PseudoLocale = 'en-XA' | 'ar-XB'
 
 const accentedLetters = 'àƀçđëƒğħïĵķľɱñöþɋřšţüṽŵẋÿž'

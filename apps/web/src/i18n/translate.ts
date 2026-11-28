@@ -4,7 +4,7 @@ import type { common } from './catalogues/en/common.ts'
 import { catalogTemplate, knownMessage } from './catalogues.ts'
 import './common.ts'
 import { spaceCjkBoundaries } from './formatting.ts'
-import { type PseudoLocale, pseudoLocale, pseudoTemplate } from './pseudo-locale.fixture.ts'
+import { type PseudoLocale, pseudoLocale, pseudoTemplate } from './pseudo-locale.ts'
 export type MessageKey = keyof typeof common | keyof typeof admin
 export { type Catalog, registerCatalog } from './catalogues.ts'
 export interface UiMessage {

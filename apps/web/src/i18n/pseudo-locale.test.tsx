@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest'
 import { UserContentMessage } from '../components/UserContent.tsx'
 import { admin } from './catalogues/en/admin.ts'
 import { common } from './catalogues/en/common.ts'
-import { installPseudoLocale, type PseudoLocale, pseudoLocalise } from './pseudo-locale.fixture.ts'
+import { installPseudoLocale, type PseudoLocale, pseudoLocalise } from './pseudo-locale.ts'
 import { InterfaceScope, LanguageSwitcher } from './runtime.tsx'
 
 const variants = ['en-XA', 'ar-XB'] as const

@@ -29,7 +29,7 @@ import {
   type PseudoLocale,
   pseudoLocale,
   subscribePseudoLocale,
-} from './pseudo-locale.fixture.ts'
+} from './pseudo-locale.ts'
 import { browserLanguage, chooseLanguage, languageChoice, subscribeLanguage } from './store.ts'
 import { renderUiText } from './text.tsx'
 import {

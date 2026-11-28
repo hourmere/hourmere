@@ -18,7 +18,8 @@ const widget = import.meta.glob<Catalog>('./i18n/catalogues/*/widget.ts', {
 const nonEnglishCatalogue = /\/i18n\/catalogues\/(?!en\/)[^/]+\/(common|admin|widget)\.ts$/
 const retryLoaderModule = /\/i18n\/catalogues\/(?!en\/)[^/]+\/(common|admin)\.ts\?url$/
 const retryQuery = /\.searchParams\.set\((["'`])retry\1,\s*String\(/g
-const pseudoLocaleArtifact = /__hourmereSetPseudoLocale|en-XA|ar-XB|pseudo-locale\.fixture|\[!! /u
+const pseudoLocaleArtifact =
+  /__hourmereSetPseudoLocale|en-XA|ar-XB|(?:^|\/)pseudo-locale[./-]|\[!! /u
 
 beforeAll(() => {
   // Vite otherwise inherits Vitest's NODE_ENV and keeps the development catalogue loaders.
