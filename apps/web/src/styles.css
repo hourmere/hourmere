@@ -2683,6 +2683,18 @@ input[aria-invalid="true"] {
 }
 
 /* Booking activity */
+.analytics-page .language-picker {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+  white-space: normal;
+}
+
+.analytics-page .language-picker select {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .analytics-filters {
   container: analytics-filters / inline-size;
 }
@@ -2774,6 +2786,7 @@ input[aria-invalid="true"] {
 .analytics-chart figcaption {
   margin-bottom: var(--space-3);
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .analytics-chart-plot {
@@ -2793,12 +2806,48 @@ input[aria-invalid="true"] {
   justify-content: space-between;
 }
 
-.analytics-chart svg {
+.analytics-chart-surface {
+  position: relative;
+  touch-action: manipulation;
+}
+
+.analytics-chart-surface svg {
   display: block;
   width: 100%;
   height: 6rem;
   border-block: 1px solid var(--border-strong);
   fill: var(--link);
+  pointer-events: none;
+}
+
+.analytics-chart-week-start {
+  stroke: var(--border-strong);
+  stroke-width: 1px;
+}
+
+.analytics-chart-indicator {
+  position: absolute;
+  inset-block: 0;
+  width: 2px;
+  background: var(--text);
+  box-shadow: 0 0 0 1px var(--surface);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+@media (forced-colors: active) {
+  .analytics-chart-surface svg {
+    fill: LinkText;
+  }
+
+  .analytics-chart-week-start {
+    stroke: GrayText;
+  }
+
+  .analytics-chart-indicator {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
 }
 
 .analytics-chart-dates {
@@ -2806,15 +2855,36 @@ input[aria-invalid="true"] {
   display: flex;
   justify-content: space-between;
   gap: var(--space-1);
+  overflow-wrap: anywhere;
 }
 
-.analytics-chart-dates span:last-child {
+.analytics-chart-dates > :last-child {
   text-align: end;
 }
 
-.analytics-chart-dates span:only-child {
+.analytics-chart-dates > :only-child {
   margin-inline: auto;
   text-align: center;
+}
+
+.analytics-chart-readout {
+  min-block-size: 4lh;
+  padding-top: var(--space-2);
+  font-size: var(--text-xs);
+  line-height: 1.25;
+}
+
+.analytics-chart-tooltip {
+  border-radius: var(--radius-small);
+  padding: var(--space-1) var(--space-2);
+  background: var(--surface-muted);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.analytics-table-link {
+  display: inline-block;
+  margin-top: var(--space-3);
 }
 
 .table .analytics-caption {

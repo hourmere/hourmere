@@ -165,17 +165,18 @@ export function useI18n() {
   )
   return { locale, explicit: selected, formatLocale, available, setLanguage, t, ui, text, uiText }
 }
-export function useDocumentLanguage(locale: InterfaceLanguage) {
+export function useDocumentLanguage(locale: InterfaceLanguage | undefined) {
   useEffect(() => {
+    if (!locale) return
     document.documentElement.lang = locale
     document.documentElement.dir = localeRegistry[locale].direction
   }, [locale])
 }
 
 /** Changing this control updates text in place; router keys and form state do not change. */
-export function LanguageSwitcher() {
+export function LanguageSwitcher({ documentLanguage = true }: { documentLanguage?: boolean } = {}) {
   const { locale, t, available, setLanguage } = useI18n()
-  useDocumentLanguage(locale)
+  useDocumentLanguage(documentLanguage ? locale : undefined)
   return (
     <label className="language-picker">
       <span>{t('Interface language')}</span>

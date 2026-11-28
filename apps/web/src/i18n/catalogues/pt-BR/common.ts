@@ -704,4 +704,12 @@ export const common = {
     'Os gráficos usam a mesma escala. Consulte a tabela abaixo para ver os totais exatos de cada dia.',
   'No booking actions were recorded in this range.':
     'Nenhuma ação de agendamento foi registrada nesse período.',
+
+  // Booking activity chart navigation
+  'Use the arrow keys to move by day, Home or End to jump, and Escape to leave the chart.':
+    'Use as setas para mudar de dia, Home ou End para ir ao primeiro ou ao último dia e Esc para sair do gráfico.',
+  'Total {total}. Peak: {date}, {count}.': 'Total de {total}. Pico de {count} em {date}.',
+  'Total {total}. No activity in this chart.': 'Total de {total}. Não há atividade no gráfico.',
+  '{date}. {action}: {count}.': '{date}. {action}: {count}.',
+  'View daily booking activity table': 'Ver tabela de atividade diária de agendamentos',
 } as const

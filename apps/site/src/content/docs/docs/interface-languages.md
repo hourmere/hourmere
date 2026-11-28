@@ -3,10 +3,12 @@ title: Interface languages
 description: Choose a registered interface language, with English fallback and localized dates.
 ---
 
-Public booking, cancellation and rescheduling pages, embedded widgets and notification
-emails are available in English, Simplified Chinese, German, French, Spanish and Brazilian Portuguese. The account
-and sign-in interfaces remain available in English and Simplified Chinese. In the signed-in
-app, open the **Account menu** and choose **Interface language**. The account button is at
+Public booking, cancellation and rescheduling pages, embedded widgets, notification
+emails and the [Booking activity report](/docs/analytics) are available in English, Simplified
+Chinese, German, French, Spanish and Brazilian Portuguese. Booking activity has its own
+**Interface language** control beside the page title. The rest of the account interface and
+sign-in are available in English and Simplified Chinese. Open the **Account menu** to
+choose their language. The account button is at
 the bottom of the sidebar on wide screens and below the navigation tabs on narrow screens.
 The language control is also available on sign-in and standalone public booking pages.
 
