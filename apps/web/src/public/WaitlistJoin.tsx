@@ -29,7 +29,7 @@ export function WaitlistJoin({
   locale: string
   onRefresh?: (() => void) | undefined
 }) {
-  const { t, locale: emailLocale } = useI18n()
+  const { t, requested: emailLocale } = useI18n()
   const { clock } = useVisitorTimePreferences()
   const id = useId()
   const [open, setOpen] = useState(false)

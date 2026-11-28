@@ -596,14 +596,14 @@ const WEEK_START_LABELS: Record<WeekStartPreference, MessageKey> = {
 }
 
 function ProfileForm({ profile, me }: { profile: Profile | null; me: Me }) {
-  const { t, ui, locale } = useI18n()
+  const { t, ui, locale, requested } = useI18n()
   const { update: updateTimePreferences } = useAdminTimePreferences()
 
   const [saved, setSaved] = useState(profile)
   const [baseline, setBaseline] = useState<ProfileDraft>(() => ({
     handle: profile?.handle ?? suggestHandle(me.user.email),
     timeZone: profile?.timeZone ?? browserTimeZone(),
-    locale: profile ? (interfaceLanguage(profile.locale) ?? 'en') : locale,
+    locale: profile ? (interfaceLanguage(profile.locale) ?? 'en') : requested,
     clock: profile?.clock ?? 'auto',
     weekStart: profile?.weekStart ?? 'auto',
   }))
