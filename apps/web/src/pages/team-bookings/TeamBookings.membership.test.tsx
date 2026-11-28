@@ -91,6 +91,8 @@ async function openDraft() {
   renderApp(PAGE)
   const user = userEvent.setup()
   await user.click(await screen.findByRole('button', { name: 'Team discovery call' }))
+  await user.click(screen.getByRole('button', { name: 'Navigation menu' }))
+  expect(screen.getByRole('link', { name: 'Team bookings' })).toBeDefined()
   await user.click(await screen.findByRole('button', { name: 'Cancel booking…' }))
   await user.type(screen.getByLabelText(/Reason/), 'Draft reason')
   return {
