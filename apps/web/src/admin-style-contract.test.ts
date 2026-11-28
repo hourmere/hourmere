@@ -109,16 +109,18 @@ describe('admin polish CSS protections', () => {
   })
 
   it('keeps sticky saving in flow and disables it in short windows', () => {
-    expect(rule('html')).toContain(
+    const sticky = '.sticky-form-actions[data-sticky="true"]'
+    expect(rule('html')).toContain('scroll-padding-bottom: 0;')
+    expect(rule(`html:has(${sticky})`)).toContain(
       'scroll-padding-bottom: calc(var(--sticky-actions-height, 0px) + var(--space-3));',
     )
-    expect(rule('.sticky-form-actions')).toContain('position: sticky;')
+    expect(rule('.sticky-form-actions')).toContain('position: static;')
     expect(rule('.sticky-form-actions')).toContain('bottom: 0;')
     expect(rule('.sticky-form-actions')).toContain('background: var(--surface);')
     expect(styles).toMatch(
-      /@media \(max-height: 500px\)\s*\{\s*\.sticky-form-actions \{\s*position: static;/,
+      /@media \(min-height: 501px\)\s*\{\s*\.sticky-form-actions\[data-sticky="true"\] \{\s*position: sticky;/,
     )
-    expect(rule('html')).toContain(
+    expect(rule('html:has(:is(.app, .shell) > .topbar)')).toContain(
       'scroll-padding-top: calc(var(--topbar-height) + 1px + var(--space-2));',
     )
   })

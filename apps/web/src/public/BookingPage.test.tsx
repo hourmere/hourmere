@@ -125,6 +125,37 @@ describe('public host identity', () => {
 })
 
 describe('the booking page', () => {
+  it.each(['/ada/intro', '/embed/ada/intro'])(
+    'focuses the details heading after choosing a time at %s',
+    async (path) => {
+      const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView')
+      const scroll = vi.fn()
+      Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+        configurable: true,
+        value: scroll,
+      })
+      try {
+        const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+        fakeApi(eventRoutes(EVENT, DST_SLOTS))
+        renderApp(path)
+        await chooseSlot(userEvent.setup(), /November 2, available/, '9:00 AM')
+
+        const heading = screen.getByRole('heading', { name: 'Your details' })
+        expect(document.activeElement).toBe(heading)
+        if (path.startsWith('/embed/')) {
+          expect(scroll.mock.contexts).not.toContain(heading)
+        } else {
+          expect(focus).toHaveBeenLastCalledWith({ preventScroll: true })
+          expect(scroll).toHaveBeenLastCalledWith({ block: 'start' })
+          expect(scroll.mock.contexts.at(-1)).toBe(heading)
+        }
+      } finally {
+        if (original) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', original)
+        else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+      }
+    },
+  )
+
   it('shows the Teams location publicly and the join link only on the booking receipt', async () => {
     const url = 'https://teams.microsoft.com/l/meetup-join/fake-meeting/0'
     const kind = 'microsoft_teams' as const

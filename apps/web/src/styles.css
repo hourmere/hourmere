@@ -85,7 +85,7 @@
     --danger-soft: #2c1517;
     --danger-border: #6b2a2d;
     --success-soft: #11261c;
-    --success-border: #2b6a4a;
+    --success-border: #377b54; /* 3:1 or more on --success-soft and --surface */
     --success-text: #9fe0bd;
     --error-text: #ff9a94; /* 7:1 on --surface */
     --focus: #8faeff;
@@ -106,8 +106,11 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  scroll-padding-bottom: 0;
+}
+
+html:has(:is(.app, .shell) > .topbar) {
   scroll-padding-top: calc(var(--topbar-height) + 1px + var(--space-2));
-  scroll-padding-bottom: calc(var(--sticky-actions-height, 0px) + var(--space-3));
 }
 
 body {
@@ -1607,6 +1610,7 @@ input[readonly] {
 
 .skeleton-nav > .skeleton {
   flex: 0 0 6rem;
+  border: 1px solid var(--border);
 }
 
 .skeleton-sidebar-footer {
@@ -1871,7 +1875,7 @@ input[type="radio"] {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-2);
-  position: sticky;
+  position: static;
   bottom: 0;
   z-index: 5;
   margin-bottom: 0;
@@ -1879,10 +1883,6 @@ input[type="radio"] {
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-small);
-}
-
-.sticky-form-actions[data-sticky="false"] {
-  position: static;
 }
 
 @media (min-width: 480px) {
@@ -1893,9 +1893,13 @@ input[type="radio"] {
   }
 }
 
-@media (max-height: 500px) {
-  .sticky-form-actions {
-    position: static;
+@media (min-height: 501px) {
+  .sticky-form-actions[data-sticky="true"] {
+    position: sticky;
+  }
+
+  html:has(.sticky-form-actions[data-sticky="true"]) {
+    scroll-padding-bottom: calc(var(--sticky-actions-height, 0px) + var(--space-3));
   }
 }
 
@@ -2302,6 +2306,13 @@ input[type="radio"] {
 
 .card-title .badge {
   margin: 0;
+}
+
+.schedule-title-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  overflow-wrap: anywhere;
 }
 
 .card-actions {

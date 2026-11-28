@@ -553,6 +553,10 @@
   font-size: var(--text-lg);
 }
 
+.public .booking-page .details-step > .step-title {
+  scroll-margin-top: var(--space-5);
+}
+
 .public .duration-picker {
   min-width: 0;
   margin: 0 0 var(--space-4);
