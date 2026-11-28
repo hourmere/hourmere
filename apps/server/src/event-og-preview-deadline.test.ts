@@ -74,3 +74,53 @@ it('serves and briefly caches the generic preview at the deadline for a costly l
   expect(retried.headers.get('etag')).not.toBe(genericTag)
   expect(layoutCalls().length).toBeGreaterThan(1)
 })
+
+it('holds timed-out render slots until their native layouts settle', async ({ onTestFinished }) => {
+  vi.mocked(getPublicEventOgImage).mockImplementation(async (_db, { slug }) => ({
+    title: slug,
+    name: 'Ada',
+    durationMinutes: 30,
+  }))
+  const app = new OpenAPIHono()
+  mountEventOgImages(app, {} as Db, false)
+
+  // Warm the fonts so each request reaches its own native layout.
+  const raster = await sharp(await renderOgImage(undefined))
+    .extract({ left: 0, top: 0, width: 1, height: 1 })
+    .raw()
+    .toBuffer({ resolveWithObject: true })
+  const bothStarted = Promise.withResolvers<void>()
+  const firstLayout = Promise.withResolvers<typeof raster>()
+  const secondLayout = Promise.withResolvers<typeof raster>()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  const native = vi
+    .spyOn(sharp.prototype, 'toBuffer')
+    .mockImplementationOnce(() => firstLayout.promise)
+    .mockImplementationOnce(() => {
+      bothStarted.resolve()
+      return secondLayout.promise
+    })
+  onTestFinished(() => {
+    firstLayout.resolve(raster)
+    secondLayout.resolve(raster)
+    native.mockRestore()
+    vi.useRealTimers()
+  })
+
+  const prefix = '/api/og/event/ada'
+  const first = app.request(`${prefix}/first`)
+  const second = app.request(`${prefix}/second`)
+  await bothStarted.promise
+  await vi.advanceTimersByTimeAsync(2_000)
+  const [fallback] = await Promise.all([first, second])
+
+  const uncachedPath = `${prefix}/fresh`
+  expect((await app.request(uncachedPath)).status).toBe(503)
+
+  firstLayout.resolve(raster)
+  // Drain the first render's promise chain while the second layout still holds its slot.
+  await vi.advanceTimersByTimeAsync(0)
+  const fresh = await app.request(uncachedPath)
+  expect(fresh.status).toBe(200)
+  expect(fresh.headers.get('etag')).not.toBe(fallback.headers.get('etag'))
+})

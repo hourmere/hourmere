@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import sharp from 'sharp'
 import { describe, expect, it, vi } from 'vitest'
 import { type OgImageInputs, renderOgImage } from './og-image.ts'
@@ -49,6 +50,17 @@ describe('booking preview raster', () => {
         height: 630,
       })
     }
+  })
+
+  it('ships the generic artwork produced by the current renderer', async () => {
+    const bundled = sharp(await readFile(new URL('./og-generic.png', import.meta.url)))
+    expect(await bundled.metadata()).toMatchObject({ format: 'png', width: 1200, height: 630 })
+    const rendered = await renderOgImage(undefined)
+    const [expected, actual] = await Promise.all([
+      bundled.ensureAlpha().raw().toBuffer(),
+      sharp(rendered).ensureAlpha().raw().toBuffer(),
+    ])
+    expect(actual.equals(expected), 'Regenerate with npm run og:regenerate').toBe(true)
   })
 
   it('wraps a long title, truncating it with an ellipsis within the safe area', async () => {

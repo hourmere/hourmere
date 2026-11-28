@@ -67,3 +67,12 @@ on the event image for that attempt. Shared font initialization may finish in th
 超过请求额度返回 429。超过查询或渲染额度时返回通用图。即使图片命中缓存，也要重新查询有效地址对应的活动状态。
 自定义图片渲染总时限为两秒，Sharp 超时设置仍为一秒，每个文本字段最多尝试七次截断。达到总时限时改用内置通用图，
 并针对同一组输入缓存该通用图 15 秒。
+
+## Regenerate the generic preview
+
+After changing the preview artwork or bundled fonts, run `npm run og:regenerate` from the
+repository root and commit any changes to `apps/server/src/og-generic.png`. The renderer test
+compares the PNG's dimensions and decoded RGBA pixels, independent of PNG compression.
+
+中文：修改预览模板或内置字体后，在仓库根目录运行 `npm run og:regenerate`，并提交通用图的变更。
+测试会比较 PNG 的尺寸和解码后的 RGBA 像素。
