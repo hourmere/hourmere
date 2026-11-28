@@ -76,11 +76,14 @@ Run on 2026-11-28 in headless Chrome 158.0.8127.38 on macOS 27.2.1.
 The 282 registry states produced 2,256 measurements with zero scan errors.
 The table includes the results of the targeted retest for the last two wrap fixes.
 
-The first Ubuntu 26.04 CI shard also found 320px overflow in the API key scope
-fieldset and the current time-zone label. The fieldset now has a shrinkable
-column. The time-zone action can wrap while the offset stays together.
-The affected three batches were retested in headless Chromium on Ubuntu 26.04.
-All 120 measurements had zero horizontal overflow or scan errors.
+Ubuntu 26.04 CI found two additional narrow-screen overflows involving the API
+key scope fieldset and the current time-zone label. At 1280px, it found overflow
+in the API key table and the event list's booking-link cell. The scope tracks,
+time-zone action, table headers and copy control now wrap as needed. Headless
+Chromium on Ubuntu 26.04 reproduced the affected states after the fixes across
+five batches at 320px and 1280px. All 200 measurements had zero horizontal
+overflow or scan errors. The existing long booking-link test passed in Firefox
+and Playwright WebKit.
 
 | Width | Measurements | O | C | X | U |
 | --- | ---: | ---: | ---: | ---: | ---: |

@@ -1311,6 +1311,17 @@ input[readonly] {
   width: 16%;
 }
 
+@container data-table (min-width: 880px) {
+  .table-api-keys :is(th, td) {
+    padding-inline: var(--space-2);
+  }
+
+  .table-api-keys thead .nowrap {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 .date-time {
   display: inline-flex;
   flex-wrap: wrap;
@@ -2052,6 +2063,17 @@ input[type="radio"] {
 @container data-table (min-width: 880px) {
   .table .booking-link {
     flex-wrap: nowrap;
+  }
+
+  .table .booking-link > .copy {
+    min-inline-size: 0;
+  }
+
+  .table .booking-link > .copy > .button {
+    max-inline-size: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
   }
 }
 

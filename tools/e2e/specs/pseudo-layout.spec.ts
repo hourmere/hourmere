@@ -153,6 +153,20 @@ for (const viewport of layoutViewports) {
                   failures.push(`${id}: ${locale} horizontal overflow regression`)
                 }
                 if (
+                  viewport.width === 1280 &&
+                  (id === 'event-types' || id === 'admin-account-menu')
+                ) {
+                  const linksFit = await page
+                    .locator('.booking-link')
+                    .evaluateAll(
+                      (links) =>
+                        links.length > 0 &&
+                        links.every((link) => link.scrollWidth <= link.clientWidth + 1),
+                    )
+                  if (!linksFit)
+                    failures.push(`${id}: ${locale} booking link control overflow regression`)
+                }
+                if (
                   viewport.width === 320 &&
                   (id === 'event-type-editor' || id === 'event-type-editor-expanded') &&
                   overflow.some((finding) =>
