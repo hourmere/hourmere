@@ -343,7 +343,9 @@ describe('booking activity page', () => {
     renderApp('/app/analytics')
     await screen.findByRole('table', { name: 'Daily booking activity' })
     await user.selectOptions(screen.getByRole('combobox', { name: 'Interface language' }), 'fr')
-    const table = await screen.findByRole('table', { name: 'Activité quotidienne des réservations' })
+    const table = await screen.findByRole('table', {
+      name: 'Activité quotidienne des réservations',
+    })
     expect(table.closest('[lang]')?.getAttribute('lang')).toBe('fr')
     expect(screen.getByRole('link', { name: 'Booking activity' })).toBeDefined()
     expect(api.to('GET /api/v1/analytics/bookings')).toHaveLength(1)
