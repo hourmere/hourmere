@@ -698,4 +698,14 @@ export const common = {
     'Muitas tentativas. Aguarde um momento antes de consultar a proposta novamente.',
   'departureHandoff.currentUntilComplete':
     'Seu agendamento atual continua confirmado até a equipe concluir a transferência.',
+  // Visitor time display
+  'visitorTimeDisplay.title': 'Exibição do horário',
+  'visitorTimeDisplay.clock': 'Formato de hora',
+  'visitorTimeDisplay.weekStart': 'Primeiro dia da semana',
+  'visitorTimeDisplay.auto': 'Padrão do navegador',
+  'visitorTimeDisplay.12h': '12 horas',
+  'visitorTimeDisplay.24h': '24 horas',
+  'visitorTimeDisplay.monday': 'Segunda-feira',
+  'visitorTimeDisplay.sunday': 'Domingo',
+  'visitorTimeDisplay.saturday': 'Sábado',
 } as const

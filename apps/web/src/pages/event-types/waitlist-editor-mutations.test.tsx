@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import * as react from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import '../../i18n/admin.ts'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { api, unwrap } from '../../api/client.ts'
 import { isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
 import { ConfirmAction } from '../../components/ConfirmAction.tsx'
@@ -18,6 +19,7 @@ import { compileSourceCopy } from '../../test/compile-source-copy.ts'
 import { fakeApi, json, ME } from '../../test/fake-api.tsx'
 import { eventType } from '../../test/fixtures.ts'
 import { isMultiLineText, isSingleLineText, singleLineProblem } from '../../text.ts'
+import { dateTimeFormatter } from '../../time-preferences.ts'
 import type * as eventFunctions from './event-type-form.ts'
 import * as notificationFunctions from './notifications-form.ts'
 import * as paymentFunctions from './payment-form.ts'
@@ -147,6 +149,8 @@ async function assertEditor(
     FieldError,
     useLoad,
     useI18n,
+    useAdminTimePreferences,
+    dateTimeFormatter,
     teamPageAllows,
     useMe: () => ({
       ...ME,

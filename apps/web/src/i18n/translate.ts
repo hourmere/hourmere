@@ -1,4 +1,5 @@
 import { formattingLocale, type InterfaceLanguage, localeFallbacks } from '@hourmere/core/language'
+import { dateTimeFormatter } from '../time-preferences.ts'
 import type { admin } from './catalogues/en/admin.ts'
 import type { common } from './catalogues/en/common.ts'
 import { catalogTemplate, knownMessage, registerCatalogues } from './catalogues.ts'
@@ -123,17 +124,14 @@ export function translateMessage(
         .map((item) => translateMessage(locale, item, formatting))
         .join(message.separator)
     if ('date' in message)
-      return new Intl.DateTimeFormat(
-        formatting ? formatting.dateLocale : formattingLocale(locale),
-        {
-          calendar: 'gregory',
-          timeZone: 'UTC',
-          weekday: 'short',
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric',
-        },
-      ).format(new Date(`${message.date}T00:00:00Z`))
+      return dateTimeFormatter(formatting ? formatting.dateLocale : formattingLocale(locale), {
+        calendar: 'gregory',
+        timeZone: 'UTC',
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }).format(new Date(`${message.date}T00:00:00Z`))
     return translate(locale, message.key, message.values, formatting)
   }
   return templateFor(locale, message) ?? message

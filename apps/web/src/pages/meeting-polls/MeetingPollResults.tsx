@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
 import { OrganizationContextConflict } from '../../components/OrganizationContextConflict.tsx'
 import { PageHeader } from '../../components/PageHeader.tsx'
@@ -223,6 +224,7 @@ function ResultsView({
   refreshRoster,
 }: Props & RosterRefresh & { results: PollResults; refresh: () => void }) {
   const { t, formatLocale } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const mounted = useMounted()
   const inflight = useRef(false)
   const issueRef = useRef<HTMLDivElement>(null)
@@ -244,7 +246,7 @@ function ResultsView({
     (Date.parse(booking.start) !== Date.parse(chosenSlot.startAt) ||
       Date.parse(booking.end) !== Date.parse(chosenSlot.endAt))
   const canSchedule = poll.status === 'open' || poll.status === 'closed'
-  const format = zoned(poll.displayTimeZone, formatLocale)
+  const format = zoned(poll.displayTimeZone, formatLocale, clock)
   const candidates = results.candidates.map((candidate) =>
     unavailable.includes(candidate.id)
       ? { ...candidate, availability: 'unavailable' as const }

@@ -8,6 +8,7 @@ afterEach(() => {
   try {
     localStorage.removeItem('hourmere-language')
     localStorage.removeItem('hourmere-visitor-time-zone')
+    localStorage.removeItem('hourmere-visitor-time-preferences')
     // biome-ignore lint/suspicious/noDocumentCookie: clear only the language preference created by this test
     document.cookie = 'hourmere-language=; Path=/; Max-Age=0'
   } catch {

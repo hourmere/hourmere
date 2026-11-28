@@ -28,6 +28,7 @@ import { FocusHeading, HostAvatar, PublicLayout, PublicStatus } from './PublicLa
 import { useRequest } from './paths.ts'
 import { SlotPicker, type SlotPickerPosition } from './SlotPicker.tsx'
 import { zoneName } from './time.ts'
+import { VisitorTimePreferencesProvider } from './VisitorTimePreferences.tsx'
 import {
   type Answer,
   bookingErrors,
@@ -137,7 +138,13 @@ function Unavailable() {
 export function RoutingContinuationPage({ routeToken }: { routeToken: string | null }) {
   return (
     <MemoryLanguage>
-      {routeToken ? <ResolvedPage key={routeToken} routeToken={routeToken} /> : <Unavailable />}
+      {routeToken ? (
+        <VisitorTimePreferencesProvider key={routeToken} memoryOnly>
+          <ResolvedPage routeToken={routeToken} />
+        </VisitorTimePreferencesProvider>
+      ) : (
+        <Unavailable />
+      )}
     </MemoryLanguage>
   )
 }
@@ -399,7 +406,7 @@ function ContinuationBooking({
   if (confirmed) return <ContinuationConfirmation result={confirmed} locale={locale} />
 
   return (
-    <PublicLayout wide>
+    <PublicLayout wide timeDisplay>
       <div className="booking-layout">
         <aside className="event-info" aria-label={t('About this event')}>
           <h1 className="event-title" dir="auto">
@@ -572,7 +579,7 @@ function ContinuationConfirmation({
   const conference = booking.conference?.status
   usePageTitle(cancelled ? 'Cancelled booking' : ended ? 'Ended' : 'Booking confirmed')
   return (
-    <PublicLayout>
+    <PublicLayout timeDisplay>
       <div className="card public-card confirmation">
         {!cancelled && !ended && conference !== 'failed' && (
           <span className="confirmation-indicator" aria-hidden="true">

@@ -7,9 +7,9 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 import { languageChoice, resetLanguagePreference } from '../apps/web/src/i18n/store.ts'
-import { firstDayOfWeek } from '../apps/web/src/public/calendar.ts'
 import { preferredLocale } from '../apps/web/src/public/env.ts'
 import { formatTime } from '../apps/web/src/public/time.ts'
+import { firstDayOfWeek } from '../apps/web/src/time-preferences.ts'
 import {
   AUDIT_DESCRIPTION,
   AUDIT_EMAIL,

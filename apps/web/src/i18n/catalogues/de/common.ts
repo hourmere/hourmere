@@ -708,4 +708,14 @@ export const common = {
     'Zu viele Versuche. Warten Sie einen Moment, bevor Sie den Vorschlag erneut prüfen.',
   'departureHandoff.currentUntilComplete':
     'Ihr aktueller Termin bleibt bestätigt, bis das Team die Übergabe abgeschlossen hat.',
+  // Visitor time display
+  'visitorTimeDisplay.title': 'Zeitanzeige',
+  'visitorTimeDisplay.clock': 'Zeitformat',
+  'visitorTimeDisplay.weekStart': 'Erster Wochentag',
+  'visitorTimeDisplay.auto': 'Browsereinstellung',
+  'visitorTimeDisplay.12h': '12 Stunden',
+  'visitorTimeDisplay.24h': '24 Stunden',
+  'visitorTimeDisplay.monday': 'Montag',
+  'visitorTimeDisplay.sunday': 'Sonntag',
+  'visitorTimeDisplay.saturday': 'Samstag',
 } as const

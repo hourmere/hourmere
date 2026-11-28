@@ -920,6 +920,7 @@ describe('CLI transport and arguments', () => {
   it.each([
     ['whoami', 'whoami'],
     ['profile', 'get_profile'],
+    ['update-profile', 'update_profile'],
     ['catalog', 'list_event_types'],
     ['team-home', 'get_public_team'],
     ['event', 'get_event_type'],

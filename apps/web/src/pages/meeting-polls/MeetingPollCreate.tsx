@@ -1,5 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { api, unwrap } from '../../api/client.ts'
 import { isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
 import { type EventType, loadEventTypes, loadProfile } from '../../api/resources.ts'
@@ -174,6 +175,7 @@ function PollCreateForm({
   reload: () => void
 }) {
   const { t, formatLocale } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const mounted = useMounted()
   const inFlight = useRef(false)
   const issueFocus = useRef<HTMLDivElement>(null)
@@ -200,7 +202,7 @@ function PollCreateForm({
   }, [])
   const blocked = issue && ('context' in issue || issue.refresh)
   const disabled = busy || Boolean(pending || blocked)
-  const format = zoned(timeZone, formatLocale)
+  const format = zoned(timeZone, formatLocale, clock)
   const deadlineOptions = pollDeadlineInstants(deadline, timeZone)
   const deadlineAt = deadlineOptions.length === 1 ? deadlineOptions[0] : deadlineOffset
   useUnsavedChanges(

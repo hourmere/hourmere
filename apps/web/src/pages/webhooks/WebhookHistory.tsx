@@ -1,7 +1,9 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { RequestError } from '../../api/errors.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { MessageKey } from '../../i18n/translate.ts'
+import { dateTimeFormatter } from '../../time-preferences.ts'
 import {
   EndpointIdentity,
   usePanelHeading,
@@ -41,6 +43,7 @@ export function WebhookHistory({
   onBoundaryError: (error: unknown) => boolean
 }) {
   const { t, formatLocale } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const heading = usePanelHeading()
   const [history, setHistory] = useState<History>(loadingFirst)
   const request = useRef<AbortController | null>(null)
@@ -119,7 +122,7 @@ export function WebhookHistory({
     void load(after)
   }
 
-  const date = new Intl.DateTimeFormat(formatLocale, { dateStyle: 'medium', timeStyle: 'medium' })
+  const date = dateTimeFormatter(formatLocale, { dateStyle: 'medium', timeStyle: 'medium' }, clock)
   const number = new Intl.NumberFormat(formatLocale)
   const unavailable = (
     <>

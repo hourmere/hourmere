@@ -1,0 +1,9 @@
+{
+  "migration": "0205_profile_time_preferences.sql",
+  "objects": {
+    "constraint public.profiles.profiles_clock_check": "CHECK ((clock = ANY (ARRAY['auto'::text, '12h'::text, '24h'::text])))",
+    "constraint public.profiles.profiles_week_start_check": "CHECK ((week_start = ANY (ARRAY['auto'::text, 'monday'::text, 'sunday'::text, 'saturday'::text])))",
+    "not_null public.profiles.clock": "NOT NULL DEFAULT 'auto'::text",
+    "not_null public.profiles.week_start": "NOT NULL DEFAULT 'auto'::text"
+  }
+}

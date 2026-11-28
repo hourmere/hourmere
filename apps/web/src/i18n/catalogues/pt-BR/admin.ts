@@ -462,4 +462,14 @@ export const admin = {
     'Esta execução processa até {count} reservas aprovadas por todos, com um intervalo mínimo de {seconds} segundos entre elas. Você pode pausar ou parar a execução.',
   'Remaining bookings will not be processed. Their original bookings stay unchanged.':
     'As reservas restantes não serão processadas. As reservas originais correspondentes permanecerão inalteradas.',
+
+  // Time preferences
+  'Time format': 'Formato de hora',
+  'First day of the week': 'Primeiro dia da semana',
+  'Automatic (by language)': 'Automático (por idioma)',
+  '12-hour clock': 'Formato de 12 horas',
+  '24-hour clock': 'Formato de 24 horas',
+  Monday: 'Segunda-feira',
+  Sunday: 'Domingo',
+  Saturday: 'Sábado',
 }

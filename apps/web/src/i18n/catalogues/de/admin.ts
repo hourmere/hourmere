@@ -468,4 +468,14 @@ export const admin = {
     'In diesem Lauf werden bis zu {count} Buchungen verarbeitet, denen alle zugestimmt haben. Zwischen den Buchungen liegen mindestens {seconds} Sekunden. Du kannst den Lauf pausieren oder stoppen.',
   'Remaining bookings will not be processed. Their original bookings stay unchanged.':
     'Die verbleibenden Buchungen werden nicht verarbeitet. Die ursprünglichen Buchungen bleiben unverändert.',
+
+  // Time preferences
+  'Time format': 'Zeitformat',
+  'First day of the week': 'Erster Wochentag',
+  'Automatic (by language)': 'Automatisch (nach Sprache)',
+  '12-hour clock': '12-Stunden-Format',
+  '24-hour clock': '24-Stunden-Format',
+  Monday: 'Montag',
+  Sunday: 'Sonntag',
+  Saturday: 'Samstag',
 }

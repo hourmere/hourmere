@@ -1,6 +1,7 @@
 import { explicitLanguage, interfaceLanguage, registeredLocales } from '@hourmere/core/language'
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext } from 'react-router'
+import { useAdminTimePreferences } from '../admin-time-preferences.ts'
 import { getActiveOrganizationMember, type OrganizationMember } from '../api/auth.ts'
 import { api, unwrap } from '../api/client.ts'
 import { errorMessage, RequestError } from '../api/errors.ts'
@@ -14,10 +15,11 @@ import { TimeZonePicker } from '../components/TimeZonePicker.tsx'
 import { browserTimeZone, isKnownTimeZone } from '../format.ts'
 import { type Loaded, useLoad, useMounted, usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
-import { msg, type UiText } from '../i18n/translate.ts'
+import { type MessageKey, msg, type UiText } from '../i18n/translate.ts'
 import { ACCOUNT, PROFILE } from '../limits.ts'
 import { PATHS } from '../paths.ts'
 import { type Me, useMe, useSession } from '../session.tsx'
+import type { ClockPreference, TimePreferences, WeekStartPreference } from '../time-preferences.ts'
 import { useUnsavedChanges } from '../unsaved-changes.tsx'
 import { BrandSettings } from './BrandSettings.tsx'
 import { CustomRoleRenewal, useCustomRolePermissions } from './custom-roles/CustomRoleRenewal.tsx'
@@ -520,7 +522,7 @@ function DisplayNameForm({ name }: { name: string }) {
   )
 }
 
-interface ProfileDraft {
+interface ProfileDraft extends TimePreferences {
   handle: string
   timeZone: string
   locale: string
@@ -580,23 +582,31 @@ function profileServerErrors(err: unknown): FieldErrors | null {
 
 const LABELS = { handle: 'Handle', timeZone: 'Time zone', locale: 'Notification language' }
 
+const CLOCK_LABELS: Record<ClockPreference, MessageKey> = {
+  auto: 'Automatic (by language)',
+  '12h': '12-hour clock',
+  '24h': '24-hour clock',
+}
+
+const WEEK_START_LABELS: Record<WeekStartPreference, MessageKey> = {
+  auto: 'Automatic (by language)',
+  monday: 'Monday',
+  sunday: 'Sunday',
+  saturday: 'Saturday',
+}
+
 function ProfileForm({ profile, me }: { profile: Profile | null; me: Me }) {
   const { t, ui, locale } = useI18n()
+  const { update: updateTimePreferences } = useAdminTimePreferences()
 
   const [saved, setSaved] = useState(profile)
-  const [baseline, setBaseline] = useState<ProfileDraft>(() =>
-    profile
-      ? {
-          handle: profile.handle,
-          timeZone: profile.timeZone,
-          locale: interfaceLanguage(profile.locale) ?? 'en',
-        }
-      : {
-          handle: suggestHandle(me.user.email),
-          timeZone: browserTimeZone(),
-          locale,
-        },
-  )
+  const [baseline, setBaseline] = useState<ProfileDraft>(() => ({
+    handle: profile?.handle ?? suggestHandle(me.user.email),
+    timeZone: profile?.timeZone ?? browserTimeZone(),
+    locale: profile ? (interfaceLanguage(profile.locale) ?? 'en') : locale,
+    clock: profile?.clock ?? 'auto',
+    weekStart: profile?.weekStart ?? 'auto',
+  }))
   const [draft, setDraft] = useState(baseline)
   const [errors, setErrors] = useState<FieldErrors>({})
   const [formError, setFormError] = useState<UiText | null>(null)
@@ -610,10 +620,12 @@ function ProfileForm({ profile, me }: { profile: Profile | null; me: Me }) {
   const dirty =
     draft.handle !== baseline.handle ||
     draft.timeZone !== baseline.timeZone ||
-    draft.locale !== baseline.locale
+    draft.locale !== baseline.locale ||
+    draft.clock !== baseline.clock ||
+    draft.weekStart !== baseline.weekStart
   useUnsavedChanges(dirty)
 
-  const set = (name: keyof ProfileDraft, value: string) => {
+  const set = <Field extends keyof ProfileDraft>(name: Field, value: ProfileDraft[Field]) => {
     setDraft((d) => ({ ...d, [name]: value }))
     setStatus('')
   }
@@ -637,6 +649,8 @@ function ProfileForm({ profile, me }: { profile: Profile | null; me: Me }) {
             handle: draft.handle.trim(),
             timeZone: draft.timeZone.trim(),
             locale: draft.locale,
+            ...(draft.clock !== baseline.clock && { clock: draft.clock }),
+            ...(draft.weekStart !== baseline.weekStart && { weekStart: draft.weekStart }),
           },
         }),
       )
@@ -645,11 +659,14 @@ function ProfileForm({ profile, me }: { profile: Profile | null; me: Me }) {
         handle: result.handle,
         timeZone: result.timeZone,
         locale: interfaceLanguage(result.locale) ?? 'en',
+        clock: result.clock ?? 'auto',
+        weekStart: result.weekStart ?? 'auto',
       }
       setStatus(saved ? 'Saved.' : 'Profile created. Your booking links are ready.')
       setSaved(result)
       setBaseline(next)
       setDraft(next)
+      updateTimePreferences({ clock: next.clock, weekStart: next.weekStart })
       statusRef.current?.focus()
     } catch (err) {
       if (!mounted.current) return
@@ -747,6 +764,38 @@ function ProfileForm({ profile, me }: { profile: Profile | null; me: Me }) {
             </select>
           )}
         </Field>
+        <div className="field-grid">
+          <Field id="clock" label={t('Time format')}>
+            {(props) => (
+              <select
+                {...props}
+                value={draft.clock}
+                onChange={(e) => set('clock', e.target.value as ClockPreference)}
+              >
+                {Object.entries(CLOCK_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {t(label)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <Field id="weekStart" label={t('First day of the week')}>
+            {(props) => (
+              <select
+                {...props}
+                value={draft.weekStart}
+                onChange={(e) => set('weekStart', e.target.value as WeekStartPreference)}
+              >
+                {Object.entries(WEEK_START_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {t(label)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        </div>
       </fieldset>
       <div className="form-actions">
         <button type="submit" className="button button-primary" disabled={saving}>

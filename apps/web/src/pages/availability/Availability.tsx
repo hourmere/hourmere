@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { api, unwrap } from '../../api/client.ts'
 import { errorMessage } from '../../api/errors.ts'
 import { loadSchedules, type Schedule } from '../../api/resources.ts'
@@ -7,6 +8,7 @@ import { EmptyState } from '../../components/EmptyState.tsx'
 import { PageHeader } from '../../components/PageHeader.tsx'
 import { PageSkeleton } from '../../components/PageSkeleton.tsx'
 import { useFlash } from '../../flash.ts'
+import { browserLocale } from '../../format.ts'
 import { useLoad, usePageTitle } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import { msg, type UiText } from '../../i18n/translate.ts'
@@ -94,7 +96,8 @@ export function AvailabilityPage() {
 }
 
 function ScheduleCard({ schedule, onDefault }: { schedule: Schedule; onDefault: () => void }) {
-  const { t, ui, locale: displayLocale } = useI18n()
+  const { t, ui, locale, formatLocale } = useI18n()
+  const preferences = useAdminTimePreferences()
 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<UiText | null>(null)
@@ -127,7 +130,9 @@ function ScheduleCard({ schedule, onDefault }: { schedule: Schedule; onDefault: 
           {schedule.isDefault && <span className="badge badge-success">{t('Default')}</span>}
         </h3>
         <p className="muted">{schedule.timeZone.replaceAll('_', ' ')}</p>
-        <p>{summarize(schedule.weeklyHours, displayLocale)}</p>
+        <p>
+          {summarize(schedule.weeklyHours, locale, preferences, formatLocale ?? browserLocale())}
+        </p>
       </div>
       <div className="card-actions">
         {!schedule.isDefault && (

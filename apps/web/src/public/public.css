@@ -120,6 +120,39 @@
   padding: var(--space-4) var(--space-4) 0;
 }
 
+.public .public-display-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  position: relative;
+}
+
+.public .visitor-time-display {
+  max-width: 100%;
+}
+
+.public .visitor-time-display summary {
+  display: list-item;
+  list-style-position: inside;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+
+.public .visitor-time-display-options {
+  position: absolute;
+  inset-inline-end: var(--space-4);
+  top: calc(100% + var(--space-1));
+  z-index: 19;
+  width: min(17rem, calc(100% - 2 * var(--space-4)));
+  padding: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
 .public .public-language-switcher {
   position: relative;
   max-width: 100%;

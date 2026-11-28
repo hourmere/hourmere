@@ -700,4 +700,14 @@ export const common = {
     'Demasiados intentos. Espere un momento antes de volver a consultar la propuesta.',
   'departureHandoff.currentUntilComplete':
     'Su reserva actual sigue confirmada hasta que el equipo complete el traspaso.',
+  // Visitor time display
+  'visitorTimeDisplay.title': 'Visualización de la hora',
+  'visitorTimeDisplay.clock': 'Formato de hora',
+  'visitorTimeDisplay.weekStart': 'Primer día de la semana',
+  'visitorTimeDisplay.auto': 'Predeterminado del navegador',
+  'visitorTimeDisplay.12h': '12 horas',
+  'visitorTimeDisplay.24h': '24 horas',
+  'visitorTimeDisplay.monday': 'Lunes',
+  'visitorTimeDisplay.sunday': 'Domingo',
+  'visitorTimeDisplay.saturday': 'Sábado',
 } as const

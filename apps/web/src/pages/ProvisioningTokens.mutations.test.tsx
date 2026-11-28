@@ -6,6 +6,7 @@ import * as react from 'react'
 import { type ComponentType, useCallback, useEffect, useState } from 'react'
 import { Link, MemoryRouter, useLocation } from 'react-router'
 import { describe, expect, it } from 'vitest'
+import { useAdminTimePreferences } from '../admin-time-preferences.ts'
 import { api, unwrap } from '../api/client.ts'
 import { BreakableText } from '../components/BreakableText.tsx'
 import { CopyButton } from '../components/CopyButton.tsx'
@@ -13,6 +14,7 @@ import { useLoad, useMounted } from '../hooks.ts'
 import { AccountLanguage, InterfaceScope, useI18n } from '../i18n/runtime.tsx'
 import { compileSourceCopy } from '../test/compile-source-copy.ts'
 import { fakeApi, json } from '../test/fake-api.tsx'
+import { dateTimeFormatter } from '../time-preferences.ts'
 
 const source = readFileSync('apps/web/src/pages/ProvisioningTokens.tsx', 'utf8')
 function copy(code: string) {
@@ -34,6 +36,8 @@ function copy(code: string) {
     useLoad,
     useMounted,
     useI18n,
+    useAdminTimePreferences,
+    dateTimeFormatter,
     useCallback,
     useEffect,
     useState,
@@ -192,8 +196,8 @@ describe('SCIM UI source-copy negative controls', () => {
   const revisions = [
     ['owner', "role?.split(',').some((value) => value.trim() === 'owner') === true", 'true'],
     ['date', 'date: formatDate(token.lastUsedAt)', 'date: token.lastUsedAt'],
-    ['zone', '      timeZone,\n    }).format', "      timeZone: 'UTC',\n    }).format"],
-    ['locale', 'new Intl.DateTimeFormat(formatLocale,', "new Intl.DateTimeFormat('en-US',"],
+    ['zone', '        timeZone,\n      },', "        timeZone: 'UTC',\n      },"],
+    ['locale', 'dateTimeFormatter(\n      formatLocale,', "dateTimeFormatter(\n      'en-US',"],
     [
       'expiry',
       '                        Date.parse(token.previousValidUntil) > Math.max(now, Date.now())\n',

@@ -689,4 +689,14 @@ export const common = {
     'Too many attempts. Wait a moment before checking the offer again.',
   'departureHandoff.currentUntilComplete':
     'Your current booking stays confirmed until the team completes the handoff.',
+  // Visitor time display
+  'visitorTimeDisplay.title': 'Time display',
+  'visitorTimeDisplay.clock': 'Time format',
+  'visitorTimeDisplay.weekStart': 'First day of the week',
+  'visitorTimeDisplay.auto': 'Browser default',
+  'visitorTimeDisplay.12h': '12-hour',
+  'visitorTimeDisplay.24h': '24-hour',
+  'visitorTimeDisplay.monday': 'Monday',
+  'visitorTimeDisplay.sunday': 'Sunday',
+  'visitorTimeDisplay.saturday': 'Saturday',
 } as const

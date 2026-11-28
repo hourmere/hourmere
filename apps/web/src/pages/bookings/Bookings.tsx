@@ -1,5 +1,6 @@
 import { type RefObject, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useOutletContext, useSearchParams } from 'react-router'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { isReadOnlyBooking } from '../../api/booking-policy.ts'
 import { api, unwrap } from '../../api/client.ts'
 import { errorMessage, isOrganizationContextChanged } from '../../api/errors.ts'
@@ -267,6 +268,7 @@ function BookingList({
   onClearSearch: () => void
 }) {
   const { t, ui, formatLocale: displayLocale } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const me = useMe()
   const routingFormsEnabled = useOutletContext<{ routingFormsEnabled?: boolean } | undefined>()
     ?.routingFormsEnabled
@@ -307,7 +309,7 @@ function BookingList({
   const [focusId, setFocusId] = useState<string | null>(null)
   const [conflict, setConflict] = useState<unknown>(null)
   const list = useRef<HTMLTableSectionElement>(null)
-  const format = zoned(timeZone, displayLocale)
+  const format = zoned(timeZone, displayLocale, clock)
 
   useEffect(() => {
     if (!focusId) return

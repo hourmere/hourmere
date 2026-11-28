@@ -1,26 +1,22 @@
 // Dates and times in a chosen IANA time zone, with Intl only (browsers do not all have
 // Temporal yet). Instants are milliseconds since the epoch; calendar dates are `YYYY-MM-DD`
 // keys (see calendar.ts), which say nothing about a zone by themselves.
+import { type ClockPreference, dateTimeFormatter } from '../time-preferences.ts'
 import { type DateKey, toDateKey } from './calendar.ts'
 
-const cache = new Map<string, Intl.DateTimeFormat>()
-
 /**
- * A cached Intl.DateTimeFormat: creating one is slow, and the pages format a lot. Always the
- * Gregorian calendar, whatever the locale's default (Persian for fa-IR, Buddhist for th-TH):
+ * Always use the Gregorian calendar, whatever the locale's default (Persian for fa-IR, Buddhist for th-TH):
  * the month grid, the slots and the API's dates are Gregorian, so a label in another calendar
  * would name a different day and month than the grid shows. The locale still decides the
  * language, the order and the digits (the grid writes its day numbers with the same digits,
  * see formatDayNumber).
  */
-function formatter(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
-  const key = `${locale}|${JSON.stringify(options)}`
-  let f = cache.get(key)
-  if (!f) {
-    f = new Intl.DateTimeFormat(locale, { ...options, calendar: 'gregory' })
-    cache.set(key, f)
-  }
-  return f
+function formatter(
+  locale: string,
+  options: Intl.DateTimeFormatOptions,
+  clock?: ClockPreference,
+): Intl.DateTimeFormat {
+  return dateTimeFormatter(locale, { ...options, calendar: 'gregory' }, clock, 'chinese-24h')
 }
 
 /** A calendar date's day of the month, in the locale's digits (`1`, or `۱` in fa-IR). */
@@ -39,16 +35,19 @@ export interface WallTime {
 
 /** The wall-clock time an instant shows in `timeZone`. */
 export function wallTime(ms: number, timeZone: string): WallTime {
-  const parts = formatter('en-US', {
-    timeZone,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: 'numeric',
-    second: 'numeric',
-  }).formatToParts(ms)
+  const parts = formatter(
+    'en-US',
+    {
+      timeZone,
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
+    },
+    '24h',
+  ).formatToParts(ms)
   const get = (type: Intl.DateTimeFormatPartTypes) =>
     Number(parts.find((p) => p.type === type)?.value ?? 0)
   return {
@@ -102,26 +101,29 @@ export function formatTime(
   ms: number,
   timeZone: string,
   locale: string,
-  { withZone = false }: { withZone?: boolean } = {},
+  { withZone = false, clock }: { withZone?: boolean; clock?: ClockPreference | undefined } = {},
 ): string {
-  return formatter(locale, {
-    timeZone,
-    hour: locale.startsWith('zh') ? '2-digit' : 'numeric',
-    ...(locale.startsWith('zh') && { hourCycle: 'h23' }),
-    minute: '2-digit',
-    ...(withZone && { timeZoneName: 'short' }),
-  }).format(ms)
+  return formatter(
+    locale,
+    {
+      timeZone,
+      hour: 'numeric',
+      minute: '2-digit',
+      ...(withZone && { timeZoneName: 'short' }),
+    },
+    clock,
+  ).format(ms)
 }
 
 /** `9:30 – 10:00 AM`: a start and end on one day, as the locale writes such ranges. */
-export function formatTimeRange(start: number, end: number, timeZone: string, locale: string) {
-  // Chinese reads 24-hour HH:mm, as formatTime writes single times.
-  const format = formatter(locale, {
-    timeZone,
-    hour: locale.startsWith('zh') ? '2-digit' : 'numeric',
-    minute: '2-digit',
-    ...(locale.startsWith('zh') && { hourCycle: 'h23' }),
-  })
+export function formatTimeRange(
+  start: number,
+  end: number,
+  timeZone: string,
+  locale: string,
+  clock?: ClockPreference,
+) {
+  const format = formatter(locale, { timeZone, hour: 'numeric', minute: '2-digit' }, clock)
   // Intl range patterns may pad a 24-hour hour even when a single time does not. Retain
   // the locale's range punctuation/day-period sharing, using the same hours as the slots.
   const hour = (instant: number) =>

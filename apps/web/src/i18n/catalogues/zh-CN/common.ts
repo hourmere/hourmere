@@ -659,4 +659,14 @@ export const common = {
   'departureHandoff.uncertain': '无法确认你的决定是否已记录。再次尝试前，请先重新查看提议。',
   'departureHandoff.rateLimited': '尝试次数过多，请稍候再查看提议。',
   'departureHandoff.currentUntilComplete': '团队完成交接之前，当前预约仍保持确认。',
+  // Visitor time display
+  'visitorTimeDisplay.title': '时间显示',
+  'visitorTimeDisplay.clock': '时间格式',
+  'visitorTimeDisplay.weekStart': '每周第一天',
+  'visitorTimeDisplay.auto': '浏览器默认',
+  'visitorTimeDisplay.12h': '12 小时制',
+  'visitorTimeDisplay.24h': '24 小时制',
+  'visitorTimeDisplay.monday': '星期一',
+  'visitorTimeDisplay.sunday': '星期日',
+  'visitorTimeDisplay.saturday': '星期六',
 } as const

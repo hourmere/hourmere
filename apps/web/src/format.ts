@@ -1,5 +1,6 @@
 // Formatting for people: durations, and instants shown in a named time zone.
 import { formatTimeRange } from './public/time.ts'
+import { type ClockPreference, dateTimeFormatter } from './time-preferences.ts'
 
 /** The time zone the browser is set to, e.g. "Europe/Berlin". */
 export function browserTimeZone(): string {
@@ -31,11 +32,11 @@ export function isKnownTimeZone(timeZone: string): boolean {
 }
 
 /** Formats instants in one time zone, e.g. the host's. */
-export function zoned(timeZone: string, locale?: string) {
+export function zoned(timeZone: string, locale?: string, clock?: ClockPreference) {
   const zone = isKnownTimeZone(timeZone) ? timeZone : 'UTC'
   const chinese = locale?.startsWith('zh') ?? false
   const separator = chinese ? '–' : ' – '
-  const date = new Intl.DateTimeFormat(locale, {
+  const date = dateTimeFormatter(locale, {
     timeZone: zone,
     calendar: 'gregory',
     weekday: 'short',
@@ -43,25 +44,23 @@ export function zoned(timeZone: string, locale?: string) {
     month: 'short',
     year: 'numeric',
   })
-  const longDate = new Intl.DateTimeFormat(locale, {
+  const longDate = dateTimeFormatter(locale, {
     timeZone: zone,
     calendar: 'gregory',
     dateStyle: 'full',
   })
-  const time = new Intl.DateTimeFormat(locale, {
-    timeZone: zone,
-    calendar: 'gregory',
-    hour: chinese ? '2-digit' : 'numeric',
-    minute: '2-digit',
-    ...(chinese && { hourCycle: 'h23' }),
-  })
-  const dateTime = new Intl.DateTimeFormat(locale, {
-    timeZone: zone,
-    calendar: 'gregory',
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    ...(chinese && { hourCycle: 'h23' }),
-  })
+  const time = dateTimeFormatter(
+    locale,
+    { timeZone: zone, calendar: 'gregory', hour: 'numeric', minute: '2-digit' },
+    clock,
+    'chinese-24h',
+  )
+  const dateTime = dateTimeFormatter(
+    locale,
+    { timeZone: zone, calendar: 'gregory', dateStyle: 'medium', timeStyle: 'short' },
+    clock,
+    'chinese-24h',
+  )
   return {
     timeZone: zone,
     calendar: 'gregory',
@@ -81,7 +80,7 @@ export function zoned(timeZone: string, locale?: string) {
       const from = new Date(start)
       const to = new Date(end)
       if (chinese && date.format(from) === date.format(to)) {
-        return formatTimeRange(from.getTime(), to.getTime(), zone, locale ?? 'zh-CN')
+        return formatTimeRange(from.getTime(), to.getTime(), zone, locale ?? 'zh-CN', clock)
       }
       const until = date.format(from) === date.format(to) ? time.format(to) : dateTime.format(to)
       return `${time.format(from)}${separator}${until}`

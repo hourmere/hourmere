@@ -12,6 +12,7 @@ import {
   useState,
 } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
+import { AdminTimePreferences } from './admin-time-preferences.ts'
 import { signOut as endSession } from './api/auth.ts'
 import { api, onUnauthorized, type Schemas } from './api/client.ts'
 import { errorMessage, requestError } from './api/errors.ts'
@@ -23,6 +24,7 @@ import { msg, registerCatalog } from './i18n/translate.ts'
 import { signInPath } from './next-path.ts'
 import { parseRecoveryNomination } from './pages/sso/recovery-nomination.ts'
 import { PATHS } from './paths.ts'
+import { AUTO_TIME_PREFERENCES, type TimePreferences } from './time-preferences.ts'
 import {
   UnsavedChangesProvider,
   useConfirmLeave,
@@ -106,21 +108,34 @@ async function fetchMe(signal: AbortSignal): Promise<MeResult> {
 /** Who is signed in, from GET /api/v1/me; the rest of the app reads it with useSession. */
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<SessionState>({ status: 'loading' })
-  const [accountLocale, setAccountLocale] = useState<{
+  const [accountDefaults, setAccountDefaults] = useState<{
     userId: string
     locale: string | undefined
+    preferences: TimePreferences
+  } | null>(null)
+  const [savedPreferences, setSavedPreferences] = useState<{
+    userId: string
+    preferences: TimePreferences
   } | null>(null)
   const signedInUserId = state.status === 'signed-in' ? state.me.user.id : null
   useEffect(() => {
     if (!signedInUserId) {
-      setAccountLocale(null)
+      setAccountDefaults(null)
+      setSavedPreferences(null)
       return
     }
     const controller = new AbortController()
     api.GET('/api/v1/profile', { signal: controller.signal }).then(
       ({ data }) => {
         if (!controller.signal.aborted)
-          setAccountLocale({ userId: signedInUserId, locale: data?.locale ?? undefined })
+          setAccountDefaults({
+            userId: signedInUserId,
+            locale: data?.locale,
+            preferences: {
+              clock: data?.clock ?? 'auto',
+              weekStart: data?.weekStart ?? 'auto',
+            },
+          })
       },
       () => {
         /* Account defaults are optional; UI remains usable offline. */
@@ -128,15 +143,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     )
     return () => controller.abort()
   }, [signedInUserId])
+  // A completed write takes precedence over a profile read that started before the save.
+  const defaults = accountDefaults?.userId === signedInUserId ? accountDefaults : null
+  const preferences =
+    (savedPreferences?.userId === signedInUserId ? savedPreferences.preferences : null) ??
+    defaults?.preferences ??
+    AUTO_TIME_PREFERENCES
+  const timePreferences = useMemo(
+    () => ({
+      ...preferences,
+      update: (next: TimePreferences) => {
+        if (signedInUserId) setSavedPreferences({ userId: signedInUserId, preferences: next })
+      },
+    }),
+    [preferences, signedInUserId],
+  )
   return (
-    <AccountLanguage
-      locale={accountLocale?.userId === signedInUserId ? accountLocale?.locale : undefined}
-    >
-      <UnsavedChangesProvider>
-        <SessionController state={state} setState={setState}>
-          {children}
-        </SessionController>
-      </UnsavedChangesProvider>
+    <AccountLanguage locale={defaults?.locale}>
+      <AdminTimePreferences value={timePreferences}>
+        <UnsavedChangesProvider>
+          <SessionController state={state} setState={setState}>
+            {children}
+          </SessionController>
+        </UnsavedChangesProvider>
+      </AdminTimePreferences>
     </AccountLanguage>
   )
 }
