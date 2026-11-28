@@ -664,4 +664,12 @@ export const common = {
   'The charts share a count scale. See the daily table below for exact counts.':
     '各图表使用相同的数量刻度。具体数量请见下方每日统计表。',
   'No booking actions were recorded in this range.': '此日期范围内没有新建、改期或取消预约的记录。',
+
+  // Booking activity chart navigation
+  'Use the arrow keys to move by day, Home or End to jump, and Escape to leave the chart.':
+    '按方向键逐日查看，按 Home 或 End 跳至首日或末日，按 Esc 离开图表。',
+  'Total {total}. Peak: {date}, {count}.': '总计{total}次。{date}的操作次数最多，为{count}次。',
+  'Total {total}. No activity in this chart.': '总计{total}次。此图表无活动记录。',
+  '{date}. {action}: {count}.': '{date}，{action}{count}次。',
+  'View daily booking activity table': '查看每日预约统计表',
 } as const
