@@ -668,8 +668,8 @@ export const common = {
   // Booking activity chart navigation
   'Use the arrow keys to move by day, Home or End to jump, and Escape to leave the chart.':
     '按方向键逐日查看，按 Home 或 End 跳至首日或末日，按 Esc 离开图表。',
-  'Total {total}. Peak: {date}, {count}.': '总计 {total} 次。{date}的操作次数最多，为 {count} 次。',
-  'Total {total}. No activity in this chart.': '总计 {total} 次。此图表无活动记录。',
-  '{date}. {action}: {count}.': '{date}，{action} {count} 次。',
+  'Total {total}. Peak: {date}, {count}.': '总计{total}次。{date}的操作次数最多，为{count}次。',
+  'Total {total}. No activity in this chart.': '总计{total}次。此图表无活动记录。',
+  '{date}. {action}: {count}.': '{date}，{action}{count}次。',
   'View daily booking activity table': '查看每日预约统计表',
 } as const
