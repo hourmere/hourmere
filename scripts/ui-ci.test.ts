@@ -53,6 +53,7 @@ const releaseSource = readFileSync(
   process.env.HOURMERE_UI_RELEASE_WORKFLOW ?? join(root, '.github/workflows/release.yml'),
   'utf8',
 )
+const measurementSpecName = /^(layout|a11y|visual|cross-engine|pseudo-layout)\.spec\.ts$/
 
 // Inspect selectors against real files without loading every browser fixture in a child
 // process. Configuration is the boundary under test; browser execution belongs to e2e.
@@ -93,7 +94,7 @@ function declaredTests(file: string) {
 
 describe('UI measurement CI contract', () => {
   it('keeps measurement specs out of every functional project', () => {
-    const measurementSpecs = '**/{layout,a11y,visual,cross-engine}.spec.ts'
+    const measurementSpecs = '**/{layout,a11y,visual,cross-engine,pseudo-layout}.spec.ts'
     expect(functionalConfig.testIgnore).toEqual([measurementSpecs])
     const projects = functionalConfig.projects ?? []
     // The two application projects plus the documentation-site layout projects from PR #58.
@@ -126,7 +127,7 @@ describe('UI measurement CI contract', () => {
       const files = selectedSpecs(functionalConfig, project)
       expect(files.length, project.name).toBeGreaterThan(0)
       expect(
-        files.filter((file) => /^(layout|a11y|visual|cross-engine)\.spec\.ts$/.test(file)),
+        files.filter((file) => measurementSpecName.test(file)),
         project.name,
       ).toEqual([])
       if (project.name?.startsWith('site-')) expect(files).toEqual(['site-layout.spec.ts'])
@@ -169,6 +170,7 @@ describe('UI measurement CI contract', () => {
     expect(
       Object.fromEntries(Object.entries(workflow.jobs).map(([id, job]) => [id, job.if])),
     ).toEqual({
+      'e2e-pseudo-layout': gate,
       'e2e-layout': gate,
       'e2e-a11y-shard': gate,
       'e2e-a11y': `always() && (${gate})`,
@@ -178,6 +180,30 @@ describe('UI measurement CI contract', () => {
       'e2e-visual': `(${gate}) && needs.visual-baseline-status.outputs.present == 'true'`,
       'visual-baselines': "github.event_name == 'workflow_dispatch' && inputs.visual_baselines",
     })
+  })
+
+  it('runs the pseudo-localisation fixture only in the optional workflow', async () => {
+    const job = workflow.jobs['e2e-pseudo-layout']
+    expect(job?.['timeout-minutes']).toBeLessThan(20)
+    expect(job?.strategy).toEqual({ 'fail-fast': false, matrix: { shard: [1, 2, 3, 4] } })
+    expect(job?.steps.find((step) => step.env?.HOURMERE_E2E_PSEUDO === '1')?.run).toContain(
+      '--mode e2e-pseudo',
+    )
+    const browser = job?.steps.find((step) => step.env?.HOURMERE_UI_FAIL_ON_EXIT === '1')
+    const shard = ` --shard=\${{ matrix.shard }}/4`
+    expect(browser?.run).toBe(`node tools/e2e/run-audit.ts pseudo-layout${shard}`)
+    expect(browser?.env?.HOURMERE_E2E_WEB_DIST).toMatch(/\/temp\/pseudo-layout-web$/)
+    vi.stubEnv('HOURMERE_UI_SUITE', 'pseudo-layout')
+    vi.resetModules()
+    try {
+      const { default: config } = await import('../tools/e2e/playwright.audit.config.ts')
+      expect(config.projects?.map((project) => selectedSpecs(config, project))).toEqual([
+        ['pseudo-layout.spec.ts'],
+      ])
+    } finally {
+      vi.unstubAllEnvs()
+      vi.resetModules()
+    }
   })
 
   it('keeps the axe time limit and makes e2e-a11y depend on every shard', () => {
@@ -643,10 +669,9 @@ describe('required browser shards', () => {
     // Inspect the real config and inventory, not a simulated Playwright shard allocator.
     // Actual config/spec loading and shard allocation run in required e2e CI. Running
     // Playwright --list here used five subprocesses and introduced load-sensitive timeouts.
-    const measurement = /^(layout|a11y|visual|cross-engine)\.spec\.ts$/
     const applicationSpecs = readdirSync(join(root, 'tools/e2e/specs'))
       .filter((file) => file.endsWith('.spec.ts'))
-      .filter((file) => !measurement.test(file) && file !== 'site-layout.spec.ts')
+      .filter((file) => !measurementSpecName.test(file) && file !== 'site-layout.spec.ts')
       .sort()
     expect(applicationSpecs.length).toBeGreaterThan(0)
     for (const project of functionalConfig.projects ?? []) {

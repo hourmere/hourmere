@@ -4,8 +4,8 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const suite = process.argv[2]
-if (!suite || !['layout', 'a11y', 'visual', 'cross-engine'].includes(suite)) {
-  throw new Error('Expected layout, a11y, visual or cross-engine')
+if (!suite || !['layout', 'a11y', 'visual', 'cross-engine', 'pseudo-layout'].includes(suite)) {
+  throw new Error('Expected layout, a11y, visual, cross-engine or pseudo-layout')
 }
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const directory = resolve(root, process.env.HOURMERE_UI_REPORT_DIR ?? 'temp/ui-audit-reports')

@@ -942,6 +942,15 @@ input[readonly] {
   text-align: center;
 }
 
+@media not all and (min-width: 480px) {
+  .button {
+    max-inline-size: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+}
+
 /* Messages and panels */
 
 .alert {
@@ -2055,6 +2064,7 @@ input[type="radio"] {
 
 .questions {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 
@@ -2361,6 +2371,7 @@ input[type="radio"] {
 
 .weekday-toggle {
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .weekday-off {

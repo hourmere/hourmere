@@ -18,10 +18,13 @@ const widget = import.meta.glob<Catalog>('./i18n/catalogues/*/widget.ts', {
 const nonEnglishCatalogue = /\/i18n\/catalogues\/(?!en\/)[^/]+\/(common|admin|widget)\.ts$/
 const retryLoaderModule = /\/i18n\/catalogues\/(?!en\/)[^/]+\/(common|admin)\.ts\?url$/
 const retryQuery = /\.searchParams\.set\((["'`])retry\1,\s*String\(/g
+const pseudoLocaleArtifact = /__hourmereSetPseudoLocale|en-XA|ar-XB|pseudo-locale\.fixture|\[!! /u
 
 beforeAll(() => {
   // Vite otherwise inherits Vitest's NODE_ENV and keeps the development catalogue loaders.
   vi.stubEnv('NODE_ENV', 'production')
+  // The environment opt-in cannot enable the fixture in production mode.
+  vi.stubEnv('HOURMERE_E2E_PSEUDO', '1')
 })
 
 afterAll(() => {
@@ -35,15 +38,29 @@ function bundleOutputs(result: Awaited<ReturnType<typeof build>>) {
   })
 }
 
-it('keeps admin and non-English catalogue strings outside the static public bundle', async () => {
+it('keeps private catalogues lazy and the pseudo-locale out of the production bundle', async () => {
   const result = await build({
     root: resolve('apps/web'),
     configFile: resolve('apps/web/vite.config.ts'),
+    mode: 'production',
     publicDir: false,
     logLevel: 'silent',
     build: { write: false, sourcemap: false },
   })
-  const chunks = bundleOutputs(result).filter((entry) => entry.type === 'chunk')
+  const output = bundleOutputs(result)
+  const chunks = output.filter((entry) => entry.type === 'chunk')
+  for (const entry of output) {
+    expect(pseudoLocaleArtifact.test(entry.fileName), entry.fileName).toBe(false)
+    if (entry.type === 'chunk') {
+      expect(
+        Object.keys(entry.modules).some((id) => pseudoLocaleArtifact.test(id)),
+        entry.fileName,
+      ).toBe(false)
+      expect(pseudoLocaleArtifact.test(entry.code), entry.fileName).toBe(false)
+    } else if (typeof entry.source === 'string') {
+      expect(pseudoLocaleArtifact.test(entry.source), entry.fileName).toBe(false)
+    }
+  }
   // Plain dynamic imports still emit separate chunks, but cannot retry with a fresh URL.
   const retryLoaders = new Set<string>()
   for (const chunk of chunks) {

@@ -19,6 +19,12 @@
   grid-column: 1 / -1;
 }
 
+.poll-roster-entry .badge {
+  max-inline-size: 100%;
+  margin-inline: 0;
+  white-space: normal;
+}
+
 .poll-invite-fields > legend,
 .poll-invite-row > legend {
   padding: 0;

@@ -936,7 +936,7 @@ function ReplacementButton({
     <div className="api-key-replacement">
       <button
         type="button"
-        className="button button-small"
+        className="button button-small button-wrap"
         disabled={hint !== null}
         aria-label={t('Create a replacement for {0}', {
           '0': apiKey.name || apiKey.start || t('Unnamed'),
