@@ -23,6 +23,7 @@ const DEFAULT_ACCENT = '#1F4FD8'
 const TEXT_LEFT = 114
 const TEXT_WIDTH = 972
 const NATIVE_TIMEOUT = { seconds: 1 }
+const MAX_TRUNCATION_STEPS = 7
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 
 let fontRegistration: Promise<void> | undefined
@@ -93,7 +94,14 @@ function escapePango(text: string) {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 }
 
-async function rasterize(text: string, fontSize: number, color: string, wrap: boolean) {
+async function rasterize(
+  text: string,
+  fontSize: number,
+  color: string,
+  wrap: boolean,
+  signal?: AbortSignal,
+) {
+  signal?.throwIfAborted()
   return sharp({
     text: {
       text: `<span foreground="${color}">${escapePango(text)}</span>`,
@@ -116,6 +124,7 @@ async function fitText(
     wrap,
     maxHeight,
   }: { fontSize: number; color: string; wrap: boolean; maxHeight: number },
+  signal?: AbortSignal,
 ) {
   // Cap the work before normalizing or shaping saved names. Segment an extra code
   // point and discard the final cluster at the cut, where it might be incomplete.
@@ -141,21 +150,22 @@ async function fitText(
   const fits = ({ info }: Awaited<ReturnType<typeof rasterize>>) =>
     info.width <= TEXT_WIDTH && info.height <= maxHeight
   if (!capped && parts.length === clusters.length) {
-    const full = await rasterize(text, fontSize, color, wrap)
+    const full = await rasterize(text, fontSize, color, wrap, signal)
     if (fits(full)) return full
   }
   // Ask Pango for real shaped pixel bounds. Binary search caps work, and every
   // candidate ends at a grapheme boundary before the ellipsis.
   let low = 0
   let high = parts.length
-  let best = await rasterize('…', fontSize, color, wrap)
-  while (low < high) {
+  let best = await rasterize('…', fontSize, color, wrap, signal)
+  for (let step = 0; step < MAX_TRUNCATION_STEPS && low < high; step++) {
     const count = Math.ceil((low + high) / 2)
     const candidate = await rasterize(
       `${parts.slice(0, count).join('').trimEnd()}…`,
       fontSize,
       color,
       wrap,
+      signal,
     )
     if (fits(candidate)) {
       low = count
@@ -165,7 +175,10 @@ async function fitText(
   return best
 }
 
-export async function renderOgImage(inputs: OgImageInputs | undefined): Promise<Buffer> {
+export async function renderOgImage(
+  inputs: OgImageInputs | undefined,
+  signal?: AbortSignal,
+): Promise<Buffer> {
   await registerFonts()
   const accent =
     inputs?.primaryColor && /^#[0-9a-f]{6}$/i.test(inputs.primaryColor)
@@ -181,24 +194,23 @@ export async function renderOgImage(inputs: OgImageInputs | undefined): Promise<
         top,
       })
   }
-  const title = await fitText(inputs?.title ?? 'Hourmere', {
-    fontSize: 70,
-    color: '#152342',
-    wrap: true,
-    maxHeight: 222,
-  })
+  const title = await fitText(
+    inputs?.title ?? 'Hourmere',
+    { fontSize: 70, color: '#152342', wrap: true, maxHeight: 222 },
+    signal,
+  )
   place(title, TEXT_LEFT, 218 + Math.floor((222 - (title?.info.height ?? 0)) / 2))
   if (inputs) {
-    const name = await fitText(inputs.name, {
-      fontSize: 31,
-      color: '#405472',
-      wrap: false,
-      maxHeight: 62,
-    })
+    const name = await fitText(
+      inputs.name,
+      { fontSize: 31, color: '#405472', wrap: false, maxHeight: 62 },
+      signal,
+    )
     place(name, TEXT_LEFT, 147)
-    const duration = await rasterize(`${inputs.durationMinutes} min`, 29, '#405472', false)
+    const duration = await rasterize(`${inputs.durationMinutes} min`, 29, '#405472', false, signal)
     place(duration, 152, 510 - Math.floor(duration.info.height / 2))
   }
+  signal?.throwIfAborted()
   return sharp(template(accent, inputs === undefined), {
     limitInputPixels: OG_IMAGE_WIDTH * OG_IMAGE_HEIGHT,
   })

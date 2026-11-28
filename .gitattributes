@@ -3,3 +3,6 @@
 
 # Golden iCalendar fixtures assert the wire-format CRLF bytes on every checkout.
 packages/notifications/src/fixtures/*.ics -text whitespace=cr-at-eol
+
+# Bundled font licenses preserve upstream bytes, including trailing spaces.
+apps/server/src/og-fonts/*-OFL.txt -text whitespace=-blank-at-eol

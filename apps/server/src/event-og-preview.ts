@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { OpenAPIHono } from '@hono/zod-openapi'
@@ -9,7 +10,7 @@ import { getPublicEventOgImage } from '@hourmere/scheduling'
 import type { MiddlewareHandler } from 'hono'
 import { etag } from 'hono/etag'
 import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH, type OgImageInputs, renderOgImage } from './og-image.ts'
-import { createRateLimiter, PUBLIC_RATE_LIMITS, rateLimit } from './rate-limit.ts'
+import { createRateLimiter, PUBLIC_RATE_LIMITS, rateLimit, rateLimitKey } from './rate-limit.ts'
 import { isPublicRoutingContinuationPage } from './routing-form-privacy.ts'
 
 export const OG_IMAGE_PREFIX = '/api/og'
@@ -26,33 +27,36 @@ const CACHE_CONTROL = 'public, max-age=0, must-revalidate'
 const CACHE_ENTRIES = 128
 const CACHE_BYTES = 8 * 1024 * 1024
 const CONCURRENT_RENDERS = 2
+const RENDER_DEADLINE_MS = 2_000
+const TIMEOUT_CACHE_MS = 15_000
 
 interface Preview {
   png: Uint8Array<ArrayBuffer>
   etag: string
 }
 
-async function renderPreview(key: string, inputs?: OgImageInputs): Promise<Preview> {
-  const png = Uint8Array.from(await renderOgImage(inputs))
+function makePreview(key: string, image: Buffer): Preview {
+  const png = Uint8Array.from(image)
   const digest = createHash('sha256').update(key).update(png).digest('hex')
   return { png, etag: `"${digest}"` }
 }
 
-function createPreviewCache() {
-  const completed = new Map<string, Preview>()
-  const pending = new Map<string, Promise<Preview>>()
-  let bytes = 0
-  let generic: Promise<Preview> | undefined
+// Pre-rendered with renderOgImage(undefined) so even a cold fallback needs no Sharp work.
+const GENERIC_PREVIEW = makePreview(
+  'generic',
+  readFileSync(new URL('./og-generic.png', import.meta.url)),
+)
 
-  return function preview(inputs: OgImageInputs | undefined): Promise<Preview> | undefined {
-    // Keep the generic response available independently of the custom-render limit and LRU.
-    if (!inputs) {
-      generic ??= renderPreview('generic').catch((error: unknown) => {
-        generic = undefined
-        throw error
-      })
-      return generic
-    }
+function createPreviewCache() {
+  const completed = new Map<string, { response: Preview; expiresAt: number }>()
+  const pending = new Map<string, Promise<Preview>>()
+  const renderLimit = createRateLimiter(PUBLIC_RATE_LIMITS.ogImageRender)
+  let bytes = 0
+  return function preview(
+    inputs: OgImageInputs | undefined,
+    clientKey: string,
+  ): Preview | Promise<Preview> | undefined {
+    if (!inputs) return GENERIC_PREVIEW
     const key = createHash('sha256')
       .update(
         JSON.stringify([inputs.title, inputs.durationMinutes, inputs.name, inputs.primaryColor]),
@@ -61,26 +65,45 @@ function createPreviewCache() {
     const cached = completed.get(key)
     if (cached) {
       completed.delete(key)
-      completed.set(key, cached)
-      return Promise.resolve(cached)
+      if (cached.expiresAt > Date.now()) {
+        completed.set(key, cached)
+        return cached.response
+      }
+      bytes -= cached.response.png.byteLength
     }
     const running = pending.get(key)
     if (running) return running
+    if (renderLimit.peek(clientKey) !== undefined) return GENERIC_PREVIEW
     if (pending.size >= CONCURRENT_RENDERS) return undefined
+    renderLimit.hit(clientKey)
 
-    const rendering = renderPreview(key, inputs)
+    const controller = new AbortController()
+    const deadline = Promise.withResolvers<undefined>()
+    const timer = setTimeout(() => {
+      controller.abort()
+      deadline.resolve(undefined)
+    }, RENDER_DEADLINE_MS)
+    const native = renderOgImage(inputs, controller.signal).then((png) => makePreview(key, png))
+    const rendering = Promise.race([native, deadline.promise])
+      .finally(() => clearTimeout(timer))
       .then((result) => {
-        completed.set(key, result)
-        bytes += result.png.byteLength
+        const response = result ?? GENERIC_PREVIEW
+        completed.set(key, {
+          response,
+          expiresAt: result ? Infinity : Date.now() + TIMEOUT_CACHE_MS,
+        })
+        bytes += response.png.byteLength
         for (const [oldest, entry] of completed) {
           if (completed.size <= CACHE_ENTRIES && bytes <= CACHE_BYTES) break
           completed.delete(oldest)
-          bytes -= entry.png.byteLength
+          bytes -= entry.response.png.byteLength
         }
-        return result
+        return response
       })
-      .finally(() => pending.delete(key))
     pending.set(key, rendering)
+    // Sharp cannot cancel an in-flight native operation. Keep its slot until it settles;
+    // the abort signal prevents it from starting more work after the deadline.
+    void Promise.allSettled([native, rendering]).then(() => pending.delete(key))
     return rendering
   }
 }
@@ -105,15 +128,20 @@ function eventAddress(scope: string, handle: string, slug: string) {
 export function mountEventOgImages(app: OpenAPIHono, db: Db, scimResourcesEnabled: boolean) {
   const preview = createPreviewCache()
   const limit = rateLimit(createRateLimiter(PUBLIC_RATE_LIMITS.ogImage))
+  const lookupLimit = createRateLimiter(PUBLIC_RATE_LIMITS.ogImageLookup)
   app.get(`${OG_IMAGE_PREFIX}/:scope/:handle/:slug`, limit, etag(), async (c) => {
     const { scope, handle, slug } = c.req.param()
     if (scope !== 'event' && scope !== 'team') return c.notFound()
     const address = eventAddress(scope, handle, slug)
     if (address) c.set('isOgEventAddress', true)
+    const clientKey = rateLimitKey(c.var.clientIp)
     // Recheck current visibility even when the render is cached or the client sends an ETag.
-    const inputs = address && (await getPublicEventOgImage(db, address, scimResourcesEnabled))
+    const inputs =
+      address && lookupLimit.hit(clientKey) === undefined
+        ? await getPublicEventOgImage(db, address, scimResourcesEnabled)
+        : undefined
     try {
-      const response = await preview(inputs)
+      const response = await preview(inputs, clientKey)
       if (response) {
         return c.body(response.png, 200, {
           'Cache-Control': CACHE_CONTROL,

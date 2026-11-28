@@ -1,5 +1,5 @@
 import sharp from 'sharp'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { type OgImageInputs, renderOgImage } from './og-image.ts'
 
 const samples = {
@@ -80,6 +80,17 @@ describe('booking preview raster', () => {
       ·███████··████████·█······
       ··························"
     `)
+  })
+
+  it('caps truncation layouts even for a full-length mixed-script title', async ({
+    onTestFinished,
+  }) => {
+    const toBuffer = vi.spyOn(sharp.prototype, 'toBuffer')
+    onTestFinished(() => toBuffer.mockRestore())
+    await renderOgImage({ title: `iii${'计'.repeat(157)}`, name: 'Ada', durationMinutes: 30 })
+    const layouts = toBuffer.mock.calls.filter(([options]) => options !== undefined)
+    // Full title, ellipsis and up to seven candidates, then the short name and duration.
+    expect(layouts.length).toBeLessThanOrEqual(11)
   })
 
   it('shapes and reorders Arabic and Hebrew together with an emoji', async () => {

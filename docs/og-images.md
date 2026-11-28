@@ -43,11 +43,27 @@ as soon as the old address ceases to resolve. HTTP caches may store the image an
 revalidate before reuse (`public, max-age=0, must-revalidate`). Messaging apps may retain
 previews according to their own policies.
 
-The image routes use the existing public client-IP rate limiter. Rendering constrains
-input sizes and concurrent work and reuses a bounded cache of completed images.
+Personal and team image routes share three budgets per client IP per minute on each server
+process. The endpoint accepts 600 requests and then returns 429 with `Retry-After`. Up to 120
+requests can check event eligibility in the database. This includes cache hits and conditional
+requests for a valid event address. Up to 60 requests can start a new custom render. Requests
+that reuse a completed or in-progress render skip the render budget. When a lookup or render
+budget is exhausted, the endpoint serves the generic PNG with a 200 response for ordinary requests.
+
+The server runs up to two custom renders at once and returns 503 when a new render cannot get a
+slot. Each custom render has a two-second deadline, retains the one-second Sharp timeout, and
+uses at most seven truncation steps per text field. At the deadline the server switches to the
+bundled generic PNG and caches that fallback for the same inputs for 15 seconds. An already
+running native operation keeps its slot until it finishes. The server starts no further work
+on the event image for that attempt. Shared font initialization may finish in the background.
 
 中文：公开且已列出的个人或团队预约链接可显示 1200 × 630 预览。图片只使用已保存的活动标题、
 默认时长、公开主持人或团队名称以及已公开的品牌主色，不使用头像、标志、邮箱、受邀人资料、
 私人地点或链接凭证。隐藏、停用、删除、未公开及不存在的活动统一返回同一张 Hourmere 通用图。
 一次性预约和分流续接链接不参与此功能。HTTP 缓存每次复用前须重新验证，服务器会检查当前活动状态。
 聊天应用可能按其自身策略保留旧预览。
+
+个人和团队图片路由在每个服务进程上共用每 IP 每分钟 600 次请求、120 次活动资格查询和 60 次新图片渲染的额度。
+超过请求额度返回 429。超过查询或渲染额度时返回通用图。即使图片命中缓存，也要重新查询有效地址对应的活动状态。
+自定义图片渲染总时限为两秒，Sharp 超时设置仍为一秒，每个文本字段最多尝试七次截断。达到总时限时改用内置通用图，
+并针对同一组输入缓存该通用图 15 秒。

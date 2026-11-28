@@ -6,9 +6,9 @@ import { createDb, type Db } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { createFixtures, type Fixtures } from '@hourmere/scheduling/testing'
 import sharp from 'sharp'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { type AppDeps, createApp } from './app.ts'
-import { renderOgImage } from './og-image.ts'
+import * as ogImage from './og-image.ts'
 import { PUBLIC_RATE_LIMITS } from './rate-limit.ts'
 import { oneTimeBookingRoutes } from './routes/one-time-bookings.ts'
 import { publicRoutes } from './routes/public.ts'
@@ -25,6 +25,7 @@ const base: Pick<AppDeps, 'authHandler' | 'resolveCaller' | 'publicUrl' | 'check
 const personal = '/api/og/event/ada'
 const team = '/api/og/team/Research-Team'
 const missing = `${personal}/missing`
+const invalid = `${personal}/invalid_slug`
 
 async function image(response: Response) {
   expect(response.status).toBe(200)
@@ -168,7 +169,7 @@ describe.skipIf(!serverUrl)('event link previews', () => {
       height: 630,
     })
     expect(personalImage.png).toEqual(
-      await renderOgImage({
+      await ogImage.renderOgImage({
         title: 'Intro & planning',
         durationMinutes: 45,
         name: 'Ada Lovelace',
@@ -176,7 +177,7 @@ describe.skipIf(!serverUrl)('event link previews', () => {
     )
     const teamImage = await image(await app.request(`${team}/intake`))
     expect(teamImage.png).toEqual(
-      await renderOgImage({
+      await ogImage.renderOgImage({
         title: 'Team intake',
         durationMinutes: 30,
         name: 'Research',
@@ -295,12 +296,18 @@ describe.skipIf(!serverUrl)('event link previews', () => {
     expect(await image(await conditional(`${personal}/revised-address`, thirdTag))).toEqual(generic)
   })
 
-  it('limits requests across both image paths and refuses a forged forwarding header', async () => {
+  it('allows a larger generic budget across both paths and rejects forged forwarding', async () => {
     const limited = createApp({ ...base, eventOgImageDb: db })
     const { limit, windowSeconds } = PUBLIC_RATE_LIMITS.ogImage
-    for (let i = 0; i < limit; i++) {
-      const path = i % 2 === 0 ? missing : `${team}/missing`
-      expect((await limited.request(path)).status).toBe(200)
+    const generic = await limited.request(invalid)
+    expect(generic.status).toBe(200)
+    const genericTag = generic.headers.get('etag')
+    expect(genericTag).toBeTruthy()
+    for (let i = 1; i < limit; i++) {
+      const path = i % 2 === 0 ? invalid : `${team}/invalid_slug`
+      const response = await limited.request(path)
+      expect(response.status).toBe(200)
+      expect(response.headers.get('etag')).toBe(genericTag)
     }
     const refused = await limited.request(`${team}/missing`, {
       headers: { 'X-Forwarded-For': '192.0.2.1' },
@@ -311,5 +318,84 @@ describe.skipIf(!serverUrl)('event link previews', () => {
     expect(retryAfter).toBeGreaterThan(0)
     expect(retryAfter).toBeLessThanOrEqual(windowSeconds)
     expect(await refused.json()).toEqual({ error: 'rate_limited' })
+  })
+
+  it('limits database lookups across both paths even for a cached conditional request', async () => {
+    let queries = 0
+    const observed = db.withPlugin({
+      transformQuery({ node }) {
+        queries++
+        return node
+      },
+      async transformResult({ result }) {
+        return result
+      },
+    })
+    const limited = createApp({ ...base, eventOgImageDb: observed })
+    const generic = await image(await limited.request(invalid))
+    expect(queries).toBe(0)
+    const path = `${personal}/intro`
+    const first = await limited.request(path)
+    expect(first.status).toBe(200)
+    const tag = first.headers.get('etag') ?? ''
+    const headers = { 'If-None-Match': tag }
+    const { limit } = PUBLIC_RATE_LIMITS.ogImageLookup
+    for (let i = 1; i < limit; i++) {
+      const before = queries
+      const response =
+        i % 2 === 0
+          ? await limited.request(path, { headers })
+          : await limited.request(`${team}/missing-${i}`)
+      expect(response.status).toBe(i % 2 === 0 ? 304 : 200)
+      expect(queries).toBeGreaterThan(before)
+    }
+    const before = queries
+    const fallback = await limited.request(path, { headers })
+    expect((await image(fallback)).png).toEqual(generic.png)
+    expect((await image(await limited.request(`${team}/intake`))).png).toEqual(generic.png)
+    expect(queries).toBe(before)
+  })
+
+  it('limits uncached renders across both paths while serving cached and generic previews', async ({
+    onTestFinished,
+  }) => {
+    const custom = await ogImage.renderOgImage({
+      title: 'Render budget fixture',
+      name: 'Ada',
+      durationMinutes: 30,
+    })
+    // Exercise the actual cache and lookup path without rasterizing every unique title.
+    const render = vi.spyOn(ogImage, 'renderOgImage').mockResolvedValue(custom)
+    onTestFinished(() => {
+      render.mockRestore()
+    })
+    const limited = createApp({ ...base, eventOgImageDb: db })
+    const generic = (await image(await limited.request(invalid))).png
+    const firstPath = `${personal}/intro`
+    const first = await image(await limited.request(firstPath))
+    expect(first.png).toEqual(custom)
+    const eventId = await fixtures.eventType(host.organizationId, host.userId, {
+      slug: 'render-budget',
+    })
+    const { limit } = PUBLIC_RATE_LIMITS.ogImageRender
+    for (let i = 1; i < limit; i++) {
+      await db
+        .updateTable('event_types')
+        .set({ title: `Preview ${i}` })
+        .where('id', '=', eventId)
+        .execute()
+      const response = await limited.request(`${personal}/render-budget`)
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toBe('image/png')
+    }
+    expect((await image(await limited.request(`${team}/intake`))).png).toEqual(generic)
+    expect(await image(await limited.request(firstPath))).toEqual(first)
+    expect((await image(await limited.request(missing))).png).toEqual(generic)
+    expect(render.mock.calls.filter(([inputs]) => inputs !== undefined)).toHaveLength(limit)
+
+    const freshClient = { incoming: { socket: { remoteAddress: '192.0.2.2' } } }
+    expect((await image(await limited.request(`${team}/intake`, {}, freshClient))).png).toEqual(
+      custom,
+    )
   })
 })
