@@ -659,4 +659,7 @@ export const common = {
   'departureHandoff.uncertain': '无法确认你的决定是否已记录。再次尝试前，请先重新查看提议。',
   'departureHandoff.rateLimited': '尝试次数过多，请稍候再查看提议。',
   'departureHandoff.currentUntilComplete': '团队完成交接之前，当前预约仍保持确认。',
+
+  // Admin mobile navigation
+  'Navigation menu': '导航菜单',
 } as const

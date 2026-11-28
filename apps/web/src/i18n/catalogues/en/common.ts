@@ -689,4 +689,7 @@ export const common = {
     'Too many attempts. Wait a moment before checking the offer again.',
   'departureHandoff.currentUntilComplete':
     'Your current booking stays confirmed until the team completes the handoff.',
+
+  // Admin mobile navigation
+  'Navigation menu': 'Navigation menu',
 } as const

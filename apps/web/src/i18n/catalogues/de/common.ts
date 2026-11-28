@@ -708,4 +708,7 @@ export const common = {
     'Zu viele Versuche. Warten Sie einen Moment, bevor Sie den Vorschlag erneut prüfen.',
   'departureHandoff.currentUntilComplete':
     'Ihr aktueller Termin bleibt bestätigt, bis das Team die Übergabe abgeschlossen hat.',
+
+  // Admin mobile navigation
+  'Navigation menu': 'Navigationsmenü',
 } as const

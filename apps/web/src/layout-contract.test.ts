@@ -138,40 +138,32 @@ describe('responsive shell and shared CSS contract', () => {
     expect(rule('.layout', desktop)).toContain(
       'grid-template-columns: var(--sidebar-width) minmax(0, 1fr);',
     )
-    expect(rule('.sidebar-inner', desktop)).toContain('position: sticky;')
-    expect(rule('.sidebar-inner', desktop)).toContain('top: var(--sidebar-top);')
-    expect(rule('.sidebar-inner', desktop)).toContain('flex-direction: column;')
+    expect(rule('.sidebar-inner:not([hidden])', desktop)).toContain('position: sticky;')
+    expect(rule('.sidebar-inner:not([hidden])', desktop)).toContain(
+      'inset-block-start: var(--sidebar-top);',
+    )
+    expect(rule('.sidebar-inner:not([hidden])', desktop)).toContain('flex-direction: column;')
     expect(rule('.sidenav', desktop)).toContain('flex: 1;')
     expect(rule('.sidenav', desktop)).toContain('overflow-y: auto;')
-    expect(rule('.sidenav a', desktop)).toContain('white-space: normal;')
-    expect(rule('.sidenav a', desktop)).toContain('overflow-wrap: anywhere;')
-    expect(rule('.account-menu', desktop)).toContain('flex: none;')
+    expect(rule('.account-menu')).toContain('flex: none;')
     expect(rule('.account-panel', desktop)).toContain(
-      'inset-block: auto calc(100% + var(--space-1));',
+      'inset-block-end: calc(100% + var(--space-1));',
     )
-    expect(rule('.sidebar-inner', '@media (max-height: 500px)')).toContain('--sidebar-top: 0px;')
+    expect(rule('.sidebar-inner:not([hidden])', '@media (max-height: 500px)')).toContain(
+      '--sidebar-top: 0px;',
+    )
   })
 
-  it('reveals overflowing horizontal navigation with noninteractive edge fades', () => {
-    expect(rule('.sidenav-primary::before,\n.sidenav-primary::after')).toContain(
-      'pointer-events: none;',
+  it('gives compact navigation controls 44px targets independently of the pointer', () => {
+    expect(rule('.navigation-toggle')).toContain('min-inline-size: 44px;')
+    expect(rule('.navigation-toggle,\n.integration-toggle,\n.account-toggle')).toContain(
+      'min-block-size: 44px;',
     )
-    expect(rule('.sidenav-primary::before')).toContain(
-      'linear-gradient(to right, var(--surface), transparent)',
+    const controls = rule(
+      '.sidebar[data-compact="true"] :is(.sidenav a, .account-panel select, .account-panel button)',
     )
-    expect(rule('.sidenav-primary::after')).toContain(
-      'linear-gradient(to left, var(--surface), transparent)',
-    )
-    expect(
-      rule(
-        '.sidenav-primary[data-scroll-start="false"]::before,\n.sidenav-primary[data-scroll-end="false"]::after',
-      ),
-    ).toContain('opacity: 1;')
-    expect(rule('.sidenav-primary ul')).toContain('scroll-padding-inline: var(--space-5);')
-    expect(rule('.sidenav-primary a')).toContain('scroll-margin-inline: var(--space-5);')
-    expect(
-      rule('.sidenav-primary::before,\n  .sidenav-primary::after', '@media (min-width: 960px)'),
-    ).toContain('display: none;')
+    expect(controls).toContain('min-inline-size: 44px;')
+    expect(controls).toContain('min-block-size: 44px;')
   })
 
   it('respects the body text preference and keeps every editable field at least 16px', () => {
@@ -210,7 +202,7 @@ describe('responsive shell and shared CSS contract', () => {
   it('uses small viewport heights and keeps the centered and public fallbacks', () => {
     expect(rule('.centered')).toContain('min-height: 100vh;')
     expect(rule('.centered', '@supports (height: 100svh)')).toContain('min-height: 100svh;')
-    const sidebar = rule('.sidebar-inner', '@media (min-width: 960px)')
+    const sidebar = rule('.sidebar-inner:not([hidden])', '@media (min-width: 960px)')
     expect(sidebar).toContain('block-size: calc(100svh - var(--sidebar-top));')
     const publicSheet = sheets.find(({ path }) => path === 'public/public.css')?.source ?? ''
     const publicRules = blocks(publicSheet)

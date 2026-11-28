@@ -1,4 +1,13 @@
-import { type MouseEvent, Suspense, useEffect, useRef, useState } from 'react'
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  Suspense,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { Link, matchPath, NavLink, Outlet, useLocation, useOutletContext } from 'react-router'
 import { errorMessage } from '../api/errors.ts'
 import { useI18n } from '../i18n/runtime.tsx'
@@ -65,17 +74,7 @@ export type AppShellContext = {
   teamOwnershipTransferEnabled: boolean
 }
 
-function keepActiveVisible(list: HTMLUListElement) {
-  const selected = list.querySelector('[aria-current="page"]')
-  if (!selected) return
-  const style = getComputedStyle(list)
-  const edge = list.getBoundingClientRect().left + list.clientLeft
-  const left = edge + (Number.parseFloat(style.scrollPaddingInlineStart) || 0)
-  const right = edge + list.clientWidth - (Number.parseFloat(style.scrollPaddingInlineEnd) || 0)
-  const item = selected.getBoundingClientRect()
-  if (item.left < left) list.scrollLeft += item.left - left
-  else if (item.right > right) list.scrollLeft += item.right - right
-}
+const DESKTOP_NAVIGATION = '(min-width: 960px)'
 
 function ShellNavLink({
   to,
@@ -152,7 +151,7 @@ export function RequireRoutingForms() {
 }
 
 function Shell() {
-  const { locale, t, ui } = useI18n()
+  const { t, ui } = useI18n()
   const teamAccess = useTeamManagementAccess()
 
   const me = useMe()
@@ -199,9 +198,16 @@ function Shell() {
   const { signOut, notice, setNotice } = useSession()
   const [signOutError, setSignOutError] = useState<UiText | null>(null)
   const [spaceError, setSpaceError] = useState<UiText | null>(null)
-  const [navEdges, setNavEdges] = useState({ start: true, end: true })
+  const [compact, setCompact] = useState(
+    () => window.matchMedia?.(DESKTOP_NAVIGATION).matches === false,
+  )
+  const [navigationOpen, setNavigationOpen] = useState(false)
+  const navigationId = useId()
+  const navigationToggle = useRef<HTMLButtonElement>(null)
+  const navigationPanel = useRef<HTMLDivElement>(null)
+  const resizeFocus = useRef<'toggle' | 'link' | null>(null)
+  const focusMainAfterClose = useRef(false)
   const main = useRef<HTMLElement>(null)
-  const primaryList = useRef<HTMLUListElement>(null)
   const location = useLocation()
   const { pathname } = location
   const canRenewHere =
@@ -210,53 +216,72 @@ function Shell() {
       matchPath({ path, end: false }, pathname),
     )
   const widePage = WIDE_PAGES.includes(pathname) || matchPath(`${PATHS.eventTypes}/:id`, pathname)
-  const shownPath = useRef(pathname)
+  const previousLocation = useRef(location)
   const confirmLeave = useConfirmLeave()
 
-  // After navigating, start keyboard and screen reader users at the new page's content,
-  // as a full page load would. Not on the first page: focus starts at the top then.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: translated navigation widths change with locale
   useEffect(() => {
-    // On narrow screens the navigation scrolls sideways; keep the current page's link in view.
-    // scrollIntoView also changes the browser's sequential focus starting point, which
-    // skips the skip link on the first Tab. Scroll only the navigation list horizontally.
-    const list = primaryList.current
-    if (list) keepActiveVisible(list)
-    if (shownPath.current === pathname) return
-    shownPath.current = pathname
-    setSpaceError(null)
-    main.current?.focus()
-  }, [pathname, locale])
+    const desktop = window.matchMedia?.(DESKTOP_NAVIGATION)
+    if (!desktop) return
 
-  // Fade only the edges that hide more navigation, including after zoom or a locale change.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: instance and role discovery can add navigation items after mount
-  useEffect(() => {
-    const list = primaryList.current
-    if (!list) return
-    const updateEdges = () => {
-      const start = list.scrollLeft <= 1
-      const end = list.scrollLeft + list.clientWidth >= list.scrollWidth - 1
-      setNavEdges((previous) =>
-        previous.start === start && previous.end === end ? previous : { start, end },
-      )
+    function resize({ matches }: MediaQueryListEvent) {
+      const focused = document.activeElement
+      if (
+        matches &&
+        (focused === navigationToggle.current || focused?.matches('.integration-toggle'))
+      ) {
+        resizeFocus.current = 'link'
+      } else if (!matches && navigationPanel.current?.contains(focused)) {
+        resizeFocus.current = 'toggle'
+      }
+      setNavigationOpen(false)
+      setCompact(!matches)
     }
-    const updateLayout = () => {
-      keepActiveVisible(list)
-      updateEdges()
+
+    desktop.addEventListener('change', resize)
+    return () => desktop.removeEventListener('change', resize)
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!navigationOpen && focusMainAfterClose.current) {
+      focusMainAfterClose.current = false
+      main.current?.focus()
+    } else if (compact && resizeFocus.current === 'toggle') {
+      navigationToggle.current?.focus()
     }
-    updateLayout()
-    list.addEventListener('scroll', updateEdges, { passive: true })
-    window.addEventListener('resize', updateLayout)
-    const observer =
-      typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(updateLayout)
-    observer?.observe(list)
-    for (const item of list.children) observer?.observe(item)
-    return () => {
-      list.removeEventListener('scroll', updateEdges)
-      window.removeEventListener('resize', updateLayout)
-      observer?.disconnect()
+    if (resizeFocus.current === 'link' || navigationOpen) {
+      navigationPanel.current?.querySelector<HTMLAnchorElement>('nav a')?.focus()
     }
-  }, [showWorkflows, showRoutingForms, showMeetingPolls, managesTeam, showAuditLog])
+    resizeFocus.current = null
+  }, [compact, navigationOpen])
+
+  // Move focus to the content on a new page, as a full page load would.
+  useLayoutEffect(() => {
+    const previous = previousLocation.current
+    if (previous === location) return
+    previousLocation.current = location
+    if (previous.pathname !== pathname) {
+      setSpaceError(null)
+      // The inline panel changes the content's scroll position when it collapses.
+      if (navigationOpen) focusMainAfterClose.current = true
+      else main.current?.focus()
+    } else if (navigationOpen && navigationPanel.current?.contains(document.activeElement)) {
+      navigationToggle.current?.focus()
+    }
+    setNavigationOpen(false)
+  }, [location, navigationOpen, pathname])
+
+  function closeNavigation() {
+    setNavigationOpen(false)
+    navigationToggle.current?.focus()
+  }
+
+  function handleNavigationKeys(event: KeyboardEvent<HTMLDivElement>) {
+    if (navigationOpen && event.key === 'Escape' && !event.defaultPrevented) {
+      event.preventDefault()
+      event.stopPropagation()
+      closeNavigation()
+    }
+  }
 
   // A notice belongs to one page: drop it once the person is elsewhere, also when it arrives
   // after they left. (Not on the page starting over in place, which is what it explains.)
@@ -319,28 +344,43 @@ function Shell() {
         </div>
       )}
       <div className="layout">
-        <div className="sidebar">
-          <div className="sidebar-inner">
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: Escape is handled for the focused disclosure controls. */}
+        <div className="sidebar" data-compact={compact} onKeyDown={handleNavigationKeys}>
+          <button
+            type="button"
+            className="navigation-toggle"
+            ref={navigationToggle}
+            hidden={!compact}
+            aria-expanded={navigationOpen}
+            aria-controls={navigationId}
+            onClick={() => {
+              if (navigationOpen) closeNavigation()
+              else setNavigationOpen(true)
+            }}
+          >
+            <ShellIcon name={navigationOpen ? 'close' : 'menu'} />
+            {t('Navigation menu')}
+          </button>
+          <div
+            id={navigationId}
+            className="sidebar-inner"
+            ref={navigationPanel}
+            hidden={compact && !navigationOpen}
+          >
             <nav className="sidenav" aria-label={t('Main')}>
-              <div
-                className="sidenav-primary"
-                data-scroll-start={navEdges.start}
-                data-scroll-end={navEdges.end}
-              >
-                <ul ref={primaryList} data-layout-scroll="horizontal">
-                  {(showRoutingForms ? [...PRIMARY_NAV, ROUTING_FORM_NAV] : PRIMARY_NAV)
-                    .filter(({ to }) => {
-                      if (to === PATHS.teamBookings) return managesTeam
-                      if (to === PATHS.meetingPolls) return showMeetingPolls
-                      if (to === PATHS.workflows) return showWorkflows
-                      if (to === PATHS.auditLog) return showAuditLog
-                      return true
-                    })
-                    .map((item) => (
-                      <ShellNavLink key={item.to} {...item} label={t(item.label)} />
-                    ))}
-                </ul>
-              </div>
+              <ul className="sidenav-primary">
+                {(showRoutingForms ? [...PRIMARY_NAV, ROUTING_FORM_NAV] : PRIMARY_NAV)
+                  .filter(({ to }) => {
+                    if (to === PATHS.teamBookings) return managesTeam
+                    if (to === PATHS.meetingPolls) return showMeetingPolls
+                    if (to === PATHS.workflows) return showWorkflows
+                    if (to === PATHS.auditLog) return showAuditLog
+                    return true
+                  })
+                  .map((item) => (
+                    <ShellNavLink key={item.to} {...item} label={t(item.label)} />
+                  ))}
+              </ul>
               <IntegrationNav pathname={pathname} />
             </nav>
             <AccountMenu user={me.user} confirmLeave={confirmLeave} onSignOut={handleSignOut} />

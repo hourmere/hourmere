@@ -1,4 +1,5 @@
 import { accountMenuButton, accountMenuPanel } from '../account-menu.ts'
+import { adminMenuButton, openAdminNavigation } from '../admin-menu.ts'
 import { openAuditPage } from '../audit-pages.ts'
 import { expect, test } from '../fixtures.ts'
 import { focusedMeasurement } from '../layout.ts'
@@ -17,6 +18,7 @@ for (const [locale, theme] of [
     if (mobile) await page.setViewportSize({ width: 320, height: 568 })
     await page.emulateMedia({ colorScheme: theme })
     await openAuditPage(page, app, 'event-types', { locale })
+    await openAdminNavigation(page)
     const zh = locale === 'zh-CN'
     const integrationName = zh ? '集成' : 'Integrations'
     const nav = page.getByRole('navigation', { name: zh ? '主导航' : 'Main', exact: true })
@@ -75,6 +77,8 @@ for (const [locale, theme] of [
     await expect(page).toHaveURL(/\/app\/api-keys$/)
     await expect(page.getByRole('main')).toBeFocused()
     if (mobile) {
+      await expect(adminMenuButton(page)).toHaveAttribute('aria-expanded', 'false')
+      await openAdminNavigation(page)
       await expect(toggle).toHaveAttribute('aria-expanded', 'false')
       await expect(toggle).toHaveAttribute('aria-current', 'location')
     } else await expect(apiKeys).toHaveAttribute('aria-current', 'page')

@@ -279,62 +279,36 @@ pre,
 }
 
 .sidebar {
-  min-width: 0;
+  min-inline-size: 0;
   background: var(--surface);
-  border-bottom: 1px solid var(--border);
+  border-block-end: 1px solid var(--border);
 }
 
-.sidebar-inner,
-.sidenav-primary,
-.integration-nav,
-.account-menu {
-  position: relative;
+.navigation-toggle {
+  min-inline-size: 44px;
+  margin: var(--space-2) var(--space-4);
 }
 
-/* The fades sit outside the scroller so they stay at the edges of the strip. */
-.sidenav-primary::before,
-.sidenav-primary::after {
-  position: absolute;
-  inset-block: 0;
-  z-index: 1;
-  width: var(--space-5);
-  opacity: 0;
-  pointer-events: none;
-  content: "";
+.navigation-toggle:not([hidden]) {
+  display: inline-flex;
 }
 
-.sidenav-primary::before {
-  left: 0;
-  background: linear-gradient(to right, var(--surface), transparent);
-}
-
-.sidenav-primary::after {
-  right: 0;
-  background: linear-gradient(to left, var(--surface), transparent);
-}
-
-.sidenav-primary[data-scroll-start="false"]::before,
-.sidenav-primary[data-scroll-end="false"]::after {
-  opacity: 1;
+.sidenav {
+  padding: var(--space-2) var(--space-4);
 }
 
 .sidenav ul {
+  display: grid;
+  gap: var(--space-1);
   margin: 0;
+  padding: 0;
   list-style: none;
 }
 
-.sidenav-primary ul {
-  display: flex;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-4);
-  overflow-x: auto;
-  scroll-padding-inline: var(--space-5);
-}
-
 .sidenav a,
+.navigation-toggle,
 .integration-toggle,
 .account-toggle {
-  display: flex;
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
@@ -342,20 +316,23 @@ pre,
   color: var(--muted);
   font-weight: 600;
   text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
-.sidenav-primary a {
-  white-space: nowrap;
-  scroll-margin-inline: var(--space-5);
+.sidenav a,
+.integration-toggle,
+.account-toggle {
+  display: flex;
 }
 
 .shell-icon {
   flex: none;
 }
 
+.navigation-toggle,
 .integration-toggle,
 .account-toggle {
-  min-height: 44px;
+  min-block-size: 44px;
   border: 0;
   background: var(--surface);
   font: inherit;
@@ -366,6 +343,7 @@ pre,
 
 @media (hover: hover) {
   .sidenav a:hover,
+  .navigation-toggle:hover,
   .integration-toggle:hover,
   .account-toggle:hover {
     background: var(--surface-muted);
@@ -374,70 +352,52 @@ pre,
 }
 
 .sidenav a[aria-current="page"],
+.navigation-toggle[aria-expanded="true"],
 .integration-toggle[aria-current="location"] {
   background: var(--accent-soft);
   color: var(--accent-soft-text);
 }
 
 .integration-nav {
-  padding: var(--space-2) var(--space-4);
-  padding-inline-end: calc(44px + var(--space-4) + var(--space-2));
-  border-top: 1px solid var(--border);
-}
-
-.integration-heading,
-:where(.integration-toggle[aria-expanded="false"]) + .integration-links {
-  display: none;
+  margin-block-start: var(--space-2);
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--border);
 }
 
 .integration-toggle {
-  max-width: 100%;
-  overflow-wrap: anywhere;
+  max-inline-size: 100%;
+  min-inline-size: 44px;
+}
+
+.integration-heading,
+.sidebar[data-compact="false"] .integration-toggle,
+.sidebar[data-compact="true"] .integration-toggle[aria-expanded="false"] + .integration-links {
+  display: none;
 }
 
 .integration-toggle .shell-icon:last-child,
 .account-toggle .shell-icon {
-  width: 16px;
-  height: 16px;
-}
-
-.integration-links,
-.account-panel {
-  position: absolute;
-  inset-block-start: 100%;
-  z-index: 8;
-  width: min(18rem, calc(100vw - 2 * var(--space-4)));
-  max-height: 60vh;
-  overflow-y: auto;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-small);
-  background: var(--surface);
-  box-shadow: var(--shadow);
-}
-
-.integration-links {
-  inset-inline-start: var(--space-4);
-  padding: var(--space-2);
-  overflow-wrap: anywhere;
+  inline-size: 16px;
+  block-size: 16px;
 }
 
 .account-menu {
-  position: absolute;
-  inset-inline-end: var(--space-4);
-  inset-block-end: var(--space-2);
+  position: relative;
+  flex: none;
+  padding: var(--space-2) var(--space-4);
+  border-block-start: 1px solid var(--border);
 }
 
 .account-toggle {
-  justify-content: center;
-  min-width: 44px;
-  padding: var(--space-1);
+  inline-size: 100%;
+  min-inline-size: 44px;
 }
 
 .account-initials {
   display: grid;
   flex: none;
-  width: 34px;
-  height: 34px;
+  inline-size: 34px;
+  block-size: 34px;
   place-items: center;
   border-radius: 50%;
   background: var(--accent-soft);
@@ -446,26 +406,25 @@ pre,
 }
 
 .account-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.account-toggle .shell-icon {
-  display: none;
+  flex: 1;
+  font-size: var(--text-sm);
 }
 
 .account-panel {
-  inset-inline-end: 0;
-  margin-block-start: var(--space-2);
   padding: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  box-shadow: var(--shadow);
 }
 
 .account-email {
   overflow-wrap: anywhere;
+}
+
+.sidebar[data-compact="true"] :is(.sidenav a, .account-panel select, .account-panel button) {
+  min-inline-size: 44px;
+  min-block-size: 44px;
 }
 
 main {
@@ -503,14 +462,14 @@ main {
   }
 
   .sidebar {
-    border-right: 1px solid var(--border);
-    border-bottom: 0;
+    border-inline-end: 1px solid var(--border);
+    border-block-end: 0;
   }
 
-  .sidebar-inner {
+  .sidebar-inner:not([hidden]) {
     --sidebar-top: var(--topbar-height);
     position: sticky;
-    top: var(--sidebar-top);
+    inset-block-start: var(--sidebar-top);
     z-index: 6;
     display: flex;
     flex-direction: column;
@@ -523,25 +482,9 @@ main {
     overflow-y: auto;
   }
 
-  .sidenav-primary::before,
-  .sidenav-primary::after {
-    display: none;
-  }
-
-  .sidenav-primary ul {
-    flex-direction: column;
-    padding: 0;
-    overflow: visible;
-  }
-
-  .sidenav a {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
   .integration-nav {
     margin-block-start: var(--space-3);
-    padding: var(--space-3) 0 0;
+    padding-block-start: var(--space-3);
   }
 
   .integration-heading {
@@ -552,57 +495,17 @@ main {
     font-weight: 600;
   }
 
-  .integration-toggle {
-    display: none;
-  }
-
-  .integration-links {
-    position: static;
-    display: grid;
-    gap: var(--space-1);
-    width: auto;
-    max-height: none;
-    padding: 0;
-    overflow: visible;
-    border: 0;
-    box-shadow: none;
-  }
-
   .account-menu {
-    position: relative;
-    inset: auto;
-    flex: none;
-    padding: var(--space-2) var(--space-3);
-    border-top: 1px solid var(--border);
-  }
-
-  .account-toggle {
-    justify-content: flex-start;
-    width: 100%;
     padding-inline: var(--space-3);
   }
 
-  .account-label {
-    position: static;
-    flex: 1;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip-path: none;
-    font-size: var(--text-sm);
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  .account-toggle .shell-icon {
-    display: block;
-  }
-
   .account-panel {
-    inset-block: auto calc(100% + var(--space-1));
-    inset-inline: var(--space-3) auto;
-    width: calc(100% - 2 * var(--space-3));
-    margin: 0;
+    position: absolute;
+    inset-block-end: calc(100% + var(--space-1));
+    inset-inline: var(--space-3);
+    z-index: 8;
+    max-block-size: 60vh;
+    overflow-y: auto;
   }
 
   main {
@@ -615,7 +518,7 @@ main {
     position: static;
   }
 
-  .sidebar-inner {
+  .sidebar-inner:not([hidden]) {
     --sidebar-top: 0px;
   }
 }

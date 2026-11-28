@@ -700,4 +700,7 @@ export const common = {
     'Demasiados intentos. Espere un momento antes de volver a consultar la propuesta.',
   'departureHandoff.currentUntilComplete':
     'Su reserva actual sigue confirmada hasta que el equipo complete el traspaso.',
+
+  // Admin mobile navigation
+  'Navigation menu': 'Menú de navegación',
 } as const

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { lazy, type ReactNode, Suspense } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router'
@@ -8,7 +8,7 @@ import { InterfaceScope } from '../i18n/runtime.tsx'
 import { chooseLanguage } from '../i18n/store.ts'
 import { registerCatalog } from '../i18n/translate.ts'
 import { fakeApi, json } from '../test/fake-api.tsx'
-import { UnsavedChangesProvider } from '../unsaved-changes.tsx'
+import { UnsavedChangesProvider, useUnsavedChanges } from '../unsaved-changes.tsx'
 import { AppShell } from './AppShell.tsx'
 
 registerCatalog(admin)
@@ -50,12 +50,12 @@ function ShellProviders({ children }: { children: ReactNode }) {
   )
 }
 
-function shell(path = '/app/event-types') {
+function shell(path = '/app/event-types', content: ReactNode = <h1>Page content</h1>) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route element={<AppShell />}>
-          <Route path="*" element={<h1>Page content</h1>} />
+          <Route path="*" element={content} />
         </Route>
       </Routes>
     </MemoryRouter>,
@@ -63,11 +63,27 @@ function shell(path = '/app/event-types') {
   )
 }
 
-function primaryList() {
-  const nav = screen.getByRole('navigation')
-  const list = nav.querySelector<HTMLUListElement>('[data-layout-scroll="horizontal"]')
-  if (!list) throw new Error('The main navigation needs a horizontal list')
-  return list
+function mobileViewport() {
+  const desktopQuery = Object.assign(new EventTarget(), { matches: false })
+  vi.stubGlobal('matchMedia', (query: string) => {
+    if (query !== '(min-width: 960px)') throw new Error(`Unexpected media query: ${query}`)
+    return desktopQuery
+  })
+  return {
+    setDesktop(matches: boolean) {
+      act(() => {
+        desktopQuery.matches = matches
+        desktopQuery.dispatchEvent(Object.assign(new Event('change'), { matches }))
+      })
+    },
+  }
+}
+
+function mobileMenu(label = 'Navigation menu') {
+  const toggle = screen.getByRole('button', { name: label })
+  const panel = document.getElementById(toggle.getAttribute('aria-controls') ?? '')
+  if (!panel) throw new Error('The navigation toggle must control a panel in the document')
+  return { toggle, panel }
 }
 
 describe('admin shell layout', () => {
@@ -104,15 +120,18 @@ describe('admin shell layout', () => {
     ['en', 'Main', 'Integrations', 'Event types', 'Calendars'],
     ['zh-CN', '主导航', '集成', '活动类型', '日历'],
   ] as const)(
-    'keeps everyday links in the horizontal strip and groups integrations in %s',
+    'keeps everyday links and groups integrations in %s',
     (language, main, integrations, eventTypes, calendars) => {
       chooseLanguage(language)
       shell('/app/calendars')
       const nav = screen.getByRole('navigation', { name: main })
       const group = within(nav).getByRole('region', { name: integrations })
-      const primary = within(primaryList())
-      expect(primary.getByRole('link', { name: eventTypes })).toBeDefined()
-      expect(primary.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(
+      expect(within(nav).getByRole('link', { name: eventTypes })).toBeDefined()
+      expect(
+        within(nav)
+          .getAllByRole('link')
+          .map((link) => link.getAttribute('href')),
+      ).toEqual(
         expect.arrayContaining([
           '/app/event-types',
           '/app/availability',
@@ -128,7 +147,6 @@ describe('admin shell layout', () => {
           .getAllByRole('link')
           .map((link) => link.getAttribute('href')),
       ).toEqual(['/app/conferences', '/app/calendars', '/app/api-keys', '/app/connected-apps'])
-      expect(primary.queryByRole('link', { name: calendars })).toBeNull()
       for (const link of within(nav).getAllByRole('link')) {
         expect(link.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
       }
@@ -210,7 +228,7 @@ describe('admin shell layout', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
 
     await user.click(trigger)
-    const link = within(primaryList()).getByRole('link', { name: 'Bookings' })
+    const link = within(screen.getByRole('navigation')).getByRole('link', { name: 'Bookings' })
     fireEvent.focusIn(link)
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
   })
@@ -236,106 +254,166 @@ describe('admin shell layout', () => {
     shell(path)
     expect(screen.getByRole('main').className).toBe(className)
   })
+})
 
-  it('shows fades only where more navigation is hidden and updates on resize', () => {
-    let width = 200
-    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function (this: Element) {
-      return this.matches('[data-layout-scroll="horizontal"]') ? width : 0
-    })
-    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (this: Element) {
-      return this.matches('[data-layout-scroll="horizontal"]') ? 1000 : 0
-    })
-    const { unmount } = shell()
-    const list = primaryList()
-    const strip = list.closest<HTMLElement>('.sidenav-primary')
-    expect(strip?.dataset.scrollStart).toBe('true')
-    expect(strip?.dataset.scrollEnd).toBe('false')
-    list.scrollLeft = 400
-    fireEvent.scroll(list)
-    expect(strip?.dataset.scrollStart).toBe('false')
-    expect(strip?.dataset.scrollEnd).toBe('false')
-    list.scrollLeft = 800
-    fireEvent.scroll(list)
-    expect(strip?.dataset.scrollEnd).toBe('true')
-    list.scrollLeft = 0
-    width = 1000
-    fireEvent(window, new Event('resize'))
-    expect(strip?.dataset.scrollStart).toBe('true')
-    expect(strip?.dataset.scrollEnd).toBe('true')
-    unmount()
-    fireEvent(window, new Event('resize'))
-  })
+function UnsavedPage() {
+  useUnsavedChanges(true)
+  return <h1>Unsaved page</h1>
+}
 
-  it('keeps the active item visible when translated navigation changes its width', async () => {
-    let translated = false
-    const rect = (left: number, right: number) => ({ left, right, width: right - left }) as DOMRect
-    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(200)
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
-      this: Element,
-    ) {
-      if (this.matches('[data-layout-scroll="horizontal"]')) return rect(0, 200)
-      if (this.matches('nav a[aria-current="page"]')) {
-        const offset = this.closest('ul')?.scrollLeft ?? 0
-        return translated ? rect(240 - offset, 340 - offset) : rect(10, 80)
-      }
-      return rect(0, 0)
-    })
+describe('the mobile admin navigation', () => {
+  it.each([
+    ['en', 'Navigation menu', 'Main', 'Event types'],
+    ['zh-CN', '导航菜单', '主导航', '活动类型'],
+  ] as const)(
+    'names the toggle and focuses the first link when opened in %s',
+    async (language, menuName, navName, firstLink) => {
+      mobileViewport()
+      chooseLanguage(language)
+      const user = userEvent.setup()
+      shell()
+      const { toggle, panel } = mobileMenu(menuName)
+      expect(toggle.getAttribute('aria-expanded')).toBe('false')
+      expect(panel.hidden).toBe(true)
+      expect(screen.queryByRole('navigation', { name: navName })).toBeNull()
+
+      toggle.focus()
+      await user.keyboard('{Enter}')
+      const nav = within(panel).getByRole('navigation', { name: navName })
+      expect(toggle.getAttribute('aria-expanded')).toBe('true')
+      expect(toggle.getAttribute('aria-controls')).toBe(panel.id)
+      expect(panel.hidden).toBe(false)
+      expect(document.activeElement).toBe(within(nav).getByRole('link', { name: firstLink }))
+
+      await user.keyboard('{Escape}')
+      expect(toggle.getAttribute('aria-expanded')).toBe('false')
+      expect(panel.hidden).toBe(true)
+      expect(document.activeElement).toBe(toggle)
+    },
+  )
+
+  it('dismisses with the toggle and returns focus to it', async () => {
+    mobileViewport()
+    const user = userEvent.setup()
     shell()
-    const list = primaryList()
-    expect(list.scrollLeft).toBe(0)
-    await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))
-    translated = true
-    fireEvent.change(screen.getByRole('combobox', { name: 'Interface language' }), {
-      target: { value: 'zh-CN' },
-    })
-    expect(list.scrollLeft).toBe(140)
+    const { toggle, panel } = mobileMenu()
+    await user.click(toggle)
+    expect(panel.hidden).toBe(false)
+
+    await user.tab({ shift: true })
+    expect(document.activeElement).toBe(toggle)
+    await user.keyboard('[Space]')
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(panel.hidden).toBe(true)
+    expect(document.activeElement).toBe(toggle)
   })
 
-  it('reveals the current item when the sidebar becomes a horizontal strip', () => {
-    let width = 1000
-    const rect = (left: number, right: number) => ({ left, right, width: right - left }) as DOMRect
-    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function (this: Element) {
-      return this.matches('[data-layout-scroll="horizontal"]') ? width : 0
-    })
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
-      this: Element,
-    ) {
-      if (this.matches('[data-layout-scroll="horizontal"]')) return rect(0, width)
-      if (this.matches('nav a[aria-current="page"]')) {
-        const offset = this.closest('ul')?.scrollLeft ?? 0
-        return rect(900 - offset, 1000 - offset)
-      }
-      return rect(0, 0)
-    })
-    shell('/app/settings')
-    const list = primaryList()
-    expect(list.scrollLeft).toBe(0)
-    width = 200
-    fireEvent(window, new Event('resize'))
-    expect(list.scrollLeft).toBe(800)
-    expect(document.activeElement).toBe(document.body)
+  it('opens the navigation on a touch tap and closes it when tapped again', async () => {
+    mobileViewport()
+    const user = userEvent.setup()
+    shell()
+    const { toggle, panel } = mobileMenu()
+
+    await user.pointer({ keys: '[TouchA]', target: toggle })
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(document.activeElement).toBe(within(panel).getByRole('link', { name: 'Event types' }))
+
+    await user.pointer({ keys: '[TouchA]', target: toggle })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(panel.hidden).toBe(true)
+    expect(document.activeElement).toBe(toggle)
   })
 
-  it('keeps the selected link clear of the scroll fade inset', () => {
-    const rect = (left: number, right: number) => ({ left, right, width: right - left }) as DOMRect
-    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(200)
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
-      this: Element,
-    ) {
-      if (this.matches('[data-layout-scroll="horizontal"]')) return rect(0, 200)
-      if (this.matches('nav a[aria-current="page"]')) {
-        const offset = this.closest('ul')?.scrollLeft ?? 0
-        return rect(150 - offset, 220 - offset)
-      }
-      return rect(0, 0)
-    })
-    shell('/app/settings')
-    const list = primaryList()
-    expect(list.scrollLeft).toBe(20)
-    list.style.scrollPaddingInlineStart = '24px'
-    list.style.scrollPaddingInlineEnd = '24px'
-    fireEvent(window, new Event('resize'))
-    expect(list.scrollLeft).toBe(44)
+  it('keeps the surrounding page in the keyboard order while expanded', async () => {
+    mobileViewport()
+    const user = userEvent.setup()
+    const activate = vi.fn()
+    shell(
+      '/app/event-types',
+      <button type="button" onClick={activate}>
+        Page action
+      </button>,
+    )
+    const bodyOverflow = document.body.style.overflow
+    const rootOverflow = document.documentElement.style.overflow
+    const { toggle } = mobileMenu()
+    await user.click(toggle)
+    await user.tab()
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Availability' }))
+
+    screen.getByRole('button', { name: 'Account menu' }).focus()
+    await user.tab()
+    const action = screen.getByRole('button', { name: 'Page action' })
+    expect(document.activeElement).toBe(action)
+    expect(action.closest('[inert]')).toBeNull()
+    await user.keyboard('{Enter}')
+    expect(activate).toHaveBeenCalledOnce()
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(document.body.style.overflow).toBe(bodyOverflow)
+    expect(document.documentElement.style.overflow).toBe(rootOverflow)
+  })
+
+  it('closes after a navigation and focuses the destination main content', async () => {
+    mobileViewport()
+    const user = userEvent.setup()
+    shell()
+    const { toggle, panel } = mobileMenu()
+    await user.click(toggle)
+    await user.click(screen.getByRole('link', { name: 'Bookings' }))
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(panel.hidden).toBe(true)
+    expect(document.activeElement).toBe(screen.getByRole('main'))
+
+    await user.click(toggle)
+    expect(screen.getByRole('link', { name: 'Bookings' }).getAttribute('aria-current')).toBe('page')
+  })
+
+  it('closes after choosing the current page and returns focus to the toggle', async () => {
+    mobileViewport()
+    const user = userEvent.setup()
+    shell()
+    const { toggle, panel } = mobileMenu()
+    await user.click(toggle)
+    await user.keyboard('{Enter}')
+    expect(panel.hidden).toBe(true)
+    expect(document.activeElement).toBe(toggle)
+  })
+
+  it('stays open if the user cancels leaving a page with unsaved changes', async () => {
+    mobileViewport()
+    const user = userEvent.setup()
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    shell('/app/event-types', <UnsavedPage />)
+    const { toggle, panel } = mobileMenu()
+    await user.click(toggle)
+    await user.click(screen.getByRole('link', { name: 'Bookings' }))
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(panel.hidden).toBe(false)
+    expect(screen.getByRole('link', { name: 'Event types' }).getAttribute('aria-current')).toBe(
+      'page',
+    )
+  })
+
+  it('resets the disclosure on desktop and hides it again when narrowing the viewport', async () => {
+    const viewport = mobileViewport()
+    const user = userEvent.setup()
+    shell()
+    const { toggle, panel } = mobileMenu()
+    await user.click(toggle)
+    await user.tab({ shift: true })
+    expect(document.activeElement).toBe(toggle)
+
+    viewport.setDesktop(true)
+    expect(screen.queryByRole('button', { name: 'Navigation menu' })).toBeNull()
+    expect(panel.hidden).toBe(false)
+    const firstLink = within(panel).getByRole('link', { name: 'Event types' })
+    expect(document.activeElement).toBe(firstLink)
+
+    viewport.setDesktop(false)
+    expect(mobileMenu().toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(panel.hidden).toBe(true)
+    expect(document.activeElement).toBe(mobileMenu().toggle)
   })
 })
 

@@ -698,4 +698,7 @@ export const common = {
     'Muitas tentativas. Aguarde um momento antes de consultar a proposta novamente.',
   'departureHandoff.currentUntilComplete':
     'Seu agendamento atual continua confirmado até a equipe concluir a transferência.',
+
+  // Admin mobile navigation
+  'Navigation menu': 'Menu de navegação',
 } as const

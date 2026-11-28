@@ -5,6 +5,7 @@ import { admin as english } from '../../../apps/web/src/i18n/catalogues/en/admin
 import { admin as chinese } from '../../../apps/web/src/i18n/catalogues/zh-CN/admin.ts'
 import { eventTypePath, PATHS, workflowEditPath } from '../../../apps/web/src/paths.ts'
 import { scanA11y } from '../a11y.ts'
+import { openAdminNavigation } from '../admin-menu.ts'
 import { expect, test } from '../custom-roles-fixtures.ts'
 
 type Schemas = components['schemas']
@@ -80,11 +81,13 @@ test.describe('legacy controls with custom roles switched off', () => {
     await expect(eventSwitch(page)).toBeEnabled()
     await expect(main.getByRole('link', { name: copy['Set your weekly hours'] })).toBeVisible()
 
+    await openAdminNavigation(page)
     await routing.click()
     await expect(main.getByRole('link', { name: copy['New routing form'] })).toBeVisible()
     await main.getByRole('link', { name: formTitle }).click()
     await expect(main.getByRole('button', { name: copy['Save draft'] })).toBeVisible()
 
+    await openAdminNavigation(page)
     await workflows.click()
     await expect(main.getByRole('link', { name: copy['New workflow'] })).toBeVisible()
     await expect(
@@ -143,6 +146,7 @@ test('custom Member actions disappear when the same browser becomes an unrenewed
   expect((await toggled).status()).toBe(200)
   await expect(eventToggle).not.toBeChecked()
 
+  await openAdminNavigation(page)
   await routing.click()
   const form = main.getByRole('link', { name: formTitle })
   await expect(form).toBeVisible()
@@ -159,6 +163,7 @@ test('custom Member actions disappear when the same browser becomes an unrenewed
     }),
   ).toBeVisible()
 
+  await openAdminNavigation(page)
   await workflows.click()
   const details = main
     .getByRole('link', { name: copy.Details, exact: true })
@@ -191,6 +196,7 @@ test('custom Member actions disappear when the same browser becomes an unrenewed
   await expect(main.getByRole('link', { name: copy['Renew team access'] })).toBeVisible()
   await expect(newEvent).toHaveCount(0)
   await expect(eventToggle).toHaveCount(0)
+  await openAdminNavigation(page)
   await expect(routing).toHaveCount(0)
   await expect(workflows).toHaveCount(0)
   await page.goto(roles.url + eventTypePath(eventId))
