@@ -297,7 +297,7 @@
 
 :is(.public, .picker) .tz-toggle {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) fit-content(40%);
   gap: 0 var(--space-3);
   align-items: center;
   width: 100%;
@@ -344,6 +344,7 @@
   grid-row: 1 / span 2;
   color: var(--link);
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 :is(.public, .picker) .tz-panel {

@@ -76,6 +76,12 @@ Run on 2026-11-28 in headless Chrome 158.0.8127.38 on macOS 27.2.1.
 The 282 registry states produced 2,256 measurements with zero scan errors.
 The table includes the results of the targeted retest for the last two wrap fixes.
 
+The first Ubuntu 26.04 CI shard also found 320px overflow in the API key scope
+fieldset and the current time-zone label. The fieldset now has a shrinkable
+column. The time-zone action can wrap while the offset stays together.
+The affected three batches were retested in headless Chromium on Ubuntu 26.04.
+All 120 measurements had zero horizontal overflow or scan errors.
+
 | Width | Measurements | O | C | X | U |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 320px | 564 | 0 | 224 | 92 | 140 |

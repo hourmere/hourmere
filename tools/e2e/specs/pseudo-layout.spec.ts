@@ -72,12 +72,16 @@ test('detects clipped, overlapping, off-screen and unmarked text without recordi
 })
 
 const phoneWrapRegressions = new Set<AuditPageId>([
+  'admin-integrations',
+  'api-keys',
   'host-poll-create',
   'host-poll-create-stale',
   'host-poll-create-times-error',
   'host-poll-create-invited',
   'host-poll-create-link',
   'host-poll-roster-link',
+  'manage-reschedule',
+  'routing-continuation',
   'routing-manager-edit',
   'routing-manager-new',
   'routing-manager-rules',

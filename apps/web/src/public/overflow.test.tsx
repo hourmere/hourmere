@@ -207,7 +207,10 @@ describe('public overflow protections', () => {
         declarations(rules, ':is(.public, .picker) .tz-toggle').getPropertyValue(
           'grid-template-columns',
         ),
-      ).toBe('minmax(0, 1fr) auto')
+      ).toBe('minmax(0, 1fr) fit-content(40%)')
+      expect(
+        declarations(rules, ':is(.public, .picker) .tz-change').getPropertyValue('overflow-wrap'),
+      ).toBe('anywhere')
       for (const selector of [
         ':is(.public, .picker) .tz-current',
         ':is(.public, .picker) .tz-option > :first-child',

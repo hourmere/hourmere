@@ -813,11 +813,13 @@ input[readonly] {
 .api-key-scopes {
   grid-column: 1 / -1;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
+  overflow-wrap: anywhere;
 }
 
 .api-key-scopes legend {
@@ -845,7 +847,7 @@ input[readonly] {
 }
 
 .api-key-scope .hint {
-  margin-left: calc(1.2rem + var(--space-2));
+  margin-inline-start: calc(1.2rem + var(--space-2));
 }
 
 .api-key-replacement {
