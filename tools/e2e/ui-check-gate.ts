@@ -1,4 +1,7 @@
-import { spawnSync } from 'node:child_process'
+import { type SpawnSyncReturns, spawnSync } from 'node:child_process'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { a11yPageBatches } from './a11y-batches.ts'
 import { type AuditLocale, auditLocales, auditPages } from './audit-pages.ts'
@@ -252,19 +255,25 @@ export function uiGateFindingsSummary(gate: ReturnType<typeof evaluateUiGate>): 
   ].join('\n')
 }
 
-// Only --list stderr is exposed: it contains configuration/infrastructure diagnostics,
-// never a browser scan or its DOM. Other parser errors remain private.
+type ListProcess = Pick<SpawnSyncReturns<string>, 'status' | 'signal' | 'stderr'>
+
+// Only --list stderr and fixed diagnostic messages are exposed. JSON parser
+// errors can include report contents.
 export class UiMatrixEnumerationError extends Error {
-  constructor(child: { status: number | null; signal: string | null; stderr: string }) {
+  constructor(reason: string, child?: ListProcess) {
     super(
-      `Unable to enumerate UI measurement matrix (exit status: ${child.status ?? 'none'}; signal: ${child.signal ?? 'none'}); stderr tail: ${JSON.stringify((child.stderr ?? '').slice(-4000))}`,
+      `Unable to enumerate UI measurement matrix: ${reason}${
+        child
+          ? ` (exit status: ${child.status ?? 'none'}; signal: ${child.signal ?? 'none'}); stderr tail: ${JSON.stringify((child.stderr ?? '').slice(-4000))}`
+          : ''
+      }`,
     )
   }
 }
 
 interface ListedSuite {
   title: string
-  specs?: { title: string; tests: { projectName: string }[] }[]
+  specs?: { title: string; tags?: string[]; tests: { projectName: string }[] }[]
   suites?: ListedSuite[]
 }
 interface PlaywrightList {
@@ -272,6 +281,7 @@ interface PlaywrightList {
   suites: ListedSuite[]
 }
 type ProjectViewports = Map<string, { width: number; height: number }>
+class InvalidUiMatrix extends Error {}
 
 // Expand the tests Playwright actually selected, including its shard algorithm,
 // by the same pages/locales the scan loops use. Never infer shard sizes by division.
@@ -281,8 +291,9 @@ export function expectedFromPlaywrightList(
   projectViewports: ProjectViewports,
   { allowEmpty = false }: { allowEmpty?: boolean } = {},
 ): ReportIdentity[] {
-  if (!Array.isArray(listing.suites) || listing.errors?.length)
-    throw new Error('Unable to enumerate UI measurement matrix')
+  if (!listing || !Array.isArray(listing.suites))
+    throw new InvalidUiMatrix('JSON reporter output has no suites array')
+  if (listing.errors?.length) throw new InvalidUiMatrix('JSON reporter recorded listing errors')
   const expected: ReportIdentity[] = []
   const visit = (node: ListedSuite, parents: string[]) => {
     const titles = [...parents, node.title]
@@ -298,20 +309,20 @@ export function expectedFromPlaywrightList(
             : /^(light|dark) (en-US|zh-CN|en-GB)$/.exec(title),
         )
         .find((match) => match !== null)
-      if (!state) throw new Error('Unknown UI measurement test state')
+      if (!state) throw new InvalidUiMatrix('Unknown UI measurement test state')
       const theme = state[suite === 'layout' ? 3 : 1] as AuditReport['theme']
       const locale = state[suite === 'layout' ? 4 : 2] as AuditReport['locale']
       const locales: AuditLocale[] =
         suite === 'layout' && locale === 'en-US' ? [locale, 'en-GB'] : [locale]
       const pages = batch ? a11yPageBatches(locale)[Number(batch[1]) - 1] : auditPages
-      if (!pages) throw new Error('Unknown axe page batch')
+      if (!pages) throw new InvalidUiMatrix('Unknown axe page batch')
       for (const test of spec.tests) {
         const viewport =
           suite === 'layout'
             ? { width: Number(state[1]), height: Number(state[2]) }
             : projectViewports.get(test.projectName)
         if (!viewport || !positiveInteger(viewport.width) || !positiveInteger(viewport.height))
-          throw new Error('Unknown UI measurement project viewport')
+          throw new InvalidUiMatrix('Unknown UI measurement project viewport')
         for (const page of pages)
           for (const measuredLocale of locales)
             if (auditLocales(page.id).includes(measuredLocale))
@@ -325,12 +336,77 @@ export function expectedFromPlaywrightList(
     (!expected.length && !allowEmpty) ||
     new Set(expected.map(reportIdentity)).size !== expected.length
   )
-    throw new Error('Empty or duplicate UI measurement matrix')
+    throw new InvalidUiMatrix('Empty or duplicate UI measurement matrix')
   return expected
 }
 
-export async function listExpectedReports(suite: 'layout' | 'a11y', shard?: string) {
+export async function listUiMeasurements(suite: 'layout' | 'a11y', shard?: string) {
   const root = fileURLToPath(new URL('../../', import.meta.url))
+  const shardArgs = shard ? auditShardArgs(suite, shard) : []
+  const directory = await mkdtemp(join(tmpdir(), 'hourmere-ui-list-'))
+  const report = join(directory, 'list.json')
+  try {
+    // Playwright awaits writing the JSON reporter file. A private path keeps
+    // the listing independent of stdout capture and inherited reporter settings.
+    const result = spawnSync(
+      process.execPath,
+      [
+        fileURLToPath(import.meta.resolve('@playwright/test/cli')),
+        'test',
+        '--config',
+        'tools/e2e/playwright.audit.config.ts',
+        '--list',
+        '--reporter=json',
+        ...shardArgs,
+      ],
+      {
+        cwd: root,
+        env: {
+          ...process.env,
+          HOURMERE_UI_SUITE: suite,
+          PLAYWRIGHT_JSON_OUTPUT_FILE: report,
+        },
+        stdio: ['ignore', 'ignore', 'pipe'],
+        encoding: 'utf8',
+        maxBuffer: 8 * 1024 * 1024,
+        timeout: 60_000,
+      },
+    )
+    const { status, signal, stderr, error } = result
+    const child = { status, signal, stderr }
+    if (error)
+      throw new UiMatrixEnumerationError(
+        `Playwright process error (${(error as NodeJS.ErrnoException).code ?? 'unknown'})`,
+        child,
+      )
+    if (status !== 0) throw new UiMatrixEnumerationError('Playwright listing failed', child)
+    let contents: string
+    try {
+      contents = await readFile(report, 'utf8')
+    } catch (error) {
+      throw new UiMatrixEnumerationError(
+        `Cannot read JSON reporter file (${(error as NodeJS.ErrnoException).code ?? 'unknown'})`,
+        child,
+      )
+    }
+    if (!contents.trim()) throw new UiMatrixEnumerationError('JSON reporter file is empty', child)
+    try {
+      return { listing: JSON.parse(contents) as PlaywrightList, child }
+    } catch {
+      throw new UiMatrixEnumerationError(
+        `Invalid JSON reporter output (${Buffer.byteLength(contents)} bytes)`,
+        child,
+      )
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+}
+
+export async function listExpectedReports(suite: 'layout' | 'a11y', shard?: string) {
+  // Custom local shard counts can still select only focused checks via Playwright's
+  // native sharding. Every CI layout shard must contain its full viewport matrix.
+  const { listing, child } = await listUiMeasurements(suite, shard)
   const previousSuite = process.env.HOURMERE_UI_SUITE
   process.env.HOURMERE_UI_SUITE = suite
   let projectViewports: ProjectViewports
@@ -350,42 +426,22 @@ export async function listExpectedReports(suite: 'layout' | 'a11y', shard?: stri
     if (previousSuite === undefined) delete process.env.HOURMERE_UI_SUITE
     else process.env.HOURMERE_UI_SUITE = previousSuite
   }
-  // Custom local shard counts can still select only focused checks via Playwright's
-  // native sharding. Every CI layout shard must contain its full viewport matrix.
-  const child = spawnSync(
-    process.execPath,
-    [
-      fileURLToPath(import.meta.resolve('@playwright/test/cli')),
-      'test',
-      '--config',
-      'tools/e2e/playwright.audit.config.ts',
-      '--list',
-      '--reporter=json',
-      ...(shard ? auditShardArgs(suite, shard) : []),
-    ],
-    {
-      cwd: root,
-      env: { ...process.env, HOURMERE_UI_SUITE: suite },
-      encoding: 'utf8',
-      maxBuffer: 8 * 1024 * 1024,
-      timeout: 60_000,
-    },
-  )
-  if (child.status !== 0) throw new UiMatrixEnumerationError(child)
   let expected: ReportIdentity[]
   try {
-    expected = expectedFromPlaywrightList(JSON.parse(child.stdout), suite, projectViewports, {
+    expected = expectedFromPlaywrightList(listing, suite, projectViewports, {
       allowEmpty: Boolean(shard),
     })
-  } catch {
-    // Parsing diagnostics can contain stdout; expose only the safe child metadata.
-    throw new UiMatrixEnumerationError(child)
+  } catch (error) {
+    throw new UiMatrixEnumerationError(
+      error instanceof InvalidUiMatrix ? error.message : 'Invalid JSON reporter matrix structure',
+      child,
+    )
   }
   if (!shard) {
     const pageLocales = auditPages.reduce((total, page) => total + auditLocales(page.id).length, 0)
     const viewports = suite === 'layout' ? layoutViewports.length : projectViewports.size
     if (expected.length !== pageLocales * themes.size * viewports)
-      throw new Error(`Incomplete ${suite} measurement matrix`)
+      throw new UiMatrixEnumerationError(`Incomplete ${suite} measurement matrix`, child)
   }
   return expected
 }
@@ -397,6 +453,6 @@ export async function loadExpectedReports(suite: BlockingSuite, shard?: string) 
   if (!expected) return { expected: allExpected, allExpected }
   const allIds = new Set(allExpected.map(reportIdentity))
   if (expected.some((identity) => !allIds.has(reportIdentity(identity))))
-    throw new Error('Unable to enumerate UI measurement matrix')
+    throw new UiMatrixEnumerationError('Selected reports are outside the full measurement matrix')
   return { expected, allExpected }
 }

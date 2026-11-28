@@ -74,7 +74,7 @@ if (suite) {
   try {
     matrix = await loadExpectedReports(suite, shard)
   } catch (error) {
-    // Only the listing child's status/signal/stderr are safe infrastructure diagnostics.
+    // The enumerator supplies a safe diagnostic without exposing report contents.
     matrixError =
       error instanceof UiMatrixEnumerationError
         ? error.message

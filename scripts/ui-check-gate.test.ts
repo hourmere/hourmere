@@ -5,27 +5,56 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { auditLocales, auditPages } from '../tools/e2e/audit-pages.ts'
 import { layoutViewports } from '../tools/e2e/layout.ts'
-import { layoutShardCount } from '../tools/e2e/layout-shards.ts'
+import { auditShardArgs, layoutShardCount } from '../tools/e2e/layout-shards.ts'
 import type { AuditFinding, AuditReport } from '../tools/e2e/reports.ts'
 import type { ReportIdentity, UiCheckException } from '../tools/e2e/ui-check-gate.ts'
 
+const gateModule =
+  process.env.HOURMERE_UI_GATE_MODULE ??
+  new URL('../tools/e2e/ui-check-gate.ts', import.meta.url).href
 const {
   evaluateUiGate,
   expectedFromPlaywrightList,
   listExpectedReports,
-  loadExpectedReports,
+  listUiMeasurements,
   reportIdentity,
   uiGateFindingsSummary,
-}: typeof import('../tools/e2e/ui-check-gate.ts') = await import(
-  process.env.HOURMERE_UI_GATE_MODULE ??
-    new URL('../tools/e2e/ui-check-gate.ts', import.meta.url).href
-)
+}: typeof import('../tools/e2e/ui-check-gate.ts') = await import(gateModule)
 
 const directories: string[] = []
 afterEach(async () => {
   for (const directory of directories.splice(0))
     await rm(directory, { recursive: true, force: true })
 })
+
+let axeMatrix: Promise<ReportIdentity[]> | undefined
+function fullAxeMatrix() {
+  axeMatrix ??= listExpectedReports('a11y')
+  return axeMatrix
+}
+
+async function copySummary(directory: string, gate: string) {
+  const summarySource = await readFile(
+    process.env.HOURMERE_UI_SUMMARY_MODULE ??
+      new URL('../tools/e2e/reports-summary.ts', import.meta.url),
+    'utf8',
+  )
+  const copiedSummary = join(directory, 'summary.mts')
+  await writeFile(
+    copiedSummary,
+    summarySource
+      .replace(
+        "'./reports.ts'",
+        JSON.stringify(new URL('../tools/e2e/reports.ts', import.meta.url).href),
+      )
+      .replace("'./ui-check-gate.ts'", JSON.stringify(gate))
+      .replace(
+        "new URL('./ui-check-exceptions.json', import.meta.url)",
+        `new URL(${JSON.stringify(new URL('../tools/e2e/ui-check-exceptions.json', import.meta.url).href)})`,
+      ),
+  )
+  return copiedSummary
+}
 
 function report(findings: AuditFinding[] = []): AuditReport {
   return {
@@ -481,14 +510,46 @@ describe('matrix-derived report completeness', () => {
   })
 
   it('gives each layout shard one complete viewport and partitions the full matrix', async () => {
-    // Enumerate the full report set once, then list only the remaining shards.
-    const { expected: firstShard, allExpected } = await loadExpectedReports(
-      'layout',
-      `1/${layoutShardCount}`,
+    const { listing } = await listUiMeasurements('layout')
+    const allExpected = expectedFromPlaywrightList(listing, 'layout', new Map())
+    const filters = layoutViewports.map((_, index) => {
+      const args = auditShardArgs('layout', `${index + 1}/${layoutShardCount}`)
+      expect(args).toHaveLength(1)
+      const [argument = ''] = args
+      expect(argument).toMatch(/^--grep=/)
+      return new RegExp(argument.slice('--grep='.length), 'i')
+    })
+    // Layout shards match explicit tags. Apply the production filters to the
+    // real inventory, including focused checks that emit no matrix reports.
+    type ListedSuite = (typeof listing.suites)[number]
+    type ListedSpec = NonNullable<ListedSuite['specs']>[number]
+    // The JSON reporter strips the @ that Playwright includes in its grep title.
+    const grepTags = (spec: ListedSpec) => (spec.tags ?? []).map((tag) => `@${tag}`).join(' ')
+    function select(node: ListedSuite, filter: RegExp): ListedSuite {
+      const specs = node.specs?.filter((spec) => filter.test(grepTags(spec)))
+      return {
+        ...node,
+        specs,
+        suites: node.suites?.map((suite) => select(suite, filter)),
+      }
+    }
+    function checkTags(node: ListedSuite) {
+      for (const spec of node.specs ?? []) {
+        expect(
+          filters.filter((filter) => filter.test(grepTags(spec))),
+          spec.title,
+        ).toHaveLength(1)
+      }
+      for (const suite of node.suites ?? []) checkTags(suite)
+    }
+    for (const suite of listing.suites) checkTags(suite)
+    const shards = filters.map((filter) =>
+      expectedFromPlaywrightList(
+        { ...listing, suites: listing.suites.map((suite) => select(suite, filter)) },
+        'layout',
+        new Map(),
+      ),
     )
-    const shards = [firstShard]
-    for (let shard = 2; shard <= layoutShardCount; shard++)
-      shards.push(await listExpectedReports('layout', `${shard}/${layoutShardCount}`))
     const selected = shards.flat()
     const reportsPerViewportAndTheme = auditPages.reduce(
       (total, page) => total + auditLocales(page.id).length,
@@ -507,13 +568,18 @@ describe('matrix-derived report completeness', () => {
         ),
       ).toBe(true)
     }
+    // Confirm the CLI applies the same selector to complete Playwright titles.
+    const firstShard = await listExpectedReports('layout', `1/${layoutShardCount}`)
+    expect(firstShard.map(reportIdentity).sort()).toEqual(shards[0]?.map(reportIdentity).sort())
   }, 30_000)
 
   it('partitions the full axe matrix across CI shards without running browsers', async () => {
-    const matrices: Awaited<ReturnType<typeof loadExpectedReports>>[] = []
+    const allExpected = await fullAxeMatrix()
+    const shards: ReportIdentity[][] = []
+    // Keep using Playwright's native sharding for axe.
     for (let shard = 1; shard <= 4; shard++)
-      matrices.push(await loadExpectedReports('a11y', `${shard}/4`))
-    const selected = matrices.flatMap(({ expected }) => expected)
+      shards.push(await listExpectedReports('a11y', `${shard}/4`))
+    const selected = shards.flat()
     const expected = auditPages.flatMap(({ id }) =>
       auditLocales(id).flatMap((locale) =>
         (['light', 'dark'] as const).flatMap((theme) =>
@@ -524,14 +590,29 @@ describe('matrix-derived report completeness', () => {
         ),
       ),
     )
-    expect(matrices.every((matrix) => matrix.expected.length > 0)).toBe(true)
-    expect(selected.map(reportIdentity).sort()).toEqual(expected.sort())
+    expect(shards.every((shard) => shard.length > 0)).toBe(true)
+    expected.sort()
+    expect(allExpected.map(reportIdentity).sort()).toEqual(expected)
+    expect(selected.map(reportIdentity).sort()).toEqual(expected)
   }, 120_000)
 
   it('makes the terminal summary red for regression, loss, unreadable JSON and browser exit', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'hourmere-ui-gate-summary-'))
     directories.push(directory)
-    const { expected } = await loadExpectedReports('a11y')
+    const expected = await fullAxeMatrix()
+    // Exercise the CLI in fresh processes with the same real matrix in every case.
+    const fixtureGate = join(directory, 'gate.mts')
+    await writeFile(
+      fixtureGate,
+      `export * from ${JSON.stringify(gateModule)}
+const expected = ${JSON.stringify(expected)}
+export async function loadExpectedReports(suite) {
+  if (suite !== 'a11y') throw new Error('Expected the axe suite')
+  return { expected, allExpected: expected }
+}
+`,
+    )
+    const summary = await copySummary(directory, fixtureGate)
     for (const [index, identity] of expected.entries())
       await writeFile(
         join(directory, `report-${index}.json`),
@@ -554,18 +635,10 @@ describe('matrix-derived report completeness', () => {
       }),
     )
     const summarize = () =>
-      spawnSync(
-        process.execPath,
-        [
-          process.env.HOURMERE_UI_SUMMARY_MODULE ?? 'tools/e2e/reports-summary.ts',
-          directory,
-          '--suite=a11y',
-        ],
-        {
-          encoding: 'utf8',
-          env: { ...process.env, GITHUB_STEP_SUMMARY: '' },
-        },
-      )
+      spawnSync(process.execPath, [summary, directory, '--suite=a11y'], {
+        encoding: 'utf8',
+        env: { ...process.env, GITHUB_STEP_SUMMARY: '' },
+      })
     const clean = summarize()
     expect(clean.status, clean.stderr).toBe(0)
     expect(clean.stdout).toContain('blocking / 阻断')
@@ -616,17 +689,31 @@ describe('matrix-derived report completeness', () => {
     )
   }, 30_000)
 
-  it.each(['exit', 'signal', 'invalid-json', 'empty-matrix'] as const)(
-    'prints enumeration %s status and the bounded stderr tail',
-    async (mode) => {
+  it.each([
+    { mode: 'exit', reason: 'Playwright listing failed' },
+    { mode: 'signal', reason: 'Playwright listing failed' },
+    { mode: 'missing-file', reason: 'Cannot read JSON reporter file (ENOENT)' },
+    { mode: 'empty-file', reason: 'JSON reporter file is empty' },
+    { mode: 'invalid-json', reason: 'Invalid JSON reporter output' },
+    { mode: 'empty-matrix', reason: 'Empty or duplicate UI measurement matrix' },
+  ])(
+    'prints the enumeration failure for $mode and the bounded stderr tail',
+    async ({ mode, reason }) => {
       const directory = await mkdtemp(join(tmpdir(), 'hourmere-ui-list-error-'))
       directories.push(directory)
       const child = join(directory, 'list.mjs')
       await writeFile(
         child,
-        `
+        `import { writeFileSync } from 'node:fs';
       process.stderr.write('LIST_DIAGNOSTIC_HEAD' + 'x'.repeat(5000) + 'LIST_DIAGNOSTIC_TAIL');
-      ${mode === 'exit' ? 'process.exitCode = 9' : mode === 'signal' ? "process.kill(process.pid, 'SIGTERM')" : `process.stdout.write(${JSON.stringify(mode === 'invalid-json' ? 'UI_GATE_PRIVACY_CANARY_NONSECRET' : '{"suites":[]}')})`};
+      if (${JSON.stringify(mode)} === 'exit') process.exitCode = 9;
+      if (${JSON.stringify(mode)} === 'signal') process.kill(process.pid, 'SIGTERM');
+      const contents = {
+        'empty-file': '',
+        'invalid-json': 'UI_GATE_PRIVACY_CANARY_NONSECRET',
+        'empty-matrix': '{"suites":[]}',
+      }[${JSON.stringify(mode)}];
+      if (contents !== undefined) writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_FILE, contents);
     `,
       )
       const root = new URL('../', import.meta.url)
@@ -666,28 +753,13 @@ describe('matrix-derived report completeness', () => {
             JSON.stringify(child),
           ),
       )
-      const summarySource = await readFile(
-        process.env.HOURMERE_UI_SUMMARY_MODULE ??
-          new URL('../tools/e2e/reports-summary.ts', import.meta.url),
-        'utf8',
-      )
-      const copiedSummary = join(directory, 'summary.mts')
-      await writeFile(
-        copiedSummary,
-        summarySource
-          .replace("'./reports.ts'", JSON.stringify(new URL('tools/e2e/reports.ts', root).href))
-          .replace("'./ui-check-gate.ts'", JSON.stringify(copiedGate))
-          .replace(
-            "new URL('./ui-check-exceptions.json', import.meta.url)",
-            `new URL(${JSON.stringify(new URL('tools/e2e/ui-check-exceptions.json', root).href)})`,
-          ),
-      )
+      const copiedSummary = await copySummary(directory, copiedGate)
       const result = spawnSync(process.execPath, [copiedSummary, directory, '--suite=layout'], {
         encoding: 'utf8',
         env: { ...process.env, GITHUB_STEP_SUMMARY: '' },
       })
       expect(result.status, result.stderr).toBe(1)
-      expect(result.stdout).toContain('Unable to enumerate UI measurement matrix')
+      expect(result.stdout).toContain(`Unable to enumerate UI measurement matrix: ${reason}`)
       expect(result.stdout).toContain(
         mode === 'exit'
           ? 'exit status: 9; signal: none'
