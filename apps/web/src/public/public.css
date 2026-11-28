@@ -153,6 +153,10 @@
   box-shadow: var(--shadow);
 }
 
+.public .visitor-time-display:not([open]) .visitor-time-display-options {
+  display: none;
+}
+
 .public .public-language-switcher {
   position: relative;
   max-width: 100%;
