@@ -106,8 +106,8 @@ completion messages contain no booking or attendee data.
 When opening a page in a language other than English, Hourmere waits briefly for its
 translations and shows a loading placeholder. If the download takes longer, the page opens
 in English and updates when the translations arrive. If the download fails, the page stays
-usable in English and selecting the language again retries the download. Widget controls
-follow the same fallback when they load.
+usable in English without reloading or losing the current form. Selecting the language
+again retries the download. Widget controls follow the same fallback when they load.
 Meeting poll and waitlist emails, personalized setup guides, and the initial language for
 workflow previews and new profiles follow your language preference during English fallback.
 
