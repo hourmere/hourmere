@@ -569,7 +569,13 @@ describe('matrix-derived report completeness', () => {
       ).toBe(true)
     }
     // Confirm the CLI applies the same selector to complete Playwright titles.
-    const firstShard = await listExpectedReports('layout', `1/${layoutShardCount}`)
+    // Collect axe concurrently to guard against one suite affecting the other.
+    const previousSuite = process.env.HOURMERE_UI_SUITE
+    const [, firstShard] = await Promise.all([
+      fullAxeMatrix(),
+      listExpectedReports('layout', `1/${layoutShardCount}`),
+    ])
+    expect(process.env.HOURMERE_UI_SUITE).toBe(previousSuite)
     expect(firstShard.map(reportIdentity).sort()).toEqual(shards[0]?.map(reportIdentity).sort())
   }, 30_000)
 
@@ -734,6 +740,10 @@ export async function loadExpectedReports(suite) {
             "'./audit-pages.ts'",
             JSON.stringify(new URL('tools/e2e/audit-pages.ts', root).href),
           )
+          .replace(
+            "'./audit-projects.ts'",
+            JSON.stringify(new URL('tools/e2e/audit-projects.ts', root).href),
+          )
           .replace("'./layout.ts'", JSON.stringify(new URL('tools/e2e/layout.ts', root).href))
           .replace(
             "'./layout-shards.ts'",
@@ -743,10 +753,6 @@ export async function loadExpectedReports(suite) {
           .replace(
             "fileURLToPath(new URL('../../', import.meta.url))",
             JSON.stringify(root.pathname),
-          )
-          .replace(
-            "new URL('./playwright.audit.config.ts', import.meta.url)",
-            `new URL(${JSON.stringify(new URL('tools/e2e/playwright.audit.config.ts', root).href)})`,
           )
           .replace(
             "fileURLToPath(import.meta.resolve('@playwright/test/cli'))",

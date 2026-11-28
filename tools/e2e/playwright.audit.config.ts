@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test'
+import { desktopAndMobileAuditProjects } from './audit-projects.ts'
 import type { FixtureOptions } from './fixtures.ts'
 import functional from './playwright.config.ts'
 
@@ -71,11 +72,5 @@ export default defineConfig<FixtureOptions>({
         ]
       : suite === 'layout'
         ? [{ name: 'layout', use: { viewport: { width: 1280, height: 720 } } }]
-        : [
-            { name: 'desktop', use: { viewport: { width: 1280, height: 720 } } },
-            {
-              name: 'mobile',
-              use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
-            },
-          ],
+        : desktopAndMobileAuditProjects,
 })

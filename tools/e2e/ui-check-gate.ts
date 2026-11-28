@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { a11yPageBatches } from './a11y-batches.ts'
 import { type AuditLocale, auditLocales, auditPages } from './audit-pages.ts'
+import { desktopAndMobileAuditProjects } from './audit-projects.ts'
 import { layoutViewports } from './layout.ts'
 import { auditShardArgs } from './layout-shards.ts'
 import {
@@ -281,6 +282,9 @@ interface PlaywrightList {
   suites: ListedSuite[]
 }
 type ProjectViewports = Map<string, { width: number; height: number }>
+const axeProjectViewports: ProjectViewports = new Map(
+  desktopAndMobileAuditProjects.map(({ name, use }) => [name, use.viewport]),
+)
 class InvalidUiMatrix extends Error {}
 
 // Expand the tests Playwright actually selected, including its shard algorithm,
@@ -407,28 +411,9 @@ export async function listExpectedReports(suite: 'layout' | 'a11y', shard?: stri
   // Custom local shard counts can still select only focused checks via Playwright's
   // native sharding. Every CI layout shard must contain its full viewport matrix.
   const { listing, child } = await listUiMeasurements(suite, shard)
-  const previousSuite = process.env.HOURMERE_UI_SUITE
-  process.env.HOURMERE_UI_SUITE = suite
-  let projectViewports: ProjectViewports
-  try {
-    const configurationUrl = new URL('./playwright.audit.config.ts', import.meta.url)
-    configurationUrl.searchParams.set('suite', suite)
-    const configuration = await import(configurationUrl.href)
-    projectViewports = new Map(
-      configuration.default.projects.map(
-        (project: { name: string; use: { viewport: { width: number; height: number } } }) => [
-          project.name,
-          project.use.viewport,
-        ],
-      ),
-    )
-  } finally {
-    if (previousSuite === undefined) delete process.env.HOURMERE_UI_SUITE
-    else process.env.HOURMERE_UI_SUITE = previousSuite
-  }
   let expected: ReportIdentity[]
   try {
-    expected = expectedFromPlaywrightList(listing, suite, projectViewports, {
+    expected = expectedFromPlaywrightList(listing, suite, axeProjectViewports, {
       allowEmpty: Boolean(shard),
     })
   } catch (error) {
@@ -439,7 +424,7 @@ export async function listExpectedReports(suite: 'layout' | 'a11y', shard?: stri
   }
   if (!shard) {
     const pageLocales = auditPages.reduce((total, page) => total + auditLocales(page.id).length, 0)
-    const viewports = suite === 'layout' ? layoutViewports.length : projectViewports.size
+    const viewports = suite === 'layout' ? layoutViewports.length : axeProjectViewports.size
     if (expected.length !== pageLocales * themes.size * viewports)
       throw new UiMatrixEnumerationError(`Incomplete ${suite} measurement matrix`, child)
   }
