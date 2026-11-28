@@ -55,25 +55,29 @@ test.describe('on-demand booking translations', () => {
     page,
     app,
   }) => {
-    let requests = 0
-    let fail = true
+    const bookingUrl = app.url + app.personalPath
+    const attempts: (string | null)[] = []
+    let documentRequests = 0
+    page.on('request', (request) => {
+      if (request.isNavigationRequest() && request.url() === bookingUrl) documentRequests++
+    })
     await page.route(germanChunk, async (route) => {
-      requests++
-      if (fail) await route.abort('failed')
-      else await route.fallback()
+      const retry = new URL(route.request().url()).searchParams.get('retry')
+      attempts.push(retry)
+      if (retry === '1') await route.fallback()
+      else await route.abort('failed')
     })
 
-    await page.goto(app.url + app.personalPath)
+    await page.goto(bookingUrl)
     await chooseLanguage(page, '语言：简体中文', 'Deutsch')
     await expect(page.getByRole('button', { name: 'Next month', exact: true })).toBeVisible()
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
-    expect(requests).toBeGreaterThan(0)
-    const failedAttempts = requests
+    await expect(page.getByRole('button', { name: 'Language: English', exact: true })).toBeEnabled()
 
-    fail = false
     await chooseLanguage(page, 'Language: English', 'Deutsch')
     await expect(page.getByRole('button', { name: 'Nächster Monat', exact: true })).toBeVisible()
     await expect(page.locator('html')).toHaveAttribute('lang', 'de')
-    expect(requests).toBeGreaterThan(failedAttempts)
+    expect(documentRequests, 'the booking page stays on its original document').toBe(1)
+    expect(attempts).toEqual([null, '1'])
   })
 })
