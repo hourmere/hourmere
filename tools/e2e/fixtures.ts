@@ -71,7 +71,7 @@ export interface FixtureApp {
     enforceSso: () => Promise<void>
   } | null
   stripe?: ReturnType<typeof stripeFixture>
-  setEmbedSnippet: (snippet: string) => void
+  setEmbedSnippet: (snippet: string, contentSecurityPolicy?: string) => void
   configureMixedDirection: (content: {
     title: string
     description: string
@@ -643,10 +643,13 @@ export const test = base.extend<{
         })
       }
       let embedSnippet = ''
+      let embedContentSecurityPolicy: string | undefined
       parent = createHttpServer((request, response) => {
         if (request.url === '/generated-embed') {
           response.setHeader('Content-Type', 'text/html; charset=utf-8')
           response.setHeader('Cache-Control', 'no-store')
+          if (embedContentSecurityPolicy)
+            response.setHeader('Content-Security-Policy', embedContentSecurityPolicy)
           response.end(
             `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Generated embed acceptance</title><body>${embedSnippet}</body></html>`,
           )
@@ -863,8 +866,9 @@ export const test = base.extend<{
           if (!link) throw new Error('Expected a poll verification link in the fixture mail sink')
           return new URL(link)
         },
-        setEmbedSnippet: (snippet) => {
+        setEmbedSnippet: (snippet, contentSecurityPolicy) => {
           embedSnippet = snippet
+          embedContentSecurityPolicy = contentSecurityPolicy
         },
         configureGroupSeats: async () => {
           await db

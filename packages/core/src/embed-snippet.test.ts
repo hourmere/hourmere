@@ -16,6 +16,21 @@ function documentedSnippet(heading: string): string {
 }
 
 describe('embed snippet documentation contract', () => {
+  it('preserves the pre-theme inline and popup markup byte for byte', () => {
+    const bookingPath = '/ada/intro'
+    expect(embedSnippet({ publicUrl, bookingPath, mode: 'inline' })).toMatchInlineSnapshot(`
+      "<div data-hourmere-inline
+           data-hourmere-url="https://hourmere.example.com/ada/intro"
+           data-hourmere-height="720"></div>
+      <script src="https://hourmere.example.com/hourmere-embed.js" defer></script>"
+    `)
+    expect(embedSnippet({ publicUrl, bookingPath, mode: 'popup' })).toMatchInlineSnapshot(`
+      "<button type="button" data-hourmere-popup
+              data-hourmere-url="https://hourmere.example.com/ada/intro">Book a meeting</button>
+      <script src="https://hourmere.example.com/hourmere-embed.js" defer></script>"
+    `)
+  })
+
   it.each([
     ['personal', '/ada/intro'],
     ['team', '/team/Alpha/intro'],

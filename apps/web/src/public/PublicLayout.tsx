@@ -1,4 +1,4 @@
-import { brandPalette } from '@hourmere/core/brand-contrast'
+import { type BrandTheme, brandPalette } from '@hourmere/core/brand-contrast'
 import { localeRegistry } from '@hourmere/core/language'
 import { publicAvatarImage } from '@hourmere/core/public-avatar'
 import {
@@ -16,6 +16,7 @@ import { Logo } from '../components/Logo.tsx'
 import { usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import { notifyEmbedReady, useEmbedded } from './embed-context.ts'
+import { EmbedPaletteContext, type EmbedScheme } from './embed-theme.ts'
 import { PublicLanguageSwitcher } from './PublicLanguageSwitcher.tsx'
 import './public.css'
 
@@ -96,15 +97,14 @@ function BrandLogoImage({ src, name }: { src: string; name: string }) {
   )
 }
 
-export function brandStyle(branding: PublicBrand): CSSProperties {
-  const palette = brandPalette(branding?.primaryColor)
+function brandStyle(palette: Partial<Record<EmbedScheme, BrandTheme>>): CSSProperties {
   const style: Record<string, string> = {}
-  if (palette) {
-    for (const mode of ['light', 'dark'] as const) {
-      for (const [role, value] of Object.entries(palette[mode])) {
-        const token = role.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
-        style[`--brand-${mode}-${token}`] = value
-      }
+  for (const mode of ['light', 'dark'] as const) {
+    const roles = palette[mode]
+    if (!roles) continue
+    for (const [role, value] of Object.entries(roles)) {
+      const token = role.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
+      style[`--brand-${mode}-${token}`] = value
     }
   }
   return style as CSSProperties
@@ -130,15 +130,21 @@ function PublicFrame({
   footer?: ReactNode
 }) {
   const { locale } = useI18n()
-  const palette = brandPalette(branding?.primaryColor)
+  const brand = brandPalette(branding?.primaryColor)
+  const theme = useContext(EmbedPaletteContext)
+  // An explicit scheme uses its palette regardless of the frame's media preference.
+  const palette = {
+    light: theme?.accent[theme.scheme ?? 'light'] ?? brand?.[theme?.scheme ?? 'light'],
+    dark: theme?.accent[theme.scheme ?? 'dark'] ?? brand?.[theme?.scheme ?? 'dark'],
+  }
   const Content = preview ? 'div' : 'main'
   const language = !embedded && (
     <PublicLanguageSwitcher scoped={preview} disabled={languageDisabled} />
   )
   return (
     <div
-      className={`public${embedded ? ' public-embedded' : ''}${palette ? ' public-branded' : ''}${preview ? ' public-preview' : ''}`}
-      style={brandStyle(branding)}
+      className={`public${embedded ? ' public-embedded' : ''}${palette.light || palette.dark ? ' public-branded' : ''}${preview ? ' public-preview' : ''}`}
+      style={brandStyle(palette)}
       lang={preview ? locale : undefined}
       dir={preview ? localeRegistry[locale].direction : undefined}
     >

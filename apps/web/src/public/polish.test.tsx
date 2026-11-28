@@ -121,8 +121,13 @@ describe('public booking polish CSS', () => {
   it('uses the contrast-safe danger role for public danger panel borders in both themes', () => {
     expect(rule('.panel-danger').borderColor).toBe('var(--danger)')
     // Resolve the actual shared role values; do not silently substitute a test-only colour.
-    const tokenRules = rules(styles).filter((r) => r.selectorText === ':root')
-    expect(tokenRules).toHaveLength(2)
+    const base = rule(':root')
+    const tokenRules = [
+      base,
+      rule(':root', '(prefers-color-scheme: dark)'),
+      rule(':root[data-embed-color-scheme="light"]'),
+      rule(':root[data-embed-color-scheme="dark"]'),
+    ]
     const luminance = (hex: string) => {
       const channels =
         hex
@@ -134,9 +139,14 @@ describe('public booking polish CSS', () => {
         .reduce((sum, c, i) => sum + c * ([0.2126, 0.7152, 0.0722][i] ?? 0), 0)
     }
     for (const tokens of tokenRules) {
-      const foreground = luminance(tokens.style.getPropertyValue('--danger').trim())
+      const color = (name: string): string => {
+        const value = tokens.getPropertyValue(name).trim() || base.getPropertyValue(name).trim()
+        const reference = /^var\((--[\w-]+)\)$/.exec(value)?.[1]
+        return reference ? color(reference) : value
+      }
+      const foreground = luminance(color('--danger'))
       for (const background of ['--surface', '--danger-soft']) {
-        const surface = luminance(tokens.style.getPropertyValue(background).trim())
+        const surface = luminance(color(background))
         expect(
           (Math.max(foreground, surface) + 0.05) / (Math.min(foreground, surface) + 0.05),
         ).toBeGreaterThanOrEqual(3)
