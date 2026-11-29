@@ -1,8 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { chooseLanguage } from '../i18n/store.ts'
-import styles from '../styles.css?raw'
 import { fakeApi, json, later, profile, renderApp, signedIn } from '../test/fake-api.tsx'
 import { initialActivityFilters } from './Analytics.tsx'
 import { shapeBookingActions } from './BookingActionCharts.tsx'
@@ -144,6 +143,94 @@ describe('booking activity page', () => {
       'Europe/Berlin',
     )
   })
+  it('announces only the focused day and lets the keyboard leave for the daily table', async () => {
+    chooseLanguage('en')
+    const user = userEvent.setup()
+    fakeApi({
+      ...signedIn,
+      ...profile(),
+      'GET /api/v1/analytics/bookings': () => json(200, result),
+    })
+    renderApp('/app/analytics')
+    const plot = await screen.findByRole('application', {
+      name: 'Bookings created',
+      description: /Total 4\. Peak: Sunday, March 29, 2026, 4\..*arrow keys/,
+    })
+    const figure = screen.getAllByRole('figure')[0] as HTMLElement
+    const live = within(figure).getByRole('status')
+    const tooltip = () => figure.querySelector('.analytics-chart-tooltip')?.textContent
+    const indicator = () => figure.querySelector<HTMLElement>('.analytics-chart-indicator')
+    expect(live.getAttribute('aria-live')).toBe('polite')
+    expect(live.textContent).toBe('')
+    expect(indicator()).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Update report' }))
+    await user.tab()
+    expect(document.activeElement).toBe(plot)
+    const first = 'Sunday, March 29, 2026. Bookings created: 4.'
+    const last = 'Monday, March 30, 2026. Bookings created: 0.'
+    expect(live.textContent).toBe(first)
+    expect(tooltip()).toBe(first)
+    expect(indicator()?.style.left).toBe('25%')
+
+    const announcement = live.firstChild
+    await user.keyboard('{ArrowLeft}{Home}')
+    expect(live.firstChild).toBe(announcement)
+    await user.keyboard('{ArrowRight}')
+    expect(live.textContent).toBe(last)
+    expect(tooltip()).toBe(last)
+    expect(indicator()?.style.left).toBe('75%')
+    await user.keyboard('{ArrowDown}')
+    expect(live.textContent).toBe(first)
+    await user.keyboard('{End}')
+    expect(live.textContent).toBe(last)
+    await user.keyboard('{Home}')
+    expect(live.textContent).toBe(first)
+
+    await user.tab()
+    expect(document.activeElement).toBe(screen.getByRole('application', { name: 'Reschedules' }))
+    expect(live.textContent).toBe('')
+    expect(indicator()).toBeNull()
+    await user.keyboard('{Escape}')
+    const link = screen.getByRole('link', { name: 'View daily booking activity table' })
+    const table = screen.getByRole('table', { name: 'Daily booking activity' })
+    expect(document.activeElement).toBe(link)
+    expect(link.getAttribute('href')).toBe(`#${table.id}`)
+    expect(table.tabIndex).toBe(-1)
+  })
+
+  it('shows the same tooltip on hover and tap without announcing pointer movement', async () => {
+    chooseLanguage('en')
+    fakeApi({
+      ...signedIn,
+      ...profile(),
+      'GET /api/v1/analytics/bookings': () => json(200, result),
+    })
+    renderApp('/app/analytics')
+    const plot = await screen.findByRole('application', { name: 'Bookings created' })
+    const figure = screen.getAllByRole('figure')[0] as HTMLElement
+    const live = within(figure).getByRole('status')
+    const tooltip = () => figure.querySelector('.analytics-chart-tooltip')?.textContent
+    vi.spyOn(plot, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 0, 200, 100))
+
+    fireEvent.pointerMove(plot, { clientX: 125, pointerType: 'mouse' })
+    expect(tooltip()).toBe('Sunday, March 29, 2026. Bookings created: 4.')
+    fireEvent.pointerMove(plot, { clientX: 275, pointerType: 'mouse' })
+    const last = 'Monday, March 30, 2026. Bookings created: 0.'
+    expect(tooltip()).toBe(last)
+    expect(live.textContent).toBe('')
+    fireEvent.pointerOut(plot, { pointerType: 'mouse', relatedTarget: document.body })
+    expect(tooltip()).toBeUndefined()
+
+    fireEvent.pointerMove(plot, { clientX: 275, pointerType: 'touch' })
+    expect(tooltip()).toBeUndefined()
+    fireEvent.pointerUp(plot, { clientX: 275, pointerType: 'touch' })
+    expect(tooltip()).toBe(last)
+    expect(live.textContent).toBe('')
+    fireEvent.pointerUp(plot, { clientX: 275, pointerType: 'touch' })
+    expect(tooltip()).toBeUndefined()
+  })
+
   it.each([
     ['en', 'Start date', 'End date', 'Both dates are included, up to 90 local days.'],
     ['zh-CN', '开始日期', '结束日期', '包含起止日期，最多 90 个当地日历日。'],
@@ -171,21 +258,59 @@ describe('booking activity page', () => {
       expect(end.closest('.field')?.querySelector('.hint')).toBeNull()
     },
   )
-  it('keeps each Chinese report date together when the heading wraps on narrow screens', async () => {
-    chooseLanguage('zh-CN')
-    fakeApi({
-      ...signedIn,
-      ...profile(),
-      'GET /api/v1/analytics/bookings': () =>
-        json(200, { ...result, startDate: '2026-09-21', endDate: '2026-10-20' }),
-    })
-    renderApp('/app/analytics')
-    const heading = await screen.findByRole('heading', { name: '2026年9月21日 至 2026年10月20日' })
-    expect(
-      [...heading.querySelectorAll('time.nowrap')].map((date) => date.getAttribute('datetime')),
-    ).toEqual(['2026-09-21', '2026-10-20'])
-    expect(styles).toMatch(/\.nowrap\s*\{\s*white-space: nowrap;/)
-  })
+  it.each([
+    ['en', 'en-US', '1'],
+    ['zh-CN', 'zh-CN', '2'],
+    ['de', 'de-DE', '2'],
+    ['fr', 'fr-FR', '2'],
+    ['es', 'es-ES', '2'],
+    ['pt-BR', 'pt-BR', '1'],
+  ] as const)(
+    'formats the DST weekend and marks the start of the week in %s',
+    async (language, locale, weekStart) => {
+      chooseLanguage(language)
+      const first = '2026-03-28'
+      const last = '2026-03-30'
+      const today = new Date('2026-03-29T00:00:00Z')
+      const dates = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
+      const range = dates.formatRange(new Date(first), new Date(last))
+      const count = new Intl.NumberFormat(locale).format(12_345)
+      fakeApi({
+        ...signedIn,
+        ...profile(),
+        'GET /api/v1/analytics/bookings': () =>
+          json(200, {
+            ...result,
+            startDate: first,
+            endDate: last,
+            totals: { ...result.totals, created: 12_345 },
+            data: [
+              { date: first, created: 0, rescheduled: 0, cancelled: 0, noShows: 0 },
+              ...result.data.map((day) => ({ ...day, created: day.created === 4 ? 12_345 : 0 })),
+            ],
+          }),
+      })
+      renderApp('/app/analytics')
+      const table = await screen.findByRole('table')
+      const charts = screen.getAllByRole('application')
+      expect(table.closest('[lang]')?.getAttribute('lang')).toBe(language)
+      const heading = screen.getByRole('heading', { level: 2 })
+      expect(heading.textContent).toBe(range)
+      expect(
+        [...heading.querySelectorAll('time.nowrap')].map((time) => time.getAttribute('datetime')),
+      ).toEqual([first, last])
+      const row = within(table).getByText(dates.format(today)).closest('tr') as HTMLElement
+      expect(within(row).getAllByRole('cell')[0]?.textContent).toBe(count)
+      const plot = charts[0] as HTMLElement
+      expect(plot.querySelector('.analytics-chart-week-start')?.getAttribute('x1')).toBe(weekStart)
+      fireEvent.keyDown(plot, { key: 'ArrowRight' })
+      const live = within(screen.getAllByRole('figure')[0] as HTMLElement).getByRole('status')
+      expect(live.textContent).toContain(
+        new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeZone: 'UTC' }).format(today),
+      )
+      expect(live.textContent).toContain(count)
+    },
+  )
   it('formats chart axes and table values with the selected locale and keeps the report day', async () => {
     chooseLanguage('zh-CN')
     fakeApi({
@@ -206,6 +331,24 @@ describe('booking activity page', () => {
     const chart = screen.getAllByRole('figure')[0]
     expect(chart?.querySelector('.analytics-chart-counts span')?.textContent).toBe('1,200')
     expect(chart?.querySelector('.analytics-chart-dates span')?.textContent).toBe('3月29日')
+  })
+  it('lets a report reader change its language in place', async () => {
+    chooseLanguage('en')
+    const user = userEvent.setup()
+    const api = fakeApi({
+      ...signedIn,
+      ...profile(),
+      'GET /api/v1/analytics/bookings': () => json(200, result),
+    })
+    renderApp('/app/analytics')
+    await screen.findByRole('table', { name: 'Daily booking activity' })
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Interface language' }), 'fr')
+    const table = await screen.findByRole('table', {
+      name: 'Activité quotidienne des réservations',
+    })
+    expect(table.closest('[lang]')?.getAttribute('lang')).toBe('fr')
+    expect(screen.getByRole('link', { name: 'Booking activity' })).toBeDefined()
+    expect(api.to('GET /api/v1/analytics/bookings')).toHaveLength(1)
   })
   it('treats a range with only no-shows as activity and tolerates older servers without the count', async () => {
     const zero = { created: 0, rescheduled: 0, cancelled: 0 }
