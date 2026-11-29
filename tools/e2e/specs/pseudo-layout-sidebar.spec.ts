@@ -1,17 +1,12 @@
 import { openAuditPage } from '../audit-pages.ts'
 import { expect, test } from '../fixtures.ts'
 import { focusedMeasurement } from '../layout.ts'
+import { pseudoLayoutViewportTag } from '../layout-shards.ts'
 import { measurePseudoLayout } from '../pseudo-layout.ts'
+import { pseudoLayoutViewports } from '../pseudo-layout-matrix.ts'
 import { pseudoLocales, setPseudoLocale } from '../pseudo-locale.ts'
 
-const viewports = [
-  { width: 320, height: 568 },
-  { width: 390, height: 844 },
-  { width: 768, height: 1024 },
-  { width: 1280, height: 720 },
-] as const
-
-for (const viewport of viewports) {
+for (const viewport of pseudoLayoutViewports) {
   test.describe(`navigation and time zones at ${viewport.width}px`, () => {
     test.use({
       viewport,
@@ -21,10 +16,9 @@ for (const viewport of viewports) {
       pseudoAudit: true,
     })
 
-    test('keeps navigation clipping separate from account and time-zone controls', async ({
-      page,
-      app,
-    }) => {
+    test('keeps navigation clipping separate from account and time-zone controls', {
+      tag: pseudoLayoutViewportTag(viewport.width),
+    }, async ({ page, app }) => {
       await openAuditPage(page, app, 'event-types')
       const compactToggle = page.locator('.navigation-toggle')
       const disclosure = page.locator('.sidebar-inner')

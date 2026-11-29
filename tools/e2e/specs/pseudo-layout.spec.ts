@@ -1,11 +1,18 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { type AuditPageId, auditPages, openAuditPage } from '../audit-pages.ts'
+import { type AuditPageId, openAuditPage } from '../audit-pages.ts'
 import { expect, test } from '../fixtures.ts'
-import { layoutViewports, measureLayout } from '../layout.ts'
+import { measureLayout } from '../layout.ts'
+import { pseudoLayoutViewportTag } from '../layout-shards.ts'
 import { measurePseudoLayout, type PseudoLayoutFinding } from '../pseudo-layout.ts'
-import { pseudoLocales, setPseudoLocale } from '../pseudo-locale.ts'
+import {
+  pseudoLayoutBatchTitle,
+  pseudoLayoutPageBatches,
+  pseudoLayoutViewports,
+  pseudoLocales,
+} from '../pseudo-layout-matrix.ts'
+import { setPseudoLocale } from '../pseudo-locale.ts'
 import { type AuditFinding, safeAuditReport } from '../reports.ts'
 
 function report(
@@ -27,9 +34,9 @@ function report(
   )
 }
 
-test('detects clipped, overlapping, off-screen and unmarked text without recording copy', async ({
-  page,
-}) => {
+test('detects clipped, overlapping, off-screen and unmarked text without recording copy', {
+  tag: pseudoLayoutViewportTag(1280),
+}, async ({ page }) => {
   await page.setContent(`
   <!doctype html><html lang="en-XA" dir="ltr"><body><main class="user-content">
     <div class="truncated" style="width: 40px; overflow: hidden; white-space: nowrap">[!! Àççéñţéđ ţéẋţ !!]</div>
@@ -52,7 +59,9 @@ test('detects clipped, overlapping, off-screen and unmarked text without recordi
   ])
 })
 
-test('compares only the parts of text exposed by a scrollport', async ({ page }) => {
+test('compares only the parts of text exposed by a scrollport', {
+  tag: pseudoLayoutViewportTag(1280),
+}, async ({ page }) => {
   await page.setContent(`
     <!doctype html><html lang="en-XA"><body>
       <style>
@@ -84,7 +93,9 @@ test('compares only the parts of text exposed by a scrollport', async ({ page })
   expect(await overlaps()).toEqual(['div.inside', 'div.scroll-item'])
 })
 
-test('keeps positioned text that paints outside an intervening scrollport', async ({ page }) => {
+test('keeps positioned text that paints outside an intervening scrollport', {
+  tag: pseudoLayoutViewportTag(1280),
+}, async ({ page }) => {
   await page.setContent(`
     <!doctype html><html lang="en-XA"><body>
       <style>
@@ -131,11 +142,7 @@ const phoneWrapRegressions = new Set<AuditPageId>([
   'workflows-updating',
 ])
 
-// Keep a disposable database per batch and enough headroom under the existing
-// two-minute audit timeout even when the registry grows.
-const batchSize = 20
-for (const viewport of layoutViewports) {
-  if (![320, 390, 768, 1280].includes(viewport.width) || viewport.height === 256) continue
+for (const viewport of pseudoLayoutViewports) {
   const mobile = viewport.width <= 390
   test.describe(`${viewport.width}px`, () => {
     test.use({
@@ -145,9 +152,10 @@ for (const viewport of layoutViewports) {
       colorScheme: 'light',
       pseudoAudit: true,
     })
-    for (let offset = 0; offset < auditPages.length; offset += batchSize) {
-      const batch = auditPages.slice(offset, offset + batchSize)
-      test(`batch ${offset / batchSize + 1}: ${batch[0]?.id}`, async ({ page, app }) => {
+    for (const [index, batch] of pseudoLayoutPageBatches.entries()) {
+      test(pseudoLayoutBatchTitle(batch, index), {
+        tag: pseudoLayoutViewportTag(viewport.width),
+      }, async ({ page, app }) => {
         const failures: string[] = []
         for (const { id } of batch) {
           await test.step(id, async () => {

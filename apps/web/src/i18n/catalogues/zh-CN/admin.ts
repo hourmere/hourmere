@@ -3703,4 +3703,11 @@ export const admin = {
     '本轮最多处理{count}笔已获全员同意的预约，每笔之间至少间隔{seconds}秒。你可以暂停或停止本轮交接。',
   'Remaining bookings will not be processed. Their original bookings stay unchanged.':
     '尚未处理的预约将停止交接，相应的原预约保持不变。',
+
+  // Time preferences
+  'Time format': '时间格式',
+  'First day of the week': '每周起始日',
+  'Automatic (by language)': '自动（按语言）',
+  '12-hour clock': '12 小时制',
+  '24-hour clock': '24 小时制',
 } as const

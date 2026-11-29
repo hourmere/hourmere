@@ -1,6 +1,8 @@
 import type { Locator, Page } from '@playwright/test'
-import { openAuditPage } from '../audit-pages.ts'
+import { openAuditPage, settleAuditLayout } from '../audit-pages.ts'
 import { expect, test } from '../fixtures.ts'
+import { pseudoLayoutViewportTag } from '../layout-shards.ts'
+import { pseudoLayoutViewports } from '../pseudo-layout-matrix.ts'
 import { pseudoLocales, setPseudoLocale } from '../pseudo-locale.ts'
 
 // Headless Chrome has no system keyboard. Give the app the same geometry and
@@ -37,18 +39,14 @@ async function expectVisibleInViewport(control: Locator) {
     .toMatchObject({ fits: true, hittable: true })
 }
 
-for (const viewport of [
-  { width: 320, height: 568 },
-  { width: 390, height: 844 },
-]) {
+for (const viewport of pseudoLayoutViewports.filter(({ width }) => width <= 390)) {
   test.describe(`detail actions at ${viewport.width}px`, () => {
     test.use({ viewport, isMobile: true, hasTouch: true, colorScheme: 'light', pseudoAudit: true })
 
     for (const id of ['booking-form', 'routing-continuation-details'] as const) {
-      test(`${id} keeps focus and scrolling clear of the dock and keyboard`, async ({
-        page,
-        app,
-      }) => {
+      test(`${id} keeps focus and scrolling clear of the dock and keyboard`, {
+        tag: pseudoLayoutViewportTag(viewport.width),
+      }, async ({ page, app }) => {
         await openAuditPage(page, app, id)
         const form = page.locator('.booking-form')
         const actions = form.locator('.booking-form-actions')
@@ -96,7 +94,11 @@ for (const viewport of [
               await expect(control).toBeFocused()
               await expectVisibleInViewport(control)
             }
-            await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight }))
+            // Let the focus-reveal frame from the final Tab finish before scrolling independently.
+            await page.evaluate(settleAuditLayout)
+            await page.evaluate(() =>
+              window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }),
+            )
             await expectVisibleInViewport(footer)
 
             await simulateKeyboard(page, null)

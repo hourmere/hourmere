@@ -7,12 +7,14 @@ import { ErrorSummary, Field, FieldError } from '../components/forms.tsx'
 import { TimeZonePicker } from '../components/TimeZonePicker.tsx'
 import { useI18n } from '../i18n/runtime.tsx'
 import { compileSourceCopy } from '../test/compile-source-copy.ts'
+import { firstDayOfWeek } from '../time-preferences.ts'
 import { codeOf, failureMessage, loadSlotsInRange } from './api.ts'
 import * as calendar from './calendar.ts'
 import { MonthCalendar } from './MonthCalendar.tsx'
 import { FocusHeading } from './PublicLayout.tsx'
 import type { SlotPicker } from './SlotPicker.tsx'
 import * as time from './time.ts'
+import { useVisitorTimePreferences } from './VisitorTimePreferences.tsx'
 import { emailError, nameError } from './validation.ts'
 import type { WaitlistJoin } from './WaitlistJoin.tsx'
 import * as windowFunctions from './waitlist-window.ts'
@@ -128,7 +130,9 @@ describe('public waitlist production-source mutation controls', () => {
         TimeZonePicker,
         MonthCalendar,
         failureMessage,
+        firstDayOfWeek,
         loadSlotsInRange,
+        useVisitorTimePreferences,
       })
       const load =
         kind === 'loading'
@@ -181,7 +185,9 @@ describe('public waitlist production-source mutation controls', () => {
         TimeZonePicker,
         MonthCalendar,
         failureMessage,
+        firstDayOfWeek,
         loadSlotsInRange,
+        useVisitorTimePreferences,
       })
       const slot = { start: '2026-12-05T14:00:00Z', end: '2026-12-05T14:30:00Z' }
       const offers: string[] = []
@@ -258,6 +264,7 @@ describe('public waitlist production-source mutation controls', () => {
         ...time,
         emailError,
         nameError,
+        useVisitorTimePreferences,
       })
       const view = render(
         <Join handle="ada" slug="intro" team={false} window={preferredWindow} locale="en-US" />,

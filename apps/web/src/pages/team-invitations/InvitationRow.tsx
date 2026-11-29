@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { resendInvitation } from '../../api/auth.ts'
 import { api, type Schemas, unwrap } from '../../api/client.ts'
 import { errorMessage, isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
@@ -64,6 +65,7 @@ export function InvitationRow({
   onObserved: (invitation: Summary) => void
 }) {
   const { t, ui, locale } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const id = useId()
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -104,7 +106,7 @@ export function InvitationRow({
   const keep = useRef<HTMLButtonElement>(null)
   const start = useRef<HTMLButtonElement>(null)
   const wasConfirming = useRef(false)
-  const fmt = zoned(browserTimeZone(), locale)
+  const fmt = zoned(browserTimeZone(), locale, clock)
   const conflict = isOrganizationContextChanged(error)
   const invalid = invitation.invalidReason === 'inviter_left'
   const actionable = invitation.status === 'pending' || invitation.status === 'expired'

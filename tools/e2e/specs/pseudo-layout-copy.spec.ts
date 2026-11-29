@@ -1,11 +1,14 @@
 import { type AuditPageId, openAuditPage } from '../audit-pages.ts'
 import { expect, test } from '../fixtures.ts'
-import { layoutViewports } from '../layout.ts'
+import { pseudoLayoutViewportTag } from '../layout-shards.ts'
 import { measurePseudoLayout } from '../pseudo-layout.ts'
+import { pseudoLayoutViewports } from '../pseudo-layout-matrix.ts'
 import { pseudoLocales, setPseudoLocale } from '../pseudo-locale.ts'
 
 for (const locale of pseudoLocales) {
-  test(`finds unmarked copy alongside marked data in ${locale}`, async ({ page }) => {
+  test(`finds unmarked copy alongside marked data in ${locale}`, {
+    tag: pseudoLayoutViewportTag(768),
+  }, async ({ page }) => {
     await page.setContent(`
       <!doctype html><html lang="${locale}" dir="${locale === 'ar-XB' ? 'rtl' : 'ltr'}">
       <body><section class="user-content">
@@ -58,8 +61,7 @@ const mixedStates = [
   ['workflow-preview', '.workflow-preview-text[data-l10n-value="content"]'],
 ] as const satisfies readonly (readonly [AuditPageId, string])[]
 
-for (const viewport of layoutViewports) {
-  if (![320, 390, 768, 1280].includes(viewport.width) || viewport.height === 256) continue
+for (const viewport of pseudoLayoutViewports) {
   const mobile = viewport.width <= 390
   test.describe(`${viewport.width}px`, () => {
     test.use({
@@ -70,10 +72,9 @@ for (const viewport of layoutViewports) {
       pseudoAudit: true,
     })
 
-    test('recognizes names, dates and identifiers without exempting adjacent copy', async ({
-      page,
-      app,
-    }) => {
+    test('recognizes names, dates and identifiers without exempting adjacent copy', {
+      tag: pseudoLayoutViewportTag(viewport.width),
+    }, async ({ page, app }) => {
       for (const [id, marker] of mixedStates) {
         await test.step(id, async () => {
           await openAuditPage(page, app, id)

@@ -335,6 +335,8 @@ describe('changing interface language through booking and account flows', () => 
         handle: 'ada',
         timeZone: 'Europe/Berlin',
         locale: 'zh-Hans-CN',
+        clock: 'auto',
+        weekStart: 'auto',
         createdAt: '2026-10-01T00:00:00Z',
         updatedAt: '2026-10-01T00:00:00Z',
       }),

@@ -158,6 +158,16 @@ describe.skipIf(!bootstrap)('CLI through HTTP and PostgreSQL', () => {
       })
       expect(restProfile.status).toBe(200)
       expect(await restProfile.json()).toMatchObject({ locale: 'pt-BR' })
+      const changedProfile = await run('update-profile', {
+        handle: 'cli-host',
+        timeZone: 'UTC',
+        locale: 'pt-BR',
+        clock: '12h',
+        weekStart: 'monday',
+      })
+      expect(changedProfile.code).toBe(0)
+      expect(changedProfile.data).toMatchObject({ clock: '12h', weekStart: 'monday' })
+      expect((await run('profile')).data).toEqual(changedProfile.data)
       const catalog = await run('catalog', { limit: 1 })
       expect(catalog.data.data[0].id).toBe(event)
       const defaultEvent = await run('event', { id: event })

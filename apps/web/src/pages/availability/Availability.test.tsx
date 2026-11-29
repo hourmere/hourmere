@@ -543,6 +543,13 @@ describe('one availability save', () => {
     await user.click(
       await screen.findByRole('button', { name: 'Remove override: Tue, Dec 24, 2030' }),
     )
+    const pending = screen.getByRole('group', { name: 'Date override 1' })
+    expect(within(pending).getByText('Tue, Dec 24, 2030').tagName).toBe('S')
+    expect(within(pending).getByText('Removal pending save')).toBeDefined()
+    await user.click(within(pending).getByRole('button', { name: /^Undo removal:/ }))
+    expect(within(pending).queryByText('Removal pending save')).toBeNull()
+    expect(within(pending).getByLabelText('Date')).toHaveProperty('value', '2030-12-24')
+    await user.click(within(pending).getByRole('button', { name: /^Remove override:/ }))
     await user.click(screen.getByRole('button', { name: 'Add a date override' }))
     fireEvent.change(input('Date'), { target: { value: '2030-12-31' } })
     fireEvent.change(input('Monday, hours 1, until'), { target: { value: '00:00' } })

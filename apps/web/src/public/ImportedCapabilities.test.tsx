@@ -4,6 +4,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import * as react from 'react'
 import * as router from 'react-router'
 import { describe, expect, it } from 'vitest'
+import * as adminTimePreferences from '../admin-time-preferences.ts'
 import * as policy from '../api/booking-policy.ts'
 import * as client from '../api/client.ts'
 import * as errors from '../api/errors.ts'
@@ -44,6 +45,7 @@ import * as publicLayout from './PublicLayout.tsx'
 import * as publicPaths from './paths.ts'
 import * as publicPicker from './SlotPicker.tsx'
 import * as publicTime from './time.ts'
+import * as visitorPreferences from './VisitorTimePreferences.tsx'
 import * as publicValidation from './validation.ts'
 import * as visitorZone from './visitor-time-zone.ts'
 
@@ -61,6 +63,7 @@ function sourceCopy<T>(path: string, before: string, after: string): T {
   const dependencies: Record<string, unknown> = {
     react,
     'react-router': router,
+    '../../admin-time-preferences.ts': adminTimePreferences,
     '../../format.ts': format,
     '../../hooks.ts': hooks,
     '../../flash.ts': flash,
@@ -109,6 +112,7 @@ function sourceCopy<T>(path: string, before: string, after: string): T {
     './time.ts': publicTime,
     './validation.ts': publicValidation,
     './visitor-time-zone.ts': visitorZone,
+    './VisitorTimePreferences.tsx': visitorPreferences,
     '../components/ConferenceNotice.tsx': conference,
     '../components/UserContent.tsx': userContent,
 

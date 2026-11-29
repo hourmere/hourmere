@@ -280,8 +280,9 @@ function TroubleshootResult({ request }: { request: Request }) {
 
 function DayReport({ data }: { data: Troubleshooting }) {
   const { t, locale } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const [hideOutside, setHideOutside] = useState(true)
-  const format = zoned(data.timeZone, locale)
+  const format = zoned(data.timeZone, locale, clock)
   const available = data.slots.filter((slot) => slot.status === 'available').length
   const hidden = hideOutside ? data.slots.filter(onlyOutsideHours).length : 0
   const shown = hideOutside ? data.slots.filter((slot) => !onlyOutsideHours(slot)) : data.slots
@@ -324,26 +325,32 @@ function DayReport({ data }: { data: Troubleshooting }) {
 }
 
 /** "1:00 AM EDT – 1:00 AM EST": both ends carry their zone name on clock-change days. */
-function zonedTimeRange(timeZone: string, locale: string, start: string, end: string): string {
-  const chinese = locale.startsWith('zh')
-  const time = new Intl.DateTimeFormat(locale, {
-    timeZone,
-    hour: chinese ? '2-digit' : 'numeric',
-    minute: '2-digit',
-    timeZoneName: 'short',
-    ...(chinese && { hourCycle: 'h23' }),
-  })
-  return `${time.format(new Date(start))}${chinese ? '–' : ' – '}${time.format(new Date(end))}`
+function zonedTimeRange(
+  timeZone: string,
+  locale: string,
+  start: string,
+  end: string,
+  clock: ClockPreference,
+): string {
+  const time = dateTimeFormatter(
+    locale,
+    { timeZone, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' },
+    clock,
+    'chinese-24h',
+  )
+  const separator = locale.startsWith('zh') ? '–' : ' – '
+  return `${time.format(new Date(start))}${separator}${time.format(new Date(end))}`
 }
 
 function SlotRow({ slot, data }: { slot: TroubleshootSlot; data: Troubleshooting }) {
   const { t, locale } = useI18n()
-  const format = zoned(data.timeZone, locale)
+  const { clock } = useAdminTimePreferences()
+  const format = zoned(data.timeZone, locale, clock)
   return (
     <div className="card-main">
       <h3 className="card-title">
         {needsZoneLabel(data.timeZone, data.rangeStart, data.rangeEnd, slot.start, slot.end)
-          ? zonedTimeRange(data.timeZone, locale, slot.start, slot.end)
+          ? zonedTimeRange(data.timeZone, locale, slot.start, slot.end, clock)
           : format.timeRange(slot.start, slot.end)}
         {slot.status === 'available' ? (
           <span className="badge badge-success">{t('Bookable')}</span>
@@ -376,3 +383,6 @@ function SlotRow({ slot, data }: { slot: TroubleshootSlot; data: Troubleshooting
     </div>
   )
 }
+
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
+import { type ClockPreference, dateTimeFormatter } from '../../time-preferences.ts'

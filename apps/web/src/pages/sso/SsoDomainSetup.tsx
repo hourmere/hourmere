@@ -1,4 +1,5 @@
 import { type FormEvent, type Ref, useEffect, useId, useRef, useState } from 'react'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { api } from '../../api/client.ts'
 import type { operations } from '../../api/schema.d.ts'
 import { CopyButton } from '../../components/CopyButton.tsx'
@@ -282,6 +283,7 @@ function ChallengeRecord({
   onDismiss: () => void
 }) {
   const { t, formatLocale } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const title = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => heading.current?.focus(), [])
@@ -314,7 +316,7 @@ function ChallengeRecord({
       </dl>
       <p>
         {t('Challenge expires at {time}.', {
-          time: zoned(browserTimeZone(), formatLocale).dateTime(challenge.expiresAt),
+          time: zoned(browserTimeZone(), formatLocale, clock).dateTime(challenge.expiresAt),
         })}
       </p>
       <button type="button" className="button" onClick={onDismiss}>

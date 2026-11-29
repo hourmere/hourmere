@@ -1,12 +1,11 @@
 import { openAuditPage } from '../audit-pages.ts'
 import { expect, test } from '../fixtures.ts'
-import { layoutViewports } from '../layout.ts'
+import { pseudoLayoutViewportTag } from '../layout-shards.ts'
 import { measurePseudoLayout } from '../pseudo-layout.ts'
+import { pseudoLayoutViewports } from '../pseudo-layout-matrix.ts'
 import { pseudoLocales, setPseudoLocale } from '../pseudo-locale.ts'
 
-for (const viewport of layoutViewports.filter(
-  ({ width, height }) => [320, 390, 768, 1280].includes(width) && height !== 256,
-)) {
+for (const viewport of pseudoLayoutViewports) {
   test.describe(`booking CSV at ${viewport.width}px`, () => {
     test.use({
       viewport,
@@ -15,10 +14,9 @@ for (const viewport of layoutViewports.filter(
       pseudoAudit: true,
     })
 
-    test('ignores collapsed text and measures the visible export controls', async ({
-      page,
-      app,
-    }) => {
+    test('ignores collapsed text and measures the visible export controls', {
+      tag: pseudoLayoutViewportTag(viewport.width),
+    }, async ({ page, app }) => {
       await openAuditPage(page, app, 'bookings')
       const panel = page.locator('.booking-export')
       const trigger = panel.locator('summary')

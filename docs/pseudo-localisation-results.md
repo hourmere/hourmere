@@ -21,15 +21,19 @@ the audit command must use an escalated shell.
 ```sh
 HOURMERE_E2E_PSEUDO=1 npm run build --workspace @hourmere/web -- \
   --mode e2e-pseudo --outDir "$PWD/temp/pseudo-layout-web"
-HOURMERE_E2E_BOOTSTRAP_URL=postgres://hourmere:hourmere@localhost:5432/hourmere \
-  HOURMERE_E2E_WEB_DIST="$PWD/temp/pseudo-layout-web" \
-  HOURMERE_UI_REPORT_DIR="$(mktemp -d)" HOURMERE_UI_FAIL_ON_EXIT=1 \
-  node tools/e2e/run-audit.ts pseudo-layout
+(
+  export HOURMERE_UI_REPORT_DIR="$(mktemp -d)"
+  HOURMERE_E2E_BOOTSTRAP_URL=postgres://hourmere:hourmere@localhost:5432/hourmere \
+    HOURMERE_E2E_WEB_DIST="$PWD/temp/pseudo-layout-web" HOURMERE_UI_FAIL_ON_EXIT=1 \
+    node tools/e2e/run-audit.ts pseudo-layout --shard=1/4
+  node tools/e2e/reports-summary.ts --suite=pseudo-layout --shard=1/4
+) # Repeat for shards 2/4 through 4/4, each with a fresh report directory.
 ```
 
-The optional **UI checks** workflow runs this spec in four 15-minute shards.
-Preparation, measurement and targeted regression failures fail the job. The
-uploaded JSON retains page IDs, viewports, categories and selector hints.
+The optional **UI checks** workflow runs four 15-minute shards, one for each viewport.
+Preparation, measurement and targeted regression failures fail the job. The terminal
+summary checks the focused test inventory and every report expected for the selected shard.
+The uploaded JSON retains page IDs, viewports, categories and selector hints.
 
 ## Overlap triage follow-up
 

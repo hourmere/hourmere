@@ -18,6 +18,7 @@ import {
   signedIn,
   signedInAs,
 } from '../test/fake-api.tsx'
+import { schedule } from '../test/fixtures.ts'
 import { LEAVE_WITH_UNSAVED_CHANGES } from '../unsaved-changes.tsx'
 import { suggestHandle } from './Settings.tsx'
 
@@ -43,6 +44,39 @@ async function chooseZone(name: string) {
 }
 
 describe('the profile settings', () => {
+  it('saves time preferences and applies them to weekly hours while navigating', async () => {
+    const user = userEvent.setup()
+    const work = schedule({
+      weeklyHours: {
+        monday: [{ start: '09:00', end: '17:00' }],
+        saturday: [{ start: '18:00', end: '21:00' }],
+      },
+    })
+    const requests = fakeApi({
+      ...signedIn,
+      ...profile(),
+      'PUT /api/v1/profile': defaultPut,
+      'GET /api/v1/schedules': () => json(200, { data: [work] }),
+    })
+    renderApp('/app/settings')
+    const clock = await screen.findByLabelText<HTMLSelectElement>('Time format')
+    const weekStart = screen.getByLabelText<HTMLSelectElement>('First day of the week')
+    expect(clock.value).toBe('auto')
+    expect(weekStart.value).toBe('auto')
+    await user.selectOptions(clock, '12h')
+    await user.selectOptions(weekStart, 'saturday')
+    expect(screen.getByText('Unsaved changes')).toBeDefined()
+    await user.click(screen.getByRole('button', { name: 'Save profile' }))
+    await screen.findByText('Saved.')
+    expect(requests.to('PUT /api/v1/profile')[0]?.body).toMatchObject({
+      clock: '12h',
+      weekStart: 'saturday',
+    })
+
+    await user.click(screen.getByRole('link', { name: 'Availability' }))
+    expect(await screen.findByText(/Sat 6:00 PM–9:00 PM · Mon 9:00 AM–5:00 PM/)).toBeDefined()
+  })
+
   it('keeps the Chinese personal suffix beside the organization without an extra space', async () => {
     const user = userEvent.setup()
     profileServer(PROFILE)

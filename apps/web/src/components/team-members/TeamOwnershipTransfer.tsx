@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import type { ListedOrganizationMember } from '../../api/auth.ts'
 import { isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { MessageKey } from '../../i18n/translate.ts'
 import { SsoFreshProof } from '../../pages/sso/SsoFreshProof.tsx'
 import { type SsoProofChallenge, SsoProofRequired } from '../../pages/sso/setup.ts'
+import { dateTimeFormatter } from '../../time-preferences.ts'
 import { BreakableText } from '../BreakableText.tsx'
 import { UserContentMessage } from '../UserContent.tsx'
 import {
@@ -270,6 +272,7 @@ export function TeamOwnershipTransfer({
   onReload: () => void
 }) {
   const { t, formatLocale } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const id = useId()
   const reviewHeading = useRef<HTMLHeadingElement>(null)
   const { snapshot, offer, target, proof, issue, busy, heading, refresh, dismiss, submit } =
@@ -343,15 +346,19 @@ export function TeamOwnershipTransfer({
               <p>
                 {t('Transfer deadline')}{' '}
                 <time dateTime={pending.expiresAt}>
-                  {new Intl.DateTimeFormat(formatLocale, {
-                    year: 'numeric',
-                    month: 'short',
-                    day: 'numeric',
-                    hour: 'numeric',
-                    minute: '2-digit',
-                    timeZone: 'UTC',
-                    timeZoneName: 'short',
-                  }).format(new Date(pending.expiresAt))}
+                  {dateTimeFormatter(
+                    formatLocale,
+                    {
+                      year: 'numeric',
+                      month: 'short',
+                      day: 'numeric',
+                      hour: 'numeric',
+                      minute: '2-digit',
+                      timeZone: 'UTC',
+                      timeZoneName: 'short',
+                    },
+                    clock,
+                  ).format(new Date(pending.expiresAt))}
                 </time>
               </p>
             </>

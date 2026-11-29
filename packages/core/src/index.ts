@@ -20,3 +20,9 @@ export {
   isReservedName,
   RESERVED_NAMES,
 } from './reserved.ts'
+export {
+  CLOCK_PREFERENCES,
+  type ClockPreference,
+  WEEK_START_PREFERENCES,
+  type WeekStartPreference,
+} from './time-preferences.ts'

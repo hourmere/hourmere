@@ -1325,6 +1325,7 @@ export interface PersonalOrganizations {
 }
 
 export interface Profiles {
+  clock: Generated<string>;
   created_at: Generated<Timestamp>;
   destination_calendar_id: string | null;
   handle: string;
@@ -1332,6 +1333,7 @@ export interface Profiles {
   time_zone: string;
   updated_at: Generated<Timestamp>;
   user_id: string;
+  week_start: Generated<string>;
 }
 
 export interface RoundRobinState {

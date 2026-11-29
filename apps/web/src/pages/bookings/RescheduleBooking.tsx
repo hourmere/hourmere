@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { api, type Schemas, unwrap } from '../../api/client.ts'
 import { errorMessage, isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
 import { OrganizationContextConflict } from '../../components/OrganizationContextConflict.tsx'
@@ -28,6 +29,7 @@ export function RescheduleBooking({
   onRescheduled?: (booking: Schemas['Booking']) => void
 }) {
   const { t, ui, locale, formatLocale } = useI18n()
+  const timePreferences = useAdminTimePreferences()
   const navigate = useNavigate()
   const panel = useBookingPanel()
   const mounted = useMounted()
@@ -42,7 +44,7 @@ export function RescheduleBooking({
   const [busy, setBusy] = useState(false)
   const inFlight = useRef(false)
   const openButton = useRef<HTMLButtonElement>(null)
-  const format = zoned(timeZone, formatLocale)
+  const format = zoned(timeZone, formatLocale, timePreferences.clock)
   useUnsavedChanges(open && slot !== null && !blocked)
   const loadSlots: SlotLoader = useCallback(
     async (start, end, signal) => {
@@ -191,6 +193,7 @@ export function RescheduleBooking({
               timeZone={timeZone}
               onTimeZoneChange={setTimeZone}
               locale={formatLocale ?? locale}
+              timePreferences={timePreferences}
               now={now}
               excludeStart={booking.start}
               selected={null}

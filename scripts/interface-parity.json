@@ -525,6 +525,10 @@
     "mcp": "delete_scim_team_mapping",
     "cli": "scim-team-mappings delete"
   },
+  "updateProfile": {
+    "mcp": "update_profile",
+    "cli": "update-profile"
+  },
   "approveScimTeamMapping": {
     "exemption": "browser-session-only",
     "reason": "Each team owner must record independent consent with fresh browser administration proof."

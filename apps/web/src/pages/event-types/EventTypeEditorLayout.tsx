@@ -1,5 +1,6 @@
 import type { EventPayment } from '@hourmere/core/payment'
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { api, type Schemas, unwrap } from '../../api/client.ts'
 import { loadBrandLogo, type Profile } from '../../api/resources.ts'
 import { parseWhole } from '../../components/forms.tsx'
@@ -117,6 +118,7 @@ export function EventTypeEditorLayout({
   payment: EventPayment | null
 }) {
   const { t } = useI18n()
+  const timePreferences = useAdminTimePreferences()
   const title = t('Booking page preview')
   const headingId = useId()
   const trigger = useRef<HTMLButtonElement>(null)
@@ -138,6 +140,7 @@ export function EventTypeEditorLayout({
   const preview = (wide || open) && (
     <BookingPagePreview
       event={previewEvent(draft, me, profile, smsRemindersAvailable, brand?.branding, payment)}
+      timePreferences={timePreferences}
       {...(brand?.logoSrc && { logoSrc: brand.logoSrc })}
     />
   )

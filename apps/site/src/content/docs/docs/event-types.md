@@ -39,12 +39,13 @@ and Simplified Chinese.
 
 Personal, team and one-time booking links use the full screen width on phones. The
 summary shows the meeting length, location and time-zone information with icons beside
-the text. After you choose a time, **Confirm booking** stays at the bottom as you scroll
-through your details. If the on-screen keyboard leaves too little room for the bottom bar,
-the button appears after the form fields and scrolls into view with them.
+the text. After you choose a time, the booking form scrolls into view and focus moves
+to **Your details**. **Confirm booking** stays at the bottom as you scroll through the form.
+If the on-screen keyboard leaves too little room for the bottom bar, the button appears
+after the form fields and scrolls into view with them.
 
 中文：个人、团队和一次性预约链接在手机上使用全宽布局。摘要中的时长、地点和时区信息旁
-有图标。选定时间后，滚动填写资料时，“确认预约”按钮保持在屏幕底部。
+有图标。选定时间后，页面滚动到预约表单，焦点移到“你的信息”。滚动填写时，“确认预约”按钮保持在屏幕底部。
 如果屏幕键盘使底部空间不足，按钮会显示在表单字段下方，可以滚动查看。
 
 ## Preview the booking page
@@ -74,8 +75,9 @@ open automatically. Closing a section keeps its values. Validation focuses the e
 summary for visible fields and opens a closed section to focus its first invalid field.
 Saving an untouched form reports that there are no changes and sends no update. Changing
 only a timing unit or moving locations back to their original order also leaves the
-form unchanged. Save edits before sharing. **View and share** uses the saved booking
-link.
+form unchanged. **Back to event types** follows **Save changes** at the end of the
+form, and the breadcrumb above the editor also returns to the list. Save edits before
+sharing. **View and share** uses the saved booking link.
 
 Under **When people can book**, minimum notice means how far ahead a meeting must be
 booked; the booking window limits how far into the future invitees can book. Notice and
@@ -103,6 +105,7 @@ inputs remain in whole minutes; each booking keeps its original deadlines. See
 中文：在列表点标题或“编辑”，已保存且非默认的设置组会自动展开。收起不会清空数据。可见字段
 校验失败时，焦点移到错误摘要。折叠组内有错时，会展开该组并聚焦第一个出错的字段。未修改时
 保存会提示无需保存，也不会发送更新。只切换时间单位或把地点移回原顺序都不算修改。
+表单末尾，“返回活动类型”位于“保存更改”之后，编辑器上方的面包屑也可返回列表。
 保存后用“查看与分享”复制已保存链接。提前预约时间和缓冲值打开时，正数能被 1440 整除则显示天，
 否则能被 60 整除则显示小时，其余（含零）显示分钟；预约窗口始终先显示天。单位选择不保存，
 提示中的等值是当前草稿。列表和时长选项则按天、小时、分钟组合显示，例如 90 分钟显示为

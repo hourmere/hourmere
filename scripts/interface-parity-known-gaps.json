@@ -11,6 +11,5 @@
   "setScheduleOverride": "setting a date's schedule override has no MCP tool or CLI command yet.",
   "syncCalendar": "requesting a calendar busy-time sync has no MCP tool or CLI command yet.",
   "updateDisplayName": "account display-name updates have no MCP tool or CLI command yet.",
-  "updateProfile": "profile creation and replacement have no MCP tool or CLI command yet.",
   "updateSchedule": "schedule updates have no MCP tool or CLI command yet."
 }
