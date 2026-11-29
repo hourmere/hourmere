@@ -32,6 +32,7 @@
     "test:clock": "node scripts/test-clock-offsets.ts",
     "build": "npm run build --workspaces --if-present && npm run cli:build",
     "start": "node apps/server/src/index.ts",
+    "og:regenerate": "node scripts/regenerate-og-generic.ts",
     "auth:sql": "npm run --workspace @hourmere/auth schema:sql",
     "api:types": "npm run --silent --workspace @hourmere/api-types generate",
     "db:types": "kysely-codegen --dialect postgres --date-parser string --default-schema public --exclude-pattern \"{public.schema_migrations,pgboss.*}\" --out-file packages/db/src/tables.ts",
