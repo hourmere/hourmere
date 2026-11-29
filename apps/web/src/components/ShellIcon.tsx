@@ -35,6 +35,8 @@ const paths = {
     </>
   ),
   routing: <path d="M5 12h5m0 0 4-6h5m-9 6 4 6h5m-3-15 3 3-3 3m0 6 3 3-3 3" />,
+  menu: <path d="M4 6h16 M4 12h16 M4 18h16" />,
+  close: <path d="m6 6 12 12 M18 6 6 18" />,
   chevron: <path d="m7 10 5 5 5-5" />,
 } satisfies Record<string, ReactNode>
 

@@ -1,5 +1,6 @@
 import type { components } from '../../../apps/web/src/api/schema.d.ts'
 import { scanA11y } from '../a11y.ts'
+import { openAdminNavigation } from '../admin-menu.ts'
 import { settleAuditLayout } from '../audit-pages.ts'
 import { expect, test } from '../fixtures.ts'
 import { measureLayout } from '../layout.ts'
@@ -87,6 +88,7 @@ for (const language of ['en', 'zh-CN'] as const) {
     const returned = page.waitForResponse((response) =>
       new URL(response.url()).pathname.endsWith('/member-readiness'),
     )
+    await openAdminNavigation(page)
     await page.getByRole('link', { name: /^(Settings|设置)$/ }).click()
     expect((await returned).status()).toBe(200)
     await expect(own.getByText(/^(Default schedule set|已设置默认时间表)$/)).toBeVisible()

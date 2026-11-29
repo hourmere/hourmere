@@ -433,8 +433,7 @@ CI does not upload those diff images. Findings include static selector hints mad
 class tokens and `data-testid`, without DOM text, emails, URLs or tokens. Review missing scans,
 incomplete axe results and execution errors alongside counts. Visually hidden and ellipsis
 content and form-control internal scrolling are excluded from element overflow, which reports
-only the innermost cause. Intentional horizontal scrollers such as the mobile admin navigation
-use `data-layout-scroll="horizontal"`; this does not excuse document overflow.
+only the innermost cause. Intentional horizontal scrollers use `data-layout-scroll="horizontal"`; this does not excuse document overflow.
 
 报告写入忽略目录 `temp/ui-audit-reports/`，可用 `HOURMERE_UI_REPORT_DIR` 指定位置。
 布局和 axe 摘要按页面统计问题。伪本地化摘要记录报告完整性和执行状态。脱敏报告保留七天，

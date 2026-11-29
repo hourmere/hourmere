@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import type { components } from '../../apps/web/src/api/schema.d.ts'
 import { accountMenuButton, accountMenuPanel } from './account-menu.ts'
+import { openAdminNavigation } from './admin-menu.ts'
 import {
   AUDIT_NOW,
   type AuditFixtureState,
@@ -617,12 +618,14 @@ export async function openAuditPage(
     )
     await verifyAuditContent(page, id, fixture)
     if (id === 'admin-account-menu') {
+      await openAdminNavigation(page)
       await accountMenuButton(page).press('Enter')
       await accountMenuPanel(page)
         .getByRole('combobox', { name: /^(Interface language|界面语言)$/ })
         .waitFor()
     }
     if (id === 'admin-integrations') {
+      await openAdminNavigation(page)
       const toggle = page.getByRole('button', { name: /^(Integrations|集成)$/ })
       if (await toggle.isVisible()) await toggle.press('Enter')
       await page.locator('.sidenav a[href="/app/api-keys"][aria-current="page"]').waitFor()

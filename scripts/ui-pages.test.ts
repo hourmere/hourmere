@@ -411,6 +411,7 @@ it('masks private DOM values and links, including values absent from HTML attrib
 const dataSource = readFileSync('tools/e2e/audit-data.ts', 'utf8')
 const pagesSource = readFileSync('tools/e2e/audit-pages.ts', 'utf8')
 const accountMenuUrl = pathToFileURL(resolve('tools/e2e/account-menu.ts')).href
+const adminMenuUrl = pathToFileURL(resolve('tools/e2e/admin-menu.ts')).href
 const routingAuditUrl = pathToFileURL(resolve('tools/e2e/routing-form-audit.ts')).href
 const routingManagerAuditUrl = pathToFileURL(
   resolve('tools/e2e/routing-form-manager-audit.ts'),
@@ -429,7 +430,6 @@ const scimMappingAuditUrl = pathToFileURL(resolve('tools/e2e/scim-mapping-audit.
 const webhookAuditUrl = pathToFileURL(resolve('tools/e2e/webhook-audit.ts')).href
 const visualSource = readFileSync('tools/e2e/specs/visual.spec.ts', 'utf8')
 const fixtureSource = readFileSync('tools/e2e/fixtures.ts', 'utf8')
-const shellSource = readFileSync('apps/web/src/components/AppShell.tsx', 'utf8')
 const apiKeysSource = readFileSync('apps/web/src/pages/ApiKeys.tsx', 'utf8')
 const requiredMasks = [
   'input[readonly]',
@@ -496,6 +496,7 @@ function sourceCopyResult(
     join(directory, 'audit-pages.ts'),
     pages
       .replace("'./account-menu.ts'", JSON.stringify(accountMenuUrl))
+      .replace("'./admin-menu.ts'", JSON.stringify(adminMenuUrl))
       .replace("'./routing-form-audit.ts'", JSON.stringify(routingAuditUrl))
       .replace("'./routing-form-manager-audit.ts'", JSON.stringify(routingManagerAuditUrl))
       .replace("'./host-meeting-poll-audit.ts'", JSON.stringify(hostPollAuditUrl))
@@ -814,6 +815,8 @@ for(const [id,state] of Object.entries(expected)) {
     waitFor:async()=>calls.push(['wait',selector]),
     isVisible:async()=>true,
     first:()=>locator(selector),
+    or:()=>locator(selector),
+    getAttribute:async(name)=>name==='aria-expanded'&&selector.includes('Navigation menu')?'false':null,
     locator:(child)=>locator(selector+' '+child),
     filter:({hasText}={})=>locator(hasText?selector+' '+hasText:selector),
     getByText:(text)=>locator(selector+' '+text),
@@ -1075,23 +1078,17 @@ describe('source-copy coverage mutations', () => {
   })
 })
 
-function assertIntentionalScrollers(shell: string, keys: string) {
-  expect(shell).toMatch(
-    /<nav\s+className="sidenav"[^>]*>\s*<div\s+className="sidenav-primary"[^>]*>\s*<ul\b[^>]*\bdata-layout-scroll="horizontal"/,
-  )
+function assertIntentionalCodeScrollers(keys: string) {
   const examples = keys.match(/<pre\b[^>]*>/g) ?? []
   expect(examples.length).toBeGreaterThanOrEqual(2)
   for (const example of examples) expect(example).toMatch(/\bdata-layout-scroll="horizontal"/)
 }
 
-it('marks the mobile navigation and code examples as intentional horizontal scrollers', () => {
-  assertIntentionalScrollers(shellSource, apiKeysSource)
+it('marks API key code examples as intentional horizontal scrollers', () => {
+  assertIntentionalCodeScrollers(apiKeysSource)
 })
 
-it('detects removal of either intentional horizontal-scroller markup protection', () => {
-  for (const [shell, keys] of [
-    [shellSource.replace(' data-layout-scroll="horizontal"', ''), apiKeysSource],
-    [shellSource, apiKeysSource.replace(' data-layout-scroll="horizontal"', '')],
-  ])
-    expect(() => assertIntentionalScrollers(shell as string, keys as string)).toThrow()
+it('detects removal of the API key horizontal-scroller markup protection', () => {
+  const mutant = apiKeysSource.replace(' data-layout-scroll="horizontal"', '')
+  expect(() => assertIntentionalCodeScrollers(mutant)).toThrow()
 })

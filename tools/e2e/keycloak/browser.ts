@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { SAML_COMPLETE_PATH } from '../../../apps/server/src/sso-saml-state.ts'
 import { accountMenuButton, accountMenuPanel } from '../account-menu.ts'
+import { openAdminNavigation } from '../admin-menu.ts'
 import { describeStrandedPage, expect, type KeycloakFixture } from './fixture.ts'
 
 export { describeStrandedPage }
@@ -145,6 +146,7 @@ export async function expectSession(
       `The browser did not return to Hourmere: ${await describeStrandedPage(page, app)}`,
     )
   }
+  await openAdminNavigation(page)
   await expect(accountMenuButton(page)).toBeVisible()
   const response = await readFixtureApi(page, `${app.url}/api/v1/me`)
   expect(response.status()).toBe(200)
@@ -160,6 +162,7 @@ export async function expectSignedOut(page: Page, app: KeycloakFixture) {
 }
 
 export async function signOut(page: Page, app: KeycloakFixture) {
+  await openAdminNavigation(page)
   await accountMenuButton(page).click()
   await accountMenuPanel(page).getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(button(page, emailLinkLabel)).toBeVisible()

@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { openAdminNavigation } from '../admin-menu.ts'
 import { prepareAuditLocale, settleAuditLayout } from '../audit-pages.ts'
 import { expect, test } from '../fixtures.ts'
 import { measureLayout } from '../layout.ts'
@@ -62,6 +63,7 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
     await fits(page, 'Already used team address')
 
     let prompted = false
+    await openAdminNavigation(page)
     page.once('dialog', async (dialog) => {
       prompted = dialog.type() === 'confirm' && /未保存|unsaved/.test(dialog.message())
       await dialog.dismiss()

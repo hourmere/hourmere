@@ -714,4 +714,7 @@ export const common = {
   'visitorTimeDisplay.monday': 'Monday',
   'visitorTimeDisplay.sunday': 'Sunday',
   'visitorTimeDisplay.saturday': 'Saturday',
+
+  // Admin mobile navigation
+  'Navigation menu': 'Navigation menu',
 } as const

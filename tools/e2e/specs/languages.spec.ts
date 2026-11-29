@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { accountMenuPanel, selectAdminLanguage } from '../account-menu.ts'
+import { openAdminNavigation } from '../admin-menu.ts'
 import { revealEventSetting } from '../event-settings.ts'
 import { expect, fillInvitee, pickSlot, test } from '../fixtures.ts'
 import { selectPublicLanguage } from '../public-language.ts'
@@ -431,6 +432,7 @@ for (const selected of ['en', 'zh-CN'] as const) {
     expect(await translatedTitle.evaluate((element, old) => element === old, original)).toBe(true)
     await expect(translatedTitle).toHaveValue('Settings')
     let leaveConfirmed = false
+    await openAdminNavigation(page)
     page.once('dialog', async (dialog) => {
       leaveConfirmed = dialog.type() === 'confirm' && /未保存|unsaved/.test(dialog.message())
       await dialog.dismiss()

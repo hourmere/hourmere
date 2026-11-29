@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { APIRequestContext, Page } from '@playwright/test'
 import type { components } from '../../../apps/web/src/api/schema.d.ts'
 import { bookingPath, PATHS } from '../../../apps/web/src/paths.ts'
+import { openAdminNavigation } from '../admin-menu.ts'
 import { expect, pickSlot, test } from '../fixtures.ts'
 
 type Schemas = components['schemas']
@@ -100,6 +101,7 @@ test('default routing accepts a public submission and protects saved answers on 
   const publicPath = `/route/fixture-host/${slug}`
   await app.auditSignIn(true)
   await page.goto(app.url + PATHS.eventTypes)
+  await openAdminNavigation(page)
   await page.getByRole('link', { name: 'Routing forms', exact: true }).click()
   await expect(page.getByText('No routing forms yet.', { exact: true })).toBeVisible()
 

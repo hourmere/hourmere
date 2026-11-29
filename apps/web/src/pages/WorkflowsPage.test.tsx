@@ -1,8 +1,9 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { api, type Schemas } from '../api/client.ts'
 import { chooseLanguage } from '../i18n/store.ts'
+import { AppShell, RequireSession, SessionLayout, WorkflowsPage } from '../lazy-pages.tsx'
 import { PATHS, workflowEditPath, workflowRunHistoryPath } from '../paths.ts'
 import {
   fakeApi,
@@ -14,6 +15,9 @@ import {
   signedIn,
   signedInAs,
 } from '../test/fake-api.tsx'
+import { resolveLazy } from '../test/resolve-lazy.ts'
+
+beforeAll(() => resolveLazy(SessionLayout, RequireSession, AppShell, WorkflowsPage))
 
 const list = 'GET /api/v1/workflows'
 const workflowPath = '/api/v1/workflows/{id}'
