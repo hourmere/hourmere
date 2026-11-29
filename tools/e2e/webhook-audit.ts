@@ -158,7 +158,12 @@ export async function openWebhookAuditPage(
       pathname === `${apiPath}/${id}/rotate-secret` &&
       request.method() === 'POST'
     )
-      return route.fulfill({ json: { secret: 'syntheticauditmarker'.repeat(4) } })
+      return route.fulfill({
+        json: {
+          secret: 'syntheticauditmarker'.repeat(4),
+          graceEndsAt: '2026-11-29T12:00:00Z',
+        },
+      })
     return route.abort()
   }
   const instanceUrl = `${app.url}/api/v1/instance`

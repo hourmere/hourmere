@@ -35,7 +35,7 @@
   "settings": {
     "documentation": "booking-cancelled-slack.md",
     "apiKeyScope": "full (registration only); no runtime Hourmere key",
-    "signatureVerification": "Native keyed sha256 with Data store secret and Keep data confidential; compare signature and enforce 300-second tolerance before any destination action."
+    "signatureVerification": "Native keyed sha256 with Data store secret and Keep data confidential. Match any complete comma-separated signature and enforce 300-second tolerance before any destination action."
   },
   "webhookPayloadFields": [
     "id",

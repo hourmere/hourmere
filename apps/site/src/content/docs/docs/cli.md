@@ -142,7 +142,8 @@ for the MCP envelope. The server enforces the tool's full schema and domain rule
 | `webhooks create` | `create_webhook` | `url`, `events` and optional `isActive`. Requires `full` and either `--output FILE` or `--json`. |
 | `webhooks update` | `update_webhook` | `id` and at least one of `events` and `isActive`. Requires `full`. |
 | `webhooks delete` | `delete_webhook` | `id`. Requires `full` and `--yes`. |
-| `webhooks rotate-secret` | `rotate_webhook_secret` | `id`. Requires `full` and either `--output FILE` or `--json`. |
+| `webhooks rotate-secret` | `rotate_webhook_secret` | `id` and optional `gracePeriodHours`. Requires `full` and either `--output FILE` or `--json`. |
+| `webhooks end-secret-grace` | `end_webhook_secret_grace` | `id`. Requires `full`. |
 | `webhooks deliveries` | `list_webhook_deliveries` | `id` and optional `after`. Requires `read` or `full`. |
 | `workflows create` | `create_workflow` | `owner`, retained `idempotencyKey`, `name`, `scope`, `trigger`, `actions`; optional `enabled`, `conditions`; requires `full` |
 | `workflows update` | `update_workflow` | `id`, `expectedRevision`, changed definition fields; requires `full` |
@@ -283,13 +284,14 @@ hourmere webhooks list --json
 hourmere webhooks create --input webhook.json --output webhook-result.json
 printf '%s\n' '{"id":"WEBHOOK_UUID","isActive":false}' | hourmere webhooks update --input - --json
 printf '%s\n' '{"id":"WEBHOOK_UUID"}' | hourmere webhooks delete --input - --yes --json
-printf '%s\n' '{"id":"WEBHOOK_UUID"}' | hourmere webhooks rotate-secret --input - --output rotated-secret.json
+printf '%s\n' '{"id":"WEBHOOK_UUID","gracePeriodHours":12}' | hourmere webhooks rotate-secret --input - --output rotated-secret.json
+printf '%s\n' '{"id":"WEBHOOK_UUID"}' | hourmere webhooks end-secret-grace --input - --json
 printf '%s\n' '{"id":"WEBHOOK_UUID"}' | hourmere webhooks deliveries --input - --json
 hourmere --help
 ```
 
 The list command accepts a `read` or `full` API key and returns `{ data: [...] }` with
-endpoint metadata only. Creation, update, deletion and rotation require a `full` key. Use a key
+endpoint metadata only. Creation, update, deletion, rotation and grace termination require a `full` key. Use a key
 from the organization you want to manage, held by its verified personal owner or a
 current team owner/admin. Denials retain REST codes such as `insufficient_scope` and
 `insufficient_role`.
@@ -313,7 +315,9 @@ on stderr (REST 404). On create, this takes precedence over `webhooks_disabled` 
 ```
 
 The server defaults `isActive` to `true`. Creation returns `{ webhook, secret }` once.
-Rotation takes `{ id }` and returns `{ secret }` once. On either command, `--output FILE`
+Rotation takes `{ id, gracePeriodHours? }` and returns `{ secret, graceEndsAt }`. The new
+secret is shown once. The previous secret also signs deliveries during grace, which defaults
+to 24 hours and accepts whole hours from 1 to 168. On either command, `--output FILE`
 saves the response to a new file with permissions `0600`, refuses existing paths and
 symlinks, and prints only
 `{"outputWritten":true}`. Use this mode in environments that capture terminal output.
@@ -323,6 +327,9 @@ logs, and install the secret in the receiver's secret store. For a lost response
 use the list to check whether the endpoint was created, then rotate its secret if needed.
 See [Booking webhooks](/docs/webhooks) for receiver rotation, event kinds, destination
 policy and configuration.
+
+`webhooks end-secret-grace` takes `{ id }` and immediately removes the previous signing
+secret. It returns `{ "ended": true }` even if grace has already ended.
 
 Update returns the changed endpoint metadata. Pass the fields you want to change, using
 `id` from the list. The endpoint URL is immutable. To pause after a destination's
@@ -334,7 +341,7 @@ IDs return `webhook_not_found` for both commands.
 Delivery history accepts `read` or `full` and returns `{ data, nextAfter }` with up to
 fifty metadata rows from the last thirty days, newest first. Pass `nextAfter` as `after`
 in the next JSON input until it is null. Payloads, headers and secrets are omitted.
-History and rotation also return `webhook_not_found` for missing and foreign endpoints.
+History, rotation and grace termination also return `webhook_not_found` for missing and foreign endpoints.
 Treat `Webhook.events` and `WebhookDelivery.eventType` as open enums and ignore unknown
 event types. Every delivery record has a required UUID `bookingId`.
 
@@ -343,7 +350,9 @@ event types. Every delivery record has a required UUID `bookingId`.
 一次性签名密钥写入新建的私有文件，标准输出仅确认文件已写入。
 `webhooks update` 和 `webhooks delete` 均使用 `full` 密钥。更新可修改订阅事件和启用状态，
 目标 URL 固定。删除必须加 `--yes`，成功时会清除保留的投递记录。
-`webhooks rotate-secret` 使用 `full` 密钥，需指定 `--output` 或 `--json`，仅在本次响应中返回新密钥。
+`webhooks rotate-secret` 使用 `full` 密钥，需指定 `--output` 或 `--json`，
+仅在本次响应中返回新密钥和宽限结束时间。宽限默认 24 小时，可通过 `gracePeriodHours` 设为 1 至 168 的整数。
+`webhooks end-secret-grace` 使用 `full` 密钥，可提前结束宽限并删除旧密钥。
 `webhooks deliveries` 使用 `read` 或 `full` 密钥，每页最多返回 50 条投递元数据。
 将 `nextAfter` 作为 `after` 请求下一页，直至其为 null。
 目标 URL 含凭证时，用 `--input -` 从标准输入传入 JSON。

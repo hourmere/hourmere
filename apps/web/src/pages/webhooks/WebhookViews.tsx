@@ -455,7 +455,7 @@ export function WebhookConfirm({
       <p>
         {t(
           action === 'rotate'
-            ? 'Prepare your receiver to install the new signing secret immediately. All subsequent attempts, including retries, use the new secret.'
+            ? 'Deliveries will carry signatures for both secrets for 24 hours. Update your receiver to accept any valid signature before rotating.'
             : 'Deleting this endpoint permanently removes its retained deliveries. Workflows that reference this ID must be updated separately.',
         )}
       </p>
@@ -482,8 +482,16 @@ export function WebhookConfirm({
   )
 }
 
-export function WebhookSecret({ secret, onDismiss }: { secret: string; onDismiss: () => void }) {
-  const { t } = useI18n()
+export function WebhookSecret({
+  secret,
+  graceEndsAt,
+  onDismiss,
+}: {
+  secret: string
+  graceEndsAt: string | null
+  onDismiss: () => void
+}) {
+  const { t, formatLocale } = useI18n()
   const heading = usePanelHeading()
   return (
     <section className="webhook-secret webhook-subpanel" aria-labelledby={heading.id}>
@@ -491,6 +499,16 @@ export function WebhookSecret({ secret, onDismiss }: { secret: string; onDismiss
       <p>
         {t('Save this signing secret in your receiver’s secret store. You can see it only here.')}
       </p>
+      {graceEndsAt && (
+        <p>
+          {t('Switch your receiver to the new secret by {date}.', {
+            date: new Intl.DateTimeFormat(formatLocale, {
+              dateStyle: 'medium',
+              timeStyle: 'long',
+            }).format(new Date(graceEndsAt)),
+          })}
+        </p>
+      )}
       <p className="webhook-secret-value user-content" data-private>
         <code>{secret}</code>
       </p>

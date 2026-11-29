@@ -144,6 +144,7 @@ it('attaches the team proof middleware to every private team write in the server
       'PATCH /api/v1/webhooks/:id',
       'DELETE /api/v1/webhooks/:id',
       'POST /api/v1/webhooks/:id/rotate-secret',
+      'POST /api/v1/webhooks/:id/end-secret-grace',
       'PATCH /api/v1/branding',
       'POST /api/v1/branding/logo',
       'PUT /api/v1/audit-log/settings',

@@ -148,8 +148,11 @@ describe('Webhooks in Settings → Integrations', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
     expect(integrations.getByText('Saving webhook settings…')).toBeTruthy()
 
-    await rotation.answer(json(200, { secret: 'synthetic-webhook-secret' }))
+    await rotation.answer(
+      json(200, { secret: 'synthetic-webhook-secret', graceEndsAt: '2026-11-29T12:00:00Z' }),
+    )
     expect(await integrations.findByRole('button', { name: 'Copy signing secret' })).toBeTruthy()
+    expect(integrations.getByText(/switch your receiver to the new secret by/i)).toBeTruthy()
     await user.click(integrations.getByRole('button', { name: 'Dismiss' }))
     await user.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('false')

@@ -24,11 +24,16 @@ import { createTestTeam, createTestUser, testContext } from '@hourmere/schedulin
 import * as webhooks from '@hourmere/webhooks'
 import { requireWorkflowsEnabled } from '@hourmere/workflows/operator-settings'
 import { createMiddleware } from 'hono/factory'
+import { HTTPException } from 'hono/http-exception'
 import { sql } from 'kysely'
 import type { PoolClient } from 'pg'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { isMember } from '../../../packages/auth/src/organizations.ts'
 import { encryptWebhookSecret, newWebhookSecret } from '../../../packages/webhooks/src/crypto.ts'
+import {
+  auditWebhookSecretGrace,
+  clearWebhookSecretGrace,
+} from '../../../packages/webhooks/src/secret-grace.ts'
 import { createApp } from './app.ts'
 import {
   authenticated,
@@ -92,6 +97,8 @@ function routeCopy(
       randomUUID,
       auditActor,
       writeAuditEvent,
+      auditWebhookSecretGrace,
+      clearWebhookSecretGrace,
       recordTeamWriteOrganizationLock,
       teamWriteTransaction,
       allowsManagedTeamOperations,
@@ -103,13 +110,15 @@ function routeCopy(
       newWebhookSecret,
       webhookUrl: webhooks.webhookUrl,
     },
-    '({ createWebhook, updateWebhook, deleteWebhook, rotateWebhookSecret, listWebhooks, listWebhookDeliveries, WEBHOOK_EVENTS, WebhookCreateInput, WebhookUpdateInput })',
+    '({ createWebhook, updateWebhook, deleteWebhook, rotateWebhookSecret, endWebhookSecretGrace, listWebhooks, listWebhookDeliveries, WEBHOOK_EVENTS, WebhookCreateInput, WebhookRotateInput, WebhookUpdateInput })',
     mutations.service,
   )
   return sourceCopy<typeof webhookRoutes>(
     'apps/server/src/routes/webhooks.ts',
     {
       createRoute,
+      createMiddleware,
+      HTTPException,
       z,
       ...service,
       ...context,

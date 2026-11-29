@@ -100,12 +100,15 @@ async function verifyDelivery(z, bundle, eventType) {
     typeof secret !== 'string' ||
     !secret ||
     !/^\d+$/.test(timestamp ?? '') ||
-    typeof signature !== 'string' ||
-    !/^v1=[0-9a-f]{64}$/.test(signature)
+    typeof signature !== 'string'
   )
     return reject()
   const expected = createHmac('sha256', secret).update(`${timestamp}.${raw.content}`).digest()
-  if (!timingSafeEqual(expected, Buffer.from(signature.slice(3), 'hex'))) return reject()
+  const valid = signature.split(',').some((entry) => {
+    const match = /^v1=([a-f0-9]{64})$/.exec(entry.trim())
+    return match !== null && timingSafeEqual(expected, Buffer.from(match[1], 'hex'))
+  })
+  if (!valid) return reject()
   // Zapier acknowledges intake before perform; allow one hour of queue delay.
   // Replay protection comes from the durable atomic claim, not this window.
   if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 3600)

@@ -1,4 +1,10 @@
-import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto'
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHmac,
+  randomBytes,
+  timingSafeEqual,
+} from 'node:crypto'
 
 export const newWebhookSecret = () => `whsec_${randomBytes(32).toString('base64url')}`
 
@@ -31,6 +37,27 @@ export function decryptWebhookSecret(data: Buffer, encryptionKey: string, id: st
   return Buffer.concat([cipher.update(data.subarray(29)), cipher.final()]).toString('utf8')
 }
 
+function webhookDigest(secret: string, timestamp: string, body: string | Buffer) {
+  return createHmac('sha256', secret).update(`${timestamp}.`).update(body)
+}
+
 export function webhookSignature(secret: string, timestamp: string, body: string): string {
-  return `v1=${createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('hex')}`
+  return `v1=${webhookDigest(secret, timestamp, body).digest('hex')}`
+}
+
+/** Verify the raw body after checking the timestamp against the receiver's tolerance. */
+export function verifyWebhookSignature(
+  secret: string,
+  timestamp: string,
+  body: string | Buffer,
+  header: string,
+): boolean {
+  const expected = webhookDigest(secret, timestamp, body).digest()
+  return header.split(',').some((entry) => {
+    const signature = entry.trim()
+    return (
+      /^v1=[0-9a-f]{64}$/.test(signature) &&
+      timingSafeEqual(expected, Buffer.from(signature.slice(3), 'hex'))
+    )
+  })
 }

@@ -102,7 +102,7 @@ export function WebhookSettings({
   const [list, setList] = useState<List>({ status: 'loading' })
   const [form, setForm] = useState<Form | null>(null)
   const [confirmation, setConfirmation] = useState<WebhookConfirmation | null>(null)
-  const [secret, setSecret] = useState<string | null>(null)
+  const [secret, setSecret] = useState<{ value: string; graceEndsAt: string | null } | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [busy, setBusy] = useState(false)
   const [checking, setChecking] = useState(false)
@@ -462,7 +462,10 @@ export function WebhookSettings({
           setForm(null)
         }
         setConfirmation(null)
-        setSecret(result.secret)
+        setSecret({
+          value: result.secret,
+          graceEndsAt: result.type === 'rotate' ? result.graceEndsAt : null,
+        })
         setNotice({
           key:
             result.type === 'create'
@@ -606,7 +609,13 @@ export function WebhookSettings({
             onConfirm={() => void save({ type: confirmation, id: selected.id })}
           />
         )}
-        {secret !== null && <WebhookSecret secret={secret} onDismiss={revealDismissed} />}
+        {secret !== null && (
+          <WebhookSecret
+            secret={secret.value}
+            graceEndsAt={secret.graceEndsAt}
+            onDismiss={revealDismissed}
+          />
+        )}
       </div>
     </div>
   )

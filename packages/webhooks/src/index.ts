@@ -1,4 +1,4 @@
-export { webhookSignature } from './crypto.ts'
+export { verifyWebhookSignature, webhookSignature } from './crypto.ts'
 export {
   captureWorkflowWebhook,
   deliverWebhook,
@@ -15,9 +15,11 @@ export {
   parseWebhookPrivateTargets,
   type WebhookPrivateTarget,
 } from './private-targets.ts'
+export { webhookSecretGraceCleanupJob } from './secret-grace.ts'
 export {
   createWebhook,
   deleteWebhook,
+  endWebhookSecretGrace,
   listWebhookDeliveries,
   listWebhooks,
   rotateWebhookSecret,
@@ -25,6 +27,7 @@ export {
   WEBHOOK_EVENTS,
   WebhookCreateInput,
   type WebhookEventType,
+  WebhookRotateInput,
   type WebhookSettings,
   WebhookUpdateInput,
   type WebhookView,

@@ -14,7 +14,7 @@ type Outcome =
   | { type: 'create'; endpoint: WebhookEndpoint; secret: string }
   | { type: 'update'; endpoint: WebhookEndpoint }
   | { type: 'delete' }
-  | { type: 'rotate'; secret: string }
+  | { type: 'rotate'; secret: string; graceEndsAt: string }
 
 export const webhookContextError = () =>
   new RequestError(409, 'organization_context_changed', 'Webhook organization changed')
@@ -167,7 +167,7 @@ export async function changeWebhook(
   }
   if (action.type === 'rotate') {
     const result = await dataFrom(api.POST('/api/v1/webhooks/{id}/rotate-secret', byId), 200)
-    return { type: 'rotate', secret: secretFrom(result) }
+    return { type: 'rotate', secret: secretFrom(result), graceEndsAt: result.graceEndsAt }
   }
 
   const body = action.type === 'events' ? { events: action.events } : { isActive: action.isActive }

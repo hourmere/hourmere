@@ -8,6 +8,7 @@ import { productApp, syntheticSessionCookie } from './test-app.ts'
 import { webhookRoutes } from './webhooks.ts'
 
 const serverUrl = process.env.DATABASE_URL
+const now = Temporal.Instant.from('2026-11-28T12:00:00Z')
 describe.skipIf(!serverUrl)('webhook REST API', () => {
   let owned: TestDatabase
   let db: Db
@@ -37,7 +38,9 @@ describe.skipIf(!serverUrl)('webhook REST API', () => {
         })
         .execute()
     const principals = new Map([['hm_webhook_fixture', principal]])
-    const app = productApp(db, principals, [webhookRoutes({ db, enabled, encryptionKey: key })])
+    const app = productApp(db, principals, [
+      webhookRoutes({ db, enabled, encryptionKey: key, now: () => now }),
+    ])
     const request = (
       path: string,
       method = 'GET',
@@ -82,12 +85,34 @@ describe.skipIf(!serverUrl)('webhook REST API', () => {
         }
       ).data,
     ).toEqual([])
-    const rotated = (await (
-      await request(`/webhooks/${data.webhook.id}/rotate-secret`, 'POST')
-    ).json()) as { secret: string }
+    const rotatedResponse = await request(`/webhooks/${data.webhook.id}/rotate-secret`, 'POST')
+    expect(rotatedResponse.status).toBe(200)
+    const rotated = (await rotatedResponse.json()) as { secret: string; graceEndsAt: string }
     expect(rotated.secret === data.secret).toBe(false)
+    expect(rotated.graceEndsAt).toBe('2026-11-29T12:00:00.000Z')
     expect((await request(`/webhooks/${data.webhook.id}`, 'DELETE')).status).toBe(204)
     expect((await request(`/webhooks/${data.webhook.id}/deliveries`)).status).toBe(404)
+  })
+  it('accepts an empty JSON rotation body and validates explicit durations', async () => {
+    const { request } = await client()
+    const created = await request('/webhooks', 'POST', {
+      url: 'https://hooks.example.com/',
+      events: ['booking.created'],
+    })
+    expect(created.status).toBe(201)
+    const { webhook } = (await created.json()) as { webhook: { id: string } }
+    const path = `/webhooks/${webhook.id}/rotate-secret`
+    const empty = await request(path, 'POST', undefined, { 'content-type': 'application/json' })
+    expect(empty.status).toBe(200)
+    expect(await empty.json()).toMatchObject({ graceEndsAt: '2026-11-29T12:00:00.000Z' })
+    for (const gracePeriodHours of [0, 169, 1.5, '2']) {
+      const invalid = await request(path, 'POST', { gracePeriodHours })
+      expect(invalid.status).toBe(400)
+      expect(await invalid.json()).toMatchObject({ error: 'invalid_request' })
+    }
+    const explicit = await request(path, 'POST', { gracePeriodHours: 1 })
+    expect(explicit.status).toBe(200)
+    expect(await explicit.json()).toMatchObject({ graceEndsAt: '2026-11-28T13:00:00.000Z' })
   })
   it('requires authentication before reading a body', async () => {
     const { app } = await client()
@@ -168,9 +193,26 @@ describe.skipIf(!serverUrl)('webhook REST API', () => {
     expect(
       (await request('/webhooks', 'POST', body, { origin: 'https://other.example.com' })).status,
     ).toBe(403)
-    expect(
-      (await request('/webhooks', 'POST', body, { origin: 'http://localhost:3000' })).status,
-    ).toBe(201)
+    const origin = 'http://localhost:3000'
+    const created = await request('/webhooks', 'POST', body, { origin })
+    expect(created.status).toBe(201)
+    const { webhook } = (await created.json()) as { webhook: { id: string } }
+    const path = `/webhooks/${webhook.id}`
+    expect((await request(`${path}/rotate-secret`, 'POST', undefined, { origin })).status).toBe(200)
+    const endPath = `${path}/end-secret-grace`
+    const crossOrigin = await request(endPath, 'POST', undefined, {
+      origin: 'https://other.example.com',
+    })
+    expect(crossOrigin.status).toBe(403)
+    const stale = await request(endPath, 'POST', undefined, {
+      origin,
+      'X-Expected-Organization-Id': '',
+    })
+    expect(stale.status).toBe(409)
+    const ended = await request(endPath, 'POST', undefined, { origin })
+    expect(ended.status).toBe(204)
+    expect(await ended.text()).toBe('')
+    expect((await request(endPath, 'POST', undefined, { origin })).status).toBe(204)
   })
   it('does not let a member read organization-level endpoint data', async () => {
     const { user, request, principals } = await client()

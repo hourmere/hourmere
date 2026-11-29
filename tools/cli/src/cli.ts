@@ -95,6 +95,7 @@ export const COMMANDS = {
   'webhooks update': 'update_webhook',
   'webhooks delete': 'delete_webhook',
   'webhooks rotate-secret': 'rotate_webhook_secret',
+  'webhooks end-secret-grace': 'end_webhook_secret_grace',
   'webhooks deliveries': 'list_webhook_deliveries',
   'slack list': 'list_slack_destinations',
   'slack create': 'create_slack_destination',
@@ -143,14 +144,17 @@ export const HELP = `Usage: hourmere COMMAND [--input FILE|-] [--output FILE] [-
        hourmere webhooks update --input FILE|- [--json]
        hourmere webhooks delete --input FILE|- --yes [--json]
        hourmere webhooks rotate-secret --input FILE|- (--json | --output FILE)
+       hourmere webhooks end-secret-grace --input FILE|- [--json]
        hourmere webhooks deliveries --input FILE|- [--json]
        hourmere branding upload --file IMAGE --content-type image/png|image/jpeg|image/webp
        hourmere --help | --version
 
 Webhook reads require read or full scope and writes require full scope.
 All webhook commands require personal ownership or a team owner/admin role.
-Create takes JSON {url, events, isActive?}. Rotate-secret takes JSON {id}.
+Create takes JSON {url, events, isActive?}. Rotate-secret takes JSON {id, gracePeriodHours?}.
 Both require --output FILE (new private file) or --json (stdout) and return the signing secret once.
+Rotate-secret also returns graceEndsAt. Grace defaults to 24 hours (integer from 1 to 168).
+End-secret-grace takes JSON {id} and immediately removes the previous signing secret.
 Use --input - for JSON containing destination credentials.
 Use a private file when stdout is logged.
 Update takes JSON {id, events?, isActive?}. The URL is immutable.

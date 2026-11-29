@@ -93,6 +93,8 @@ export const AUDIT_ACTIONS: readonly (readonly [MessageKey, readonly string[]])[
       'webhook.resumed',
       'webhook.deleted',
       'webhook.secret_rotated',
+      'webhook.secret_grace_started',
+      'webhook.secret_grace_ended',
     ],
   ],
   [

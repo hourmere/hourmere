@@ -30,7 +30,7 @@ import {
   webhookCleanupJob,
   webhookDeliveryJob,
 } from './delivery.ts'
-import { updateWebhook } from './service.ts'
+import { endWebhookSecretGrace, rotateWebhookSecret, updateWebhook } from './service.ts'
 import type { WebhookRequest, WebhookTransport } from './transport.ts'
 import { workflowDeliveryDueAt, workflowDeliveryFixture } from './workflow-delivery-fixture.ts'
 
@@ -144,6 +144,33 @@ describe.skipIf(!serverUrl)('workflow webhook delivery fences', () => {
         },
       ),
     ])
+  })
+
+  it('does not mark a first send when only the current secret can be decrypted', async () => {
+    const fixture = await workflowDeliveryFixture(db, jobs)
+    const settings = {
+      ...fixture.settings,
+      encryptionKey: Buffer.alloc(32, 11).toString('base64'),
+    }
+    const rekeyed = { ...fixture, settings }
+    await rotateWebhookSecret(fixture.ctx, settings, fixture.webhook.id)
+    const receiver = vi.fn(async () => 204)
+
+    await expect(send(rekeyed, receiver)).rejects.toThrow(/^Webhook delivery failed$/)
+    expect(await saved(fixture.delivery.id)).toMatchObject({
+      status: 'pending',
+      last_error: 'secret_unavailable',
+      last_attempt_at: null,
+    })
+    await endWebhookSecretGrace(fixture.ctx, fixture.webhook.id)
+    fixture.clock.now = expiry
+    await send(rekeyed, receiver, 2)
+    expect(receiver).not.toHaveBeenCalled()
+    expect(await saved(fixture.delivery.id)).toMatchObject({
+      status: 'skipped',
+      last_error: 'expired',
+      last_attempt_at: null,
+    })
   })
 
   it.each(['deadline', 'abort'] as const)(

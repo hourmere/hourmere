@@ -461,20 +461,26 @@ hourmere webhooks list --json
 hourmere webhooks create --input webhook.json --output webhook-result.json
 printf '%s\n' '{"id":"WEBHOOK_UUID","isActive":false}' | hourmere webhooks update --input - --json
 printf '%s\n' '{"id":"WEBHOOK_UUID"}' | hourmere webhooks delete --input - --yes --json
-printf '%s\n' '{"id":"WEBHOOK_UUID"}' | hourmere webhooks rotate-secret --input - --output rotated-secret.json
+printf '%s\n' '{"id":"WEBHOOK_UUID","gracePeriodHours":12}' | hourmere webhooks rotate-secret --input - --output rotated-secret.json
+printf '%s\n' '{"id":"WEBHOOK_UUID"}' | hourmere webhooks end-secret-grace --input - --json
 printf '%s\n' '{"id":"WEBHOOK_UUID"}' | hourmere webhooks deliveries --input - --json
 hourmere --help
 ```
 
 Pipe JSON containing destination credentials on stdin with `--input -`.
 Creation returns `{ webhook, secret }` once. `webhooks rotate-secret` requires `full`,
-takes `{ id }` and returns the replacement `{ secret }` once. Both commands require
+takes `{ id, gracePeriodHours? }` and returns `{ secret, graceEndsAt }`. The new secret
+is shown once. The previous secret also signs deliveries during grace, which defaults to
+24 hours and accepts whole hours from 1 to 168. These two commands require
 `--output FILE` to save the full response in a new `0600` file, or explicit `--json`
 to send the response to stdout. `--output` refuses existing paths and symlinks.
 Use `--output` when stdout is logged. It prints only `{"outputWritten":true}` on success.
 Copy the signing secret into the receiver's secret store and keep the response out of
 shell history and logs. See [Booking webhooks](https://hourmere.com/docs/webhooks) for the
 supported event kinds, destination policy and configuration.
+
+`webhooks end-secret-grace` requires `full`, takes `{ id }` and removes the previous
+secret immediately. It returns `{ "ended": true }`, including when grace has already ended.
 
 `webhooks update` and `webhooks delete` require `full`. Update takes `id` and at
 least one of `events` and `isActive`, and returns the updated metadata. The URL is
@@ -484,14 +490,16 @@ and `isActive: false`. Delete takes `{ id }`, requires `--yes` and returns
 `webhooks deliveries` accepts `read` or `full` and takes `{ id, after? }`. It returns
 `{ data, nextAfter }` with up to fifty metadata rows from the last thirty days, newest
 first. Pass `nextAfter` as `after` until it is null. Payloads, headers and secrets are
-omitted. Update, delete, rotation and history return `webhook_not_found` for a missing
+omitted. Update, delete, rotation, grace termination and history return `webhook_not_found` for a missing
 or out-of-organization endpoint.
 
 `Webhook.events` and delivery `eventType` are open enums. Consumers should ignore unknown
 event types and continue processing known ones. Every delivery has a required `bookingId` UUID.
 
-中文：`webhooks rotate-secret` 使用 `full` 密钥，仅在本次响应中返回新签名密钥，需指定
-`--output` 或 `--json`。`webhooks deliveries` 使用 `read` 或 `full` 密钥，按 `nextAfter`
+中文：`webhooks rotate-secret` 使用 `full` 密钥，仅在本次响应中返回新签名密钥和宽限结束时间，
+需指定 `--output` 或 `--json`。宽限默认 24 小时，可通过 `gracePeriodHours` 设为 1 至 168 的整数。
+`webhooks end-secret-grace` 使用 `full` 密钥，可提前结束宽限并删除旧密钥。
+`webhooks deliveries` 使用 `read` 或 `full` 密钥，按 `nextAfter`
 分页，每页最多返回 50 条投递元数据，每条均有必填的 `bookingId`（UUID）。目标地址包含凭证时，
 请通过 `--input -` 从标准输入读取 JSON。工作流关闭时，创建或更新端点并新增
 `workflow.executed` 订阅会返回 `workflows_disabled`（对应 REST 404）。创建时该错误

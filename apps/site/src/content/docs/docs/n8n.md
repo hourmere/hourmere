@@ -147,7 +147,8 @@ uses one of Hourmere's ten webhook endpoints per organization. Supported events 
 The n8n trigger does not offer `workflow.executed`.
 
 Every delivery must have a valid HMAC-SHA256 signature over the exact raw body and a
-signed timestamp within five minutes of n8n's clock. Unsigned, tampered and stale requests
+signed timestamp within five minutes of n8n's clock. During rotation, any signature
+entry matching the stored key is valid. Unsigned, tampered and stale requests
 are rejected before emitting a workflow item. Keep both hosts' clocks synchronized.
 Hourmere refreshes the timestamp and signature when retrying an old event, so event age
 alone does not cause rejection.

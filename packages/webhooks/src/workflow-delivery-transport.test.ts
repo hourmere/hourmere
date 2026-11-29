@@ -275,12 +275,11 @@ describe.skipIf(!serverUrl)('workflow webhook guarded transport', () => {
       expect(headers?.['webhook-id']).toBe(delivery.id)
       expect(
         headers?.['webhook-signature'] ===
-          webhookSignature(changed.secret, timestamp, delivery.payload),
+          [
+            webhookSignature(changed.secret, timestamp, delivery.payload),
+            webhookSignature(fixture.secret, timestamp, delivery.payload),
+          ].join(','),
       ).toBe(true)
-      expect(
-        headers?.['webhook-signature'] ===
-          webhookSignature(fixture.secret, timestamp, delivery.payload),
-      ).toBe(false)
       expect(await savedDelivery(fixture)).toEqual({
         status: 'delivered',
         attempts: 1,

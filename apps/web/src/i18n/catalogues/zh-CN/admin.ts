@@ -3703,4 +3703,9 @@ export const admin = {
     '本轮最多处理{count}笔已获全员同意的预约，每笔之间至少间隔{seconds}秒。你可以暂停或停止本轮交接。',
   'Remaining bookings will not be processed. Their original bookings stay unchanged.':
     '尚未处理的预约将停止交接，相应的原预约保持不变。',
+
+  // Webhook secret rotation
+  'Deliveries will carry signatures for both secrets for 24 hours. Update your receiver to accept any valid signature before rotating.':
+    '投递将在 24 小时内携带新旧密钥的签名。请在轮换前更新接收端，使其接受任意一个有效签名。',
+  'Switch your receiver to the new secret by {date}.': '请在{date}前将接收端切换到新密钥。',
 } as const

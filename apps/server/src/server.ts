@@ -125,6 +125,7 @@ import {
   webhookBookingNotifier,
   webhookCleanupJob,
   webhookDeliveryJob,
+  webhookSecretGraceCleanupJob,
 } from '@hourmere/webhooks'
 import {
   captureWorkflowBooking,
@@ -1614,6 +1615,7 @@ async function start(
       conferenceMirrorDispatchJob(calendarDeps, (id) => enqueueBookingCalendar(id)),
       webhookDeliveryJob({ db, ...webhookSettings }),
       webhookCleanupJob(db),
+      webhookSecretGraceCleanupJob(db),
       ...(runWorkflowJobs
         ? workflowJobs(
             workflowWorker,

@@ -159,10 +159,13 @@ hashing.
 | `message` | `{{timestamp}}.{{rawBody}}` |
 | `expectedSignature` | `v1={{sha256(message; "hex"; signingSecret; "text")}}` |
 
-Add a router before JSON parsing. Its valid route has a filter: request method
-equals `POST`; signature matches `v1=` plus 64 lowercase hex characters and equals
-`expectedSignature`; both delivery and event ID headers are present; and the
-timestamp meets both conditions below. Missing inputs must reject.
+Add a router before JSON parsing. Its valid route requires method `POST`, both delivery
+and event ID headers, and both timestamp conditions below. For the signature, use the
+array function `contains(split(signature; ","); expectedSignature)` and require `true`.
+This matches a complete `v1=` entry, including when two comma-separated signatures
+are sent during rotation. Missing inputs must reject. See Make's
+[split function](https://help.make.com/text-and-binary-functions#split) and
+[array contains function](https://help.make.com/array-functions#contains).
 
 | Timestamp condition | Make filter condition |
 | --- | --- |

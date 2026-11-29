@@ -21,8 +21,9 @@ import { assertAuditEventListProtections } from '../../db/src/audit-event-detail
 import { seedEarly } from '../../db/src/upgrade-path-seed-early.ts'
 import { seedLater } from '../../db/src/upgrade-path-seed-later.ts'
 import { snapshotSchema } from '../../db/src/upgrade-schema-snapshot.ts'
+import { encryptWebhookSecret, newWebhookSecret } from './crypto.ts'
 import { deliverWebhook } from './delivery.ts'
-import { createWebhook, deleteWebhook, rotateWebhookSecret, updateWebhook } from './service.ts'
+import { createWebhook, updateWebhook } from './service.ts'
 import {
   createSlackDestination,
   deleteSlackDestination,
@@ -80,6 +81,50 @@ async function withCurrentAuthorizationStorage<T>(db: Db, write: () => Promise<T
   }
 }
 
+/** Reproduce the 0080-era mutation and audit shapes before secret-grace storage existed. */
+async function writeLegacyWebhookChange(
+  ctx: ReturnType<typeof testContext>,
+  id: string,
+  action: 'webhook.secret_rotated' | 'webhook.deleted',
+) {
+  const organizationId = ctx.principal.organization.id
+  await ctx.db.transaction().execute(async (trx) => {
+    const row = await trx
+      .selectFrom('webhooks')
+      .select('events')
+      .where('id', '=', id)
+      .where('organization_id', '=', organizationId)
+      .forUpdate()
+      .executeTakeFirstOrThrow()
+    if (action === 'webhook.deleted') {
+      await trx.deleteFrom('webhooks').where('id', '=', id).execute()
+    } else {
+      await trx
+        .updateTable('webhooks')
+        .set({
+          secret_ciphertext: encryptWebhookSecret(
+            newWebhookSecret(),
+            settings.encryptionKey,
+            id,
+            organizationId,
+          ),
+          updated_at: new Date(now.epochMilliseconds),
+        })
+        .where('id', '=', id)
+        .execute()
+    }
+    await writeAuditEvent(trx, {
+      ...auditActor(ctx.principal),
+      action,
+      organizationId,
+      targetType: 'webhook',
+      targetId: id,
+      details: { events: row.events },
+      requestId: ctx.requestId,
+    })
+  })
+}
+
 /**
  * A journal as the application writes it today: webhook, Slack destination (including the
  * delivery worker's automatic pause), no-show, SCIM token and event-type rows come from their
@@ -108,8 +153,8 @@ async function writeJournal(db: Db) {
   })
   await updateWebhook(session, one.webhook.id, { isActive: false })
   await updateWebhook(ctx, one.webhook.id, { isActive: true, events: ['booking.rescheduled'] })
-  await rotateWebhookSecret(ctx, settings, one.webhook.id)
-  await deleteWebhook(session, all.webhook.id)
+  await writeLegacyWebhookChange(ctx, one.webhook.id, 'webhook.secret_rotated')
+  await writeLegacyWebhookChange(session, all.webhook.id, 'webhook.deleted')
 
   // Slack destinations: every management action, then the delivery worker's automatic pause.
   const slackOwner = await createTestUser(db, 'Slack Owner')
@@ -428,7 +473,7 @@ it.skipIf(!serverUrl)(
       // The application keeps writing after the upgrade, and the new check holds on both.
       await withCurrentAuthorizationStorage(db, async () => {
         await updateWebhook(ctx, oneWebhook, { isActive: false })
-        await deleteWebhook(ctx, oneWebhook)
+        await writeLegacyWebhookChange(ctx, oneWebhook, 'webhook.deleted')
       })
       await assertAuditEventListProtections(pool, cataloguesAt0080)
       await assertAuditEventListProtections(fresh.pool, cataloguesAt0080)

@@ -246,6 +246,7 @@ const restContract = {
     'DELETE /api/v1/webhooks/{id}',
     'PATCH /api/v1/webhooks/{id}',
     'POST /api/v1/webhooks/{id}/rotate-secret',
+    'POST /api/v1/webhooks/{id}/end-secret-grace',
   ],
   diagnostic_read: ['GET /api/v1/event-types/{id}/availability-troubleshooting'],
   public_metadata: [
@@ -556,6 +557,7 @@ describe('shared API-key scope policy', () => {
         'update_webhook',
         'delete_webhook',
         'rotate_webhook_secret',
+        'end_webhook_secret_grace',
         'list_webhook_deliveries',
         'whoami',
         'find_available_slots',

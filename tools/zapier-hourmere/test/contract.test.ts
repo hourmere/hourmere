@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
+import { createHmac } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import Ajv, { type AnySchemaObject } from 'ajv'
 import addFormats from 'ajv-formats'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { openApiDocument } from '../../../apps/server/src/openapi-document.ts'
 
 const require = createRequire(import.meta.url)
@@ -196,6 +197,32 @@ describe('Zapier app definition in the root suite', () => {
     expect(platformModules).toEqual([])
     expect(app.platformVersion).toMatch(/^\d+\.\d+\.\d+$/)
     expect(app.platformVersion).toBe(manifest.dependencies['zapier-platform-core'])
+  })
+
+  it('accepts either signature during rotation and rejects unverified deliveries before claiming receipts', async () => {
+    const content = JSON.stringify({ id, type: 'booking.created', data: { bookingId: id } })
+    const timestamp = String(Math.floor(Date.now() / 1000))
+    const current = 'synthetic-current'
+    const previous = 'synthetic-previous'
+    const sign = (secret: string) =>
+      `v1=${createHmac('sha256', secret).update(`${timestamp}.${content}`).digest('hex')}`
+    const header = `${sign(current)},${sign(previous)}`
+    const cache = { set: vi.fn().mockResolvedValue(true) }
+    const z = { console: { log: vi.fn() }, cache }
+    const perform = app.triggers.booking_created.operation.perform
+    const deliver = (secret: string, signature = header) =>
+      perform(z, {
+        subscribeData: { id, secret },
+        rawRequest: {
+          content,
+          headers: { 'Http-Webhook-Timestamp': timestamp, 'Http-Webhook-Signature': signature },
+        },
+      })
+    await expect(deliver(current)).resolves.toEqual([expect.objectContaining({ id })])
+    await expect(deliver(previous)).resolves.toEqual([expect.objectContaining({ id })])
+    await expect(deliver('unrelated')).resolves.toEqual([])
+    await expect(deliver(previous, `${sign(current)},${sign(previous)}x`)).resolves.toEqual([])
+    expect(cache.set).toHaveBeenCalledTimes(2)
   })
 })
 

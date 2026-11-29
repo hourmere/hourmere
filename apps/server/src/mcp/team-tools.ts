@@ -28,6 +28,7 @@ const toolOperations: Readonly<Record<string, readonly (readonly string[])[]>> =
   duplicate_event_type: [
     ['event_types.duplicate', 'event_types.assign_hosts', 'event_notifications.update'],
   ],
+  end_webhook_secret_grace: [['webhooks.rotate_secret']],
   finalize_meeting_poll: [['polls.finalize']],
   generate_open_time_snippet: [['event_types.generate_open_time_snippet']],
   get_audit_log_settings: [['audit.read_retention']],

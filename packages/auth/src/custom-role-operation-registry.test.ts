@@ -226,6 +226,7 @@ const teamRest = new Map<string, readonly string[]>([
   ['PATCH /api/v1/webhooks/{id}', ['webhooks.update']],
   ['GET /api/v1/webhooks/{id}/deliveries', ['webhooks.read_deliveries']],
   ['POST /api/v1/webhooks/{id}/rotate-secret', ['webhooks.rotate_secret']],
+  ['POST /api/v1/webhooks/{id}/end-secret-grace', ['webhooks.rotate_secret']],
   ['DELETE /api/v1/workflows/{id}', ['workflows.delete']],
   ['PATCH /api/v1/workflows/{id}', ['workflows.update', 'workflows.enable', 'workflows.disable']],
   ['POST /api/v1/workflows', ['workflows.create']],

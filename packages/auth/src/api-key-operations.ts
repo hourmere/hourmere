@@ -385,6 +385,7 @@ export const API_KEY_REST_OPERATIONS: readonly ApiKeyRestOperation[] = Object.fr
   rest('PATCH', '/api/v1/webhooks/{id}', 'other_write', 'key'),
   rest('GET', '/api/v1/webhooks/{id}/deliveries', 'other_read', 'key'),
   rest('POST', '/api/v1/webhooks/{id}/rotate-secret', 'other_write', 'key'),
+  rest('POST', '/api/v1/webhooks/{id}/end-secret-grace', 'other_write', 'key'),
   rest('DELETE', '/api/v1/workflows/{id}', 'other_write', 'key'),
   rest('PATCH', '/api/v1/workflows/{id}', 'other_write', 'key'),
   rest('POST', '/api/v1/workflows', 'other_write', 'key'),
@@ -512,6 +513,7 @@ export const API_KEY_MCP_OPERATIONS: readonly ApiKeyMcpOperation[] = Object.free
   mcp('update_webhook', 'other_write', ['PATCH /api/v1/webhooks/{id}']),
   mcp('delete_webhook', 'other_write', ['DELETE /api/v1/webhooks/{id}']),
   mcp('rotate_webhook_secret', 'other_write', ['POST /api/v1/webhooks/{id}/rotate-secret']),
+  mcp('end_webhook_secret_grace', 'other_write', ['POST /api/v1/webhooks/{id}/end-secret-grace']),
   mcp('list_webhook_deliveries', 'other_read', ['GET /api/v1/webhooks/{id}/deliveries']),
   mcp('whoami', 'booking_read', ['GET /api/v1/me']),
   mcp('find_available_slots', 'booking_read', [
@@ -740,6 +742,7 @@ export const API_KEY_CLI_OPERATIONS: readonly ApiKeyCliOperation[] = Object.free
   cli('webhooks update', 'update_webhook'),
   cli('webhooks delete', 'delete_webhook'),
   cli('webhooks rotate-secret', 'rotate_webhook_secret'),
+  cli('webhooks end-secret-grace', 'end_webhook_secret_grace'),
   cli('webhooks deliveries', 'list_webhook_deliveries'),
   cli('one-time-links create', 'create_one_time_link'),
   cli('one-time-links list', 'list_one_time_links'),

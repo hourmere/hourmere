@@ -348,6 +348,9 @@ describe('published API key scope tables', () => {
       '| `rotate_webhook_secret` | — | `webhooks rotate-secret` | `full` |',
     )
     expect(document).toContain(
+      '| `end_webhook_secret_grace` | — | `webhooks end-secret-grace` | `full` |',
+    )
+    expect(document).toContain(
       '| `list_webhook_deliveries` | — | `webhooks deliveries` | `full, read` |',
     )
     if (section === 'all') {
@@ -357,6 +360,9 @@ describe('published API key scope tables', () => {
       expect(document).toContain('| `DELETE /api/v1/webhooks/{id}` | Session or API key | `full` |')
       expect(document).toContain(
         '| `POST /api/v1/webhooks/{id}/rotate-secret` | Session or API key | `full` |',
+      )
+      expect(document).toContain(
+        '| `POST /api/v1/webhooks/{id}/end-secret-grace` | Session or API key | `full` |',
       )
       expect(document).toContain(
         '| `GET /api/v1/webhooks/{id}/deliveries` | Session or API key | `full, read` |',

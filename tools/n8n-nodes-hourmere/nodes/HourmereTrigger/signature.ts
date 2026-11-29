@@ -27,12 +27,15 @@ export function verifiedEvent(
     typeof timestamp !== 'string' ||
     !/^\d{1,12}$/.test(timestamp) ||
     typeof signature !== 'string' ||
-    !/^v1=[a-f0-9]{64}$/.test(signature) ||
     Math.abs(now / 1000 - Number(timestamp)) > TIMESTAMP_TOLERANCE_SECONDS
   )
     return undefined
   const expected = createHmac('sha256', secret).update(timestamp).update('.').update(raw).digest()
-  if (!timingSafeEqual(expected, Buffer.from(signature.slice(3), 'hex'))) return undefined
+  const valid = signature.split(',').some((entry) => {
+    const match = /^v1=([a-f0-9]{64})$/.exec(entry.trim())
+    return match !== null && timingSafeEqual(expected, Buffer.from(match[1], 'hex'))
+  })
+  if (!valid) return undefined
   try {
     const event: unknown = JSON.parse(raw.toString('utf8'))
     if (!event || typeof event !== 'object' || Array.isArray(event)) return undefined

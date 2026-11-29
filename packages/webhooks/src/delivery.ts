@@ -9,6 +9,7 @@ import { workflowExecution } from '@hourmere/workflows/hard-off'
 import { type Insertable, type Selectable, sql } from 'kysely'
 import { z } from 'zod'
 import { decryptWebhookSecret, webhookSignature } from './crypto.ts'
+import { previousWebhookCiphertext } from './secret-grace.ts'
 import type { WebhookEventType, WebhookSettings } from './service.ts'
 import { SLACK_EVENTS, slackPayload, slackUrl } from './slack-format.ts'
 import { sendWebhook, type WebhookTransport, webhookUrl } from './transport.ts'
@@ -475,7 +476,7 @@ async function sendWorkflowWebhook(
       await recordOutcome(trx, attemptAt, 'failed', 'expired')
       return false
     }
-    const credentials = workflowWebhookCredentials(deps, endpoint)
+    const credentials = await workflowWebhookCredentials(trx, deps, endpoint, attemptAt)
     if (credentials.error || signal.aborted) {
       const { retry, outcome } = await attemptWebhook(
         trx,
@@ -521,7 +522,7 @@ async function sendWorkflowWebhook(
       await recordOutcome(trx, attemptAt, 'failed', 'expired')
       return false
     }
-    const credentials = workflowWebhookCredentials(deps, endpoint)
+    const credentials = await workflowWebhookCredentials(trx, deps, endpoint, attemptAt)
     // Only this worker's fresh marker can be cleared for a known unstarted attempt.
     const current =
       firstAttempt && (signal.aborted || credentials.error)
@@ -683,7 +684,17 @@ export async function deliverWebhook(
         return false
       }
     }
-    const { retry } = await attemptWebhook(trx, deps, endpoint, delivery, signal, now, jobAttempt)
+    const credentials = await webhookCredentials(trx, deps, endpoint, now)
+    const { retry } = await attemptWebhook(
+      trx,
+      deps,
+      endpoint,
+      delivery,
+      signal,
+      now,
+      jobAttempt,
+      credentials,
+    )
     return retry
   })
   if (retry === 'workflow') return guardedWorkflowWebhook(deps, deliveryId, signal, jobAttempt)
@@ -693,41 +704,58 @@ export async function deliverWebhook(
 interface WebhookCredentials {
   destination: string
   isSlack: boolean
-  secret: string
+  secrets: string[]
   error: 'secret_unavailable' | 'transport_error' | null
 }
 
-function webhookCredentials(deps: WebhookDeps, endpoint: Selectable<Webhooks>): WebhookCredentials {
+async function webhookCredentials(
+  trx: Db,
+  deps: WebhookDeps,
+  endpoint: Selectable<Webhooks>,
+  now: Temporal.Instant,
+): Promise<WebhookCredentials> {
   let error: 'secret_unavailable' | null = null
-  let secret: string
+  const secrets: string[] = []
   let destination = endpoint.url
   const isSlack = endpoint.destination_kind === 'slack'
+  const previous = isSlack ? null : await previousWebhookCiphertext(trx, endpoint, now)
+  const encryptionKey = deps.encryptionKey ?? ''
   try {
     if (isSlack) {
       destination = decryptWebhookSecret(
         endpoint.url_ciphertext ?? Buffer.alloc(0),
-        deps.encryptionKey ?? '',
+        encryptionKey,
         `${endpoint.id}:url`,
         endpoint.organization_id,
       )
       if (!slackUrl(destination)) throw new Error('Invalid Slack destination')
-      secret = ''
-    } else
-      secret = decryptWebhookSecret(
-        endpoint.secret_ciphertext,
-        deps.encryptionKey ?? '',
-        endpoint.id,
-        endpoint.organization_id,
+    } else {
+      secrets.push(
+        decryptWebhookSecret(
+          endpoint.secret_ciphertext,
+          encryptionKey,
+          endpoint.id,
+          endpoint.organization_id,
+        ),
       )
+      if (previous)
+        secrets.push(
+          decryptWebhookSecret(previous, encryptionKey, endpoint.id, endpoint.organization_id),
+        )
+    }
   } catch {
     error = 'secret_unavailable'
-    secret = ''
   }
-  return { destination, isSlack, secret, error }
+  return { destination, isSlack, secrets, error }
 }
 
-function workflowWebhookCredentials(deps: WebhookDeps, endpoint: Selectable<Webhooks>) {
-  const credentials = webhookCredentials(deps, endpoint)
+async function workflowWebhookCredentials(
+  trx: Db,
+  deps: WebhookDeps,
+  endpoint: Selectable<Webhooks>,
+  now: Temporal.Instant,
+) {
+  const credentials = await webhookCredentials(trx, deps, endpoint, now)
   if (!credentials.error && !webhookUrl(endpoint.url, deps.privateTargets))
     credentials.error = 'transport_error'
   return credentials
@@ -741,7 +769,7 @@ async function attemptWebhook(
   signal: AbortSignal,
   now: Temporal.Instant,
   jobAttempt: number,
-  credentials = webhookCredentials(deps, endpoint),
+  credentials: WebhookCredentials,
 ): Promise<{ retry: boolean; outcome: 'pending' | 'delivered' | 'failed' }> {
   const deliveryId = delivery.id
   // pg-boss also counts runs lost to a killed worker, whose transaction rolled back.
@@ -750,7 +778,7 @@ async function attemptWebhook(
   let status: number | null = null
   let error: 'secret_unavailable' | 'transport_error' | 'http_error' | 'interrupted' | null =
     credentials.error
-  const { destination, isSlack, secret } = credentials
+  const { destination, isSlack, secrets } = credentials
   if (!error && !signal.aborted) {
     try {
       status = await (deps.transport ?? sendWebhook)({
@@ -764,7 +792,9 @@ async function attemptWebhook(
               'webhook-id': delivery.id,
               'webhook-event-id': delivery.event_id,
               'webhook-timestamp': timestamp,
-              'webhook-signature': webhookSignature(secret, timestamp, delivery.payload),
+              'webhook-signature': secrets
+                .map((key) => webhookSignature(key, timestamp, delivery.payload))
+                .join(','),
             },
       })
       if (!Number.isInteger(status) || status < 100 || status > 599) {

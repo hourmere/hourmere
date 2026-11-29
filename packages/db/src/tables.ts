@@ -2016,6 +2016,12 @@ export interface Webhooks {
   url_ciphertext: Buffer | null;
 }
 
+export interface WebhookSecretGraces {
+  expires_at: Timestamp;
+  previous_secret_ciphertext: Buffer;
+  webhook_id: string;
+}
+
 export interface WorkflowCreationKeys {
   actor_user_id: string;
   created_at: Generated<Timestamp>;
@@ -2270,6 +2276,7 @@ export interface DB {
   waitlist_verification_outbox: WaitlistVerificationOutbox;
   waitlist_verification_requests: WaitlistVerificationRequests;
   webhook_deliveries: WebhookDeliveries;
+  webhook_secret_graces: WebhookSecretGraces;
   webhooks: Webhooks;
   workflow_creation_keys: WorkflowCreationKeys;
   workflow_definitions: WorkflowDefinitions;

@@ -3883,4 +3883,10 @@ export const admin = {
     'This run processes up to {count} fully approved bookings, with at least {seconds} seconds between bookings. You can pause or stop it.',
   'Remaining bookings will not be processed. Their original bookings stay unchanged.':
     'Remaining bookings will not be processed. Their original bookings stay unchanged.',
+
+  // Webhook secret rotation
+  'Deliveries will carry signatures for both secrets for 24 hours. Update your receiver to accept any valid signature before rotating.':
+    'Deliveries will carry signatures for both secrets for 24 hours. Update your receiver to accept any valid signature before rotating.',
+  'Switch your receiver to the new secret by {date}.':
+    'Switch your receiver to the new secret by {date}.',
 } as const
