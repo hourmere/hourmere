@@ -696,6 +696,14 @@ export const common = {
   'No booking actions were recorded in this range.':
     'No booking actions were recorded in this range.',
 
+  // Booking activity chart navigation
+  'Use the arrow keys to move by day, Home or End to jump, and Escape to leave the chart.':
+    'Use the arrow keys to move by day, Home or End to jump, and Escape to leave the chart.',
+  'Total {total}. Peak: {date}, {count}.': 'Total {total}. Peak: {date}, {count}.',
+  'Total {total}. No activity in this chart.': 'Total {total}. No activity in this chart.',
+  '{date}. {action}: {count}.': '{date}. {action}: {count}.',
+  'View daily booking activity table': 'View daily booking activity table',
+
   // Admin mobile navigation
   'Navigation menu': 'Navigation menu',
 } as const

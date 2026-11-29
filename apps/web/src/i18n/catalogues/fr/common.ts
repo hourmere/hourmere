@@ -707,6 +707,15 @@ export const common = {
   'No booking actions were recorded in this range.':
     'Aucune opération de réservation n’a été enregistrée sur cette période.',
 
+  // Booking activity chart navigation
+  'Use the arrow keys to move by day, Home or End to jump, and Escape to leave the chart.':
+    'Utilisez les flèches pour changer de jour, Début ou Fin pour atteindre le premier ou le dernier jour et Échap pour quitter le graphique.',
+  'Total {total}. Peak: {date}, {count}.': 'Total de {total}. Pic de {count} le {date}.',
+  'Total {total}. No activity in this chart.':
+    'Total de {total}. Aucune activité dans ce graphique.',
+  '{date}. {action}: {count}.': '{date}. {action} : {count}.',
+  'View daily booking activity table': 'Voir le tableau de l’activité quotidienne des réservations',
+
   // Admin mobile navigation
   'Navigation menu': 'Menu de navigation',
 } as const
