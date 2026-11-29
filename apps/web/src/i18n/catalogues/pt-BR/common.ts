@@ -712,4 +712,15 @@ export const common = {
   'Total {total}. No activity in this chart.': 'Total de {total}. Não há atividade no gráfico.',
   '{date}. {action}: {count}.': '{date}. {action}: {count}.',
   'View daily booking activity table': 'Ver tabela de atividade diária de agendamentos',
+
+  // Visitor time display
+  'visitorTimeDisplay.title': 'Exibição do horário',
+  'visitorTimeDisplay.clock': 'Formato de hora',
+  'visitorTimeDisplay.weekStart': 'Primeiro dia da semana',
+  'visitorTimeDisplay.auto': 'Padrão do navegador',
+  'visitorTimeDisplay.12h': '12 horas',
+  'visitorTimeDisplay.24h': '24 horas',
+  'visitorTimeDisplay.monday': 'Segunda-feira',
+  'visitorTimeDisplay.sunday': 'Domingo',
+  'visitorTimeDisplay.saturday': 'Sábado',
 } as const

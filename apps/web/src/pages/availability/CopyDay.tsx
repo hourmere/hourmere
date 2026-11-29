@@ -1,18 +1,20 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useI18n } from '../../i18n/runtime.tsx'
-import { WEEKDAYS, type Weekday } from './weekly-hours.ts'
+import type { WEEKDAYS, Weekday } from './weekly-hours.ts'
 
 export function CopyDay({
   source,
+  weekdays,
   onCopy,
 }: {
   source: Weekday
+  weekdays: typeof WEEKDAYS
   onCopy: (targets: Weekday[]) => void
 }) {
   const { t, ui } = useI18n()
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
-  const label = WEEKDAYS.find((d) => d.day === source)?.label ?? source
+  const label = weekdays.find((d) => d.day === source)?.label ?? source
   return (
     <>
       <button
@@ -27,6 +29,8 @@ export function CopyDay({
       {open && (
         <CopyDialog
           source={source}
+          label={label}
+          weekdays={weekdays}
           onClose={() => {
             setOpen(false)
             button.current?.focus()
@@ -39,10 +43,14 @@ export function CopyDay({
 }
 function CopyDialog({
   source,
+  label,
+  weekdays,
   onClose,
   onCopy,
 }: {
   source: Weekday
+  label: string
+  weekdays: typeof WEEKDAYS
   onClose: () => void
   onCopy: (targets: Weekday[]) => void
 }) {
@@ -51,7 +59,7 @@ function CopyDialog({
   const title = useId()
   const description = useId()
   const [selected, setSelected] = useState<Weekday[]>([])
-  const days = WEEKDAYS.filter((d) => d.day !== source)
+  const days = weekdays.filter((d) => d.day !== source)
   useEffect(() => {
     const element = dialog.current
     if (!element) return
@@ -94,11 +102,7 @@ function CopyDialog({
         }
       }}
     >
-      <h2 id={title}>
-        {t('Copy hours from {0}', {
-          '0': ui(WEEKDAYS.find((d) => d.day === source)?.label ?? source),
-        })}
-      </h2>
+      <h2 id={title}>{t('Copy hours from {0}', { '0': ui(label) })}</h2>
       <p id={description}>
         {t(
           'Replace the selected days with these hours, including unavailable days. Changes are saved with Save changes.',

@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import * as react from 'react'
 import * as router from 'react-router'
 import { describe, expect, it } from 'vitest'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import * as client from '../../api/client.ts'
 import * as errors from '../../api/errors.ts'
 import { ConfirmAction } from '../../components/ConfirmAction.tsx'
@@ -12,6 +13,7 @@ import * as forms from '../../components/forms.tsx'
 import { PageHeader } from '../../components/PageHeader.tsx'
 import { TimeZonePicker } from '../../components/TimeZonePicker.tsx'
 import * as flash from '../../flash.ts'
+import { browserLocale } from '../../format.ts'
 import * as hooks from '../../hooks.ts'
 import { InterfaceScope, useI18n } from '../../i18n/runtime.tsx'
 import { chooseLanguage } from '../../i18n/store.ts'
@@ -20,6 +22,7 @@ import * as paths from '../../paths.ts'
 import { compileSourceCopy } from '../../test/compile-source-copy.ts'
 import { fakeApi, json } from '../../test/fake-api.tsx'
 import { SCHEDULE_ID, schedule } from '../../test/fixtures.ts'
+import { dateTimeFormatter } from '../../time-preferences.ts'
 import * as unsaved from '../../unsaved-changes.tsx'
 import { CopyDay } from './CopyDay.tsx'
 import { IntervalsEditor } from './IntervalsEditor.tsx'
@@ -46,6 +49,9 @@ const dependencies = {
   PageHeader,
   TimeZonePicker,
   useI18n,
+  useAdminTimePreferences,
+  browserLocale,
+  dateTimeFormatter,
   CopyDay,
   IntervalsEditor,
 }
@@ -226,7 +232,7 @@ describe('copy button visible label accessibility', () => {
           const Button = copy<typeof CopyDay>(code, 'CopyDay')
           render(
             <InterfaceScope surface="admin">
-              <Button source="monday" onCopy={() => {}} />
+              <Button source="monday" weekdays={hours.WEEKDAYS} onCopy={() => {}} />
             </InterfaceScope>,
           )
           const button = screen.getByRole('button')

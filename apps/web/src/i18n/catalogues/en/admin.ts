@@ -3883,4 +3883,11 @@ export const admin = {
     'This run processes up to {count} fully approved bookings, with at least {seconds} seconds between bookings. You can pause or stop it.',
   'Remaining bookings will not be processed. Their original bookings stay unchanged.':
     'Remaining bookings will not be processed. Their original bookings stay unchanged.',
+
+  // Time preferences
+  'Time format': 'Time format',
+  'First day of the week': 'First day of the week',
+  'Automatic (by language)': 'Automatic (by language)',
+  '12-hour clock': '12-hour clock',
+  '24-hour clock': '24-hour clock',
 } as const

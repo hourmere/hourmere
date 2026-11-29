@@ -38,6 +38,7 @@ import * as paths from './paths.ts'
 import * as picker from './SlotPicker.tsx'
 import * as slotLink from './slot-link.ts'
 import * as time from './time.ts'
+import * as visitorPreferences from './VisitorTimePreferences.tsx'
 import * as validation from './validation.ts'
 import * as visitorZone from './visitor-time-zone.ts'
 import * as waitlistJoin from './WaitlistJoin.tsx'
@@ -103,6 +104,7 @@ function partsCopy(text: string) {
     './EventDescription.tsx': description,
     './PublicLayout.tsx': layout,
     './time.ts': time,
+    './VisitorTimePreferences.tsx': visitorPreferences,
   })
 }
 
@@ -142,6 +144,7 @@ function pageCopy(text = source, parts = bookingParts): Pages {
     './time.ts': time,
     './validation.ts': validation,
     './visitor-time-zone.ts': visitorZone,
+    './VisitorTimePreferences.tsx': visitorPreferences,
     './WaitlistJoin.tsx': waitlistJoin,
     './waitlist-link.ts': waitlistLink,
     './waitlist-window.ts': waitlistWindow,

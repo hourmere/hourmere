@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test'
+import { desktopAndMobileAuditProjects } from './audit-projects.ts'
 import type { FixtureOptions } from './fixtures.ts'
 import functional from './playwright.config.ts'
 
@@ -24,6 +25,8 @@ export default defineConfig<FixtureOptions>({
   // The host-copy regression checks paste from the system clipboard across engines.
   // Serialize this lane so another browser cannot replace its clipboard mid-assertion.
   workers: suite === 'cross-engine' ? 1 : functional.workers,
+  // Test titles are static. Keep individual durations in CI logs for shard tuning.
+  reporter: ['layout', 'a11y', 'pseudo-layout'].includes(suite) ? 'list' : functional.reporter,
   testMatch:
     suite === 'cross-engine'
       ? [
@@ -38,7 +41,7 @@ export default defineConfig<FixtureOptions>({
           '**/team-settings.spec.ts',
         ]
       : `**/${suite}.spec.ts`,
-  // Layout uses one browser session per viewport and locale. Axe batches registry
+  // Layout groups the booking-only locale with US English. Axe batches registry
   // states so they have time to finish within the same deadline.
   timeout: ['layout', 'a11y'].includes(suite) ? 480_000 : 120_000,
   // Preserve only masked visual comparisons, never traces, video or failure DOM.
@@ -69,11 +72,5 @@ export default defineConfig<FixtureOptions>({
         ]
       : suite === 'layout' || suite === 'pseudo-layout'
         ? [{ name: suite, use: { viewport: { width: 1280, height: 720 } } }]
-        : [
-            { name: 'desktop', use: { viewport: { width: 1280, height: 720 } } },
-            {
-              name: 'mobile',
-              use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
-            },
-          ],
+        : desktopAndMobileAuditProjects,
 })

@@ -4,6 +4,7 @@ import { UserContentMessage } from '../components/UserContent.tsx'
 import { useI18n } from '../i18n/runtime.tsx'
 import type { Booking } from './api.ts'
 import { formatDate, formatTimeRange, offsetLabel, zoneName } from './time.ts'
+import { useVisitorTimePreferences } from './VisitorTimePreferences.tsx'
 
 export const LOCATION_LABELS: Record<string, string> = {
   google_meet: 'Google Meet',
@@ -148,6 +149,7 @@ export function When({
   locale: string
 }) {
   const { t } = useI18n()
+  const { clock } = useVisitorTimePreferences()
   const s = Date.parse(start)
   const e = Date.parse(end)
   // The locale's brackets and comma wrap the zone; the numeric offset and its closing bracket
@@ -159,7 +161,7 @@ export function When({
     <>
       <time dateTime={start}>{formatDate(s, timeZone, locale)}</time>
       <br />
-      {formatTimeRange(s, e, timeZone, locale)}
+      {formatTimeRange(s, e, timeZone, locale, clock)}
       <span className="muted">
         {at < 0 ? (
           zone

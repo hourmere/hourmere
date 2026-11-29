@@ -3115,7 +3115,7 @@ export interface paths {
         };
         /**
          * Create or replace the caller's profile
-         * @description The time zone and locale are stored normalized (europe/berlin → Europe/Berlin).
+         * @description The time zone and locale are stored normalized (europe/berlin → Europe/Berlin). Omitted clock and weekStart keep their existing values, or start at auto on a new profile.
          */
         put: operations["updateProfile"];
         post?: never;
@@ -8903,6 +8903,11 @@ export interface components {
             };
         };
         Profile: {
+            /**
+             * @description Clock display in the signed-in app. Auto follows the locale.
+             * @enum {string}
+             */
+            clock: "auto" | "12h" | "24h";
             /** Format: date-time */
             createdAt: string;
             /** @example ada */
@@ -8916,8 +8921,18 @@ export interface components {
             timeZone: string;
             /** Format: date-time */
             updatedAt: string;
+            /**
+             * @description First day of calendar weeks in the signed-in app. Auto follows the locale.
+             * @enum {string}
+             */
+            weekStart: "auto" | "monday" | "sunday" | "saturday";
         };
         ProfileInput: {
+            /**
+             * @description Clock display in the signed-in app. Auto follows the locale.
+             * @enum {string}
+             */
+            clock?: "auto" | "12h" | "24h";
             /**
              * @description Forms the booking URLs (/{handle}/{slug}): lowercase letters, digits and hyphens, starting and ending with a letter or digit. Some handles are reserved.
              * @example ada
@@ -8933,6 +8948,11 @@ export interface components {
              * @example Europe/Berlin
              */
             timeZone: string;
+            /**
+             * @description First day of calendar weeks in the signed-in app. Auto follows the locale.
+             * @enum {string}
+             */
+            weekStart?: "auto" | "monday" | "sunday" | "saturday";
         };
         PublicBookingResult: components["schemas"]["BookingWithToken"] & {
             /** @description Present only after successful creation of a booking with saved redirect settings. Show the normal confirmation and an explicit Continue link; do not automatically navigate. */

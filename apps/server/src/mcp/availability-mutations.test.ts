@@ -24,6 +24,7 @@ function copy(replacement?: [string, string]) {
     saveScheduleAvailability,
     EventType: z.object({}),
     Profile: z.object({}),
+    ProfileInput: z.strictObject({}),
     Schedule: z.object({}),
     ScheduleAvailability: { ...ScheduleAvailability, parse: (value: unknown) => value },
     ScheduleAvailabilityInput,

@@ -6,6 +6,7 @@ import { codeOf, failureMessage, joinWaitlist, resendWaitlistVerification } from
 import { now } from './env.ts'
 import { FocusHeading } from './PublicLayout.tsx'
 import { formatDate, formatTime } from './time.ts'
+import { useVisitorTimePreferences } from './VisitorTimePreferences.tsx'
 import { emailError, nameError } from './validation.ts'
 import type { WaitlistWindow } from './waitlist-window.ts'
 
@@ -29,6 +30,7 @@ export function WaitlistJoin({
   onRefresh?: (() => void) | undefined
 }) {
   const { t, requested: emailLocale } = useI18n()
+  const { clock } = useVisitorTimePreferences()
   const id = useId()
   const [open, setOpen] = useState(false)
   const [email, setEmail] = useState('')
@@ -48,7 +50,7 @@ export function WaitlistJoin({
   const when = (at: number) =>
     t('{date}, {time}', {
       date: formatDate(at, preferredWindow.timeZone, locale),
-      time: formatTime(at, preferredWindow.timeZone, locale),
+      time: formatTime(at, preferredWindow.timeZone, locale, { clock }),
     })
 
   async function submit(resend = false) {

@@ -125,6 +125,37 @@ describe('public host identity', () => {
 })
 
 describe('the booking page', () => {
+  it.each(['/ada/intro', '/embed/ada/intro'])(
+    'focuses the details heading after choosing a time at %s',
+    async (path) => {
+      const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView')
+      const scroll = vi.fn()
+      Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+        configurable: true,
+        value: scroll,
+      })
+      try {
+        const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+        fakeApi(eventRoutes(EVENT, DST_SLOTS))
+        renderApp(path)
+        await chooseSlot(userEvent.setup(), /November 2, available/, '9:00 AM')
+
+        const heading = screen.getByRole('heading', { name: 'Your details' })
+        expect(document.activeElement).toBe(heading)
+        if (path.startsWith('/embed/')) {
+          expect(scroll.mock.contexts).not.toContain(heading)
+        } else {
+          expect(focus).toHaveBeenLastCalledWith({ preventScroll: true })
+          expect(scroll).toHaveBeenLastCalledWith({ block: 'start' })
+          expect(scroll.mock.contexts.at(-1)).toBe(heading)
+        }
+      } finally {
+        if (original) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', original)
+        else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+      }
+    },
+  )
+
   it('shows the Teams location publicly and the join link only on the booking receipt', async () => {
     const url = 'https://teams.microsoft.com/l/meetup-join/fake-meeting/0'
     const kind = 'microsoft_teams' as const
@@ -1156,6 +1187,38 @@ describe('the booking page', () => {
     const query = new URL(requests[0]?.path ?? '', 'http://x').searchParams
     expect(query.get('start')).toBe('2026-11-01T04:30:00.000Z')
     expect(query.get('end')).toBe('2026-12-01T14:30:00.000Z')
+  })
+
+  it('remembers visitor display choices without loading or writing a host profile', async () => {
+    const user = userEvent.setup()
+    const preferencesKey = 'hourmere-visitor-time-preferences'
+    localStorage.setItem(preferencesKey, JSON.stringify({ clock: 'bad', weekStart: 'bad' }))
+    const api = fakeApi(eventRoutes(EVENT, DST_SLOTS))
+    const firstVisit = renderApp('/ada/intro')
+
+    await user.click(await day('Monday, November 2, available'))
+    const firstWeekday = () =>
+      within(screen.getByRole('grid')).getAllByRole('columnheader')[0]?.getAttribute('abbr')
+    expect(firstWeekday()).toBe('Sunday')
+    expect(slotButtons()).toEqual(['5:30 AM', '9:00 AM', '10:30 PM'])
+    await user.click(screen.getByText('Time display', { selector: 'summary' }))
+    await user.selectOptions(screen.getByLabelText('Time format'), '24h')
+    await user.selectOptions(screen.getByLabelText('First day of the week'), 'saturday')
+    expect(firstWeekday()).toBe('Saturday')
+    expect(slotButtons()).toEqual(['05:30', '09:00', '22:30'])
+
+    await user.click(screen.getByRole('button', { name: '22:30' }))
+    expect(screen.getByText(/22:30\s*–\s*23:00/)).toBeDefined()
+    expect(localStorage.getItem(preferencesKey)).toBe('{"clock":"24h","weekStart":"saturday"}')
+
+    firstVisit.unmount()
+    renderApp('/ada/intro')
+    await user.click(await day('Monday, November 2, available'))
+    expect(firstWeekday()).toBe('Saturday')
+    expect(slotButtons()).toEqual(['05:30', '09:00', '22:30'])
+    expect(api.calls.some((call) => /\/api\/(?:v1\/(?:me|profile)|auth\/)/.test(call.path))).toBe(
+      false,
+    )
   })
 
   it('regroups the same slots for a zone far from UTC without asking again', async () => {

@@ -672,4 +672,15 @@ export const common = {
   'Total {total}. No activity in this chart.': '总计{total}次。此图表无活动记录。',
   '{date}. {action}: {count}.': '{date}，{action}{count}次。',
   'View daily booking activity table': '查看每日预约统计表',
+
+  // Visitor time display
+  'visitorTimeDisplay.title': '时间显示',
+  'visitorTimeDisplay.clock': '时间格式',
+  'visitorTimeDisplay.weekStart': '每周第一天',
+  'visitorTimeDisplay.auto': '浏览器默认',
+  'visitorTimeDisplay.12h': '12 小时制',
+  'visitorTimeDisplay.24h': '24 小时制',
+  'visitorTimeDisplay.monday': '星期一',
+  'visitorTimeDisplay.sunday': '星期日',
+  'visitorTimeDisplay.saturday': '星期六',
 } as const

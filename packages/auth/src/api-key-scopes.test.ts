@@ -575,6 +575,7 @@ describe('shared API-key scope policy', () => {
         'retry_calendar_copy',
         'set_attendee_no_show',
         'get_profile',
+        'update_profile',
         'list_event_types',
         'get_event_type',
         'set_event_type_notifications',

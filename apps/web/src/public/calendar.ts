@@ -79,29 +79,3 @@ export function monthGrid(ym: YearMonth, firstDay: number): (DateKey | null)[][]
     }),
   )
 }
-
-// Regions whose weeks start on Sunday or Saturday, for browsers without Intl week info.
-const SUNDAY_FIRST = new Set(
-  'US CA MX BR JP KR TW HK IL IN PH ZA AU SA PE CO VE GT HN NI PA DO PR SV PY BO KE ET TH ID'.split(
-    ' ',
-  ),
-)
-const SATURDAY_FIRST = new Set('AE AF BH DJ DZ EG IQ IR JO KW LY OM QA SD SY'.split(' '))
-
-/** The weekday the locale's weeks start on: 0 = Sunday, 1 = Monday, 6 = Saturday. */
-export function firstDayOfWeek(locale: string): number {
-  try {
-    const intl = new Intl.Locale(locale) as Intl.Locale & {
-      getWeekInfo?: () => { firstDay: number }
-      weekInfo?: { firstDay: number }
-    }
-    const info = intl.getWeekInfo?.() ?? intl.weekInfo
-    if (info) return info.firstDay % 7
-    const region = intl.maximize().region ?? ''
-    if (SUNDAY_FIRST.has(region)) return 0
-    if (SATURDAY_FIRST.has(region)) return 6
-  } catch {
-    // A locale Intl does not accept: fall through to Monday.
-  }
-  return 1
-}

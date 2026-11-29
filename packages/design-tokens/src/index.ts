@@ -83,7 +83,7 @@ export const darkTokens = {
   '--hm-color-danger-soft': '#2c1517',
   '--hm-color-danger-border': '#6b2a2d',
   '--hm-color-success-soft': '#11261c',
-  '--hm-color-success-border': '#2b6a4a',
+  '--hm-color-success-border': '#377b54', // at least 3:1 against success-soft and surface
   '--hm-color-success-text': '#9fe0bd',
   '--hm-color-error-text': '#ff9a94', // 7:1 on --surface
   '--hm-color-focus': '#8faeff',

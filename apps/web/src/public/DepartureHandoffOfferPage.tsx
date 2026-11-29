@@ -5,6 +5,7 @@ import { RequestError } from '../api/errors.ts'
 import { usePageTitle } from '../hooks.ts'
 import { formatDuration } from '../i18n/duration.ts'
 import { useI18n } from '../i18n/runtime.tsx'
+import { dateTimeFormatter } from '../time-preferences.ts'
 import { DetailList, locationLabel } from './BookingDetails.tsx'
 import { PublicLanguageSwitcher } from './PublicLanguageSwitcher.tsx'
 import { FocusHeading } from './PublicLayout.tsx'
@@ -279,7 +280,7 @@ function OfferVisit({
 function HandoffTime({ at, zone }: { at: string; zone: string }) {
   const { formatLocale } = useI18n()
   const date = new Date(at)
-  const label = new Intl.DateTimeFormat(formatLocale, {
+  const label = dateTimeFormatter(formatLocale, {
     timeZone: zone,
     year: 'numeric',
     month: 'short',

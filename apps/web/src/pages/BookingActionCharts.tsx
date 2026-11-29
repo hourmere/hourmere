@@ -1,7 +1,7 @@
 import { type KeyboardEvent, type PointerEvent, useId, useRef, useState } from 'react'
 import type { Schemas } from '../api/client.ts'
 import { useI18n } from '../i18n/runtime.tsx'
-import { firstDayOfWeek } from '../public/calendar.ts'
+import { firstDayOfWeek } from '../time-preferences.ts'
 
 const actions = [
   ['created', 'Bookings created'],

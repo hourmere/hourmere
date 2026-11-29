@@ -12,13 +12,14 @@ import {
   listScheduleCatalog,
   MAX_CATALOG_PAGE_SIZE,
   NotificationSettingsSchema,
+  putProfile,
   SCHEDULE_NAME_MAX_LENGTH,
   type ServiceContext,
   saveScheduleAvailability,
   updateEventType,
 } from '@hourmere/scheduling'
 import { EventType } from '../routes/event-types.ts'
-import { Profile } from '../routes/profile.ts'
+import { Profile, ProfileInput } from '../routes/profile.ts'
 import { Schedule, ScheduleAvailability, ScheduleAvailabilityInput } from '../routes/schedules.ts'
 import { defineTool, type McpCaller, type Tool } from './tools.ts'
 
@@ -96,12 +97,25 @@ export function catalogTools({
       name: 'get_profile',
       title: 'Get my profile',
       description:
-        "Reads your booking-page handle, IANA time zone and language, as GET /api/v1/profile does. The handle is used with an event type's slug in find_available_slots. profile_not_found means you have not created a profile yet.",
+        "Reads your booking-page handle, IANA time zone, language, and clock and week start preferences, as GET /api/v1/profile does. The handle is used with an event type's slug in find_available_slots. profile_not_found means you have not created a profile yet.",
       input: z.strictObject({}),
       output: Profile,
       annotations,
       async run(_args, call) {
         return getProfile(context(call.caller))
+      },
+    }),
+    defineTool({
+      name: 'update_profile',
+      title: 'Update my profile',
+      description:
+        'Creates or updates your own profile as PUT /api/v1/profile does. Use get_profile to reuse your current handle, timeZone and locale. Changing the handle changes your public booking URLs. Optional clock and weekStart affect only your signed-in app. Omitted preferences keep their existing values, or default to auto for a new profile. Requires a full API key or an authorized MCP OAuth grant.',
+      input: ProfileInput,
+      output: Profile,
+      annotations: { ...annotations, readOnlyHint: false, destructiveHint: true },
+      async run(args, call) {
+        const { profile } = await putProfile(context(call.caller), args)
+        return profile
       },
     }),
     defineTool({

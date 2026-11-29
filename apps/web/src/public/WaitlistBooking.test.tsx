@@ -31,6 +31,7 @@ describe('ordinary booking from a waitlist email', () => {
     'opens the suggested form and carries attribution only in the POST body (team %s)',
     async (team) => {
       const user = userEvent.setup()
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus')
       const page = team ? '/team/alpha/intro' : '/ada/intro'
       const apiPath = team ? '/api/v1/public/teams/alpha/intro' : '/api/v1/public/ada/intro'
       const calls = fakeApi({
@@ -39,6 +40,9 @@ describe('ordinary booking from a waitlist email', () => {
         [`POST ${apiPath}/bookings`]: () => json(201, { booking: booking(), manageToken: TOKEN }),
       })
       renderApp(`${page}/waitlist/${capability}/${encodeURIComponent(suggested)}/${deadline}`)
+      const heading = await screen.findByRole('heading', { name: 'Your details' })
+      expect(document.activeElement).toBe(heading)
+      expect(focus).toHaveBeenLastCalledWith()
       await fill(user)
       expect(screen.getByText(/No time is reserved/)).toBeDefined()
       expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('grace@example.com')
