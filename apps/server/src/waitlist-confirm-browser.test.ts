@@ -14,11 +14,16 @@ interface BrowserElement {
   value: string
   textContent: string | null
   click(): void
+  focus(): void
   dispatchEvent(event: Event): boolean
 }
 declare const document: {
   documentElement: { innerHTML: string; outerHTML: string; lang: string }
   getElementById(id: string): BrowserElement | null
+  querySelector(selector: string): BrowserElement | null
+}
+declare function getComputedStyle(element: BrowserElement): {
+  getPropertyValue(property: string): string
 }
 declare const history: { replaceState(data: null, unused: string, url: string): void }
 declare const location: { hash: string; search: string }
@@ -74,6 +79,60 @@ afterEach(() => {
 })
 
 describe('waitlist mail-link confirmation in the browser', () => {
+  it.each([
+    {
+      theme: 'light',
+      pageBackground: 'rgb(247, 249, 254)',
+      text: 'rgb(14, 16, 21)',
+      cardBackground: 'rgb(255, 255, 255)',
+      cardBorder: 'rgb(214, 222, 239)',
+      noteText: 'rgb(71, 80, 102)',
+      selectBackground: 'rgba(0, 0, 0, 0)',
+    },
+    {
+      theme: 'dark',
+      pageBackground: 'rgb(14, 16, 21)',
+      text: 'rgb(233, 237, 247)',
+      cardBackground: 'rgb(21, 28, 46)',
+      cardBorder: 'rgb(40, 50, 82)',
+      noteText: 'rgb(169, 179, 201)',
+      selectBackground: 'rgb(21, 28, 46)',
+    },
+  ])('keeps the computed confirmation styles in $theme mode', async (expected) => {
+    await browser()
+    const element = (selector: string) => {
+      const node = document.querySelector(selector)
+      if (!node) throw new Error(`Missing waitlist confirmation element: ${selector}`)
+      return node
+    }
+    // JSDOM evaluates screen media rules but has no emulated system color scheme.
+    if (expected.theme === 'dark') {
+      const style = element('style')
+      style.textContent = style.textContent?.replace('(prefers-color-scheme: dark)', 'screen') ?? ''
+    }
+    const computed = (selector: string, property: string) =>
+      getComputedStyle(element(selector)).getPropertyValue(property)
+
+    expect(computed('html', 'background-color')).toBe(expected.pageBackground)
+    expect(computed('html', 'color')).toBe(expected.text)
+    expect(computed('html', 'font-size')).toBe('16px')
+    expect(computed('main', 'background-color')).toBe(expected.cardBackground)
+    expect(computed('main', 'border-top-color')).toBe(expected.cardBorder)
+    expect(computed('main', 'border-radius')).toBe('10px')
+    expect(computed('h1', 'font-size')).toBe('24px')
+    expect(computed('.note', 'color')).toBe(expected.noteText)
+    expect(computed('.note', 'font-size')).toBe('14px')
+    expect(computed('#action', 'background-color')).toBe('rgb(31, 79, 216)')
+    expect(computed('#action', 'color')).toBe('rgb(255, 255, 255)')
+    element('select').focus()
+    expect(computed('select', 'background-color')).toBe(expected.selectBackground)
+    expect(computed('select', 'border-top-color')).toBe('rgb(122, 138, 176)')
+    expect(computed('select', 'border-radius')).toBe('6px')
+    expect(computed('select', 'outline')).toBe('3px solid #1f4fd8')
+    if (expected.theme === 'dark')
+      expect(computed('select', 'outline-color')).toBe('rgb(143, 174, 255)')
+  })
+
   it.each(interfaceLanguages('public'))(
     'renders natural %s copy and changes language without posting or persisting a capability',
     async (language) => {

@@ -1,30 +1,32 @@
 /* Shared styles for the homepage and legal pages. Brand colours are flat: no gradients. */
 
-:root {
-  --cobalt: #1f4fd8;
-  --deep-mere: #0a1e4a;
-  --mist: #eaf0fd;
-  --amber: #f2a33a; /* graphics only, never text */
-  --ink: #0e1015;
+@import "@hourmere/design-tokens/theme-values.css";
 
-  --bg: #ffffff;
-  --bg-soft: var(--mist);
-  --surface: #ffffff;
-  --text: var(--ink);
-  --muted: #475066;
-  --border: #d6deef;
-  --link: var(--cobalt);
-  --accent-soft: var(--mist);
+:root {
+  --cobalt: var(--hm-color-cobalt);
+  --deep-mere: var(--hm-color-deep-mere);
+  --mist: var(--hm-color-mist);
+  --amber: var(--hm-color-amber); /* graphics only, never text */
+  --ink: var(--hm-color-ink);
+
+  --bg: #ffffff; /* Marketing and legal pages use white in light mode and print. */
+  --bg-soft: var(--hm-light-color-surface-muted);
+  --surface: var(--hm-light-color-surface);
+  --text: var(--hm-light-color-text);
+  --muted: var(--hm-light-color-muted);
+  --border: var(--hm-light-color-border);
+  --link: var(--hm-light-color-link);
+  --accent-soft: var(--hm-light-color-accent-soft);
   --button-bg: var(--cobalt);
-  --button-text: #ffffff;
+  --button-text: var(--hm-color-accent-text);
   --button-hover-bg: var(--deep-mere);
   --button-hover-border: var(--deep-mere);
 
   --font: "Manrope Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --mono: var(--hm-font-mono);
   --radius: 0.875rem;
   --maxw: 70rem;
-  --gutter: 1rem;
+  --gutter: var(--hm-space-4-rem);
 
   color-scheme: light;
 }
@@ -32,32 +34,32 @@
 /* Dark mode follows the system setting unless the docs theme picker chose a theme. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: var(--ink);
-    --bg-soft: #111a33;
-    --surface: #151c2e;
-    --text: #e9edf7;
-    --muted: #a9b3c9;
-    --border: #283252;
-    --link: #8faeff;
-    --accent-soft: #16244a;
+    --bg: var(--hm-dark-color-bg);
+    --bg-soft: var(--hm-dark-color-surface-muted);
+    --surface: var(--hm-dark-color-surface);
+    --text: var(--hm-dark-color-text);
+    --muted: var(--hm-dark-color-muted);
+    --border: var(--hm-dark-color-border);
+    --link: var(--hm-dark-color-link);
+    --accent-soft: var(--hm-dark-color-accent-soft);
     --button-hover-bg: var(--cobalt);
-    --button-hover-border: #8faeff;
+    --button-hover-border: var(--hm-dark-color-link);
 
     color-scheme: dark;
   }
 }
 
 :root[data-theme="dark"] {
-  --bg: var(--ink);
-  --bg-soft: #111a33;
-  --surface: #151c2e;
-  --text: #e9edf7;
-  --muted: #a9b3c9;
-  --border: #283252;
-  --link: #8faeff;
-  --accent-soft: #16244a;
+  --bg: var(--hm-dark-color-bg);
+  --bg-soft: var(--hm-dark-color-surface-muted);
+  --surface: var(--hm-dark-color-surface);
+  --text: var(--hm-dark-color-text);
+  --muted: var(--hm-dark-color-muted);
+  --border: var(--hm-dark-color-border);
+  --link: var(--hm-dark-color-link);
+  --accent-soft: var(--hm-dark-color-accent-soft);
   --button-hover-bg: var(--cobalt);
-  --button-hover-border: #8faeff;
+  --button-hover-border: var(--hm-dark-color-link);
 
   color-scheme: dark;
 }
@@ -124,17 +126,17 @@ code {
 
 @media (min-width: 45rem) {
   :root {
-    --gutter: 1.5rem;
+    --gutter: var(--hm-space-5-rem);
   }
 }
 
 .skip-link {
   position: absolute;
-  left: 0.5rem;
-  top: 0.5rem;
+  left: var(--hm-space-2-rem);
+  top: var(--hm-space-2-rem);
   z-index: 10;
-  max-width: calc(100% - 1rem);
-  padding: 0.5rem 0.875rem;
+  max-width: calc(100% - var(--hm-space-4-rem));
+  padding: var(--hm-space-2-rem) 0.875rem;
   border-radius: 0.5rem;
   background: var(--button-bg);
   color: var(--button-text);
@@ -158,15 +160,15 @@ code {
 .btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--hm-space-2-rem);
   min-height: 2.875rem;
   padding: 0.625rem 1.25rem;
   border: 1px solid var(--border);
-  border-radius: 0.625rem;
+  border-radius: var(--hm-radius-rem);
   background: var(--surface);
   color: var(--text);
   font-weight: 700;
-  font-size: 1rem;
+  font-size: var(--hm-text-md);
   text-decoration: none;
   overflow-wrap: anywhere;
 }
@@ -196,8 +198,8 @@ code {
 }
 
 .section h2 {
-  margin: 0 0 0.75rem;
-  font-size: clamp(1.75rem, 4vw, 2.375rem);
+  margin: 0 0 var(--hm-space-3-rem);
+  font-size: clamp(var(--hm-text-2xl), 4vw, 2.375rem);
   font-weight: 800;
 }
 
@@ -205,13 +207,13 @@ code {
   max-width: 42.5rem;
   margin: 0 0 2.25rem;
   color: var(--muted);
-  font-size: 1.125rem;
+  font-size: var(--hm-text-lg);
 }
 
 .eyebrow {
   margin: 0 0 0.625rem;
   color: var(--link);
-  font-size: 0.875rem;
+  font-size: var(--hm-text-sm);
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -224,7 +226,7 @@ code {
 }
 
 .card {
-  padding: 1.5rem;
+  padding: var(--hm-space-5-rem);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
@@ -232,7 +234,7 @@ code {
 }
 
 .card h3 {
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--hm-space-2-rem);
   font-size: 1.1875rem;
   font-weight: 750;
 }
@@ -248,13 +250,13 @@ code {
   :root[data-theme],
   :root:not([data-theme="light"]) {
     --bg: #ffffff;
-    --bg-soft: var(--mist);
-    --surface: #ffffff;
-    --text: var(--ink);
-    --muted: #475066;
-    --border: #d6deef;
-    --link: var(--cobalt);
-    --accent-soft: var(--mist);
+    --bg-soft: var(--hm-light-color-surface-muted);
+    --surface: var(--hm-light-color-surface);
+    --text: var(--hm-light-color-text);
+    --muted: var(--hm-light-color-muted);
+    --border: var(--hm-light-color-border);
+    --link: var(--hm-light-color-link);
+    --accent-soft: var(--hm-light-color-accent-soft);
     color-scheme: light;
   }
 }

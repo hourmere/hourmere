@@ -1,9 +1,9 @@
 # Shared design tokens
 
-The web app is the first consumer of `@hourmere/design-tokens`. Its root palette,
-type scale, spacing, radii and standard shadow provide the package defaults. The
-site, standalone embed shell and email templates can adopt matching values in
-later changes while keeping their existing appearance.
+The web app's root palette, type scale, spacing, radii and standard shadow
+provide the defaults for `@hourmere/design-tokens`. The site, standalone embed
+shell, emails and server-rendered surfaces reuse matching values while keeping
+their own styling and theme rules.
 
 ## Inventory
 
@@ -76,35 +76,54 @@ Its TypeScript entry exports `tokens` and `darkTokens`, flat maps keyed by
 `--hm-*` custom property. `tokens` contains base values and `darkTokens` contains
 only dark overrides. Both maps contain concrete CSS values. Run
 `npm run generate --workspace @hourmere/design-tokens` after editing the maps to
-regenerate the committed `@hourmere/design-tokens/tokens.css` stylesheet. The
-workspace build verifies the generated file. The stylesheet declares only
-custom properties, with base values at `:root` and overrides under
-`prefers-color-scheme: dark`.
+regenerate both committed stylesheets. The workspace build verifies them.
+`@hourmere/design-tokens/tokens.css` declares base values at `:root` and
+overrides them under `prefers-color-scheme: dark`. The companion
+`@hourmere/design-tokens/theme-values.css` exposes static base values and
+`--hm-light-*` and `--hm-dark-*` pairs for the overridden roles so consumers can
+select a palette independently of system preference.
 
 The web app imports the stylesheet at its root and aliases its existing token
 names to the package properties. It retains control of `color-scheme`, and its
 public-route, organization-brand and print rules continue to set the local
 semantic names where they apply. The iframe picks up the web defaults in its own
-document. The standalone widget's shadow DOM continues to request the browser's
-native light and dark canvas colours. A future widget migration can use concrete
-matching values from the TypeScript map inside the shadow stylesheet.
+document. The standalone widget interpolates matching spacing from the TypeScript
+map into its shadow stylesheet. Host styles cannot supply those values. The
+shell keeps `Canvas`, `CanvasText`, `GrayText` and `Highlight` for native light,
+dark and forced-colour rendering, plus its own font stack, radii and backdrop.
 
-The site keeps its explicit `data-theme` selection ahead of system preference
-and keeps printing light. When it adopts shared values, resolve the base and dark
-maps under its existing selectors so explicit light still works on a dark system
-and explicit dark still works on a light system. Starlight keeps its own theme
-selectors and unmatched accent values. Email stays light and renders concrete
-values inline, including Outlook-compatible `bgcolor` and spacing. Its branding
-transform depends on exact emitted style patterns and remains part of any later
-template adoption. [Email branding transform](../packages/mail/src/branding.ts)
+The marketing and legal styles alias the static values under their existing
+selectors. Explicit `data-theme` selection takes precedence over system
+preference on screen. The page background stays white in light mode and print.
+The primary button and its dark hover roles reuse the cobalt and link values
+listed above. Starlight uses its own selectors and keeps its dark accent ramp.
+Both site styles keep their Manrope font stacks.
+The shared marketing layout uses `--hm-space-*-rem` and `--hm-radius-rem` from
+`theme-values.css`. The generator derives these aliases from the pixel tokens
+at 16 CSS pixels per rem so spacing and button corners follow the reader's text
+size. [Website rem sizing](site-rem.md)
+
+Email uses concrete values from the shared light palette in its inline styles,
+including Outlook-compatible `bgcolor` and spacing. The email workspace build
+checks the generated values. After changing values used by mail, run
+`npm run generate:design-tokens --workspace @hourmere/mail`. Mail keeps its own
+foregrounds, footer border, pixel type sizes and font stack. The branding
+transform shares the emitted default style patterns with the layout so
+organization colours and logos still apply. [Email branding transform](../packages/mail/src/branding.ts)
+
+The sign-in and waitlist confirmation pages interpolate concrete theme values
+into their self-contained, CSP-hashed stylesheets. Each keeps its existing local
+rules, including the waitlist's cobalt action in both themes and the sign-in
+page's Chinese font fallbacks. The event Open Graph renderer uses the shared
+cobalt, amber and white in its raster template and keeps its own artwork palette,
+type and geometry. [How event images are rendered](og-images.md)
 
 Shell sizes such as `--topbar-height` (`60px`), `--sidebar-width` (`220px`),
 `--content-narrow` (`720px`), `--content` (`960px`), `--content-wide` (`1200px`)
-and `--shell-max` (`1440px`) belong to web layout. The site's `--maxw` (`1120px`),
+and `--shell-max` (`1440px`) belong to web layout. The site's `--maxw` (`70rem`),
 widget popup and iframe sizes, and email's `600px` table belong to their own
-layout. Component-only measurements, image assets, browser theme metadata, the
-standalone offline fallback and server-rendered confirmation pages use their
-existing styling contracts.
+layout. Component-only measurements, static image assets, browser theme metadata
+and the standalone offline fallback retain their existing styling contracts.
 
 ## Compatibility
 

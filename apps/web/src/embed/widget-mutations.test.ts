@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { embedOrigin, publicBookingPath } from '@hourmere/core/embed'
 import { explicitLanguage } from '@hourmere/core/language'
+import { spacing } from '@hourmere/design-tokens'
 import { describe, expect, it, vi } from 'vitest'
 import { randomHex } from '../random.ts'
 import { widgetLanguage, widgetMessages, withWidgetMessages } from './language.ts'
@@ -21,6 +22,7 @@ function sourceCopy(mutate: (source: string) => string): typeof Widget {
     'embedOrigin',
     'publicBookingPath',
     'explicitLanguage',
+    'spacing',
     'randomHex',
     'widgetLanguage',
     'widgetMessages',
@@ -31,6 +33,7 @@ function sourceCopy(mutate: (source: string) => string): typeof Widget {
     embedOrigin,
     publicBookingPath,
     explicitLanguage,
+    spacing,
     randomHex,
     widgetLanguage,
     widgetMessages,

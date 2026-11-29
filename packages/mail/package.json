@@ -9,6 +9,8 @@
     "./text": "./src/text.ts"
   },
   "scripts": {
+    "build": "node scripts/design-tokens.ts --check",
+    "generate:design-tokens": "node scripts/design-tokens.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
@@ -16,6 +18,7 @@
     "nodemailer": "10.2.1"
   },
   "devDependencies": {
+    "@hourmere/design-tokens": "*",
     "ical.js": "2.2.1"
   }
 }

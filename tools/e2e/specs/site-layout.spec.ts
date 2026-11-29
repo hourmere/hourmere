@@ -12,6 +12,140 @@ const legalPages = [
   { path: '/terms', firstSection: '#the-service' },
 ]
 
+// Computed values of the built site before moving its styles to shared tokens.
+const marketingTheme = {
+  light: {
+    background: 'rgb(255, 255, 255)',
+    text: 'rgb(14, 16, 21)',
+    link: 'rgb(31, 79, 216)',
+    muted: 'rgb(71, 80, 102)',
+    softBackground: 'rgb(234, 240, 253)',
+    surface: 'rgb(255, 255, 255)',
+    border: 'rgb(214, 222, 239)',
+    hoverBackground: 'rgb(10, 30, 74)',
+    hoverBorder: 'rgb(10, 30, 74)',
+  },
+  dark: {
+    background: 'rgb(14, 16, 21)',
+    text: 'rgb(233, 237, 247)',
+    link: 'rgb(143, 174, 255)',
+    muted: 'rgb(169, 179, 201)',
+    softBackground: 'rgb(17, 26, 51)',
+    surface: 'rgb(21, 28, 46)',
+    border: 'rgb(40, 50, 82)',
+    hoverBackground: 'rgb(31, 79, 216)',
+    hoverBorder: 'rgb(143, 174, 255)',
+  },
+} as const
+
+test('marketing keeps its system and stored theme colours, spacing, and shape', async ({
+  page,
+  siteOrigin,
+}, testInfo) => {
+  const body = page.locator('body')
+  const primary = page.locator('.hero .btn-primary')
+  const card = page.locator('#how-it-works .card').first()
+  const preview = page.locator('.preview .booking')
+  const narrow = testInfo.project.name === 'site-mobile'
+  const selections = [
+    { system: 'light', stored: null },
+    { system: 'dark', stored: null },
+    { system: 'dark', stored: 'light' },
+    { system: 'light', stored: 'dark' },
+  ] as const
+
+  await open(page, siteOrigin, '/')
+  for (const { system, stored } of selections) {
+    await test.step(`system ${system}, theme ${stored ?? 'auto'}`, async () => {
+      await page.emulateMedia({ colorScheme: system })
+      if (stored) {
+        await page.evaluate((theme) => localStorage.setItem('starlight-theme', theme), stored)
+        await open(page, siteOrigin, '/')
+      }
+      const theme = stored ?? system
+      const values = marketingTheme[theme]
+      await expect(body).toHaveCSS('color-scheme', theme)
+      await expect(body).toHaveCSS('background-color', values.background)
+      await expect(body).toHaveCSS('color', values.text)
+      await expect(body).toHaveCSS('font-size', '17px')
+      await expect(page.locator('.hero-grid')).toHaveCSS('padding-left', narrow ? '16px' : '24px')
+      await expect(page.locator('.hero .note a').first()).toHaveCSS('color', values.link)
+      await expect(page.locator('.hero .lead').first()).toHaveCSS('color', values.muted)
+      await expect(page.locator('#how-it-works')).toHaveCSS(
+        'background-color',
+        values.softBackground,
+      )
+      await expect(card).toHaveCSS('background-color', values.surface)
+      await expect(card).toHaveCSS('border-top-color', values.border)
+      await expect(card).toHaveCSS('border-radius', '14px')
+      await expect(card).toHaveCSS('padding', '24px')
+      await expect(preview).toHaveCSS('border-radius', '18px')
+      await expect(preview.locator('.day.selected')).toHaveCSS('border-radius', '10px')
+      await expect(page.locator('.closing .btn-light')).toHaveCSS(
+        'background-color',
+        'rgb(255, 255, 255)',
+      )
+      await expect(primary).toHaveCSS('background-color', 'rgb(31, 79, 216)')
+      await expect(primary).toHaveCSS('color', 'rgb(255, 255, 255)')
+      await expect(primary).toHaveCSS('gap', '8px')
+      if (!narrow) {
+        await primary.hover()
+        await expect(primary).toHaveCSS('background-color', values.hoverBackground)
+        await expect(primary).toHaveCSS('border-top-color', values.hoverBorder)
+        await page.mouse.move(0, 0)
+      }
+    })
+  }
+})
+
+test('legal pages keep their light print palette after selecting dark', async ({
+  page,
+  siteOrigin,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.addInitScript(() => localStorage.setItem('starlight-theme', 'dark'))
+  await open(page, siteOrigin, '/privacy')
+  const body = page.locator('body')
+  const callout = page.locator('.prose .callout').first()
+  await expect(body).toHaveCSS('background-color', marketingTheme.dark.background)
+  await expect(callout).toHaveCSS('background-color', 'rgb(22, 36, 74)')
+  await page.emulateMedia({ media: 'print' })
+  await expect(body).toHaveCSS('color-scheme', 'light')
+  await expect(body).toHaveCSS('background-color', marketingTheme.light.background)
+  await expect(body).toHaveCSS('color', marketingTheme.light.text)
+  await expect(callout).toHaveCSS('background-color', 'rgb(234, 240, 253)')
+  await expect(callout).toHaveCSS('border-left-width', '4px')
+})
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`Starlight keeps its ${theme} accents with the opposite system setting`, async ({
+    page,
+    siteOrigin,
+  }) => {
+    await page.emulateMedia({ colorScheme: theme === 'light' ? 'dark' : 'light' })
+    await page.addInitScript((stored) => localStorage.setItem('starlight-theme', stored), theme)
+    await open(page, siteOrigin, '/docs')
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    const accents = await page.evaluate(() => {
+      const probe = document.createElement('span')
+      document.body.append(probe)
+      const colors = ['--sl-color-accent-low', '--sl-color-accent', '--sl-color-accent-high'].map(
+        (name) => {
+          probe.style.color = `var(${name})`
+          return getComputedStyle(probe).color
+        },
+      )
+      probe.remove()
+      return colors
+    })
+    expect(accents).toEqual(
+      theme === 'light'
+        ? ['rgb(234, 240, 253)', 'rgb(31, 79, 216)', 'rgb(10, 30, 74)']
+        : ['rgb(22, 36, 74)', 'rgb(91, 130, 240)', 'rgb(195, 210, 251)'],
+    )
+  })
+}
+
 for (const { path } of legalPages) {
   test(`${path} preserves its default legal layout sizes`, async ({
     page,

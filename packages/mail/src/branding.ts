@@ -1,5 +1,13 @@
 import { brandPalette } from '@hourmere/core/brand-contrast'
+import { mailTokens } from './design-tokens.ts'
 import type { MailMessage } from './index.ts'
+import {
+  emailButtonBackground,
+  emailButtonBorderStyle,
+  emailButtonLinkPrefix,
+  emailButtonTextStyle,
+  emailLinkColorStyle,
+} from './layout.ts'
 import { escapeHtml } from './text.ts'
 
 export interface EmailBranding {
@@ -16,22 +24,21 @@ export function brandEmail(message: MailMessage, brand?: EmailBranding): MailMes
   if (palette) {
     html = html
       .replace(/style="([^"]*)"/g, (_attribute, style: string) => {
-        let themed = style.replace(/(?<![-\w])color: #1f4fd8;/g, `color: ${palette.link};`)
+        let themed = style.replace(/(?<![-\w])color: [^;]+;/g, (declaration) =>
+          declaration === emailLinkColorStyle ? `color: ${palette.link};` : declaration,
+        )
         // Primary buttons have a white foreground; ordinary white surfaces stay white.
-        if (style.includes('display: block; padding: 12px 18px;')) {
-          themed = themed.replace('color: #ffffff;', `color: ${palette.accentText};`)
+        if (style.includes(emailButtonLinkPrefix)) {
+          themed = themed.replace(emailButtonTextStyle, `color: ${palette.accentText};`)
         }
         themed = themed.replaceAll(
-          'background-color: #1f4fd8;',
+          `background-color: ${emailButtonBackground};`,
           `background-color: ${palette.accent};`,
         )
-        themed = themed.replaceAll(
-          'border: 1px solid #1f4fd8;',
-          `border: 1px solid ${palette.focus};`,
-        )
+        themed = themed.replaceAll(emailButtonBorderStyle, `border: 1px solid ${palette.focus};`)
         return `style="${themed}"`
       })
-      .replaceAll('bgcolor="#1f4fd8"', `bgcolor="${palette.accent}"`)
+      .replaceAll(`bgcolor="${emailButtonBackground}"`, `bgcolor="${palette.accent}"`)
   }
   const encoded = brand.logoDataUrl?.match(/^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/)?.[1]
   const png = encoded ? Buffer.from(encoded, 'base64') : undefined
@@ -48,7 +55,7 @@ export function brandEmail(message: MailMessage, brand?: EmailBranding): MailMes
   const height = png.readUInt32BE(20)
   if (!width || !height || width > 512 || height > 512) return { ...message, html }
   const scale = Math.min(1, 160 / width, 64 / height)
-  const image = `<img src="cid:organization-logo@hourmere" alt="${escapeHtml(brand.name)}" width="${Math.max(1, Math.round(width * scale))}" height="${Math.max(1, Math.round(height * scale))}" style="display: block; max-width: 160px; max-height: 64px; margin: 0 0 24px;">`
+  const image = `<img src="cid:organization-logo@hourmere" alt="${escapeHtml(brand.name)}" width="${Math.max(1, Math.round(width * scale))}" height="${Math.max(1, Math.round(height * scale))}" style="display: block; max-width: 160px; max-height: 64px; margin: 0 0 ${mailTokens.space5};">`
   // Every ordinary booking template has this header. Minimal group notices have no wrapper.
   html = html.includes('>Hourmere</p>')
     ? html.replace(/<p style="[^"]*">Hourmere<\/p>/, (header) => `${image}${header}`)

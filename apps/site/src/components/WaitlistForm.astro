@@ -59,8 +59,8 @@ const statusId = source === 'cloud' ? 'cloud-waitlist-success' : `${id}-status`
 
 <style>
   .waitlist {
-    margin-top: 24px;
-    scroll-margin-top: 24px;
+    margin-top: var(--hm-space-5);
+    scroll-margin-top: var(--hm-space-5);
   }
 
   label {
@@ -81,9 +81,9 @@ const statusId = source === 'cloud' ? 'cloud-waitlist-success' : `${id}-status`
     width: 100%;
     min-width: 0;
     min-height: 46px;
-    padding: 10px 12px;
+    padding: 10px var(--hm-space-3);
     border: 2px solid var(--muted);
-    border-radius: 10px;
+    border-radius: var(--hm-radius);
     background: var(--bg);
     color: var(--text);
     font: inherit;
@@ -114,7 +114,7 @@ const statusId = source === 'cloud' ? 'cloud-waitlist-success' : `${id}-status`
   }
 
   .waitlist .waitlist-consent {
-    margin: 12px 0 0;
+    margin: var(--hm-space-3) 0 0;
     color: var(--muted);
     font-size: 14px;
   }
@@ -134,7 +134,7 @@ const statusId = source === 'cloud' ? 'cloud-waitlist-success' : `${id}-status`
   }
 
   .waitlist-feedback {
-    margin-top: 12px;
+    margin-top: var(--hm-space-3);
     color: var(--text);
     font-size: 16px;
     font-weight: 700;
@@ -154,7 +154,7 @@ const statusId = source === 'cloud' ? 'cloud-waitlist-success' : `${id}-status`
 
   .waitlist .waitlist-status {
     margin: 0;
-    scroll-margin-top: 24px;
+    scroll-margin-top: var(--hm-space-5);
   }
 
   .waitlist-status:target,

@@ -15,6 +15,7 @@
     "@hourmere/conferences": "*",
     "@hourmere/core": "*",
     "@hourmere/db": "*",
+    "@hourmere/design-tokens": "*",
     "@hourmere/jobs": "*",
     "@hourmere/mail": "*",
     "@hourmere/notifications": "*",

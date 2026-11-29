@@ -252,8 +252,13 @@ test('popup booking keeps completion data private and supports cross-frame Escap
 }, async ({ page, app }) => {
   await page.goto(app.parentUrl)
   await page.addStyleTag({
-    content:
-      'div { text-transform: uppercase; } h2 { color: red !important; text-transform: uppercase !important; } button { all: unset !important; } dialog { display: none !important; }',
+    content: `
+      :root { --hm-space-2: 80px; --hm-space-3: 80px; --hm-space-4: 80px; --hm-space-5: 80px; }
+      div { text-transform: uppercase; }
+      h2 { color: red !important; text-transform: uppercase !important; }
+      button { all: unset !important; }
+      dialog { display: none !important; }
+    `,
   })
   await page.evaluate(() => {
     const policy = document.createElement('meta')
@@ -272,6 +277,48 @@ test('popup booking keeps completion data private and supports cross-frame Escap
   )
   await expect(dialog.getByRole('button', { name: 'Close booking' })).toHaveCSS('width', '44px')
   await expect(dialog.getByRole('button', { name: 'Close booking' })).toHaveCSS('height', '44px')
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    const { actual, expected } = await dialog.evaluate((element) => {
+      // Native system colours can differ between browser engines and operating systems.
+      const probe = document.createElement('span')
+      probe.style.setProperty('color-scheme', 'light dark')
+      probe.style.color = 'CanvasText'
+      probe.style.backgroundColor = 'Canvas'
+      document.body.append(probe)
+      const native = getComputedStyle(probe)
+      const shell = getComputedStyle(element)
+      const header = element.querySelector('header')
+      if (!header) throw new Error('Missing widget header')
+      const compact = matchMedia('(max-width: 480px), (max-height: 480px)').matches
+      const actual = {
+        foreground: shell.color,
+        background: shell.backgroundColor,
+        gap: shell.gap,
+        padding: shell.padding,
+        headerGap: getComputedStyle(header).gap,
+        headerPadding: getComputedStyle(header).padding,
+      }
+      const expected = {
+        foreground: native.color,
+        background: native.backgroundColor,
+        gap: '12px',
+        padding: compact ? '0px' : '16px',
+        headerGap: '12px',
+        headerPadding: compact ? '8px 12px 0px' : '0px',
+      }
+      probe.remove()
+      return { actual, expected }
+    })
+    expect(actual, `${colorScheme} popup shell styles`).toEqual(expected)
+  }
+  await page.emulateMedia({ colorScheme: null })
+  const viewport = page.viewportSize()
+  if (viewport && viewport.width > 480 && viewport.height > 480) {
+    await page.setViewportSize({ ...viewport, width: 800 })
+    await expect(dialog).toHaveCSS('width', '776px')
+    await page.setViewportSize(viewport)
+  }
   await expect(frame.getByRole('heading', { name: 'Fixture call' })).toBeVisible()
   expect(
     await dialog.evaluate((element) => {

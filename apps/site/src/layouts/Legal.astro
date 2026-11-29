@@ -58,7 +58,7 @@ const effectiveLabel = new Date(`${effective}T00:00:00Z`).toLocaleDateString('en
 
   .legal-header .eyebrow {
     margin-bottom: 0.625rem;
-    font-size: 0.875rem;
+    font-size: var(--hm-text-sm);
   }
 
   .legal-header h1 {
@@ -128,8 +128,8 @@ const effectiveLabel = new Date(`${effective}T00:00:00Z`).toLocaleDateString('en
   .prose :global(p.callout) {
     max-width: none;
     padding: 1rem 1.25rem;
-    border-left: 4px solid var(--cobalt);
-    border-radius: 0 10px 10px 0;
+    border-left: var(--hm-space-1) solid var(--cobalt);
+    border-radius: 0 var(--hm-radius) var(--hm-radius) 0;
     background: var(--accent-soft);
   }
 
@@ -142,7 +142,7 @@ const effectiveLabel = new Date(`${effective}T00:00:00Z`).toLocaleDateString('en
 
   .toc h2 {
     margin: 0 0 0.625rem;
-    font-size: 1rem;
+    font-size: var(--hm-text-md);
     letter-spacing: 0.04em;
     text-transform: uppercase;
   }

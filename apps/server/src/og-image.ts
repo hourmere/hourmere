@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import { tokens } from '@hourmere/design-tokens'
 import sharp, { type OverlayOptions } from 'sharp'
 
 /** Only the public booking page fields that may appear in the rendered image. */
@@ -19,7 +20,9 @@ const FONT_FILES = [
   ['Noto Sans Hebrew', 'NotoSansHebrew.ttf'],
   ['Noto Emoji', 'NotoEmoji.ttf'],
 ] as const
-const DEFAULT_ACCENT = '#1F4FD8'
+const DEFAULT_ACCENT = tokens['--hm-color-cobalt']
+const ARTWORK_FOREGROUND = tokens['--hm-color-accent-text']
+const ARTWORK_AMBER = tokens['--hm-color-amber']
 const TEXT_LEFT = 114
 const TEXT_WIDTH = 972
 const NATIVE_TIMEOUT = { seconds: 1 }
@@ -56,7 +59,7 @@ function registerFonts() {
 }
 
 function template(accent: string, generic: boolean) {
-  // The only dynamic SVG value is a validated six-digit hex color. Event text never
+  // The only request-controlled SVG value is a validated six-digit hex color. Event text never
   // enters SVG, and rendering cannot fetch an external image or font.
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${OG_IMAGE_WIDTH}" height="${OG_IMAGE_HEIGHT}">
   <defs>
@@ -67,7 +70,7 @@ function template(accent: string, generic: boolean) {
     <clipPath id="mark-wave"><circle cx="50" cy="50" r="21"/></clipPath>
   </defs>
   <path fill="url(#back)" d="M0 0h1200v630H0z"/>
-  <g fill="none" stroke="#FFF" stroke-width="2" opacity=".32">
+  <g fill="none" stroke="${ARTWORK_FOREGROUND}" stroke-width="2" opacity=".32">
     <circle cx="1154" cy="580" r="112"/>
     <circle cx="1154" cy="580" r="148"/>
     <circle cx="1154" cy="580" r="184"/>
@@ -76,11 +79,11 @@ function template(accent: string, generic: boolean) {
   ${
     generic
       ? `<g transform="translate(106 108) scale(.78)">
-        <rect width="100" height="100" rx="22" fill="#1F4FD8"/>
-        <circle cx="50" cy="50" r="28" fill="none" stroke="#FFF" stroke-width="10"/>
-        <path fill="#FFF" clip-path="url(#mark-wave)" d="M18 60C30 53 40 53 50 60S70 67 82 60v30H18Z"/>
-        <path d="M50 47V33" stroke="#FFF" stroke-width="6" stroke-linecap="round"/>
-        <path d="m50 47 12-7" stroke="#F2A33A" stroke-width="6" stroke-linecap="round"/>
+        <rect width="100" height="100" rx="22" fill="${DEFAULT_ACCENT}"/>
+        <circle cx="50" cy="50" r="28" fill="none" stroke="${ARTWORK_FOREGROUND}" stroke-width="10"/>
+        <path fill="${ARTWORK_FOREGROUND}" clip-path="url(#mark-wave)" d="M18 60C30 53 40 53 50 60S70 67 82 60v30H18Z"/>
+        <path d="M50 47V33" stroke="${ARTWORK_FOREGROUND}" stroke-width="6" stroke-linecap="round"/>
+        <path d="m50 47 12-7" stroke="${ARTWORK_AMBER}" stroke-width="6" stroke-linecap="round"/>
       </g>`
       : `<rect x="114" y="112" width="52" height="6" rx="3" fill="${accent}"/>
         <path d="M114 462h972" stroke="#DEE6F4" stroke-width="2"/>

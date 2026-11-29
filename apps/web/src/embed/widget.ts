@@ -1,6 +1,7 @@
 import { embedOrigin, publicBookingPath } from '@hourmere/core/embed'
 import type { EmbedThemeOptions } from '@hourmere/core/embed-theme'
 import { explicitLanguage, type InterfaceLanguage } from '@hourmere/core/language'
+import { spacing } from '@hourmere/design-tokens'
 import { randomHex } from '../random.ts'
 import { widgetLanguage, widgetMessages, withWidgetMessages } from './language.ts'
 import { applyWidgetTheme } from './theme.ts'
@@ -29,7 +30,7 @@ let popup:
     }
   | undefined
 
-// Inside the shadow root, host-page resets cannot restyle the dialog or its controls.
+// Interpolate concrete spacing so host-page custom properties cannot restyle the shell.
 const popupStyles = `
   dialog {
     all: revert;
@@ -42,18 +43,18 @@ const popupStyles = `
     border: 1px solid GrayText;
     border-radius: 12px;
     box-sizing: border-box;
-    width: min(1000px, calc(100vw - 24px));
+    width: min(1000px, calc(100vw - ${spacing['--hm-space-5']}));
     max-width: 1000px;
     max-height: 90vh;
     max-height: 90dvh;
     margin: auto;
-    padding: 16px;
+    padding: ${spacing['--hm-space-4']};
     overflow: hidden;
     overscroll-behavior: contain;
   }
-  dialog[open] { display: flex; flex-direction: column; gap: 12px; }
+  dialog[open] { display: flex; flex-direction: column; gap: ${spacing['--hm-space-3']}; }
   dialog::backdrop { background: rgb(0 0 0 / .5); }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: ${spacing['--hm-space-3']}; }
   h2 { font: 600 18px/1.5 system-ui, sans-serif; margin: 0; }
   button {
     appearance: none;
@@ -87,7 +88,7 @@ const popupStyles = `
       border: 0;
       border-radius: 0;
     }
-    header { padding: 8px 12px 0; }
+    header { padding: ${spacing['--hm-space-2']} ${spacing['--hm-space-3']} 0; }
     .content { flex: 1; }
   }
 `
