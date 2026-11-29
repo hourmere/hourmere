@@ -32,8 +32,11 @@ export function verifiedEvent(
     return undefined
   const expected = createHmac('sha256', secret).update(timestamp).update('.').update(raw).digest()
   const valid = signature.split(',').some((entry) => {
-    const match = /^v1=([a-f0-9]{64})$/.exec(entry.trim())
-    return match !== null && timingSafeEqual(expected, Buffer.from(match[1], 'hex'))
+    const candidate = entry.trim()
+    return (
+      /^v1=[a-f0-9]{64}$/.test(candidate) &&
+      timingSafeEqual(expected, Buffer.from(candidate.slice(3), 'hex'))
+    )
   })
   if (!valid) return undefined
   try {

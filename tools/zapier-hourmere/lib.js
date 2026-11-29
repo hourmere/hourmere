@@ -105,8 +105,11 @@ async function verifyDelivery(z, bundle, eventType) {
     return reject()
   const expected = createHmac('sha256', secret).update(`${timestamp}.${raw.content}`).digest()
   const valid = signature.split(',').some((entry) => {
-    const match = /^v1=([a-f0-9]{64})$/.exec(entry.trim())
-    return match !== null && timingSafeEqual(expected, Buffer.from(match[1], 'hex'))
+    const candidate = entry.trim()
+    return (
+      /^v1=[a-f0-9]{64}$/.test(candidate) &&
+      timingSafeEqual(expected, Buffer.from(candidate.slice(3), 'hex'))
+    )
   })
   if (!valid) return reject()
   // Zapier acknowledges intake before perform; allow one hour of queue delay.
