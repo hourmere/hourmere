@@ -8,6 +8,7 @@
     "./reserved": "./src/reserved.ts",
     "./embed": "./src/embed.ts",
     "./embed-snippet": "./src/embed-snippet.ts",
+    "./embed-theme": "./src/embed-theme.ts",
     "./language": "./src/language.ts",
     "./locales": "./src/locales.ts",
     "./time-preferences": "./src/time-preferences.ts",

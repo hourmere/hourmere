@@ -1,13 +1,18 @@
 import { embedOrigin, publicBookingPath } from '@hourmere/core/embed'
+import type { EmbedThemeOptions } from '@hourmere/core/embed-theme'
 import { explicitLanguage, type InterfaceLanguage } from '@hourmere/core/language'
 import { randomHex } from '../random.ts'
 import { widgetLanguage, widgetMessages, withWidgetMessages } from './language.ts'
+import { applyWidgetTheme } from './theme.ts'
 
-export interface InlineOptions {
-  element: HTMLElement
+interface PopupOptions {
   url: string
-  height?: number
   language?: InterfaceLanguage
+  theme?: EmbedThemeOptions
+}
+export interface InlineOptions extends PopupOptions {
+  element: HTMLElement
+  height?: number
 }
 export interface EmbedHandle {
   iframe: HTMLIFrameElement
@@ -167,7 +172,14 @@ export function iframeUrl(
   return new URL(`/embed${path}?${query}`, url.origin)
 }
 
-export function initInline({ element, url, height = 720, language }: InlineOptions): EmbedHandle {
+export function initInline(options: InlineOptions): EmbedHandle {
+  return mountInline(options)
+}
+
+function mountInline(
+  { element, url, height = 720, language, theme }: InlineOptions,
+  themeSource = element,
+): EmbedHandle {
   if (
     !(element instanceof HTMLElement) ||
     element.ownerDocument !== document ||
@@ -200,6 +212,7 @@ export function initInline({ element, url, height = 720, language }: InlineOptio
     // until saved settings are known and a possible reload can no longer discard it.
     pointerEvents: 'none',
   })
+  applyWidgetTheme(iframe, target, theme, themeSource)
   iframe.src = target.href
   let destroyed = false
   let ready = false
@@ -342,7 +355,11 @@ export function closePopup() {
       current.previous.focus()
   }
 }
-export function openPopup({ url, language }: { url: string; language?: InterfaceLanguage }) {
+export function openPopup(options: PopupOptions) {
+  return mountPopup(options)
+}
+
+function mountPopup({ url, language, theme }: PopupOptions, opener?: HTMLElement) {
   const selectedLanguage = widgetLanguage(language)
   // Validate before closing an existing usable dialog or modifying the host document.
   iframeUrl(url, window.location.origin, randomHex(16))
@@ -402,7 +419,11 @@ export function openPopup({ url, language }: { url: string; language?: Interface
   root.append(dialog)
   document.body.append(host)
   try {
-    const handle = initInline({ element: holder, url, language: selectedLanguage })
+    const themeSource = opener ?? (previous instanceof HTMLElement ? previous : document.body)
+    const handle = mountInline(
+      { element: holder, url, language: selectedLanguage, theme },
+      themeSource,
+    )
     handle.iframe.removeAttribute('loading')
     popup = { dialog, host, handle, previous, restoreScroll: lockBackgroundScroll() }
     dialog.showModal()
@@ -475,10 +496,13 @@ export function init() {
       event.preventDefault()
       element.focus()
       try {
-        openPopup({
-          url: element.getAttribute('data-hourmere-url') ?? '',
-          language: widgetLanguage(element.getAttribute('data-hourmere-language') ?? undefined),
-        })
+        mountPopup(
+          {
+            url: element.getAttribute('data-hourmere-url') ?? '',
+            language: widgetLanguage(element.getAttribute('data-hourmere-language') ?? undefined),
+          },
+          element,
+        )
         clearError(element)
       } catch {
         errorMessage(

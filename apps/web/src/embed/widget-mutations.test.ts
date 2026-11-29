@@ -5,6 +5,7 @@ import { explicitLanguage } from '@hourmere/core/language'
 import { describe, expect, it, vi } from 'vitest'
 import { randomHex } from '../random.ts'
 import { widgetLanguage, widgetMessages, withWidgetMessages } from './language.ts'
+import { applyWidgetTheme } from './theme.ts'
 import type * as Widget from './widget.ts'
 
 function sourceCopy(mutate: (source: string) => string): typeof Widget {
@@ -24,6 +25,7 @@ function sourceCopy(mutate: (source: string) => string): typeof Widget {
     'widgetLanguage',
     'widgetMessages',
     'withWidgetMessages',
+    'applyWidgetTheme',
     `${source}\nreturn { initInline }`,
   )(
     embedOrigin,
@@ -33,6 +35,7 @@ function sourceCopy(mutate: (source: string) => string): typeof Widget {
     widgetLanguage,
     widgetMessages,
     withWidgetMessages,
+    applyWidgetTheme,
   )
 }
 

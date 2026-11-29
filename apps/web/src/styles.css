@@ -53,6 +53,55 @@
   --space-7: var(--hm-space-7);
   --shadow: var(--hm-shadow);
 
+  /* Fixed roles for embeds that override the system scheme. */
+  --light-bg: var(--hm-light-color-bg);
+  --dark-bg: var(--hm-dark-color-bg);
+  --light-surface: var(--hm-light-color-surface);
+  --dark-surface: var(--hm-dark-color-surface);
+  --light-surface-muted: var(--hm-light-color-surface-muted);
+  --dark-surface-muted: var(--hm-dark-color-surface-muted);
+  --light-text: var(--hm-light-color-text);
+  --dark-text: var(--hm-dark-color-text);
+  --light-muted: var(--hm-light-color-muted);
+  --dark-muted: var(--hm-dark-color-muted);
+  --light-border: var(--hm-light-color-border);
+  --dark-border: var(--hm-dark-color-border);
+  --light-border-strong: var(--hm-light-color-border-strong);
+  --dark-border-strong: var(--hm-dark-color-border-strong);
+  --light-link: var(--hm-light-color-link);
+  --dark-link: var(--hm-dark-color-link);
+  --light-accent: var(--hm-light-color-accent);
+  --dark-accent: var(--hm-dark-color-accent);
+  --light-accent-hover: var(--hm-light-color-accent-hover);
+  --dark-accent-hover: var(--hm-dark-color-accent-hover);
+  --light-accent-soft: var(--hm-light-color-accent-soft);
+  --dark-accent-soft: var(--hm-dark-color-accent-soft);
+  --light-accent-soft-text: var(--hm-light-color-accent-soft-text);
+  --dark-accent-soft-text: var(--hm-dark-color-accent-soft-text);
+  --light-danger: var(--hm-light-color-danger);
+  --dark-danger: var(--hm-dark-color-danger);
+  --light-danger-hover: var(--hm-light-color-danger-hover);
+  --dark-danger-hover: var(--hm-dark-color-danger-hover);
+  --light-danger-soft: var(--hm-light-color-danger-soft);
+  --dark-danger-soft: var(--hm-dark-color-danger-soft);
+  --light-danger-border: var(--hm-light-color-danger-border);
+  --dark-danger-border: var(--hm-dark-color-danger-border);
+  --light-success-soft: var(--hm-light-color-success-soft);
+  --dark-success-soft: var(--hm-dark-color-success-soft);
+  --light-success-border: var(--hm-light-color-success-border);
+  --dark-success-border: var(--hm-dark-color-success-border);
+  --light-success-text: var(--hm-light-color-success-text);
+  --dark-success-text: var(--hm-dark-color-success-text);
+  --light-error-text: var(--hm-light-color-error-text);
+  --dark-error-text: var(--hm-dark-color-error-text);
+  --light-focus: var(--hm-light-color-focus);
+  --dark-focus: var(--hm-dark-color-focus);
+  --light-shadow: var(--hm-light-shadow);
+  --dark-shadow: var(--hm-dark-shadow);
+  --radius-sm: var(--hm-radius-small);
+  --radius-md: var(--hm-radius);
+  --radius-lg: 16px;
+
   /* Web shell dimensions */
   --topbar-height: 60px;
   --sidebar-width: 220px;
@@ -68,6 +117,59 @@
   :root {
     color-scheme: dark;
   }
+}
+
+/* Explicit embeds select the same palette independently of the system preference. */
+:root[data-embed-color-scheme="light"] {
+  --bg: var(--light-bg);
+  --surface: var(--light-surface);
+  --surface-muted: var(--light-surface-muted);
+  --text: var(--light-text);
+  --muted: var(--light-muted);
+  --border: var(--light-border);
+  --border-strong: var(--light-border-strong);
+  --link: var(--light-link);
+  --accent: var(--light-accent);
+  --accent-hover: var(--light-accent-hover);
+  --accent-soft: var(--light-accent-soft);
+  --accent-soft-text: var(--light-accent-soft-text);
+  --danger: var(--light-danger);
+  --danger-hover: var(--light-danger-hover);
+  --danger-soft: var(--light-danger-soft);
+  --danger-border: var(--light-danger-border);
+  --success-soft: var(--light-success-soft);
+  --success-border: var(--light-success-border);
+  --success-text: var(--light-success-text);
+  --error-text: var(--light-error-text);
+  --focus: var(--light-focus);
+  --shadow: var(--light-shadow);
+  color-scheme: light;
+}
+
+:root[data-embed-color-scheme="dark"] {
+  --bg: var(--dark-bg);
+  --surface: var(--dark-surface);
+  --surface-muted: var(--dark-surface-muted);
+  --text: var(--dark-text);
+  --muted: var(--dark-muted);
+  --border: var(--dark-border);
+  --border-strong: var(--dark-border-strong);
+  --link: var(--dark-link);
+  --accent: var(--dark-accent);
+  --accent-hover: var(--dark-accent-hover);
+  --accent-soft: var(--dark-accent-soft);
+  --accent-soft-text: var(--dark-accent-soft-text);
+  --danger: var(--dark-danger);
+  --danger-hover: var(--dark-danger-hover);
+  --danger-soft: var(--dark-danger-soft);
+  --danger-border: var(--dark-danger-border);
+  --success-soft: var(--dark-success-soft);
+  --success-border: var(--dark-success-border);
+  --success-text: var(--dark-success-text);
+  --error-text: var(--dark-error-text);
+  --focus: var(--dark-focus);
+  --shadow: var(--dark-shadow);
+  color-scheme: dark;
 }
 
 /* Base */

@@ -15,24 +15,24 @@
 
 /* Theme roles are derived from the validated brand, independently for each theme. */
 .public.public-branded {
-  --accent: var(--brand-light-accent);
-  --accent-hover: var(--brand-light-accent-hover);
-  --accent-text: var(--brand-light-accent-text);
-  --accent-soft: var(--brand-light-accent-soft);
-  --accent-soft-text: var(--brand-light-accent-soft-text);
-  --link: var(--brand-light-link);
-  --focus: var(--brand-light-focus);
+  --accent: var(--brand-light-accent, var(--light-accent));
+  --accent-hover: var(--brand-light-accent-hover, var(--light-accent-hover));
+  --accent-text: var(--brand-light-accent-text, #ffffff);
+  --accent-soft: var(--brand-light-accent-soft, var(--light-accent-soft));
+  --accent-soft-text: var(--brand-light-accent-soft-text, var(--light-accent-soft-text));
+  --link: var(--brand-light-link, var(--light-link));
+  --focus: var(--brand-light-focus, var(--light-focus));
 }
 
 @media (prefers-color-scheme: dark) {
   .public.public-branded {
-    --accent: var(--brand-dark-accent);
-    --accent-hover: var(--brand-dark-accent-hover);
-    --accent-text: var(--brand-dark-accent-text);
-    --accent-soft: var(--brand-dark-accent-soft);
-    --accent-soft-text: var(--brand-dark-accent-soft-text);
-    --link: var(--brand-dark-link);
-    --focus: var(--brand-dark-focus);
+    --accent: var(--brand-dark-accent, var(--dark-accent));
+    --accent-hover: var(--brand-dark-accent-hover, var(--dark-accent-hover));
+    --accent-text: var(--brand-dark-accent-text, #ffffff);
+    --accent-soft: var(--brand-dark-accent-soft, var(--dark-accent-soft));
+    --accent-soft-text: var(--brand-dark-accent-soft-text, var(--dark-accent-soft-text));
+    --link: var(--brand-dark-link, var(--dark-link));
+    --focus: var(--brand-dark-focus, var(--dark-focus));
   }
 }
 

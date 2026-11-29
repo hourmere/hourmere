@@ -7,6 +7,7 @@ import { EVENT } from '../test/public-fixtures.ts'
 
 const css = readFileSync('apps/web/src/public/public.css', 'utf8')
 const styles = readFileSync('apps/web/src/styles.css', 'utf8')
+const sharedStyles = readFileSync('packages/design-tokens/tokens.css', 'utf8')
 
 function rules(source: string) {
   const sheet = new CSSStyleSheet()
@@ -22,8 +23,8 @@ function rules(source: string) {
   return found
 }
 const parsed = [...rules(css), ...rules(styles)]
-function rule(selector: string, parent?: string) {
-  const found = parsed.findLast(
+function rule(selector: string, parent?: string, stylesheetRules = parsed) {
+  const found = stylesheetRules.findLast(
     (r) =>
       r.selectorText.split(',').some((part) => part.trim() === selector) &&
       (parent
@@ -120,9 +121,29 @@ describe('public booking polish CSS', () => {
     )
   })
 
-  it('uses the contrast-safe danger role for public danger panel borders in both themes', () => {
+  it('uses the contrast-safe danger role for public danger panels in system and embed themes', () => {
     expect(rule('.panel-danger').borderColor).toBe('var(--danger)')
-    // Resolve the actual shared role values; do not silently substitute a test-only colour.
+    const sharedRules = rules(sharedStyles)
+    const sharedRoot = rule(':root', undefined, sharedRules)
+    const webRoot = rule(':root')
+    const darkMedia = '(prefers-color-scheme: dark)'
+    const systemLight = [sharedRoot, webRoot]
+    const systemDark = [
+      sharedRoot,
+      rule(':root', darkMedia, sharedRules),
+      webRoot,
+      rule(':root', darkMedia),
+    ]
+    const themes = [
+      ['system light', systemLight, tokens],
+      ['system dark', systemDark, darkTokens],
+      ['explicit light', [...systemDark, rule(':root[data-embed-color-scheme="light"]')], tokens],
+      [
+        'explicit dark',
+        [...systemLight, rule(':root[data-embed-color-scheme="dark"]')],
+        darkTokens,
+      ],
+    ] as const
     const luminance = (hex: string) => {
       const channels =
         hex
@@ -133,10 +154,20 @@ describe('public booking polish CSS', () => {
         .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
         .reduce((sum, c, i) => sum + c * ([0.2126, 0.7152, 0.0722][i] ?? 0), 0)
     }
-    for (const theme of [tokens, darkTokens]) {
-      const foreground = luminance(theme['--hm-color-danger'])
-      for (const background of ['--hm-color-surface', '--hm-color-danger-soft'] as const) {
-        const surface = luminance(theme[background])
+    for (const [theme, declarations, expectedTokens] of themes) {
+      const color = (name: string): string => {
+        const value =
+          declarations.map((style) => style.getPropertyValue(name).trim()).findLast(Boolean) ?? ''
+        const reference = /^var\((--[\w-]+)\)$/.exec(value)?.[1]
+        return reference ? color(reference) : value
+      }
+      const danger = color('--danger')
+      expect(danger, theme).toBe(expectedTokens['--hm-color-danger'])
+      const foreground = luminance(danger)
+      for (const role of ['surface', 'danger-soft'] as const) {
+        const background = color(`--${role}`)
+        expect(background, theme).toBe(expectedTokens[`--hm-color-${role}`])
+        const surface = luminance(background)
         expect(
           (Math.max(foreground, surface) + 0.05) / (Math.min(foreground, surface) + 0.05),
         ).toBeGreaterThanOrEqual(3)

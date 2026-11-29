@@ -1,4 +1,35 @@
 /* Embedded booking pages keep their form spacing and branding without a second outer card. */
+.embed-content[data-embed-radius="none"] {
+  --radius: 0px;
+  --radius-small: 0px;
+}
+
+.embed-content[data-embed-radius="sm"] {
+  --radius: var(--radius-sm);
+  --radius-small: var(--space-1);
+}
+
+.embed-content[data-embed-radius="lg"] {
+  --radius: var(--radius-lg);
+  --radius-small: var(--radius-md);
+}
+
+.embed-content {
+  font-family: var(--embed-font, var(--font));
+}
+
+:root[data-embed-color-scheme="light"] .public-embedded .public-footer {
+  opacity: 0.9;
+}
+
+:root[data-embed-color-scheme="dark"] .public-embedded .public-footer {
+  opacity: 0.8;
+}
+
+:root[data-embed-color-scheme] .public-embedded .field-error {
+  color: var(--error-text);
+}
+
 .public.public-embedded {
   grid-template-rows: 1fr auto;
 }
