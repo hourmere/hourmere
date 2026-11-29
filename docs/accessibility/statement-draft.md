@@ -18,7 +18,7 @@ This statement covers the Hourmere admin web app, public booking pages, the book
 
 ## Report an accessibility problem
 
-Email [support@hourmere.com](mailto:support@hourmere.com). If you can, include the page or task, what you tried, what happened, and the browser, device and assistive technology you used. Omit private booking details and personal data. [Existing support address][contact]
+Email Hourmere support using the address in our contact details. If you can, include the page or task, what you tried, what happened, and the browser, device and assistive technology you used. Omit private booking details and personal data. [Hourmere support email][contact]
 
 [wcag]: https://www.w3.org/TR/WCAG22/
 [ui]: https://github.com/hourmere/hourmere/actions/runs/45855099146
@@ -30,4 +30,4 @@ Email [support@hourmere.com](mailto:support@hourmere.com). If you can, include t
 [pseudo]: https://github.com/hourmere/hourmere/blob/c4746afc8f1c28ad49929b571577c1de3d531480/docs/pseudo-localisation-results.md
 [routing]: ../../apps/web/src/public/RoutingContinuationPage.test.tsx
 [contrast]: https://github.com/hourmere/hourmere/pull/668
-[contact]: ../../apps/site/src/components/SiteFooter.astro
+[contact]: ../../apps/site/src/site.ts#L32
