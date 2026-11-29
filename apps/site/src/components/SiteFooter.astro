@@ -63,7 +63,7 @@ const year = new Date().getFullYear()
 
 <style>
   .site-footer {
-    padding-block: 48px 32px;
+    padding-block: var(--hm-space-7) var(--hm-space-6);
     border-top: 1px solid var(--border);
     background: var(--bg);
     font-size: 15px;
@@ -71,7 +71,7 @@ const year = new Date().getFullYear()
 
   .columns {
     display: grid;
-    gap: 32px;
+    gap: var(--hm-space-6);
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
   }
 
@@ -101,12 +101,12 @@ const year = new Date().getFullYear()
   }
 
   p {
-    margin: 12px 0 0;
+    margin: var(--hm-space-3) 0 0;
     color: var(--muted);
   }
 
   h2 {
-    margin: 0 0 12px;
+    margin: 0 0 var(--hm-space-3);
     font-size: 14px;
     font-weight: 800;
     letter-spacing: 0.04em;
@@ -126,7 +126,7 @@ const year = new Date().getFullYear()
   li a {
     display: inline-block;
     min-height: 44px;
-    padding-block: 8px;
+    padding-block: var(--hm-space-2);
     color: var(--muted);
     text-decoration: none;
     overflow-wrap: normal;

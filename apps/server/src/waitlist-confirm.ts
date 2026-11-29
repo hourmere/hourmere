@@ -7,6 +7,7 @@ import {
   interfaceLanguages,
   registeredLocales,
 } from '@hourmere/core/language'
+import { darkTokens, tokens } from '@hourmere/design-tokens'
 import { DomainError } from '@hourmere/scheduling/errors'
 import type { Context, Env, Hono } from 'hono'
 import { clientIp } from './client-ip.ts'
@@ -104,27 +105,27 @@ const SCRIPT = `
 `
 
 const STYLE = `
-:root { color-scheme: light dark; font: 1rem/1.55 system-ui, sans-serif; color: #0e1015; background: #f7f9fe; }
+:root { color-scheme: light dark; font: ${tokens['--hm-text-md']}/1.55 system-ui, sans-serif; color: ${tokens['--hm-color-text']}; background: ${tokens['--hm-color-bg']}; }
 * { box-sizing: border-box; }
 body { margin: 0; overflow-wrap: anywhere; }
-main { width: min(100% - 2rem, 30rem); margin: 10vh auto; padding: 1.5rem; border: 1px solid #d6deef; border-radius: 10px; background: #fff; }
+main { width: min(100% - 2rem, 30rem); margin: 10vh auto; padding: 1.5rem; border: 1px solid ${tokens['--hm-color-border']}; border-radius: ${tokens['--hm-radius']}; background: ${tokens['--hm-color-surface']}; }
 header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
-h1 { font-size: 1.5rem; line-height: 1.25; margin: 1.5rem 0 1rem; }
+h1 { font-size: ${tokens['--hm-text-xl']}; line-height: 1.25; margin: 1.5rem 0 1rem; }
 p { margin: 0 0 1rem; }
-button, select { max-width: 100%; min-height: 44px; padding: .6rem .8rem; font: inherit; border: 1px solid #7a8ab0; border-radius: 6px; color: inherit; background: transparent; }
+button, select { max-width: 100%; min-height: 44px; padding: .6rem .8rem; font: inherit; border: 1px solid ${tokens['--hm-color-border-strong']}; border-radius: ${tokens['--hm-radius-small']}; color: inherit; background: transparent; }
 button { width: 100%; cursor: pointer; margin: .5rem 0; }
-#action { color: #fff; background: #1f4fd8; border-color: #1f4fd8; }
+#action { color: ${tokens['--hm-color-accent-text']}; background: ${tokens['--hm-color-cobalt']}; border-color: ${tokens['--hm-color-cobalt']}; }
 button:disabled { cursor: wait; opacity: .7; }
-:focus-visible { outline: 3px solid #1f4fd8; outline-offset: 2px; }
-.note { font-size: .875rem; color: #475066; }
-.language { display: grid; gap: .25rem; font-size: .875rem; }
+:focus-visible { outline: 3px solid ${tokens['--hm-color-focus']}; outline-offset: 2px; }
+.note { font-size: ${tokens['--hm-text-sm']}; color: ${tokens['--hm-color-muted']}; }
+.language { display: grid; gap: .25rem; font-size: ${tokens['--hm-text-sm']}; }
 [hidden] { display: none !important; }
 @media (prefers-color-scheme: dark) {
-  :root { color: #e9edf7; background: #0e1015; }
-  main { background: #151c2e; border-color: #283252; }
-  .note { color: #a9b3c9; }
-  select { background: #151c2e; }
-  :focus-visible { outline-color: #8faeff; }
+  :root { color: ${darkTokens['--hm-color-text']}; background: ${darkTokens['--hm-color-bg']}; }
+  main { background: ${darkTokens['--hm-color-surface']}; border-color: ${darkTokens['--hm-color-border']}; }
+  .note { color: ${darkTokens['--hm-color-muted']}; }
+  select { background: ${darkTokens['--hm-color-surface']}; }
+  :focus-visible { outline-color: ${darkTokens['--hm-color-focus']}; }
 }
 `
 const hash = (source: string) => `'sha256-${createHash('sha256').update(source).digest('base64')}'`

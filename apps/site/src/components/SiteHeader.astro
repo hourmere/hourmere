@@ -50,7 +50,7 @@ const links = [
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: var(--hm-space-4);
     min-height: 68px;
   }
 
@@ -62,7 +62,7 @@ const links = [
   ul {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--hm-space-1);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -73,7 +73,7 @@ const links = [
     align-items: center;
     gap: 6px;
     min-height: 44px;
-    padding: 8px 10px;
+    padding: var(--hm-space-2) 10px;
     border-radius: 8px;
     color: var(--muted);
     font-size: 15px;
@@ -94,8 +94,8 @@ const links = [
   @media (max-width: 760px) {
     .bar {
       flex-wrap: wrap;
-      gap: 0 12px;
-      padding-block: 8px;
+      gap: 0 var(--hm-space-3);
+      padding-block: var(--hm-space-2);
     }
 
     nav {

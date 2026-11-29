@@ -3,7 +3,13 @@ import { type InterfaceLanguage, interfaceLanguage } from '@hourmere/core/langua
 import { mailContent, mailMessage } from './catalogue.ts'
 import { formatMailDateTime } from './date-time.ts'
 import type { MailMessage } from './index.ts'
-import { emailButton, emailLayout, emailLinkStyle, emailWrapStyle } from './layout.ts'
+import {
+  emailButton,
+  emailFooterStyle,
+  emailLayout,
+  emailLinkStyle,
+  emailSmallPrintStyle,
+} from './layout.ts'
 import { emailUserText, emailUserValue, escapeHtml, singleLine, subjectLine } from './text.ts'
 
 export type TeamInvitationEmailOptions = {
@@ -127,8 +133,8 @@ export function teamInvitationEmail({
       subject,
       `${facts.map(({ html }) => `<p>${html}</p>`).join('\n')}
 ${emailButton(button, url, false, language)}
-<p style="color: #555; font-size: 13px; ${emailWrapStyle}">${t('teamInvitation.fallback').html}<br><a href="${escapeHtml(url)}" style="${emailLinkStyle}">${emailUserText(url, language, 'ltr')}</a></p>
-<p style="margin-top: 24px; border-top: 1px solid #ddd; padding-top: 16px; color: #555; font-size: 13px;">${footer.html}</p>`,
+<p style="${emailSmallPrintStyle}">${t('teamInvitation.fallback').html}<br><a href="${escapeHtml(url)}" style="${emailLinkStyle}">${emailUserText(url, language, 'ltr')}</a></p>
+<p style="${emailFooterStyle}">${footer.html}</p>`,
     ),
   }
 }

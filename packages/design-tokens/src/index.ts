@@ -5,6 +5,17 @@ const mist = '#eaf0fd'
 const ink = '#0e1015'
 const danger = '#b42318'
 
+/** Shared spacing values for consumers that bundle only the spacing scale. */
+export const spacing = {
+  '--hm-space-1': '4px',
+  '--hm-space-2': '8px',
+  '--hm-space-3': '12px',
+  '--hm-space-4': '16px',
+  '--hm-space-5': '24px',
+  '--hm-space-6': '32px',
+  '--hm-space-7': '48px',
+} as const
+
 /** Default values keyed by their CSS custom properties. */
 export const tokens = {
   // Brand
@@ -49,13 +60,7 @@ export const tokens = {
   '--hm-text-2xl': '1.75rem',
   '--hm-radius': '10px',
   '--hm-radius-small': '6px',
-  '--hm-space-1': '4px',
-  '--hm-space-2': '8px',
-  '--hm-space-3': '12px',
-  '--hm-space-4': '16px',
-  '--hm-space-5': '24px',
-  '--hm-space-6': '32px',
-  '--hm-space-7': '48px',
+  ...spacing,
   '--hm-shadow': '0 1px 2px rgb(14 16 21 / 6%), 0 2px 8px rgb(14 16 21 / 6%)',
 } as const
 

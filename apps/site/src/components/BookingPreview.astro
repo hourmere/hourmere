@@ -64,7 +64,7 @@ const chosen = '10:30'
     display: flex;
     align-items: center;
     gap: 14px;
-    padding-bottom: 16px;
+    padding-bottom: var(--hm-space-4);
     border-bottom: 1px solid var(--border);
   }
 
@@ -80,7 +80,7 @@ const chosen = '10:30'
     height: 44px;
     border-radius: 50%;
     background: var(--deep-mere);
-    color: #ffffff;
+    color: var(--button-text);
     font-weight: 800;
     font-size: 15px;
   }
@@ -104,14 +104,14 @@ const chosen = '10:30'
     display: grid;
     grid-template-columns: repeat(5, 1fr);
     gap: 6px;
-    margin-top: 16px;
+    margin-top: var(--hm-space-4);
   }
 
   .day {
     display: grid;
     justify-items: center;
-    padding: 8px 0;
-    border-radius: 10px;
+    padding: var(--hm-space-2) 0;
+    border-radius: var(--hm-radius);
     font-size: 13px;
   }
 
@@ -132,14 +132,14 @@ const chosen = '10:30'
   .times {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-    margin-top: 16px;
+    gap: var(--hm-space-2);
+    margin-top: var(--hm-space-4);
   }
 
   .time {
     padding: 9px 0;
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: var(--hm-radius);
     color: var(--link);
     font-weight: 750;
     font-size: 15px;
@@ -149,14 +149,14 @@ const chosen = '10:30'
   .time.chosen {
     border-color: var(--cobalt);
     background: var(--cobalt);
-    color: #ffffff;
+    color: var(--button-text);
   }
 
   .tz {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin: 16px 0 0;
+    gap: var(--hm-space-2);
+    margin: var(--hm-space-4) 0 0;
     color: var(--muted);
     font-size: 13px;
   }

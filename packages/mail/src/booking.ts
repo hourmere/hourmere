@@ -10,8 +10,17 @@ import {
 import { formatPaymentAmount } from '@hourmere/core/payment'
 import { type MailKey, mailContent, mailMessage as message } from './catalogue.ts'
 import { formatMailDateTime } from './date-time.ts'
+import { mailTokens } from './design-tokens.ts'
 import type { MailAttachment, MailMessage } from './index.ts'
-import { emailButton, emailLayout, emailLinkStyle, emailWrapStyle } from './layout.ts'
+import {
+  emailButton,
+  emailLayout,
+  emailLinkStyle,
+  emailMutedColorStyle,
+  emailSmallPrintStyle,
+  emailSmallTextStyle,
+  emailWrapStyle,
+} from './layout.ts'
 import {
   type EmailContent,
   emailText,
@@ -23,6 +32,8 @@ import {
   singleLine,
   subjectLine,
 } from './text.ts'
+
+const { space1, space2, space3, space4, space5 } = mailTokens
 
 export type BookingEmailKind =
   | 'confirmed'
@@ -492,7 +503,7 @@ function render(
   ].join('\n')
   if (plainText) return { to, subject, text: `${text}\n` }
 
-  const cell = 'padding: 2px 16px 2px 0; vertical-align: top;'
+  const cell = `padding: 2px ${space4} 2px 0; vertical-align: top;`
   const rows = c.fields
     .map((f) => {
       // Long labels must share narrow email widths with their values. Keep compact labels
@@ -501,37 +512,37 @@ function render(
         [...f.label].length > 20
           ? `white-space: normal; width: 35%; ${emailWrapStyle}`
           : 'white-space: nowrap; width: 1%;'
-      return `<tr><td style="${cell} color: #555; ${labelStyle}">${htmlText(f.label)}</td><td style="${cell} ${emailWrapStyle}${f.muted ? ' color: #777; text-decoration: line-through;' : ''}">${f.html ?? htmlLines(f.text, c.language)}</td></tr>`
+      return `<tr><td style="${cell} ${emailMutedColorStyle} ${labelStyle}">${htmlText(f.label)}</td><td style="${cell} ${emailWrapStyle}${f.muted ? ' color: #777; text-decoration: line-through;' : ''}">${f.html ?? htmlLines(f.text, c.language)}</td></tr>`
     })
     .join('\n')
   const answers = c.answers.length
-    ? `<p style="margin: 24px 0 4px; font-weight: 600;">${htmlText(t('Answers'))}</p>\n${c.answers
+    ? `<p style="margin: ${space5} 0 ${space1}; font-weight: 600;">${htmlText(t('Answers'))}</p>\n${c.answers
         .map(
           (a) =>
-            `<p style="margin: 0 0 12px; ${emailWrapStyle}"><span style="color: #555;">${emailUserText(a.question, c.language)}</span><br>${a.answer.html}</p>`,
+            `<p style="margin: 0 0 ${space3}; ${emailWrapStyle}"><span style="${emailMutedColorStyle}">${emailUserText(a.question, c.language)}</span><br>${a.answer.html}</p>`,
         )
         .join('\n')}`
     : ''
   const footer = c.footer
-    ? `<p lang="${c.footer.language}" style="margin: ${c.manageLinks ? '0 0 8px' : '24px 0 0'}; color: #555; font-size: 13px; ${emailWrapStyle}">${emailText(c.footer.text, c.footer.language)}</p>`
+    ? `<p lang="${c.footer.language}" style="margin: ${c.manageLinks ? `0 0 ${space2}` : `${space5} 0 0`}; ${emailSmallPrintStyle}">${emailText(c.footer.text, c.footer.language)}</p>`
     : ''
   const hostNote = c.hostNote
-    ? `<p style="margin: 24px 0 4px; font-weight: 600;">${htmlText(c.hostNote.label)}</p>\n<p style="margin: 0 0 12px; ${emailWrapStyle}">${emailUserText(c.hostNote.text, c.language)}</p>`
+    ? `<p style="margin: ${space5} 0 ${space1}; font-weight: 600;">${htmlText(c.hostNote.label)}</p>\n<p style="margin: 0 0 ${space3}; ${emailWrapStyle}">${emailUserText(c.hostNote.text, c.language)}</p>`
     : ''
   const links = c.manageLinks
-    ? `<p style="margin: 24px 0 8px;">${htmlText(t('Need to make a change?'))}</p>
+    ? `<p style="margin: ${space5} 0 ${space2};">${htmlText(t('Need to make a change?'))}</p>
 ${emailButton(t('Reschedule'), c.manageLinks.reschedule, false, c.language)}
 ${emailButton(t('Cancel'), c.manageLinks.cancel, true, c.language)}
-${footer}${footer ? '\n' : ''}<p style="margin: 8px 0 0; color: #555; font-size: 13px; ${emailWrapStyle}">${htmlText(t('If the buttons do not work, copy a link into your browser:'))}<br>${htmlText(textField(t('Reschedule'), c.manageLinks.reschedule, c.language))}<br>${htmlText(textField(t('Cancel'), c.manageLinks.cancel, c.language))}</p>`
+${footer}${footer ? '\n' : ''}<p style="margin: ${space2} 0 0; ${emailSmallPrintStyle}">${htmlText(t('If the buttons do not work, copy a link into your browser:'))}<br>${htmlText(textField(t('Reschedule'), c.manageLinks.reschedule, c.language))}<br>${htmlText(textField(t('Cancel'), c.manageLinks.cancel, c.language))}</p>`
     : ''
   const join = c.join
-    ? `<div style="margin: 24px 0 0;">
+    ? `<div style="margin: ${space5} 0 0;">
 ${emailButton(c.join.label, c.join.url, false, c.language)}
-<p style="margin: 4px 0 0; font-size: 13px; ${emailWrapStyle}"><a href="${escapeHtml(c.join.url)}" style="${emailLinkStyle}">${emailUserText(c.join.url, c.language, 'ltr')}</a></p>
+<p style="margin: ${space1} 0 0; ${emailSmallTextStyle} ${emailWrapStyle}"><a href="${escapeHtml(c.join.url)}" style="${emailLinkStyle}">${emailUserText(c.join.url, c.language, 'ltr')}</a></p>
 </div>`
     : ''
   const bookingLink = c.bookingUrl
-    ? `<div style="margin: 24px 0 0;">${emailButton(t('Open in Hourmere'), c.bookingUrl, false, c.language)}</div>`
+    ? `<div style="margin: ${space5} 0 0;">${emailButton(t('Open in Hourmere'), c.bookingUrl, false, c.language)}</div>`
     : ''
   const meetingDates = (c.meetingDates ?? [])
     .map(({ label, dates }) => {
@@ -539,9 +550,9 @@ ${emailButton(c.join.label, c.join.url, false, c.language)}
         const detail = join
           ? `<a href="${escapeHtml(join.url)}" style="${emailLinkStyle}">${htmlText(join.label)}</a>`
           : status && htmlText(status)
-        return `<li style="margin: 0 0 8px; ${emailWrapStyle}">${htmlText(when)}${detail ? `<br>${detail}` : ''}</li>`
+        return `<li style="margin: 0 0 ${space2}; ${emailWrapStyle}">${htmlText(when)}${detail ? `<br>${detail}` : ''}</li>`
       })
-      return `<p style="margin: 24px 0 8px; font-weight: 600;">${htmlText(label)}</p>\n<ul style="margin: 0; padding-left: 24px;">\n${items.join('\n')}\n</ul>`
+      return `<p style="margin: ${space5} 0 ${space2}; font-weight: 600;">${htmlText(label)}</p>\n<ul style="margin: 0; padding-left: ${space5};">\n${items.join('\n')}\n</ul>`
     })
     .join('\n')
   const afterDetails = [
@@ -551,24 +562,24 @@ ${emailButton(c.join.label, c.join.url, false, c.language)}
     join,
     bookingLink,
     c.repairNote
-      ? `<p style="margin: 24px 0 0; ${emailWrapStyle}">${htmlText(c.repairNote)}</p>`
+      ? `<p style="margin: ${space5} 0 0; ${emailWrapStyle}">${htmlText(c.repairNote)}</p>`
       : '',
     c.seriesAction ? emailButton(c.seriesAction.label, c.seriesAction.url, false, c.language) : '',
     links,
     ...(!c.manageLinks ? [footer] : []),
     c.replyNotice
-      ? `<p style="margin: 24px 0 0; color: #555; font-size: 13px; ${emailWrapStyle}">${htmlText(c.replyNotice)}</p>`
+      ? `<p style="margin: ${space5} 0 0; ${emailSmallPrintStyle}">${htmlText(c.replyNotice)}</p>`
       : '',
     c.receivedWhy === undefined
       ? ''
-      : `<p style="margin: 24px 0 0; color: #555; font-size: 13px; ${emailWrapStyle}">${c.receivedWhy.html}</p>`,
+      : `<p style="margin: ${space5} 0 0; ${emailSmallPrintStyle}">${c.receivedWhy.html}</p>`,
   ]
     .filter(Boolean)
     .join('\n')
   const html = emailLayout(
     c.language,
     subject,
-    `<p style="margin: 0 0 16px; ${emailWrapStyle}">${c.intro.html}</p>${c.handoffNotice ? `\n<p style="margin: 0 0 16px; ${emailWrapStyle}">${htmlText(c.handoffNotice)}</p>` : ''}
+    `<p style="margin: 0 0 ${space4}; ${emailWrapStyle}">${c.intro.html}</p>${c.handoffNotice ? `\n<p style="margin: 0 0 ${space4}; ${emailWrapStyle}">${htmlText(c.handoffNotice)}</p>` : ''}
 <table role="presentation" width="100%" style="width: 100%; border-collapse: collapse;">
 ${rows}
 </table>${afterDetails ? `\n${afterDetails}` : ''}`,

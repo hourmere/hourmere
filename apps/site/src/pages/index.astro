@@ -345,7 +345,7 @@ const plans = [
 
   .hero-grid {
     display: grid;
-    gap: 48px;
+    gap: var(--hm-space-7);
     align-items: center;
   }
 
@@ -359,9 +359,9 @@ const plans = [
   .status {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--hm-space-2);
     margin: 0 0 20px;
-    padding: 5px 12px;
+    padding: 5px var(--hm-space-3);
     border-radius: 999px;
     background: var(--accent-soft);
     color: var(--text);
@@ -386,7 +386,7 @@ const plans = [
 
   .lead {
     max-width: 640px;
-    margin: 0 0 16px;
+    margin: 0 0 var(--hm-space-4);
     color: var(--muted);
     font-size: clamp(18px, 2.2vw, 20px);
   }
@@ -394,7 +394,7 @@ const plans = [
   .cta-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 12px;
+    gap: var(--hm-space-3);
     margin-top: 28px;
   }
 
@@ -430,13 +430,13 @@ const plans = [
     margin-bottom: 14px;
     border-radius: 50%;
     background: var(--cobalt);
-    color: #ffffff;
+    color: var(--button-text);
     font-weight: 800;
   }
 
   .split {
     display: grid;
-    gap: 32px;
+    gap: var(--hm-space-6);
     align-items: center;
   }
 
@@ -478,11 +478,11 @@ const plans = [
     height: 16px;
     border-radius: 50%;
     background: var(--cobalt);
-    box-shadow: inset 0 0 0 4px var(--accent-soft);
+    box-shadow: inset 0 0 0 var(--hm-space-1) var(--accent-soft);
   }
 
   .agent-card .checklist li::before {
-    box-shadow: inset 0 0 0 4px var(--surface);
+    box-shadow: inset 0 0 0 var(--hm-space-1) var(--surface);
   }
 
   /* Narrow text column that stays aligned with the other sections. */
@@ -505,12 +505,12 @@ const plans = [
 
   .grid.plans {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
+    gap: var(--hm-space-3);
   }
 
   .plan {
     min-width: 0;
-    padding: 16px;
+    padding: var(--hm-space-4);
   }
 
   @media (min-width: 960px) {
@@ -520,12 +520,12 @@ const plans = [
     }
 
     .plan {
-      padding: 24px;
+      padding: var(--hm-space-5);
     }
   }
 
   .card .price {
-    margin: 4px 0 10px;
+    margin: var(--hm-space-1) 0 10px;
     color: var(--text);
     font-size: 34px;
     font-weight: 800;
@@ -563,11 +563,11 @@ const plans = [
   .closing {
     padding-block: 64px;
     background: var(--deep-mere);
-    color: #ffffff;
+    color: var(--button-text);
   }
 
   .closing :focus-visible {
-    outline-color: #ffffff;
+    outline-color: var(--button-text);
   }
 
   .closing-inner {
@@ -575,7 +575,7 @@ const plans = [
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 16px 32px;
+    gap: var(--hm-space-4) var(--hm-space-6);
   }
 
   .closing h2 {
@@ -589,8 +589,8 @@ const plans = [
   }
 
   .btn.btn-light {
-    border-color: #ffffff;
-    background: #ffffff;
+    border-color: var(--hm-light-color-surface);
+    background: var(--hm-light-color-surface);
     color: var(--deep-mere);
   }
 
@@ -602,10 +602,10 @@ const plans = [
   .btn.btn-outline-light {
     border-color: rgb(255 255 255 / 0.6);
     background: transparent;
-    color: #ffffff;
+    color: var(--button-text);
   }
 
   .btn.btn-outline-light:hover {
-    border-color: #ffffff;
+    border-color: var(--button-text);
   }
 </style>

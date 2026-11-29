@@ -4,7 +4,14 @@ import nodemailer from 'nodemailer'
 import addressparser from 'nodemailer/lib/addressparser'
 import SMTPTransport from 'nodemailer/lib/smtp-transport'
 import { mailMessage } from './catalogue.ts'
-import { emailButton, emailLayout, emailLinkStyle, emailWrapStyle } from './layout.ts'
+import {
+  emailButton,
+  emailFooterStyle,
+  emailLayout,
+  emailLinkStyle,
+  emailMutedColorStyle,
+  emailSmallPrintStyle,
+} from './layout.ts'
 import { emailText, escapeHtml, singleLine } from './text.ts'
 
 export function scimMappingEmail(
@@ -490,9 +497,9 @@ export function mailboxProofEmail({
       words.subject,
       `<p>${emailText(words.htmlInstruction, language)}</p>
 ${emailButton(words.button, url, false, language)}
-<p style="color: #555;">${emailText(words.expiry, language)}</p>
-<p style="color: #555; font-size: 13px; ${emailWrapStyle}">${emailText(words.fallback, language)}<br><a href="${link}" style="${emailLinkStyle}">${emailText(url, language)}</a></p>
-<p style="margin-top: 24px; border-top: 1px solid #ddd; padding-top: 16px; color: #555; font-size: 13px;">${emailText(words.footer, language)}</p>`,
+<p style="${emailMutedColorStyle}">${emailText(words.expiry, language)}</p>
+<p style="${emailSmallPrintStyle}">${emailText(words.fallback, language)}<br><a href="${link}" style="${emailLinkStyle}">${emailText(url, language)}</a></p>
+<p style="${emailFooterStyle}">${emailText(words.footer, language)}</p>`,
     ),
   }
 }
@@ -585,9 +592,9 @@ export function magicLinkEmail({
       words.subject,
       `<p>${emailText(words.htmlInstruction, language)}</p>
 ${emailButton(words.button, url, false, language)}
-<p style="color: #555;">${emailText(words.expiry, language)}</p>
-<p style="color: #555; font-size: 13px; ${emailWrapStyle}">${emailText(words.fallback, language)}<br><a href="${link}" style="${emailLinkStyle}">${emailText(url, language)}</a></p>
-<p style="margin-top: 24px; border-top: 1px solid #ddd; padding-top: 16px; color: #555; font-size: 13px;">${emailText(words.footer, language)}</p>`,
+<p style="${emailMutedColorStyle}">${emailText(words.expiry, language)}</p>
+<p style="${emailSmallPrintStyle}">${emailText(words.fallback, language)}<br><a href="${link}" style="${emailLinkStyle}">${emailText(url, language)}</a></p>
+<p style="${emailFooterStyle}">${emailText(words.footer, language)}</p>`,
     ),
   }
 }
