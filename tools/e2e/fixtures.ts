@@ -36,6 +36,7 @@ import {
 import { validateSuccessRedirect } from '../../packages/scheduling/src/success-redirect.ts'
 import { createFixtures, testContext } from '../../packages/scheduling/src/testing.ts'
 import { scanWaitlists } from '../../packages/scheduling/src/waitlist-discovery.ts'
+import { seedAnalyticsHistory } from './analytics-data.ts'
 import {
   AUDIT_BOOKING_END,
   AUDIT_BOOKING_START,
@@ -132,6 +133,7 @@ export interface FixtureApp {
   roundRobinState: (slug?: string) => Promise<{ sequence: string; assignedNames: string[] }>
   hostCounts: () => Promise<number[]>
   rows: () => Promise<{ source: string; status: string }[]>
+  seedAnalyticsHistory: () => Promise<void>
   authorizeHost: (teamRole?: 'owner' | 'member') => Promise<void>
   authorizeTeamSession: (
     actor?: 'owner' | 'member' | 'other-team',
@@ -1695,6 +1697,7 @@ export const test = base.extend<{
           (await db.selectFrom('event_types').select('title').orderBy('title').execute()).map(
             (row) => row.title,
           ),
+        seedAnalyticsHistory: () => seedAnalyticsHistory(db, host, personalEvent),
         authorizeHost: async (teamRole) => {
           if (teamRole)
             await db
