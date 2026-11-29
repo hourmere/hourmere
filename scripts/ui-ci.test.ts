@@ -29,7 +29,7 @@ interface Job {
   env?: Record<string, string>
   outputs?: Record<string, string>
   services?: { postgres: { options: string } }
-  strategy?: { 'fail-fast'?: boolean; matrix?: { shard?: number[] } }
+  strategy?: { 'fail-fast'?: boolean; 'max-parallel'?: number; matrix?: { shard?: number[] } }
   steps: Step[]
 }
 interface Workflow {
@@ -166,6 +166,7 @@ describe('UI measurement CI contract', () => {
     expect(layout?.['timeout-minutes']).toBe(20)
     expect(layout?.strategy).toEqual({
       'fail-fast': false,
+      'max-parallel': 4,
       matrix: { shard: Array.from({ length: layoutShardCount }, (_, index) => index + 1) },
     })
   })
@@ -210,7 +211,11 @@ describe('UI measurement CI contract', () => {
   it('runs the pseudo-localisation fixture only in the optional workflow', async () => {
     const job = workflow.jobs['e2e-pseudo-layout']
     expect(job?.['timeout-minutes']).toBe(15)
-    expect(job?.strategy).toEqual({ 'fail-fast': false, matrix: { shard: [1, 2, 3, 4] } })
+    expect(job?.strategy).toEqual({
+      'fail-fast': false,
+      'max-parallel': 1,
+      matrix: { shard: [1, 2, 3, 4] },
+    })
     expect(job?.steps.find((step) => step.env?.HOURMERE_E2E_PSEUDO === '1')?.run).toContain(
       '--mode e2e-pseudo',
     )
@@ -239,7 +244,11 @@ describe('UI measurement CI contract', () => {
   it('caps axe time at 20 minutes and makes e2e-a11y depend on every shard', () => {
     const shard = workflow.jobs['e2e-a11y-shard']
     expect(shard?.['timeout-minutes']).toBe(20)
-    expect(shard?.strategy).toEqual({ 'fail-fast': false, matrix: { shard: [1, 2, 3, 4] } })
+    expect(shard?.strategy).toEqual({
+      'fail-fast': false,
+      'max-parallel': 2,
+      matrix: { shard: [1, 2, 3, 4] },
+    })
     const aggregate = workflow.jobs['e2e-a11y']
     expect(aggregate?.needs).toBe('e2e-a11y-shard')
     // biome-ignore lint/suspicious/noTemplateCurlyInString: GitHub Actions expression is literal.
@@ -250,7 +259,11 @@ describe('UI measurement CI contract', () => {
   it('runs cross-engine shards independently within the existing time limit', () => {
     const job = workflow.jobs['e2e-cross-engine-shard']
     expect(job?.['timeout-minutes']).toBe(25)
-    expect(job?.strategy).toEqual({ 'fail-fast': false, matrix: { shard: [1, 2, 3, 4] } })
+    expect(job?.strategy).toEqual({
+      'fail-fast': false,
+      'max-parallel': 1,
+      matrix: { shard: [1, 2, 3, 4] },
+    })
     // biome-ignore lint/suspicious/noTemplateCurlyInString: GitHub Actions expression is literal.
     const artifact = 'ui-cross-engine-${{ matrix.shard }}'
     expect(
