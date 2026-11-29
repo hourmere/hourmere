@@ -2,14 +2,19 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Page } from '@playwright/test'
-import { type AuditPageId, auditPages, openAuditPage, settleAuditLayout } from '../audit-pages.ts'
+import { type AuditPageId, openAuditPage, settleAuditLayout } from '../audit-pages.ts'
 import { expect, test } from '../fixtures.ts'
-import { layoutViewports, measureLayout } from '../layout.ts'
+import { measureLayout } from '../layout.ts'
 import { measurePseudoLayout, type PseudoLayoutFinding } from '../pseudo-layout.ts'
+import {
+  pseudoLayoutBatchTitle,
+  pseudoLayoutPageBatches,
+  pseudoLayoutViewports,
+  pseudoLocales,
+} from '../pseudo-layout-matrix.ts'
 import { type AuditFinding, safeAuditReport } from '../reports.ts'
 
-const locales = ['en-XA', 'ar-XB'] as const
-type PseudoLocale = (typeof locales)[number]
+type PseudoLocale = (typeof pseudoLocales)[number]
 
 async function setPseudoLocale(page: Page, locale?: PseudoLocale) {
   await page.evaluate((selected) => {
@@ -92,11 +97,7 @@ const phoneWrapRegressions = new Set<AuditPageId>([
   'workflows-updating',
 ])
 
-// Keep a disposable database per batch and enough headroom under the existing
-// two-minute audit timeout even when the registry grows.
-const batchSize = 20
-for (const viewport of layoutViewports) {
-  if (![320, 390, 768, 1280].includes(viewport.width) || viewport.height === 256) continue
+for (const viewport of pseudoLayoutViewports) {
   const mobile = viewport.width <= 390
   test.describe(`${viewport.width}px`, () => {
     test.use({
@@ -106,9 +107,8 @@ for (const viewport of layoutViewports) {
       colorScheme: 'light',
       pseudoAudit: true,
     })
-    for (let offset = 0; offset < auditPages.length; offset += batchSize) {
-      const batch = auditPages.slice(offset, offset + batchSize)
-      test(`batch ${offset / batchSize + 1}: ${batch[0]?.id}`, async ({ page, app }) => {
+    for (const [index, batch] of pseudoLayoutPageBatches.entries()) {
+      test(pseudoLayoutBatchTitle(batch, index), async ({ page, app }) => {
         const failures: string[] = []
         for (const { id } of batch) {
           await test.step(id, async () => {
@@ -116,12 +116,12 @@ for (const viewport of layoutViewports) {
               await openAuditPage(page, app, id)
             } catch {
               failures.push(`${id}: prepare`)
-              for (const locale of locales) {
+              for (const locale of pseudoLocales) {
                 await report(id, locale, viewport.width, { scanError: 'prepare' })
               }
               return
             }
-            for (const locale of locales) {
+            for (const locale of pseudoLocales) {
               try {
                 await setPseudoLocale(page, locale)
                 const layout = await page.evaluate(measureLayout, viewport)
