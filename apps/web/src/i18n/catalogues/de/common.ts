@@ -715,6 +715,14 @@ export const common = {
   'No booking actions were recorded in this range.':
     'In diesem Zeitraum wurden keine Buchungsvorgänge erfasst.',
 
+  // Booking activity chart navigation
+  'Use the arrow keys to move by day, Home or End to jump, and Escape to leave the chart.':
+    'Mit den Pfeiltasten wechseln Sie den Tag. Pos1 und Ende springen zum ersten und letzten Tag. Mit Esc verlassen Sie das Diagramm.',
+  'Total {total}. Peak: {date}, {count}.': 'Insgesamt {total}. Höchstwert am {date} mit {count}.',
+  'Total {total}. No activity in this chart.': 'Insgesamt {total}. Keine Aktivität im Diagramm.',
+  '{date}. {action}: {count}.': '{date}. {action}: {count}.',
+  'View daily booking activity table': 'Tabelle der täglichen Buchungsaktivität anzeigen',
+
   // Visitor time display
   'visitorTimeDisplay.title': 'Zeitanzeige',
   'visitorTimeDisplay.clock': 'Zeitformat',

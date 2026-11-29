@@ -87,6 +87,8 @@ Signed-in pages live under `/app` (`/app/event-types`, `/app/availability`, `/ap
 
 Use **Settings → Profile** to set your [time format and first day of the week](docs/time-preferences.md).
 
+Listed public event pages include [booking-link preview images](docs/og-images.md) for chat and social sharing.
+
 See the [public booking week-view design evaluation](docs/booking-week-view.md)
 for a proposed alternate layout and its implementation estimate.
 
