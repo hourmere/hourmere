@@ -118,7 +118,8 @@ must approve publication through the [release workflow](https://github.com/hourm
   multiple comma-separated `v1=` entries. Update receivers that require exactly one entry,
   including older n8n and Zapier integrations, before choosing a grace period. REST, MCP and
   CLI rotations with an omitted duration or `gracePeriodHours: 0` switch immediately and keep
-  sending a single signature. See the [webhook rotation guide](docs/webhook-rotation.md).
+  sending a single signature. See the
+  [webhook rotation guide](https://github.com/hourmere/hourmere/blob/main/docs/webhook-rotation.md).
 
 ### Deprecated
 
