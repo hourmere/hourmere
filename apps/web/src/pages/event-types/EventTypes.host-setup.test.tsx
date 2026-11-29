@@ -161,16 +161,19 @@ describe('team host setup navigation', () => {
       ).toBeNull()
       expect(screen.queryByLabelText('Scheduling')).toBeNull()
       expect(calls.to('GET /api/v1/event-type-hosts')).toHaveLength(0)
-      const failedAttempts = calls.to(MEMBERSHIP).length
+      // Saved event checks independently look up the same membership.
+      const savedChecks = screen.getByRole('region', { name: 'Saved event checks' })
+      await within(savedChecks).findByText('Configuration check failed')
+      const attemptsBeforeRetry = calls.to(MEMBERSHIP).length
 
       fail = false
       await user.click(within(alert).getByRole('button', { name: 'Try again' }))
-      await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Ada' })).not.toBeNull())
+      await screen.findByRole('checkbox', { name: 'Ada' })
       expect(screen.queryByText('Could not load your team role.')).toBeNull()
       expect(
         screen.queryByText('Only team owners and admins can change host assignments.'),
       ).toBeNull()
-      expect(calls.to(MEMBERSHIP)).toHaveLength(failedAttempts + 1)
+      expect(calls.to(MEMBERSHIP).slice(attemptsBeforeRetry)).toHaveLength(1)
       expect(calls.to('GET /api/v1/event-type-hosts')).toHaveLength(1)
     },
   )
