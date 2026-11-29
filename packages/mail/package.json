@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@hourmere/core": "*",
-    "nodemailer": "10.2.1"
+    "nodemailer": "10.6.1"
   },
   "devDependencies": {
     "@hourmere/design-tokens": "*",
