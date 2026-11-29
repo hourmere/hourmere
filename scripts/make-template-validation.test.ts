@@ -294,6 +294,7 @@ async function deliverySample(eventType: string, payload: string) {
           created_at: new Date(now.epochMilliseconds),
         },
       ]
+    if (/^select .* from "webhook_secret_graces" where "webhook_id" = \$1$/.test(sql)) return []
     if (/^update "webhook_deliveries" set /.test(sql)) return []
     return undefined
   })

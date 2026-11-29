@@ -1,7 +1,12 @@
+import { createHmac } from 'node:crypto'
 import { beforeAll, expect, it } from 'vitest'
 import { openApiDocument } from '../../apps/server/src/openapi-document.ts'
 import { WEBHOOK_EVENTS } from '../../packages/webhooks/src/service.ts'
-import { EVENTS } from './nodes/HourmereTrigger/signature'
+import {
+  EVENTS,
+  TIMESTAMP_TOLERANCE_SECONDS,
+  verifiedEvent,
+} from './nodes/HourmereTrigger/signature'
 
 const supportsTriggerEvent = (event: string) => event !== 'workflow.executed'
 
@@ -86,6 +91,29 @@ it('keeps all action and credential endpoints and consumed fields in generated O
 })
 it('matches the server webhook event source of truth', () => {
   expect([...EVENTS]).toEqual(WEBHOOK_EVENTS.filter(supportsTriggerEvent))
+})
+it('accepts either signing secret during rotation within the existing timestamp window', () => {
+  const id = '00000000-0000-4000-8000-000000000001'
+  const raw = Buffer.from(JSON.stringify({ id, type: 'booking.created', data: {} }))
+  const timestamp = '1800000000'
+  const now = (Number(timestamp) + TIMESTAMP_TOLERANCE_SECONDS) * 1000
+  const current = 'synthetic-current'
+  const previous = 'synthetic-previous'
+  const sign = (secret: string) =>
+    `v1=${createHmac('sha256', secret).update(`${timestamp}.`).update(raw).digest('hex')}`
+  const header = `${sign(current)},${sign(previous)}`
+  expect(verifiedEvent(raw, timestamp, header, current, now)?.id).toBe(id)
+  expect(verifiedEvent(raw, timestamp, header, previous, now)?.id).toBe(id)
+  expect(verifiedEvent(raw, timestamp, header, 'unrelated', now)).toBeUndefined()
+  expect(verifiedEvent(raw, timestamp, header, previous, now + 1)).toBeUndefined()
+  expect(
+    verifiedEvent(raw, timestamp, `${sign(current)},${sign(previous)}x`, previous, now),
+  ).toBeUndefined()
+  const fillers = `${sign(current)},`.repeat(7)
+  expect(verifiedEvent(raw, timestamp, `${fillers}${sign(previous)}`, previous, now)?.id).toBe(id)
+  expect(
+    verifiedEvent(raw, timestamp, `${sign(previous)},${fillers}${sign(current)}`, previous, now),
+  ).toBeUndefined()
 })
 it('keeps trigger registration and lifecycle contracts in generated OpenAPI', () => {
   const list = operation('/webhooks', 'get')

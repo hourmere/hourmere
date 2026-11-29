@@ -383,6 +383,7 @@ it('classifies every production worker by its source of authority', () => {
     'ssoOperatorRecoveryEmailJob',
     'scimMappingNoticeJob',
     'webhookCleanupJob',
+    'webhookSecretGraceCleanupJob',
   ]
   expect(workerNames(definitions.value).sort()).toEqual(
     [...authenticated, ...lifecycle, ...system].sort(),

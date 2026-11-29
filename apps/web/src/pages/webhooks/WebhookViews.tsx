@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { Schemas } from '../../api/client.ts'
 import { CopyButton } from '../../components/CopyButton.tsx'
 import { Field } from '../../components/forms.tsx'
@@ -36,7 +36,16 @@ export interface WebhookDraft {
   isActive: boolean
 }
 
-export type WebhookConfirmation = 'rotate' | 'delete'
+export type WebhookConfirmationAction =
+  | { type: 'rotate'; id: string; gracePeriodHours: number }
+  | { type: 'delete'; id: string }
+
+export type WebhookConfirmation = WebhookConfirmationAction['type']
+
+export type RevealedWebhookSecret = {
+  value: string
+  rotation?: { graceEndsAt: string | null }
+}
 
 export function usePanelHeading() {
   const heading = useRef<HTMLHeadingElement>(null)
@@ -429,13 +438,15 @@ export function WebhookConfirm({
   action: WebhookConfirmation
   endpoint: WebhookEndpoint
   onCancel: () => void
-  onConfirm: () => void
+  onConfirm: (action: WebhookConfirmationAction) => void
   busy: boolean
 }) {
   const { t } = useI18n()
   const id = useId()
   const cancel = useRef<HTMLButtonElement>(null)
-  useLayoutEffect(() => cancel.current?.focus(), [])
+  const graceSelect = useRef<HTMLSelectElement>(null)
+  const [gracePeriodHours, setGracePeriodHours] = useState(24)
+  useLayoutEffect(() => (graceSelect.current ?? cancel.current)?.focus(), [])
   const label = t(action === 'rotate' ? 'Rotate signing secret' : 'Delete webhook')
   return (
     <section
@@ -452,13 +463,35 @@ export function WebhookConfirm({
       <dl className="details">
         <EndpointIdentity endpoint={endpoint} prefix={id} />
       </dl>
-      <p>
-        {t(
-          action === 'rotate'
-            ? 'Prepare your receiver to install the new signing secret immediately. All subsequent attempts, including retries, use the new secret.'
-            : 'Deleting this endpoint permanently removes its retained deliveries. Workflows that reference this ID must be updated separately.',
-        )}
-      </p>
+      {action === 'rotate' ? (
+        <Field
+          id={`${id}-grace`}
+          className="webhook-grace-field"
+          label={t('Grace period')}
+          hint={t(
+            'During a grace period, your receiver must accept multiple comma-separated signatures and verify any valid one.',
+          )}
+        >
+          {(control) => (
+            <select
+              {...control}
+              ref={graceSelect}
+              value={gracePeriodHours}
+              onChange={(event) => setGracePeriodHours(Number(event.currentTarget.value))}
+              disabled={busy}
+            >
+              <option value={24}>{t('24 hours')}</option>
+              <option value={0}>{t('Switch immediately (0 hours)')}</option>
+            </select>
+          )}
+        </Field>
+      ) : (
+        <p>
+          {t(
+            'Deleting this endpoint permanently removes its retained deliveries. Workflows that reference this ID must be updated separately.',
+          )}
+        </p>
+      )}
       <div className="webhook-actions form-actions">
         <button
           type="button"
@@ -473,7 +506,13 @@ export function WebhookConfirm({
           type="button"
           className="button button-danger button-wrap"
           disabled={busy}
-          onClick={onConfirm}
+          onClick={() =>
+            onConfirm(
+              action === 'rotate'
+                ? { type: 'rotate', id: endpoint.id, gracePeriodHours }
+                : { type: 'delete', id: endpoint.id },
+            )
+          }
         >
           {label}
         </button>
@@ -482,8 +521,14 @@ export function WebhookConfirm({
   )
 }
 
-export function WebhookSecret({ secret, onDismiss }: { secret: string; onDismiss: () => void }) {
-  const { t } = useI18n()
+export function WebhookSecret({
+  value,
+  rotation,
+  onDismiss,
+}: RevealedWebhookSecret & {
+  onDismiss: () => void
+}) {
+  const { t, formatLocale } = useI18n()
   const heading = usePanelHeading()
   return (
     <section className="webhook-secret webhook-subpanel" aria-labelledby={heading.id}>
@@ -491,11 +536,22 @@ export function WebhookSecret({ secret, onDismiss }: { secret: string; onDismiss
       <p>
         {t('Save this signing secret in your receiver’s secret store. You can see it only here.')}
       </p>
+      {rotation?.graceEndsAt && (
+        <p>
+          {t('Switch your receiver to the new secret by {date}.', {
+            date: new Intl.DateTimeFormat(formatLocale, {
+              dateStyle: 'medium',
+              timeStyle: 'long',
+            }).format(new Date(rotation.graceEndsAt)),
+          })}
+        </p>
+      )}
+      {rotation?.graceEndsAt === null && <p>{t('Switch your receiver to the new secret now.')}</p>}
       <p className="webhook-secret-value user-content" data-private>
-        <code>{secret}</code>
+        <code>{value}</code>
       </p>
       <div className="webhook-actions form-actions">
-        <CopyButton text={secret} label="Copy signing secret" />
+        <CopyButton text={value} label="Copy signing secret" />
         <button type="button" className="button button-wrap" onClick={onDismiss}>
           {t('Dismiss')}
         </button>

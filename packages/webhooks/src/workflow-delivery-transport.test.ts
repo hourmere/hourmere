@@ -230,7 +230,7 @@ describe.skipIf(!serverUrl)('workflow webhook guarded transport', () => {
       const change =
         operation === 'pause'
           ? updateWebhook(writer, webhook.id, { isActive: false })
-          : rotateWebhookSecret(writer, settings, webhook.id)
+          : rotateWebhookSecret(writer, settings, webhook.id, { gracePeriodHours: 24 })
       let pending: Promise<unknown> | undefined
       try {
         await Promise.race([locked.promise, change])
@@ -275,12 +275,11 @@ describe.skipIf(!serverUrl)('workflow webhook guarded transport', () => {
       expect(headers?.['webhook-id']).toBe(delivery.id)
       expect(
         headers?.['webhook-signature'] ===
-          webhookSignature(changed.secret, timestamp, delivery.payload),
+          [
+            webhookSignature(changed.secret, timestamp, delivery.payload),
+            webhookSignature(fixture.secret, timestamp, delivery.payload),
+          ].join(','),
       ).toBe(true)
-      expect(
-        headers?.['webhook-signature'] ===
-          webhookSignature(fixture.secret, timestamp, delivery.payload),
-      ).toBe(false)
       expect(await savedDelivery(fixture)).toEqual({
         status: 'delivered',
         attempts: 1,

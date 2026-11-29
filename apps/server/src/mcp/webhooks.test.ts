@@ -30,6 +30,7 @@ const methods = {
   update: 'PATCH',
   delete: 'DELETE',
   'rotate-secret': 'POST',
+  'end-secret-grace': 'POST',
   deliveries: 'GET',
 } as const
 const tools = {
@@ -38,6 +39,7 @@ const tools = {
   update: 'update_webhook',
   delete: 'delete_webhook',
   'rotate-secret': 'rotate_webhook_secret',
+  'end-secret-grace': 'end_webhook_secret_grace',
   deliveries: 'list_webhook_deliveries',
 } as const
 type Action = keyof typeof methods
@@ -95,6 +97,14 @@ it('publishes webhook schemas and help for the workflow kind', () => {
         },
       },
     },
+  })
+  const rotation = catalog.find(({ tool }) => tool.name === tools['rotate-secret'])
+  expect(rotation?.inputSchema['~standard'].jsonSchema.input(schemaOptions)).toMatchObject({
+    properties: { gracePeriodHours: { type: 'integer', minimum: 0, maximum: 168, default: 0 } },
+    required: ['id'],
+  })
+  expect(rotation?.outputSchema['~standard'].jsonSchema.output(schemaOptions)).toMatchObject({
+    required: expect.arrayContaining(['secret', 'graceEndsAt']),
   })
 })
 
@@ -160,10 +170,16 @@ describe.skipIf(!process.env.DATABASE_URL)('Webhook REST, MCP and CLI parity', (
     const { id, after, ...changes } = args ?? {}
     let path = '/api/v1/webhooks'
     if (action !== 'list' && action !== 'create') path += `/${id}`
-    if (action === 'rotate-secret' || action === 'deliveries') path += `/${action}`
+    if (action === 'rotate-secret' || action === 'end-secret-grace' || action === 'deliveries')
+      path += `/${action}`
     if (action === 'deliveries' && typeof after === 'string')
       path += `?${new URLSearchParams({ after })}`
-    const body = action === 'update' ? changes : action === 'create' ? args : undefined
+    const body =
+      action === 'update' || (action === 'rotate-secret' && Object.keys(changes).length)
+        ? changes
+        : action === 'create'
+          ? args
+          : undefined
     return target.request(path, {
       method: methods[action],
       headers: {
@@ -504,26 +520,74 @@ describe.skipIf(!process.env.DATABASE_URL)('Webhook REST, MCP and CLI parity', (
     const readKey = await credential(admin.userId, teamId, 'read')
     const created = (await (await rest(ownerKey, input)).json()) as Created
     const args = { id: created.webhook.id }
+    const grace = () =>
+      db
+        .selectFrom('webhook_secret_graces')
+        .select('expires_at')
+        .where('webhook_id', '=', args.id)
+        .executeTakeFirst()
 
-    const response = await rest(ownerKey, args, 'rotate-secret')
+    const startedAt = Temporal.Now.instant().epochMilliseconds
+    const response = await rest(ownerKey, { ...args, gracePeriodHours: 24 }, 'rotate-secret')
     expect(response.status).toBe(200)
     expect(response.headers.get('cache-control')).toBe('no-store')
-    const restRotation = (await response.json()) as { secret: string }
-    const mcpRotation = await mcp(adminKey, args, 'rotate-secret')
+    const restRotation = (await response.json()) as { secret: string; graceEndsAt: string }
+    expect((await grace())?.expires_at.toISOString()).toBe(restRotation.graceEndsAt)
+    const ended = await rest(ownerKey, args, 'end-secret-grace')
+    expect(ended.status).toBe(204)
+    expect(await ended.text()).toBe('')
+    expect(await grace()).toBeUndefined()
+
+    const mcpRotation = await mcp(adminKey, { ...args, gracePeriodHours: 1 }, 'rotate-secret')
     expect(mcpRotation.isError).toBeFalsy()
-    const cliRotation = await cli(adminKey, args, 'rotate-secret')
+    expect((await grace())?.expires_at.toISOString()).toBe(
+      mcpRotation.structuredContent.graceEndsAt,
+    )
+    const mcpEnd = await mcp(adminKey, args, 'end-secret-grace')
+    expect(mcpEnd.isError).toBeFalsy()
+    expect(mcpEnd.structuredContent).toEqual({ ended: true })
+    expect(await grace()).toBeUndefined()
+
+    const cliRotation = await cli(adminKey, { ...args, gracePeriodHours: 2 }, 'rotate-secret')
     expect(cliRotation.code).toBe(0)
     expect(cliRotation.stderr === '').toBe(true)
+    const cliRotated = JSON.parse(cliRotation.stdout)
+    expect((await grace())?.expires_at.toISOString()).toBe(cliRotated.graceEndsAt)
+    const cliEnd = await cli(adminKey, args, 'end-secret-grace')
+    expect(cliEnd.code).toBe(0)
+    expect(JSON.parse(cliEnd.stdout)).toEqual({ ended: true })
+    expect(cliEnd.stderr).toBe('')
+    expect(await grace()).toBeUndefined()
 
-    const rotations = [restRotation, mcpRotation.structuredContent, JSON.parse(cliRotation.stdout)]
+    const mcpImmediate = await mcp(adminKey, args, 'rotate-secret')
+    expect(mcpImmediate.isError).toBeFalsy()
+    expect(await grace()).toBeUndefined()
+    const cliImmediate = await cli(adminKey, args, 'rotate-secret')
+    expect(cliImmediate.code).toBe(0)
+    expect(await grace()).toBeUndefined()
+
+    const finishedAt = Temporal.Now.instant().epochMilliseconds
+    const rotations = [
+      [restRotation, 24],
+      [mcpRotation.structuredContent, 1],
+      [cliRotated, 2],
+      [mcpImmediate.structuredContent, 0],
+      [JSON.parse(cliImmediate.stdout), 0],
+    ] as const
     const seen = new Set([created.secret])
-    for (const rotation of rotations) {
-      expect(Object.keys(rotation)).toEqual(['secret'])
+    for (const [rotation, hours] of rotations) {
+      expect(Object.keys(rotation).sort()).toEqual(['graceEndsAt', 'secret'])
+      const expiry = Temporal.Instant.from(rotation.graceEndsAt).epochMilliseconds
+      expect(expiry).toBeGreaterThanOrEqual(startedAt + hours * 3_600_000)
+      expect(expiry).toBeLessThanOrEqual(finishedAt + hours * 3_600_000)
       expect(typeof rotation.secret === 'string' && rotation.secret.startsWith('whsec_')).toBe(true)
       expect(seen.has(rotation.secret)).toBe(false)
       seen.add(rotation.secret)
     }
     const reads = [
+      JSON.stringify(mcpEnd),
+      cliEnd.stdout,
+      cliEnd.stderr,
       await (await rest(readKey)).text(),
       JSON.stringify(await mcp(readKey)),
       (await cli(readKey)).stdout,
@@ -544,12 +608,16 @@ describe.skipIf(!process.env.DATABASE_URL)('Webhook REST, MCP and CLI parity', (
     const foreign = await credential(host.userId, host.organizationId)
     const created = (await (await rest(full, input)).json()) as Created
     const { id } = created.webhook
+    expect((await rest(full, { id, gracePeriodHours: 1 }, 'rotate-secret')).status).toBe(200)
 
-    for (const key of [read, bookings])
+    for (const key of [read, bookings]) {
       await expectFailure(key, 403, 'insufficient_scope', { id }, 'rotate-secret')
+      await expectFailure(key, 403, 'insufficient_scope', { id }, 'end-secret-grace')
+    }
     await expectFailure(bookings, 403, 'insufficient_scope', { id }, 'deliveries')
     for (const target of [id, randomUUID(), 'malformed']) {
       await expectFailure(foreign, 404, 'webhook_not_found', { id: target }, 'rotate-secret')
+      await expectFailure(foreign, 404, 'webhook_not_found', { id: target }, 'end-secret-grace')
       await expectFailure(
         foreign,
         404,
@@ -567,16 +635,23 @@ describe.skipIf(!process.env.DATABASE_URL)('Webhook REST, MCP and CLI parity', (
       .where('userId', '=', host.userId)
       .execute()
     await expectFailure(full, 403, 'insufficient_role', { id }, 'rotate-secret')
+    await expectFailure(full, 403, 'insufficient_role', { id }, 'end-secret-grace')
     for (const key of [full, read])
       await expectFailure(key, 403, 'insufficient_role', { id }, 'deliveries')
 
-    const rotations = await db
+    const grace = await db
+      .selectFrom('webhook_secret_graces')
+      .select('webhook_id')
+      .where('webhook_id', '=', id)
+      .executeTakeFirst()
+    expect(grace?.webhook_id).toBe(id)
+    const changes = await db
       .selectFrom('audit_events')
-      .select('id')
+      .select('action')
       .where('target_id', '=', id)
-      .where('action', '=', 'webhook.secret_rotated')
+      .where('action', 'in', ['webhook.secret_rotated', 'webhook.secret_grace_ended'])
       .execute()
-    expect(rotations).toEqual([])
+    expect(changes).toEqual([{ action: 'webhook.secret_rotated' }])
   })
 
   it('pages only retained delivery metadata and keeps cursor bounds inside the endpoint', async () => {

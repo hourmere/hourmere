@@ -579,6 +579,7 @@ The existing covered endpoints are:
 | Change subscriptions or pause a webhook | `PATCH /api/v1/webhooks/{id}` |
 | Delete a webhook | `DELETE /api/v1/webhooks/{id}` |
 | Rotate a webhook signing secret | `POST /api/v1/webhooks/{id}/rotate-secret` |
+| End a webhook's secret rotation grace | `POST /api/v1/webhooks/{id}/end-secret-grace` |
 | Cancel a current-team booking as an administrator | `POST /api/v1/team/bookings/{id}/cancel` |
 | Invite or resend an invitation | `POST /api/auth/organization/invite-member` |
 | Revoke an invitation | `POST /api/auth/organization/cancel-invitation` |

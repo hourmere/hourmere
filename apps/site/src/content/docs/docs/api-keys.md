@@ -342,6 +342,7 @@ Team booking bulk cancellation preview, confirmation and status return 404 until
 | `PATCH /api/v1/webhooks/{id}` | Session or API key | `full` |
 | `GET /api/v1/webhooks/{id}/deliveries` | Session or API key | `full, read` |
 | `POST /api/v1/webhooks/{id}/rotate-secret` | Session or API key | `full` |
+| `POST /api/v1/webhooks/{id}/end-secret-grace` | Session or API key | `full` |
 | `DELETE /api/v1/workflows/{id}` | Session or API key | `full` |
 | `PATCH /api/v1/workflows/{id}` | Session or API key | `full` |
 | `POST /api/v1/workflows` | Session or API key | `full` |
@@ -423,6 +424,7 @@ Team booking bulk cancellation preview, confirmation and status return 404 until
 | `update_webhook` | — | `webhooks update` | `full` |
 | `delete_webhook` | — | `webhooks delete` | `full` |
 | `rotate_webhook_secret` | — | `webhooks rotate-secret` | `full` |
+| `end_webhook_secret_grace` | — | `webhooks end-secret-grace` | `full` |
 | `list_webhook_deliveries` | — | `webhooks deliveries` | `full, read` |
 | `whoami` | — | `whoami` | `full, read, bookings` |
 | `find_available_slots` | — | `slots` | `full, read, bookings` |

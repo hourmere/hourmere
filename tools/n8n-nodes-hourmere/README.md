@@ -100,7 +100,8 @@ Private destinations need Hourmere's explicit operator allowlist; ordinary publi
 receivers use HTTPS.
 
 Every delivery verifies HMAC-SHA256 over raw bytes and a signed timestamp within five
-minutes. Missing/invalid signatures and stale requests are rejected. The signed event ID
+minutes. The trigger accepts any signature entry matching the stored key during rotation.
+Missing/invalid signatures and stale requests are rejected. The signed event ID
 suppresses repeats for ten minutes (twice the timestamp tolerance). Process-level
 coordination merges separate request
 snapshots and suppresses concurrent redelivery in one process. Limits are 10,000 receipts

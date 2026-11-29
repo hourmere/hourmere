@@ -153,10 +153,13 @@ not been verified in a live Make run. Inspect a synthetic delivery and adjust th
 mapping to the actual output keys before activation. Preserve values and raw body
 unchanged; confirm pass-through byte fidelity. See [Make array functions](https://help.make.com/array-functions).
 
-Reject missing or duplicate required headers, a method other than `POST`, a timestamp
-that is not Unix-second digits or is more than **300 seconds** from current UTC time,
-and any signature other than `v1=` plus 64 lowercase hex characters equal to
-`expectedSignature`. For the timestamp, the valid route's filter requires both
+Reject missing or duplicate required headers, a method other than `POST` and a timestamp
+outside the conditions below. For the signature require
+`contains(split(signature; ","); expectedSignature)` to be `true`. Matching a complete
+array element handles both single-signature deliveries and the comma-separated header
+during rotation. See [Make's split function](https://help.make.com/text-and-binary-functions#split)
+and [array contains function](https://help.make.com/array-functions#contains).
+For the timestamp, the valid route's filter requires both
 `timestamp` **Matches pattern** `^[0-9]{1,12}$` and
 `abs(formatDate(now; "X") - timestamp)` **Less than or equal to** `300`, which compares
 Unix seconds; these conditions are untested in a live Make run. Only the valid route may
@@ -222,8 +225,9 @@ handling. See also [REST quickstart](/docs/rest).
   durable relay can accommodate slower processing; direct delivery risks timeouts and
   duplicates if it exceeds that deadline. Monitor Make failures
   and Hourmere delivery metadata separately; there is no Hourmere manual replay endpoint.
-- Signing-secret rotation has no grace period or dual signing. Coordinate verifier updates
-  with the [webhook rotation procedure](/docs/webhooks#delivery-and-operational-limits).
+- Before rotation, update an existing Make filter to match any comma-separated signature.
+  Store the new key before the grace deadline. See the
+  [webhook rotation procedure](/docs/webhooks#rotate-a-signing-secret).
 - Make, Sheets and Slack have their own account, connection and service limits. This offline
   recipe release creates no accounts, credentials or provider connections.
 

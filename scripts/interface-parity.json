@@ -147,6 +147,10 @@
   "updateWebhook": { "mcp": "update_webhook", "cli": "webhooks update" },
   "deleteWebhook": { "mcp": "delete_webhook", "cli": "webhooks delete" },
   "rotateWebhookSecret": { "mcp": "rotate_webhook_secret", "cli": "webhooks rotate-secret" },
+  "endWebhookSecretGrace": {
+    "mcp": "end_webhook_secret_grace",
+    "cli": "webhooks end-secret-grace"
+  },
   "listWebhookDeliveries": { "mcp": "list_webhook_deliveries", "cli": "webhooks deliveries" },
   "generateOpenTimeSnippet": {
     "mcp": "generate_open_time_snippet",

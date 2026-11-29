@@ -2313,6 +2313,16 @@ identities and payloads. Stop all old web and worker processes before migration 
 the old conflict target requires the old key. The runner holds an `ACCESS EXCLUSIVE` lock
 on `webhook_deliveries` while it builds the new key and validates the checks.
 
+Migration 0206 adds `webhook_secret_graces`, keyed by endpoint with a cascading foreign
+key. It stores the immediately previous signing secret as AES-256-GCM ciphertext, with
+the same encryption key and endpoint/organization binding as the current secret. Slack
+destinations do not use this table. The expiry index supports bounded worker cleanup even
+for inactive endpoints. A sender locks the endpoint and any still-eligible grace row
+through transport. Rotation and explicit grace end take the endpoint's exclusive lock.
+An attempt at or after expiry deletes the grace row and signs with the current key.
+The every-minute worker also removes expired rows without traffic and skips endpoints
+locked by in-flight sends. See the [webhook rotation guide](webhook-rotation.md).
+
 ## Independent conference identities
 
 `conference_connections` stores Zoom identities separately from `auth.account` and

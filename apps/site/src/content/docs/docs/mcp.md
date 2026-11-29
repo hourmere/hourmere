@@ -133,6 +133,7 @@ and booking examples.
 | `update_webhook` | — | `webhooks update` | `full` |
 | `delete_webhook` | — | `webhooks delete` | `full` |
 | `rotate_webhook_secret` | — | `webhooks rotate-secret` | `full` |
+| `end_webhook_secret_grace` | — | `webhooks end-secret-grace` | `full` |
 | `list_webhook_deliveries` | — | `webhooks deliveries` | `full, read` |
 | `whoami` | — | `whoami` | `full, read, bookings` |
 | `find_available_slots` | — | `slots` | `full, read, bookings` |
@@ -404,16 +405,22 @@ API key. IDs that are missing or belong to another organization return `webhook_
 (REST 404). On create, it takes precedence over
 `webhooks_disabled` (REST 409).
 
-`rotate_webhook_secret` takes `{ id }` and requires a `full` API key. Each successful
-call replaces the signing secret and returns the new `{ secret }` once. Save it directly
-to the receiver's secret store and keep the result out of logs. Coordinate one rotation
-at a time so the receiver uses the most recent secret.
+`rotate_webhook_secret` takes `{ id, gracePeriodHours? }` and requires a `full` API key.
+Supply a whole number of hours from 0 through 168. Omitting `gracePeriodHours` or passing
+`0` switches immediately to the new secret and keeps deliveries single-signed.
+The result `{ secret, graceEndsAt }` contains the one-time new signing secret and UTC
+deadline, which is the rotation time for an immediate switch. Save the secret directly
+to the receiver's secret store and keep the result out of logs. With a positive grace
+duration, deliveries carry both signatures until the deadline.
+Call `end_webhook_secret_grace` with `{ id }` and a `full` key to remove the previous
+secret early. The tool returns `{ "ended": true }` and succeeds if grace already ended.
+Follow the [receiver migration steps](/docs/webhooks#rotate-a-signing-secret).
 
 `list_webhook_deliveries` takes `{ id, after? }` and accepts a `read` or `full` API key.
 It returns `{ data, nextAfter }` with up to fifty delivery metadata rows from the last
 thirty days, newest first. Omit `after` for the first page, then pass `nextAfter` as
-`after` until it is null. Payloads, headers and secrets are omitted. Rotation and
-history both return `webhook_not_found` for missing or out-of-organization endpoints.
+`after` until it is null. Payloads, headers and secrets are omitted. Rotation, end of
+grace and history return `webhook_not_found` for missing or out-of-organization endpoints.
 Treat `Webhook.events` and `WebhookDelivery.eventType` as open enums and ignore unknown
 event types. Every delivery record has a required UUID `bookingId`.
 
@@ -427,7 +434,10 @@ URL policy and configuration.
 所有操作均检查凭证所属组织及当前角色。创建仅返回一次签名密钥，请保存到接收端的密钥存储。
 `update_webhook` 和 `delete_webhook` 均需要 `full` 密钥。更新可修改订阅事件和启用状态，
 目标 URL 固定。删除会清除保留的投递记录。不存在或属于其他组织的端点均返回 `webhook_not_found`。
-`rotate_webhook_secret` 需要 `full` 密钥，每次成功轮换仅在本次响应中返回新签名密钥。
+`rotate_webhook_secret` 需要 `full` 密钥，仅在本次响应中返回新签名密钥及宽限期截止时间
+`graceEndsAt`。`gracePeriodHours` 可指定 0 至 168 的整数小时数。省略或传入 `0` 会立即切换到
+新密钥，投递继续使用单个签名。
+`end_webhook_secret_grace` 也需要 `full` 密钥，可提前结束宽限期并移除旧密钥。
 `list_webhook_deliveries` 接受 `read` 或 `full` 密钥，每页最多返回最近 30 天的 50 条元数据。
 下一页将 `nextAfter` 作为 `after` 传入，直至其为 null。投递历史不包含正文、请求头或密钥。
 工作流关闭时，新增 `workflow.executed` 订阅会返回 `workflows_disabled`
@@ -774,7 +784,8 @@ parts of its link, `https://<host>/<handle>/<slug>`.
 | `create_webhook` | Registers a booking webhook and returns the signing secret once | — |
 | `update_webhook` | Changes webhook subscriptions or pauses/resumes delivery | destructive |
 | `delete_webhook` | Deletes a webhook and its retained deliveries | destructive, idempotent |
-| `rotate_webhook_secret` | Replaces the signing secret and returns it once | destructive |
+| `rotate_webhook_secret` | Starts signing with a new secret and returns it once with the grace end time | destructive |
+| `end_webhook_secret_grace` | Deletes the previous signing secret and ends grace | destructive, idempotent |
 | `list_webhook_deliveries` | Pages through safe webhook delivery metadata | read-only |
 | `find_available_slots` | The event type (title, duration, questions, host's time zone when applicable) and its free slots between two dates | read-only |
 | `troubleshoot_availability` | Every possible start time of one local day with bookable status and plain reason codes; owner/admin and `full` keys only, no calendar or booking details | read-only |

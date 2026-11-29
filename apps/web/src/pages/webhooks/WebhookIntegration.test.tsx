@@ -141,15 +141,22 @@ describe('Webhooks in Settings → Integrations', () => {
     await user.click(toggle)
     await user.click(await integrations.findByRole('button', { name: 'Edit webhook' }))
     await user.click(integrations.getByRole('button', { name: 'Rotate signing secret…' }))
+    const grace = integrations.getByRole<HTMLSelectElement>('combobox', { name: 'Grace period' })
+    expect(grace.selectedOptions[0]?.textContent).toBe('24 hours')
+    expect(integrations.getByText(/multiple comma-separated signatures/i)).toBeTruthy()
     await user.click(integrations.getByRole('button', { name: 'Rotate signing secret' }))
     await waitFor(() => expect(api.to(rotate)).toHaveLength(1))
+    expect(api.to(rotate)[0]?.body).toEqual({ gracePeriodHours: 24 })
 
     await user.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
     expect(integrations.getByText('Saving webhook settings…')).toBeTruthy()
 
-    await rotation.answer(json(200, { secret: 'synthetic-webhook-secret' }))
+    await rotation.answer(
+      json(200, { secret: 'synthetic-webhook-secret', graceEndsAt: '2026-11-29T12:00:00Z' }),
+    )
     expect(await integrations.findByRole('button', { name: 'Copy signing secret' })).toBeTruthy()
+    expect(integrations.getByText(/switch your receiver to the new secret by/i)).toBeTruthy()
     await user.click(integrations.getByRole('button', { name: 'Dismiss' }))
     await user.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('false')

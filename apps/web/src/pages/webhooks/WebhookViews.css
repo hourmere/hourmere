@@ -40,6 +40,10 @@
   margin-top: var(--space-3);
 }
 
+.webhook-grace-field {
+  margin-bottom: var(--space-3);
+}
+
 .webhook-events {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

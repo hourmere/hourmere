@@ -432,6 +432,8 @@ describe('webhook confirmation and one-time secrets', () => {
     const rotate = button('Rotate signing secret…')
     await user.click(rotate)
     expect(head('Rotate signing secret')).toBeTruthy()
+    expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Grace period' }))
+    await user.tab()
     expect(document.activeElement).toBe(button('Go back'))
     expect(api.to(ROTATE)).toHaveLength(0)
     await user.click(button('Go back'))
@@ -479,6 +481,24 @@ describe('webhook confirmation and one-time secrets', () => {
     const visited = JSON.stringify(record.mock.calls)
     expect(visited.includes(SYNTHETIC_SECRET)).toBe(false)
     expect(visited.includes(PRIVATE_SUFFIX)).toBe(false)
+  })
+
+  it('can switch immediately and shows how to install the new secret', async () => {
+    const { api, user } = open({
+      [ROTATE]: () => json(200, { ...secretValue, graceEndsAt: '2026-11-28T12:00:00Z' }),
+    })
+    await edit(user)
+    await user.click(button('Rotate signing secret…'))
+    const grace = screen.getByRole('combobox', { name: 'Grace period' })
+    await user.selectOptions(
+      grace,
+      within(grace).getByRole('option', { name: 'Switch immediately (0 hours)' }),
+    )
+    await user.click(button('Rotate signing secret'))
+    await screen.findByText('Switch your receiver to the new secret now.')
+    expect(screen.queryByText(/switch your receiver to the new secret by/i)).toBeNull()
+    expect(secretVisible()).toBe(true)
+    expect(api.to(ROTATE).map(({ body }) => body)).toEqual([{ gracePeriodHours: 0 }])
   })
 
   it('clears a secret on navigation and cannot redisplay it when settings reopen', async () => {

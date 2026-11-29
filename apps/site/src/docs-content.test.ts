@@ -656,6 +656,18 @@ describe('complete public documentation', () => {
       const quickstart = source.split('\n## Discover your configuration\n')[0] ?? ''
       expect(codeBlocks(excerpt)).toHaveLength(2)
       expect(codeBlocks(excerpt)).toEqual(codeBlocks(quickstart))
+    } else if (guide === 'webhooks') {
+      // The repository entry point contains links only. The complete guide lives on the site.
+      expect(read(original)).toBe(
+        [
+          '# Booking webhooks',
+          '',
+          '- [Published booking webhook guide](https://hourmere.com/docs/webhooks)',
+          '- [Verifying comma-separated signatures](https://hourmere.com/docs/webhooks#payload-and-signatures)',
+          '- [Signing-secret rotation protocol and ending grace immediately](webhook-rotation.md#rotate-and-end-grace)',
+          '',
+        ].join('\n'),
+      )
     } else {
       expect(existsSync(join(root, original)), original).toBe(false)
     }

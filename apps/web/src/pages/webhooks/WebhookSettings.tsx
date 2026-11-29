@@ -11,6 +11,7 @@ import { useUnsavedChanges } from '../../unsaved-changes.tsx'
 import { WebhookHistory } from './WebhookHistory.tsx'
 import {
   isWebhookEvent,
+  type RevealedWebhookSecret,
   WebhookConfirm,
   type WebhookConfirmation,
   WebhookCreateForm,
@@ -102,7 +103,7 @@ export function WebhookSettings({
   const [list, setList] = useState<List>({ status: 'loading' })
   const [form, setForm] = useState<Form | null>(null)
   const [confirmation, setConfirmation] = useState<WebhookConfirmation | null>(null)
-  const [secret, setSecret] = useState<string | null>(null)
+  const [secret, setSecret] = useState<RevealedWebhookSecret | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [busy, setBusy] = useState(false)
   const [checking, setChecking] = useState(false)
@@ -462,7 +463,10 @@ export function WebhookSettings({
           setForm(null)
         }
         setConfirmation(null)
-        setSecret(result.secret)
+        setSecret({
+          value: result.secret,
+          rotation: result.type === 'rotate' ? { graceEndsAt: result.graceEndsAt } : undefined,
+        })
         setNotice({
           key:
             result.type === 'create'
@@ -603,10 +607,10 @@ export function WebhookSettings({
             endpoint={selected}
             busy={busy}
             onCancel={closeConfirmation}
-            onConfirm={() => void save({ type: confirmation, id: selected.id })}
+            onConfirm={(action) => void save(action)}
           />
         )}
-        {secret !== null && <WebhookSecret secret={secret} onDismiss={revealDismissed} />}
+        {secret !== null && <WebhookSecret {...secret} onDismiss={revealDismissed} />}
       </div>
     </div>
   )

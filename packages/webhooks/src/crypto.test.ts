@@ -1,6 +1,11 @@
 import { createHmac } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { decryptWebhookSecret, encryptWebhookSecret, webhookSignature } from './crypto.ts'
+import {
+  decryptWebhookSecret,
+  encryptWebhookSecret,
+  verifyWebhookSignature,
+  webhookSignature,
+} from './crypto.ts'
 
 describe('webhook signing secrets', () => {
   const key = Buffer.alloc(32, 7).toString('base64')
@@ -30,5 +35,43 @@ describe('webhook signing secrets', () => {
     expect(webhookSignature('test-key', '1800000000', body) === `v1=${expected}`).toBe(true)
     expect(webhookSignature('test-key', '1800000001', body) === `v1=${expected}`).toBe(false)
     expect(webhookSignature('test-key', '1800000000', `${body} `) === `v1=${expected}`).toBe(false)
+  })
+
+  it('verifies either v1 signature independently against the timestamp and raw body', () => {
+    const body = '{"label":"预约"}'
+    const timestamp = '1800000000'
+    const current = webhookSignature('synthetic-current-key', timestamp, body)
+    const previous = webhookSignature('synthetic-previous-key', timestamp, body)
+    const header = `${current}, ${previous}`
+    expect(verifyWebhookSignature('synthetic-current-key', timestamp, body, header)).toBe(true)
+    expect(
+      verifyWebhookSignature('synthetic-previous-key', timestamp, Buffer.from(body), header),
+    ).toBe(true)
+    expect(verifyWebhookSignature('synthetic-other-key', timestamp, body, header)).toBe(false)
+    expect(verifyWebhookSignature('synthetic-current-key', timestamp, `${body} `, header)).toBe(
+      false,
+    )
+    expect(verifyWebhookSignature('synthetic-current-key', '1800000001', body, header)).toBe(false)
+    expect(
+      verifyWebhookSignature(
+        'synthetic-current-key',
+        timestamp,
+        body,
+        `v2=${current.slice(3)},${current}f,v1=ff`,
+      ),
+    ).toBe(false)
+  })
+
+  it('rejects more than eight signature entries even if a signature matches', () => {
+    const secret = 'synthetic-key'
+    const timestamp = '1800000000'
+    const body = '{}'
+    const valid = webhookSignature(secret, timestamp, body)
+    const other = webhookSignature('synthetic-other-key', timestamp, body)
+    const fillers = `${other},`.repeat(7)
+    expect(verifyWebhookSignature(secret, timestamp, body, `${fillers}${valid}`)).toBe(true)
+    expect(verifyWebhookSignature(secret, timestamp, body, `${valid},${fillers}${other}`)).toBe(
+      false,
+    )
   })
 })

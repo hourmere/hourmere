@@ -85,7 +85,8 @@ The Zapier app does not offer a `workflow.executed` trigger.
 The app verifies each delivery's HMAC-SHA256 against the exact raw request body using
 the signing secret returned by webhook registration. Zapier supplies that saved secret
 through `bundle.subscribeData` during the hook's `perform`; its raw headers use the
-`Http-Webhook-*` names. Invalid signatures, wrong secrets and malformed payloads return
+`Http-Webhook-*` names. During signing-secret grace, any signature in the comma-separated
+header may match the saved secret. Invalid signatures, wrong secrets and malformed payloads return
 an empty result with a masked reason code. Stale timestamps have a distinct
 `stale_webhook_timestamp` reason from `invalid_webhook_signature`. Keep the instance
 clock synchronized and the hook URL private.
@@ -113,9 +114,10 @@ hooks can include bookings the connected administrator does not host, which the 
 list and Find Booking cannot read. Webhook samples are projected to the same minimal
 fields as live events, with `organizationId: null` because host booking reads omit that
 field. Live deliveries include the organization ID. No-show samples list only attendees
-currently marked on those bookings, timed at the mark; unmarking leaves no sample. Disable and re-enable the Zap to
-register a fresh subscription
-after signing-secret rotation; a manually rotated secret cannot be recovered by the app.
+currently marked on those bookings, timed at the mark; unmarking leaves no sample. The Zap
+stores the secret from subscription registration. To replace it, disable and re-enable the
+Zap to register a fresh subscription. If the endpoint was rotated manually, do this before
+grace ends so the Zap can still verify with its saved secret while active.
 See [webhook delivery limits](/docs/webhooks#delivery-and-operational-limits) for bounded
 retries, retention, deletion and out-of-order delivery.
 

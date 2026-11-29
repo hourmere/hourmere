@@ -199,6 +199,7 @@ const classes = {
     'DELETE /api/v1/webhooks/{id}',
     'PATCH /api/v1/webhooks/{id}',
     'POST /api/v1/webhooks/{id}/rotate-secret',
+    'POST /api/v1/webhooks/{id}/end-secret-grace',
   ],
   session_only: [
     'POST /api/v1/team/sso/domains',
@@ -1033,7 +1034,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
           expectedStatus = 201
         }
         if (method === 'PATCH') payload = { isActive: false }
-        if (method === 'DELETE') expectedStatus = 204
+        if (method === 'DELETE' || operation === 'POST /api/v1/webhooks/{id}/end-secret-grace')
+          expectedStatus = 204
       } else if (template.startsWith('/api/v1/routing-forms')) {
         const input = {
           slug: nonce,

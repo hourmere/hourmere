@@ -3890,4 +3890,14 @@ export const admin = {
   'Automatic (by language)': 'Automatic (by language)',
   '12-hour clock': '12-hour clock',
   '24-hour clock': '24-hour clock',
+
+  // Webhook secret rotation
+  'Grace period': 'Grace period',
+  '24 hours': '24 hours',
+  'Switch immediately (0 hours)': 'Switch immediately (0 hours)',
+  'During a grace period, your receiver must accept multiple comma-separated signatures and verify any valid one.':
+    'During a grace period, your receiver must accept multiple comma-separated signatures and verify any valid one.',
+  'Switch your receiver to the new secret by {date}.':
+    'Switch your receiver to the new secret by {date}.',
+  'Switch your receiver to the new secret now.': 'Switch your receiver to the new secret now.',
 } as const

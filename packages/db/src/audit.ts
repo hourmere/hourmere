@@ -70,6 +70,8 @@ export const auditDetails = {
   'webhook.updated': ['events'],
   'webhook.deleted': ['events'],
   'webhook.secret_rotated': ['events'],
+  'webhook.secret_grace_started': [],
+  'webhook.secret_grace_ended': [],
   'webhook.paused': ['events'],
   'webhook.resumed': ['events'],
   'slack_destination.created': ['events'],

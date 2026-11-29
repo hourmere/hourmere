@@ -3710,4 +3710,13 @@ export const admin = {
   'Automatic (by language)': '自动（按语言）',
   '12-hour clock': '12 小时制',
   '24-hour clock': '24 小时制',
+
+  // Webhook secret rotation
+  'Grace period': '宽限期',
+  '24 hours': '24 小时',
+  'Switch immediately (0 hours)': '立即切换（0 小时）',
+  'During a grace period, your receiver must accept multiple comma-separated signatures and verify any valid one.':
+    '宽限期内，接收端必须支持以逗号分隔的多个签名，并在其中任一签名验证通过时接受投递。',
+  'Switch your receiver to the new secret by {date}.': '请在{date}前将接收端切换到新密钥。',
+  'Switch your receiver to the new secret now.': '请立即将接收端切换到新密钥。',
 } as const

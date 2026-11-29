@@ -6287,6 +6287,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/webhooks/{id}/end-secret-grace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End webhook secret rotation grace immediately
+         * @description Deletes the previous signing secret. Subsequent deliveries use only the current secret. Repeating the call when there is no previous secret succeeds.
+         */
+        post: operations["endWebhookSecretGrace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/webhooks/{id}/rotate-secret": {
         parameters: {
             query?: never;
@@ -6296,7 +6316,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Replace the signing secret and reveal it once */
+        /**
+         * Rotate the signing secret and reveal the new secret once
+         * @description Optional gracePeriodHours is an integer from 0 to 168 and defaults to 0. With 0, only the new secret signs deliveries immediately. With a positive duration, both the new and immediately preceding secrets sign deliveries until graceEndsAt.
+         */
         post: operations["rotateWebhookSecret"];
         delete?: never;
         options?: never;
@@ -25547,7 +25570,7 @@ export interface operations {
             };
         };
     };
-    rotateWebhookSecret: {
+    endWebhookSecretGrace: {
         parameters: {
             query?: never;
             header?: {
@@ -25561,13 +25584,102 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description New one-time secret */
+            /** @description Grace has ended */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invalid_webhook or invalid_request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session or API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description webhook_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description webhooks_disabled, webhook_limit_reached or organization_context_changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The API key's rate limit is used up */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    rotateWebhookSecret: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Organization where the action opened. Required for session writes, including personal organizations; missing or malformed context returns 409 organization_context_changed. A stale expected team the caller still owns/administers, or the caller’s own personal organization, returns 409. Inaccessible expected teams and another user’s personal organization receive uniform 403 team_management_access_denied. Ignored for API keys. */
+                "x-expected-organization-id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @default 0 */
+                    gracePeriodHours?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description New one-time secret and grace end */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
+                        /**
+                         * Format: date-time
+                         * @description UTC instant when the previous secret stops signing deliveries. For an immediate switch, this is the rotation time.
+                         */
+                        graceEndsAt: string;
                         /** @description Shown only once; store securely. Never returned by lists. */
                         secret: string;
                     };

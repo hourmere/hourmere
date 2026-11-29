@@ -4,15 +4,20 @@ import type { Db } from '@hourmere/db'
 import {
   createWebhook,
   deleteWebhook,
+  endWebhookSecretGrace,
   listWebhookDeliveries,
   listWebhooks,
   rotateWebhookSecret,
   updateWebhook,
   WEBHOOK_EVENTS,
   WebhookCreateInput,
+  WebhookRotateInput,
   type WebhookSettings,
   WebhookUpdateInput,
 } from '@hourmere/webhooks'
+import { createMiddleware } from 'hono/factory'
+import { HTTPException } from 'hono/http-exception'
+import type { CallerEnv } from '../caller.ts'
 import {
   authenticated,
   CROSS_ORIGIN_WRITE,
@@ -47,6 +52,12 @@ export const WebhookSecret = z.object({
     .openapi({ description: 'Shown only once; store securely. Never returned by lists.' }),
 })
 export const WebhookCreated = WebhookSecret.extend({ webhook: Webhook })
+export const WebhookRotated = WebhookSecret.extend({
+  graceEndsAt: z.iso.datetime().openapi({
+    description:
+      'UTC instant when the previous secret stops signing deliveries. For an immediate switch, this is the rotation time.',
+  }),
+})
 const Delivery = z
   .object({
     id: z.uuid(),
@@ -95,6 +106,20 @@ const subscriptionErrors = {
   ...errors,
   ...errorResponses({ 404: 'webhook_not_found or workflows_disabled' }),
 }
+const allowEmptyRotationBody = createMiddleware<CallerEnv>(async (c, next) => {
+  if (c.req.header('content-type')?.split(';', 1)[0]?.trim().toLowerCase() === 'application/json') {
+    // Older clients could send Content-Type even when rotation had no body. Hono's
+    // JSON validator can validate an empty object for those clients.
+    const text = await c.req.text().catch(() => {
+      throw new HTTPException(400, { message: 'Malformed JSON in request body' })
+    })
+    if (text === '') {
+      c.req.raw = new Request(c.req.raw, { body: '{}' })
+      delete c.req.bodyCache.text
+    }
+  }
+  await next()
+})
 
 /** Organization-wide outbound booking events; ordinary hosts have no administrative access. */
 export function webhookRoutes(deps: ServiceDeps & WebhookSettings): RouteModule {
@@ -243,12 +268,18 @@ export function webhookRoutes(deps: ServiceDeps & WebhookSettings): RouteModule 
         path: '/api/v1/webhooks/{id}/rotate-secret',
         tags: ['Webhooks'],
         operationId: 'rotateWebhookSecret',
-        summary: 'Replace the signing secret and reveal it once',
+        summary: 'Rotate the signing secret and reveal the new secret once',
+        description:
+          'Optional gracePeriodHours is an integer from 0 to 168 and defaults to 0. With 0, only the new secret signs deliveries immediately. With a positive duration, both the new and immediately preceding secrets sign deliveries until graceEndsAt.',
         security: authenticated,
-        middleware: caller,
-        request: { params: Params, headers: ExpectedWriteHeaders },
+        middleware: [caller, allowEmptyRotationBody] as const,
+        request: {
+          params: Params,
+          headers: ExpectedWriteHeaders,
+          body: { required: false, content: json(WebhookRotateInput) },
+        },
         responses: {
-          200: { description: 'New one-time secret', content: json(WebhookSecret) },
+          200: { description: 'New one-time secret and grace end', content: json(WebhookRotated) },
           ...errors,
         },
       }),
@@ -258,9 +289,36 @@ export function webhookRoutes(deps: ServiceDeps & WebhookSettings): RouteModule 
             writeContext(c.var.principal, c.req.header(EXPECTED_ORGANIZATION_HEADER)),
             deps,
             c.req.valid('param').id,
+            c.req.valid('json'),
           ),
           200,
         ),
+    )
+
+    app.openapi(
+      createRoute({
+        method: 'post',
+        path: '/api/v1/webhooks/{id}/end-secret-grace',
+        tags: ['Webhooks'],
+        operationId: 'endWebhookSecretGrace',
+        summary: 'End webhook secret rotation grace immediately',
+        description:
+          'Deletes the previous signing secret. Subsequent deliveries use only the current secret. Repeating the call when there is no previous secret succeeds.',
+        security: authenticated,
+        middleware: caller,
+        request: { params: Params, headers: ExpectedWriteHeaders },
+        responses: {
+          204: { description: 'Grace has ended' },
+          ...errors,
+        },
+      }),
+      async (c) => {
+        await endWebhookSecretGrace(
+          writeContext(c.var.principal, c.req.header(EXPECTED_ORGANIZATION_HEADER)),
+          c.req.valid('param').id,
+        )
+        return c.body(null, 204)
+      },
     )
 
     app.openapi(

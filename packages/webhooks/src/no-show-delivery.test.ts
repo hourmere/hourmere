@@ -20,6 +20,7 @@ import {
   webhookBookingNotifier,
   webhookDeliveryJob,
 } from './delivery.ts'
+import { previousWebhookCiphertext } from './secret-grace.ts'
 import { createWebhook } from './service.ts'
 import type { WebhookRequest } from './transport.ts'
 
@@ -216,8 +217,14 @@ describe.skipIf(!serverUrl)('no-show webhook delivery through the real marking s
       'isImportedBooking',
       'decryptWebhookSecret',
       'webhookSignature',
+      'previousWebhookCiphertext',
       `${copy}; return deliverWebhook`,
-    )(isImportedBooking, decryptWebhookSecret, webhookSignature) as typeof deliverWebhook
+    )(
+      isImportedBooking,
+      decryptWebhookSecret,
+      webhookSignature,
+      previousWebhookCiphertext,
+    ) as typeof deliverWebhook
     const { ctx, webhook, bookingId, attendeeId } = await fixture()
     await setAttendeeNoShow(ctx, bookingId, attendeeId, true)
     const [row] = await deliveries(webhook.id)
