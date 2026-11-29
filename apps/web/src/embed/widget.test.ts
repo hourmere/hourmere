@@ -724,6 +724,33 @@ describe('standalone widget themes', () => {
       warning.mockRestore()
     }
   })
+
+  it.each([
+    ['#ggg', null],
+    ['#12;', null],
+    ['#1;}a{b', null],
+    ['#GGGGGG', null],
+    ['#12345g', null],
+    ['#abc', '#AABBCC'],
+    ['#ABC', '#AABBCC'],
+    ['#a1b2c3', '#A1B2C3'],
+    ['#A1B2C3', '#A1B2C3'],
+  ])('forwards only valid hex accents to the iframe (%s)', (accentColor, expected) => {
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const element = document.createElement('div')
+    document.body.append(element)
+    try {
+      const handle = initInline({ element, url, theme: { accentColor } })
+      handles.push(handle)
+
+      expect(new URL(handle.iframe.src).searchParams.get('accentColor')).toBe(expected)
+      expect(warning.mock.calls).toEqual(
+        expected === null ? [['Hourmere: invalid embed accentColor']] : [],
+      )
+    } finally {
+      warning.mockRestore()
+    }
+  })
 })
 
 describe('standalone widget languages', () => {

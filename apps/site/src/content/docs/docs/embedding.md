@@ -225,9 +225,10 @@ Keep the existing origin and sandbox settings. In `auto`, a manual iframe can us
 
 Explicit options take precedence over the event's public organization branding and
 Hourmere's defaults. The default scheme follows the visitor's system preference, as does
-`auto`. If an accent fails 4.5:1 contrast against the booking surfaces in a scheme,
-that scheme uses the organization accent or the Hourmere palette. Invalid known values
-produce a console warning and fall back. Unknown options are ignored.
+`auto`. If an accent fails 4.5:1 contrast against the booking surfaces, or its button text
+fails 4.5:1 contrast against the accent, the affected scheme emits a console warning and
+uses the organization accent or the Hourmere palette. Invalid known values also produce
+a console warning and fall back. Unknown options are ignored.
 `inherit-from-host` uses a generic family such as `serif` or `monospace` from the
 container or opener's computed font stack, with a system fallback. For a manual iframe,
 pass the generic keyword in `hostFont` alongside `fontFamily=inherit-from-host`.

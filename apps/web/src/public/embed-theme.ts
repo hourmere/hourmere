@@ -29,10 +29,11 @@ export function readEmbedTheme(search: string) {
   const scheme = options.colorScheme === 'auto' ? undefined : options.colorScheme
   const accent: SchemePalette = {}
   const color = options.accentColor
-  const palette = brandPalette(color)
-  if (color && palette) {
+  if (color) {
+    const palette = brandPalette(color)
     for (const mode of scheme ? [scheme] : (['light', 'dark'] as const)) {
       if (
+        palette &&
         publicBrandSurfaces[mode].every(
           (background) => brandColorContrast(color, background) >= 4.5,
         )

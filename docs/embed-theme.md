@@ -32,9 +32,10 @@ URL and booking presentation retain their previous behavior.
   set `color-scheme: light dark` on that iframe in the host's stylesheet to follow the
   visitor's preference.
 - An explicit accent must meet 4.5:1 contrast against the booking background, panel and
-  muted panel. The iframe checks each applicable scheme separately. In `auto` an accent
-  can therefore apply in one scheme and fall back to the public brand in the other.
-  Without public branding, fallback uses the Hourmere palette.
+  muted panel. Its button text must also meet 4.5:1 contrast against the accent. The iframe
+  checks each applicable scheme separately. In `auto` an accent can therefore apply in
+  one scheme and fall back to the public brand in the other. Without public branding,
+  fallback uses the Hourmere palette.
 - `none`, `sm`, `md` and `lg` set the main and compact radius tokens to 0/0, 6/4, 10/6
   and 16/10 pixels respectively. The default is `md`. Some shapes, such as circular
   avatars, keep their own radius.
