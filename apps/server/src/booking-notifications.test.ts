@@ -352,6 +352,12 @@ describe.skipIf(!serverUrl)('booking notifications over REST and MCP', () => {
       '2026-11-02T09:15:00.000Z',
       '9:00 AM – 9:15 AM',
     )
+    // A host's display choices must leave notification formatting and UTC invites alone.
+    await db
+      .updateTable('profiles')
+      .set({ clock: '24h', week_start: 'saturday' })
+      .where('user_id', '=', host.userId)
+      .execute()
     // The original option can disappear; an omitted reschedule still keeps that interval.
     await db
       .updateTable('event_types')

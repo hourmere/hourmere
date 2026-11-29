@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { chooseLanguage } from '../i18n/store.ts'
-import { fakeApi, json, later, profile, renderApp, signedIn } from '../test/fake-api.tsx'
+import { fakeApi, json, later, PROFILE, profile, renderApp, signedIn } from '../test/fake-api.tsx'
 import { initialActivityFilters } from './Analytics.tsx'
 import { shapeBookingActions } from './BookingActionCharts.tsx'
 
@@ -311,6 +311,32 @@ describe('booking activity page', () => {
       expect(live.textContent).toContain(count)
     },
   )
+  it('draws every chart week boundary from the saved preference', async () => {
+    chooseLanguage('en')
+    fakeApi({
+      ...signedIn,
+      ...profile({ ...PROFILE, weekStart: 'saturday' }),
+      'GET /api/v1/analytics/bookings': () =>
+        json(200, {
+          ...result,
+          startDate: '2026-03-27',
+          data: [
+            { date: '2026-03-27', created: 0, rescheduled: 0, cancelled: 0, noShows: 0 },
+            { date: '2026-03-28', created: 0, rescheduled: 0, cancelled: 0, noShows: 0 },
+            ...result.data,
+          ],
+        }),
+    })
+    renderApp('/app/analytics')
+    const plots = await screen.findAllByRole('application')
+    expect(
+      plots.map((plot) =>
+        Array.from(plot.querySelectorAll('.analytics-chart-week-start'), (line) =>
+          line.getAttribute('x1'),
+        ),
+      ),
+    ).toEqual([['1'], ['1'], ['1']])
+  })
   it('formats chart axes and table values with the selected locale and keeps the report day', async () => {
     chooseLanguage('zh-CN')
     fakeApi({

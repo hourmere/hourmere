@@ -1,4 +1,5 @@
 import { type KeyboardEvent, type PointerEvent, useId, useRef, useState } from 'react'
+import { useAdminTimePreferences } from '../admin-time-preferences.ts'
 import type { Schemas } from '../api/client.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import { firstDayOfWeek } from '../time-preferences.ts'
@@ -40,6 +41,7 @@ export function BookingActionCharts({
   range: string
 }) {
   const { t } = useI18n()
+  const { weekStart } = useAdminTimePreferences()
   const headingId = useId()
   const instructionsId = useId()
   const tableLink = useRef<HTMLAnchorElement>(null)
@@ -54,9 +56,9 @@ export function BookingActionCharts({
     dateStyle: 'full',
     timeZone: 'UTC',
   }).format
-  const weekStart = firstDayOfWeek(displayLocale)
+  const firstWeekday = firstDayOfWeek(displayLocale, weekStart)
   const weekStarts = report.data.flatMap(({ date }, index) =>
-    index > 0 && new Date(date).getUTCDay() === weekStart ? [index] : [],
+    index > 0 && new Date(date).getUTCDay() === firstWeekday ? [index] : [],
   )
 
   return (

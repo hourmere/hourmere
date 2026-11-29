@@ -22,8 +22,9 @@ The link takes you to the exact counts for every day, including days with zero a
 
 Hover over a day to see its count, or tap it to show and hide the same details. Use the
 **Interface language** picker on **Booking activity** to set the language for the report.
-Dates and numbers follow that language, and chart guides mark the first day of each week
-for that locale. The reporting time zone determines which day each action counts toward.
+Dates and numbers follow that language. Chart guides follow **First day of the week**
+under **Settings → Profile** and use the report's locale when the setting is **Automatic**.
+The reporting time zone determines which day each action counts toward.
 
 Personal reports belong only to the personal account owner. Under the default team roles,
 current owners and admins can report across the whole acting organization, including with
