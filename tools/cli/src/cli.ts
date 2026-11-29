@@ -56,6 +56,7 @@ export const COMMANDS = {
   'branding set': 'set_branding',
   whoami: 'whoami',
   profile: 'get_profile',
+  'update-profile': 'update_profile',
   catalog: 'list_event_types',
   'team-home': 'get_public_team',
   event: 'get_event_type',
@@ -170,13 +171,15 @@ Slack: slack create|list|update|delete|test (JSON input; list read/full, writes 
 Supply incoming-webhook URLs only through private JSON input; responses are masked.
 Slack events: booking.created, booking.rescheduled, booking.cancelled,
   booking.reschedule_requested, booking.reschedule_request_expired.
-Commands: whoami, profile, catalog, event, create-event, duplicate-event, update-event,
+Commands: whoami, profile, update-profile, catalog, event, create-event, duplicate-event, update-event,
           set-event-notifications, schedules, schedule, slots, open-time-snippet,
           troubleshoot-availability,
           schedule-availability, save-availability,
           book, list, booking, reschedule, request-reschedule, cancel, set-no-show, booking-attendees, group-attendees, cancel-group,
           booking-activity, retry-meeting, retry-calendar-copy
           one-time-links create|list|revoke
+Update your own profile with update-profile --input FILE|- and JSON {handle, timeZone, locale,
+  clock?, weekStart?}. Requires a full key. Omitted display preferences keep their existing values.
 Read booking details with booking --input FILE|- and JSON {bookingId}.
 Requires a full, read or bookings key with access to the booking.
 Read a public team directory with team-home --input FILE|- and JSON {handle}.

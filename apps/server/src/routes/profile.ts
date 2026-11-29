@@ -1,5 +1,6 @@
 import { createRoute, z } from '@hono/zod-openapi'
 import { DISPLAY_NAME_MAX_LENGTH, SCIM_MANAGED_RESOURCE_CODE } from '@hourmere/auth'
+import { CLOCK_PREFERENCES, WEEK_START_PREFERENCES } from '@hourmere/core/time-preferences'
 import {
   getProfile,
   HANDLE_MAX_LENGTH,
@@ -24,17 +25,26 @@ import {
 // Schemas check the JSON shape (400 invalid_request); the service checks values and answers
 // with specific codes, the same for REST and MCP. Limits are documented here.
 
+const Clock = z.enum(CLOCK_PREFERENCES).openapi({
+  description: 'Clock display in the signed-in app. Auto follows the locale.',
+})
+const WeekStart = z.enum(WEEK_START_PREFERENCES).openapi({
+  description: 'First day of calendar weeks in the signed-in app. Auto follows the locale.',
+})
+
 export const Profile = z
   .object({
     handle: z.string().openapi({ example: 'ada' }),
     timeZone: z.string().openapi({ example: 'Europe/Berlin' }),
     locale: z.string().openapi({ description: localeDescription, example: 'en' }),
+    clock: Clock,
+    weekStart: WeekStart,
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
   })
   .openapi('Profile')
 
-const ProfileInput = z
+export const ProfileInput = z
   .strictObject({
     handle: z.string().openapi({
       description:
@@ -49,6 +59,8 @@ const ProfileInput = z
       maxLength: LOCALE_MAX_LENGTH,
       example: 'en',
     }),
+    clock: Clock.optional(),
+    weekStart: WeekStart.optional(),
   })
   .openapi('ProfileInput')
 
@@ -121,7 +133,7 @@ export function profileRoutes(deps: ServiceDeps): RouteModule {
         operationId: 'updateProfile',
         summary: "Create or replace the caller's profile",
         description:
-          'The time zone and locale are stored normalized (europe/berlin → Europe/Berlin).',
+          'The time zone and locale are stored normalized (europe/berlin → Europe/Berlin). Omitted clock and weekStart keep their existing values, or start at auto on a new profile.',
         tags: ['Profile'],
         security: authenticated,
         middleware: caller,

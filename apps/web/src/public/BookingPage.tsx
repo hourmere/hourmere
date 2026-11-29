@@ -70,6 +70,7 @@ import {
 import { SlotPicker, type SlotPickerPosition } from './SlotPicker.tsx'
 import { parseSlotLink, type SlotIntent } from './slot-link.ts'
 import { dateKeyIn, zoneName } from './time.ts'
+import { VisitorTimePreferencesProvider } from './VisitorTimePreferences.tsx'
 import {
   bookingErrors,
   bookingLocale,
@@ -103,7 +104,11 @@ export function OneTimeBookingPage() {
     window.parent !== window
   )
     return <OneTimeLinkUnavailable />
-  return <OneTimeBookingPageContent key={token} token={token} />
+  return (
+    <VisitorTimePreferencesProvider>
+      <OneTimeBookingPageContent key={token} token={token} />
+    </VisitorTimePreferencesProvider>
+  )
 }
 
 function OneTimeLinkUnavailable() {
@@ -182,14 +187,16 @@ export function BookingPage({ team = false }: { team?: boolean } = {}) {
       />
     )
   return (
-    <BookingPageContent
-      key={`${team}/${handle}/${slug}/${params.waitlistToken !== undefined ? `waitlist/${params.waitlistToken}/${params.suggestedStart}/${params.previewExpiresAt}` : 'ordinary'}`}
-      handle={handle}
-      slug={slug}
-      team={team}
-      waitlist={waitlist}
-      directLink={directLink}
-    />
+    <VisitorTimePreferencesProvider>
+      <BookingPageContent
+        key={`${team}/${handle}/${slug}/${params.waitlistToken !== undefined ? `waitlist/${params.waitlistToken}/${params.suggestedStart}/${params.previewExpiresAt}` : 'ordinary'}`}
+        handle={handle}
+        slug={slug}
+        team={team}
+        waitlist={waitlist}
+        directLink={directLink}
+      />
+    </VisitorTimePreferencesProvider>
   )
 }
 
@@ -742,7 +749,7 @@ function BookingFlow({
   }
 
   return (
-    <PublicLayout wide branding={event.branding}>
+    <PublicLayout wide branding={event.branding} timeDisplay>
       <div className="booking-layout booking-page">
         <BookingEventInfo
           event={event}
@@ -1012,7 +1019,7 @@ function Confirmation({
     )
   }
   return (
-    <PublicLayout branding={event.branding}>
+    <PublicLayout branding={event.branding} timeDisplay>
       <div className="card public-card confirmation">
         {booking.status === 'confirmed' && !ended && booking.conference?.status !== 'failed' && (
           <span className="confirmation-indicator" aria-hidden="true">

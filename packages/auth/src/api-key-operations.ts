@@ -585,6 +585,7 @@ export const API_KEY_MCP_OPERATIONS: readonly ApiKeyMcpOperation[] = Object.free
   mcp('retry_conference', 'booking_write', ['POST /api/v1/bookings/{id}/conference/retry']),
   mcp('retry_calendar_copy', 'booking_write', ['POST /api/v1/bookings/{id}/calendar-copy/retry']),
   mcp('get_profile', 'booking_read', ['GET /api/v1/profile']),
+  mcp('update_profile', 'other_write', ['PUT /api/v1/profile']),
   mcp('list_event_types', 'booking_read', ['GET /api/v1/event-types']),
   mcp('get_event_type', 'booking_read', ['GET /api/v1/event-types/{id}']),
   mcp('set_event_type_notifications', 'other_write', [
@@ -698,6 +699,7 @@ export const API_KEY_CLI_OPERATIONS: readonly ApiKeyCliOperation[] = Object.free
   cli('branding get', 'get_branding'),
   cli('branding set', 'set_branding'),
   cli('profile', 'get_profile'),
+  cli('update-profile', 'update_profile'),
   cli('catalog', 'list_event_types'),
   cli('team-home', 'get_public_team'),
   cli('event', 'get_event_type'),

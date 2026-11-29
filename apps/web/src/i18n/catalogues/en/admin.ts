@@ -3884,6 +3884,13 @@ export const admin = {
   'Remaining bookings will not be processed. Their original bookings stay unchanged.':
     'Remaining bookings will not be processed. Their original bookings stay unchanged.',
 
+  // Time preferences
+  'Time format': 'Time format',
+  'First day of the week': 'First day of the week',
+  'Automatic (by language)': 'Automatic (by language)',
+  '12-hour clock': '12-hour clock',
+  '24-hour clock': '24-hour clock',
+
   // Webhook secret rotation
   'Grace period': 'Grace period',
   '24 hours': '24 hours',

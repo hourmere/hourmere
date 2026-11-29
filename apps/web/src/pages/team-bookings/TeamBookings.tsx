@@ -1,3 +1,4 @@
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { GroupOccurrenceAttendees } from '../bookings/GroupOccurrenceAttendees.tsx'
 import {
   NoShowAttendees,
@@ -463,6 +464,7 @@ function BookingList({
   onConflict: (error: unknown) => void
 }) {
   const { t, ui, formatLocale } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const panel = useBookingPanel()
   const { organization, user } = useMe()
   const loadedPages = useRef(1)
@@ -565,7 +567,7 @@ function BookingList({
   const [focusId, setFocusId] = useState<string | null>(null)
   const [focusAfterCancellation, setFocusAfterCancellation] = useState(false)
   const confirmLeave = useConfirmLeave()
-  const format = zoned(timeZone, formatLocale)
+  const format = zoned(timeZone, formatLocale, clock)
   const [bulkMode, setBulkMode] = useState(false)
   const [showReceipt, setShowReceipt] = useState(false)
   const bulkOpener = useRef<HTMLButtonElement | null>(null)
@@ -1246,9 +1248,10 @@ export function BookingDetail({
   onCancelled: (background?: boolean) => void
 }) {
   const { t, formatLocale } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const me = useMe()
   const heading = useRef<HTMLHeadingElement>(null)
-  const format = zoned(timeZone, formatLocale)
+  const format = zoned(timeZone, formatLocale, clock)
   useEffect(() => {
     if (!embedded) heading.current?.focus()
   }, [embedded])
@@ -1629,7 +1632,8 @@ function CancelBooking({
 
 function CancellationSummary({ booking, timeZone }: { booking: Booking; timeZone: string }) {
   const { t, formatLocale } = useI18n()
-  const format = zoned(timeZone, formatLocale)
+  const { clock } = useAdminTimePreferences()
+  const format = zoned(timeZone, formatLocale, clock)
   return (
     <div className="team-booking-confirmation">
       <dl className="details">
@@ -1651,7 +1655,7 @@ function CancellationSummary({ booking, timeZone }: { booking: Booking; timeZone
                       <>
                         <br />
                         <time dateTime={booking.start}>
-                          {zoned(host.timeZone, formatLocale).dateTimeRange(
+                          {zoned(host.timeZone, formatLocale, clock).dateTimeRange(
                             booking.start,
                             booking.end,
                           )}

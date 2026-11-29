@@ -162,6 +162,7 @@ and booking examples.
 | `retry_conference` | — | `retry-meeting` | `full, bookings` |
 | `retry_calendar_copy` | — | `retry-calendar-copy` | `full, bookings` |
 | `get_profile` | — | `profile` | `full, read, bookings` |
+| `update_profile` | — | `update-profile` | `full` |
 | `list_event_types` | — | `catalog` | `full, read, bookings` |
 | `get_event_type` | — | `event` | `full, read, bookings` |
 | `set_event_type_notifications` | — | `set-event-notifications` | `full` |
@@ -768,7 +769,8 @@ parts of its link, `https://<host>/<handle>/<slug>`.
 | Tool | What it does | Hints |
 |---|---|---|
 | `whoami` | The key's user, the organization it acts in and the key id (same data as `GET /api/v1/me`) | read-only |
-| `get_profile` | Your booking-page handle, time zone and language | read-only |
+| `get_profile` | Your booking-page handle, time zone, language, clock and week start | read-only |
+| `update_profile` | Your profile settings, including the admin clock and week start | write |
 | `list_event_types` | Compact, paginated summaries of visible event types in the key's organization | read-only |
 | `get_event_type` | One visible event type's full configuration | read-only |
 | `duplicate_event_type` | Copies editable settings to a new unique booking link | — |

@@ -17,6 +17,7 @@ import { usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import { notifyEmbedReady, useEmbedded } from './embed-context.ts'
 import { PublicLanguageSwitcher } from './PublicLanguageSwitcher.tsx'
+import { VisitorTimePreferencesControl } from './VisitorTimePreferences.tsx'
 import './public.css'
 
 const HostedSignupUrl = createContext('https://hourmere.com')
@@ -117,6 +118,7 @@ function PublicFrame({
   embedded = false,
   preview = false,
   languageDisabled = false,
+  timeDisplay = false,
   logo,
   footer,
 }: {
@@ -126,6 +128,7 @@ function PublicFrame({
   embedded?: boolean
   preview?: boolean
   languageDisabled?: boolean
+  timeDisplay?: boolean
   logo?: ReactNode
   footer?: ReactNode
 }) {
@@ -146,7 +149,10 @@ function PublicFrame({
         (preview ? (
           <div className="public-language">{language}</div>
         ) : (
-          <header className="public-language">{language}</header>
+          <header className={`public-language${timeDisplay ? ' public-display-options' : ''}`}>
+            {timeDisplay && <VisitorTimePreferencesControl />}
+            {language}
+          </header>
         ))}
       <Content
         id={preview ? undefined : 'main'}
@@ -190,11 +196,13 @@ export function PublicLayout({
   wide = false,
   branding,
   languageDisabled = false,
+  timeDisplay = false,
 }: {
   children: ReactNode
   wide?: boolean
   branding?: PublicBrand
   languageDisabled?: boolean
+  timeDisplay?: boolean
 }) {
   const { t, locale } = useI18n()
   // Interpolate first so Han/Latin boundary spacing also applies around the logo.
@@ -229,6 +237,7 @@ export function PublicLayout({
         branding={branding}
         embedded={embedded}
         languageDisabled={languageDisabled}
+        timeDisplay={timeDisplay}
         logo={branding && <BrandLogo branding={branding} />}
         footer={
           <footer className="public-footer">

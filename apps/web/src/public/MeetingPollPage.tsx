@@ -5,6 +5,7 @@ import { RequestError } from '../api/errors.ts'
 import { usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import type { MessageKey } from '../i18n/translate.ts'
+import { dateTimeFormatter } from '../time-preferences.ts'
 import { availableTimeZones, detectTimeZone } from './env.ts'
 import { FocusHeading, PublicLayout } from './PublicLayout.tsx'
 import { type Answer, answerError } from './validation.ts'
@@ -24,7 +25,7 @@ const choiceKeys = {
 
 /** Both ends include a date and offset: fall-back hours and midnight are unambiguous. */
 export function pollInstantLabel(instant: string, timeZone: string, locale?: string) {
-  return new Intl.DateTimeFormat(locale, {
+  return dateTimeFormatter(locale, {
     timeZone,
     year: 'numeric',
     month: 'short',

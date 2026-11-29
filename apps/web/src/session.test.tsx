@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import { useAdminTimePreferences } from './admin-time-preferences.ts'
 import type { Schemas } from './api/client.ts'
 import { chooseLanguage } from './i18n/store.ts'
 import { SessionProvider, useSession } from './session.tsx'
@@ -14,6 +15,7 @@ import {
   later,
   ME,
   organizations,
+  PROFILE,
   profile,
   renderApp,
   signedIn,
@@ -24,6 +26,13 @@ import { useUnsavedChanges } from './unsaved-changes.tsx'
 const location = () => screen.getByTestId('location').textContent
 const EXPIRED = 'Your session ended. Please sign in again.'
 const TEAM_ID = '00000000-0000-7000-8000-0000000000c3'
+
+function ProfileStatus() {
+  const { state, profilePending } = useSession()
+  const { clock, weekStart } = useAdminTimePreferences()
+  if (state.status !== 'signed-in') return null
+  return <output>{profilePending ? 'Profile pending' : `${clock} ${weekStart}`}</output>
+}
 
 describe('the session gate', () => {
   it('sends visitors who are not signed in to sign-in, remembering the page', async () => {
@@ -176,6 +185,26 @@ describe('the session gate', () => {
     up = true
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('heading', { name: 'Settings', level: 1 })).toBeDefined()
+  })
+
+  it.each([
+    ['loads the saved preferences', '24h sunday'],
+    ['uses automatic preferences on a network error', 'auto auto'],
+  ])('settles the account profile and %s', async (_, expected) => {
+    const pending = Promise.withResolvers<Response>()
+    fakeApi({ ...signedIn, 'GET /api/v1/profile': () => pending.promise })
+
+    render(
+      <SessionProvider>
+        <ProfileStatus />
+      </SessionProvider>,
+    )
+    await screen.findByText('Profile pending')
+    await act(async () => {
+      if (expected === 'auto auto') pending.reject(new TypeError('Failed to fetch'))
+      else pending.resolve(json(200, { ...PROFILE, clock: '24h', weekStart: 'sunday' }))
+    })
+    expect(screen.getByRole('status').textContent).toBe(expected)
   })
 
   it('goes to sign-in, without a page to return to, after signing out', async () => {

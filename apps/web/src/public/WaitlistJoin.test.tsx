@@ -124,7 +124,7 @@ describe('public waitlist entry', () => {
     expect(screen.getByRole('main').textContent).not.toContain(email)
   })
 
-  it('sends the requested email language while the selected catalogue is downloading', async () => {
+  it('keeps the visitor clock and sends the requested language while downloading the catalogue', async () => {
     const download = holdTestCatalogue('de', 'common')
     const endpoint = 'POST /api/v1/public/ada/intro/waitlist'
     const api = fakeApi({
@@ -133,8 +133,11 @@ describe('public waitlist entry', () => {
     })
     renderApp('/ada/intro')
     const user = await openForm()
+    await user.click(screen.getByText('Time display', { selector: 'summary' }))
+    await user.selectOptions(screen.getByLabelText('Time format'), '24h')
     await fill(user)
     await selectPublicLanguage(user, 'de')
+    expect(screen.getByText(/^From .*00:35/)).toBeDefined()
     await user.click(screen.getByRole('button', { name: 'Join the waitlist' }))
     await screen.findByRole('heading', { name: success })
     expect(download).toHaveBeenCalledOnce()

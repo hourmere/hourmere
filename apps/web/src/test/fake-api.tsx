@@ -161,6 +161,8 @@ export const PROFILE: Schemas['Profile'] = {
   handle: 'ada',
   timeZone: 'Europe/Berlin',
   locale: 'en',
+  clock: 'auto',
+  weekStart: 'auto',
   createdAt: '2026-10-01T09:00:00.000Z',
   updatedAt: '2026-10-01T09:00:00.000Z',
 }

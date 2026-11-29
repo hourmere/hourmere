@@ -1,4 +1,5 @@
 import { type FormEvent, useCallback, useId, useState } from 'react'
+import { useAdminTimePreferences } from '../admin-time-preferences.ts'
 import { api, type Schemas, unwrap } from '../api/client.ts'
 import { errorMessage, isOrganizationContextChanged, RequestError } from '../api/errors.ts'
 import { loadProfile } from '../api/resources.ts'
@@ -513,6 +514,7 @@ function EventResults({
   onActor: (type: string, id: string) => void
 }) {
   const { t, ui, formatLocale } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const load = useCallback(
     async (signal: AbortSignal): Promise<EventsOutcome> => {
       try {
@@ -570,7 +572,7 @@ function EventResults({
       </p>
     )
   const page = outcome.data
-  const format = zoned(timeZone, formatLocale)
+  const format = zoned(timeZone, formatLocale, clock)
   return (
     <section className="stack" aria-label={t('Audit events')}>
       {page.data.length === 0 ? (

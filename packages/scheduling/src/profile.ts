@@ -1,5 +1,5 @@
 // The caller's profile: the public handle in their booking URLs (/{handle}/{slug}), their
-// time zone and locale. It belongs to the user, not to an organization.
+// time zone, locale and admin display preferences. It belongs to the user.
 import {
   DISPLAY_NAME_MAX_LENGTH,
   SCIM_MANAGED_RESOURCE_CODE,
@@ -7,9 +7,11 @@ import {
 } from '@hourmere/auth'
 import {
   CLAIM_RESERVED_HANDLES,
+  type ClockPreference,
   isClaimReservedHandle,
   isReservedName,
   RESERVED_NAMES,
+  type WeekStartPreference,
 } from '@hourmere/core'
 import type { Db } from '@hourmere/db'
 import { scimManagedMember } from '@hourmere/db/scim-suspension'
@@ -25,6 +27,8 @@ export interface Profile {
   timeZone: string
   /** BCP 47 language tag, e.g. `en` or `pt-BR`. */
   locale: string
+  clock: ClockPreference
+  weekStart: WeekStartPreference
   createdAt: string
   updatedAt: string
 }
@@ -33,6 +37,8 @@ export interface ProfileInput {
   handle: string
   timeZone: string
   locale: string
+  clock?: ClockPreference | undefined
+  weekStart?: WeekStartPreference | undefined
 }
 
 /** Lowercase letters, digits and inner hyphens, 1–40 characters (the `profiles` CHECK). */
@@ -57,7 +63,7 @@ const notFound = () =>
 export async function getProfile(ctx: ServiceContext): Promise<Profile> {
   const row = await ctx.db
     .selectFrom('profiles')
-    .select(['handle', 'time_zone', 'locale', 'created_at', 'updated_at'])
+    .select(['handle', 'time_zone', 'locale', 'clock', 'week_start', 'created_at', 'updated_at'])
     .where('user_id', '=', ctx.principal.user.id)
     .executeTakeFirst()
   if (!row) throw notFound()
@@ -67,7 +73,8 @@ export async function getProfile(ctx: ServiceContext): Promise<Profile> {
 /**
  * Creates the caller's profile or replaces it. `created` tells which happened. The time
  * zone and locale are stored normalized (`europe/berlin` → `Europe/Berlin`, `pt-br` →
- * `pt-BR`).
+ * `pt-BR`). Omitted display preferences stay unchanged on existing profiles, and default
+ * to `auto` on creation.
  */
 export async function putProfile(
   ctx: ServiceContext,
@@ -90,11 +97,13 @@ export async function putProfile(
     eb.val(handle).as('handle'),
     eb.val(timeZone).as('time_zone'),
     eb.val(locale).as('locale'),
+    eb.val(input.clock ?? 'auto').as('clock'),
+    eb.val(input.weekStart ?? 'auto').as('week_start'),
   ])
   try {
     const row = await ctx.db
       .insertInto('profiles')
-      .columns(['user_id', 'handle', 'time_zone', 'locale'])
+      .columns(['user_id', 'handle', 'time_zone', 'locale', 'clock', 'week_start'])
       .expression(
         keptOnly
           ? proposed.where(({ exists, selectFrom }) =>
@@ -112,6 +121,8 @@ export async function putProfile(
           handle: eb.ref('excluded.handle'),
           time_zone: eb.ref('excluded.time_zone'),
           locale: eb.ref('excluded.locale'),
+          ...(input.clock !== undefined && { clock: eb.ref('excluded.clock') }),
+          ...(input.weekStart !== undefined && { week_start: eb.ref('excluded.week_start') }),
         }))
         return keptOnly ? update.whereRef('profiles.handle', '=', 'excluded.handle') : update
       })
@@ -120,6 +131,8 @@ export async function putProfile(
         'handle',
         'time_zone',
         'locale',
+        'clock',
+        'week_start',
         'created_at',
         'updated_at',
         sql<boolean>`old.user_id IS NULL`.as('created'),
@@ -254,6 +267,8 @@ function toProfile(row: {
   handle: string
   time_zone: string
   locale: string
+  clock: string
+  week_start: string
   created_at: Date
   updated_at: Date
 }): Profile {
@@ -261,6 +276,9 @@ function toProfile(row: {
     handle: row.handle,
     timeZone: row.time_zone,
     locale: row.locale,
+    // The profiles table enforces the same allowed values.
+    clock: row.clock as ClockPreference,
+    weekStart: row.week_start as WeekStartPreference,
     createdAt: timestamp(row.created_at),
     updatedAt: timestamp(row.updated_at),
   }

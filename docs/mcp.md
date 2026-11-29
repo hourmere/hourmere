@@ -140,6 +140,7 @@ to pass a private continuation to the invitee.
 | `retry_conference` | — | `retry-meeting` | `full, bookings` |
 | `retry_calendar_copy` | — | `retry-calendar-copy` | `full, bookings` |
 | `get_profile` | — | `profile` | `full, read, bookings` |
+| `update_profile` | — | `update-profile` | `full` |
 | `list_event_types` | — | `catalog` | `full, read, bookings` |
 | `get_event_type` | — | `event` | `full, read, bookings` |
 | `set_event_type_notifications` | — | `set-event-notifications` | `full` |

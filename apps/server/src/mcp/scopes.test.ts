@@ -34,6 +34,7 @@ const all = [
   'cancel_group_occurrence',
   'get_booking_activity',
   'get_profile',
+  'update_profile',
   'list_event_types',
   'get_event_type',
   'set_event_type_notifications',
@@ -123,6 +124,7 @@ const ssoDisabled = { error: 'sso_disabled' }
 // Full scope only: audit reads reveal who did what (see api-key-operations.ts).
 const auditReads = new Set(['list_audit_events', 'get_audit_log_settings'])
 const configurationWrites = new Set([
+  'update_profile',
   'create_routing_form',
   'update_routing_form',
   'archive_routing_form',
@@ -548,6 +550,7 @@ describe('CLI scope parity', () => {
     ['branding set', 'set_branding'],
     ['whoami', 'whoami'],
     ['profile', 'get_profile'],
+    ['update-profile', 'update_profile'],
     ['catalog', 'list_event_types'],
     ['team-home', 'get_public_team'],
     ['event', 'get_event_type'],

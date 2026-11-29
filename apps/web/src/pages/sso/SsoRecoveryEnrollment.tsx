@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { api, unwrap } from '../../api/client.ts'
 import { isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
 import type { AppShellContext } from '../../components/AppShell.tsx'
@@ -7,6 +8,7 @@ import { UserContentMessage } from '../../components/UserContent.tsx'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { MessageKey } from '../../i18n/translate.ts'
 import { useMe, useSession } from '../../session.tsx'
+import { dateTimeFormatter } from '../../time-preferences.ts'
 import type { RecoveryNomination } from './recovery-nomination.ts'
 import { SsoFreshProof } from './SsoFreshProof.tsx'
 import {
@@ -119,6 +121,7 @@ export function SsoRecoveryNomination({
   onClose: () => void
 }) {
   const { locale, t } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const { organization, sso } = useMe()
   const shell = useOutletContext<AppShellContext | null>()
   const { confirmReload } = useSession()
@@ -131,7 +134,7 @@ export function SsoRecoveryNomination({
   const stepUpProviders = ssoStepUpProviders(sso, shell)
   const formattedExpiry =
     expiresAt && Number.isFinite(Date.parse(expiresAt))
-      ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
+      ? dateTimeFormatter(locale, { dateStyle: 'medium', timeStyle: 'short' }, clock).format(
           new Date(expiresAt),
         )
       : null

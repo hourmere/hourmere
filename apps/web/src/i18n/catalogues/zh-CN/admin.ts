@@ -3704,6 +3704,13 @@ export const admin = {
   'Remaining bookings will not be processed. Their original bookings stay unchanged.':
     '尚未处理的预约将停止交接，相应的原预约保持不变。',
 
+  // Time preferences
+  'Time format': '时间格式',
+  'First day of the week': '每周起始日',
+  'Automatic (by language)': '自动（按语言）',
+  '12-hour clock': '12 小时制',
+  '24-hour clock': '24 小时制',
+
   // Webhook secret rotation
   'Grace period': '宽限期',
   '24 hours': '24 小时',
