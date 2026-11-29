@@ -7,6 +7,7 @@ import {
   openApiDocument,
   PUBLIC_URL,
   productApp,
+  resolve,
   responseAndRequestStrictness,
   type TestApp,
 } from './test-app.ts'
@@ -19,6 +20,34 @@ describe('profile routes in the OpenAPI document', () => {
     expect(responseAndRequestStrictness(doc, ['/api/v1/profile', '/api/v1/profile/name'])).toEqual({
       closedResponses: [],
       openRequests: [],
+    })
+  })
+
+  it('keeps legacy profile writes valid and the original read fields available', async () => {
+    const doc = await openApiDocument(productApp({} as Db))
+    const route = doc.paths['/api/v1/profile']
+    const request = route?.put?.requestBody?.content?.['application/json']?.schema
+    const response = route?.get?.responses['200']?.content?.['application/json']?.schema
+    if (!request || !response) throw new Error('Missing profile PUT or GET schema')
+
+    const input = resolve(doc, request)
+    expect(input.required).toHaveLength(3)
+    expect(input.required).toEqual(expect.arrayContaining(['handle', 'timeZone', 'locale']))
+    expect(input.properties).toMatchObject({
+      clock: { type: 'string' },
+      weekStart: { type: 'string' },
+    })
+
+    const output = resolve(doc, response)
+    expect(output.required).toEqual(
+      expect.arrayContaining(['handle', 'timeZone', 'locale', 'createdAt', 'updatedAt']),
+    )
+    expect(output.properties).toMatchObject({
+      handle: { type: 'string' },
+      timeZone: { type: 'string' },
+      locale: { type: 'string' },
+      createdAt: { type: 'string', format: 'date-time' },
+      updatedAt: { type: 'string', format: 'date-time' },
     })
   })
 
@@ -180,10 +209,18 @@ describe.skipIf(!serverUrl)('profile routes', () => {
       status: 200,
       body: { handle: visitorInput.handle, clock: 'auto', weekStart: 'auto' },
     })
-    expect(await api.put('/api/v1/profile', { ...input, locale: 'de' })).toMatchObject({
+    const legacySave = await api.put('/api/v1/profile', { ...input, locale: 'de' })
+    expect(legacySave).toMatchObject({
       status: 200,
-      body: { locale: 'de', clock: '24h', weekStart: 'saturday' },
+      body: {
+        handle: input.handle,
+        timeZone: 'Europe/Berlin',
+        locale: 'de',
+        clock: '24h',
+        weekStart: 'saturday',
+      },
     })
+    expect(await api.get('/api/v1/profile')).toEqual(legacySave)
 
     const f = createFixtures(t.db)
     await f.schedule(owner.id, { timeZone: 'Europe/Berlin' })

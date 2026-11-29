@@ -48,6 +48,19 @@ describe('time display preferences', () => {
     expect(twelve.dateTime(afternoon.toISOString())).toContain('下午2:05')
   })
 
+  it('keeps 200 formatters and evicts the least recently used entry', () => {
+    const formatter = (index: number) => dateTimeFormatter(`en-US-x-cache-${index}`, options)
+    const frequentlyUsed = formatter(0)
+    const leastRecentlyUsed = formatter(1)
+    for (let i = 2; i < 200; i++) formatter(i)
+
+    expect(formatter(0)).toBe(frequentlyUsed)
+    formatter(200)
+
+    expect(formatter(0)).toBe(frequentlyUsed)
+    expect(formatter(1)).not.toBe(leastRecentlyUsed)
+  })
+
   it.each(['auto', '12h', '24h'] as const)(
     'keeps spring gaps and fall repeated times in their local zone with %s',
     (clock) => {

@@ -82,9 +82,27 @@ test('an invitee can reschedule then cancel through a scrubbed manage-token frag
   const slots = page.waitForResponse((r) => r.url().includes('/slots') && r.status() === 200)
   await page.goto(app.url + app.personalPath)
   await slots
+  const calendar = page.getByRole('grid')
+  await expect(calendar.locator('button.day-available').first()).toBeVisible()
+  await expect(calendar.getByRole('columnheader').first()).toHaveAttribute('abbr', 'Sunday')
+  const middle = calendar.locator('button[data-day$="-15"]')
+  const middleDay = await middle.getAttribute('data-day')
+  if (!middleDay) throw new Error('Expected the middle day of the booking calendar')
+  const middleDate = Temporal.PlainDate.from(middleDay)
+  const sunday = middleDate.subtract({ days: middleDate.dayOfWeek % 7 })
+  await middle.press('Home')
+  await expect(calendar.locator(`[data-day="${sunday}"]`)).toBeFocused()
+  await page.keyboard.press('End')
+  await expect(calendar.locator(`[data-day="${sunday.add({ days: 6 })}"]`)).toBeFocused()
+
   await pickSlot(page, page)
   await fillInvitee(page)
   await page.getByRole('button', { name: 'Confirm booking' }).click()
+  await expect(page.getByRole('heading', { name: 'You’re booked', exact: true })).toBeVisible()
+  const summaryTime = page.locator('.booking-details dd').filter({ has: page.locator('time') })
+  await expect(summaryTime).toContainText(/\b(?:AM|PM)\b/)
+  const originalStart = await summaryTime.locator('time').getAttribute('datetime')
+  if (!originalStart) throw new Error('Expected the confirmed booking start')
   const managePage = `${app.url}/booking`
   const link = await page.getByLabel('Your link to change or cancel this booking').inputValue()
   expect(link.startsWith(`${managePage}#token=`)).toBe(true)
@@ -95,6 +113,9 @@ test('an invitee can reschedule then cancel through a scrubbed manage-token frag
     window.location.hash = hash
   }, link.slice(managePage.length))
   await expect.poll(() => page.evaluate(() => window.location.hash === '')).toBe(true)
+  await expect(page.getByRole('heading', { name: 'Your booking', exact: true })).toBeVisible()
+  await expect(summaryTime).toContainText(/\b(?:AM|PM)\b/)
+  await expect(summaryTime.locator('time')).toHaveAttribute('datetime', originalStart)
   const movingSlots = page.waitForResponse((r) => r.url().includes('/slots') && r.status() === 200)
   await page.getByRole('button', { name: 'Reschedule', exact: true }).click()
   await movingSlots
@@ -103,6 +124,8 @@ test('an invitee can reschedule then cancel through a scrubbed manage-token frag
   await expect(
     page.getByText('Your booking is moved to the new time.', { exact: true }),
   ).toBeVisible()
+  await expect(summaryTime).toContainText(/\b(?:AM|PM)\b/)
+  await expect(summaryTime.locator('time')).not.toHaveAttribute('datetime', originalStart)
   await page.getByRole('button', { name: 'Cancel booking', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Cancel this booking?' })).toBeVisible()
   await page.getByLabel(/Reason/).fill('Fixture cleanup')

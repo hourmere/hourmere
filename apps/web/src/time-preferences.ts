@@ -9,6 +9,7 @@ export interface TimePreferences {
 
 export const AUTO_TIME_PREFERENCES: TimePreferences = { clock: 'auto', weekStart: 'auto' }
 
+const MAX_CACHED_FORMATTERS = 200
 const formatters = new Map<string, Intl.DateTimeFormat>()
 
 /** Keep the caller's locale, zone, and date pattern while applying its chosen clock. */
@@ -29,10 +30,18 @@ export function dateTimeFormatter(
   // A formatter captures the runtime defaults when it is created.
   if (!locale || !resolved.timeZone) return new Intl.DateTimeFormat(locale, resolved)
   const key = JSON.stringify([locale, resolved])
-  let formatter = formatters.get(key)
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat(locale, resolved)
-    formatters.set(key, formatter)
+  const cached = formatters.get(key)
+  if (cached) {
+    // Map iteration follows insertion order. Move this entry to the newest end.
+    formatters.delete(key)
+    formatters.set(key, cached)
+    return cached
+  }
+  const formatter = new Intl.DateTimeFormat(locale, resolved)
+  formatters.set(key, formatter)
+  if (formatters.size > MAX_CACHED_FORMATTERS) {
+    const oldest = formatters.keys().next()
+    if (!oldest.done) formatters.delete(oldest.value)
   }
   return formatter
 }
