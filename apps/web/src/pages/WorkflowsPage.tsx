@@ -332,7 +332,7 @@ function WorkflowListPage({
                   <p id={promptId}>{t(actions[selection.action].prompt)}</p>
                   <div className="confirm-buttons">
                     <button
-                      className={`button button-small ${selection.action === 'delete' ? 'button-danger' : 'button-primary'}`}
+                      className={`button button-small button-wrap ${selection.action === 'delete' ? 'button-danger' : 'button-primary'}`}
                       type="button"
                       disabled={busy}
                       onClick={confirm}

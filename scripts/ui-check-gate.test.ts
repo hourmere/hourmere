@@ -33,6 +33,15 @@ function fullAxeMatrix() {
   return axeMatrix
 }
 
+const pseudoShardCount = 4
+const pseudoListings: ReturnType<typeof listUiMeasurements>[] = []
+function pseudoShardListing(shard: number) {
+  const listing =
+    pseudoListings[shard - 1] ?? listUiMeasurements('pseudo-layout', `${shard}/${pseudoShardCount}`)
+  pseudoListings[shard - 1] = listing
+  return listing
+}
+
 async function copySummary(directory: string, gate: string) {
   const summarySource = await readFile(
     process.env.HOURMERE_UI_SUMMARY_MODULE ??
@@ -184,18 +193,21 @@ describe('blocking UI gate', () => {
     expect(gate({ executions: [execution, execution] }).passed).toBe(false)
   })
 
-  it.each(['layout', 'a11y', 'cross-engine'] as const)('fails nonzero %s browser exit', (suite) => {
-    const result = gate({
-      suite,
-      reports: [],
-      expected: [],
-      executions: [{ suite, exitCode: 7, blocking: false }],
-    })
-    expect(result.passed).toBe(false)
-    expect(result.failures).toContain(
-      `Browser execution failed (exit 7); see the Run ${suite} measurement step log`,
-    )
-  })
+  it.each(['layout', 'a11y', 'cross-engine', 'pseudo-layout'] as const)(
+    'fails nonzero %s browser exit',
+    (suite) => {
+      const result = gate({
+        suite,
+        reports: [],
+        expected: [],
+        executions: [{ suite, exitCode: 7, blocking: false }],
+      })
+      expect(result.passed).toBe(false)
+      expect(result.failures).toContain(
+        `Browser execution failed (exit 7); see the Run ${suite} measurement step log`,
+      )
+    },
+  )
 
   it('passes a successful cross-engine execution', () => {
     expect(
@@ -602,6 +614,111 @@ describe('matrix-derived report completeness', () => {
     expect(selected.map(reportIdentity).sort()).toEqual(expected)
   }, 120_000)
 
+  it('partitions both pseudo-locales at every viewport across all four shards', async () => {
+    const full = await listExpectedReports('pseudo-layout')
+    const shards: ReportIdentity[][] = []
+    const viewportMatrix = [
+      { width: 320, height: 568 },
+      { width: 390, height: 844 },
+      { width: 768, height: 1024 },
+      { width: 1280, height: 720 },
+    ]
+    const expected = viewportMatrix.flatMap((viewport) =>
+      auditPages.flatMap(({ id: page }) =>
+        (['en-XA', 'ar-XB'] as const).map((locale) =>
+          reportIdentity({ kind: 'pseudo-layout', page, locale, viewport, theme: 'light' }),
+        ),
+      ),
+    )
+    type ListedSuite = Awaited<ReturnType<typeof listUiMeasurements>>['listing']['suites'][number]
+    function titles(node: ListedSuite): string[] {
+      return [
+        ...(node.specs ?? []).flatMap((spec) => spec.tests.map(() => spec.title)),
+        ...(node.suites ?? []).flatMap(titles),
+      ]
+    }
+    const selectedTitles: string[] = []
+    for (let shard = 1; shard <= pseudoShardCount; shard++) {
+      const { listing } = await pseudoShardListing(shard)
+      shards.push(expectedFromPlaywrightList(listing, 'pseudo-layout', new Map()))
+      selectedTitles.push(...listing.suites.flatMap(titles))
+    }
+    expect(selectedTitles.filter((title) => title.startsWith('detects clipped'))).toHaveLength(1)
+    expect(shards.every((shard) => shard.length > 0)).toBe(true)
+    expect(full.map(reportIdentity).sort()).toEqual(expected.sort())
+    expect(shards.flat().map(reportIdentity).sort()).toEqual(expected)
+  }, 120_000)
+
+  it('blocks a pseudo-localised shard with a missing report or scan error', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'hourmere-ui-pseudo-summary-'))
+    directories.push(directory)
+    const { listing } = await pseudoShardListing(1)
+    const expected = expectedFromPlaywrightList(listing, 'pseudo-layout', new Map())
+    const fixtureGate = join(directory, 'gate.mts')
+    await writeFile(
+      fixtureGate,
+      `export * from ${JSON.stringify(gateModule)}
+const expected = ${JSON.stringify(expected)}
+export async function loadExpectedReports(suite, shard) {
+  if (suite !== 'pseudo-layout' || shard !== '1/4') throw new Error('Expected the pseudo-layout shard')
+  return { expected, allExpected: expected }
+}
+`,
+    )
+    const summary = await copySummary(directory, fixtureGate)
+    for (const { page, locale, viewport } of expected) {
+      const path = join(directory, `pseudo-${viewport.width}-${locale}-${page}.json`)
+      await writeFile(
+        path,
+        JSON.stringify({
+          page,
+          locale,
+          width: viewport.width,
+          findings: {
+            overflow: [{ code: 'document-overflow' }],
+            extra: [{ code: 'unmarked-copy', selector: 'UI_GATE_PRIVACY_CANARY_NONSECRET' }],
+          },
+        }),
+      )
+    }
+    await writeFile(
+      join(directory, 'pseudo-layout-execution.json'),
+      JSON.stringify({
+        kind: 'execution',
+        schemaVersion: 1,
+        suite: 'pseudo-layout',
+        exitCode: 0,
+        blocking: false,
+      }),
+    )
+    const summarize = () =>
+      spawnSync(process.execPath, [summary, directory, '--suite=pseudo-layout', '--shard=1/4'], {
+        encoding: 'utf8',
+        env: { ...process.env, GITHUB_STEP_SUMMARY: '' },
+      })
+    const clean = summarize()
+    expect(clean.status, clean.stderr).toBe(0)
+    expect(clean.stdout).toContain(`Expected reports / 预期报告：${expected.length}`)
+    expect(clean.stdout).not.toContain('UI_GATE_PRIVACY_CANARY_NONSECRET')
+    const report = expected.find(({ locale }) => locale === 'ar-XB')
+    if (!report) throw new Error('Expected an RTL pseudo-localisation report')
+    const { page, locale, viewport } = report
+    const path = join(directory, `pseudo-${viewport.width}-${locale}-${page}.json`)
+    await rm(path)
+    const missing = summarize()
+    expect(missing.status, missing.stderr).toBe(1)
+    expect(missing.stdout).toContain('Missing reports: 1')
+    await writeFile(
+      path,
+      JSON.stringify({ page, locale, width: viewport.width, findings: { scanError: 'measure' } }),
+    )
+    const scanError = summarize()
+    expect(scanError.status, scanError.stderr).toBe(1)
+    expect(scanError.stdout).toContain(
+      `| ${page} | ${viewport.width}x${viewport.height} | ar-XB | light | scan-error | — | — |`,
+    )
+  }, 30_000)
+
   it('makes the terminal summary red for regression, loss, unreadable JSON and browser exit', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'hourmere-ui-gate-summary-'))
     directories.push(directory)
@@ -748,6 +865,10 @@ export async function loadExpectedReports(suite) {
           .replace(
             "'./layout-shards.ts'",
             JSON.stringify(new URL('tools/e2e/layout-shards.ts', root).href),
+          )
+          .replace(
+            "'./pseudo-layout-matrix.ts'",
+            JSON.stringify(new URL('tools/e2e/pseudo-layout-matrix.ts', root).href),
           )
           .replace("'./reports.ts'", JSON.stringify(new URL('tools/e2e/reports.ts', root).href))
           .replace(

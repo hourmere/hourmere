@@ -149,7 +149,7 @@ export function EventTypeEditorLayout({
           <button
             ref={trigger}
             type="button"
-            className="button"
+            className="button button-wrap"
             aria-haspopup="dialog"
             onClick={() => setOpen(true)}
           >

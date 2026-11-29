@@ -4,11 +4,15 @@ description: Choose a registered interface language, with English fallback and l
 ---
 
 Public booking, cancellation and rescheduling pages, embedded widgets and notification
-emails are available in English, Simplified Chinese, German, French, Spanish and Brazilian Portuguese. The account
-and sign-in interfaces remain available in English and Simplified Chinese. In the signed-in
-app, open the **Account menu** and choose **Interface language**. The account button is at
-the bottom of the sidebar on wide screens and below the navigation tabs on narrow screens.
+emails are available in English, Simplified Chinese, German, French, Spanish and Brazilian
+Portuguese. The general account and sign-in interfaces remain available in English and
+Simplified Chinese. Open the **Account menu** to choose the interface language. The account
+button is at the bottom of the sidebar on wide screens and below the navigation tabs on
+narrow screens.
 The language control is also available on sign-in and standalone public booking pages.
+
+The [Booking activity report](/docs/analytics) offers all six languages. Choose its language
+using the **Interface language** control beside the report title.
 
 On standalone public pages and the email sign-in confirmation page, open the globe button
 beside the current language to choose another language. The current choice has a check mark.
@@ -106,8 +110,8 @@ completion messages contain no booking or attendee data.
 When opening a page in a language other than English, Hourmere waits briefly for its
 translations and shows a loading placeholder. If the download takes longer, the page opens
 in English and updates when the translations arrive. If the download fails, the page stays
-usable in English and selecting the language again retries the download. Widget controls
-follow the same fallback when they load.
+usable in English without reloading or losing the current form. Selecting the language
+again retries the download. Widget controls follow the same fallback when they load.
 Meeting poll and waitlist emails, personalized setup guides, and the initial language for
 workflow previews and new profiles follow your language preference during English fallback.
 

@@ -2,12 +2,8 @@ import type { Page } from '@playwright/test'
 import type { components } from '../../apps/web/src/api/schema.d.ts'
 import { accountMenuButton, accountMenuPanel } from './account-menu.ts'
 import {
-  AUDIT_CONFIRMATION_EMAIL,
-  AUDIT_EMAIL,
-  AUDIT_GUEST_NAME,
   AUDIT_NOW,
-  AUDIT_TEAM_NAME,
-  AUDIT_TITLE,
+  type AuditFixtureState,
   visualMaskSelector,
   visualMaskText,
 } from './audit-data.ts'
@@ -213,15 +209,18 @@ export function verifyAuditPath(actualUrl: string, expectedPath: string) {
     throw new Error('Synthetic audit state opened an unexpected route')
 }
 
-async function verifyAuditContent(page: Page, id: AuditPageId) {
+async function verifyAuditContent(page: Page, id: AuditPageId, fixture: AuditFixtureState) {
+  const { text } = fixture
   switch (id) {
     case 'host':
-      await page.locator('.event-card-title').filter({ hasText: AUDIT_TITLE }).waitFor()
+      if (fixture.longText)
+        await page.getByRole('heading', { name: text.hostName, exact: true }).waitFor()
+      await page.locator('.event-card-title').filter({ hasText: text.title }).waitFor()
       break
     case 'booking':
     case 'team-booking':
     case 'booking-detail':
-      await page.getByRole('heading', { name: AUDIT_TITLE, exact: true }).waitFor()
+      await page.getByRole('heading', { name: text.title, exact: true }).waitFor()
       break
     case 'booking-form':
       await page.locator('.details-step form input[type="email"]').waitFor()
@@ -229,21 +228,23 @@ async function verifyAuditContent(page: Page, id: AuditPageId) {
     case 'booking-confirmation':
       await page
         .locator('.confirmation .booking-details')
-        .getByText(AUDIT_TITLE, { exact: true })
+        .getByText(text.title, { exact: true })
         .waitFor()
+      if (text.meetingUrl)
+        await page.locator('.confirmation').locator(`a[href="${text.meetingUrl}"]`).waitFor()
       break
     case 'booking-time-zone':
       await page.locator('.tz-panel [role="listbox"]:visible').waitFor()
       break
     case 'embedded-booking':
-      await page.locator('.public-embedded .event-title').filter({ hasText: AUDIT_TITLE }).waitFor()
+      await page.locator('.public-embedded .event-title').filter({ hasText: text.title }).waitFor()
       break
     case 'oauth-consent':
       await page.getByRole('button', { name: /^(Allow access|允许访问)$/ }).waitFor()
       await page.getByText('Synthetic audit connector', { exact: true }).waitFor()
       break
     case 'manage':
-      await page.locator('.booking-details').getByText(AUDIT_TITLE, { exact: true }).waitFor()
+      await page.locator('.booking-details').getByText(text.title, { exact: true }).waitFor()
       break
     case 'manage-routing-answers':
       await page
@@ -259,18 +260,18 @@ async function verifyAuditContent(page: Page, id: AuditPageId) {
     case 'manage-reschedule':
       await page
         .locator('.reschedule-summary .event-title')
-        .filter({ hasText: AUDIT_TITLE })
+        .filter({ hasText: text.title })
         .waitFor()
       break
     case 'event-types':
     case 'admin-account-menu':
-      await page.getByText(AUDIT_TITLE, { exact: true }).waitFor()
+      await page.getByText(text.title, { exact: true }).waitFor()
       break
     case 'event-type-editor':
     case 'event-type-editor-expanded':
     case 'availability-editor': {
       const selector = id !== 'availability-editor' ? 'input#title' : 'input#name'
-      const value = id !== 'availability-editor' ? AUDIT_TITLE : 'Synthetic working hours'
+      const value = id !== 'availability-editor' ? text.title : 'Synthetic working hours'
       await page.waitForFunction(
         ({ selector, value }) =>
           document.querySelector<HTMLInputElement>(selector)?.value === value,
@@ -279,7 +280,7 @@ async function verifyAuditContent(page: Page, id: AuditPageId) {
       break
     }
     case 'bookings':
-      await page.getByText(AUDIT_EMAIL, { exact: true }).waitFor()
+      await page.getByText(text.attendeeEmail, { exact: true }).waitFor()
       break
     case 'bookings-routing-export': {
       const panel = page.locator('.booking-export')
@@ -290,11 +291,11 @@ async function verifyAuditContent(page: Page, id: AuditPageId) {
       break
     }
     case 'team-bookings':
-      await page.locator('.team-bookings-list').getByText(AUDIT_TITLE, { exact: true }).waitFor()
-      await page.locator('main').getByText(AUDIT_TEAM_NAME, { exact: true }).waitFor()
+      await page.locator('.team-bookings-list').getByText(text.title, { exact: true }).waitFor()
+      await page.locator('main').getByText(text.teamName, { exact: true }).waitFor()
       break
     case 'team-booking-detail':
-      await page.locator('.team-booking-detail li').filter({ hasText: AUDIT_GUEST_NAME }).waitFor()
+      await page.locator('.team-booking-detail li').filter({ hasText: text.guestName }).waitFor()
       break
     case 'analytics':
       await page.locator('#activity-summary').waitFor()
@@ -319,7 +320,7 @@ async function verifyAuditContent(page: Page, id: AuditPageId) {
     case 'settings':
       await page
         .locator('section[aria-labelledby="account-heading"]')
-        .getByText('synthetic-host@hourmere.invalid', { exact: true })
+        .getByText(text.hostEmail, { exact: true })
         .waitFor()
       break
     case 'sign-in':
@@ -575,11 +576,15 @@ export async function openAuditPage(
       await page.locator('button.day-available').first().press('Enter')
       await page.locator('.slots button').first().press('Enter')
       await page.locator('.details-step form').waitFor()
-      if (id === 'booking-confirmation') {
+      if (id === 'booking-confirmation' || fixture.longText) {
         await page
           .getByLabel(/^(Your name|你的姓名)$/, { exact: true })
-          .fill('Synthetic audit invitee')
-        await page.getByLabel(/^(Email|邮箱)$/, { exact: true }).fill(AUDIT_CONFIRMATION_EMAIL)
+          .fill(fixture.text.confirmationName)
+        await page
+          .getByLabel(/^(Email|邮箱)$/, { exact: true })
+          .fill(fixture.text.confirmationEmail)
+      }
+      if (id === 'booking-confirmation') {
         await page.getByRole('button', { name: /^(Confirm booking|确认预约)$/ }).press('Enter')
         await page.locator('.confirmation').waitFor()
       }
@@ -610,7 +615,7 @@ export async function openAuditPage(
       page.url(),
       id === 'team-booking-detail' ? `/app/bookings/${fixture.teamBookingId}` : paths[id],
     )
-    await verifyAuditContent(page, id)
+    await verifyAuditContent(page, id, fixture)
     if (id === 'admin-account-menu') {
       await accountMenuButton(page).press('Enter')
       await accountMenuPanel(page)

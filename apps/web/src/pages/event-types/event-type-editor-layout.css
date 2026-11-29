@@ -6,6 +6,10 @@
   margin-block-end: var(--space-4);
 }
 
+.event-type-preview-action > .button {
+  max-inline-size: 100%;
+}
+
 .location-option-actions {
   display: flex;
   flex-wrap: wrap;

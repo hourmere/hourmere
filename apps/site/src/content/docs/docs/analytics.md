@@ -13,6 +13,18 @@ The charts show how many bookings were created, rescheduled and cancelled each d
 share a count scale so you can compare their bar heights. The totals and daily table also
 show no-shows, which are counted by meeting date.
 
+Press **Tab** to focus each chart. The left and down arrows move to the previous day, and
+the right and up arrows move to the next day. **Home** and **End** jump to the first and
+last day. A screen reader can announce the selected date and count. Each chart summarizes
+its range and total, and gives the peak day when there was activity. Press **Tab** to
+continue through the page or **Escape** to focus **View daily booking activity table**.
+The link takes you to the exact counts for every day, including days with zero activity.
+
+Hover over a day to see its count, or tap it to show and hide the same details. Use the
+**Interface language** picker on **Booking activity** to set the language for the report.
+Dates and numbers follow that language, and chart guides mark the first day of each week
+for that locale. The reporting time zone determines which day each action counts toward.
+
 Personal reports belong only to the personal account owner. Under the default team roles,
 current owners and admins can report across the whole acting organization, including with
 an API key. When custom roles are available, a current `analytics.read` grant can also

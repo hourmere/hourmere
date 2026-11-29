@@ -4,7 +4,7 @@ import type { FixtureOptions } from './fixtures.ts'
 import functional from './playwright.config.ts'
 
 const suite = process.env.HOURMERE_UI_SUITE ?? 'layout'
-if (!['layout', 'a11y', 'visual', 'cross-engine'].includes(suite)) {
+if (!['layout', 'a11y', 'visual', 'cross-engine', 'pseudo-layout'].includes(suite)) {
   throw new Error('Unknown UI measurement suite')
 }
 // Playwright ignores undefined project overrides when merging use options.
@@ -26,7 +26,7 @@ export default defineConfig<FixtureOptions>({
   // Serialize this lane so another browser cannot replace its clipboard mid-assertion.
   workers: suite === 'cross-engine' ? 1 : functional.workers,
   // Test titles are static. Keep individual durations in CI logs for shard tuning.
-  reporter: ['layout', 'a11y'].includes(suite) ? 'list' : functional.reporter,
+  reporter: ['layout', 'a11y', 'pseudo-layout'].includes(suite) ? 'list' : functional.reporter,
   testMatch:
     suite === 'cross-engine'
       ? [
@@ -70,7 +70,7 @@ export default defineConfig<FixtureOptions>({
             },
           },
         ]
-      : suite === 'layout'
-        ? [{ name: 'layout', use: { viewport: { width: 1280, height: 720 } } }]
+      : suite === 'layout' || suite === 'pseudo-layout'
+        ? [{ name: suite, use: { viewport: { width: 1280, height: 720 } } }]
         : desktopAndMobileAuditProjects,
 })

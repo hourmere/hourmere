@@ -342,9 +342,10 @@ Layout shards fail on every layout finding, scan error, browser failure or missi
 axe fails on serious/critical violations and scan/execution
 errors or missing reports. Cross-engine test failures fail the job. The layout/axe run steps
 return browser failures immediately; their summaries still run and gate UI findings after
-exceptions apply. Sanitized-report uploads remain advisory. Visual-baseline detection, visual
-comparison and baseline generation remain advisory with `continue-on-error: true`. The workflow
-is not called by CI or the release workflow and does not run in the merge queue or on release tags.
+exceptions apply. Layout and axe shards have a 20-minute job limit. Sanitized-report uploads
+remain advisory. Visual-baseline detection, visual comparison and baseline generation remain
+advisory with `continue-on-error: true`. The workflow is not called by CI or the release workflow
+and does not run in the merge queue or on release tags.
 
 Layout covers 12 CSS viewports spanning small and short phones, landscape, tablets, and
 desktop through 4K. Each CI layout shard takes one viewport and runs four full registry
@@ -421,10 +422,11 @@ npx playwright install --with-deps webkit firefox
 )
 ```
 
-Reports go to ignored `temp/ui-audit-reports/` (override `HOURMERE_UI_REPORT_DIR`). Each
-**UI checks** job appends per-page finding counts and execution status to its GitHub Actions
-summary. Download the `ui-layout-*`, `ui-a11y-*`, `ui-cross-engine-*` and `ui-visual` artifacts
-from that workflow run for sanitized JSON/Markdown; artifacts are retained for seven days.
+Reports go to ignored `temp/ui-audit-reports/` (override `HOURMERE_UI_REPORT_DIR`). Layout
+and axe summaries include per-page finding counts. The pseudo-localisation summary records
+report completeness and execution status. Download the `ui-layout-*`, `ui-a11y-*`,
+`ui-pseudo-layout-*`, `ui-cross-engine-*` and `ui-visual` artifacts from the **UI checks**
+workflow run for sanitized JSON and Markdown. Artifacts are retained for seven days.
 The `ui-visual` artifact contains browser execution metadata only. Local masked expected,
 actual and diff PNGs from failed screenshot comparisons are in `temp/ui-visual-results/`;
 CI does not upload those diff images. Findings include static selector hints made from tag,
@@ -435,7 +437,8 @@ only the innermost cause. Intentional horizontal scrollers such as the mobile ad
 use `data-layout-scroll="horizontal"`; this does not excuse document overflow.
 
 报告写入忽略目录 `temp/ui-audit-reports/`，可用 `HOURMERE_UI_REPORT_DIR` 指定位置。
-CI 摘要按页面统计问题和执行状态，脱敏报告保留七天。报告不含 DOM 文本、邮箱、网址或令牌。
+布局和 axe 摘要按页面统计问题。伪本地化摘要记录报告完整性和执行状态。脱敏报告保留七天，
+其中不含 DOM 文本、邮箱、网址或令牌。
 评审时须同时查看未完成的扫描和运行错误。预期的横向滚动容器用上述数据属性明确标记，
 该标记不豁免文档级溢出。可在 **UI checks** 运行页面下载报告；视觉任务仅上传执行状态，
 本地脱敏截图差异位于 `temp/ui-visual-results/`，CI 不上传这些差异图片。
@@ -455,11 +458,11 @@ manual; WebKit's iPhone preset does not establish real iOS compatibility.
 macOS 本地基线。仍需人工检查真机、读屏和视觉效果，iPhone 预设不能替代真机验收。
 
 The terminal summary gates layout and axe after every scan has reported, allowing scoped,
-dated exceptions to apply without aborting the matrix early. It derives the expected report
-identities from Playwright's selected matrix (`--list` with the same suite/shard), rather
-than fixed counts; missing, duplicate or unexpected reports fail. Browser failures and
-unreadable reports fail too. Axe `incomplete`, moderate and minor results remain informational:
-summaries print their counts and rule IDs for review. Use a separate report directory for
+dated exceptions to apply without aborting the matrix early. It derives expected report
+identities for layout, axe and pseudo-localisation from Playwright's selected matrix
+(`--list` with the same suite and shard). Missing, duplicate, unexpected or unreadable reports
+fail the gate, as do browser failures. The summary prints counts and rule IDs for axe
+`incomplete`, moderate and minor results for review. Use a separate report directory for
 each local lane/shard (`HOURMERE_UI_REPORT_DIR`); rerun into an empty directory so old reports
 cannot mask a loss.
 
@@ -467,6 +470,20 @@ The summary lists the first 20 unexcepted findings with page, viewport, locale, 
 category, axe rule ID and sanitized selector hint, followed by the remaining count.
 Browser failures include the exit code and point to the measurement run-step log;
 matrix-enumeration failures include the listing child's status, signal and stderr tail.
+
+The optional pseudo-localisation lane measures the same application states with expanded
+English and mirrored RTL text at 320, 390, 768 and 1280 CSS pixels. It uses a separate web
+build and synthetic long-content fixtures in each test's disposable database. The
+`ui-checks` label runs four shards, each limited to 15 minutes. The lane gates report
+completeness, scan errors and targeted regression assertions. It uploads the triage findings
+for review.
+See [Pseudo-localisation results](docs/pseudo-localisation-results.md) for the matrix
+and local reproduction commands.
+
+可选的伪本地化检测用扩展英文和镜像 RTL 文本覆盖同一批页面，宽度为 320、390、768 和 1280
+CSS 像素。它使用独立测试构建，并只将超长合成数据写入各测试的临时数据库。`ui-checks` 标签
+触发四个分片，每个最多 15 分钟。布局和 axe 分片各最多 20 分钟。伪本地化报告不全、扫描失败
+或回归断言失败会使任务失败，检测结果会作为附件上传。
 
 仓库中的终端汇总会核对 Playwright 实际矩阵的每项报告；缺失、重复、多余、无法读取的报告和
 浏览器执行错误均导致失败。axe 待人工确认项、中等和轻微问题只显示数量和规则 ID，不阻断检测。

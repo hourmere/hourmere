@@ -653,7 +653,7 @@ function CreatedPoll({
     if (!publicLink) heading.current?.focus()
   }, [publicLink])
   return (
-    <div className="stack" data-testid="meeting-poll-created">
+    <div className="stack meeting-poll-created" data-testid="meeting-poll-created">
       <section className="panel" aria-labelledby="poll-created-heading">
         <h2 id="poll-created-heading" tabIndex={-1} ref={heading}>
           {t(

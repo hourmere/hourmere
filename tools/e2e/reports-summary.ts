@@ -12,13 +12,15 @@ import {
   type BlockingSuite,
   evaluateUiGate,
   loadExpectedReports,
+  type PseudoLayoutReport,
+  readPseudoLayoutReport,
   UiMatrixEnumerationError,
   uiGateFindingsSummary,
 } from './ui-check-gate.ts'
 
 const arguments_ = process.argv.slice(2)
 const suiteArgument = arguments_.find((argument) => argument.startsWith('--suite='))?.slice(8)
-if (suiteArgument && !['layout', 'a11y', 'cross-engine'].includes(suiteArgument))
+if (suiteArgument && !['layout', 'a11y', 'cross-engine', 'pseudo-layout'].includes(suiteArgument))
   throw new Error('Expected a blocking UI measurement suite')
 const suite = suiteArgument as BlockingSuite | undefined
 const shard = arguments_.find((argument) => argument.startsWith('--shard='))?.slice(8)
@@ -27,6 +29,7 @@ const directory =
   process.env.HOURMERE_UI_REPORT_DIR ??
   'temp/ui-audit-reports'
 const reports: AuditReport[] = []
+const pseudoReports: PseudoLayoutReport[] = []
 const executions: AuditExecution[] = []
 let unreadable = 0
 try {
@@ -37,7 +40,7 @@ try {
       if (
         parsed.kind === 'execution' &&
         parsed.schemaVersion === 1 &&
-        ['layout', 'a11y', 'visual', 'cross-engine'].includes(parsed.suite) &&
+        ['layout', 'a11y', 'visual', 'cross-engine', 'pseudo-layout'].includes(parsed.suite) &&
         Number.isInteger(parsed.exitCode) &&
         parsed.exitCode >= 0 &&
         typeof parsed.blocking === 'boolean'
@@ -47,7 +50,8 @@ try {
           exitCode: parsed.exitCode,
           blocking: parsed.blocking,
         })
-      } else reports.push(safeAuditReport(parsed))
+      } else if (suite === 'pseudo-layout') pseudoReports.push(readPseudoLayoutReport(parsed))
+      else reports.push(safeAuditReport(parsed))
     } catch {
       // Do not echo file names or parser diagnostics from untrusted artifacts.
       unreadable++
@@ -80,14 +84,23 @@ if (suite) {
         ? error.message
         : 'Unable to enumerate UI measurement matrix'
   }
-  gate = evaluateUiGate({ suite, reports, executions, unreadable, ...matrix, exceptions })
+  gate = evaluateUiGate({
+    suite,
+    reports: suite === 'pseudo-layout' ? pseudoReports : reports,
+    executions,
+    unreadable,
+    ...matrix,
+    exceptions,
+  })
   if (matrixError) {
     gate.passed = false
     gate.failures.push(matrixError)
   }
 }
 const summary = [
-  auditSummary(reports),
+  suite === 'pseudo-layout'
+    ? '## Pseudo-localisation measurement report / 伪本地化检测报告'
+    : auditSummary(reports),
   ...executions.map(
     (execution) =>
       `Browser execution / 浏览器执行：${execution.suite} — exit / 退出码 ${execution.exitCode}`,
@@ -108,7 +121,7 @@ const summary = [
 ].join('\n')
 console.log(summary)
 if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary)
-if (reports.length || executions.length) {
+if (reports.length || pseudoReports.length || executions.length) {
   await writeFile(join(directory, 'summary.md'), summary)
   await writeFile(
     join(directory, 'summary.json'),

@@ -6,7 +6,7 @@ process.env.PLAYWRIGHT_NO_COPY_PROMPT = '1'
 
 // Measurement lanes are opt-in and must never change the required functional suite. A
 // project-level testIgnore replaces this list, so every project repeats it.
-const measurementSpecs = '**/{layout,a11y,visual,cross-engine}.spec.ts'
+const measurementSpecs = '**/{layout,a11y,visual,cross-engine,pseudo-layout}.spec.ts'
 
 export default defineConfig({
   testDir: './specs',
