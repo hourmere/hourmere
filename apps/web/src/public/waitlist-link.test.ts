@@ -112,7 +112,7 @@ describe('late waitlist preview response source-copy control', () => {
     .trim()
     .replace(/,$/, '')
   function assertLateResponse(value: string) {
-    const setSlot = vi.fn()
+    const setSelection = vi.fn()
     const setNotice = vi.fn()
     const handler = new Function(
       'controller',
@@ -121,7 +121,7 @@ describe('late waitlist preview response source-copy control', () => {
       'waitlistPreviewActive',
       'setNotice',
       'setSuggestion',
-      'setSlot',
+      'setSelection',
       `return (${value})`,
     )(
       { signal: { aborted: false } },
@@ -130,10 +130,10 @@ describe('late waitlist preview response source-copy control', () => {
       waitlistPreviewActive,
       setNotice,
       vi.fn(),
-      setSlot,
+      setSelection,
     )
     handler({ start, end })
-    expect(setSlot).not.toHaveBeenCalled()
+    expect(setSelection).not.toHaveBeenCalled()
     expect(setNotice).toHaveBeenCalledWith(
       'These suggestions have expired. Check the currently available times.',
     )

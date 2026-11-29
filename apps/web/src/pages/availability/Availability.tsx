@@ -123,7 +123,9 @@ function ScheduleCard({ schedule, onDefault }: { schedule: Schedule; onDefault: 
     <>
       <div className="card-main">
         <h3 className="card-title">
-          <Link to={schedulePath(schedule.id)}>{schedule.name}</Link>
+          <Link to={schedulePath(schedule.id)} className="schedule-title-link">
+            {schedule.name}
+          </Link>
           {schedule.isDefault && <span className="badge badge-success">{t('Default')}</span>}
         </h3>
         <p className="muted">{schedule.timeZone.replaceAll('_', ' ')}</p>

@@ -10,5 +10,6 @@ it('keeps narrow save actions compact and applies the measured viewport budget',
   expect(styles).toMatch(
     /@media \(min-width: 480px\)\s*\{\s*\.sticky-form-actions \{\s*display: flex;/,
   )
-  expect(styles).toMatch(/\.sticky-form-actions\[data-sticky="false"\] \{\s*position: static;/)
+  expect(bar).toContain('position: static;')
+  expect(styles).toMatch(/\.sticky-form-actions\[data-sticky="true"\] \{\s*position: sticky;/)
 })
