@@ -463,6 +463,18 @@ category, axe rule ID and sanitized selector hint, followed by the remaining cou
 Browser failures include the exit code and point to the measurement run-step log;
 matrix-enumeration failures include the listing child's status, signal and stderr tail.
 
+The optional pseudo-localisation lane measures the same application states with expanded
+English and mirrored RTL text at 320, 390, 768 and 1280 CSS pixels. It uses a separate web
+build and synthetic long-content fixtures in each test's disposable database. The
+`ui-checks` label runs four shards, each limited to 15 minutes. The lane fails on scan or
+regression assertion failures and uploads the triage findings for review.
+See [Pseudo-localisation results](docs/pseudo-localisation-results.md) for the matrix
+and local reproduction commands.
+
+可选的伪本地化检测用扩展英文和镜像 RTL 文本覆盖同一批页面，宽度为 320、390、768 和 1280
+CSS 像素。它使用独立测试构建，并只将超长合成数据写入各测试的临时数据库。`ui-checks` 标签
+触发四个分片，每个最多 15 分钟。扫描失败或回归断言失败会使任务失败，检测结果会作为附件上传。
+
 仓库中的终端汇总会核对 Playwright 实际矩阵的每项报告；缺失、重复、多余、无法读取的报告和
 浏览器执行错误均导致失败。axe 待人工确认项、中等和轻微问题只显示数量和规则 ID，不阻断检测。
 每次本地运行使用独立、空的报告目录，避免旧报告掩盖漏扫。

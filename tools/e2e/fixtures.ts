@@ -41,8 +41,6 @@ import {
   AUDIT_BOOKING_END,
   AUDIT_BOOKING_START,
   AUDIT_DESCRIPTION,
-  AUDIT_EMAIL,
-  AUDIT_GUEST_NAME,
   AUDIT_HOST_NOTE,
   AUDIT_HOST_TIME_ZONE,
   AUDIT_NOW,
@@ -51,6 +49,7 @@ import {
   AUDIT_TEAM_NAME,
   AUDIT_TITLE,
   type AuditFixtureState,
+  auditText,
 } from './audit-data.ts'
 import { startFixtureServer } from './fixture-server.ts'
 import { listenOwned, type OwnedListener } from './listeners.ts'
@@ -153,6 +152,7 @@ export interface FixtureApp {
 }
 export interface FixtureOptions {
   uiAudit: boolean
+  pseudoAudit: boolean
   notificationEditor: boolean
   slotSnippets: boolean
   waitlistSmtp: boolean
@@ -168,6 +168,7 @@ export const test = base.extend<{
   automaticMeet: boolean
   multiHostMeet: boolean
   uiAudit: boolean
+  pseudoAudit: boolean
   notificationEditor: boolean
   slotSnippets: boolean
   ssoOptOut: boolean
@@ -180,6 +181,7 @@ export const test = base.extend<{
   automaticMeet: [false, { option: true }],
   multiHostMeet: [false, { option: true }],
   uiAudit: [false, { option: true }],
+  pseudoAudit: [false, { option: true }],
   notificationEditor: [false, { option: true }],
   slotSnippets: [false, { option: true }],
   ssoOptOut: [false, { option: true }],
@@ -215,6 +217,7 @@ export const test = base.extend<{
       automaticMeet,
       multiHostMeet,
       uiAudit,
+      pseudoAudit,
       notificationEditor,
       slotSnippets,
       ssoOptOut,
@@ -1113,6 +1116,10 @@ export const test = base.extend<{
         },
         auditState: async () => {
           if (auditState) return auditState
+          const text = auditText(pseudoAudit)
+          const location = text.meetingUrl
+            ? { kind: 'link', url: text.meetingUrl }
+            : { kind: 'in_person', address: 'Synthetic meeting room' }
           // Every public audit state exercises a real scoped logo and theme palette.
           // The registry runs these fixtures in both light and dark modes.
           const auditLogo = Buffer.from(
@@ -1140,10 +1147,10 @@ export const test = base.extend<{
           }
           const eventTypeId = await f.eventType(host.organizationId, host.userId, {
             slug: 'layout-audit',
-            title: AUDIT_TITLE,
-            description: AUDIT_DESCRIPTION,
+            title: text.title,
+            description: text.description,
             minimumNoticeMinutes: 30,
-            location: { kind: 'in_person', address: 'Synthetic meeting room' },
+            location,
           })
           // Opt in only for editor measurements; other audit pages keep their
           // existing notification data and operator settings.
@@ -1173,10 +1180,10 @@ export const test = base.extend<{
               .execute()
           await f.eventType(team, null, {
             slug: 'layout-audit',
-            title: AUDIT_TITLE,
-            description: AUDIT_DESCRIPTION,
+            title: text.title,
+            description: text.description,
             minimumNoticeMinutes: 30,
-            location: { kind: 'in_person', address: 'Synthetic meeting room' },
+            location,
             hosts: [{ userId: host.userId }],
           })
           const schedule = await db
@@ -1192,7 +1199,7 @@ export const test = base.extend<{
             .execute()
           await db
             .updateTable('auth.user')
-            .set({ email: 'synthetic-host@hourmere.invalid' })
+            .set({ email: text.hostEmail, ...(pseudoAudit && { name: text.hostName }) })
             .where('id', '=', host.userId)
             .execute()
           await db
@@ -1202,7 +1209,7 @@ export const test = base.extend<{
             .execute()
           await db
             .updateTable('auth.organization')
-            .set({ name: AUDIT_TEAM_NAME })
+            .set({ name: text.teamName })
             .where('id', '=', team)
             .execute()
           await db
@@ -1248,16 +1255,17 @@ export const test = base.extend<{
             AUDIT_BOOKING_END,
             {
               eventTypeId,
-              attendee: { name: 'Synthetic long-email invitee', email: AUDIT_EMAIL },
+              attendee: { name: text.attendeeName, email: text.attendeeEmail },
             },
           )
           const manageToken = randomBytes(32).toString('base64url')
           await db
             .updateTable('bookings')
             .set({
-              title: AUDIT_TITLE,
+              title: text.title,
               created_at: AUDIT_NOW,
               manage_token_hash: createHash('sha256').update(manageToken).digest(),
+              ...(text.meetingUrl && { location: JSON.stringify(location) }),
             })
             .where('id', '=', bookingId)
             .execute()
@@ -1276,12 +1284,12 @@ export const test = base.extend<{
           )
           await db
             .updateTable('bookings')
-            .set({ title: AUDIT_TITLE, created_at: AUDIT_NOW })
+            .set({ title: text.title, created_at: AUDIT_NOW })
             .where('id', '=', overnightBookingId)
             .execute()
           const teamEventTypeId = await f.eventType(team, null, {
             slug: 'admin-layout-audit',
-            title: AUDIT_TITLE,
+            title: text.title,
             hosts: [{ userId: secondHost.userId }],
           })
           const teamBookingId = await f.booking(
@@ -1291,20 +1299,22 @@ export const test = base.extend<{
             AUDIT_BOOKING_END,
             {
               eventTypeId: teamEventTypeId,
-              attendee: { name: 'Synthetic team invitee', email: AUDIT_EMAIL },
+              attendee: { name: text.teamAttendeeName, email: text.attendeeEmail },
             },
           )
           await db
             .insertInto('booking_attendees')
             .values({
               booking_id: teamBookingId,
-              name: AUDIT_GUEST_NAME,
+              name: text.guestName,
               email: 'synthetic.team.guest@hourmere.invalid',
               time_zone: 'America/Argentina/Buenos_Aires',
               is_booker: false,
             })
             .execute()
           auditState = {
+            longText: pseudoAudit,
+            text,
             userId: host.userId,
             organizationId: host.organizationId,
             teamOrganizationId: team,

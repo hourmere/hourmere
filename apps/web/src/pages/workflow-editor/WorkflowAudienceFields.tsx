@@ -155,7 +155,11 @@ export function WorkflowConditionsFields({
               questions={questions}
             />
             <div>
-              <button type="button" className="button button-small" onClick={() => remove(index)}>
+              <button
+                type="button"
+                className="button button-small button-wrap"
+                onClick={() => remove(index)}
+              >
                 {t('Remove condition {number}', { number: index + 1 })}
               </button>
             </div>

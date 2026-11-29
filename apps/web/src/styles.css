@@ -788,11 +788,13 @@ input[readonly] {
 .api-key-scopes {
   grid-column: 1 / -1;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
+  overflow-wrap: anywhere;
 }
 
 .api-key-scopes legend {
@@ -820,7 +822,7 @@ input[readonly] {
 }
 
 .api-key-scope .hint {
-  margin-left: calc(1.2rem + var(--space-2));
+  margin-inline-start: calc(1.2rem + var(--space-2));
 }
 
 .api-key-replacement {
@@ -915,6 +917,15 @@ input[readonly] {
   white-space: normal;
   overflow-wrap: anywhere;
   text-align: center;
+}
+
+@media not all and (min-width: 480px) {
+  .button {
+    max-inline-size: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
 }
 
 /* Messages and panels */
@@ -1273,6 +1284,17 @@ input[readonly] {
 
 .table-api-keys thead th:nth-child(3) {
   width: 16%;
+}
+
+@container data-table (min-width: 880px) {
+  .table-api-keys :is(th, td) {
+    padding-inline: var(--space-2);
+  }
+
+  .table-api-keys thead .nowrap {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 .date-time {
@@ -2017,6 +2039,17 @@ input[type="radio"] {
   .table .booking-link {
     flex-wrap: nowrap;
   }
+
+  .table .booking-link > .copy {
+    min-inline-size: 0;
+  }
+
+  .table .booking-link > .copy > .button {
+    max-inline-size: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
 }
 
 .event-type-inactive th[scope="row"] a {
@@ -2030,6 +2063,7 @@ input[type="radio"] {
 
 .questions {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 
@@ -2336,6 +2370,7 @@ input[type="radio"] {
 
 .weekday-toggle {
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .weekday-off {
