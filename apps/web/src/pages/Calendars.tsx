@@ -139,6 +139,20 @@ const writebackMessages = {
 
 export function CalendarsPage() {
   const { t, text, ui, formatLocale: displayLocale } = useI18n()
+  const { clock } = useAdminTimePreferences()
+  const syncTimestamp = dateTimeFormatter(
+    displayLocale,
+    {
+      calendar: 'gregory',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
+    },
+    clock,
+  )
 
   usePageTitle('Calendars')
   const [state, reload] = useLoad(load)
@@ -711,9 +725,8 @@ export function CalendarsPage() {
                                           )
                                         : calendar.lastSyncedAt
                                           ? t('Last synchronized: {0}', {
-                                              '0': new Date(calendar.lastSyncedAt).toLocaleString(
-                                                displayLocale,
-                                                { calendar: 'gregory' },
+                                              '0': syncTimestamp.format(
+                                                new Date(calendar.lastSyncedAt),
                                               ),
                                             })
                                           : t(
@@ -1006,3 +1019,6 @@ export function CalendarsPage() {
     </div>
   )
 }
+
+import { useAdminTimePreferences } from '../admin-time-preferences.ts'
+import { dateTimeFormatter } from '../time-preferences.ts'

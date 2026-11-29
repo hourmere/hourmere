@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { useAdminTimePreferences } from '../admin-time-preferences.ts'
 import { api, type Schemas, unwrap } from '../api/client.ts'
 import { RequestError } from '../api/errors.ts'
 import { EmptyState } from '../components/EmptyState.tsx'
@@ -12,6 +13,7 @@ import { PATHS } from '../paths.ts'
 import { useMe } from '../session.tsx'
 import { useTeamManagementAccess } from '../team-management.tsx'
 import { useTeamPagePermissions } from '../team-page-permissions.ts'
+import { dateTimeFormatter } from '../time-preferences.ts'
 
 type Run = Schemas['WorkflowRunHistoryEntry']
 
@@ -146,6 +148,7 @@ function HistoryPage({
   retry: () => void
 }) {
   const { t, formatLocale } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const load = useCallback(
     async (signal: AbortSignal) => {
       try {
@@ -172,7 +175,7 @@ function HistoryPage({
   if (!page.data) return <Unavailable />
 
   const { data, nextCursor } = page.data
-  const date = new Intl.DateTimeFormat(formatLocale, { dateStyle: 'medium', timeStyle: 'short' })
+  const date = dateTimeFormatter(formatLocale, { dateStyle: 'medium', timeStyle: 'short' }, clock)
   const number = new Intl.NumberFormat(formatLocale)
   return (
     <>

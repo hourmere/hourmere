@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import * as react from 'react'
 import { type ComponentType, useCallback, useId, useState } from 'react'
 import { describe, expect, it } from 'vitest'
+import { useAdminTimePreferences } from '../admin-time-preferences.ts'
 import { api, unwrap } from '../api/client.ts'
 import { errorMessage, isOrganizationContextChanged, RequestError } from '../api/errors.ts'
 import { loadProfile } from '../api/resources.ts'
@@ -57,6 +58,7 @@ function copy(code: string) {
     useMounted,
     usePageTitle,
     useI18n,
+    useAdminTimePreferences,
     msg,
     useMe: () => ME,
     isCalendarDate,
@@ -197,7 +199,7 @@ describe('audit log source-copy negative controls', () => {
       "api.PUT('/api/v1/audit-log/settings', {\n",
     ],
     ['readOnly', '{view.canChangeRetention ? (', '{true ? ('],
-    ['zone', 'zoned(timeZone, formatLocale)', "zoned('UTC', formatLocale)"],
+    ['zone', 'zoned(timeZone, formatLocale, clock)', "zoned('UTC', formatLocale, clock)"],
     ['redactedTarget', '{target.id && <Id>{target.id}</Id>}', "{<Id>{target.id ?? 'null'}</Id>}"],
   ] as const
   it.each(cases)(

@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { api, unwrap } from '../../api/client.ts'
 import { isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
 import { ConfirmAction } from '../../components/ConfirmAction.tsx'
@@ -9,6 +10,7 @@ import type { MessageKey } from '../../i18n/translate.ts'
 import { useMe, useSession } from '../../session.tsx'
 import { useTeamManagementAccess } from '../../team-management.tsx'
 import { teamPageAllows } from '../../team-page-permissions.ts'
+import { dateTimeFormatter } from '../../time-preferences.ts'
 
 /** Contact details are requested only after current management access is confirmed. */
 export function WaitlistEditor({
@@ -127,6 +129,7 @@ const stateLabels = {
 
 function WaitlistEntries({ eventTypeId, disabled }: { eventTypeId: string; disabled: boolean }) {
   const { t, locale } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const me = useMe()
   const canRemove = teamPageAllows(me, 'waitlists.remove_entry', true)
   const access = useTeamManagementAccess()
@@ -163,11 +166,9 @@ function WaitlistEntries({ eventTypeId, disabled }: { eventTypeId: string; disab
   const [state, reload] = useLoad(load)
   const unavailable = revoked || contextChanged || disabled
   const format = (value: string, timeZone?: string) =>
-    new Intl.DateTimeFormat(locale, {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-      ...(timeZone && { timeZone }),
-    }).format(new Date(value))
+    dateTimeFormatter(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone }, clock).format(
+      new Date(value),
+    )
 
   async function remove(entryId: string) {
     if (!canRemove) return

@@ -195,15 +195,18 @@ describe.skipIf(!serverUrl)('MCP configuration catalog with real keys', () => {
         'list_schedules',
         'save_schedule_availability',
         'set_event_type_notifications',
+        'update_profile',
         'whoami',
       ])
       for (const tool of tools.filter((t) => t.name !== 'whoami')) {
         expect(tool.inputSchema.additionalProperties).toBe(false)
         expect(tool.annotations).toMatchObject({
-          readOnlyHint: !['set_event_type_notifications', 'save_schedule_availability'].includes(
-            tool.name,
-          ),
-          destructiveHint: tool.name === 'save_schedule_availability',
+          readOnlyHint: ![
+            'set_event_type_notifications',
+            'save_schedule_availability',
+            'update_profile',
+          ].includes(tool.name),
+          destructiveHint: ['save_schedule_availability', 'update_profile'].includes(tool.name),
           idempotentHint: true,
           openWorldHint: false,
         })
@@ -261,6 +264,28 @@ describe.skipIf(!serverUrl)('MCP configuration catalog with real keys', () => {
     expect(error(await call('get_profile', {}, graceTeamKey))).toEqual({
       error: 'profile_not_found',
       message: 'Create a profile with PUT /api/v1/profile',
+    })
+  })
+
+  it('updates only the caller profile with full key scope and returns the REST representation', async () => {
+    const input = {
+      handle: 'catalog-ada',
+      timeZone: 'America/Los_Angeles',
+      locale: 'en',
+      clock: '24h',
+      weekStart: 'saturday',
+    }
+    for (const restrictedKey of [readKey, bookingsKey]) {
+      expect(error(await call('update_profile', input, restrictedKey))).toMatchObject({
+        error: 'insufficient_scope',
+      })
+    }
+    expect(await rest('profile')).toMatchObject({ clock: 'auto', weekStart: 'auto' })
+    const saved = ok(await call('update_profile', input, teamKey))
+    expect(saved).toMatchObject(input)
+    expect(saved).toEqual(await rest('profile'))
+    expect(error(await call('get_profile', {}, graceTeamKey))).toMatchObject({
+      error: 'profile_not_found',
     })
   })
   it('returns full event and schedule configurations identical to REST', async () => {

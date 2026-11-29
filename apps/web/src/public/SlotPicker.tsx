@@ -3,6 +3,7 @@ import './SlotPicker.css'
 import { TimeZonePicker } from '../components/TimeZonePicker.tsx'
 import { useI18n } from '../i18n/runtime.tsx'
 import type { UiText } from '../i18n/translate.ts'
+import { firstDayOfWeek, type TimePreferences } from '../time-preferences.ts'
 import { failureMessage, loadSlotsInRange, type Slot, type SlotLoader } from './api.ts'
 import { BookingFactIcon } from './BookingFactIcon.tsx'
 import {
@@ -10,7 +11,6 @@ import {
   compareMonths,
   type DateKey,
   daysInMonth,
-  firstDayOfWeek,
   monthOf,
   parseDateKey,
   toDateKey,
@@ -18,6 +18,7 @@ import {
 } from './calendar.ts'
 import { MonthCalendar } from './MonthCalendar.tsx'
 import { dateKeyIn, formatDateKey, formatTime } from './time.ts'
+import { useVisitorTimePreferences } from './VisitorTimePreferences.tsx'
 import { type WaitlistWindow, waitlistWindow } from './waitlist-window.ts'
 
 /** How far ahead people may page (the API has no notion of "the last month with slots"). */
@@ -68,6 +69,8 @@ interface SlotPickerProps {
   timeZoneError?: UiText | undefined
   showTimeZoneIcon?: boolean
   locale: string
+  /** Signed-in callers provide the user's preferences explicitly. */
+  timePreferences?: TimePreferences | undefined
   /** The current time; slots before it are not asked for. */
   now: number
   /** A reschedule must choose a different time from the booking it replaces. */
@@ -140,6 +143,7 @@ export function SlotPicker({
   timeZoneError,
   showTimeZoneIcon,
   locale,
+  timePreferences,
   now,
   selected,
   excludeStart,
@@ -155,6 +159,8 @@ export function SlotPicker({
   noticeRole = 'alert',
 }: SlotPickerProps) {
   const { t, uiText, locale: language } = useI18n()
+  const visitorPreferences = useVisitorTimePreferences()
+  const { clock, weekStart: weekStartPreference } = timePreferences ?? visitorPreferences
 
   const headingId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
@@ -191,7 +197,10 @@ export function SlotPicker({
   const state: Loaded = loaded.request === request ? loaded : { status: 'loading' }
   // Returning to a browsed month must not silently move it, even if it is now empty.
   const autoAdvanced = useRef(initialPosition ? AUTO_ADVANCE : 0)
-  const weekStart = useMemo(() => firstDayOfWeek(locale), [locale])
+  const weekStart = useMemo(
+    () => firstDayOfWeek(locale, weekStartPreference),
+    [locale, weekStartPreference],
+  )
 
   useEffect(() => {
     onPositionChange?.({ month, day })
@@ -323,7 +332,7 @@ export function SlotPicker({
   const referenceDate =
     day ??
     (compareMonths(monthOf(focusDay), month) === 0 ? focusDay : toDateKey({ ...month, day: 1 }))
-  const labels = daySlots.map((s) => formatTime(Date.parse(s.start), timeZone, locale))
+  const labels = daySlots.map((s) => formatTime(Date.parse(s.start), timeZone, locale, { clock }))
   // Where clocks go back, one wall time happens twice: add the zone's abbreviation then.
   const repeated = new Set(labels.filter((l, i) => labels.indexOf(l) !== i))
   const emptyWindow =
@@ -443,7 +452,7 @@ export function SlotPicker({
                   {daySlots.map((slot, i) => {
                     const start = Date.parse(slot.start)
                     const label = repeated.has(labels[i] as string)
-                      ? formatTime(start, timeZone, locale, { withZone: true })
+                      ? formatTime(start, timeZone, locale, { withZone: true, clock })
                       : (labels[i] as string)
                     const isSelected = selected?.start === slot.start
                     return (

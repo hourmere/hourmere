@@ -35,6 +35,7 @@ import * as paths from './paths.ts'
 import * as picker from './SlotPicker.tsx'
 import * as slotLink from './slot-link.ts'
 import * as time from './time.ts'
+import * as visitorPreferences from './VisitorTimePreferences.tsx'
 import * as validation from './validation.ts'
 import * as visitorZone from './visitor-time-zone.ts'
 import * as waitlistJoin from './WaitlistJoin.tsx'
@@ -109,6 +110,7 @@ function pageCopy(text = source): typeof OneTimeBookingPage {
       './time.ts': time,
       './validation.ts': validation,
       './visitor-time-zone.ts': visitorZone,
+      './VisitorTimePreferences.tsx': visitorPreferences,
       './waitlist-link.ts': waitlistLink,
       './waitlist-window.ts': waitlistWindow,
       './WaitlistJoin.tsx': waitlistJoin,

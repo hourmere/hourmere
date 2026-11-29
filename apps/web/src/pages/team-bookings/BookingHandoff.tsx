@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { api, type Schemas, unwrap } from '../../api/client.ts'
 import { isOrganizationContextChanged, RequestError, requestError } from '../../api/errors.ts'
 import { zoned } from '../../format.ts'
@@ -135,6 +136,7 @@ export function BookingHandoff({
   onApplied: () => void
 }) {
   const { t, formatLocale } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const headingId = useId()
   const confirmationId = useId()
   const status = useRef<HTMLElement>(null)
@@ -150,7 +152,7 @@ export function BookingHandoff({
   const [applied, setApplied] = useState<Receipt | null>(null)
   const [failure, setFailure] = useState<MessageKey | null>(null)
   const [, updateClock] = useState(0)
-  const format = zoned(timeZone, formatLocale)
+  const format = zoned(timeZone, formatLocale, clock)
 
   useLayoutEffect(() => () => operation.current?.abort(), [])
   useLayoutEffect(() => {

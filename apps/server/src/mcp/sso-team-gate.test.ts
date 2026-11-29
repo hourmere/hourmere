@@ -58,6 +58,7 @@ const ungated: Record<string, string> = {
   'mcp:resend_waitlist_verification:personal': 'public: personal booking page waitlist',
   'mcp:resend_waitlist_verification:team': 'public: team booking page waitlist',
   'mcp:get_profile': 'personal account: the caller’s own profile',
+  'mcp:update_profile': 'personal account: the caller’s own profile',
   'mcp:list_schedules': 'personal account: schedules belong to the user',
   'mcp:get_schedule': 'personal account: schedules belong to the user',
   'mcp:get_schedule_availability': 'personal account: schedules belong to the user',

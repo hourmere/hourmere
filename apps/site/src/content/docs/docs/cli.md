@@ -116,6 +116,7 @@ for the MCP envelope. The server enforces the tool's full schema and domain rule
 | `sso providers list` | `list_sso_providers` | optional `limit` and `cursor`; [team SSO access](#read-team-single-sign-on-configuration) |
 | `sso policy` | `get_sso_policy` | `{}`; [team SSO access](#read-team-single-sign-on-configuration) |
 | `profile` | `get_profile` | `{}` |
+| `update-profile` | `update_profile` | `{"handle":"ada","timeZone":"Asia/Shanghai","locale":"en","clock":"24h","weekStart":"monday"}` |
 | `catalog` | `list_event_types` | optional `limit`, `after` |
 | `event` | `get_event_type` | `id` from `catalog` |
 | `create-event` | `create_event_type` | `slug`, `title`, `durationMinutes`; optional `allowedDurationsMinutes` and other event-type fields |

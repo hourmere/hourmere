@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { Field, type FieldErrors } from '../../components/forms.tsx'
+import { browserLocale } from '../../format.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import { dateMessage, literal, msg, type UiText } from '../../i18n/translate.ts'
 import { IntervalsEditor } from './IntervalsEditor.tsx'
@@ -7,6 +9,7 @@ import {
   type IntervalDraft,
   intervalDraft,
   intervalField,
+  intervalLabels,
   scheduleTimeZoneLabel,
   todayIn,
   toIntervals,
@@ -93,7 +96,8 @@ export function Overrides({
   errors: FieldErrors
   timeZone: string
 }) {
-  const { t, ui, locale } = useI18n()
+  const { t, ui, locale, formatLocale } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const zoneLabel = scheduleTimeZoneLabel(timeZone, locale)
   const today = todayIn(timeZone)
   const isPast = (d: OverrideDraft) => !!d.originalDate && d.originalDate < today
@@ -210,7 +214,7 @@ export function Overrides({
               <li key={d.key}>
                 {dateLabel(d.date)} —{' '}
                 {d.intervals.length
-                  ? d.intervals.map((i) => `${i.start}–${i.end}`).join(', ')
+                  ? intervalLabels(d.intervals, formatLocale ?? browserLocale(), clock)
                   : t('Unavailable all day')}
               </li>
             ))}
