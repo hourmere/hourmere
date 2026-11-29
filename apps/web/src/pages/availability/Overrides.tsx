@@ -140,7 +140,13 @@ export function Overrides({
           <legend>{t('Date override {0}', { '0': n + 1 })}</legend>
           {d.removed ? (
             <p>
-              {dateLabel(d.date)} — {t('Removal pending save')}
+              {d.date && (
+                <>
+                  <s>{dateLabel(d.date)}</s>
+                  {' — '}
+                </>
+              )}
+              <strong>{t('Removal pending save')}</strong>
             </p>
           ) : (
             <>

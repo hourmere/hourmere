@@ -299,16 +299,18 @@ export function BookingOptions({
 export function BookingDetailsStep({
   children,
   headingId,
+  scrollToStart = false,
 }: {
   children: ReactNode
   headingId?: string
+  scrollToStart?: boolean
 }) {
   const generatedId = useId()
   const id = headingId ?? generatedId
   const { t } = useI18n()
   return (
     <section className="details-step" aria-labelledby={id}>
-      <FocusHeading level={2} id={id} className="step-title">
+      <FocusHeading level={2} id={id} className="step-title" scrollToStart={scrollToStart}>
         {t('Your details')}
       </FocusHeading>
       {children}

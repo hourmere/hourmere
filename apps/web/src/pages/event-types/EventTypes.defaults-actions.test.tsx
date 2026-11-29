@@ -44,6 +44,19 @@ function setup(routes: Routes = {}) {
   })
 }
 
+it('tabs from Save changes to the link back to event types when editing', async () => {
+  setup()
+  const user = userEvent.setup()
+  renderApp(`/app/event-types/${EVENT_TYPE_ID}`)
+  const back = await screen.findByRole('link', { name: 'Back to event types' })
+  const save = screen.getByRole('button', { name: 'Save changes' })
+  save.focus()
+  await user.tab()
+  expect(document.activeElement).toBe(back)
+  await user.tab({ shift: true })
+  expect(document.activeElement).toBe(save)
+})
+
 describe('new event location defaults', () => {
   it.each([
     [true, false, 'google_meet'],

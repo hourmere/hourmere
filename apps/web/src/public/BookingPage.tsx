@@ -340,7 +340,8 @@ function BookingFlow({
   const refreshController = useRef<AbortController | null>(null)
   useEffect(() => () => refreshController.current?.abort(), [])
   const hasDurationChoices = (event.allowedDurationsMinutes?.length ?? 0) > 1
-  const [slot, setSlot] = useState<Slot | null>(null)
+  const [selection, setSelection] = useState<{ slot: Slot; picked: boolean } | null>(null)
+  const slot = selection?.slot ?? null
   const [pickerPosition, setPickerPosition] = useState<SlotPickerPosition | null>(null)
   const [version, setVersion] = useState(0)
   const [notice, setNotice] = useState<UiText | null>(null)
@@ -382,7 +383,7 @@ function BookingFlow({
   }
   const refreshDurations = useCallback(async () => {
     attempt.current = null
-    setSlot(null)
+    setSelection(null)
     setBackToPicker(true)
     refreshController.current?.abort()
     const controller = new AbortController()
@@ -471,7 +472,7 @@ function BookingFlow({
     refreshController.current?.abort()
     setDurationRefresh(null)
     attempt.current = null
-    setSlot(null)
+    setSelection(null)
     setConfirmed(null)
     setGone(false)
     setFormError(null)
@@ -516,7 +517,7 @@ function BookingFlow({
               Date.parse(candidate.end) === Date.parse(intent.end),
           )
           if (offered) {
-            setSlot(offered)
+            setSelection({ slot: offered, picked: false })
             setDirectState({ identity, status: 'selected' })
           } else done('That time is no longer available. Please pick another one.')
         } catch (error) {
@@ -557,7 +558,7 @@ function BookingFlow({
           setSuggestion('done')
           return
         }
-        if (offered) setSlot(offered)
+        if (offered) setSelection({ slot: offered, picked: false })
         else setNotice('That time is no longer available. Please pick another one.')
         setSuggestion('done')
       },
@@ -578,7 +579,7 @@ function BookingFlow({
     dismissDirect()
     // A different time starts a new intent, even if they later return to the old time.
     if (attempt.current && attempt.current.body.start !== chosen.start) attempt.current = null
-    setSlot(chosen)
+    setSelection({ slot: chosen, picked: true })
     setNotice(null)
     setFormError(null)
   }
@@ -586,7 +587,7 @@ function BookingFlow({
   function changeTime() {
     if (inFlight.current) return
     dismissDirect()
-    setSlot(null)
+    setSelection(null)
     setNow(currentTime())
     setBackToPicker(true)
   }
@@ -676,7 +677,7 @@ function BookingFlow({
         code === 'booking_changed'
       ) {
         attempt.current = null
-        setSlot(null)
+        setSelection(null)
         setBackToPicker(true)
         setNotice(
           code === 'slot_taken' && !directFlow
@@ -819,7 +820,10 @@ function BookingFlow({
               )}
             </section>
           ) : slot ? (
-            <BookingDetailsStep headingId="details-heading">
+            <BookingDetailsStep
+              headingId="details-heading"
+              scrollToStart={!embedded && selection?.picked === true}
+            >
               {directState.status === 'selected' && (
                 <p role="status">
                   {t(
@@ -854,7 +858,7 @@ function BookingFlow({
                   ) {
                     dismissDirect()
                     attempt.current = null
-                    setSlot(null)
+                    setSelection(null)
                   }
                   setValues(next)
                   setServerErrors({})
@@ -897,7 +901,7 @@ function BookingFlow({
                   onLocationChange={(id) => {
                     dismissDirect()
                     attempt.current = null
-                    setSlot(null)
+                    setSelection(null)
                     setValues((current) => ({
                       ...current,
                       locationOptionId: id,
@@ -909,7 +913,7 @@ function BookingFlow({
                   onDurationChange={(minutes) => {
                     dismissDirect()
                     attempt.current = null
-                    setSlot(null)
+                    setSelection(null)
                     setDurationMinutes(minutes)
                     setNotice(null)
                     setFormError(null)

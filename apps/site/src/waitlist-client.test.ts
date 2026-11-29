@@ -348,7 +348,7 @@ describe('waitlist layout protections', () => {
       'min-width': '0',
       'min-height': '46px',
     })
-    expect(read('./styles/global.css')).toMatch(/\.btn\s*\{[^}]*min-height: 46px/)
+    expect(read('./styles/global.css')).toMatch(/\.btn\s*\{[^}]*min-height: 2\.875rem\b/)
     for (const [source, selector] of [
       [component, '.waitlist-consent a'],
       [home, 'a[data-waitlist-link]'],

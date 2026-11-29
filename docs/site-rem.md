@@ -53,17 +53,36 @@ This slice covers all 6 baseline font-size and 19 spacing declarations in
 back-to-contents minimum target height. The remaining direct pixel lengths in
 the legal layout are border strokes and a corner radius.
 
+## Shared site foundations and components (chunks 1–2)
+
+Chunks 1 and 2 are complete. The shared container, header and footer breakpoints
+follow the browser's text-size preference. Navigation wraps on narrow screens,
+the skip link stays concealed until focused, and the logo keeps its full wordmark
+and a square mark as it fits the available space. Shared buttons and cards wrap
+long words when space is tight. The 1px separator and component border strokes
+and the visually hidden utility's 1px box remain fixed.
+
+The site browser spec checks computed sizes at a 16px browser default and the
+720px gutter, 760px navigation and 960px footer transitions. At a 32px browser
+default and a 320px viewport, it checks both themes, keyboard focus and skip
+navigation, touch targets, grid and footer reflow, and absence of clipping,
+overlap and horizontal page scroll. The theme checks also cover a stored theme
+choice overriding the system setting.
+
+Chrome 158 matched the `52ca4366a` baseline byte-for-byte in 30 full-page
+captures and 30 viewport captures with the skip link focused. The comparison
+covered the homepage at 320px, 360px, 1280px and both sides of all three
+breakpoints, plus `/privacy`, `/terms` and `/404` at 320px and 1280px, in both
+themes. Rendered box geometry and computed sizing also matched in those cases.
+
 ## Remaining one-day chunks
 
-Across the remaining sources, 34 font-size and 84 spacing declarations still carry
-pixel lengths. Each chunk below is estimated at one working day including browser
-checks, for a total of eight days. Start with foundations and shared components
-before routes that use them.
+The remaining inventory covers 23 baseline font-size and 57 spacing declarations
+with pixel lengths. Each chunk below is estimated at one working day including
+browser checks, for a total of six days.
 
 | Chunk | Scope | Acceptance focus |
 | --- | --- | --- |
-| 1 | Shared foundations in `global.css`, `SiteHeader.astro` and `Logo.astro` | Mobile navigation, skip link focus, brand alignment, theme variants and shared container widths. |
-| 2 | Shared buttons, sections, grids and cards in `global.css`, plus `SiteFooter.astro` | Touch targets, grid wrapping, focus outlines and footer columns. |
 | 3 | Homepage hero, CTA row and getting-started steps | Fluid heading sizing, wrapping actions and the hero breakpoint. |
 | 4 | Booking preview | Fit of seven day columns, available-time labels and card header at larger text sizes. |
 | 5 | Remaining homepage sections, including pricing, FAQs and closing CTA | Pricing grid readability, wrapped FAQ labels, list markers and long copy. |
