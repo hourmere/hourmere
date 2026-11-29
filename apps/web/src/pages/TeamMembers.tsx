@@ -308,6 +308,7 @@ export function TeamMembers({
             <ul className="stack">
               {state.data.members.map((member) => {
                 const own = member.userId === currentUserId
+                const memberName = member.user.name.trim()
                 const memberRoles = member.role.split(',').map((value) => value.trim())
                 const managedMembership =
                   (own || canManage) && readiness.status === 'ready'
@@ -320,10 +321,12 @@ export function TeamMembers({
                 return (
                   <li key={member.id}>
                     <div>
-                      <span className="user-content" dir="auto">
-                        <BreakableText>
-                          {member.user.name.trim() || t('Unnamed team member')}
-                        </BreakableText>
+                      <span
+                        className="user-content"
+                        dir="auto"
+                        data-l10n-value={memberName ? 'name' : undefined}
+                      >
+                        <BreakableText>{memberName || t('Unnamed team member')}</BreakableText>
                       </span>
                       {own && (
                         <>
@@ -351,7 +354,7 @@ export function TeamMembers({
                       )}
                     </div>
                     {canManage && member.user.email && (
-                      <div className="hint user-content" dir="ltr">
+                      <div className="hint user-content" dir="ltr" data-l10n-value="identifier">
                         <BreakableText>{member.user.email}</BreakableText>
                       </div>
                     )}

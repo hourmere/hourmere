@@ -3,13 +3,15 @@ export type PseudoLayoutFinding = {
   selector: string
 }
 
+type Bounds = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom' | 'height'>
+
 // This runs inside the browser. Reports contain selector hints, never DOM copy,
 // account data, form values, or link destinations.
 export function measurePseudoLayout(
   width = document.documentElement.clientWidth,
 ): PseudoLayoutFinding[] {
   const findings = new Map<string, PseudoLayoutFinding>()
-  const visibleText: { owner: Element; rect: DOMRect }[] = []
+  const visibleText: { owner: Element; rect: Bounds }[] = []
   const styleCache = new Map<Element, CSSStyleDeclaration>()
   const styleOf = (element: Element) => {
     const cached = styleCache.get(element)
@@ -31,37 +33,84 @@ export function measurePseudoLayout(
     const selector = hint(element)
     findings.set(`${code}:${selector}`, { code, selector })
   }
-  const copy = (value: string, owner: Element) => {
+  const copy = (value: string, owner: Element, attribute = false) => {
+    if (value.includes('[!!')) return
     if (
-      /[a-z]{4}/i.test(value) &&
-      !value.includes('[!!') &&
-      !/[^\u0020-\u007e\s]/.test(value.replace(/[’‘“”–—…]/g, '')) &&
-      !/(?:@|https?:\/\/)/i.test(value) &&
-      !owner.closest(
-        'bdi,time,span[lang],legend[lang],.calendar-month,.slots-day,.time-zone-segment,.user-content:not(main),.logo,.booking-link-handle,.booking-link-slug',
-      )
+      !attribute &&
+      (owner.matches(
+        '[data-l10n-value="name"],[data-l10n-value="identifier"],[data-l10n-value="date"],[data-l10n-value="brand"],[data-l10n-value="content"]',
+      ) ||
+        owner.closest(
+          'bdi,time,span[lang],legend[lang],.calendar-month,.slots-day,.time-zone-segment,.logo,.booking-link-handle,.booking-link-slug',
+        ) ||
+        /^(?:[^\s@]+@[^\s@]+|https?:\/\/\S+)$/i.test(value))
+    )
+      return
+    const control =
+      attribute || owner.closest('button,label,summary,[role="button"],[role="menuitem"]')
+    const ascii = !/[^\u0020-\u007e\s]/.test(value.replace(/[’‘“”–—…]/g, ''))
+    // Longer ASCII prose is a page-wide heuristic. Inspect short and non-Latin
+    // control labels too, where catalogue copy is expected.
+    if (
+      (ascii && /[a-z]{4}/i.test(value)) ||
+      (control && (/^[a-z]{2,3}$/i.test(value) || /[^\P{L}\p{Script=Latin}]/u.test(value)))
     )
       record('unmarked-copy', owner)
   }
   const shown = (owner: Element) => {
     const style = styleOf(owner)
     return (
-      owner.getClientRects().length > 0 &&
-      style.visibility === 'visible' &&
+      // Closed details can produce client rectangles for content the browser does not paint.
+      owner.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
       !/^inset\(\s*(?:50|100)%/.test(style.clipPath) &&
       !owner.closest('script,style,svg,option,[hidden],.sr-only,.visually-hidden,.skip-link')
     )
   }
-  const clipRects = new Map<Element, { x: boolean; y: boolean; rect: DOMRect }[]>()
+  type Clip = {
+    x: boolean
+    y: boolean
+    hardX: boolean
+    hardY: boolean
+    box: Omit<Bounds, 'height'>
+  }
+  const clipRects = new Map<Element, Clip[]>()
   const clippingAncestors = (owner: Element) => {
     const cached = clipRects.get(owner)
     if (cached) return cached
-    const clips: { x: boolean; y: boolean; rect: DOMRect }[] = []
-    for (let parent: Element | null = owner; parent; parent = parent.parentElement) {
+    const clips: Clip[] = []
+    let ancestor: Element | null = owner
+    while (ancestor) {
+      const parent: Element = ancestor
       const style = styleOf(parent)
-      const x = ['hidden', 'clip'].includes(style.overflowX)
-      const y = ['hidden', 'clip'].includes(style.overflowY)
-      if (x || y) clips.push({ x, y, rect: parent.getBoundingClientRect() })
+      // Out-of-flow boxes can escape overflow clips between them and their containing block.
+      ancestor =
+        parent instanceof HTMLElement &&
+        style.display !== 'contents' &&
+        (style.position === 'absolute' || style.position === 'fixed')
+          ? parent.offsetParent
+          : parent.parentElement
+      // Keep scanning below the document fold. Nested scrollports clip their contents.
+      if (
+        parent === document.scrollingElement ||
+        style.display === 'inline' ||
+        style.display === 'contents'
+      )
+        continue
+      const x = style.overflowX !== 'visible'
+      const y = style.overflowY !== 'visible'
+      if (!x && !y) continue
+      const hardX = ['hidden', 'clip'].includes(style.overflowX)
+      const hardY = ['hidden', 'clip'].includes(style.overflowY)
+      const rect = parent.getBoundingClientRect()
+      const left = rect.left + parent.clientLeft
+      const top = rect.top + parent.clientTop
+      clips.push({
+        x,
+        y,
+        hardX,
+        hardY,
+        box: { left, top, right: left + parent.clientWidth, bottom: top + parent.clientHeight },
+      })
     }
     clipRects.set(owner, clips)
     return clips
@@ -79,29 +128,36 @@ export function measurePseudoLayout(
     copy(value, owner)
     for (const rect of rects) {
       const clips = clippingAncestors(owner)
-      if (
-        clips.some(
-          ({ x, y, rect: box }) =>
-            (x && (rect.left < box.left - 3 || rect.right > box.right + 3)) ||
-            (y && (rect.top < box.top - 3 || rect.bottom > box.bottom + 3)),
-        )
-      ) {
-        record('clipping', owner)
-      } else {
+      let { left, right, top, bottom } = rect
+      for (const { x, y, hardX, hardY, box } of clips) {
         if (
-          (rtl ? rect.right > width + 3 : rect.left < -3) &&
-          !owner.closest('[data-layout-scroll]')
-        )
-          record('inline-overflow', owner)
-        visibleText.push({ owner, rect })
+          (hardX && (left < box.left - 3 || right > box.right + 3)) ||
+          (hardY && (top < box.top - 3 || bottom > box.bottom + 3))
+        ) {
+          record('clipping', owner)
+        }
+        if (x) {
+          left = Math.max(left, box.left)
+          right = Math.min(right, box.right)
+        }
+        if (y) {
+          top = Math.max(top, box.top)
+          bottom = Math.min(bottom, box.bottom)
+        }
+        if (right <= left || bottom <= top) break
       }
+      if (right - left <= 2 || bottom - top <= 2) continue
+      if ((rtl ? right > width + 3 : left < -3) && !owner.closest('[data-layout-scroll]')) {
+        record('inline-overflow', owner)
+      }
+      visibleText.push({ owner, rect: { left, right, top, bottom, height: bottom - top } })
     }
   }
   for (const element of document.querySelectorAll('[aria-label],[placeholder]')) {
     if (!shown(element)) continue
     for (const attribute of ['aria-label', 'placeholder']) {
       const label = element.getAttribute(attribute)
-      if (label) copy(label, element)
+      if (label) copy(label.trim(), element, true)
     }
   }
   visibleText.sort((left, right) => left.rect.top - right.rect.top)

@@ -40,10 +40,12 @@ and Simplified Chinese.
 Personal, team and one-time booking links use the full screen width on phones. The
 summary shows the meeting length, location and time-zone information with icons beside
 the text. After you choose a time, **Confirm booking** stays at the bottom as you scroll
-through your details.
+through your details. If the on-screen keyboard leaves too little room for the bottom bar,
+the button appears after the form fields and scrolls into view with them.
 
 中文：个人、团队和一次性预约链接在手机上使用全宽布局。摘要中的时长、地点和时区信息旁
 有图标。选定时间后，滚动填写资料时，“确认预约”按钮保持在屏幕底部。
+如果屏幕键盘使底部空间不足，按钮会显示在表单字段下方，可以滚动查看。
 
 ## Preview the booking page
 

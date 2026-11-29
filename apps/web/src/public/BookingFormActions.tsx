@@ -23,24 +23,30 @@ export function BookingFormActions({ active, children }: { active: boolean; chil
     const undock = () => {
       action.removeAttribute('data-docked')
       root.style.removeProperty('--booking-actions-height')
+    }
+
+    const reset = () => {
+      undock()
+      action.removeAttribute('data-viewport-constrained')
       root.style.removeProperty('--booking-viewport-inset')
     }
 
     const position = () => {
-      const height = viewport?.height ?? window.innerHeight
-      // Keep the whole form scrollable when pinch-zoomed or the keyboard leaves very little room.
       if (!media.matches || (viewport && viewport.scale !== 1)) {
-        undock()
+        reset()
         return
       }
+      const height = viewport?.height ?? window.innerHeight
+      const inset = Math.max(0, window.innerHeight - height - (viewport?.offsetTop ?? 0))
+      // Keep the keyboard inset when the submit button returns to normal form flow.
+      action.toggleAttribute('data-viewport-constrained', height < window.innerHeight)
+      root.style.setProperty('--booking-viewport-inset', `${inset}px`)
       action.dataset.docked = ''
       const barHeight = action.getBoundingClientRect().height
       if (barHeight > height / 4) {
         undock()
         return
       }
-      const inset = Math.max(0, window.innerHeight - height - (viewport?.offsetTop ?? 0))
-      root.style.setProperty('--booking-viewport-inset', `${inset}px`)
       root.style.setProperty('--booking-actions-height', `${barHeight}px`)
     }
 
@@ -49,16 +55,26 @@ export function BookingFormActions({ active, children }: { active: boolean; chil
       // Native focus scrolling does not consistently respect the root's scroll padding.
       frame = requestAnimationFrame(() => {
         const focused = document.activeElement
+        const docked = action.hasAttribute('data-docked')
         if (
-          !action.hasAttribute('data-docked') ||
+          !(docked || action.hasAttribute('data-viewport-constrained')) ||
           !(focused instanceof HTMLElement) ||
           !page.contains(focused) ||
-          action.contains(focused)
+          (docked && action.contains(focused))
         )
           return
         const field = focused.getBoundingClientRect()
-        const overlap = field.bottom - action.getBoundingClientRect().top + 8
-        if (field.height > 0 && overlap > 0) window.scrollBy({ top: overlap, behavior: 'instant' })
+        if (field.height <= 0) return
+        const viewportTop = viewport?.offsetTop ?? 0
+        const availableBottom = docked
+          ? action.getBoundingClientRect().top
+          : viewportTop + (viewport?.height ?? window.innerHeight)
+        const targetTop = Math.max(
+          viewportTop + 8,
+          Math.min(field.top, availableBottom - field.height - 8),
+        )
+        const delta = field.top - targetTop
+        if (delta !== 0) window.scrollBy({ top: delta, behavior: 'instant' })
       })
     }
 
@@ -83,7 +99,7 @@ export function BookingFormActions({ active, children }: { active: boolean; chil
       viewport?.removeEventListener('scroll', position)
       page.removeEventListener('focusin', revealFocus)
       cancelAnimationFrame(frame)
-      undock()
+      reset()
     }
   }, [active, embedded])
 

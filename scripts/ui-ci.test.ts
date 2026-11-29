@@ -53,7 +53,7 @@ const releaseSource = readFileSync(
   process.env.HOURMERE_UI_RELEASE_WORKFLOW ?? join(root, '.github/workflows/release.yml'),
   'utf8',
 )
-const measurementSpecName = /^(layout|a11y|visual|cross-engine|pseudo-layout)\.spec\.ts$/
+const measurementSpecName = /^(layout|a11y|visual|cross-engine|pseudo-layout(?:-.+)?)\.spec\.ts$/
 
 // Inspect selectors against real files without loading every browser fixture in a child
 // process. Configuration is the boundary under test; browser execution belongs to e2e.
@@ -94,8 +94,11 @@ function declaredTests(file: string) {
 
 describe('UI measurement CI contract', () => {
   it('keeps measurement specs out of every functional project', () => {
-    const measurementSpecs = '**/{layout,a11y,visual,cross-engine,pseudo-layout}.spec.ts'
-    expect(functionalConfig.testIgnore).toEqual([measurementSpecs])
+    const measurementSpecs = [
+      '**/{layout,a11y,visual,cross-engine,pseudo-layout}.spec.ts',
+      '**/pseudo-layout-*.spec.ts',
+    ]
+    expect(functionalConfig.testIgnore).toEqual(measurementSpecs)
     const projects = functionalConfig.projects ?? []
     // The two application projects plus the documentation-site layout projects from PR #58.
     expect(projects.map((project) => project.name)).toEqual([
@@ -108,7 +111,7 @@ describe('UI measurement CI contract', () => {
     for (const project of projects) {
       const ignore =
         project.testIgnore === undefined ? functionalConfig.testIgnore : project.testIgnore
-      expect([ignore].flat(), project.name).toContain(measurementSpecs)
+      expect([ignore].flat(), project.name).toEqual(expect.arrayContaining(measurementSpecs))
     }
     const names = (predicate: (project: (typeof projects)[number]) => boolean) =>
       projects.filter(predicate).map((project) => project.name)
@@ -198,7 +201,13 @@ describe('UI measurement CI contract', () => {
     try {
       const { default: config } = await import('../tools/e2e/playwright.audit.config.ts')
       expect(config.projects?.map((project) => selectedSpecs(config, project))).toEqual([
-        ['pseudo-layout.spec.ts'],
+        [
+          'pseudo-layout-bookings.spec.ts',
+          'pseudo-layout-copy.spec.ts',
+          'pseudo-layout-detail.spec.ts',
+          'pseudo-layout-sidebar.spec.ts',
+          'pseudo-layout.spec.ts',
+        ],
       ])
     } finally {
       vi.unstubAllEnvs()

@@ -186,7 +186,9 @@ export function BookingSelectedTime({
         </p>
       ) : (
         <p>
-          <strong>{formatDate(Date.parse(slot.start), timeZone, locale)}</strong>
+          <strong data-l10n-value="date">
+            {formatDate(Date.parse(slot.start), timeZone, locale)}
+          </strong>
           <br />
           {formatTimeRange(Date.parse(slot.start), Date.parse(slot.end), timeZone, locale)}
           <br />

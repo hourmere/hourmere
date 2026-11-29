@@ -336,7 +336,7 @@ export function ApiKeysPage() {
             role="region"
             aria-label={t('API key usage command')}
           >
-            <code>{curlExample('hm_…', publicUrl)}</code>
+            <code data-l10n-value="content">{curlExample('hm_…', publicUrl)}</code>
           </pre>
           <CopyButton text={curlExample('hm_…', publicUrl)} label={t('Copy command')} />
         </div>
@@ -506,7 +506,7 @@ function CreateKeyForm({
         </div>
       )}
       <p>
-        {t('The key will act in')} <strong>{organization.name}</strong>
+        {t('The key will act in')} <strong data-l10n-value="name">{organization.name}</strong>
         {organization.personal && t(', your personal organization')}
         {t('.')}
       </p>
@@ -574,7 +574,10 @@ function CreateKeyForm({
             {t('Review team access for this key')}
           </h3>
           <p>
-            <strong dir="auto">{organization.name}</strong> ·{' '}
+            <strong dir="auto" data-l10n-value="name">
+              {organization.name}
+            </strong>
+            {' · '}
             {t(SCOPE_OPTIONS.find(({ value }) => value === scope)?.name ?? 'Read only')}
           </p>
           {reviewedRole && <p>{t('Base team role: {role}', { role: t(reviewedRole) })}</p>}
@@ -697,7 +700,7 @@ function NewKey({
           role="region"
           aria-label={t('New API key test command')}
         >
-          <code>{curlExample(apiKey.key, publicUrl)}</code>
+          <code data-l10n-value="content">{curlExample(apiKey.key, publicUrl)}</code>
         </pre>
         <CopyButton text={curlExample(apiKey.key, publicUrl)} label={t('Copy command')} />
       </div>
@@ -754,7 +757,7 @@ function McpConfig({ apiKey, publicUrl }: { apiKey: string; publicUrl: string })
             role="region"
             aria-label={t(snippet.label)}
           >
-            <code>{snippet.value}</code>
+            <code data-l10n-value="content">{snippet.value}</code>
           </pre>
           <CopyButton text={snippet.value} label={t(snippet.copy)} />
         </div>
@@ -839,7 +842,11 @@ function KeyTable({
           {keys.map((key) => (
             <tr key={key.id} id={`api-key-${key.id}`}>
               <th scope="row" data-label={t('Name')} className="user-content">
-                {key.name || <span className="muted">{t('Unnamed')}</span>}
+                {key.name ? (
+                  <span data-l10n-value="name">{key.name}</span>
+                ) : (
+                  <span className="muted">{t('Unnamed')}</span>
+                )}
                 {!key.enabled && <span className="badge">{t('Disabled')}</span>}
                 {replacedKeyIds.includes(key.id) && (
                   <p className="hint" role="status">
@@ -849,7 +856,7 @@ function KeyTable({
               </th>
               <td data-label={t('Key')} className="fit nowrap">
                 <div className="table-value">
-                  <code>{key.start ? `${key.start}…` : '…'}</code>
+                  <code data-l10n-value="identifier">{key.start ? `${key.start}…` : '…'}</code>
                 </div>
               </td>
               <td data-label={t('Organization')} className="user-content">

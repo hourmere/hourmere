@@ -229,7 +229,9 @@ function RoutingFormList({ organizationId }: { organizationId: string }) {
                     {form.title}
                   </Link>
                 </h2>
-                <p className="muted user-content">{form.slug}</p>
+                <p className="muted user-content" data-l10n-value="identifier">
+                  {form.slug}
+                </p>
                 {form.publishedVersionId && form.health !== 'ok' && (
                   <p className="muted">
                     {t('Published target health')} ·{' '}

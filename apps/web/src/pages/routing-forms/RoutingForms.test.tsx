@@ -207,7 +207,7 @@ describe('Routing form management', () => {
       expect(row.getAttribute('href')).toBe(routingFormPath(id, team.id))
       expect(api.to(list)[0]?.headers.get('X-Expected-Organization-Id')).toBe(team.id)
       expect(screen.getByRole('main').innerHTML).toBe(
-        `${heading}<div class="form-actions"><a class="button button-primary" href="${PATHS.newRoutingForm}" data-discover="true">New routing form</a></div><ul class="card-list plain-list" data-testid="routing-forms-list"><li class="panel card-item"><div class="card-main"><h2 class="card-title"><a class="user-content" href="${routingFormPath(id, team.id)}" data-discover="true">${form.title}</a></h2><p class="muted user-content">${form.slug}</p></div></li></ul>`,
+        `${heading}<div class="form-actions"><a class="button button-primary" href="${PATHS.newRoutingForm}" data-discover="true">New routing form</a></div><ul class="card-list plain-list" data-testid="routing-forms-list"><li class="panel card-item"><div class="card-main"><h2 class="card-title"><a class="user-content" href="${routingFormPath(id, team.id)}" data-discover="true">${form.title}</a></h2><p class="muted user-content" data-l10n-value="identifier">${form.slug}</p></div></li></ul>`,
       )
     }
   })

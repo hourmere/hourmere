@@ -37,7 +37,9 @@ export default defineConfig<FixtureOptions>({
           '**/routing-forms.spec.ts',
           '**/team-settings.spec.ts',
         ]
-      : `**/${suite}.spec.ts`,
+      : suite === 'pseudo-layout'
+        ? ['**/pseudo-layout.spec.ts', '**/pseudo-layout-*.spec.ts']
+        : `**/${suite}.spec.ts`,
   // Layout uses one browser session per viewport and locale. Axe batches registry
   // states so they have time to finish within the same deadline.
   timeout: ['layout', 'a11y'].includes(suite) ? 480_000 : 120_000,

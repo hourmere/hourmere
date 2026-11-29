@@ -1,6 +1,6 @@
 @media screen {
-  /* Reserve room to scroll every control and the footer above the dock. */
-  html:has(.booking-form-actions[data-docked]) {
+  /* Reserve room to scroll every control and the footer above the dock and keyboard. */
+  html:has(.booking-form-actions:is([data-docked], [data-viewport-constrained])) {
     scroll-padding-bottom: calc(
       var(--booking-actions-height, 0px) +
       var(--booking-viewport-inset, 0px) +
@@ -8,7 +8,7 @@
     );
   }
 
-  .public:has(.booking-form-actions[data-docked]) {
+  .public:has(.booking-form-actions:is([data-docked], [data-viewport-constrained])) {
     padding-bottom: calc(var(--booking-actions-height, 0px) + var(--booking-viewport-inset, 0px));
   }
 

@@ -156,7 +156,7 @@ function Authorization({ email }: { email: string }) {
         <h1>{consent ? t('Approve connection') : t('Connect an AI app')}</h1>
         <p>
           {t('Signed in as')}{' '}
-          <strong>
+          <strong data-l10n-value="identifier">
             <BreakableText>{email}</BreakableText>
           </strong>
           {t('.')}
@@ -170,23 +170,28 @@ function Authorization({ email }: { email: string }) {
         {info.status === 'ready' && (
           <>
             <p>
-              <strong>{info.data.clientName}</strong> {t('wants to connect to Hourmere.')}
+              <strong data-l10n-value="name">{info.data.clientName}</strong>{' '}
+              {t('wants to connect to Hourmere.')}
             </p>
             <p className="muted">
               {t('Client:')}
               {locale === 'zh-CN' ? '' : ' '}
-              <BreakableText>{info.data.clientId}</BreakableText>
+              <span data-l10n-value="identifier">
+                <BreakableText>{info.data.clientId}</BreakableText>
+              </span>
             </p>
             <p className="muted">
               {t('Return address:')}
               {locale === 'zh-CN' ? '' : ' '}
-              <BreakableText>{info.data.redirectUri}</BreakableText>
+              <span data-l10n-value="identifier">
+                <BreakableText>{info.data.redirectUri}</BreakableText>
+              </span>
             </p>
             {consent ? (
               <p>
                 {t('Organization:')}
                 {locale === 'zh-CN' ? '' : ' '}
-                <strong>{info.data.selectedOrganization?.name}</strong>
+                <strong data-l10n-value="name">{info.data.selectedOrganization?.name}</strong>
               </p>
             ) : (
               <div className="field">
@@ -344,9 +349,9 @@ export function ConnectedAppsPage() {
           <ul className="card-list">
             {connections.data.data.map((c) => (
               <li key={c.id} className="panel stack">
-                <h2>{c.clientName}</h2>
-                <p>{c.organizationName}</p>
-                <p className="muted">
+                <h2 data-l10n-value="name">{c.clientName}</h2>
+                <p data-l10n-value="name">{c.organizationName}</p>
+                <p className="muted" data-l10n-value="identifier">
                   <BreakableText>{c.clientId}</BreakableText>
                 </p>
                 <button

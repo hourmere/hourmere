@@ -172,8 +172,8 @@ describe('MCP connection approval', () => {
       ),
     ).toBeDefined()
     expect(screen.getByText(/应用名称和返回地址均由该应用提供/)).toBeDefined()
-    expect(screen.getByText(`客户端：${info.clientId}`)).toBeDefined()
-    expect(screen.getByText(`返回地址：${info.redirectUri}`)).toBeDefined()
+    expect(screen.getByText('客户端：').textContent).toBe(`客户端：${info.clientId}`)
+    expect(screen.getByText('返回地址：').textContent).toBe(`返回地址：${info.redirectUri}`)
     expect(api.to('POST /api/v1/mcp-oauth/request')).toHaveLength(1)
     expect(api.to('POST /api/v1/mcp-oauth/select')).toHaveLength(0)
     await user.click(screen.getByRole('button', { name: '继续' }))

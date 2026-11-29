@@ -354,19 +354,19 @@ function MappingPanel({
                 <li key={mapping.id} className="panel stack">
                   <dl className="details">
                     <dt>{t('SCIM mapping ID')}</dt>
-                    <dd>
+                    <dd data-l10n-value="identifier">
                       <BreakableText>{mapping.id}</BreakableText>
                     </dd>
                     <dt>{t('Parent team ID')}</dt>
-                    <dd>
+                    <dd data-l10n-value="identifier">
                       <BreakableText>{mapping.parentOrganizationId}</BreakableText>
                     </dd>
                     <dt>{t('Child team ID')}</dt>
-                    <dd>
+                    <dd data-l10n-value="identifier">
                       <BreakableText>{mapping.childOrganizationId}</BreakableText>
                     </dd>
                     <dt>{t('Group external ID')}</dt>
-                    <dd data-private>
+                    <dd data-private data-l10n-value="identifier">
                       <BreakableText>{mapping.externalId}</BreakableText>
                     </dd>
                     <dt>{t('Status')}</dt>
@@ -397,7 +397,7 @@ function MappingPanel({
             <>
               <dl className="details">
                 <dt>{t('This team’s ID')}</dt>
-                <dd>
+                <dd data-l10n-value="identifier">
                   <BreakableText>{organizationId}</BreakableText>
                 </dd>
                 <dt>{t('This team’s link generation')}</dt>
@@ -520,21 +520,21 @@ function MappingPanel({
               </h3>
               <dl className="details">
                 <dt>{t('Parent team ID')}</dt>
-                <dd>
+                <dd data-l10n-value="identifier">
                   <BreakableText>{intent.parentOrganizationId}</BreakableText>
                 </dd>
                 <dt>{t('Child team ID')}</dt>
-                <dd>
+                <dd data-l10n-value="identifier">
                   <BreakableText>{intent.childOrganizationId}</BreakableText>
                 </dd>
                 <dt>{t('Directory connection ID')}</dt>
-                <dd>
+                <dd data-l10n-value="identifier">
                   <BreakableText>{intent.connectionId}</BreakableText>
                 </dd>
                 {intent.action === 'link' ? (
                   <>
                     <dt>{t('Group external ID')}</dt>
-                    <dd data-private>
+                    <dd data-private data-l10n-value="identifier">
                       <BreakableText>{intent.externalId}</BreakableText>
                     </dd>
                     <dt>{t('Child team link generation')}</dt>
@@ -543,7 +543,7 @@ function MappingPanel({
                 ) : (
                   <>
                     <dt>{t('SCIM mapping ID')}</dt>
-                    <dd>
+                    <dd data-l10n-value="identifier">
                       <BreakableText>{intent.mappingId}</BreakableText>
                     </dd>
                   </>

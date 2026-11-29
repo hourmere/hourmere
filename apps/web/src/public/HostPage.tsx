@@ -61,7 +61,9 @@ function HostPageContent({ handle }: { handle: string }) {
     <PublicLayout branding={branding}>
       <header className="host-header">
         <HostAvatar name={host.name} image={host.image} />
-        <h1 dir="auto">{host.name}</h1>
+        <h1 dir="auto" data-l10n-value="name">
+          {host.name}
+        </h1>
         {eventTypes.length > 0 && (
           <p className="muted">{t('Pick an event to see available times.')}</p>
         )}
@@ -87,11 +89,11 @@ function HostPageContent({ handle }: { handle: string }) {
                 >
                   {et.branding && <BrandLogo branding={et.branding} />}
                   {et.organizationName && (
-                    <span className="event-card-meta" dir="auto">
+                    <span className="event-card-meta" dir="auto" data-l10n-value="name">
                       {et.organizationName}
                     </span>
                   )}
-                  <span className="event-card-title" dir="auto">
+                  <span className="event-card-title" dir="auto" data-l10n-value="name">
                     {et.title}
                   </span>
                   <span className="event-card-meta">

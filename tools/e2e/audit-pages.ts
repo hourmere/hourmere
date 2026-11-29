@@ -288,7 +288,9 @@ async function verifyAuditContent(page: Page, id: AuditPageId, fixture: AuditFix
       await page.locator('#activity-summary').waitFor()
       break
     case 'calendars':
-      await page.getByText('Synthetic cross-zone calendar', { exact: true }).waitFor()
+      await page
+        .getByRole('heading', { name: 'Synthetic cross-zone calendar', exact: true })
+        .waitFor()
       await page
         .locator('.calendar-list .alert-info')
         .filter({ hasText: 'America/Argentina/Buenos Aires' })

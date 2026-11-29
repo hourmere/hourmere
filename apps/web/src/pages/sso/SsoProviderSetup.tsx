@@ -105,10 +105,12 @@ export function SsoProviderSetup({
             className="panel"
             aria-labelledby={`${heading}-${provider.id}`}
           >
-            <h3 id={`${heading}-${provider.id}`} className="user-content">
+            <h3 id={`${heading}-${provider.id}`} className="user-content" data-l10n-value="name">
               {provider.displayName}
             </h3>
-            <p className="user-content">{provider.issuer}</p>
+            <p className="user-content" data-l10n-value="identifier">
+              {provider.issuer}
+            </p>
             <p>
               {t('Revision {revision}', { revision: provider.revision })} ·{' '}
               {t(provider.enabled ? 'Enabled' : 'Disabled')}
@@ -589,7 +591,7 @@ export function ProviderForm({
                   value={id}
                   defaultChecked={initialDomainIds.has(id)}
                 />
-                {name}
+                <span data-l10n-value="identifier">{name}</span>
               </label>
             ))}
           </fieldset>
