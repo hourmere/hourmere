@@ -1579,11 +1579,13 @@ function EventTypeForm({
           </SettingsGroup>
         </fieldset>
 
-        <div className="form-actions">
-          <Link to={PATHS.eventTypes} className="button">
-            {editing ? t('Back to event types') : t('Cancel')}
-          </Link>
-        </div>
+        {!editing && (
+          <div className="form-actions">
+            <Link to={PATHS.eventTypes} className="button">
+              {t('Cancel')}
+            </Link>
+          </div>
+        )}
         {canSave && (
           <StickyFormActions>
             <button type="submit" className="button button-primary" disabled={saving}>
@@ -1593,6 +1595,13 @@ function EventTypeForm({
               {uiText(status || (dirty && editing ? 'Unsaved changes' : ''))}
             </p>
           </StickyFormActions>
+        )}
+        {editing && (
+          <div className="form-actions">
+            <Link to={PATHS.eventTypes} className="button">
+              {t('Back to event types')}
+            </Link>
+          </div>
         )}
       </form>
 

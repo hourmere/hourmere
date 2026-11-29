@@ -3,12 +3,8 @@ import type { components } from '../../apps/web/src/api/schema.d.ts'
 import { accountMenuButton, accountMenuPanel } from './account-menu.ts'
 import { openAdminNavigation } from './admin-menu.ts'
 import {
-  AUDIT_CONFIRMATION_EMAIL,
-  AUDIT_EMAIL,
-  AUDIT_GUEST_NAME,
   AUDIT_NOW,
-  AUDIT_TEAM_NAME,
-  AUDIT_TITLE,
+  type AuditFixtureState,
   visualMaskSelector,
   visualMaskText,
 } from './audit-data.ts'
@@ -196,20 +192,36 @@ export function prepareAuditLocale(selected: AuditLocale) {
   document.cookie = 'hourmere-language=; Path=/; SameSite=Lax; Max-Age=0'
 }
 
+const localeScripts = new WeakMap<
+  Page,
+  { locale: AuditLocale; script: Awaited<ReturnType<Page['addInitScript']>> }
+>()
+
+async function setAuditLocale(page: Page, locale: AuditLocale) {
+  const previous = localeScripts.get(page)
+  if (previous?.locale === locale) return
+  if (previous) await previous.script.dispose()
+  const script = await page.addInitScript(prepareAuditLocale, locale)
+  localeScripts.set(page, { locale, script })
+}
+
 export function verifyAuditPath(actualUrl: string, expectedPath: string) {
   if (new URL(actualUrl).pathname !== expectedPath)
     throw new Error('Synthetic audit state opened an unexpected route')
 }
 
-async function verifyAuditContent(page: Page, id: AuditPageId) {
+async function verifyAuditContent(page: Page, id: AuditPageId, fixture: AuditFixtureState) {
+  const { text } = fixture
   switch (id) {
     case 'host':
-      await page.locator('.event-card-title').filter({ hasText: AUDIT_TITLE }).waitFor()
+      if (fixture.longText)
+        await page.getByRole('heading', { name: text.hostName, exact: true }).waitFor()
+      await page.locator('.event-card-title').filter({ hasText: text.title }).waitFor()
       break
     case 'booking':
     case 'team-booking':
     case 'booking-detail':
-      await page.getByRole('heading', { name: AUDIT_TITLE, exact: true }).waitFor()
+      await page.getByRole('heading', { name: text.title, exact: true }).waitFor()
       break
     case 'booking-form':
       await page.locator('.details-step form input[type="email"]').waitFor()
@@ -217,21 +229,23 @@ async function verifyAuditContent(page: Page, id: AuditPageId) {
     case 'booking-confirmation':
       await page
         .locator('.confirmation .booking-details')
-        .getByText(AUDIT_TITLE, { exact: true })
+        .getByText(text.title, { exact: true })
         .waitFor()
+      if (text.meetingUrl)
+        await page.locator('.confirmation').locator(`a[href="${text.meetingUrl}"]`).waitFor()
       break
     case 'booking-time-zone':
       await page.locator('.tz-panel [role="listbox"]:visible').waitFor()
       break
     case 'embedded-booking':
-      await page.locator('.public-embedded .event-title').filter({ hasText: AUDIT_TITLE }).waitFor()
+      await page.locator('.public-embedded .event-title').filter({ hasText: text.title }).waitFor()
       break
     case 'oauth-consent':
       await page.getByRole('button', { name: /^(Allow access|允许访问)$/ }).waitFor()
       await page.getByText('Synthetic audit connector', { exact: true }).waitFor()
       break
     case 'manage':
-      await page.locator('.booking-details').getByText(AUDIT_TITLE, { exact: true }).waitFor()
+      await page.locator('.booking-details').getByText(text.title, { exact: true }).waitFor()
       break
     case 'manage-routing-answers':
       await page
@@ -247,18 +261,18 @@ async function verifyAuditContent(page: Page, id: AuditPageId) {
     case 'manage-reschedule':
       await page
         .locator('.reschedule-summary .event-title')
-        .filter({ hasText: AUDIT_TITLE })
+        .filter({ hasText: text.title })
         .waitFor()
       break
     case 'event-types':
     case 'admin-account-menu':
-      await page.getByText(AUDIT_TITLE, { exact: true }).waitFor()
+      await page.getByText(text.title, { exact: true }).waitFor()
       break
     case 'event-type-editor':
     case 'event-type-editor-expanded':
     case 'availability-editor': {
       const selector = id !== 'availability-editor' ? 'input#title' : 'input#name'
-      const value = id !== 'availability-editor' ? AUDIT_TITLE : 'Synthetic working hours'
+      const value = id !== 'availability-editor' ? text.title : 'Synthetic working hours'
       await page.waitForFunction(
         ({ selector, value }) =>
           document.querySelector<HTMLInputElement>(selector)?.value === value,
@@ -267,7 +281,7 @@ async function verifyAuditContent(page: Page, id: AuditPageId) {
       break
     }
     case 'bookings':
-      await page.getByText(AUDIT_EMAIL, { exact: true }).waitFor()
+      await page.getByText(text.attendeeEmail, { exact: true }).waitFor()
       break
     case 'bookings-routing-export': {
       const panel = page.locator('.booking-export')
@@ -278,11 +292,11 @@ async function verifyAuditContent(page: Page, id: AuditPageId) {
       break
     }
     case 'team-bookings':
-      await page.locator('.team-bookings-list').getByText(AUDIT_TITLE, { exact: true }).waitFor()
-      await page.locator('main').getByText(AUDIT_TEAM_NAME, { exact: true }).waitFor()
+      await page.locator('.team-bookings-list').getByText(text.title, { exact: true }).waitFor()
+      await page.locator('main').getByText(text.teamName, { exact: true }).waitFor()
       break
     case 'team-booking-detail':
-      await page.locator('.team-booking-detail li').filter({ hasText: AUDIT_GUEST_NAME }).waitFor()
+      await page.locator('.team-booking-detail li').filter({ hasText: text.guestName }).waitFor()
       break
     case 'analytics':
       await page.locator('#activity-summary').waitFor()
@@ -307,7 +321,7 @@ async function verifyAuditContent(page: Page, id: AuditPageId) {
     case 'settings':
       await page
         .locator('section[aria-labelledby="account-heading"]')
-        .getByText('synthetic-host@hourmere.invalid', { exact: true })
+        .getByText(text.hostEmail, { exact: true })
         .waitFor()
       break
     case 'sign-in':
@@ -326,7 +340,7 @@ export async function openAuditPage(
   page: Page,
   app: FixtureApp,
   id: AuditPageId,
-  { locale = 'en-US' }: { locale?: AuditLocale } = {},
+  { locale = 'en-US', clockFixed = false }: { locale?: AuditLocale; clockFixed?: boolean } = {},
 ): Promise<void> {
   try {
     await leavePendingRoutingFormAudit(page, app.url)
@@ -339,12 +353,12 @@ export async function openAuditPage(
     await leaveSsoMemberAudit(page, app.url)
     await leaveSsoRecoveryAudit(page, app.url)
     await leavePendingScimMappingAudit(page, app.url)
-    // Earlier audit states create real bookings; pin the calendar and list filters
-    // before navigation so later pages never inherit wall-clock-dependent rows.
-    await page.clock.setFixedTime(new Date(AUDIT_NOW))
+    // Playwright retains clock and locale init scripts across navigations. A
+    // measurement that already pinned its context clock can reuse it for each state.
+    if (!clockFixed) await page.clock.setFixedTime(new Date(AUDIT_NOW))
+    await setAuditLocale(page, locale)
     if (isScimMappingAuditPage(id)) {
       await app.auditSignIn(true, locale, 'team')
-      await page.addInitScript(prepareAuditLocale, locale)
       const path = await openScimMappingAuditPage(page, app, id, locale === 'zh-CN' ? locale : 'en')
       verifyAuditPath(page.url(), path)
       await page.evaluate(() => window.scrollTo(0, 0))
@@ -353,7 +367,6 @@ export async function openAuditPage(
     }
     if (isWebhookAuditPage(id)) {
       await app.auditSignIn(true, locale, id === 'webhooks-list' ? 'team' : undefined)
-      await page.addInitScript(prepareAuditLocale, locale)
       const path = await openWebhookAuditPage(page, app, id, locale === 'zh-CN' ? locale : 'en')
       verifyAuditPath(page.url(), path)
       await page.evaluate(() => window.scrollTo(0, 0))
@@ -363,7 +376,6 @@ export async function openAuditPage(
     if (isSsoMemberAuditPage(id)) {
       const signedIn = isSsoMemberSettingsAuditPage(id)
       await app.auditSignIn(signedIn, locale, signedIn ? 'team' : undefined)
-      await page.addInitScript(prepareAuditLocale, locale)
       const path = await openSsoMemberAuditPage(page, app, id, locale === 'zh-CN' ? locale : 'en')
       verifyAuditPath(page.url(), path)
       await page.evaluate(() => window.scrollTo(0, 0))
@@ -372,7 +384,6 @@ export async function openAuditPage(
     }
     if (isSsoSetupAuditPage(id) || isSsoDelegationAuditPage(id)) {
       await app.auditSignIn(true, locale, 'team')
-      await page.addInitScript(prepareAuditLocale, locale)
       const language = locale === 'zh-CN' ? locale : 'en'
       const path = isSsoSetupAuditPage(id)
         ? await openSsoSetupAuditPage(page, app, id, language)
@@ -384,7 +395,6 @@ export async function openAuditPage(
     }
     if (isSsoRecoveryAuditPage(id)) {
       await app.auditSignIn(true, locale, 'team')
-      await page.addInitScript(prepareAuditLocale, locale)
       const path = await openSsoRecoveryAuditPage(page, app, id, locale === 'zh-CN' ? locale : 'en')
       verifyAuditPath(page.url(), path)
       await page.evaluate(() => window.scrollTo(0, 0))
@@ -397,7 +407,6 @@ export async function openAuditPage(
         locale,
         usesTeamRoutingFormManagerAuditSpace(id) ? 'team' : undefined,
       )
-      await page.addInitScript(prepareAuditLocale, locale)
       const path = await openRoutingFormManagerAuditPage(
         page,
         app,
@@ -421,7 +430,6 @@ export async function openAuditPage(
           ? 'team'
           : undefined,
       )
-      await page.addInitScript(prepareAuditLocale, locale)
       const language = locale === 'zh-CN' ? locale : 'en'
       const path = isWorkflowAuditPage(id)
         ? await openWorkflowAuditPage(page, app, id, language)
@@ -439,7 +447,6 @@ export async function openAuditPage(
         locale,
         id === 'host-poll-create-team' || id === 'host-poll-create-forbidden' ? 'team' : undefined,
       )
-      await page.addInitScript(prepareAuditLocale, locale)
       if (isPollAuditPage(id)) await openPollAuditPage(page, app, id)
       else {
         const language = locale === 'zh-CN' ? locale : 'en'
@@ -458,7 +465,6 @@ export async function openAuditPage(
       locale,
       id === 'team-bookings' || id === 'team-booking-detail' ? 'team' : undefined,
     )
-    await page.addInitScript(prepareAuditLocale, locale)
     const paths: Record<
       Exclude<
         AuditPageId,
@@ -571,11 +577,15 @@ export async function openAuditPage(
       await page.locator('button.day-available').first().press('Enter')
       await page.locator('.slots button').first().press('Enter')
       await page.locator('.details-step form').waitFor()
-      if (id === 'booking-confirmation') {
+      if (id === 'booking-confirmation' || fixture.longText) {
         await page
           .getByLabel(/^(Your name|你的姓名)$/, { exact: true })
-          .fill('Synthetic audit invitee')
-        await page.getByLabel(/^(Email|邮箱)$/, { exact: true }).fill(AUDIT_CONFIRMATION_EMAIL)
+          .fill(fixture.text.confirmationName)
+        await page
+          .getByLabel(/^(Email|邮箱)$/, { exact: true })
+          .fill(fixture.text.confirmationEmail)
+      }
+      if (id === 'booking-confirmation') {
         await page.getByRole('button', { name: /^(Confirm booking|确认预约)$/ }).press('Enter')
         await page.locator('.confirmation').waitFor()
       }
@@ -606,7 +616,7 @@ export async function openAuditPage(
       page.url(),
       id === 'team-booking-detail' ? `/app/bookings/${fixture.teamBookingId}` : paths[id],
     )
-    await verifyAuditContent(page, id)
+    await verifyAuditContent(page, id, fixture)
     if (id === 'admin-account-menu') {
       await openAdminNavigation(page)
       await accountMenuButton(page).press('Enter')

@@ -7,9 +7,9 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 import { languageChoice, resetLanguagePreference } from '../apps/web/src/i18n/store.ts'
-import { firstDayOfWeek } from '../apps/web/src/public/calendar.ts'
 import { preferredLocale } from '../apps/web/src/public/env.ts'
 import { formatTime } from '../apps/web/src/public/time.ts'
+import { firstDayOfWeek } from '../apps/web/src/time-preferences.ts'
 import {
   AUDIT_DESCRIPTION,
   AUDIT_EMAIL,
@@ -825,7 +825,7 @@ for(const [id,state] of Object.entries(expected)) {
     getByLabel:(label)=>locator(selector+' label:'+label),
     click:async()=>{if(['button.day-available','.slots button'].includes(selector))throw new Error('Synthetic clipped pointer target');calls.push(['click',selector]);if(selector.includes('Continue'))path='/oauth/consent';if(selector==='.team-bookings-list button')path='/app/bookings/synthetic-team-booking'},
     press:async(key)=>{calls.push(['press',selector,key]);if(path.startsWith('/oauth/')&&selector.includes('Continue'))path='/oauth/consent';if(selector==='.team-bookings-list button')path='/app/bookings/synthetic-team-booking'},
-    fill:async()=>calls.push(['fill',selector]),
+    fill:async(value)=>calls.push(['fill',selector,value]),
     selectOption:async(value)=>calls.push(['select',selector,value]),
   })
   const page={
@@ -837,7 +837,24 @@ for(const [id,state] of Object.entries(expected)) {
     getByLabel:(label)=>locator('label:'+label),getByText:(text)=>locator(text),
     waitForFunction:async()=>{},evaluate:async(callback,value)=>{calls.push(['evaluate',callback.name]);if(callback.name==='expandEventSettings')callback();if(value?.path==='/route/continue')path=value.path},url:()=> 'http://127.0.0.1:42421'+path,
   }
-  const app={url:'http://127.0.0.1:42421',parentUrl:'http://127.0.0.1:42422',auditPollState:async()=>({publicToken:'synthetic-public',voterToken:'synthetic-voter',optOutToken:'synthetic-opt-out'}),auditState:async()=>({organizationId:'synthetic-org',teamOrganizationId:'synthetic-team-org',eventTypeId:'synthetic-event',teamBookingId:'synthetic-team-booking',bookingPath:'/fixture-host/layout-audit',teamBookingPath:'/team/FixtureTeam/layout-audit'}),auditSignIn:async(value,locale,selectedSpace)=>{signedIn=value;space=selectedSpace},auditOAuthQuery:async()=>'?signed=fixture'}
+  const text=data.auditText(false)
+  const app={
+    url:'http://127.0.0.1:42421',
+    parentUrl:'http://127.0.0.1:42422',
+    auditPollState:async()=>({publicToken:'synthetic-public',voterToken:'synthetic-voter',optOutToken:'synthetic-opt-out'}),
+    auditState:async()=>({
+      text,
+      longText:false,
+      organizationId:'synthetic-org',
+      teamOrganizationId:'synthetic-team-org',
+      eventTypeId:'synthetic-event',
+      teamBookingId:'synthetic-team-booking',
+      bookingPath:'/fixture-host/layout-audit',
+      teamBookingPath:'/team/FixtureTeam/layout-audit',
+    }),
+    auditSignIn:async(value,locale,selectedSpace)=>{signedIn=value;space=selectedSpace},
+    auditOAuthQuery:async()=>'?signed=fixture',
+  }
   await assert.doesNotReject(()=>openAuditPage(page,app,id),'Could not prepare coverage state: '+id)
   assert.deepEqual(calls[0],['clock',data.AUDIT_NOW],'Audit browser clock must be fixed before navigation: '+id)
   assert.deepEqual(calls.at(-1),['evaluate','settleAuditLayout'],'Audit layout must settle after content verification: '+id)
@@ -858,7 +875,11 @@ for(const [id,state] of Object.entries(expected)) {
     assert.ok(calls.some(call=>call[0]==='press'&&call[1]==='.slots button'&&call[2]==='Enter'),'Booking state must choose a time')
   }
   if(id==='booking-confirmation') {
-    assert.equal(calls.filter(call=>call[0]==='fill').length,2,'Confirmation must fill invitee fields')
+    assert.deepEqual(
+      calls.filter(call=>call[0]==='fill').map(call=>call[2]),
+      [text.confirmationName,text.confirmationEmail],
+      'Confirmation must fill invitee fields',
+    )
     assert.ok(calls.some(call=>call[0]==='press'&&call[1].includes('Confirm booking')&&call[2]==='Enter'),'Confirmation must submit booking')
   }
   if(id==='booking-time-zone')
@@ -965,11 +986,7 @@ describe('source-copy coverage mutations', () => {
       "await page.locator('.slots button').first().click()",
       'Could not prepare coverage state: booking-form',
     ],
-    [
-      'await page.getByLabel(/^(Email|邮箱)$/, { exact: true }).fill(AUDIT_CONFIRMATION_EMAIL)',
-      '',
-      'Confirmation must fill invitee fields',
-    ],
+    ['.fill(fixture.text.confirmationEmail)', '', 'Confirmation must fill invitee fields'],
     [
       "await page.getByRole('button', { name: /^(Confirm booking|确认预约)$/ }).press('Enter')",
       '',

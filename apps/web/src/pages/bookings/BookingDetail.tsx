@@ -1,5 +1,6 @@
 import { type FormEvent, Fragment, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { isReadOnlyBooking } from '../../api/booking-policy.ts'
 import { api, type Schemas, unwrap } from '../../api/client.ts'
 import { errorMessage, isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
@@ -264,6 +265,7 @@ function BookingView({
   rowBooking?: Booking
 }) {
   const { t, ui, formatLocale: displayLocale } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const flash = useFlash()
 
   const viewMounted = useMounted()
@@ -277,7 +279,7 @@ function BookingView({
     previousRow.current = rowBooking
   }, [rowBooking])
   useBookingPanelTitle(
-    `${ui(bookingTitle(booking))} — ${zoned(timeZone, displayLocale).dateTime(booking.start)}`,
+    `${ui(bookingTitle(booking))} — ${zoned(timeZone, displayLocale, clock).dateTime(booking.start)}`,
   )
   function updateBooking(updated: Booking) {
     const next = bookingUpdate(booking, updated)
@@ -286,7 +288,7 @@ function BookingView({
   }
   const [status, setStatus] = useState<UiText>(flash ?? '')
   const statusRef = useRef<HTMLParagraphElement>(null)
-  const format = zoned(timeZone, displayLocale)
+  const format = zoned(timeZone, displayLocale, clock)
   const zoneName = format.timeZone.replaceAll('_', ' ')
   const browserZoneHint = t('Shown in this browser’s time zone. {0}.').split('{0}')
   const [invitee, ...guests] = [...booking.attendees].sort(
@@ -546,7 +548,7 @@ function BookingView({
                   {t('Time zone: {zone}', { zone: invitee.timeZone.replaceAll('_', ' ') })}
                   {invitee.timeZone !== format.timeZone &&
                     t(' ({time} there)', {
-                      time: zoned(invitee.timeZone, displayLocale).dateTimeRange(
+                      time: zoned(invitee.timeZone, displayLocale, clock).dateTimeRange(
                         booking.start,
                         booking.end,
                       ),

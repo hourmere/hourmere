@@ -41,6 +41,10 @@ import { FocusHeading, PublicLayout, PublicStatus } from './PublicLayout.tsx'
 import { useRequest } from './paths.ts'
 import { SlotPicker, type SlotPickerPosition } from './SlotPicker.tsx'
 import { formatDate, formatTime, formatTimeRange, offsetLabel, zoneName } from './time.ts'
+import {
+  useVisitorTimePreferences,
+  VisitorTimePreferencesProvider,
+} from './VisitorTimePreferences.tsx'
 import { LIMITS, reasonError } from './validation.ts'
 import { rememberVisitorTimeZone } from './visitor-time-zone.ts'
 
@@ -87,7 +91,9 @@ export function ManageBookingPage() {
     return <NoToken />
   }
   return (
-    <ManageBooking key={`${link.visit}:${link.token}`} token={link.token} action={link.action} />
+    <VisitorTimePreferencesProvider>
+      <ManageBooking key={`${link.visit}:${link.token}`} token={link.token} action={link.action} />
+    </VisitorTimePreferencesProvider>
   )
 }
 
@@ -295,6 +301,7 @@ function ManageView({
   onStale: () => Promise<ManagedBooking | null>
 }) {
   const { t, formatLocale } = useI18n()
+  const { clock } = useVisitorTimePreferences()
 
   const browserFormatLocale = useMemo(preferredLocale, [])
   const locale = formatLocale ?? browserFormatLocale
@@ -506,7 +513,7 @@ function ManageView({
   }
 
   return (
-    <PublicLayout wide branding={booking.branding}>
+    <PublicLayout wide branding={booking.branding} timeDisplay>
       <ConferenceNotice
         key={booking.id}
         booking={booking}
@@ -663,6 +670,7 @@ function ManageView({
                 Date.parse(booking.end),
                 timeZone,
                 locale,
+                clock,
               )}
               onBack={() => setMode({ kind: 'view' })}
               onCancel={async (reason) => {
@@ -790,10 +798,14 @@ function ChangeDeadlines({
   locale: string
 }) {
   const { t } = useI18n()
+  const { clock } = useVisitorTimePreferences()
 
   const at = (instant: string) => {
     const ms = Date.parse(instant)
-    return { date: formatDate(ms, timeZone, locale), time: formatTime(ms, timeZone, locale) }
+    return {
+      date: formatDate(ms, timeZone, locale),
+      time: formatTime(ms, timeZone, locale, { clock }),
+    }
   }
   // When the server closed a change this clock still sees open, it gives no date that fits.
   const passed = (deadline: string | null): deadline is string =>
@@ -1080,6 +1092,7 @@ function ConfirmReschedule({
   onConfirm: () => Promise<UiText | null>
 }) {
   const { t, ui } = useI18n()
+  const { clock } = useVisitorTimePreferences()
 
   const [error, setError] = useState<UiText | null>(null)
   const [busy, setBusy] = useState(false)
@@ -1106,6 +1119,7 @@ function ConfirmReschedule({
                   Date.parse(current.end),
                   timeZone,
                   locale,
+                  clock,
                 ),
               })}
             </span>,
@@ -1115,7 +1129,7 @@ function ConfirmReschedule({
             <strong key="to">
               {t('{date}, {time}', {
                 date: formatDate(start, timeZone, locale),
-                time: formatTimeRange(start, Date.parse(slot.end), timeZone, locale),
+                time: formatTimeRange(start, Date.parse(slot.end), timeZone, locale, clock),
               })}
             </strong>,
           ],

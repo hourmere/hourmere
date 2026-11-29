@@ -6,6 +6,7 @@ import { isKnownTimeZone } from '../format.ts'
 import { formatDuration } from '../i18n/duration.ts'
 import { formatList } from '../i18n/formatting.ts'
 import { useI18n } from '../i18n/runtime.tsx'
+import type { ClockPreference } from '../time-preferences.ts'
 import type { OneTimeBookingPage, PublicEventType, Slot } from './api.ts'
 import { locationLabel } from './BookingDetails.tsx'
 import { BookingFactIcon } from './BookingFactIcon.tsx'
@@ -13,6 +14,7 @@ import type { BookingLocationOption } from './BookingForm.tsx'
 import { EventDescription } from './EventDescription.tsx'
 import { FocusHeading, HostAvatar } from './PublicLayout.tsx'
 import { formatDate, formatTime, formatTimeRange, offsetAt, offsetLabel, zoneName } from './time.ts'
+import { useVisitorTimePreferences } from './VisitorTimePreferences.tsx'
 
 type BookingEvent = PublicEventType | OneTimeBookingPage['eventType']
 
@@ -139,6 +141,7 @@ export function BookingSelectedTime({
   hostTimeZone,
   timeZone,
   locale,
+  clock: displayClock,
   directFlow = false,
   submitting = false,
   onChangeTime,
@@ -147,11 +150,14 @@ export function BookingSelectedTime({
   hostTimeZone: string | undefined
   timeZone: string
   locale: string
+  clock?: ClockPreference | undefined
   directFlow?: boolean
   submitting?: boolean
   onChangeTime: () => void
 }) {
   const { t } = useI18n()
+  const visitorPreferences = useVisitorTimePreferences()
+  const clock = displayClock ?? visitorPreferences.clock
   // Keep the breakable space and opening bracket outside the no-wrap numeric offset.
   const chosenOffset = offsetLabel(timeZone, Date.parse(slot.start))
   const chosenZoneLabel = t(' ({offset})', { offset: chosenOffset })
@@ -172,7 +178,7 @@ export function BookingSelectedTime({
               <time dateTime={instant}>
                 {t('{date}, {time}', {
                   date: formatDate(Date.parse(instant), timeZone, locale),
-                  time: formatTime(Date.parse(instant), timeZone, locale),
+                  time: formatTime(Date.parse(instant), timeZone, locale, { clock }),
                 })}
               </time>
               <span className="muted">
@@ -188,7 +194,7 @@ export function BookingSelectedTime({
         <p>
           <strong>{formatDate(Date.parse(slot.start), timeZone, locale)}</strong>
           <br />
-          {formatTimeRange(Date.parse(slot.start), Date.parse(slot.end), timeZone, locale)}
+          {formatTimeRange(Date.parse(slot.start), Date.parse(slot.end), timeZone, locale, clock)}
           <br />
           <span className="muted">
             {zoneName(timeZone)}
@@ -205,7 +211,7 @@ export function BookingSelectedTime({
             {t("That's {time} for the host", {
               time: t('{date}, {time}', {
                 date: formatDate(Date.parse(slot.start), hostTimeZone, locale),
-                time: formatTime(Date.parse(slot.start), hostTimeZone, locale),
+                time: formatTime(Date.parse(slot.start), hostTimeZone, locale, { clock }),
               }),
             })}
           </p>
@@ -299,16 +305,18 @@ export function BookingOptions({
 export function BookingDetailsStep({
   children,
   headingId,
+  scrollToStart = false,
 }: {
   children: ReactNode
   headingId?: string
+  scrollToStart?: boolean
 }) {
   const generatedId = useId()
   const id = headingId ?? generatedId
   const { t } = useI18n()
   return (
     <section className="details-step" aria-labelledby={id}>
-      <FocusHeading level={2} id={id} className="step-title">
+      <FocusHeading level={2} id={id} className="step-title" scrollToStart={scrollToStart}>
         {t('Your details')}
       </FocusHeading>
       {children}

@@ -723,6 +723,17 @@ export const common = {
   '{date}. {action}: {count}.': '{date}. {action}: {count}.',
   'View daily booking activity table': 'Tabelle der täglichen Buchungsaktivität anzeigen',
 
+  // Visitor time display
+  'visitorTimeDisplay.title': 'Zeitanzeige',
+  'visitorTimeDisplay.clock': 'Zeitformat',
+  'visitorTimeDisplay.weekStart': 'Erster Wochentag',
+  'visitorTimeDisplay.auto': 'Browsereinstellung',
+  'visitorTimeDisplay.12h': '12 Stunden',
+  'visitorTimeDisplay.24h': '24 Stunden',
+  'visitorTimeDisplay.monday': 'Montag',
+  'visitorTimeDisplay.sunday': 'Sonntag',
+  'visitorTimeDisplay.saturday': 'Samstag',
+
   // Admin mobile navigation
   'Navigation menu': 'Navigationsmenü',
 } as const

@@ -704,6 +704,17 @@ export const common = {
   '{date}. {action}: {count}.': '{date}. {action}: {count}.',
   'View daily booking activity table': 'View daily booking activity table',
 
+  // Visitor time display
+  'visitorTimeDisplay.title': 'Time display',
+  'visitorTimeDisplay.clock': 'Time format',
+  'visitorTimeDisplay.weekStart': 'First day of the week',
+  'visitorTimeDisplay.auto': 'Browser default',
+  'visitorTimeDisplay.12h': '12-hour',
+  'visitorTimeDisplay.24h': '24-hour',
+  'visitorTimeDisplay.monday': 'Monday',
+  'visitorTimeDisplay.sunday': 'Sunday',
+  'visitorTimeDisplay.saturday': 'Saturday',
+
   // Admin mobile navigation
   'Navigation menu': 'Navigation menu',
 } as const

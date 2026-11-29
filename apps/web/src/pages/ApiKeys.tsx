@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { useAdminTimePreferences } from '../admin-time-preferences.ts'
 import {
   API_KEY_NAME_MAX_LENGTH,
   type ApiKey,
@@ -24,6 +25,7 @@ import { useI18n } from '../i18n/runtime.tsx'
 import { msg, type UiText } from '../i18n/translate.ts'
 import { PATHS } from '../paths.ts'
 import { type Me, useMe } from '../session.tsx'
+import { type ClockPreference, dateTimeFormatter } from '../time-preferences.ts'
 import { useConfirmLeave, useUnsavedChanges } from '../unsaved-changes.tsx'
 import { PermissionList } from './custom-roles/PermissionList.tsx'
 import { fixedRoleLabel, keyPermissions } from './custom-roles/permissions.ts'
@@ -105,20 +107,20 @@ function clipKeyName(name: string, limit: number) {
   return (clipped.isWellFormed() ? clipped : clipped.slice(0, -1)).trimEnd()
 }
 
-function formatDate(iso: string, locale: string | undefined) {
+function formatDate(iso: string, locale: string | undefined, clock: ClockPreference) {
   const date = new Date(iso)
-  const full = new Intl.DateTimeFormat(locale, {
-    calendar: 'gregory',
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  })
+  const full = dateTimeFormatter(
+    locale,
+    { calendar: 'gregory', dateStyle: 'medium', timeStyle: 'short' },
+    clock,
+  )
   return (
     <time className="date-time" dateTime={iso} title={full.format(date)}>
       <span>
-        {new Intl.DateTimeFormat(locale, { calendar: 'gregory', dateStyle: 'medium' }).format(date)}
+        {dateTimeFormatter(locale, { calendar: 'gregory', dateStyle: 'medium' }).format(date)}
       </span>{' '}
       <span>
-        {new Intl.DateTimeFormat(locale, { calendar: 'gregory', timeStyle: 'short' }).format(date)}
+        {dateTimeFormatter(locale, { calendar: 'gregory', timeStyle: 'short' }, clock).format(date)}
       </span>
     </time>
   )
@@ -808,6 +810,7 @@ function KeyTable({
   onRevoked: (key: ApiKey) => void
 }) {
   const { t, formatLocale: displayLocale } = useI18n()
+  const { clock } = useAdminTimePreferences()
 
   const now = Date.now()
   return (
@@ -859,12 +862,12 @@ function KeyTable({
                 <div className="table-value">{t(scopeOf(key)?.name ?? 'Unknown scope')}</div>
               </td>
               <td data-label={t('Created')} className="fit">
-                <div className="table-value">{formatDate(key.createdAt, displayLocale)}</div>
+                <div className="table-value">{formatDate(key.createdAt, displayLocale, clock)}</div>
               </td>
               <td data-label={t('Last used')} className="fit">
                 <div className="table-value">
                   {key.lastRequest ? (
-                    formatDate(key.lastRequest, displayLocale)
+                    formatDate(key.lastRequest, displayLocale, clock)
                   ) : (
                     <span className="muted">{t('Never used')}</span>
                   )}
@@ -879,7 +882,7 @@ function KeyTable({
                       {new Date(key.expiresAt).getTime() <= now && (
                         <span className="badge badge-danger">{t('Expired')}</span>
                       )}
-                      {formatDate(key.expiresAt, displayLocale)}
+                      {formatDate(key.expiresAt, displayLocale, clock)}
                     </>
                   )}
                 </div>
@@ -936,7 +939,7 @@ function ReplacementButton({
     <div className="api-key-replacement">
       <button
         type="button"
-        className="button button-small"
+        className="button button-small button-wrap"
         disabled={hint !== null}
         aria-label={t('Create a replacement for {0}', {
           '0': apiKey.name || apiKey.start || t('Unnamed'),

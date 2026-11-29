@@ -1823,7 +1823,7 @@ describe('event type editor layout', () => {
     const bar = save.closest('.sticky-form-actions')
     expect(bar).not.toBeNull()
     expect(bar?.parentElement?.tagName).toBe('FORM')
-    expect(bar?.previousElementSibling?.previousElementSibling?.tagName).toBe('FIELDSET')
+    expect(bar?.previousElementSibling?.tagName).toBe('FIELDSET')
     expect(
       within(bar as HTMLElement)
         .getByRole('status')
@@ -1832,7 +1832,7 @@ describe('event type editor layout', () => {
     expect(within(bar as HTMLElement).queryByRole('link')).toBeNull()
     expect(bar?.children).toHaveLength(2)
     expect(screen.getByRole('link', { name: 'Back to event types' }).parentElement).toBe(
-      bar?.previousElementSibling,
+      bar?.nextElementSibling,
     )
   })
 

@@ -342,12 +342,16 @@ Layout shards fail on every layout finding, scan error, browser failure or missi
 axe fails on serious/critical violations and scan/execution
 errors or missing reports. Cross-engine test failures fail the job. The layout/axe run steps
 return browser failures immediately; their summaries still run and gate UI findings after
-exceptions apply. Sanitized-report uploads remain advisory. Visual-baseline detection, visual
-comparison and baseline generation remain advisory with `continue-on-error: true`. The workflow
-is not called by CI or the release workflow and does not run in the merge queue or on release tags.
+exceptions apply. Layout and axe shards have a 20-minute job limit. Sanitized-report uploads
+remain advisory. Visual-baseline detection, visual comparison and baseline generation remain
+advisory with `continue-on-error: true`. The workflow is not called by CI or the release workflow
+and does not run in the merge queue or on release tags.
 
-Layout covers 16 CSS viewport sizes, light/dark, English and Simplified Chinese, plus
-British English on booking. Layout and axe include the booking calendar, form, confirmation,
+Layout covers 12 CSS viewports spanning small and short phones, landscape, tablets, and
+desktop through 4K. Each CI layout shard takes one viewport and runs four full registry
+scans (two themes × US English and Simplified Chinese), with two browser workers. The US
+English scan shares its server with the British English booking check in a separate tab.
+Layout and axe include the booking calendar, form, confirmation,
 time-zone panel, embedded and team booking, and OAuth consent states. Axe checks WCAG
 2.0/2.1/2.2 A/AA tags, records passes/incomplete and moderate/minor counts and reports
 serious/critical violations.
@@ -366,7 +370,7 @@ Docker and OpenSSL. See [Cross-engine results](docs/cross-engine-results.md) for
 flow-by-flow coverage and results.
 Axe splits registry states into batches of up to 32 per browser session and runs the
 batches in four parallel CI shards. The `e2e-a11y` job passes only when all shards pass.
-Every audit page pins the browser clock to the fixture's `AUDIT_NOW` before navigation,
+Audit tests pin the browser clock to the fixture's `AUDIT_NOW` before navigation,
 including form submissions that create rows read by later pages. After content readiness,
 audits await `document.fonts.ready` and 100 ms of stable DOM and geometry across paints;
 failure to settle within five seconds is a scan error.
@@ -380,7 +384,9 @@ Playwright installs system packages only when its dry-run check finds packages m
 未加标签的拉取请求会跳过所有 UI 检测任务。
 布局、axe 严重/致命问题和跨引擎测试回归会使任务失败；视觉检测仍为建议项。
 CI 和发布工作流都不调用它，合并队列和发布标签也不会运行这些检测。
-布局检测覆盖 16 种 CSS 视口、明暗主题、中英文，预约页另测英式英语；axe 记录通过、待人工确认、
+布局检测覆盖 12 种 CSS 视口，包括窄屏、低高度手机、横屏、平板和最高 4K 桌面屏幕。
+每个布局分片测一个视口，用两名浏览器工作进程运行美式英语和简体中文的明暗主题检测。
+英式英语预约页在独立标签页复用美式英语检测的服务器。axe 记录通过、待人工确认、
 中等和轻微项数，并报告严重和致命问题；漏扫也会导致失败。
 axe 每个浏览器会话最多扫描 32 个状态，CI 并行执行四个分片。所有分片通过后，`e2e-a11y` 才通过。
 检测涵盖预约表单、确认页、时区面板、嵌入页、团队预约和 OAuth 授权页。
@@ -400,9 +406,9 @@ these in its default sandbox. If escalation is denied, use CI and record the loc
 export HOURMERE_E2E_BOOTSTRAP_URL=postgres://hourmere:hourmere@localhost:5432/hourmere
 (
   export HOURMERE_UI_REPORT_DIR="$(mktemp -d)"
-  node tools/e2e/run-audit.ts layout --shard=1/4
-  node tools/e2e/reports-summary.ts --suite=layout --shard=1/4
-) # repeat 2/4, 3/4, 4/4 in new directories / 其余分片各用新目录
+  node tools/e2e/run-audit.ts layout --shard=1/12
+  node tools/e2e/reports-summary.ts --suite=layout --shard=1/12
+) # repeat 2/12 through 12/12 in new directories / 其余分片各用新目录
 (
   export HOURMERE_UI_REPORT_DIR="$(mktemp -d)"
   node tools/e2e/run-audit.ts a11y --shard=1/4
@@ -416,10 +422,11 @@ npx playwright install --with-deps webkit firefox
 )
 ```
 
-Reports go to ignored `temp/ui-audit-reports/` (override `HOURMERE_UI_REPORT_DIR`). Each
-**UI checks** job appends per-page finding counts and execution status to its GitHub Actions
-summary. Download the `ui-layout-*`, `ui-a11y-*`, `ui-cross-engine-*` and `ui-visual` artifacts
-from that workflow run for sanitized JSON/Markdown; artifacts are retained for seven days.
+Reports go to ignored `temp/ui-audit-reports/` (override `HOURMERE_UI_REPORT_DIR`). Layout
+and axe summaries include per-page finding counts. The pseudo-localisation summary records
+report completeness and execution status. Download the `ui-layout-*`, `ui-a11y-*`,
+`ui-pseudo-layout-*`, `ui-cross-engine-*` and `ui-visual` artifacts from the **UI checks**
+workflow run for sanitized JSON and Markdown. Artifacts are retained for seven days.
 The `ui-visual` artifact contains browser execution metadata only. Local masked expected,
 actual and diff PNGs from failed screenshot comparisons are in `temp/ui-visual-results/`;
 CI does not upload those diff images. Findings include static selector hints made from tag,
@@ -429,7 +436,8 @@ content and form-control internal scrolling are excluded from element overflow, 
 only the innermost cause. Intentional horizontal scrollers use `data-layout-scroll="horizontal"`; this does not excuse document overflow.
 
 报告写入忽略目录 `temp/ui-audit-reports/`，可用 `HOURMERE_UI_REPORT_DIR` 指定位置。
-CI 摘要按页面统计问题和执行状态，脱敏报告保留七天。报告不含 DOM 文本、邮箱、网址或令牌。
+布局和 axe 摘要按页面统计问题。伪本地化摘要记录报告完整性和执行状态。脱敏报告保留七天，
+其中不含 DOM 文本、邮箱、网址或令牌。
 评审时须同时查看未完成的扫描和运行错误。预期的横向滚动容器用上述数据属性明确标记，
 该标记不豁免文档级溢出。可在 **UI checks** 运行页面下载报告；视觉任务仅上传执行状态，
 本地脱敏截图差异位于 `temp/ui-visual-results/`，CI 不上传这些差异图片。
@@ -449,11 +457,11 @@ manual; WebKit's iPhone preset does not establish real iOS compatibility.
 macOS 本地基线。仍需人工检查真机、读屏和视觉效果，iPhone 预设不能替代真机验收。
 
 The terminal summary gates layout and axe after every scan has reported, allowing scoped,
-dated exceptions to apply without aborting the matrix early. It derives the expected report
-identities from Playwright's selected matrix (`--list` with the same suite/shard), rather
-than fixed counts; missing, duplicate or unexpected reports fail. Browser failures and
-unreadable reports fail too. Axe `incomplete`, moderate and minor results remain informational:
-summaries print their counts and rule IDs for review. Use a separate report directory for
+dated exceptions to apply without aborting the matrix early. It derives expected report
+identities for layout, axe and pseudo-localisation from Playwright's selected matrix
+(`--list` with the same suite and shard). Missing, duplicate, unexpected or unreadable reports
+fail the gate, as do browser failures. The summary prints counts and rule IDs for axe
+`incomplete`, moderate and minor results for review. Use a separate report directory for
 each local lane/shard (`HOURMERE_UI_REPORT_DIR`); rerun into an empty directory so old reports
 cannot mask a loss.
 
@@ -461,6 +469,20 @@ The summary lists the first 20 unexcepted findings with page, viewport, locale, 
 category, axe rule ID and sanitized selector hint, followed by the remaining count.
 Browser failures include the exit code and point to the measurement run-step log;
 matrix-enumeration failures include the listing child's status, signal and stderr tail.
+
+The optional pseudo-localisation lane measures the same application states with expanded
+English and mirrored RTL text at 320, 390, 768 and 1280 CSS pixels. It uses a separate web
+build and synthetic long-content fixtures in each test's disposable database. The
+`ui-checks` label runs four shards, each limited to 15 minutes. The lane gates report
+completeness, scan errors and targeted regression assertions. It uploads the triage findings
+for review.
+See [Pseudo-localisation results](docs/pseudo-localisation-results.md) for the matrix
+and local reproduction commands.
+
+可选的伪本地化检测用扩展英文和镜像 RTL 文本覆盖同一批页面，宽度为 320、390、768 和 1280
+CSS 像素。它使用独立测试构建，并只将超长合成数据写入各测试的临时数据库。`ui-checks` 标签
+触发四个分片，每个最多 15 分钟。布局和 axe 分片各最多 20 分钟。伪本地化报告不全、扫描失败
+或回归断言失败会使任务失败，检测结果会作为附件上传。
 
 仓库中的终端汇总会核对 Playwright 实际矩阵的每项报告；缺失、重复、多余、无法读取的报告和
 浏览器执行错误均导致失败。axe 待人工确认项、中等和轻微问题只显示数量和规则 ID，不阻断检测。
@@ -479,11 +501,10 @@ are rejected by the gate; use this shared file so every accepted finding remains
 已知问题例外须精确指定检测、页面、视口、语言、主题及问题类别（axe 另含规则），并填写原因与
 到期日。过期、无效或已不再匹配问题的例外均导致失败；扫描错误、漏扫和浏览器失败不允许豁免。
 
-Only the repository owner decides whether to make these checks required in branch protection:
-add the exact check names `e2e-layout (1)`, `e2e-layout (2)`, `e2e-layout (3)`,
-`e2e-layout (4)`, `e2e-a11y` and `e2e-cross-engine` from **UI checks**. This change does
-not alter repository settings; retain the four existing required CI checks and keep visual
-checks advisory until reviewed baselines are committed.
+Only the repository owner decides whether to make these checks required in branch protection.
+Use the check names `e2e-layout (1)` through `e2e-layout (12)`, `e2e-a11y` and
+`e2e-cross-engine` from **UI checks**. Retain the four existing required CI checks and keep
+visual checks advisory until reviewed baselines are committed.
 
 ## Conventions
 

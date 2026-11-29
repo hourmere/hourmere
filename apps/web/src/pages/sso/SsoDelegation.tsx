@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useOutletContext } from 'react-router'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { api, unwrap } from '../../api/client.ts'
 import { isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
 import type { AppShellContext } from '../../components/AppShell.tsx'
@@ -67,6 +68,7 @@ export function SsoDelegation(props: Props) {
 
 function DelegationForm({ kind, credentials, reload }: Props) {
   const { t, formatLocale } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const { organization, sso } = useMe()
   const shell = useOutletContext<AppShellContext | null>()
   const { confirmReload } = useSession()
@@ -249,7 +251,7 @@ function DelegationForm({ kind, credentials, reload }: Props) {
                 <p>
                   <time dateTime={expiresAt}>
                     {t('SSO delegation expires {when}.', {
-                      when: zoned(browserTimeZone(), formatLocale).dateTime(expiresAt),
+                      when: zoned(browserTimeZone(), formatLocale, clock).dateTime(expiresAt),
                     })}
                   </time>
                 </p>

@@ -121,7 +121,8 @@ describe('responsive shell and shared CSS contract', () => {
     expect(rule('.topbar')).toContain('position: static;')
     expect(rule('.topbar', '@media (min-width: 640px)')).toContain('position: sticky;')
     expect(rule('.topbar', '@media (max-height: 500px)')).toContain('position: static;')
-    expect(rule('html')).toContain(
+    expect(rule('html')).not.toContain('scroll-padding-top:')
+    expect(rule('html:has(:is(.app, .shell) > .topbar)')).toContain(
       'scroll-padding-top: calc(var(--topbar-height) + 1px + var(--space-2));',
     )
     expect(rule('.topbar-inner')).toContain('display: flex;')

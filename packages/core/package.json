@@ -10,6 +10,7 @@
     "./embed-snippet": "./src/embed-snippet.ts",
     "./language": "./src/language.ts",
     "./locales": "./src/locales.ts",
+    "./time-preferences": "./src/time-preferences.ts",
     "./one-time-links": "./src/one-time-links.ts",
     "./conference-url": "./src/conference-url.ts",
     "./departure-handoff-run": "./src/departure-handoff-run.ts",

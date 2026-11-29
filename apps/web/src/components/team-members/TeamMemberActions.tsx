@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import type { ListedOrganizationMember } from '../../api/auth.ts'
 import type { Schemas } from '../../api/client.ts'
 import { errorMessage, isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
@@ -784,7 +785,8 @@ function BookingList({
   viewerUserId: string | undefined
 }) {
   const { t, locale } = useI18n()
-  const format = zoned(browserTimeZone(), locale)
+  const { clock } = useAdminTimePreferences()
+  const format = zoned(browserTimeZone(), locale, clock)
   return (
     <>
       {bookings.length > 0 && (

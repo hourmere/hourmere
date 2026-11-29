@@ -20,10 +20,14 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, repoRoot, '')
   const apiPort = env.PORT || '3000'
   const enabled = pwaEnabled(env.VITE_PWA_ENABLED)
+  const pseudo = mode === 'e2e-pseudo' && process.env.HOURMERE_E2E_PSEUDO === '1'
 
   return {
     envDir: repoRoot,
-    define: { 'import.meta.env.VITE_PWA_ENABLED': JSON.stringify(String(enabled)) },
+    define: {
+      'import.meta.env.VITE_PWA_ENABLED': JSON.stringify(String(enabled)),
+      'import.meta.env.HOURMERE_E2E_PSEUDO': JSON.stringify(pseudo ? '1' : ''),
+    },
     plugins: [react(), catalogueChunks(), offlineShell(enabled)],
     build: {
       rolldownOptions: {

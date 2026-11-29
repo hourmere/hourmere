@@ -1,10 +1,12 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
+import { useAdminTimePreferences } from '../admin-time-preferences.ts'
 import { api, unwrap } from '../api/client.ts'
 import { BreakableText } from '../components/BreakableText.tsx'
 import { CopyButton } from '../components/CopyButton.tsx'
 import { useLoad, useMounted } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
+import { dateTimeFormatter } from '../time-preferences.ts'
 
 const loadInstance = (signal: AbortSignal) => unwrap(api.GET('/api/v1/instance', { signal }))
 
@@ -48,15 +50,20 @@ function TokenPanel({
   timeZone?: string
 }) {
   const { t, formatLocale } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined])
   const after = cursors.at(-1)
   const formatDate = (iso: string) =>
-    new Intl.DateTimeFormat(formatLocale, {
-      calendar: 'gregory',
-      dateStyle: 'medium',
-      timeStyle: 'short',
-      timeZone,
-    }).format(new Date(iso))
+    dateTimeFormatter(
+      formatLocale,
+      {
+        calendar: 'gregory',
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone,
+      },
+      clock,
+    ).format(new Date(iso))
   const mounted = useMounted()
   const load = useCallback(
     async (signal: AbortSignal) => ({

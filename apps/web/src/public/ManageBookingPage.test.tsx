@@ -1049,6 +1049,28 @@ describe('the invitee’s manage page', () => {
     }
   })
 
+  it('uses a remembered visitor clock and week start when rescheduling', async () => {
+    const user = userEvent.setup()
+    localStorage.setItem(
+      'hourmere-visitor-time-preferences',
+      JSON.stringify({ clock: '24h', weekStart: 'monday' }),
+    )
+    const api = manageServer()
+    renderApp(`/booking#token=${TOKEN}`)
+    await user.click(await screen.findByRole('button', { name: 'Reschedule' }))
+    const grid = within(screen.getByRole('grid'))
+    expect(grid.getAllByRole('columnheader')[0]?.getAttribute('abbr')).toBe('Monday')
+    await user.click(await grid.findByRole('button', { name: 'Tuesday, November 3, available' }))
+    await user.click(screen.getByRole('button', { name: '11:00' }))
+    const confirm = await screen.findByRole('button', { name: 'Confirm new time' })
+    expect(screen.getByText(/11:00\s*–\s*11:30/)).toBeDefined()
+    await user.click(confirm)
+    await screen.findByText('Your booking is moved to the new time.')
+    expect(api.to('POST /api/v1/bookings/manage/reschedule')[0]?.body).toMatchObject({
+      start: '2026-11-03T16:00:00.000Z',
+    })
+  })
+
   it('goes back to the picker when the new time was just taken', async () => {
     const user = userEvent.setup()
     let taken = false

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import type { PlaywrightTestConfig } from '@playwright/test'
 import { describe, expect, it, vi } from 'vitest'
 import { parse } from 'yaml'
+import { auditShardArgs, layoutShardCount } from '../tools/e2e/layout-shards.ts'
 import functionalConfig from '../tools/e2e/playwright.config.ts'
 
 interface Step {
@@ -53,6 +54,7 @@ const releaseSource = readFileSync(
   process.env.HOURMERE_UI_RELEASE_WORKFLOW ?? join(root, '.github/workflows/release.yml'),
   'utf8',
 )
+const measurementSpecName = /^(layout|a11y|visual|cross-engine|pseudo-layout)\.spec\.ts$/
 
 // Inspect selectors against real files without loading every browser fixture in a child
 // process. Configuration is the boundary under test; browser execution belongs to e2e.
@@ -93,7 +95,7 @@ function declaredTests(file: string) {
 
 describe('UI measurement CI contract', () => {
   it('keeps measurement specs out of every functional project', () => {
-    const measurementSpecs = '**/{layout,a11y,visual,cross-engine}.spec.ts'
+    const measurementSpecs = '**/{layout,a11y,visual,cross-engine,pseudo-layout}.spec.ts'
     expect(functionalConfig.testIgnore).toEqual([measurementSpecs])
     const projects = functionalConfig.projects ?? []
     // The two application projects plus the documentation-site layout projects from PR #58.
@@ -126,7 +128,7 @@ describe('UI measurement CI contract', () => {
       const files = selectedSpecs(functionalConfig, project)
       expect(files.length, project.name).toBeGreaterThan(0)
       expect(
-        files.filter((file) => /^(layout|a11y|visual|cross-engine)\.spec\.ts$/.test(file)),
+        files.filter((file) => measurementSpecName.test(file)),
         project.name,
       ).toEqual([])
       if (project.name?.startsWith('site-')) expect(files).toEqual(['site-layout.spec.ts'])
@@ -157,10 +159,31 @@ describe('UI measurement CI contract', () => {
       group: 'ui-checks-${{ github.ref }}',
       'cancel-in-progress': true,
     })
-    expect(workflow.jobs['e2e-layout']?.strategy).toEqual({
+    const layout = workflow.jobs['e2e-layout']
+    expect(layout?.['timeout-minutes']).toBe(20)
+    expect(layout?.strategy).toEqual({
       'fail-fast': false,
-      matrix: { shard: [1, 2, 3, 4, 5, 6, 7, 8] },
+      matrix: { shard: Array.from({ length: layoutShardCount }, (_, index) => index + 1) },
     })
+  })
+
+  it('assigns each focused layout check to exactly one CI shard', () => {
+    const source = readFileSync(join(root, 'tools/e2e/specs/layout.spec.ts'), 'utf8')
+    expect([...source.matchAll(/\btag:/g)]).toHaveLength(testNames(source).length)
+    const focusedTags = new Set(
+      [...source.matchAll(/tag: '(@layout-[\w-]+)'/g)].map((match) => match[1] ?? ''),
+    )
+    const filters = Array.from({ length: layoutShardCount }, (_, index) => {
+      const [filter = ''] = auditShardArgs('layout', `${index + 1}/${layoutShardCount}`)
+      expect(filter).toMatch(/^--grep=/)
+      return new RegExp(filter.slice('--grep='.length))
+    })
+    expect(focusedTags.size).toBeGreaterThan(0)
+    for (const tag of focusedTags)
+      expect(
+        filters.filter((filter) => filter.test(tag)),
+        tag,
+      ).toHaveLength(1)
   })
 
   it('skips every job on unlabeled PRs while allowing labeled PRs and main pushes', () => {
@@ -169,6 +192,7 @@ describe('UI measurement CI contract', () => {
     expect(
       Object.fromEntries(Object.entries(workflow.jobs).map(([id, job]) => [id, job.if])),
     ).toEqual({
+      'e2e-pseudo-layout': gate,
       'e2e-layout': gate,
       'e2e-a11y-shard': gate,
       'e2e-a11y': `always() && (${gate})`,
@@ -180,9 +204,32 @@ describe('UI measurement CI contract', () => {
     })
   })
 
-  it('keeps the axe time limit and makes e2e-a11y depend on every shard', () => {
+  it('runs the pseudo-localisation fixture only in the optional workflow', async () => {
+    const job = workflow.jobs['e2e-pseudo-layout']
+    expect(job?.['timeout-minutes']).toBe(15)
+    expect(job?.strategy).toEqual({ 'fail-fast': false, matrix: { shard: [1, 2, 3, 4] } })
+    expect(job?.steps.find((step) => step.env?.HOURMERE_E2E_PSEUDO === '1')?.run).toContain(
+      '--mode e2e-pseudo',
+    )
+    const browser = job?.steps.find((step) => step.name === 'Run pseudo-layout measurement')
+    expect(browser?.env?.HOURMERE_E2E_WEB_DIST).toMatch(/\/temp\/pseudo-layout-web$/)
+    vi.stubEnv('HOURMERE_UI_SUITE', 'pseudo-layout')
+    vi.resetModules()
+    try {
+      const { default: config } = await import('../tools/e2e/playwright.audit.config.ts')
+      expect(config.projects?.map((project) => project.name)).toEqual(['pseudo-layout'])
+      expect(config.projects?.map((project) => selectedSpecs(config, project))).toEqual([
+        ['pseudo-layout.spec.ts'],
+      ])
+    } finally {
+      vi.unstubAllEnvs()
+      vi.resetModules()
+    }
+  })
+
+  it('caps axe time at 20 minutes and makes e2e-a11y depend on every shard', () => {
     const shard = workflow.jobs['e2e-a11y-shard']
-    expect(shard?.['timeout-minutes']).toBe(35)
+    expect(shard?.['timeout-minutes']).toBe(20)
     expect(shard?.strategy).toEqual({ 'fail-fast': false, matrix: { shard: [1, 2, 3, 4] } })
     const aggregate = workflow.jobs['e2e-a11y']
     expect(aggregate?.needs).toBe('e2e-a11y-shard')
@@ -264,7 +311,8 @@ describe('UI measurement CI contract', () => {
   })
 
   it.each([
-    ['e2e-layout', 'layout', 8],
+    ['e2e-layout', 'layout', layoutShardCount],
+    ['e2e-pseudo-layout', 'pseudo-layout', 4],
     ['e2e-a11y-shard', 'a11y', 4],
     ['e2e-cross-engine-shard', 'cross-engine', 4],
   ] as const)(
@@ -273,14 +321,15 @@ describe('UI measurement CI contract', () => {
       const job = workflow.jobs[id]
       expect(job?.['continue-on-error']).toBeUndefined()
       const summary = job?.steps.find((step) => step.name === 'Summarize measurements')
-      const shard = shardCount ? ` --shard=\${{ matrix.shard }}/${shardCount}` : ''
+      const shard = ` --shard=\${{ matrix.shard }}/${shardCount}`
       expect(summary?.run).toBe(`node tools/e2e/reports-summary.ts --suite=${suite}${shard}`)
       expect(summary?.if).toBe('always()')
       const browser = job?.steps.find((step) => step.run?.includes('node tools/e2e/run-audit.ts'))
       expect(browser?.run).toBe(`node tools/e2e/run-audit.ts ${suite}${shard}`)
       if (suite === 'cross-engine') expect(browser?.env?.HOURMERE_UI_BLOCKING).toBe('1')
       else {
-        // Findings are evaluated after all scans so checked-in exceptions can apply.
+        // The browser exit fails immediately. The summary checks scan completeness and
+        // applies checked-in layout/axe exceptions after all scans have finished.
         expect(browser?.env?.HOURMERE_UI_BLOCKING).toBeUndefined()
         expect(job?.env?.HOURMERE_UI_BLOCKING).toBeUndefined()
         expect(browser?.env?.HOURMERE_UI_FAIL_ON_EXIT).toBe('1')
@@ -310,6 +359,16 @@ describe('UI measurement CI contract', () => {
       expect(steps.some((step) => step.run?.includes('node tools/e2e/run-audit.ts'))).toBe(true)
     },
   )
+
+  it('publishes sanitized pseudo-localisation reports from their own directory', () => {
+    const job = workflow.jobs['e2e-pseudo-layout']
+    expect(job?.env?.HOURMERE_UI_REPORT_DIR).toBe('temp/ui-pseudo-layout-reports')
+    const upload = job?.steps.find((step) => step.uses?.startsWith('actions/upload-artifact@'))
+    expect(upload?.if).toBe('always()')
+    expect(upload?.with?.path).toBe(`${job?.env?.HOURMERE_UI_REPORT_DIR}/`)
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: GitHub Actions expression is literal.
+    expect(upload?.with?.name).toBe('ui-pseudo-layout-${{ matrix.shard }}')
+  })
 
   it('uses the baseline status for comparison and uploads masked baselines for review', () => {
     expect(workflow.jobs['e2e-visual']?.needs).toBe('visual-baseline-status')
@@ -474,6 +533,10 @@ describe('report-only browser command', () => {
         process.env.HOURMERE_UI_RUNNER ?? join(root, 'tools/e2e/run-audit.ts'),
         'utf8',
       )
+        .replace(
+          "'./layout-shards.ts'",
+          JSON.stringify(new URL('../tools/e2e/layout-shards.ts', import.meta.url).href),
+        )
         .replace("fileURLToPath(new URL('../../', import.meta.url))", JSON.stringify(root))
         .replace(
           "fileURLToPath(import.meta.resolve('@playwright/test/cli'))",
@@ -643,10 +706,9 @@ describe('required browser shards', () => {
     // Inspect the real config and inventory, not a simulated Playwright shard allocator.
     // Actual config/spec loading and shard allocation run in required e2e CI. Running
     // Playwright --list here used five subprocesses and introduced load-sensitive timeouts.
-    const measurement = /^(layout|a11y|visual|cross-engine)\.spec\.ts$/
     const applicationSpecs = readdirSync(join(root, 'tools/e2e/specs'))
       .filter((file) => file.endsWith('.spec.ts'))
-      .filter((file) => !measurement.test(file) && file !== 'site-layout.spec.ts')
+      .filter((file) => !measurementSpecName.test(file) && file !== 'site-layout.spec.ts')
       .sort()
     expect(applicationSpecs.length).toBeGreaterThan(0)
     for (const project of functionalConfig.projects ?? []) {

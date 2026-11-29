@@ -27,10 +27,12 @@ ending at midnight and another on the next day.
 **Save changes** saves the schedule name, time zone, weekly hours and all date
 overrides in one action. Add a date override to replace the usual hours for that
 local date; an unavailable override blocks the whole date. Removing an override
-restores the weekly hours for that date. Adding, editing and removing overrides
-only changes the draft until the main save succeeds. Upcoming rows follow their saved
-dates, so editing a date does not move its row. New rows stay in insertion order at
-the top until you save; a successful save sorts the rows by their saved dates again.
+restores the weekly hours for that date. The date is struck through and marked
+**Removal pending save** until you save. Choose **Undo removal** to restore the
+row before saving. Adding, editing and removing overrides only changes the draft
+until the main save succeeds. Upcoming rows follow their saved dates, so editing
+a date does not move its row. New rows stay in insertion order at the top until
+you save; a successful save sorts the rows by their saved dates again.
 Past overrides are collapsed and read-only, and are preserved unchanged when saving.
 Dates, including time-field accessible names, follow your selected language. The default
 English interface keeps the browser’s regional date format. The overrides section and

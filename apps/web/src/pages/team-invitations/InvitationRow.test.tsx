@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import * as react from 'react'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
+import * as adminTimePreferences from '../../admin-time-preferences.ts'
 import * as auth from '../../api/auth.ts'
 import type { Schemas } from '../../api/client.ts'
 import * as client from '../../api/client.ts'
@@ -463,6 +464,7 @@ const rowSource = readFileSync('apps/web/src/pages/team-invitations/InvitationRo
 function sourceCopy(source: string): typeof InvitationRow {
   const dependencies: Record<string, unknown> = {
     react,
+    '../../admin-time-preferences.ts': adminTimePreferences,
     '../../api/auth.ts': auth,
     '../../api/client.ts': client,
     '../../api/errors.ts': errors,

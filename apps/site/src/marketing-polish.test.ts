@@ -71,9 +71,9 @@ describe('marketing navigation and layout polish', () => {
       expect(link, href).not.toBeNull()
       expect(link?.closest('.section-link'), href).toBeNull()
     }
-    expect(declarations(header, '.section-link', '(max-width: 760px)').display).toBe('none')
-    expect(declarations(header, '.bar', '(max-width: 760px)')['flex-wrap']).toBe('wrap')
-    expect(declarations(header, '.github span', '(max-width: 760px)').display).toBe('none')
+    expect(declarations(header, '.section-link', '(max-width: 47.5rem)').display).toBe('none')
+    expect(declarations(header, '.bar', '(max-width: 47.5rem)')['flex-wrap']).toBe('wrap')
+    expect(declarations(header, '.github span', '(max-width: 47.5rem)').display).toBe('none')
     expect(doc.querySelector('.github')?.getAttribute('aria-label')).toBe('GitHub')
   })
 
@@ -92,8 +92,8 @@ describe('marketing navigation and layout polish', () => {
   it('provides 44px footer link targets', () => {
     expect(declarations(footer, 'li a')).toMatchObject({
       display: 'inline-block',
-      'min-height': '44px',
-      'padding-block': '8px',
+      'min-height': '2.75rem',
+      'padding-block': '0.5rem',
     })
   })
 
@@ -127,7 +127,7 @@ describe('marketing navigation and layout polish', () => {
   })
 
   it('keeps the optional wide-screen container at the reviewed 1120px cap', () => {
-    expect(declarations(css, ':root')['--maxw']).toBe('1120px')
+    expect(declarations(css, ':root')['--maxw']).toBe('70rem')
   })
 
   it('keeps dark-mode primary hover visible against its background', () => {
@@ -196,7 +196,7 @@ describe('legal navigation and print polish', () => {
       expect(hasReturnLink, heading.id).toBe(true)
     }
     expect(document(legal).querySelector('nav#contents.toc')).not.toBeNull()
-    expect(declarations(legal, '.prose :global(.back-to-contents a)')['min-height']).toBe('44px')
+    expect(declarations(legal, '.prose :global(.back-to-contents a)')['min-height']).toBe('2.75rem')
   })
 
   it('uses the light palette for print even with a stored dark theme', () => {
