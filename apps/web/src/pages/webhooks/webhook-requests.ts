@@ -1,20 +1,24 @@
 import { api, type Schemas } from '../../api/client.ts'
 import { RequestError } from '../../api/errors.ts'
 import type { MessageKey } from '../../i18n/translate.ts'
-import type { WebhookDraft, WebhookEndpoint, WebhookEvent } from './WebhookViews.tsx'
+import type {
+  WebhookConfirmationAction,
+  WebhookDraft,
+  WebhookEndpoint,
+  WebhookEvent,
+} from './WebhookViews.tsx'
 
 export type WebhookAction =
   | { type: 'create'; draft: WebhookDraft }
   | { type: 'events'; id: string; events: WebhookEvent[] }
   | { type: 'active'; id: string; isActive: boolean }
-  | { type: 'delete'; id: string }
-  | { type: 'rotate'; id: string }
+  | WebhookConfirmationAction
 
 type Outcome =
   | { type: 'create'; endpoint: WebhookEndpoint; secret: string }
   | { type: 'update'; endpoint: WebhookEndpoint }
   | { type: 'delete' }
-  | { type: 'rotate'; secret: string; graceEndsAt: string }
+  | { type: 'rotate'; secret: string; graceEndsAt: string | null }
 
 export const webhookContextError = () =>
   new RequestError(409, 'organization_context_changed', 'Webhook organization changed')
@@ -166,8 +170,18 @@ export async function changeWebhook(
     return { type: 'delete' }
   }
   if (action.type === 'rotate') {
-    const result = await dataFrom(api.POST('/api/v1/webhooks/{id}/rotate-secret', byId), 200)
-    return { type: 'rotate', secret: secretFrom(result), graceEndsAt: result.graceEndsAt }
+    const result = await dataFrom(
+      api.POST('/api/v1/webhooks/{id}/rotate-secret', {
+        ...byId,
+        body: { gracePeriodHours: action.gracePeriodHours },
+      }),
+      200,
+    )
+    return {
+      type: 'rotate',
+      secret: secretFrom(result),
+      graceEndsAt: action.gracePeriodHours === 0 ? null : result.graceEndsAt,
+    }
   }
 
   const body = action.type === 'events' ? { events: action.events } : { isActive: action.isActive }

@@ -61,4 +61,17 @@ describe('webhook signing secrets', () => {
       ),
     ).toBe(false)
   })
+
+  it('rejects more than eight signature entries even if a signature matches', () => {
+    const secret = 'synthetic-key'
+    const timestamp = '1800000000'
+    const body = '{}'
+    const valid = webhookSignature(secret, timestamp, body)
+    const other = webhookSignature('synthetic-other-key', timestamp, body)
+    const fillers = `${other},`.repeat(7)
+    expect(verifyWebhookSignature(secret, timestamp, body, `${fillers}${valid}`)).toBe(true)
+    expect(verifyWebhookSignature(secret, timestamp, body, `${valid},${fillers}${other}`)).toBe(
+      false,
+    )
+  })
 })

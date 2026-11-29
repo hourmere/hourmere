@@ -112,6 +112,14 @@ must approve publication through the [release workflow](https://github.com/hourm
   `HOURMERE_VERSION`. Setup reports the selected version and refuses a mismatch with the
   checked-out release tag; source builds remain available with `setup.sh --source`.
 
+### Changed
+
+- During a webhook signing-secret rotation grace period, `Webhook-Signature` may contain
+  multiple comma-separated `v1=` entries. Update receivers that require exactly one entry,
+  including older n8n and Zapier integrations, before choosing a grace period. REST, MCP and
+  CLI rotations with an omitted duration or `gracePeriodHours: 0` switch immediately and keep
+  sending a single signature. See the [webhook rotation guide](docs/webhook-rotation.md).
+
 ### Deprecated
 
 - The Zoom conflict code `zoom_refresh_in_progress` is deprecated in favor of the additive

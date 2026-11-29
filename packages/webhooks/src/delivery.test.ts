@@ -686,7 +686,9 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
     async (operation) => {
       const { delivery, ctx, webhook, secret } = await captured()
       const openGrace =
-        operation === 'end grace' ? await rotateWebhookSecret(ctx, settings, webhook.id) : null
+        operation === 'end grace'
+          ? await rotateWebhookSecret(ctx, settings, webhook.id, { gracePeriodHours: 24 })
+          : null
       const started = Promise.withResolvers<void>()
       const release = Promise.withResolvers<void>()
       let capturedRequest: WebhookRequest | undefined
@@ -710,7 +712,7 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
             ? deleteWebhook(ctx, webhook.id)
             : operation === 'end grace'
               ? endWebhookSecretGrace(ctx, webhook.id)
-              : rotateWebhookSecret(ctx, settings, webhook.id)
+              : rotateWebhookSecret(ctx, settings, webhook.id, { gracePeriodHours: 24 })
       ).then((result) => {
         finished = true
         return result
@@ -755,9 +757,10 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
       },
       settings,
       webhook.id,
+      { gracePeriodHours: 24 },
     )
     await Promise.race([locked.promise, first])
-    const second = rotateWebhookSecret(ctx, settings, webhook.id)
+    const second = rotateWebhookSecret(ctx, settings, webhook.id, { gracePeriodHours: 24 })
     try {
       await waitForBlocked('%from "webhooks"%for update%')
     } finally {
@@ -842,7 +845,7 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
     const { ctx, webhook } = await fixture()
     const future = await fixture()
     await rotateWebhookSecret(ctx, settings, webhook.id, { gracePeriodHours: 1 })
-    await rotateWebhookSecret(future.ctx, settings, future.webhook.id)
+    await rotateWebhookSecret(future.ctx, settings, future.webhook.id, { gracePeriodHours: 24 })
     const job = webhookSecretGraceCleanupJob(db, () => NOW.add({ hours: 1 }))
     for (let attempt = 1; attempt <= 2; attempt++)
       await job.handler({}, { id: randomUUID(), attempt, signal: signal() })

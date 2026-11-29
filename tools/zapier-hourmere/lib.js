@@ -2,6 +2,7 @@ const { createHmac, timingSafeEqual } = require('node:crypto')
 
 // Attendance changes add attendee and marker fields; unmarking sets both markers to null.
 const NO_SHOW_EVENT = 'booking.attendee_no_show_changed'
+const MAX_SIGNATURE_ENTRIES = 8
 
 function baseUrl(z, bundle) {
   let url
@@ -103,8 +104,10 @@ async function verifyDelivery(z, bundle, eventType) {
     typeof signature !== 'string'
   )
     return reject()
+  const entries = signature.split(',', MAX_SIGNATURE_ENTRIES + 1)
+  if (entries.length > MAX_SIGNATURE_ENTRIES) return reject()
   const expected = createHmac('sha256', secret).update(`${timestamp}.${raw.content}`).digest()
-  const valid = signature.split(',').some((entry) => {
+  const valid = entries.some((entry) => {
     const candidate = entry.trim()
     return (
       /^v1=[a-f0-9]{64}$/.test(candidate) &&

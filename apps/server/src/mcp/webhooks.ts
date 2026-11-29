@@ -103,7 +103,7 @@ export function webhookTools(deps: ServiceDeps & WebhookSettings): Tool[] {
       name: 'rotate_webhook_secret',
       title: 'Rotate a booking webhook signing secret',
       description:
-        'Rotate the signing secret for a webhook in the organization bound to this credential. Requires a current organization owner or admin and full API key scope. Deliveries are signed with both secrets until graceEndsAt. Supply gracePeriodHours (integer 1 to 168) to override the 24-hour default. Store the new secret securely from this response. Rotating again retains only the immediately preceding secret for grace.',
+        'Rotate the signing secret for a webhook in the organization bound to this credential. Requires a current organization owner or admin and full API key scope. Optional gracePeriodHours is an integer from 0 to 168 and defaults to 0, an immediate switch to a single signature. With a positive duration, both the new and immediately preceding secrets sign deliveries until graceEndsAt. Store the new secret securely from this response.',
       input: WebhookRotateInput.extend({ id: z.string() }),
       output: WebhookRotated,
       privateDiagnostics: true,

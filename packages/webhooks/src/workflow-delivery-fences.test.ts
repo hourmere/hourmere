@@ -153,7 +153,7 @@ describe.skipIf(!serverUrl)('workflow webhook delivery fences', () => {
       encryptionKey: Buffer.alloc(32, 11).toString('base64'),
     }
     const rekeyed = { ...fixture, settings }
-    await rotateWebhookSecret(fixture.ctx, settings, fixture.webhook.id)
+    await rotateWebhookSecret(fixture.ctx, settings, fixture.webhook.id, { gracePeriodHours: 24 })
     const receiver = vi.fn(async () => 204)
 
     await expect(send(rekeyed, receiver)).rejects.toThrow(/^Webhook delivery failed$/)

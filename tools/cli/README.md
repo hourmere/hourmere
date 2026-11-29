@@ -470,8 +470,9 @@ hourmere --help
 Pipe JSON containing destination credentials on stdin with `--input -`.
 Creation returns `{ webhook, secret }` once. `webhooks rotate-secret` requires `full`,
 takes `{ id, gracePeriodHours? }` and returns `{ secret, graceEndsAt }`. The new secret
-is shown once. The previous secret also signs deliveries during grace, which defaults to
-24 hours and accepts whole hours from 1 to 168. These two commands require
+is shown once. `gracePeriodHours` accepts whole hours from 0 to 168. Omitting it or
+passing `0` switches immediately to the new secret and keeps deliveries single-signed.
+A positive duration enables both signatures until `graceEndsAt`. These two commands require
 `--output FILE` to save the full response in a new `0600` file, or explicit `--json`
 to send the response to stdout. `--output` refuses existing paths and symlinks.
 Use `--output` when stdout is logged. It prints only `{"outputWritten":true}` on success.
@@ -497,7 +498,8 @@ or out-of-organization endpoint.
 event types and continue processing known ones. Every delivery has a required `bookingId` UUID.
 
 中文：`webhooks rotate-secret` 使用 `full` 密钥，仅在本次响应中返回新签名密钥和宽限结束时间，
-需指定 `--output` 或 `--json`。宽限默认 24 小时，可通过 `gracePeriodHours` 设为 1 至 168 的整数。
+需指定 `--output` 或 `--json`。`gracePeriodHours` 可设为 0 至 168 的整数。省略或传入 `0`
+会立即切换到新密钥，投递继续使用单个签名。
 `webhooks end-secret-grace` 使用 `full` 密钥，可提前结束宽限并删除旧密钥。
 `webhooks deliveries` 使用 `read` 或 `full` 密钥，按 `nextAfter`
 分页，每页最多返回 50 条投递元数据，每条均有必填的 `bookingId`（UUID）。目标地址包含凭证时，

@@ -297,10 +297,12 @@ API key. IDs that are missing or belong to another organization return `webhook_
 `webhooks_disabled` (REST 409).
 
 `rotate_webhook_secret` takes `{ id, gracePeriodHours? }` and requires a `full` API key.
-The default grace is 24 hours. Supply an integer from 1 through 168 to override it.
+Supply a whole number of hours from 0 through 168. Omitting `gracePeriodHours` or passing
+`0` switches immediately to the new secret and keeps deliveries single-signed.
 The result `{ secret, graceEndsAt }` contains the one-time new signing secret and UTC
-deadline. Save the secret directly to the receiver's secret store and keep the result
-out of logs. Both the current and previous signatures are sent until the deadline.
+deadline, which is the rotation time for an immediate switch. Save the secret directly
+to the receiver's secret store and keep the result out of logs. With a positive grace
+duration, deliveries carry both signatures until the deadline.
 Call `end_webhook_secret_grace` with `{ id }` and a `full` key to remove the previous
 secret early. The tool returns `{ "ended": true }` and succeeds if grace already ended.
 See the [rotation protocol](webhook-rotation.md) for receiver migration.
@@ -324,7 +326,8 @@ for supported events, URL policy and configuration.
 `update_webhook` 和 `delete_webhook` 均需要 `full` 密钥。更新可修改订阅事件和启用状态，
 目标 URL 固定。删除会清除保留的投递记录。不存在或属于其他组织的端点均返回 `webhook_not_found`。
 `rotate_webhook_secret` 需要 `full` 密钥，仅在本次响应中返回新签名密钥及宽限期截止时间
-`graceEndsAt`。默认 24 小时，`gracePeriodHours` 可指定 1 至 168 的整数小时数。
+`graceEndsAt`。`gracePeriodHours` 可指定 0 至 168 的整数小时数。省略或传入 `0` 会立即切换到
+新密钥，投递继续使用单个签名。
 `end_webhook_secret_grace` 也需要 `full` 密钥，可提前结束宽限期并移除旧密钥。
 `list_webhook_deliveries` 接受 `read` 或 `full` 密钥，每页最多返回最近 30 天的 50 条元数据。
 下一页将 `nextAfter` 作为 `after` 传入，直至其为 null。投递历史不包含正文、请求头或密钥。

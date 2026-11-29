@@ -121,6 +121,7 @@ describe('webhook CLI', () => {
     )
     expect(result.stdout).toContain('webhooks end-secret-grace --input FILE|- [--json]')
     expect(result.stdout).toContain('webhooks deliveries --input FILE|- [--json]')
+    expect(result.stdout).toContain('Omit gracePeriodHours or use 0 to switch immediately')
     const eventList = result.stdout.slice(
       result.stdout.indexOf('\nEvents: '),
       result.stdout.indexOf('\nAdding workflow.executed'),

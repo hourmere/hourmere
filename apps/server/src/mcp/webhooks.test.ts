@@ -100,7 +100,7 @@ it('publishes webhook schemas and help for the workflow kind', () => {
   })
   const rotation = catalog.find(({ tool }) => tool.name === tools['rotate-secret'])
   expect(rotation?.inputSchema['~standard'].jsonSchema.input(schemaOptions)).toMatchObject({
-    properties: { gracePeriodHours: { type: 'integer', minimum: 1, maximum: 168 } },
+    properties: { gracePeriodHours: { type: 'integer', minimum: 0, maximum: 168, default: 0 } },
     required: ['id'],
   })
   expect(rotation?.outputSchema['~standard'].jsonSchema.output(schemaOptions)).toMatchObject({
@@ -528,7 +528,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Webhook REST, MCP and CLI parity', (
         .executeTakeFirst()
 
     const startedAt = Temporal.Now.instant().epochMilliseconds
-    const response = await rest(ownerKey, args, 'rotate-secret')
+    const response = await rest(ownerKey, { ...args, gracePeriodHours: 24 }, 'rotate-secret')
     expect(response.status).toBe(200)
     expect(response.headers.get('cache-control')).toBe('no-store')
     const restRotation = (await response.json()) as { secret: string; graceEndsAt: string }
@@ -559,11 +559,20 @@ describe.skipIf(!process.env.DATABASE_URL)('Webhook REST, MCP and CLI parity', (
     expect(cliEnd.stderr).toBe('')
     expect(await grace()).toBeUndefined()
 
+    const mcpImmediate = await mcp(adminKey, args, 'rotate-secret')
+    expect(mcpImmediate.isError).toBeFalsy()
+    expect(await grace()).toBeUndefined()
+    const cliImmediate = await cli(adminKey, args, 'rotate-secret')
+    expect(cliImmediate.code).toBe(0)
+    expect(await grace()).toBeUndefined()
+
     const finishedAt = Temporal.Now.instant().epochMilliseconds
     const rotations = [
       [restRotation, 24],
       [mcpRotation.structuredContent, 1],
       [cliRotated, 2],
+      [mcpImmediate.structuredContent, 0],
+      [JSON.parse(cliImmediate.stdout), 0],
     ] as const
     const seen = new Set([created.secret])
     for (const [rotation, hours] of rotations) {
@@ -599,7 +608,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Webhook REST, MCP and CLI parity', (
     const foreign = await credential(host.userId, host.organizationId)
     const created = (await (await rest(full, input)).json()) as Created
     const { id } = created.webhook
-    expect((await rest(full, { id }, 'rotate-secret')).status).toBe(200)
+    expect((await rest(full, { id, gracePeriodHours: 1 }, 'rotate-secret')).status).toBe(200)
 
     for (const key of [read, bookings]) {
       await expectFailure(key, 403, 'insufficient_scope', { id }, 'rotate-secret')

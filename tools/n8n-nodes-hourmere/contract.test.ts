@@ -109,6 +109,11 @@ it('accepts either signing secret during rotation within the existing timestamp 
   expect(
     verifiedEvent(raw, timestamp, `${sign(current)},${sign(previous)}x`, previous, now),
   ).toBeUndefined()
+  const fillers = `${sign(current)},`.repeat(7)
+  expect(verifiedEvent(raw, timestamp, `${fillers}${sign(previous)}`, previous, now)?.id).toBe(id)
+  expect(
+    verifiedEvent(raw, timestamp, `${sign(previous)},${fillers}${sign(current)}`, previous, now),
+  ).toBeUndefined()
 })
 it('keeps trigger registration and lifecycle contracts in generated OpenAPI', () => {
   const list = operation('/webhooks', 'get')

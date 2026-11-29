@@ -12,6 +12,7 @@ export const EVENTS = [
 export const TIMESTAMP_TOLERANCE_SECONDS = 300
 export const RECEIPT_RETENTION_MS = 2 * TIMESTAMP_TOLERANCE_SECONDS * 1000
 export const MAX_RECEIPTS = 10_000
+const MAX_SIGNATURE_ENTRIES = 8
 
 /** Authenticate bytes before parsing; never trust the unsigned delivery/event ID headers. */
 export function verifiedEvent(
@@ -30,8 +31,10 @@ export function verifiedEvent(
     Math.abs(now / 1000 - Number(timestamp)) > TIMESTAMP_TOLERANCE_SECONDS
   )
     return undefined
+  const entries = signature.split(',', MAX_SIGNATURE_ENTRIES + 1)
+  if (entries.length > MAX_SIGNATURE_ENTRIES) return undefined
   const expected = createHmac('sha256', secret).update(timestamp).update('.').update(raw).digest()
-  const valid = signature.split(',').some((entry) => {
+  const valid = entries.some((entry) => {
     const candidate = entry.trim()
     return (
       /^v1=[a-f0-9]{64}$/.test(candidate) &&

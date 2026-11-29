@@ -25,8 +25,10 @@ see [Booking webhooks](../apps/site/src/content/docs/docs/webhooks.md).
 The dashboard uses the typed same-origin REST client with the session cookie. REST list
 returns an array. MCP and CLI list return `{ data }`. REST delete returns `204 No Content`.
 MCP and CLI return `{ deleted: true }`, and the CLI requires `--yes`. Create and rotation
-return their secrets in the successful response. Rotation starts a 24-hour grace period
-by default and returns its expiration as `graceEndsAt`. CLI callers can choose a new private
+return their secrets in the successful response. The dashboard defaults to a 24-hour grace
+period and offers an immediate switch. REST, MCP and CLI callers switch immediately when
+they omit the duration or pass `gracePeriodHours: 0`. `graceEndsAt` marks the grace deadline
+or the time of an immediate switch. CLI callers can choose a new private
 `--output` file. See the [MCP webhook guide](mcp.md#manage-booking-webhooks) and
 [parity registry](../scripts/interface-parity.json).
 
@@ -67,7 +69,7 @@ See [Booking webhooks in the data model](data-model.md#booking-webhooks).
 | Endpoint list and selection | List all endpoints, up to ten per space including paused endpoints. Show destination origin as plain text, an endpoint ID to distinguish entries on the same origin, subscription labels, and the configured state **Enabled** or **Paused**. Open the configuration and history for a selected ID from the loaded list. The metadata also includes `organizationId`, `createdAt` and `updatedAt`. |
 | Create | Require a URL and at least one distinct supported event. Start with **Enabled** checked, which matches the default `isActive: true`. Send `{ url, events, isActive }`. Trust server validation for destination policy, including operator-allowed private HTTP(S) destinations. Validation does not verify the receiver. A successful 201 returns `{ webhook, secret }`. |
 | Edit subscriptions and pause or resume | Keep the URL read-only. Send only `events` when editing subscriptions and only `isActive` when changing state. A pause-only update stays available after the operator revokes a destination. An accepted update returns fresh endpoint metadata. An in-flight attempt can finish before a pause takes effect. Skipped deliveries stay skipped after resuming. |
-| Rotate signing secret | Confirm the rotation before submitting. Prepare the receiver to accept a comma-separated list of signatures. Rotation returns `{ secret, graceEndsAt }`. During grace, attempts use both the current and previous secrets. After expiry, attempts use only the current secret, including retries of older deliveries. |
+| Rotate signing secret | Confirm the rotation and choose 24 hours of grace or an immediate switch. Prepare the receiver to accept comma-separated signatures before choosing grace. Rotation returns `{ secret, graceEndsAt }`. Attempts use both secrets during grace and only the current secret after expiry or an immediate switch, including retries of older deliveries. |
 | Delete | Confirm the selected endpoint and the permanent loss of its retained history. After 204, close the selection and refresh the list. Old queued jobs safely skip. Workflows reference the endpoint ID, so creating a replacement does not repoint them. |
 | Delivery history | Fetch on opening history. Show event type, status, attempt count, HTTP status and safe error labels when present, with localized timestamps. The whitelist is `id`, `eventId`, `eventType`, `bookingId`, `status`, `attempts`, `httpStatus`, `lastError`, `createdAt`, `lastAttemptAt`, `deliveredAt`. Include IDs as text where useful for diagnosis. The booking ID is a required UUID, including for workflow deliveries. History contains no payloads, response bodies, signatures, headers or secrets. |
 
@@ -150,7 +152,7 @@ error copy to both admin catalogues at implementation. The initial copy includes
 | Test send or reachability probe | Trigger a subscribed booking event in an authorized test space and inspect delivery history. The Slack sample operation applies to Slack only. |
 | Manual retry or replay | Delivery workers handle automatic retries. History is read-only. |
 | Destination URL update | Create a separate replacement endpoint, coordinate the receiver and any workflow references, and explicitly retire the previous endpoint. |
-| Read back a signing secret | Store the one-time response in the receiver's secret store. A fresh rotation begins a new grace period. |
+| Read back a signing secret | Store the one-time response in the receiver's secret store. A fresh rotation returns a new secret. |
 | Instance webhook capability or health discovery | Render the last confirmed endpoint state and handle `webhooks_disabled` on create or rotate. Instance metadata only helps with the workflow event option. |
 | Per-delivery payload, response body or attempt trace | Render the existing bounded metadata. |
 | Check for dependent workflows as part of a webhook action | Warn that workflow actions reference endpoint IDs. Replacement and deletion require explicit coordination. |

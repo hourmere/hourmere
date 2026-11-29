@@ -6,6 +6,8 @@ import {
   timingSafeEqual,
 } from 'node:crypto'
 
+const MAX_SIGNATURE_ENTRIES = 8
+
 export const newWebhookSecret = () => `whsec_${randomBytes(32).toString('base64url')}`
 
 /** A separate, stable environment key; never derived from calendar or sign-in secrets. */
@@ -52,8 +54,10 @@ export function verifyWebhookSignature(
   body: string | Buffer,
   header: string,
 ): boolean {
+  const entries = header.split(',', MAX_SIGNATURE_ENTRIES + 1)
+  if (entries.length > MAX_SIGNATURE_ENTRIES) return false
   const expected = webhookDigest(secret, timestamp, body).digest()
-  return header.split(',').some((entry) => {
+  return entries.some((entry) => {
     const signature = entry.trim()
     return (
       /^v1=[0-9a-f]{64}$/.test(signature) &&

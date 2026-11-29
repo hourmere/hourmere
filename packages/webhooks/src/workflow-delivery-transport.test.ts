@@ -230,7 +230,7 @@ describe.skipIf(!serverUrl)('workflow webhook guarded transport', () => {
       const change =
         operation === 'pause'
           ? updateWebhook(writer, webhook.id, { isActive: false })
-          : rotateWebhookSecret(writer, settings, webhook.id)
+          : rotateWebhookSecret(writer, settings, webhook.id, { gracePeriodHours: 24 })
       let pending: Promise<unknown> | undefined
       try {
         await Promise.race([locked.promise, change])

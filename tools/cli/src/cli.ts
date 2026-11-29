@@ -153,7 +153,7 @@ Webhook reads require read or full scope and writes require full scope.
 All webhook commands require personal ownership or a team owner/admin role.
 Create takes JSON {url, events, isActive?}. Rotate-secret takes JSON {id, gracePeriodHours?}.
 Both require --output FILE (new private file) or --json (stdout) and return the signing secret once.
-Rotate-secret also returns graceEndsAt. Grace defaults to 24 hours (integer from 1 to 168).
+Rotate-secret also returns graceEndsAt. Use whole hours from 0 to 168. Omit gracePeriodHours or use 0 to switch immediately to a single signature.
 End-secret-grace takes JSON {id} and immediately removes the previous signing secret.
 Use --input - for JSON containing destination credentials.
 Use a private file when stdout is logged.

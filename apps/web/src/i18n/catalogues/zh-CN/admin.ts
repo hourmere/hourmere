@@ -3705,7 +3705,11 @@ export const admin = {
     '尚未处理的预约将停止交接，相应的原预约保持不变。',
 
   // Webhook secret rotation
-  'Deliveries will carry signatures for both secrets for 24 hours. Update your receiver to accept any valid signature before rotating.':
-    '投递将在 24 小时内携带新旧密钥的签名。请在轮换前更新接收端，使其接受任意一个有效签名。',
+  'Grace period': '宽限期',
+  '24 hours': '24 小时',
+  'Switch immediately (0 hours)': '立即切换（0 小时）',
+  'During a grace period, your receiver must accept multiple comma-separated signatures and verify any valid one.':
+    '宽限期内，接收端必须支持以逗号分隔的多个签名，并在其中任一签名验证通过时接受投递。',
   'Switch your receiver to the new secret by {date}.': '请在{date}前将接收端切换到新密钥。',
+  'Switch your receiver to the new secret now.': '请立即将接收端切换到新密钥。',
 } as const

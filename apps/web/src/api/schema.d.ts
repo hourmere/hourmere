@@ -6318,7 +6318,7 @@ export interface paths {
         put?: never;
         /**
          * Rotate the signing secret and reveal the new secret once
-         * @description The previous secret also signs deliveries until graceEndsAt. Optional gracePeriodHours is an integer from 1 to 168 and defaults to 24. A second rotation replaces the previous grace secret.
+         * @description Optional gracePeriodHours is an integer from 0 to 168 and defaults to 0. With 0, only the new secret signs deliveries immediately. With a positive duration, both the new and immediately preceding secrets sign deliveries until graceEndsAt.
          */
         post: operations["rotateWebhookSecret"];
         delete?: never;
@@ -25642,7 +25642,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
-                    /** @default 24 */
+                    /** @default 0 */
                     gracePeriodHours?: number;
                 };
             };
@@ -25657,7 +25657,7 @@ export interface operations {
                     "application/json": {
                         /**
                          * Format: date-time
-                         * @description UTC instant when the previous secret stops signing deliveries.
+                         * @description UTC instant when the previous secret stops signing deliveries. For an immediate switch, this is the rotation time.
                          */
                         graceEndsAt: string;
                         /** @description Shown only once; store securely. Never returned by lists. */

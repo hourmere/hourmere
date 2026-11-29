@@ -54,7 +54,8 @@ export const WebhookSecret = z.object({
 export const WebhookCreated = WebhookSecret.extend({ webhook: Webhook })
 export const WebhookRotated = WebhookSecret.extend({
   graceEndsAt: z.iso.datetime().openapi({
-    description: 'UTC instant when the previous secret stops signing deliveries.',
+    description:
+      'UTC instant when the previous secret stops signing deliveries. For an immediate switch, this is the rotation time.',
   }),
 })
 const Delivery = z
@@ -269,7 +270,7 @@ export function webhookRoutes(deps: ServiceDeps & WebhookSettings): RouteModule 
         operationId: 'rotateWebhookSecret',
         summary: 'Rotate the signing secret and reveal the new secret once',
         description:
-          'The previous secret also signs deliveries until graceEndsAt. Optional gracePeriodHours is an integer from 1 to 168 and defaults to 24. A second rotation replaces the previous grace secret.',
+          'Optional gracePeriodHours is an integer from 0 to 168 and defaults to 0. With 0, only the new secret signs deliveries immediately. With a positive duration, both the new and immediately preceding secrets sign deliveries until graceEndsAt.',
         security: authenticated,
         middleware: [caller, allowEmptyRotationBody] as const,
         request: {

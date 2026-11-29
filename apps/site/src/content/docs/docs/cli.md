@@ -316,8 +316,9 @@ on stderr (REST 404). On create, this takes precedence over `webhooks_disabled` 
 
 The server defaults `isActive` to `true`. Creation returns `{ webhook, secret }` once.
 Rotation takes `{ id, gracePeriodHours? }` and returns `{ secret, graceEndsAt }`. The new
-secret is shown once. The previous secret also signs deliveries during grace, which defaults
-to 24 hours and accepts whole hours from 1 to 168. On either command, `--output FILE`
+secret is shown once. `gracePeriodHours` accepts whole hours from 0 to 168. Omitting it or
+passing `0` switches immediately to the new secret and keeps deliveries single-signed.
+A positive duration enables both signatures until `graceEndsAt`. On either command, `--output FILE`
 saves the response to a new file with permissions `0600`, refuses existing paths and
 symlinks, and prints only
 `{"outputWritten":true}`. Use this mode in environments that capture terminal output.
@@ -351,7 +352,8 @@ event types. Every delivery record has a required UUID `bookingId`.
 `webhooks update` 和 `webhooks delete` 均使用 `full` 密钥。更新可修改订阅事件和启用状态，
 目标 URL 固定。删除必须加 `--yes`，成功时会清除保留的投递记录。
 `webhooks rotate-secret` 使用 `full` 密钥，需指定 `--output` 或 `--json`，
-仅在本次响应中返回新密钥和宽限结束时间。宽限默认 24 小时，可通过 `gracePeriodHours` 设为 1 至 168 的整数。
+仅在本次响应中返回新密钥和宽限结束时间。`gracePeriodHours` 可设为 0 至 168 的整数。
+省略或传入 `0` 会立即切换到新密钥，投递继续使用单个签名。
 `webhooks end-secret-grace` 使用 `full` 密钥，可提前结束宽限并删除旧密钥。
 `webhooks deliveries` 使用 `read` 或 `full` 密钥，每页最多返回 50 条投递元数据。
 将 `nextAfter` 作为 `after` 请求下一页，直至其为 null。

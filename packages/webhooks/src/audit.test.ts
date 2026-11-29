@@ -62,7 +62,9 @@ describe.skipIf(!process.env.DATABASE_URL)('webhook management audit', () => {
       await updateWebhook(context, created.webhook.id, {
         events: ['booking.cancelled', 'booking.rescheduled'],
       })
-      const rotated = await rotateWebhookSecret(context, settings, created.webhook.id)
+      const rotated = await rotateWebhookSecret(context, settings, created.webhook.id, {
+        gracePeriodHours: 24,
+      })
       await deleteWebhook(context, created.webhook.id)
       const rows = await events(principal.organization.id)
       expect(rows.map((row) => row.action)).toEqual([

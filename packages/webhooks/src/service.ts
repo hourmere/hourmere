@@ -44,7 +44,7 @@ export const WebhookUpdateInput = z.strictObject({
   isActive: z.boolean().optional(),
 })
 export const WebhookRotateInput = z.strictObject({
-  gracePeriodHours: z.number().int().min(1).max(168).default(24),
+  gracePeriodHours: z.number().int().min(0).max(168).default(0),
 })
 export interface WebhookSettings extends WorkflowSettings {
   enabled: boolean
@@ -347,18 +347,22 @@ export async function rotateWebhookSecret(
 ) {
   const parsed = WebhookRotateInput.safeParse(input)
   if (!parsed.success) throw invalid()
+  const { gracePeriodHours } = parsed.data
   const encryptionKey = requireEnabled(settings)
   return teamWriteTransaction(ctx.db.transaction(), async (trx) => {
     const row = await lockedWebhook(trx, ctx, id)
-    const { secret_ciphertext } = await trx
-      .selectFrom('webhooks')
-      .select('secret_ciphertext')
-      .where('id', '=', row.id)
-      .executeTakeFirstOrThrow()
     const now = ctx.now()
-    const graceEndsAt = new Date(now.add({ hours: parsed.data.gracePeriodHours }).epochMilliseconds)
+    const graceEndsAt = new Date(now.add({ hours: gracePeriodHours }).epochMilliseconds)
     const attribution = { ...auditActor(ctx.principal), requestId: ctx.requestId }
     await clearWebhookSecretGrace(trx, row, attribution)
+    const previous =
+      gracePeriodHours > 0
+        ? await trx
+            .selectFrom('webhooks')
+            .select('secret_ciphertext')
+            .where('id', '=', row.id)
+            .executeTakeFirstOrThrow()
+        : undefined
     const secret = newWebhookSecret()
     await trx
       .updateTable('webhooks')
@@ -368,16 +372,18 @@ export async function rotateWebhookSecret(
       })
       .where('id', '=', row.id)
       .execute()
-    await trx
-      .insertInto('webhook_secret_graces')
-      .values({
-        webhook_id: row.id,
-        previous_secret_ciphertext: secret_ciphertext,
-        expires_at: graceEndsAt,
-      })
-      .execute()
     await auditWebhook(trx, ctx, 'webhook.secret_rotated', row)
-    await auditWebhookSecretGrace(trx, 'webhook.secret_grace_started', row, attribution)
+    if (previous) {
+      await trx
+        .insertInto('webhook_secret_graces')
+        .values({
+          webhook_id: row.id,
+          previous_secret_ciphertext: previous.secret_ciphertext,
+          expires_at: graceEndsAt,
+        })
+        .execute()
+      await auditWebhookSecretGrace(trx, 'webhook.secret_grace_started', row, attribution)
+    }
     return { secret, graceEndsAt: graceEndsAt.toISOString() }
   })
 }
