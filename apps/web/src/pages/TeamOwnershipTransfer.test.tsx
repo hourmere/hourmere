@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
@@ -6,7 +6,7 @@ import type { ListedOrganizationMember } from '../api/auth.ts'
 import { InterfaceScope } from '../i18n/runtime.tsx'
 import { chooseLanguage } from '../i18n/store.ts'
 import { PATHS } from '../paths.ts'
-import { fakeApi, json, type Routes } from '../test/fake-api.tsx'
+import { fakeApi, json, later, type Routes } from '../test/fake-api.tsx'
 import { UnsavedChangesProvider } from '../unsaved-changes.tsx'
 import { TeamMembers } from './TeamMembers.tsx'
 
@@ -224,6 +224,46 @@ describe('team ownership transfer in member settings', () => {
     await waitFor(() => expect(server.to(membersPath)).toHaveLength(2))
     expect(server.to(confirm)).toHaveLength(1)
     expect(panel.queryByRole('button', { name: '接受所有权' })).toBeNull()
+  })
+
+  it('announces only the current status while recipient verification overlaps an offer refresh', async () => {
+    const refresh = later()
+    let refreshing = false
+    const { server } = openSettings(recipient, {
+      ...mailRoutes,
+      [getTransfer]: ({ path }) => {
+        if (path === `${transferPath}?transferId=${transferId}`)
+          return json(200, { offer: { ...base, state: 'confirmed' } })
+        if (refreshing) return refresh.response
+        return json(200, { offer: { ...pending, action: 'confirm' } })
+      },
+      [confirm]: () => challenge(),
+    })
+    const user = userEvent.setup()
+    const panel = await transferPanel()
+    const accept = await panel.findByRole('button', { name: 'Accept ownership' })
+    const status = panel.getByRole('status')
+    expect(status.textContent).toBe('Transfer offer pending.')
+
+    await user.click(accept)
+    await panel.findByRole('button', { name: 'Send verification email' })
+    refreshing = true
+    act(() => window.dispatchEvent(new Event('focus')))
+    await waitFor(() => expect(server.to(getTransfer)).toHaveLength(2))
+    await verifyMailbox(user, panel)
+    expect(panel.getAllByRole('status')).toHaveLength(1)
+    expect(panel.getByRole('status')).toBe(status)
+    expect(status.textContent).toBe('Email verification complete.')
+    expect(panel.queryByText('Transfer offer pending.')).toBeNull()
+    expect(server.to(confirm).map(({ body }) => body)).toEqual([{}])
+
+    await refresh.answer(json(200, { offer: null }))
+    await panel.findByText('Ownership transfer completed.')
+    expect(panel.getAllByRole('status')).toHaveLength(1)
+    expect(panel.getByRole('status')).toBe(status)
+    expect(status.textContent).toBe('Ownership transfer completed.')
+    expect(panel.queryByText('Email verification complete.')).toBeNull()
+    expect(panel.queryByRole('button', { name: 'Continue' })).toBeNull()
   })
 
   it('allows the recipient to decline with one deliberate action', async () => {

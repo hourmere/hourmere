@@ -185,13 +185,38 @@ test('owner and recipient explicitly verify and see ownership change in their ex
       transfer.pasteMailboxLink('recipient', field),
     )
     expect(await transfer.roles()).toEqual(originalRoles)
-    const accepted = transferResponse(recipient, `${transfer.apiPath}/${id}/confirm`)
-    await confirm.press('Enter')
+    const confirmPath = `${transfer.apiPath}/${id}/confirm`
+    const confirmUrl = transfer.url + confirmPath
+    const releaseConfirmation = Promise.withResolvers<void>()
+    await recipient.route(confirmUrl, async (route) => {
+      await releaseConfirmation.promise
+      await route.continue()
+    })
+    const recipientStatus = recipientPanel.getByRole('status')
+    let accepted: ReturnType<typeof transferResponse>
+    try {
+      await Promise.all([
+        recipient.waitForRequest(
+          (request) => request.url() === confirmUrl && request.method() === 'POST',
+        ),
+        confirm.press('Enter'),
+      ])
+      // Keep the offer from advancing while checking what the panel announces after proof.
+      await expect(recipientStatus).toHaveText(text.verified)
+      await expect(recipientStatus).toHaveCount(1)
+      accepted = transferResponse(recipient, confirmPath)
+    } finally {
+      releaseConfirmation.resolve()
+    }
     expect((await accepted).status()).toBe(200)
-    await expect(recipientPanel.getByRole('status')).toContainText(text.completed)
+    await expect(
+      recipientStatus.and(recipientPanel.getByText(text.completed, { exact: true })),
+    ).toHaveText(text.completed)
     await expectRoles(recipient, text)
     await owner.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await expect(ownerPanel.getByRole('status')).toContainText(text.completed)
+    await expect(
+      ownerPanel.getByRole('status').and(ownerPanel.getByText(text.completed, { exact: true })),
+    ).toHaveText(text.completed)
     await expectRoles(owner, text)
     expect(await transfer.transferState(id)).toBe('confirmed')
     expect(await transfer.roles()).toEqual(transferredRoles)

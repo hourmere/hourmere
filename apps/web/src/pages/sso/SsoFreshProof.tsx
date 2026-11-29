@@ -11,6 +11,7 @@ import { type SsoProofChallenge, ssoAuthorizationUrl } from './setup.ts'
 const unavailable: MessageKey = 'Identity verification is unavailable.'
 const startError: MessageKey = 'Could not start identity verification. Try again.'
 const linkError: MessageKey = 'Could not verify that link. Check the link or request a new email.'
+const mailboxVerified = 'Email verification complete.'
 
 export function SsoFreshProof({
   organizationId,
@@ -19,6 +20,7 @@ export function SsoFreshProof({
   busy,
   onRetry,
   onCancel,
+  onMailboxStatusChange,
   title = 'Confirm your identity before changing SSO settings.',
   headingLevel = 2,
 }: {
@@ -28,6 +30,7 @@ export function SsoFreshProof({
   busy: boolean
   onRetry: () => void
   onCancel: () => void
+  onMailboxStatusChange?: (status: typeof mailboxVerified | null) => void
   title?: MessageKey
   headingLevel?: 2 | 4
 }) {
@@ -62,6 +65,8 @@ export function SsoFreshProof({
     (!stepUpRequired || !!providerId)
   const canRetry =
     canVerify && (!mailboxRequired || mailbox === 'proven') && (!stepUpRequired || !!stepUpUrl)
+  const mailboxStatus =
+    !expired && canVerify && mailboxRequired && mailbox === 'proven' ? mailboxVerified : null
   const stepUpPending = stepUpRequired && submittedChallenge && submittedChallenge !== challenge
   const { attemptId } = challenge
   const Heading = headingLevel === 4 ? 'h4' : 'h2'
@@ -84,6 +89,11 @@ export function SsoFreshProof({
     if (stepUpUrl) authorizationLink.current?.focus()
   }, [stepUpUrl])
   useLayoutEffect(() => () => activeRequest.current?.abort(), [])
+  useLayoutEffect(() => {
+    if (!onMailboxStatusChange || !mailboxStatus) return
+    onMailboxStatusChange(mailboxStatus)
+    return () => onMailboxStatusChange(null)
+  }, [mailboxStatus, onMailboxStatusChange])
   useEffect(() => {
     if (!mailboxRequired || expired) return
     const channel = openMailboxProofChannel(attemptId)
@@ -246,12 +256,12 @@ export function SsoFreshProof({
               )}
             </fieldset>
           )}
-          {mailboxRequired && (
+          {mailboxRequired && (!mailboxStatus || !onMailboxStatusChange) && (
             <form onSubmit={verifyEmail}>
               <fieldset className="form-fieldset stack" disabled={disabled}>
                 <legend>{t('Verify by email')}</legend>
-                {mailbox === 'proven' ? (
-                  <p role="status">{t('Email verification complete.')}</p>
+                {mailboxStatus ? (
+                  <p role="status">{t(mailboxStatus)}</p>
                 ) : (
                   <>
                     <div>
