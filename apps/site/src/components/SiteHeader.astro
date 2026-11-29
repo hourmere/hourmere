@@ -50,11 +50,12 @@ const links = [
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    min-height: 68px;
+    gap: 1rem;
+    min-height: 4.25rem;
   }
 
   .home {
+    min-width: 0;
     color: var(--text);
     text-decoration: none;
   }
@@ -62,7 +63,7 @@ const links = [
   ul {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 0.25rem;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -71,12 +72,12 @@ const links = [
   nav a {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    min-height: 44px;
-    padding: 8px 10px;
-    border-radius: 8px;
+    gap: 0.375rem;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.625rem;
+    border-radius: 0.5rem;
     color: var(--muted);
-    font-size: 15px;
+    font-size: 0.9375rem;
     font-weight: 650;
     text-decoration: none;
   }
@@ -90,16 +91,26 @@ const links = [
     color: var(--text);
   }
 
+  .github svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
   /* Keep the documentation and pricing within reach on narrow screens. */
-  @media (max-width: 760px) {
+  @media (max-width: 47.5rem) {
     .bar {
       flex-wrap: wrap;
-      gap: 0 12px;
-      padding-block: 8px;
+      gap: 0 0.75rem;
+      padding-block: 0.5rem;
     }
 
     nav {
       margin-left: auto;
+    }
+
+    ul {
+      flex-wrap: wrap;
+      justify-content: flex-end;
     }
 
     .github span {

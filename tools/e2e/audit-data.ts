@@ -19,7 +19,48 @@ export const AUDIT_HOST_NOTE =
   'Thanks for joining this synthetic scheduling discussion.\n' +
   '请分享你的后续问题：这是一段用于检查窄屏留言输入框的合成主持人留言。'
 
+const standardAuditText = {
+  title: AUDIT_TITLE,
+  description: AUDIT_DESCRIPTION,
+  hostName: 'Fixture Host',
+  hostEmail: 'synthetic-host@hourmere.invalid',
+  teamName: AUDIT_TEAM_NAME,
+  attendeeName: 'Synthetic long-email invitee',
+  attendeeEmail: AUDIT_EMAIL,
+  teamAttendeeName: 'Synthetic team invitee',
+  guestName: AUDIT_GUEST_NAME,
+  confirmationName: 'Synthetic audit invitee',
+  confirmationEmail: AUDIT_CONFIRMATION_EMAIL,
+}
+
+type AuditText = typeof standardAuditText & { meetingUrl?: string }
+
+// Keep the real booking form within its input limits, with a valid address shape and a
+// reserved domain. The combining acute accent is deliberately decomposed.
+const longEmailDomain = `${'scheduling'.repeat(5)}.${'accessibility'.repeat(4)}.example.invalid`
+const longMeetingUrl = `https://hourmere.invalid/${'unbrokensyntheticmeetingreference'.repeat(45)}`
+const longAuditText: AuditText = {
+  title: `跨地区产品设计与无障碍测试 🧑🏽‍💻 Cafe\u0301 ${'InternationalDesignReview'.repeat(6)}`,
+  description: `跨地区日程讨论 📅 Cafe\u0301\n${longMeetingUrl}`,
+  hostName: `林晓明 🧑🏽‍💻 Rene\u0301e ${'InternationalSchedulingResearcher'.repeat(5)}`,
+  hostEmail: `synthetic-host.${'long'.repeat(11)}@${longEmailDomain}`,
+  teamName: `全球产品设计与日程协作团队 🌏 ${'InternationalResearchAndSchedulingTeam'.repeat(4)}`,
+  attendeeName: `预约参加者 👩🏽‍🔬 Joa\u0301o ${'InternationalAccessibilityResearcher'.repeat(4)}`,
+  attendeeEmail: `synthetic-attendee.${'long'.repeat(11)}@${longEmailDomain}`,
+  teamAttendeeName: `团队预约参加者 📅 Andre\u0301 ${'InternationalTeamSchedulingParticipant'.repeat(4)}`,
+  guestName: `跨地区协作访客 👩🏽‍🚀 Zoe\u0301 ${'InternationalResearchGuest'.repeat(6)}`,
+  confirmationName: `确认预约参加者 🧑🏽‍💻 Elie\u0301 ${'InternationalBookingConfirmation'.repeat(5)}`,
+  confirmationEmail: `synthetic-confirmation.${'long'.repeat(10)}@${longEmailDomain}`,
+  meetingUrl: longMeetingUrl,
+}
+
+export function auditText(longText: boolean): AuditText {
+  return longText ? longAuditText : standardAuditText
+}
+
 export interface AuditFixtureState {
+  longText: boolean
+  text: AuditText
   userId: string
   organizationId: string
   teamOrganizationId: string

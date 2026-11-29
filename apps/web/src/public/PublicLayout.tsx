@@ -262,6 +262,7 @@ export function FocusHeading({
   describedBy,
   dir,
   preserveFocus = false,
+  scrollToStart = false,
 }: {
   children: ReactNode
   level?: 1 | 2 | 3
@@ -270,12 +271,18 @@ export function FocusHeading({
   describedBy?: string
   dir?: 'auto' | undefined
   preserveFocus?: boolean
+  scrollToStart?: boolean
 }) {
   const ref = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     if (preserveFocus && document.activeElement !== document.body) return
-    ref.current?.focus()
-  }, [preserveFocus])
+    const heading = ref.current
+    if (!heading) return
+    if (scrollToStart) {
+      heading.focus({ preventScroll: true })
+      heading.scrollIntoView?.({ block: 'start' })
+    } else heading.focus()
+  }, [preserveFocus, scrollToStart])
   const Tag = level === 1 ? 'h1' : level === 2 ? 'h2' : 'h3'
   return (
     <Tag

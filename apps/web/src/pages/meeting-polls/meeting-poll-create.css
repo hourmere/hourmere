@@ -25,3 +25,17 @@
   justify-content: space-between;
   gap: var(--space-2);
 }
+
+.meeting-poll-create .button,
+.meeting-poll-created .button {
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.meeting-poll-created .copy {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}

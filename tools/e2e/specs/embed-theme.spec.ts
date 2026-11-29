@@ -1,5 +1,36 @@
 import { expect, test } from '../fixtures.ts'
 
+test('an embed without theme options keeps its light and dark computed styles', async ({
+  page,
+  app,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  app.setEmbedSnippet(
+    `<div data-hourmere-inline data-hourmere-url="${app.url}${app.personalPath}"></div>
+    <script defer src="${app.url}/hourmere-embed.js"></script>`,
+  )
+  await page.goto(`${app.parentUrl}/generated-embed`)
+  const frame = page.frameLocator('[data-hourmere-inline] iframe')
+  await expect(frame.getByRole('heading', { name: 'Fixture call' })).toBeVisible()
+  const root = frame.locator('html')
+  const picker = frame.locator('.picker')
+  await expect(root).not.toHaveAttribute('data-embed-color-scheme')
+  await expect(picker).toHaveCSS('font-family', /system-ui/)
+  const roles = ['--bg', '--surface', '--text', '--accent', '--success-border', '--radius']
+  for (const [scheme, expectedRoles] of [
+    ['light', ['#f7f9fe', '#ffffff', '#0e1015', '#1f4fd8', '#9fd8b8', '10px']],
+    ['dark', ['#0e1015', '#151c2e', '#e9edf7', '#3d68e6', '#377b54', '10px']],
+  ] as const) {
+    await page.emulateMedia({ colorScheme: scheme })
+    await expect(root).toHaveCSS('color-scheme', scheme)
+    const actualRoles = await picker.evaluate((element, names) => {
+      const style = getComputedStyle(element)
+      return names.map((name) => style.getPropertyValue(name).trim())
+    }, roles)
+    expect(actualRoles, `${scheme}: ${roles.join(', ')}`).toEqual(expectedRoles)
+  }
+})
+
 test('explicit themes stay inside the widget under a strict host CSP', async ({ page, app }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
   const booking = app.url + app.personalPath
@@ -64,6 +95,7 @@ test('explicit themes stay inside the widget under a strict host CSP', async ({ 
     'monospace',
   )
   await expect(popup.locator('body')).toHaveCSS('background-color', 'rgb(14, 16, 21)')
+  await expect(popup.locator('html')).toHaveCSS('--success-border', '#377b54')
   await dialog.getByRole('button', { name: /close/i }).click()
   await expect(dialog).toHaveCount(0)
   await expect(hostHeading).toHaveCSS('color', 'rgb(255, 0, 255)')

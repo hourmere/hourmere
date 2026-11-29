@@ -1,109 +1,108 @@
-/*
- * Hourmere web app styles: plain CSS, design tokens as custom properties. Brand colours match
- * the website (apps/site/src/styles/global.css). Light and dark follow the system setting.
- */
-
+/* Keep the web app’s existing names for component and scoped theme rules. */
 :root {
   /* Brand */
-  --cobalt: #1f4fd8;
-  --cobalt-strong: #1a43b8;
-  --deep-mere: #0a1e4a;
-  --mist: #eaf0fd;
-  --amber: #f2a33a; /* graphics only, never text */
-  --ink: #0e1015;
-
-  /* Shared light and dark palette */
-  --light-bg: #f7f9fe;
-  --dark-bg: var(--ink);
-  --light-surface: #ffffff;
-  --dark-surface: #151c2e;
-  --light-surface-muted: var(--mist);
-  --dark-surface-muted: #111a33;
-  --light-text: var(--ink);
-  --dark-text: #e9edf7;
-  --light-muted: #475066;
-  --dark-muted: #a9b3c9;
-  --light-border: #d6deef;
-  --dark-border: #283252;
-  --light-border-strong: #7a8ab0; /* 3:1 or more against light backgrounds */
-  --dark-border-strong: #64719a;
-  --light-link: var(--cobalt);
-  --dark-link: #8faeff;
-  --light-accent: var(--cobalt);
-  --dark-accent: #3d68e6;
-  --light-accent-hover: var(--cobalt-strong);
-  --dark-accent-hover: #3360e0;
-  --light-accent-soft: var(--mist);
-  --dark-accent-soft: #16244a;
-  --light-accent-soft-text: var(--deep-mere);
-  --dark-accent-soft-text: #dbe5ff;
-  --light-danger: #b42318;
-  --dark-danger: #d13438;
-  --light-danger-hover: #912018;
-  --dark-danger-hover: #b42318;
-  --light-danger-soft: #fef0ee;
-  --dark-danger-soft: #2c1517;
-  --light-danger-border: #f4b8b0;
-  --dark-danger-border: #6b2a2d;
-  --light-success-soft: #ecf8f1;
-  --dark-success-soft: #11261c;
-  --light-success-border: #9fd8b8;
-  --dark-success-border: #2b6a4a;
-  --light-success-text: #11603a;
-  --dark-success-text: #9fe0bd;
-  --light-error-text: var(--light-danger);
-  --dark-error-text: #ff9a94;
-  --light-focus: var(--cobalt);
-  --dark-focus: #8faeff;
+  --cobalt: var(--hm-color-cobalt);
+  --cobalt-strong: var(--hm-color-cobalt-strong);
+  --deep-mere: var(--hm-color-deep-mere);
+  --mist: var(--hm-color-mist);
+  --amber: var(--hm-color-amber);
+  --ink: var(--hm-color-ink);
 
   /* Roles */
-  --bg: var(--light-bg);
-  --surface: var(--light-surface);
-  --surface-muted: var(--light-surface-muted);
-  --text: var(--light-text);
-  --muted: var(--light-muted);
-  --border: var(--light-border);
-  --border-strong: var(--light-border-strong);
-  --link: var(--light-link);
-  --accent: var(--light-accent);
-  --accent-hover: var(--light-accent-hover);
-  --accent-text: #ffffff;
-  --accent-soft: var(--light-accent-soft);
-  --accent-soft-text: var(--light-accent-soft-text);
-  --danger: var(--light-danger);
-  --danger-hover: var(--light-danger-hover);
-  --danger-text: #ffffff;
-  --danger-soft: var(--light-danger-soft);
-  --danger-border: var(--light-danger-border);
-  --success-soft: var(--light-success-soft);
-  --success-border: var(--light-success-border);
-  --success-text: var(--light-success-text); /* 7:1 on --success-soft */
-  --error-text: var(--light-error-text); /* 6:1 on white and on --danger-soft */
-  --focus: var(--light-focus);
+  --bg: var(--hm-color-bg);
+  --surface: var(--hm-color-surface);
+  --surface-muted: var(--hm-color-surface-muted);
+  --text: var(--hm-color-text);
+  --muted: var(--hm-color-muted);
+  --border: var(--hm-color-border);
+  --border-strong: var(--hm-color-border-strong);
+  --link: var(--hm-color-link);
+  --accent: var(--hm-color-accent);
+  --accent-hover: var(--hm-color-accent-hover);
+  --accent-text: var(--hm-color-accent-text);
+  --accent-soft: var(--hm-color-accent-soft);
+  --accent-soft-text: var(--hm-color-accent-soft-text);
+  --danger: var(--hm-color-danger);
+  --danger-hover: var(--hm-color-danger-hover);
+  --danger-text: var(--hm-color-danger-text);
+  --danger-soft: var(--hm-color-danger-soft);
+  --danger-border: var(--hm-color-danger-border);
+  --success-soft: var(--hm-color-success-soft);
+  --success-border: var(--hm-color-success-border);
+  --success-text: var(--hm-color-success-text);
+  --error-text: var(--hm-color-error-text);
+  --focus: var(--hm-color-focus);
 
   /* Type, shape, space */
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
-  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  --text-xs: 0.8125rem;
-  --text-sm: 0.875rem;
-  --text-md: 1rem;
-  --text-lg: 1.125rem;
-  --text-xl: 1.5rem;
-  --text-2xl: 1.75rem;
-  --radius-sm: 6px;
-  --radius-md: 10px;
+  --font: var(--hm-font-sans);
+  --mono: var(--hm-font-mono);
+  --text-xs: var(--hm-text-xs);
+  --text-sm: var(--hm-text-sm);
+  --text-md: var(--hm-text-md);
+  --text-lg: var(--hm-text-lg);
+  --text-xl: var(--hm-text-xl);
+  --text-2xl: var(--hm-text-2xl);
+  --radius: var(--hm-radius);
+  --radius-small: var(--hm-radius-small);
+  --space-1: var(--hm-space-1);
+  --space-2: var(--hm-space-2);
+  --space-3: var(--hm-space-3);
+  --space-4: var(--hm-space-4);
+  --space-5: var(--hm-space-5);
+  --space-6: var(--hm-space-6);
+  --space-7: var(--hm-space-7);
+  --shadow: var(--hm-shadow);
+
+  /* Fixed roles for embeds that override the system scheme. */
+  --light-bg: var(--hm-light-color-bg);
+  --dark-bg: var(--hm-dark-color-bg);
+  --light-surface: var(--hm-light-color-surface);
+  --dark-surface: var(--hm-dark-color-surface);
+  --light-surface-muted: var(--hm-light-color-surface-muted);
+  --dark-surface-muted: var(--hm-dark-color-surface-muted);
+  --light-text: var(--hm-light-color-text);
+  --dark-text: var(--hm-dark-color-text);
+  --light-muted: var(--hm-light-color-muted);
+  --dark-muted: var(--hm-dark-color-muted);
+  --light-border: var(--hm-light-color-border);
+  --dark-border: var(--hm-dark-color-border);
+  --light-border-strong: var(--hm-light-color-border-strong);
+  --dark-border-strong: var(--hm-dark-color-border-strong);
+  --light-link: var(--hm-light-color-link);
+  --dark-link: var(--hm-dark-color-link);
+  --light-accent: var(--hm-light-color-accent);
+  --dark-accent: var(--hm-dark-color-accent);
+  --light-accent-hover: var(--hm-light-color-accent-hover);
+  --dark-accent-hover: var(--hm-dark-color-accent-hover);
+  --light-accent-soft: var(--hm-light-color-accent-soft);
+  --dark-accent-soft: var(--hm-dark-color-accent-soft);
+  --light-accent-soft-text: var(--hm-light-color-accent-soft-text);
+  --dark-accent-soft-text: var(--hm-dark-color-accent-soft-text);
+  --light-danger: var(--hm-light-color-danger);
+  --dark-danger: var(--hm-dark-color-danger);
+  --light-danger-hover: var(--hm-light-color-danger-hover);
+  --dark-danger-hover: var(--hm-dark-color-danger-hover);
+  --light-danger-soft: var(--hm-light-color-danger-soft);
+  --dark-danger-soft: var(--hm-dark-color-danger-soft);
+  --light-danger-border: var(--hm-light-color-danger-border);
+  --dark-danger-border: var(--hm-dark-color-danger-border);
+  --light-success-soft: var(--hm-light-color-success-soft);
+  --dark-success-soft: var(--hm-dark-color-success-soft);
+  --light-success-border: var(--hm-light-color-success-border);
+  --dark-success-border: var(--hm-dark-color-success-border);
+  --light-success-text: var(--hm-light-color-success-text);
+  --dark-success-text: var(--hm-dark-color-success-text);
+  --light-error-text: var(--hm-light-color-error-text);
+  --dark-error-text: var(--hm-dark-color-error-text);
+  --light-focus: var(--hm-light-color-focus);
+  --dark-focus: var(--hm-dark-color-focus);
+  --light-shadow: var(--hm-light-shadow);
+  --dark-shadow: var(--hm-dark-shadow);
+  --radius-sm: var(--hm-radius-small);
+  --radius-md: var(--hm-radius);
   --radius-lg: 16px;
-  --radius: var(--radius-md);
-  --radius-small: var(--radius-sm);
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 24px;
-  --space-6: 32px;
-  --space-7: 48px;
-  --light-shadow: 0 1px 2px rgb(14 16 21 / 6%), 0 2px 8px rgb(14 16 21 / 6%);
-  --shadow: var(--light-shadow);
+
+  /* Web shell dimensions */
   --topbar-height: 60px;
   --sidebar-width: 220px;
   --content-narrow: 720px;
@@ -116,29 +115,6 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: var(--dark-bg);
-    --surface: var(--dark-surface);
-    --surface-muted: var(--dark-surface-muted);
-    --text: var(--dark-text);
-    --muted: var(--dark-muted);
-    --border: var(--dark-border);
-    --border-strong: var(--dark-border-strong);
-    --link: var(--dark-link);
-    --accent: var(--dark-accent);
-    --accent-hover: var(--dark-accent-hover);
-    --accent-soft: var(--dark-accent-soft);
-    --accent-soft-text: var(--dark-accent-soft-text);
-    --danger: var(--dark-danger); /* white text 4.9:1 */
-    --danger-hover: var(--dark-danger-hover);
-    --danger-soft: var(--dark-danger-soft);
-    --danger-border: var(--dark-danger-border);
-    --success-soft: var(--dark-success-soft);
-    --success-border: var(--dark-success-border);
-    --success-text: var(--dark-success-text);
-    --error-text: var(--dark-error-text); /* 7:1 on --surface */
-    --focus: var(--dark-focus);
-    --shadow: none;
-
     color-scheme: dark;
   }
 }
@@ -192,7 +168,7 @@
   --success-text: var(--dark-success-text);
   --error-text: var(--dark-error-text);
   --focus: var(--dark-focus);
-  --shadow: none;
+  --shadow: var(--dark-shadow);
   color-scheme: dark;
 }
 
@@ -207,8 +183,11 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  scroll-padding-bottom: 0;
+}
+
+html:has(:is(.app, .shell) > .topbar) {
   scroll-padding-top: calc(var(--topbar-height) + 1px + var(--space-2));
-  scroll-padding-bottom: calc(var(--sticky-actions-height, 0px) + var(--space-3));
 }
 
 body {
@@ -914,11 +893,13 @@ input[readonly] {
 .api-key-scopes {
   grid-column: 1 / -1;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
+  overflow-wrap: anywhere;
 }
 
 .api-key-scopes legend {
@@ -946,7 +927,7 @@ input[readonly] {
 }
 
 .api-key-scope .hint {
-  margin-left: calc(1.2rem + var(--space-2));
+  margin-inline-start: calc(1.2rem + var(--space-2));
 }
 
 .api-key-replacement {
@@ -1041,6 +1022,15 @@ input[readonly] {
   white-space: normal;
   overflow-wrap: anywhere;
   text-align: center;
+}
+
+@media not all and (min-width: 480px) {
+  .button {
+    max-inline-size: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
 }
 
 /* Messages and panels */
@@ -1401,6 +1391,17 @@ input[readonly] {
   width: 16%;
 }
 
+@container data-table (min-width: 880px) {
+  .table-api-keys :is(th, td) {
+    padding-inline: var(--space-2);
+  }
+
+  .table-api-keys thead .nowrap {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 .date-time {
   display: inline-flex;
   flex-wrap: wrap;
@@ -1708,6 +1709,7 @@ input[readonly] {
 
 .skeleton-nav > .skeleton {
   flex: 0 0 6rem;
+  border: 1px solid var(--border);
 }
 
 .skeleton-sidebar-footer {
@@ -1972,7 +1974,7 @@ input[type="radio"] {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-2);
-  position: sticky;
+  position: static;
   bottom: 0;
   z-index: 5;
   margin-bottom: 0;
@@ -1980,10 +1982,6 @@ input[type="radio"] {
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-small);
-}
-
-.sticky-form-actions[data-sticky="false"] {
-  position: static;
 }
 
 @media (min-width: 480px) {
@@ -1994,9 +1992,13 @@ input[type="radio"] {
   }
 }
 
-@media (max-height: 500px) {
-  .sticky-form-actions {
-    position: static;
+@media (min-height: 501px) {
+  .sticky-form-actions[data-sticky="true"] {
+    position: sticky;
+  }
+
+  html:has(.sticky-form-actions[data-sticky="true"]) {
+    scroll-padding-bottom: calc(var(--sticky-actions-height, 0px) + var(--space-3));
   }
 }
 
@@ -2143,6 +2145,17 @@ input[type="radio"] {
   .table .booking-link {
     flex-wrap: nowrap;
   }
+
+  .table .booking-link > .copy {
+    min-inline-size: 0;
+  }
+
+  .table .booking-link > .copy > .button {
+    max-inline-size: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
 }
 
 .event-type-inactive th[scope="row"] a {
@@ -2156,6 +2169,7 @@ input[type="radio"] {
 
 .questions {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 
@@ -2405,6 +2419,13 @@ input[type="radio"] {
   margin: 0;
 }
 
+.schedule-title-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  overflow-wrap: anywhere;
+}
+
 .card-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2462,6 +2483,7 @@ input[type="radio"] {
 
 .weekday-toggle {
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .weekday-off {
@@ -2784,6 +2806,18 @@ input[aria-invalid="true"] {
 }
 
 /* Booking activity */
+.analytics-page .language-picker {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+  white-space: normal;
+}
+
+.analytics-page .language-picker select {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .analytics-filters {
   container: analytics-filters / inline-size;
 }
@@ -2875,6 +2909,7 @@ input[aria-invalid="true"] {
 .analytics-chart figcaption {
   margin-bottom: var(--space-3);
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .analytics-chart-plot {
@@ -2894,12 +2929,48 @@ input[aria-invalid="true"] {
   justify-content: space-between;
 }
 
-.analytics-chart svg {
+.analytics-chart-surface {
+  position: relative;
+  touch-action: manipulation;
+}
+
+.analytics-chart-surface svg {
   display: block;
   width: 100%;
   height: 6rem;
   border-block: 1px solid var(--border-strong);
   fill: var(--link);
+  pointer-events: none;
+}
+
+.analytics-chart-week-start {
+  stroke: var(--border-strong);
+  stroke-width: 1px;
+}
+
+.analytics-chart-indicator {
+  position: absolute;
+  inset-block: 0;
+  width: 2px;
+  background: var(--text);
+  box-shadow: 0 0 0 1px var(--surface);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+@media (forced-colors: active) {
+  .analytics-chart-surface svg {
+    fill: LinkText;
+  }
+
+  .analytics-chart-week-start {
+    stroke: GrayText;
+  }
+
+  .analytics-chart-indicator {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
 }
 
 .analytics-chart-dates {
@@ -2907,15 +2978,36 @@ input[aria-invalid="true"] {
   display: flex;
   justify-content: space-between;
   gap: var(--space-1);
+  overflow-wrap: anywhere;
 }
 
-.analytics-chart-dates span:last-child {
+.analytics-chart-dates > :last-child {
   text-align: end;
 }
 
-.analytics-chart-dates span:only-child {
+.analytics-chart-dates > :only-child {
   margin-inline: auto;
   text-align: center;
+}
+
+.analytics-chart-readout {
+  min-block-size: 4lh;
+  padding-top: var(--space-2);
+  font-size: var(--text-xs);
+  line-height: 1.25;
+}
+
+.analytics-chart-tooltip {
+  border-radius: var(--radius-small);
+  padding: var(--space-1) var(--space-2);
+  background: var(--surface-muted);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.analytics-table-link {
+  display: inline-block;
+  margin-top: var(--space-3);
 }
 
 .table .analytics-caption {

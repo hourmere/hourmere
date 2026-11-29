@@ -24,6 +24,12 @@ import {
   subscribeCatalogues,
 } from './catalogue-loader.ts'
 import { commonCatalogue } from './common.ts'
+import {
+  installPseudoLocale,
+  type PseudoLocale,
+  pseudoLocale,
+  subscribePseudoLocale,
+} from './pseudo-locale.ts'
 import { browserLanguage, chooseLanguage, languageChoice, subscribeLanguage } from './store.ts'
 import { renderUiText } from './text.tsx'
 import {
@@ -33,6 +39,8 @@ import {
   type UiMessage,
   type UiText,
 } from './translate.ts'
+
+if (import.meta.env.HOURMERE_E2E_PSEUDO === '1' && !import.meta.env.SSR) installPseudoLocale()
 
 const Surface = createContext<InterfaceSurface>('public')
 export function InterfaceScope({
@@ -140,9 +148,13 @@ const subscribeInMemory = () => () => {}
 const emptyPreference = () => undefined
 
 const AdminCatalogue = createContext<CatalogueLoader | undefined>(undefined)
-const ActiveLocale = createContext<{ locale: InterfaceLanguage; pending: boolean } | undefined>(
-  undefined,
-)
+type LocaleState = { locale: InterfaceLanguage; pending: boolean; pseudo?: PseudoLocale }
+const ActiveLocale = createContext<LocaleState | undefined>(undefined)
+
+function PseudoLocaleBoundary({ value, children }: { value: LocaleState; children: ReactNode }) {
+  const pseudo = useSyncExternalStore(subscribePseudoLocale, pseudoLocale, emptyPreference)
+  return <ActiveLocale value={{ ...value, pseudo }}>{children}</ActiveLocale>
+}
 
 export function AdminCatalogueScope({
   catalogue,
@@ -231,10 +243,12 @@ export function CatalogueBoundary({
     const timeout = setTimeout(() => setRevealed(true), INITIAL_LOCALE_WAIT_MS)
     return () => clearTimeout(timeout)
   }, [revealed])
-  return (
-    <ActiveLocale value={{ locale, pending: status === 'pending' }}>
-      {revealed || !waiting ? children : fallback}
-    </ActiveLocale>
+  const value = { locale, pending: status === 'pending' }
+  const content = revealed || !waiting ? children : fallback
+  return import.meta.env.HOURMERE_E2E_PSEUDO === '1' ? (
+    <PseudoLocaleBoundary value={value}>{content}</PseudoLocaleBoundary>
+  ) : (
+    <ActiveLocale value={value}>{content}</ActiveLocale>
   )
 }
 
@@ -243,6 +257,7 @@ export function useI18n() {
     useLanguagePreference()
   const active = useContext(ActiveLocale)
   const locale = active?.locale ?? requested
+  const pseudo = import.meta.env.HOURMERE_E2E_PSEUDO === '1' ? active?.pseudo : undefined
   const admin = useContext(AdminCatalogue)
   // Keep the browser's regional conventions for implicit English. Every other active
   // language, including a browser preference, uses its registered formatting locale.
@@ -261,13 +276,19 @@ export function useI18n() {
   )
   const t = useCallback(
     (key: MessageKey, values?: UiMessage['values']) =>
-      translate(locale, key, values, { dateLocale: formatLocale }),
-    [locale, formatLocale],
+      translate(locale, key, values, {
+        dateLocale: formatLocale,
+        ...(import.meta.env.HOURMERE_E2E_PSEUDO === '1' && { pseudo }),
+      }),
+    [locale, formatLocale, pseudo],
   )
   const ui = useCallback(
     (message: UiText | null | undefined) =>
-      translateMessage(locale, message, { dateLocale: formatLocale }),
-    [locale, formatLocale],
+      translateMessage(locale, message, {
+        dateLocale: formatLocale,
+        ...(import.meta.env.HOURMERE_E2E_PSEUDO === '1' && { pseudo }),
+      }),
+    [locale, formatLocale, pseudo],
   )
   const text = useCallback(
     (key: MessageKey, values?: UiMessage['values']) => renderUiText(locale, t(key, values)),
@@ -291,17 +312,18 @@ export function useI18n() {
     uiText,
   }
 }
-export function useDocumentLanguage(locale: InterfaceLanguage) {
+export function useDocumentLanguage(locale: InterfaceLanguage | undefined) {
   useEffect(() => {
+    if (!locale) return
     document.documentElement.lang = locale
     document.documentElement.dir = localeRegistry[locale].direction
   }, [locale])
 }
 
 /** Changing this control updates text in place; router keys and form state do not change. */
-export function LanguageSwitcher() {
+export function LanguageSwitcher({ documentLanguage = true }: { documentLanguage?: boolean } = {}) {
   const { locale, selecting, t, available, setLanguage } = useI18n()
-  useDocumentLanguage(locale)
+  useDocumentLanguage(documentLanguage ? locale : undefined)
   return (
     <label className="language-picker">
       <span>{t('Interface language')}</span>
