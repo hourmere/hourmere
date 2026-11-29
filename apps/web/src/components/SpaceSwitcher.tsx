@@ -216,6 +216,7 @@ export function SpaceSwitcher({ onError }: { onError: (error: UiText | null) => 
             className="space-name"
             title={currentName}
             dir={me.organization.personal ? undefined : 'auto'}
+            data-l10n-value={me.organization.personal ? undefined : 'name'}
           >
             {currentName}
           </span>{' '}
@@ -256,6 +257,7 @@ export function SpaceSwitcher({ onError }: { onError: (error: UiText | null) => 
                   className="space-name"
                   title={option.name}
                   dir={option.id === null ? undefined : 'auto'}
+                  data-l10n-value={option.id === null ? undefined : 'name'}
                 >
                   {option.name}
                 </span>

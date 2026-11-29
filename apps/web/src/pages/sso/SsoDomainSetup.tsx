@@ -208,7 +208,9 @@ export function SsoDomainSetup({
         {retired && <p role="status">{t('Domain retired.')}</p>}
         {domains.map((domain) => (
           <article key={domain.id}>
-            <h3 className="user-content">{domain.name}</h3>
+            <h3 className="user-content" data-l10n-value="identifier">
+              {domain.name}
+            </h3>
             <p aria-live="polite">{t(statusLabels.get(domain.status) ?? 'Verification unknown')}</p>
             <div className="form-actions">
               {addsTrust && (
@@ -299,12 +301,14 @@ function ChallengeRecord({
       <dl className="details">
         <dt>{t('TXT name')}</dt>
         <dd className="stack">
-          <code className="user-content">{challenge.txtName}</code>
+          <code className="user-content" data-l10n-value="identifier">
+            {challenge.txtName}
+          </code>
           <CopyButton text={challenge.txtName} label={t('Copy TXT name')} />
         </dd>
         <dt>{t('TXT value')}</dt>
         <dd className="stack">
-          <code className="user-content" data-private>
+          <code className="user-content" data-l10n-value="identifier" data-private>
             {challenge.txtValue}
           </code>
           <CopyButton text={challenge.txtValue} label={t('Copy TXT value')} />

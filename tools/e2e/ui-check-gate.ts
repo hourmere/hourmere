@@ -7,7 +7,7 @@ import { a11yPageBatches } from './a11y-batches.ts'
 import { type AuditLocale, auditLocales, auditPages } from './audit-pages.ts'
 import { desktopAndMobileAuditProjects } from './audit-projects.ts'
 import { layoutViewports } from './layout.ts'
-import { auditShardArgs } from './layout-shards.ts'
+import { auditShardArgs, pseudoLayoutViewportTag } from './layout-shards.ts'
 import {
   pseudoLayoutBatchTitle,
   pseudoLayoutPageBatches,
@@ -319,7 +319,13 @@ export class UiMatrixEnumerationError extends Error {
 
 interface ListedSuite {
   title: string
-  specs?: { title: string; tags?: string[]; tests: { projectName: string }[] }[]
+  specs?: {
+    id?: string
+    file?: string
+    title: string
+    tags?: string[]
+    tests: { projectName: string; expectedStatus?: string }[]
+  }[]
   suites?: ListedSuite[]
 }
 interface PlaywrightList {
@@ -332,30 +338,67 @@ const axeProjectViewports: ProjectViewports = new Map(
 )
 class InvalidUiMatrix extends Error {}
 
+// These assertions use Playwright's execution status. Only registry batches
+// write per-page reports, so check the focused inventory separately.
+const pseudoFocusedTestCounts = new Map([
+  ['pseudo-layout.spec.ts', 3],
+  ['pseudo-layout-bookings.spec.ts', pseudoLayoutViewports.length],
+  ['pseudo-layout-copy.spec.ts', pseudoLayoutViewports.length + pseudoLocales.length],
+  [
+    'pseudo-layout-detail.spec.ts',
+    2 * pseudoLayoutViewports.filter(({ width }) => width <= 390).length,
+  ],
+  ['pseudo-layout-sidebar.spec.ts', pseudoLayoutViewports.length],
+])
+const pseudoViewportTags = new Set(
+  pseudoLayoutViewports.map(({ width }) => pseudoLayoutViewportTag(width).slice(1)),
+)
+
 // Expand the tests Playwright actually selected, including its shard algorithm,
 // by the same pages/locales the scan loops use. Never infer shard sizes by division.
 export function expectedFromPlaywrightList(
   listing: PlaywrightList,
   suite: MeasurementSuite,
   projectViewports: ProjectViewports,
-  { allowEmpty = false }: { allowEmpty?: boolean } = {},
+  { allowEmpty = false, requireAllPseudoChecks = false } = {},
 ): ReportIdentity[] {
   if (!listing || !Array.isArray(listing.suites))
     throw new InvalidUiMatrix('JSON reporter output has no suites array')
   if (listing.errors?.length) throw new InvalidUiMatrix('JSON reporter recorded listing errors')
   const expected: ReportIdentity[] = []
+  const seenPseudoTests = new Set<string>()
+  const focusedCounts = new Map<string, number>()
   const visit = (node: ListedSuite, parents: string[]) => {
     const titles = [...parents, node.title]
     for (const spec of node.specs ?? []) {
       if (suite === 'pseudo-layout') {
+        const {
+          id,
+          file,
+          tests: [test],
+        } = spec
+        if (
+          !id ||
+          !file ||
+          !pseudoFocusedTestCounts.has(file) ||
+          seenPseudoTests.has(id) ||
+          spec.tests.length !== 1 ||
+          test?.projectName !== 'pseudo-layout' ||
+          test.expectedStatus !== 'passed'
+        )
+          throw new InvalidUiMatrix('Unknown, skipped or duplicate pseudo-layout test')
+        if (spec.tags?.filter((tag) => pseudoViewportTags.has(tag)).length !== 1)
+          throw new InvalidUiMatrix('Pseudo-layout test must select exactly one viewport shard')
+        seenPseudoTests.add(id)
         const viewport = pseudoLayoutViewports.find(({ width }) => titles.includes(`${width}px`))
-        // The scanner canary has no viewport and produces no page reports.
-        if (!viewport) continue
+        if (file !== 'pseudo-layout.spec.ts' || !viewport) {
+          focusedCounts.set(file, (focusedCounts.get(file) ?? 0) + 1)
+          continue
+        }
         const pages = pseudoLayoutPageBatches.find(
           (batch, index) => pseudoLayoutBatchTitle(batch, index) === spec.title,
         )
-        if (!pages || spec.tests.length !== 1 || spec.tests[0]?.projectName !== 'pseudo-layout')
-          throw new InvalidUiMatrix('Unknown pseudo-layout measurement test')
+        if (!pages) throw new InvalidUiMatrix('Unknown pseudo-layout measurement test')
         for (const { id: page } of pages)
           for (const locale of pseudoLocales)
             expected.push({ kind: suite, page, theme: 'light', locale, viewport })
@@ -395,6 +438,12 @@ export function expectedFromPlaywrightList(
     for (const child of node.suites ?? []) visit(child, titles)
   }
   for (const node of listing.suites) visit(node, [])
+  if (
+    suite === 'pseudo-layout' &&
+    requireAllPseudoChecks &&
+    [...pseudoFocusedTestCounts].some(([file, count]) => focusedCounts.get(file) !== count)
+  )
+    throw new InvalidUiMatrix('Incomplete pseudo-layout regression test inventory')
   if (
     (!expected.length && !allowEmpty) ||
     new Set(expected.map(reportIdentity)).size !== expected.length
@@ -474,6 +523,7 @@ export async function listExpectedReports(suite: MeasurementSuite, shard?: strin
   try {
     expected = expectedFromPlaywrightList(listing, suite, axeProjectViewports, {
       allowEmpty: Boolean(shard) && suite !== 'pseudo-layout',
+      requireAllPseudoChecks: !shard,
     })
   } catch (error) {
     throw new UiMatrixEnumerationError(

@@ -310,7 +310,11 @@ function WorkflowListPage({
           {data.map((workflow) => (
             <li key={workflow.id} className="panel card-item">
               <div className="card-main">
-                <h2 id={`${promptId}-${workflow.id}`} className="card-title user-content">
+                <h2
+                  id={`${promptId}-${workflow.id}`}
+                  className="card-title user-content"
+                  data-l10n-value="name"
+                >
                   {workflow.name}
                 </h2>
                 <p>{t(workflow.enabled ? 'Enabled' : 'Disabled')}</p>

@@ -616,6 +616,7 @@ describe('matrix-derived report completeness', () => {
 
   it('partitions both pseudo-locales at every viewport across all four shards', async () => {
     const full = await listExpectedReports('pseudo-layout')
+    const { listing: fullListing } = await listUiMeasurements('pseudo-layout')
     const shards: ReportIdentity[][] = []
     const viewportMatrix = [
       { width: 320, height: 568 },
@@ -631,22 +632,61 @@ describe('matrix-derived report completeness', () => {
       ),
     )
     type ListedSuite = Awaited<ReturnType<typeof listUiMeasurements>>['listing']['suites'][number]
-    function titles(node: ListedSuite): string[] {
-      return [
-        ...(node.specs ?? []).flatMap((spec) => spec.tests.map(() => spec.title)),
-        ...(node.suites ?? []).flatMap(titles),
-      ]
+    function specs(node: ListedSuite): NonNullable<ListedSuite['specs']> {
+      return [...(node.specs ?? []), ...(node.suites ?? []).flatMap(specs)]
     }
-    const selectedTitles: string[] = []
-    for (let shard = 1; shard <= pseudoShardCount; shard++) {
+    const shardIds: Array<Array<string | undefined>> = []
+    for (const [index, viewport] of viewportMatrix.entries()) {
+      const shard = index + 1
       const { listing } = await pseudoShardListing(shard)
-      shards.push(expectedFromPlaywrightList(listing, 'pseudo-layout', new Map()))
-      selectedTitles.push(...listing.suites.flatMap(titles))
+      const reports = expectedFromPlaywrightList(listing, 'pseudo-layout', new Map())
+      expect(reports).toHaveLength(auditPages.length * 2)
+      expect(
+        reports.every(
+          (report) =>
+            report.viewport.width === viewport.width && report.viewport.height === viewport.height,
+        ),
+      ).toBe(true)
+      shards.push(reports)
+      shardIds.push(listing.suites.flatMap(specs).map(({ id }) => id))
     }
-    expect(selectedTitles.filter((title) => title.startsWith('detects clipped'))).toHaveLength(1)
+    const fullSpecs = fullListing.suites.flatMap(specs)
+    expect(new Set(fullSpecs.map(({ file }) => file))).toEqual(
+      new Set([
+        'pseudo-layout.spec.ts',
+        'pseudo-layout-bookings.spec.ts',
+        'pseudo-layout-copy.spec.ts',
+        'pseudo-layout-detail.spec.ts',
+        'pseudo-layout-sidebar.spec.ts',
+      ]),
+    )
+    expect(shardIds.flat().sort()).toEqual(fullSpecs.map(({ id }) => id).sort())
+    const shardSizes = shardIds.map((ids) => ids.length)
+    expect(Math.max(...shardSizes) - Math.min(...shardSizes)).toBeLessThanOrEqual(1)
     expect(shards.every((shard) => shard.length > 0)).toBe(true)
     expect(full.map(reportIdentity).sort()).toEqual(expected.sort())
     expect(shards.flat().map(reportIdentity).sort()).toEqual(expected)
+
+    const withoutDetail = {
+      ...fullListing,
+      suites: fullListing.suites.filter(({ title }) => title !== 'pseudo-layout-detail.spec.ts'),
+    }
+    expect(() =>
+      expectedFromPlaywrightList(withoutDetail, 'pseudo-layout', new Map(), {
+        requireAllPseudoChecks: true,
+      }),
+    ).toThrow('Incomplete pseudo-layout regression test inventory')
+
+    const focusedCheck = fullSpecs.find(({ file }) => file === 'pseudo-layout-detail.spec.ts')
+    if (!focusedCheck) throw new Error('Expected a routing details regression test')
+    expect(() =>
+      expectedFromPlaywrightList(
+        { suites: [{ title: 'detail actions', specs: [{ ...focusedCheck, tags: [] }] }] },
+        'pseudo-layout',
+        new Map(),
+        { allowEmpty: true },
+      ),
+    ).toThrow('Pseudo-layout test must select exactly one viewport shard')
   }, 120_000)
 
   it('blocks a pseudo-localised shard with a missing report or scan error', async () => {

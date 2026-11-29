@@ -1046,7 +1046,9 @@ describe('the calendars page', () => {
     try {
       renderApp('/app/calendars')
       await screen.findByRole('heading', { name: 'calendar@example.com' })
-      const items = screen.getByText('Work calendar (primary)').closest('ul') as HTMLUListElement
+      const items = screen
+        .getByRole('heading', { name: 'Work calendar (primary)' })
+        .closest('ul') as HTMLUListElement
       expect(within(items).getAllByRole('listitem')).toHaveLength(2)
       for (const item of within(items).getAllByRole('listitem')) {
         const style = getComputedStyle(item)
@@ -1382,7 +1384,7 @@ describe('the calendars page', () => {
         'POST /api/v1/calendar-connections/google/authorize': () => json(200, { authorizationUrl }),
       })
       renderApp('/app/calendars')
-      expect(await screen.findByText('Work calendar (primary)')).toBeDefined()
+      expect(await screen.findByRole('heading', { name: 'Work calendar (primary)' })).toBeDefined()
       const section = screen.getByRole('region', { name: 'Connect Google Calendar' })
       const disclosure = within(section).getByText(/Google will ask for your email/)
       expect(disclosure.textContent).toContain('calendar list')
@@ -1591,7 +1593,7 @@ describe('the calendars page', () => {
     expect(
       await screen.findByText(/Google Calendar is not configured on this Hourmere instance/),
     ).toBeDefined()
-    expect(screen.getByText('Work calendar (primary)')).toBeDefined()
+    expect(screen.getByRole('heading', { name: 'Work calendar (primary)' })).toBeDefined()
     expect(screen.queryByRole('button', { name: 'Connect Google Calendar' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Disconnect calendar@example.com' })).toBeDefined()
   })

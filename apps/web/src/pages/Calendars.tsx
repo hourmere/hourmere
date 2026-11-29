@@ -463,13 +463,16 @@ export function CalendarsPage() {
                     <div>
                       <h3>
                         {connection.accountEmail ? (
-                          <BreakableText>{connection.accountEmail}</BreakableText>
+                          <span data-l10n-value="identifier">
+                            <BreakableText>{connection.accountEmail}</BreakableText>
+                          </span>
                         ) : (
                           t('{0} account', { '0': providerName(connection) })
                         )}
                       </h3>
                       <p>
-                        {providerName(connection)} {t('Calendar')}
+                        <span data-l10n-value="brand">{providerName(connection)}</span>{' '}
+                        {t('Calendar')}
                       </p>
                     </div>
                     <span
@@ -488,7 +491,8 @@ export function CalendarsPage() {
                     <div className="alert alert-error">
                       <p role="alert">
                         {t('Access has expired or been removed. Connect this')}{' '}
-                        {providerName(connection)} {t('account again to restore it.')}
+                        <span data-l10n-value="brand">{providerName(connection)}</span>{' '}
+                        {t('account again to restore it.')}
                       </p>
                       <a
                         href={
@@ -562,7 +566,7 @@ export function CalendarsPage() {
                       <dd>
                         {destination ? (
                           <>
-                            {destination.name}
+                            <span data-l10n-value="name">{destination.name}</span>
                             {(!destinationAvailable || permissionReview) && (
                               <span className="calendar-unavailable">
                                 {!destinationAvailable
@@ -596,7 +600,7 @@ export function CalendarsPage() {
                     {connection.calendars.map((calendar) => (
                       <li className="calendar-item" key={calendar.id}>
                         <h4 id={`calendar-${calendar.id}`}>
-                          {calendar.name}
+                          <span data-l10n-value="name">{calendar.name}</span>
                           {calendar.isPrimary ? t(' (primary)') : ''}
                         </h4>
                         <dl className="calendar-purpose">

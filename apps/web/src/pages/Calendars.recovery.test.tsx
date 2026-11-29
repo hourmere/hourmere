@@ -95,7 +95,11 @@ describe('calendar recovery actions', () => {
       })
       renderApp('/app/calendars')
       const card = await account()
-      expect(within(card).getByText(`${name} Calendar`)).toBeDefined()
+      expect(
+        within(card).getByText(
+          (_, element) => element?.localName === 'p' && element.textContent === `${name} Calendar`,
+        ),
+      ).toBeDefined()
       expect(within(card).getByRole('button', { name: 'Sync now' }).matches(':disabled')).toBe(true)
       expect(card.textContent).toContain(
         `Choose original@example.test on the ${name} authorization page. Connecting a different account will not restore this one.`,

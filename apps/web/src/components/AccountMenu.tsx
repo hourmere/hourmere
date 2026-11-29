@@ -26,7 +26,7 @@ export function AccountMenu({
   return (
     <div className="account-menu" {...menu.containerProps}>
       <button type="button" className="account-toggle" id={buttonId} {...menu.triggerProps}>
-        <span className="account-initials" aria-hidden="true">
+        <span className="account-initials" aria-hidden="true" data-l10n-value="name">
           {initials}
         </span>
         <span className="account-label">{t('Account menu')}</span>

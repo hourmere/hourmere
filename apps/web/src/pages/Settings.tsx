@@ -226,7 +226,7 @@ export function SettingsPage() {
         <DisplayNameForm name={me.user.name} />
         <dl className="details">
           <dt>{t('Email')}</dt>
-          <dd className="user-content" dir="ltr">
+          <dd className="user-content" dir="ltr" data-l10n-value="identifier">
             <BreakableText>{me.user.email}</BreakableText>
           </dd>
           <dt>{t('Organization')}</dt>
@@ -702,7 +702,7 @@ function ProfileForm({ profile, me }: { profile: Profile | null; me: Me }) {
             <>
               {handleHint[0]}
               {locale === 'zh-CN' ? ' ' : ''}
-              <span className="mono preview">
+              <span className="mono preview" data-l10n-value={handle ? 'identifier' : undefined}>
                 <BreakableText>{`/${handle || t('your-handle')}/`}</BreakableText>
               </span>
               {locale === 'zh-CN' ? ' ' : ''}

@@ -270,7 +270,7 @@ describe('Workflow lifecycle', () => {
     const rowHeading = await screen.findByRole('heading', { name })
     expect(rowHeading.id).toMatch(/_r_[0-9a-z]+_/)
     const newLink = `<a class="button button-primary" href="${PATHS.newWorkflow}" data-discover="true">New workflow</a>`
-    const rowStart = `<ul class="card-list plain-list"><li class="panel card-item"><div class="card-main"><h2 id="${rowHeading.id}" class="card-title user-content">${name}</h2><p>Disabled</p></div><div class="card-actions">`
+    const rowStart = `<ul class="card-list plain-list"><li class="panel card-item"><div class="card-main"><h2 id="${rowHeading.id}" class="card-title user-content" data-l10n-value="name">${name}</h2><p>Disabled</p></div><div class="card-actions">`
     const links = `<a class="button button-small" aria-label="Run history for ${name}" href="${workflowRunHistoryPath(id)}" data-discover="true">Run history</a><a class="button button-small" aria-label="Edit ${name}" href="${workflowEditPath(id)}" data-discover="true">Edit</a>`
     const buttons = `<button id="${rowHeading.id}-enable" class="button button-small" type="button" aria-label="Enable ${name}">Enable</button><button id="${rowHeading.id}-delete" class="button button-small" type="button" aria-label="Delete ${name}">Delete</button>`
     expect(screen.getByRole('main').innerHTML).toBe(

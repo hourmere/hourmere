@@ -30,12 +30,59 @@ HOURMERE_E2E_PSEUDO=1 npm run build --workspace @hourmere/web -- \
 ) # Repeat for shards 2/4 through 4/4, each with a fresh report directory.
 ```
 
-The optional **UI checks** workflow runs this spec in four 15-minute shards.
+The optional **UI checks** workflow runs four 15-minute shards, one for each viewport.
 Preparation, measurement and targeted regression failures fail the job. The terminal
-summary checks that every report expected for the selected Playwright shard is present.
+summary checks the focused test inventory and every report expected for the selected shard.
 The uploaded JSON retains page IDs, viewports, categories and selector hints.
 
-## Findings by state
+## Overlap triage follow-up
+
+- **Booking and routing details.** Both invitee forms share the bottom action
+  dock. The keyboard can shrink the visual viewport enough to put the action
+  inline. The original fallback dropped the scroll space needed to bring the
+  focused field and confirmation button above the keyboard. The fallback now
+  keeps that scroll space and reveals focus as the visual viewport resizes or
+  the user tabs between controls. At regular heights, the dock stays available
+  at the bottom and the form scrolls clear of it. At 320px and 390px, the
+  browser test exercises a 220px layout height and 390px and 225px visual
+  heights in both pseudo locales.
+- **Navigation and time zones.** The desktop sidebar's account footer meets the
+  navigation scrollport. Text outside the scrollport had contributed to
+  intersections with the footer. The inline time-zone panel had the same issue
+  where offscreen options intersected the slot placeholder and page footer.
+  The scan now compares the parts of text inside nested scrollports and still
+  reports intersections in the exposed area. The open account panel in this
+  revision intentionally covers background content while its controls remain
+  usable. We also tested the proposed mobile menu from PR #662 separately. Its
+  compact disclosures expand in normal flow and pass the same checks.
+- **Bookings CSV disclosure.** Closed `details` content can still have client
+  rectangles. We compared the closed page with the nested controls explicitly
+  hidden and reproduced the spurious intersections in both pseudo locales.
+  The scanner now checks browser visibility before reading rectangles. The
+  regression toggles the real disclosure at all four widths and inserts a
+  painted intersection with the open download action to check the positive case.
+- **Untranslated copy.** We manually reviewed short and non-Latin control labels
+  and the candidates from the earlier matrix. Allow-listed `data-l10n-value` attributes
+  mark the immediate text values for application names, dates, identifiers,
+  provider brands and user-supplied content. In a mixed container, the labels
+  and accessible attributes remain subject to the scan. Browser canaries check
+  this ownership boundary and exercise short and non-Latin control copy.
+
+The browser matrix uses 320×568, 390×844, 768×1024 and 1280×720 CSS pixels.
+The keyboard check uses simulated visual viewport geometry in headless Chrome.
+
+| State | 320px | 390px | 768px | 1280px |
+| --- | ---: | ---: | ---: | ---: |
+| Time-zone panel open | 6 → 0 | 5 → 0 | 2 → 0 | 0 → 0 |
+| Event types, account menu closed | 0 → 0 | 0 → 0 | 0 → 0 | 2 → 0 |
+| Account menu open | 6 → 6 | 6 → 6 | 3 → 3 | 4 → 2 |
+| Bookings, CSV disclosure closed | 9 → 0 | 5 → 0 | L 5 → 0 / R 3 → 0 | 6 → 0 |
+
+The table shows overlap findings per locale before and after the scanner change.
+L and R denote `en-XA` and `ar-XB`. The remaining intersections in the open
+account menu are between the disclosure and background content.
+
+## Original findings by state
 
 Each cell lists the number of reported findings in that viewport. **O** is
 horizontal overflow, **C** is clipping, **X** is overlapping text and **U** is
@@ -43,7 +90,7 @@ unmarked English copy to triage. A shared value applies to both locales. When th
 counts differ, **L** names `en-XA` and **R** names `ar-XB`. A dash indicates zero
 findings. Findings are deduplicated by selector in the text scan.
 
-The **U** scan is a heuristic for visible Latin text and control labels. Native
+The original **U** scan used a heuristic for visible Latin text and control labels. Native
 language names, dates, branding and known user-content elements are filtered where
 the markup identifies them. Mixed user-content containers, shorter strings and
 non-Latin literals need manual review. **C** includes intentional ellipsis and

@@ -375,7 +375,7 @@ describe('phone booking actions', () => {
         return { ...rect.call(this), height: dockHeight, top: 640 - inset - dockHeight }
       }
       return this.getAttribute('data-field') === 'email'
-        ? { ...rect.call(this), height: 44, bottom: 365 }
+        ? { ...rect.call(this), top: 321, height: 44, bottom: 365 }
         : rect.call(this)
     })
     const { unmount } = render(
@@ -405,6 +405,9 @@ describe('phone booking actions', () => {
     viewport.height = 220
     viewport.dispatchEvent(new Event('resize'))
     expect(confirm.parentElement?.hasAttribute('data-docked')).toBe(false)
+    expect(root.style.getPropertyValue('--booking-viewport-inset')).toBe('378px')
+    frame(0)
+    expect(scrollBy).toHaveBeenLastCalledWith({ top: 111, behavior: 'instant' })
     viewport.height = 640
     viewport.offsetTop = 0
     viewport.dispatchEvent(new Event('resize'))

@@ -1,7 +1,7 @@
 import { auditPages } from './audit-pages.ts'
 import { layoutViewports } from './layout.ts'
 
-export const pseudoLocales = ['en-XA', 'ar-XB'] as const
+export { pseudoLocales } from './pseudo-locale.ts'
 
 export const pseudoLayoutViewports = layoutViewports.filter(
   ({ width, height }) => [320, 390, 768, 1280].includes(width) && height !== 256,

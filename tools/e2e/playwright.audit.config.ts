@@ -40,7 +40,9 @@ export default defineConfig<FixtureOptions>({
           '**/routing-forms.spec.ts',
           '**/team-settings.spec.ts',
         ]
-      : `**/${suite}.spec.ts`,
+      : suite === 'pseudo-layout'
+        ? ['**/pseudo-layout.spec.ts', '**/pseudo-layout-*.spec.ts']
+        : `**/${suite}.spec.ts`,
   // Layout groups the booking-only locale with US English. Axe batches registry
   // states so they have time to finish within the same deadline.
   timeout: ['layout', 'a11y'].includes(suite) ? 480_000 : 120_000,
