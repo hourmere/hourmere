@@ -172,6 +172,225 @@ const largeTextTest = test.extend({
   launchOptions: [{ args: ['--blink-settings=defaultFontSize=32'] }, { scope: 'worker' }],
 })
 
+test('shared site components preserve their default sizes', async ({
+  page,
+  siteOrigin,
+}, testInfo) => {
+  await open(page, siteOrigin, '/')
+  const narrow = testInfo.project.name === 'site-mobile'
+  const header = page.locator('.site-header')
+  const bar = header.locator('.bar')
+  const features = page.locator('#features')
+  const card = features.locator('.card').first()
+  const footer = page.locator('.site-footer')
+  const button = page.locator('.hero .btn').last()
+
+  await expect(page.locator('html')).toHaveCSS('font-size', '16px')
+  await expect(page.locator('body')).toHaveCSS('font-size', '17px')
+  await expect(bar).toHaveCSS('width', narrow ? '360px' : '1120px')
+  await expect(bar).toHaveCSS('padding-inline', narrow ? '16px' : '24px')
+  await expect(bar).toHaveCSS('min-height', '68px')
+  await expect(header.locator('.mark:visible')).toHaveCSS('width', '30px')
+  await expect(header.locator('.word')).toHaveCSS('font-size', '20.4px')
+  await expect(header.getByRole('link', { name: 'Docs' })).toHaveCSS('min-height', '44px')
+  await expect(header.locator('.github svg')).toHaveCSS('width', '20px')
+  await expect(button).toHaveCSS('min-height', '46px')
+  await expect(button).toHaveCSS('padding', '10px 20px')
+  await expect(features).toHaveCSS('padding-block', '72px')
+  await expect(features.locator('h2')).toHaveCSS('font-size', narrow ? '28px' : '38px')
+  await expect(features.locator('.section-intro')).toHaveCSS('max-width', '680px')
+  await expect(features.locator('.grid')).toHaveCSS('gap', '20px')
+  await expect(card).toHaveCSS('padding', '24px')
+  await expect(card.locator('h3')).toHaveCSS('font-size', '19px')
+  await expect(footer).toHaveCSS('padding-block', '48px 32px')
+  await expect(footer.locator('.mark:visible')).toHaveCSS('width', '28px')
+  await expect(footer.locator('.columns')).toHaveCSS('gap', '32px')
+  await expect(footer.getByRole('link', { name: 'Privacy Policy' })).toHaveCSS('min-height', '44px')
+
+  await page.keyboard.press('Tab')
+  const skip = page.getByRole('link', { name: 'Skip to content' })
+  await expect(skip).toBeFocused()
+  await expect(skip).toHaveCSS('outline-width', '3px')
+  await expect(skip).toHaveCSS('outline-offset', '2px')
+})
+
+test('shared site breakpoints preserve navigation, gutters and footer columns', async ({
+  page,
+  siteOrigin,
+}) => {
+  await open(page, siteOrigin, '/')
+  const header = page.locator('.site-header')
+  const sectionLink = header.getByRole('link', { name: 'Features' })
+  const about = page.locator('.site-footer .about')
+  await page.setViewportSize({ width: 719, height: 844 })
+  await expect(header.locator('.bar')).toHaveCSS('padding-inline', '16px')
+  await page.setViewportSize({ width: 720, height: 844 })
+  await expect(header.locator('.bar')).toHaveCSS('padding-inline', '24px')
+  await page.setViewportSize({ width: 760, height: 844 })
+  await expect(sectionLink).toBeHidden()
+  await expect(header.locator('.github span')).toBeHidden()
+  await page.setViewportSize({ width: 761, height: 844 })
+  await expect(sectionLink).toBeVisible()
+  await expect(header.locator('.github span')).toBeVisible()
+  await page.setViewportSize({ width: 959, height: 844 })
+  await expect(about).toHaveCSS('grid-column', '1 / -1')
+  await page.setViewportSize({ width: 960, height: 844 })
+  await expect(about).toHaveCSS('grid-column', 'auto')
+})
+
+for (const scheme of ['light', 'dark'] as const) {
+  largeTextTest(
+    `shared site components fit at 320px at 200% browser text size in ${scheme} mode`,
+    async ({ page, siteOrigin }) => {
+      await page.emulateMedia({ colorScheme: scheme })
+      await page.setViewportSize({ width: 320, height: 844 })
+      await open(page, siteOrigin, '/')
+      const header = page.locator('.site-header')
+      const footer = page.locator('.site-footer')
+      const features = page.locator('#features')
+      const grid = features.locator('.grid')
+      const button = page.locator('.hero .btn').last()
+
+      await expect(page.locator('html')).toHaveCSS('font-size', '32px')
+      await expect(page.locator('body')).toHaveCSS('font-size', '34px')
+      await expect(header.getByRole('link', { name: 'Features' })).toBeHidden()
+      for (const name of ['Docs', 'Pricing', 'GitHub']) {
+        const link = header.getByRole('link', { name })
+        await expect(link).toBeVisible()
+        await expect(link).toHaveCSS('min-height', '88px')
+      }
+      await expect(header.locator('.github svg')).toHaveCSS('width', '40px')
+      await expect(button).toHaveCSS('font-size', '32px')
+      await expect(button).toHaveCSS('min-height', '92px')
+      await expect(features.locator('h2')).toHaveCSS('font-size', '56px')
+      await expect(grid).toHaveCSS('grid-template-columns', '256px')
+      await expect(grid.locator('.card').first()).toHaveCSS('padding', '48px')
+      await expect(footer.locator('.columns')).toHaveCSS('grid-template-columns', '256px')
+      await expect(footer.getByRole('link', { name: 'Privacy Policy' })).toHaveCSS(
+        'min-height',
+        '88px',
+      )
+
+      for (const [chrome, defaultSize, wordSize] of [
+        [header, 30, '40.8px'],
+        [footer, 28, '38.08px'],
+      ] as const) {
+        const mark = chrome.locator(`.mark-${scheme}`)
+        const word = chrome.locator('.word')
+        await expect(mark).toBeVisible()
+        await expect(chrome.locator(`.mark-${scheme === 'light' ? 'dark' : 'light'}`)).toBeHidden()
+        await expect(word).toHaveCSS('font-size', wordSize)
+        const [markBox, wordBox] = await Promise.all([mark.boundingBox(), word.boundingBox()])
+        if (!markBox || !wordBox) throw new Error('The brand mark and wordmark must both render')
+        expect(markBox.width).toBeGreaterThan(defaultSize)
+        expect(markBox.height).toBe(markBox.width)
+        expect(
+          Math.abs(markBox.y + markBox.height / 2 - (wordBox.y + wordBox.height / 2)),
+        ).toBeLessThan(1)
+      }
+
+      await page.keyboard.press('Tab')
+      const skip = page.getByRole('link', { name: 'Skip to content' })
+      await expect(skip).toBeFocused()
+      await expect(skip).toBeInViewport({ ratio: 1 })
+      await expect(skip).toHaveCSS('outline-style', 'solid')
+      await expect(skip).toHaveCSS('outline-width', '6px')
+      await expect(skip).toHaveCSS('outline-offset', '4px')
+      await page.keyboard.press('Enter')
+      await expect(page).toHaveURL(`${siteOrigin}/#main`)
+      await page.keyboard.press('Tab')
+      await expect(page.locator('main :focus')).toHaveCount(1)
+      await button.focus()
+      await expect(button).toHaveCSS('outline-style', 'solid')
+      await expect(button).toHaveCSS('outline-width', '6px')
+
+      await assertSharedLayout(page, 320)
+      // At an intermediate width, the enlarged track minimum still fits only one card.
+      await page.setViewportSize({ width: 800, height: 844 })
+      await expect(grid).toHaveCSS('grid-template-columns', '736px')
+      await expect(header.getByRole('link', { name: 'Features' })).toBeHidden()
+      await expect(footer.locator('.about')).toHaveCSS('grid-column', '1 / -1')
+      await expect(header.locator(`.mark-${scheme}`)).toHaveCSS('width', '60px')
+      await expect(footer.locator(`.mark-${scheme}`)).toHaveCSS('width', '56px')
+
+      const override = scheme === 'light' ? 'dark' : 'light'
+      await page.evaluate((theme) => localStorage.setItem('starlight-theme', theme), override)
+      await page.reload()
+      await expect(page.locator('html')).toHaveCSS('color-scheme', override)
+      await expect(header.locator(`.mark-${override}`)).toBeVisible()
+      await expect(footer.locator(`.mark-${scheme}`)).toBeHidden()
+    },
+  )
+}
+
+async function assertSharedLayout(page: Page, width: number) {
+  const layout = await page.evaluate(() => {
+    const clipped: string[] = []
+    const overlapping: string[] = []
+    const root = document.documentElement
+    const groups = document.querySelectorAll(
+      '.site-header .bar, .site-header nav ul, .hero .cta-row, #features .grid, #agents .split, .site-footer .columns, .site-footer ul',
+    )
+    for (const group of groups) {
+      const bounds = group.getBoundingClientRect()
+      const boxes = [...group.children].filter((child) => child.getClientRects().length > 0)
+      for (const [index, box] of boxes.entries()) {
+        const a = box.getBoundingClientRect()
+        if (
+          a.left < bounds.left - 1 ||
+          a.right > bounds.right + 1 ||
+          a.right > root.clientWidth + 1
+        ) {
+          clipped.push(box.textContent?.trim().slice(0, 60) ?? box.tagName)
+        }
+        for (const sibling of boxes.slice(index + 1)) {
+          const b = sibling.getBoundingClientRect()
+          if (
+            a.left < b.right - 1 &&
+            b.left < a.right - 1 &&
+            a.top < b.bottom - 1 &&
+            b.top < a.bottom - 1
+          ) {
+            overlapping.push(`${box.textContent?.trim()} / ${sibling.textContent?.trim()}`)
+          }
+        }
+      }
+    }
+
+    const textBoxes = document.querySelectorAll(
+      '.site-header :is(.word, nav a), .hero .btn, #features :is(h2, h3, p), .agent-card :is(h3, li), .site-footer :is(.word, a, h2, p)',
+    )
+    for (const box of textBoxes) {
+      const bounds = box.getBoundingClientRect()
+      const { overflowX, overflowY } = getComputedStyle(box)
+      if (
+        (['hidden', 'clip'].includes(overflowX) && box.scrollWidth > box.clientWidth + 1) ||
+        (['hidden', 'clip'].includes(overflowY) && box.scrollHeight > box.clientHeight + 1)
+      ) {
+        clipped.push(box.textContent?.trim().slice(0, 60) ?? box.tagName)
+      }
+      const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.textContent?.trim()) continue
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        for (const rect of range.getClientRects()) {
+          if (rect.width > 0 && (rect.left < bounds.left - 1 || rect.right > bounds.right + 1)) {
+            clipped.push(node.textContent.trim())
+          }
+        }
+      }
+    }
+    return {
+      viewport: root.clientWidth,
+      scrollWidth: Math.max(root.scrollWidth, document.body.scrollWidth),
+      clipped,
+      overlapping,
+    }
+  })
+  expect(layout).toEqual({ viewport: width, scrollWidth: width, clipped: [], overlapping: [] })
+}
+
 for (const { path, firstSection } of legalPages) {
   largeTextTest(`${path} fits at 320px at 200% browser text size`, async ({ page, siteOrigin }) => {
     await page.setViewportSize({ width: 320, height: 844 })

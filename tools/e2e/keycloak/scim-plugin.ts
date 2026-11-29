@@ -65,6 +65,12 @@ export interface KeycloakAdminOptions {
 }
 
 type AdminRequest = (path: string, options: KeycloakAdminOptions) => Promise<string>
+export type KeycloakResourceCreator = (
+  collection: string,
+  resource: string,
+  action: string,
+  representation: { id: string } & Record<string, unknown>,
+) => Promise<void>
 
 export interface ScimTargetOptions {
   userUpdateMode?: 'AUTO' | 'PUT'
@@ -84,7 +90,11 @@ function resourceId(value: unknown) {
   return value
 }
 
-export async function createScimRealm(plugin: Plugin, admin: AdminRequest) {
+export async function createScimRealm(
+  plugin: Plugin,
+  admin: AdminRequest,
+  createResource: KeycloakResourceCreator,
+) {
   const realm = `hourmere-scim-${randomUUID()}`
   const realmPath = `/admin/realms/${realm}`
   const targetsPath = `${realmPath}/scim-outbound/targets`
@@ -101,17 +111,12 @@ export async function createScimRealm(plugin: Plugin, admin: AdminRequest) {
     return resourceId(location.split('/').at(-1) ?? '')
   }
 
-  await admin('/admin/realms', {
-    action: 'create the owned Keycloak SCIM realm',
-    method: 'POST',
-    expectedStatus: 201,
-    contentType: 'application/json',
-    body: JSON.stringify({
-      realm,
-      enabled: true,
-      editUsernameAllowed: true,
-      eventsListeners: ['scim-outbound'],
-    }),
+  await createResource('/admin/realms', realmPath, 'create the owned Keycloak SCIM realm', {
+    id: randomUUID(),
+    realm,
+    enabled: true,
+    editUsernameAllowed: true,
+    eventsListeners: ['scim-outbound'],
   })
 
   let targetId: string | undefined

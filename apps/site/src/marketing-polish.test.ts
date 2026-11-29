@@ -78,9 +78,9 @@ describe('marketing navigation and layout polish', () => {
       expect(link, href).not.toBeNull()
       expect(link?.closest('.section-link'), href).toBeNull()
     }
-    expect(declarations(header, '.section-link', '(max-width: 760px)').display).toBe('none')
-    expect(declarations(header, '.bar', '(max-width: 760px)')['flex-wrap']).toBe('wrap')
-    expect(declarations(header, '.github span', '(max-width: 760px)').display).toBe('none')
+    expect(declarations(header, '.section-link', '(max-width: 47.5rem)').display).toBe('none')
+    expect(declarations(header, '.bar', '(max-width: 47.5rem)')['flex-wrap']).toBe('wrap')
+    expect(declarations(header, '.github span', '(max-width: 47.5rem)').display).toBe('none')
     expect(doc.querySelector('.github')?.getAttribute('aria-label')).toBe('GitHub')
   })
 
@@ -97,11 +97,13 @@ describe('marketing navigation and layout polish', () => {
   })
 
   it('provides 44px footer link targets', () => {
-    expect(declarations(footer, 'li a')).toMatchObject({
+    const link = declarations(footer, 'li a')
+    expect(link).toMatchObject({
       display: 'inline-block',
-      'min-height': '44px',
+      'min-height': '2.75rem',
+      'padding-block': 'var(--hm-space-2-rem)',
     })
-    expect(resolveValue(declarations(footer, 'li a')['padding-block'] ?? '')).toBe('8px')
+    expect(resolveValue(link['padding-block'] ?? '')).toBe('0.5rem')
   })
 
   it('caps the booking illustration and centers it in single-column layouts', () => {
@@ -136,7 +138,14 @@ describe('marketing navigation and layout polish', () => {
   })
 
   it('keeps the optional wide-screen container at the reviewed 1120px cap', () => {
-    expect(declarations(css, ':root')['--maxw']).toBe('1120px')
+    expect(declarations(css, ':root')['--maxw']).toBe('70rem')
+  })
+
+  it('uses shared rem gutters on both sides of the container breakpoint', () => {
+    const narrow = declarations(css, ':root')['--gutter'] ?? ''
+    const wide = declarations(css, ':root', '(min-width: 45rem)')['--gutter'] ?? ''
+    expect([narrow, wide]).toEqual(['var(--hm-space-4-rem)', 'var(--hm-space-5-rem)'])
+    expect([resolveValue(narrow), resolveValue(wide)]).toEqual(['1rem', '1.5rem'])
   })
 
   it('keeps dark-mode primary hover visible against its background', () => {

@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs'
-import { darkTokens, tokens } from '../src/index.ts'
+import { darkTokens, spacing, tokens } from '../src/index.ts'
 
 function declarations(values: Record<string, string>, indent: string): string {
   return Object.entries(values)
@@ -20,8 +20,21 @@ ${declarations(darkTokens, '    ')}
 }
 `
 
+function toRem(value: `${number}px`): string {
+  return `${Number(value.slice(0, -2)) / 16}rem`
+}
+
+// The site scales these lengths with browser text size. Other consumers retain pixel values.
+const relativeSpacing = Object.fromEntries(
+  Object.entries(spacing).map(([name, value]) => [`${name}-rem`, toRem(value)]),
+)
+
 // Explicit theme and print selectors need values that do not follow system preference.
-const themeValues: Record<string, string> = { ...tokens }
+const themeValues: Record<string, string> = {
+  ...tokens,
+  ...relativeSpacing,
+  '--hm-radius-rem': toRem(tokens['--hm-radius']),
+}
 for (const name of Object.keys(darkTokens) as (keyof typeof darkTokens)[]) {
   const suffix = name.slice('--hm-'.length)
   themeValues[`--hm-light-${suffix}`] = tokens[name]

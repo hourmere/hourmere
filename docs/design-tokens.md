@@ -98,6 +98,10 @@ preference on screen. The page background stays white in light mode and print.
 The primary button and its dark hover roles reuse the cobalt and link values
 listed above. Starlight uses its own selectors and keeps its dark accent ramp.
 Both site styles keep their Manrope font stacks.
+The shared marketing layout uses `--hm-space-*-rem` and `--hm-radius-rem` from
+`theme-values.css`. The generator derives these aliases from the pixel tokens
+at 16 CSS pixels per rem so spacing and button corners follow the reader's text
+size. [Website rem sizing](site-rem.md)
 
 Email uses concrete values from the shared light palette in its inline styles,
 including Outlook-compatible `bgcolor` and spacing. The email workspace build
@@ -116,7 +120,7 @@ type and geometry. [How event images are rendered](og-images.md)
 
 Shell sizes such as `--topbar-height` (`60px`), `--sidebar-width` (`220px`),
 `--content-narrow` (`720px`), `--content` (`960px`), `--content-wide` (`1200px`)
-and `--shell-max` (`1440px`) belong to web layout. The site's `--maxw` (`1120px`),
+and `--shell-max` (`1440px`) belong to web layout. The site's `--maxw` (`70rem`),
 widget popup and iframe sizes, and email's `600px` table belong to their own
 layout. Component-only measurements, static image assets, browser theme metadata
 and the standalone offline fallback retain their existing styling contracts.
