@@ -424,7 +424,10 @@ for (const selected of ['en', 'zh-CN'] as const) {
     await page.getByRole('button', { name: text[selected].addDuration, exact: true }).click()
     await expect(page.locator('#duration-to-add-error')).toContainText(text[selected].numberError)
     const original = await title.elementHandle()
+    const documentElement = page.locator('html')
     await selectAdminLanguage(page, other(selected))
+    // The picker reflects the requested locale before its catalogues are ready.
+    await expect(documentElement).toHaveAttribute('lang', other(selected))
     await expect(page.locator('#duration-to-add-error')).toContainText(
       text[other(selected)].numberError,
     )
@@ -495,6 +498,7 @@ for (const selected of ['en', 'zh-CN'] as const) {
       await expect(page.getByRole('main')).toBeFocused()
       await expect(savedEventLink(other(selected))).toBeVisible()
       await selectAdminLanguage(page, selected)
+      await expect(documentElement).toHaveAttribute('lang', selected)
       await expect(accountMenuPanel(page)).toBeHidden()
       await expect(savedEventLink(selected)).toBeVisible()
     })
@@ -568,12 +572,21 @@ for (const selected of ['en', 'zh-CN'] as const) {
     expect(copy.id).not.toBe(event.id)
     expect(copy.slug).toBe('settings-copy')
     await expect.poll(() => new URL(page.url()).pathname).toBe(`/app/event-types/${copy.id}`)
-    await page
-      .getByRole('link', {
-        name: selected === 'en' ? 'Back to event types' : '返回活动类型',
-        exact: true,
-      })
-      .click()
+    const back = page.getByRole('link', {
+      name: selected === 'en' ? 'Back to event types' : '返回活动类型',
+      exact: true,
+    })
+    await back.hover()
+    await page.mouse.down()
+    // Let the save bar run its focus-driven scroll before releasing the pointer.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        }),
+    )
+    await page.mouse.up()
+    await expect(page).toHaveURL(`${app.url}/app/event-types`)
     const row = page.locator('.table-event-types tbody tr').filter({
       has: page.locator(`a[href="/app/event-types/${copy.id}"]`),
     })
