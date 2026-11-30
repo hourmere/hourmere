@@ -202,6 +202,9 @@ then accepts with their own verification or declines. A participant who has alre
 the offer on that page can refresh its status and see whether it expired, was revoked or
 declined, was invalidated, or completed.
 
+The panel announces one status at a time. After mailbox verification, it shows the verification
+result until the prompt closes, the verification expires, or the offer status changes.
+
 Declare OpenAPI security `[{session: []}]` and a `browser-session-only` exemption for each
 operation in the [interface parity registry](../scripts/interface-parity.json). MCP and CLI
 have no transfer capabilities because both participants act directly through browser sessions.

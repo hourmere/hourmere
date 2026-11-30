@@ -275,6 +275,7 @@ export function TeamOwnershipTransfer({
   const { clock } = useAdminTimePreferences()
   const id = useId()
   const reviewHeading = useRef<HTMLHeadingElement>(null)
+  const [proofStatus, setProofStatus] = useState<MessageKey | null>(null)
   const { snapshot, offer, target, proof, issue, busy, heading, refresh, dismiss, submit } =
     transfer
   useEffect(() => {
@@ -288,6 +289,16 @@ export function TeamOwnershipTransfer({
   const canDecide = snapshot.status === 'ready' && pending?.action === 'confirm'
   const canRevoke = snapshot.status === 'ready' && pending?.action === 'revoke'
   const visibleProof = proof && (inReview || canDecide)
+  const offerStatus =
+    snapshot.status === 'loading'
+      ? 'Checking ownership transfer status…'
+      : snapshot.status === 'error'
+        ? 'Could not check the transfer status.'
+        : offer
+          ? offer.id === transfer.declinedId
+            ? 'You declined the transfer offer.'
+            : statuses[offer.state]
+          : 'No pending transfer offer.'
   const name = (value: string) => value.trim() || t('Unnamed team member')
 
   return (
@@ -304,19 +315,7 @@ export function TeamOwnershipTransfer({
         </div>
       ) : (
         <>
-          <p role="status">
-            {snapshot.status === 'loading'
-              ? t('Checking ownership transfer status…')
-              : snapshot.status === 'error'
-                ? t('Could not check the transfer status.')
-                : offer
-                  ? t(
-                      offer.id === transfer.declinedId
-                        ? 'You declined the transfer offer.'
-                        : statuses[offer.state],
-                    )
-                  : t('No pending transfer offer.')}
-          </p>
+          <p role="status">{t((visibleProof && proofStatus) || offerStatus)}</p>
           {issue != null && (
             <div className="alert alert-error" role="alert">
               <p>{t(actionError(issue))}</p>
@@ -403,6 +402,7 @@ export function TeamOwnershipTransfer({
               busy={busy}
               title="Verify your identity for this ownership transfer."
               headingLevel={4}
+              onMailboxStatusChange={setProofStatus}
               onRetry={() => void submit(proof.intent, proof.challenge.attemptId)}
               onCancel={dismiss}
             />
