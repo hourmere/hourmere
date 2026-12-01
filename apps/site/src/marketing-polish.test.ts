@@ -131,10 +131,10 @@ describe('marketing navigation and layout polish', () => {
   })
 
   it('gives the desktop hero title more width and a conservative type cap', () => {
-    expect(declarations(home, '.hero-grid', '(min-width: 960px)')['grid-template-columns']).toBe(
+    expect(declarations(home, '.hero-grid', '(min-width: 60rem)')['grid-template-columns']).toBe(
       '1.4fr 1fr',
     )
-    expect(declarations(home, 'h1')['font-size']).toBe('clamp(36px, 6vw, 52px)')
+    expect(declarations(home, 'h1')['font-size']).toBe('clamp(2.25rem, 6vw, 3.25rem)')
   })
 
   it('keeps the optional wide-screen container at the reviewed 1120px cap', () => {

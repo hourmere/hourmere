@@ -238,10 +238,59 @@ test('shared site breakpoints preserve navigation, gutters and footer columns', 
   await expect(about).toHaveCSS('grid-column', 'auto')
 })
 
+test('homepage hero and steps preserve their default sizes and breakpoint', async ({
+  page,
+  siteOrigin,
+}, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 844 })
+  await open(page, siteOrigin, '/')
+  const hero = page.locator('.hero')
+  const heroGrid = hero.locator('.hero-grid')
+  const heading = hero.getByRole('heading')
+  const lead = hero.locator('.lead').first()
+  const note = hero.locator('.note')
+  const steps = page.locator('#how-it-works .steps')
+  const stepNumber = steps.locator('.step-number').first()
+
+  await expect(page.locator('html')).toHaveCSS('font-size', '16px')
+  await expect(hero).toHaveCSS('padding-block', '64px 72px')
+  await expect(hero.locator('.status')).toHaveCSS('font-size', '14px')
+  await expect(hero.locator('.status-dot')).toHaveCSS('width', '9px')
+  await expect(heading).toHaveCSS('font-size', '36px')
+  await expect(lead).toHaveCSS('font-size', '18px')
+  await expect(lead).toHaveCSS('max-width', '640px')
+  await expect(hero.locator('.cta-row')).toHaveCSS('gap', '12px')
+  await expect(hero.locator('.cta-row')).toHaveCSS('margin-top', '28px')
+  await expect(note).toHaveCSS('font-size', '15px')
+  await expect(note).toHaveCSS('max-width', '560px')
+  await expect(steps).toHaveCSS('grid-template-columns', '288px')
+  await expect(steps).toHaveCSS('gap', '20px')
+  await expect(stepNumber).toHaveCSS('width', '36px')
+  await expect(stepNumber).toHaveCSS('height', '36px')
+  if (testInfo.project.name === 'site-mobile') {
+    await expect(note.getByRole('link', { name: 'Join the waitlist' })).toHaveCSS(
+      'min-height',
+      '44px',
+    )
+  }
+
+  await page.setViewportSize({ width: 850, height: 844 })
+  await expect(heading).toHaveCSS('font-size', '51px')
+  await expect(lead).toHaveCSS('font-size', '18.7px')
+  await page.setViewportSize({ width: 959, height: 844 })
+  await expect(heading).toHaveCSS('font-size', '52px')
+  await expect(lead).toHaveCSS('font-size', '20px')
+  await expect(heroGrid).toHaveCSS('gap', '48px')
+  await expect(heroGrid).toHaveCSS('grid-template-columns', '911px')
+  await page.setViewportSize({ width: 960, height: 844 })
+  await expect(heroGrid).toHaveCSS('gap', '64px')
+  await expect(heroGrid).toHaveCSS('grid-template-columns', /^\S+px \S+px$/)
+})
+
 for (const scheme of ['light', 'dark'] as const) {
   largeTextTest(
-    `shared site components fit at 320px at 200% browser text size in ${scheme} mode`,
-    async ({ page, siteOrigin }) => {
+    `homepage and shared components fit at 320px at 200% browser text size in ${scheme} mode`,
+    async ({ page, siteOrigin }, testInfo) => {
       await page.emulateMedia({ colorScheme: scheme })
       await page.setViewportSize({ width: 320, height: 844 })
       await open(page, siteOrigin, '/')
@@ -249,9 +298,15 @@ for (const scheme of ['light', 'dark'] as const) {
       const footer = page.locator('.site-footer')
       const features = page.locator('#features')
       const grid = features.locator('.grid')
-      const button = page.locator('.hero .btn').last()
+      const hero = page.locator('.hero')
+      const heroGrid = hero.locator('.hero-grid')
+      const note = hero.locator('.note')
+      const button = hero.locator('.btn').last()
+      const steps = page.locator('#how-it-works .steps')
+      const stepNumber = steps.locator('.step-number').first()
 
       await expect(page.locator('html')).toHaveCSS('font-size', '32px')
+      await expect(page.locator('html')).toHaveCSS('color-scheme', scheme)
       await expect(page.locator('body')).toHaveCSS('font-size', '34px')
       await expect(header.getByRole('link', { name: 'Features' })).toBeHidden()
       for (const name of ['Docs', 'Pricing', 'GitHub']) {
@@ -262,6 +317,25 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(header.locator('.github svg')).toHaveCSS('width', '40px')
       await expect(button).toHaveCSS('font-size', '32px')
       await expect(button).toHaveCSS('min-height', '92px')
+      await expect(hero).toHaveCSS('padding-block', '128px 144px')
+      await expect(hero.getByRole('heading')).toHaveCSS('font-size', '72px')
+      await expect(hero.locator('.status')).toHaveCSS('font-size', '28px')
+      await expect(hero.locator('.status-dot')).toHaveCSS('width', '18px')
+      await expect(hero.locator('.status-dot')).toHaveCSS('height', '18px')
+      await expect(hero.locator('.lead').first()).toHaveCSS('font-size', '36px')
+      await expect(hero.locator('.cta-row')).toHaveCSS('gap', '24px')
+      await expect(hero.locator('.cta-row')).toHaveCSS('margin-top', '56px')
+      await expect(note).toHaveCSS('font-size', '30px')
+      if (testInfo.project.name === 'site-mobile') {
+        await expect(note.getByRole('link', { name: 'Join the waitlist' })).toHaveCSS(
+          'min-height',
+          '88px',
+        )
+      }
+      await expect(steps).toHaveCSS('grid-template-columns', '256px')
+      await expect(steps).toHaveCSS('gap', '40px')
+      await expect(stepNumber).toHaveCSS('width', '72px')
+      await expect(stepNumber).toHaveCSS('height', '72px')
       await expect(features.locator('h2')).toHaveCSS('font-size', '56px')
       await expect(grid).toHaveCSS('grid-template-columns', '256px')
       await expect(grid.locator('.card').first()).toHaveCSS('padding', '48px')
@@ -304,14 +378,22 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(button).toHaveCSS('outline-style', 'solid')
       await expect(button).toHaveCSS('outline-width', '6px')
 
-      await assertSharedLayout(page, 320)
+      await assertMarketingLayout(page, 320)
       // At an intermediate width, the enlarged track minimum still fits only one card.
       await page.setViewportSize({ width: 800, height: 844 })
       await expect(grid).toHaveCSS('grid-template-columns', '736px')
+      await expect(steps).toHaveCSS('grid-template-columns', '736px')
       await expect(header.getByRole('link', { name: 'Features' })).toBeHidden()
       await expect(footer.locator('.about')).toHaveCSS('grid-column', '1 / -1')
       await expect(header.locator(`.mark-${scheme}`)).toHaveCSS('width', '60px')
       await expect(footer.locator(`.mark-${scheme}`)).toHaveCSS('width', '56px')
+
+      await page.setViewportSize({ width: 1919, height: 844 })
+      await expect(heroGrid).toHaveCSS('gap', '96px')
+      await expect(heroGrid).toHaveCSS('grid-template-columns', '1823px')
+      await page.setViewportSize({ width: 1920, height: 844 })
+      await expect(heroGrid).toHaveCSS('gap', '128px')
+      await expect(heroGrid).toHaveCSS('grid-template-columns', /^\S+px \S+px$/)
 
       const override = scheme === 'light' ? 'dark' : 'light'
       await page.evaluate((theme) => localStorage.setItem('starlight-theme', theme), override)
@@ -323,13 +405,13 @@ for (const scheme of ['light', 'dark'] as const) {
   )
 }
 
-async function assertSharedLayout(page: Page, width: number) {
+async function assertMarketingLayout(page: Page, width: number) {
   const layout = await page.evaluate(() => {
     const clipped: string[] = []
     const overlapping: string[] = []
     const root = document.documentElement
     const groups = document.querySelectorAll(
-      '.site-header .bar, .site-header nav ul, .hero .cta-row, #features .grid, #agents .split, .site-footer .columns, .site-footer ul',
+      '.site-header .bar, .site-header nav ul, .hero-grid, .hero-grid > :first-child, .hero .cta-row, #how-it-works :is(.container, .steps, .card), #features .grid, #agents .split, .site-footer .columns, .site-footer ul',
     )
     for (const group of groups) {
       const bounds = group.getBoundingClientRect()
@@ -358,7 +440,7 @@ async function assertSharedLayout(page: Page, width: number) {
     }
 
     const textBoxes = document.querySelectorAll(
-      '.site-header :is(.word, nav a), .hero .btn, #features :is(h2, h3, p), .agent-card :is(h3, li), .site-footer :is(.word, a, h2, p)',
+      '.site-header :is(.word, nav a), .hero :is(.status, h1, .lead, .note, .note a, .btn), #how-it-works :is(h2, h3, p, .step-number), #features :is(h2, h3, p), .agent-card :is(h3, li), .site-footer :is(.word, a, h2, p)',
     )
     for (const box of textBoxes) {
       const bounds = box.getBoundingClientRect()
