@@ -1,0 +1,21 @@
+From: <attendee@example.net>
+To: <reply+synthetic-v2@rsvp.example>
+Date: Tue, 13 Jan 2026 10:15:00 +0000
+Message-ID: <synthetic-mismatched-method@example.net>
+Subject: Synthetic calendar reply fixture (mismatched-method)
+MIME-Version: 1.0
+Content-Type: text/calendar; method=CANCEL; charset=UTF-8
+Content-Transfer-Encoding: 7bit
+
+BEGIN:VCALENDAR
+PRODID:-//Hourmere Test Fixtures//Synthetic Calendar Reply//EN
+VERSION:2.0
+METHOD:REPLY
+BEGIN:VEVENT
+UID:014ecf79-181c-4993-b17a-64be4db45701@hourmere
+SEQUENCE:2
+DTSTAMP:20260113T101500Z
+ORGANIZER:mailto:reply+synthetic-v2@rsvp.example
+ATTENDEE;PARTSTAT=DECLINED:mailto:attendee@example.net
+END:VEVENT
+END:VCALENDAR

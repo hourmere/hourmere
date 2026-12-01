@@ -1,0 +1,24 @@
+From: <attendee@example.net>
+To: <reply+synthetic-v2@rsvp.example>
+Date: Tue, 13 Jan 2026 10:05:00 +0000
+Message-ID: <synthetic-tentative@example.net>
+Subject: Synthetic calendar reply fixture (tentative)
+MIME-Version: 1.0
+Content-Type: text/calendar; method="reply"; charset=UTF-8
+Content-Transfer-Encoding: quoted-printable
+
+BEGIN:VCALENDAR
+PRODID:-//Hourmere Test Fixtures//Synthetic Calendar Reply//EN
+VERSION:2.0
+METHOD:REPLY
+BEGIN:VEVENT
+UID:014ecf79-181c-4993-b17a-64be4db45701@hourmere
+SEQUENCE:2
+DTSTAMP:20260113T100500Z
+ORGANIZER:mailto:reply+synthetic-v2@rsvp.example
+ATTENDEE;PARTSTAT=3DTENTATIVE;CN=3D"Invit=C3=A9e exemple":mailto:attendee@e=
+xample.n
+ et
+COMMENT:<b>Synthetic markup</b>\, discard this comment.
+END:VEVENT
+END:VCALENDAR
