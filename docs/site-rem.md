@@ -75,15 +75,33 @@ covered the homepage at 320px, 360px, 1280px and both sides of all three
 breakpoints, plus `/privacy`, `/terms` and `/404` at 320px and 1280px, in both
 themes. Rendered box geometry and computed sizing also matched in those cases.
 
+## Homepage hero and steps (chunk 3)
+
+Chunk 3 is complete. The hero, its action row and the getting-started steps use
+rem sizing. The title and lead keep their fluid viewport terms with relative
+minimum and maximum sizes. The hero becomes a two-column grid at 60rem, and its
+copy and action links can wrap on narrow screens.
+
+At the 16px browser default, Chrome 158 matched the `4f4106db7` baseline in 36
+byte-identical full-page captures using software rasterization. Computed sizes
+and element boxes matched across all 18 viewport widths from 320px to 1280px in
+both themes. The comparison sampled the fluid type ranges and both sides of the
+steps and hero layout transitions.
+
+The site browser spec checks the hero at 959px and 960px with the 16px browser
+default, and at 1919px and 1920px with the 32px browser default. At 320px and
+200% text size in both themes, it checks the enlarged typography and touch
+target, the single-column steps, and the absence of clipping, overlap and
+horizontal page scroll.
+
 ## Remaining one-day chunks
 
-The remaining inventory covers 23 baseline font-size and 57 spacing declarations
+The remaining inventory covers 19 baseline font-size and 43 spacing declarations
 with pixel lengths. Each chunk below is estimated at one working day including
-browser checks, for a total of six days.
+browser checks, for a total of five days.
 
 | Chunk | Scope | Acceptance focus |
 | --- | --- | --- |
-| 3 | Homepage hero, CTA row and getting-started steps | Fluid heading sizing, wrapping actions and the hero breakpoint. |
 | 4 | Booking preview | Fit of seven day columns, available-time labels and card header at larger text sizes. |
 | 5 | Remaining homepage sections, including pricing, FAQs and closing CTA | Pricing grid readability, wrapped FAQ labels, list markers and long copy. |
 | 6 | Waitlist form and Worker error page | Input and action sizing, feedback in all form states, and the no-JavaScript return link. |
