@@ -340,62 +340,70 @@ const plans = [
 
 <style>
   .hero {
-    padding-block: 64px 72px;
+    padding-block: 4rem 4.5rem;
   }
 
   .hero-grid {
     display: grid;
-    gap: var(--hm-space-7);
+    gap: var(--hm-space-7-rem);
     align-items: center;
   }
 
-  @media (min-width: 960px) {
+  .hero-grid > div {
+    overflow-wrap: anywhere;
+  }
+
+  @media (min-width: 60rem) {
     .hero-grid {
       grid-template-columns: 1.4fr 1fr;
-      gap: 64px;
+      gap: 4rem;
     }
   }
 
   .status {
     display: inline-flex;
     align-items: center;
-    gap: var(--hm-space-2);
-    margin: 0 0 20px;
-    padding: 5px var(--hm-space-3);
-    border-radius: 999px;
+    gap: var(--hm-space-2-rem);
+    margin: 0 0 1.25rem;
+    padding: 0.3125rem var(--hm-space-3-rem);
+    border-radius: 62.4375rem;
     background: var(--accent-soft);
     color: var(--text);
-    font-size: 14px;
+    font-size: var(--hm-text-sm);
     font-weight: 700;
   }
 
   .status-dot {
-    width: 9px;
-    height: 9px;
+    flex: none;
+    width: 0.5625rem;
+    height: 0.5625rem;
     border-radius: 50%;
     background: var(--amber);
   }
 
   h1 {
-    margin: 0 0 20px;
-    font-size: clamp(36px, 6vw, 52px);
+    margin: 0 0 1.25rem;
+    font-size: clamp(2.25rem, 6vw, 3.25rem);
     font-weight: 800;
     line-height: 1.08;
     letter-spacing: -0.03em;
   }
 
   .lead {
-    max-width: 640px;
-    margin: 0 0 var(--hm-space-4);
+    max-width: 40rem;
+    margin: 0 0 var(--hm-space-4-rem);
     color: var(--muted);
-    font-size: clamp(18px, 2.2vw, 20px);
+    font-size: clamp(var(--hm-text-lg), 2.2vw, 1.25rem);
   }
 
   .cta-row {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--hm-space-3);
-    margin-top: 28px;
+  }
+
+  .hero .cta-row {
+    gap: var(--hm-space-3-rem);
+    margin-top: 1.75rem;
   }
 
   @media (pointer: coarse) {
@@ -404,20 +412,24 @@ const plans = [
       align-items: center;
       min-height: 44px;
     }
+
+    .hero a[data-waitlist-link] {
+      min-height: 2.75rem;
+    }
   }
 
   .note {
-    max-width: 560px;
-    margin: 18px 0 0;
+    max-width: 35rem;
+    margin: 1.125rem 0 0;
     color: var(--muted);
-    font-size: 15px;
+    font-size: 0.9375rem;
   }
 
   .steps {
     display: grid;
-    gap: 20px;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-    margin: 28px 0 0;
+    gap: 1.25rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16.25rem), 1fr));
+    margin: 1.75rem 0 0;
     padding: 0;
     list-style: none;
   }
@@ -425,9 +437,9 @@ const plans = [
   .step-number {
     display: grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
-    margin-bottom: 14px;
+    width: 2.25rem;
+    height: 2.25rem;
+    margin-bottom: 0.875rem;
     border-radius: 50%;
     background: var(--cobalt);
     color: var(--button-text);
@@ -585,7 +597,7 @@ const plans = [
   }
 
   .closing .cta-row {
-    margin-top: 0;
+    gap: var(--hm-space-3);
   }
 
   .btn.btn-light {
