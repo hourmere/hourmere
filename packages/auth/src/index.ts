@@ -120,7 +120,7 @@ export {
   invitationRefusalCode,
   type ReserveInvitationEmail,
 } from './invitations.ts'
-export { escapeControlCharacters, redactLogDetails } from './log.ts'
+export { escapeControlCharacters, redactLogDetails, redactWebhookSigningSecrets } from './log.ts'
 export { MAGIC_LINK_CONFIRM_PATH, MAGIC_LINK_VERIFY_PARAMS } from './magic-link.ts'
 export {
   type BoundMcpOAuthIntent,

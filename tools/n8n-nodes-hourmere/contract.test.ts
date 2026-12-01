@@ -1,5 +1,5 @@
-import { createHmac } from 'node:crypto'
-import { beforeAll, expect, it } from 'vitest'
+import { createHmac, timingSafeEqual } from 'node:crypto'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { openApiDocument } from '../../apps/server/src/openapi-document.ts'
 import { WEBHOOK_EVENTS } from '../../packages/webhooks/src/service.ts'
 import {
@@ -7,6 +7,11 @@ import {
   TIMESTAMP_TOLERANCE_SECONDS,
   verifiedEvent,
 } from './nodes/HourmereTrigger/signature'
+
+vi.mock('node:crypto', async (original) => {
+  const actual = await original<typeof import('node:crypto')>()
+  return { ...actual, timingSafeEqual: vi.fn(actual.timingSafeEqual) }
+})
 
 const supportsTriggerEvent = (event: string) => event !== 'workflow.executed'
 
@@ -92,7 +97,7 @@ it('keeps all action and credential endpoints and consumed fields in generated O
 it('matches the server webhook event source of truth', () => {
   expect([...EVENTS]).toEqual(WEBHOOK_EVENTS.filter(supportsTriggerEvent))
 })
-it('accepts either signing secret during rotation within the existing timestamp window', () => {
+describe('rotation signature verification', () => {
   const id = '00000000-0000-4000-8000-000000000001'
   const raw = Buffer.from(JSON.stringify({ id, type: 'booking.created', data: {} }))
   const timestamp = '1800000000'
@@ -101,19 +106,50 @@ it('accepts either signing secret during rotation within the existing timestamp 
   const previous = 'synthetic-previous'
   const sign = (secret: string) =>
     `v1=${createHmac('sha256', secret).update(`${timestamp}.`).update(raw).digest('hex')}`
-  const header = `${sign(current)},${sign(previous)}`
-  expect(verifiedEvent(raw, timestamp, header, current, now)?.id).toBe(id)
-  expect(verifiedEvent(raw, timestamp, header, previous, now)?.id).toBe(id)
-  expect(verifiedEvent(raw, timestamp, header, 'unrelated', now)).toBeUndefined()
-  expect(verifiedEvent(raw, timestamp, header, previous, now + 1)).toBeUndefined()
-  expect(
-    verifiedEvent(raw, timestamp, `${sign(current)},${sign(previous)}x`, previous, now),
-  ).toBeUndefined()
-  const fillers = `${sign(current)},`.repeat(7)
-  expect(verifiedEvent(raw, timestamp, `${fillers}${sign(previous)}`, previous, now)?.id).toBe(id)
-  expect(
-    verifiedEvent(raw, timestamp, `${sign(previous)},${fillers}${sign(current)}`, previous, now),
-  ).toBeUndefined()
+  const currentSignature = sign(current)
+  const previousSignature = sign(previous)
+  const header = `${currentSignature},${previousSignature}`
+
+  it('accepts either signing secret during rotation within the existing timestamp window', () => {
+    expect(verifiedEvent(raw, timestamp, header, current, now)?.id).toBe(id)
+    expect(verifiedEvent(raw, timestamp, header, previous, now)?.id).toBe(id)
+    expect(verifiedEvent(raw, timestamp, header, 'unrelated', now)).toBeUndefined()
+    expect(verifiedEvent(raw, timestamp, header, previous, now + 1)).toBeUndefined()
+    expect(
+      verifiedEvent(raw, timestamp, `${currentSignature},${previousSignature}x`, previous, now),
+    ).toBeUndefined()
+    const fillers = Array.from({ length: 7 }, (_, index) => sign(`synthetic-other-${index}`)).join(
+      ',',
+    )
+    expect(
+      verifiedEvent(raw, timestamp, `${fillers},${previousSignature}`, previous, now)?.id,
+    ).toBe(id)
+    expect(
+      verifiedEvent(raw, timestamp, `${previousSignature},${fillers},`, previous, now),
+    ).toBeUndefined()
+  })
+
+  it.each([
+    ['a duplicated match', `${currentSignature}, \t${currentSignature}`],
+    ['duplicate nonmatches after a match', `${header}, \t${previousSignature}`],
+  ])('rejects %s before comparing any digest', (_case, signature) => {
+    vi.mocked(timingSafeEqual).mockClear()
+    expect(verifiedEvent(raw, timestamp, signature, current, now)).toBeUndefined()
+    expect(timingSafeEqual).not.toHaveBeenCalled()
+  })
+
+  it('uses the native constant-time comparison for decoded digests', () => {
+    const compare = vi.mocked(timingSafeEqual)
+    compare.mockClear()
+    expect(
+      verifiedEvent(raw, timestamp, `v2=unsupported, v1=ff, ${header}`, previous, now)?.id,
+    ).toBe(id)
+    const expected = Buffer.from(previousSignature.slice(3), 'hex')
+    expect(compare.mock.calls).toEqual([
+      [expected, Buffer.from(currentSignature.slice(3), 'hex')],
+      [expected, expected],
+    ])
+  })
 })
 it('keeps trigger registration and lifecycle contracts in generated OpenAPI', () => {
   const list = operation('/webhooks', 'get')

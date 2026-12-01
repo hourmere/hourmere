@@ -793,7 +793,10 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
     ).toBe(true)
   })
 
-  it('dual-signs until the exact expiry and deletes the encrypted previous key on retry', async () => {
+  it.each([
+    { boundary: 'at', offsetMs: 0 },
+    { boundary: '1 ms after', offsetMs: 1 },
+  ])('stops dual signing and deletes the previous key $boundary expiry', async ({ offsetMs }) => {
     const { delivery, ctx, webhook, secret } = await captured()
     const rotation = await rotateWebhookSecret(ctx, settings, webhook.id, { gracePeriodHours: 1 })
     const end = NOW.add({ hours: 1 })
@@ -825,7 +828,7 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
     expectSigningKeys(requests[0], rotation.secret, secret)
     expect(await graceRows()).toHaveLength(1)
 
-    now = end
+    now = end.add({ milliseconds: offsetMs })
     await deliverWebhook(send, delivery.id, signal(), 2)
     expectSigningKeys(requests[1], rotation.secret)
     expect(requests[0]?.headers['webhook-id']).toBe(requests[1]?.headers['webhook-id'])
@@ -840,6 +843,81 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
       { action: 'webhook.secret_grace_ended', actor_type: 'system', details: {} },
     ])
   })
+
+  it.each(['rotate', 'end grace'] as const)(
+    'uses the committed keys when %s wins the endpoint lock while the delivery row is locked',
+    async (operation) => {
+      const { delivery, ctx, webhook, secret } = await captured()
+      const firstRotation = await rotateWebhookSecret(ctx, settings, webhook.id, {
+        gracePeriodHours: 24,
+      })
+      const endpointLocked = Promise.withResolvers<void>()
+      const releaseEndpoint = Promise.withResolvers<void>()
+      const lockedContext = {
+        ...ctx,
+        authorizeOrganizationWrite: async () => {
+          endpointLocked.resolve()
+          await releaseEndpoint.promise
+        },
+      }
+      const client = await testDb.pool.connect()
+      const requests: WebhookRequest[] = []
+      let change: Promise<{ secret: string } | null> | undefined
+      let send: Promise<void> | undefined
+      try {
+        await client.query('BEGIN')
+        await client.query('SELECT id FROM webhook_deliveries WHERE id = $1 FOR UPDATE', [
+          delivery.id,
+        ])
+        change =
+          operation === 'rotate'
+            ? rotateWebhookSecret(lockedContext, settings, webhook.id, { gracePeriodHours: 24 })
+            : endWebhookSecretGrace(lockedContext, webhook.id).then(() => null)
+        await Promise.race([endpointLocked.promise, change])
+        send = deliverWebhook(
+          deps(async (request) => {
+            requests.push(request)
+            return 204
+          }),
+          delivery.id,
+          signal(),
+        )
+        await waitForBlocked('%from "webhooks"%for share%')
+        releaseEndpoint.resolve()
+        await change
+        await waitForBlocked('%from "webhook_deliveries"%for update%')
+        expect(requests).toHaveLength(0)
+      } finally {
+        releaseEndpoint.resolve()
+        try {
+          await client.query('ROLLBACK')
+        } finally {
+          client.release()
+          await Promise.all([change, send])
+        }
+      }
+
+      expect(requests).toHaveLength(1)
+      const rotation = await change
+      if (rotation) expectSigningKeys(requests[0], rotation.secret, firstRotation.secret)
+      else expectSigningKeys(requests[0], firstRotation.secret)
+      const grace = await db
+        .selectFrom('webhook_secret_graces')
+        .select('previous_secret_ciphertext')
+        .where('webhook_id', '=', webhook.id)
+        .executeTakeFirst()
+      if (rotation) {
+        if (!grace) throw new Error('Missing webhook secret grace')
+        const previous = decryptWebhookSecret(
+          grace.previous_secret_ciphertext,
+          key,
+          webhook.id,
+          webhook.organizationId,
+        )
+        expect(previous === firstRotation.secret && previous !== secret).toBe(true)
+      } else expect(grace).toBeUndefined()
+    },
+  )
 
   it('cleans up expired grace without a delivery and audits the deletion once', async () => {
     const { ctx, webhook } = await fixture()

@@ -4,7 +4,7 @@ import { stripTypeScriptTypes } from 'node:module'
 import { isIP } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { redactLogDetails } from '@hourmere/auth'
+import { redactLogDetails, redactWebhookSigningSecrets } from '@hourmere/auth'
 import { embedParent } from '@hourmere/core/embed'
 import { Hono } from 'hono'
 import { createMiddleware } from 'hono/factory'
@@ -211,6 +211,7 @@ describe('waitlist capability privacy source-copy controls', () => {
         'console',
         'escapeControlCharacters',
         'redactLogDetails',
+        'redactWebhookSigningSecrets',
         'createMiddleware',
         'isOneTimeCapabilityPath',
         'isOneTimeLinkPath',
@@ -228,6 +229,7 @@ describe('waitlist capability privacy source-copy controls', () => {
         { log: (...values: unknown[]) => output.push(values) },
         (line: string) => line,
         redactLogDetails,
+        redactWebhookSigningSecrets,
         createMiddleware,
         isOneTimeCapabilityPath,
         isOneTimeLinkPath,
@@ -272,6 +274,7 @@ describe('waitlist capability privacy source-copy controls', () => {
         'console',
         'escapeControlCharacters',
         'redactLogDetails',
+        'redactWebhookSigningSecrets',
         'createMiddleware',
         'isOneTimeCapabilityPath',
         'isOneTimeLinkPath',
@@ -289,6 +292,7 @@ describe('waitlist capability privacy source-copy controls', () => {
         { log: (...values: unknown[]) => output.push(values) },
         (line: string) => line,
         redactLogDetails,
+        redactWebhookSigningSecrets,
         createMiddleware,
         isOneTimeCapabilityPath,
         isOneTimeLinkPath,

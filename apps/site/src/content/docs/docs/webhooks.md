@@ -263,16 +263,45 @@ exists: receivers must reconcile by event time/booking chain rather than arrival
 
 Compute the HMAC using the entire UTF-8 signing secret (including `whsec_`) as the key and
 `<Webhook-Timestamp>.<exact raw request body>` as the message. Split the signature header on
-commas, trim optional whitespace, and reject the header if it contains more than eight entries,
-including empty or malformed ones. Accept the request if any supported entry matches a
-configured secret. Each `v1=` entry must contain exactly 64 lowercase hex digits. Compare
-decoded digests in constant time before parsing or acting on the body. Keep the receiver's
-existing timestamp tolerance and a
-synchronized clock. Five minutes is the recommended window for receivers processing requests
-directly. Verify the original body bytes before decoding or reserializing JSON. Each retry
+commas, trim optional whitespace, and reject the header if it contains repeated `v1=` digests
+or more than eight entries, counting empty or malformed ones toward the limit. An entry is
+eligible only if it starts with `v1=` followed by exactly 64 lowercase hex digits. Accept the
+request if any eligible entry matches a configured secret. Compare decoded digests in constant
+time before parsing or acting on the body. Keep the receiver's established timestamp tolerance
+and a synchronized clock. Five minutes is the recommended window for receivers processing
+requests directly. Verify the original body bytes before decoding or reserializing JSON. Each retry
 refreshes the timestamp and signatures while keeping the IDs and body unchanged. Store
 successful delivery IDs durably for at least the thirty-day delivery lifetime and return a
 2xx acknowledgement for an already processed ID.
+
+### Node.js verification example
+
+Pass the raw request body as a `Buffer`, the two raw header values, and your configured signing secret.
+
+```js
+const { createHmac, timingSafeEqual } = require('node:crypto')
+
+function verifyWebhookSignature(rawBody, timestamp, signatureHeader, secret, now = Date.now()) {
+  if (
+    typeof timestamp !== 'string' ||
+    !/^\d{1,12}$/.test(timestamp) ||
+    Math.abs(now / 1000 - Number(timestamp)) > 300 ||
+    typeof signatureHeader !== 'string'
+  ) return false
+
+  const entries = signatureHeader.split(',', 9)
+  if (entries.length > 8) return false
+  const candidates = entries
+    .map((entry) => entry.trim())
+    .filter((entry) => /^v1=[0-9a-f]{64}$/.test(entry))
+  if (new Set(candidates).size !== candidates.length) return false
+
+  const expected = createHmac('sha256', secret).update(`${timestamp}.`).update(rawBody).digest()
+  return candidates.some((entry) =>
+    timingSafeEqual(expected, Buffer.from(entry.slice(3), 'hex')),
+  )
+}
+```
 
 ## Rotate a signing secret
 
@@ -304,7 +333,7 @@ keeps only the secret that was current immediately before the latest rotation. C
 rotations one at a time to avoid dropping a key that a receiver still uses. Slack destinations
 continue to send without signatures.
 
-中文：选择宽限期前，请先更新接收端，使其接受逗号分隔列表中的任一有效签名，并拒绝超过 8 项的签名头。
+中文：选择宽限期前，请先更新接收端，使其接受逗号分隔列表中的任一有效签名，并拒绝包含重复 `v1=` 摘要或超过 8 项的签名头。
 控制台默认 24 小时，也可立即切换。REST、MCP 和 CLI 接受 0 至 168 的整数小时数，省略或指定 0 均立即
 切换并保持单签名。轮换仅在本次响应中返回新密钥及时间 `graceEndsAt`。安装并验证新密钥后，可以提前结束
 宽限期，让后续投递立即恢复为单签名。宽限期届满后，后续投递及重试使用当前密钥。
