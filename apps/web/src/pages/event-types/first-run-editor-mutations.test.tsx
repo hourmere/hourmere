@@ -321,15 +321,18 @@ describe('first-run editor production-source negative controls', () => {
   })
 
   it.each(['en', 'zh-CN'] as const)('detects losing the clearer question limit in %s', (locale) => {
-    const source = readFileSync(`apps/web/src/i18n/catalogues/${locale}/admin.ts`, 'utf8')
+    const source = readFileSync(
+      `apps/web/src/i18n/catalogues/${locale}/admin/event-type-questions.ts`,
+      'utf8',
+    )
     const expected =
       locale === 'en'
         ? 'Invitees always give their name and email. You can add up to {count} extra questions.'
         : '受邀人始终需要提供姓名和邮箱。你还可以添加最多{count}个问题。'
     detects(source, `    '${expected}',`, "    '最多 {count}。',", (code) => {
-      const admin = copy<Record<string, string>>(code, 'admin')
+      const questions = copy<Record<string, string>>(code, 'eventTypeQuestions')
       expect(
-        admin[
+        questions[
           'Invitees always give their name and email. Add questions for anything else you need to know, up to {count}.'
         ],
       ).toBe(expected)

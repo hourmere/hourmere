@@ -142,17 +142,24 @@ Add the corresponding catalogue files. The web build keeps English available loc
 emits the other interface catalogues as separate files. The loaders and language selectors
 discover the files automatically:
 
-- `apps/web/src/i18n/catalogues/{code}/common.ts`: public/shared messages (`common` export).
-- `apps/web/src/i18n/catalogues/{code}/admin.ts`: account messages (`admin` export), kept in the lazy session graph.
+- `apps/web/src/i18n/catalogues/{code}/common.ts` assembles public and shared messages from `common/` into the `common` export.
+- `apps/web/src/i18n/catalogues/{code}/admin.ts` assembles account messages from `admin/` into the `admin` export in the lazy session graph.
 - `apps/web/src/i18n/catalogues/{code}/widget.ts`: widget controls (`widget` export).
 - `packages/mail/src/catalogues/{code}.json`: booking, team invitation and sign-in email and generated calendar copy.
 - `apps/server/src/i18n/catalogues/{code}.json`: the standalone sign-in confirmation page.
+
+Append new web strings to the end of the feature’s area object under `common/` or `admin/`,
+grouped under a one-line feature comment. You can add a new area file when a feature needs
+one. Keep the area file layout consistent across locales and include each area's export in
+the corresponding `common.ts` or `admin.ts` object. Use `common/` for public and shared
+strings and `admin/` for strings that only the session graph uses.
 
 Use the existing English files as the key and placeholder reference. Partial catalogues are
 allowed for future languages. Catalogue tests report each locale's coverage, warn about
 missing translations for new locales, and fail for malformed or mismatched placeholders.
 English and Simplified Chinese remain complete. German, French, Spanish and Brazilian Portuguese public
-catalogues and mail tables are also required to match every English key and placeholder; none has an admin catalogue.
+catalogues and mail tables are also required to match every English key and placeholder.
+These four locales have partial admin catalogues, including Booking activity messages.
 
 Use `t(key, values)` during render and `msg(key, values)` for a notice or validation message
 held in state. Nested messages, date arguments and lists format when rendered, so visible

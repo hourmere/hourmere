@@ -410,9 +410,11 @@ describe('waitlist editor production-source mutation controls', () => {
     ['en', eligibilityMessage],
     ['zh-CN', '候补名单仅适用于只有一位主持人的一对一活动类型（不含轮询和集体活动）。'],
   ])('detects incomplete eligibility guidance in the %s catalogue', (locale, expected) => {
-    const source = readFileSync(`apps/web/src/i18n/catalogues/${locale}/admin.ts`, 'utf8')
+    const source = readFileSync(`apps/web/src/i18n/catalogues/${locale}/admin/waitlist.ts`, 'utf8')
     const assertCatalogue = (source: string) =>
-      expect(copy<Record<string, string>>(source, 'admin', {})[eligibilityMessage]).toBe(expected)
+      expect(copy<Record<string, string>>(source, 'waitlist', {})[eligibilityMessage]).toBe(
+        expected,
+      )
     assertCatalogue(source)
     expect(() =>
       assertCatalogue(

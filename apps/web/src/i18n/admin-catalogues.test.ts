@@ -22,11 +22,11 @@ vi.mock('@hourmere/core/locales', async (importOriginal) => {
     },
   }
 })
-vi.mock('./catalogues/en/admin.ts', async (importOriginal) => {
-  const original = await importOriginal<typeof import('./catalogues/en/admin.ts')>()
+vi.mock('./catalogues/en/admin/team.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./catalogues/en/admin/team.ts')>()
   return {
     ...original,
-    admin: { ...original.admin, 'fixture.admin.only': 'English team fallback {name}' },
+    team: { ...original.team, 'fixture.admin.only': 'English team fallback {name}' },
   }
 })
 
@@ -69,7 +69,7 @@ describe('admin catalogue discovery', () => {
     const fixture = 'qaa' as InterfaceLanguage
     expect(registeredLocales.some(({ code }) => code === fixture)).toBe(true)
     registerCatalogues({
-      './catalogues/qaa/admin.ts': { 'Create team': 'Fixture create team' },
+      './catalogues/qaa/admin/team.ts': { 'Create team': 'Fixture create team' },
     })
     expect(translate(fixture, 'Create team')).toBe('Fixture create team')
     expect(translate(fixture, 'Team public address')).toBe('Team public address')

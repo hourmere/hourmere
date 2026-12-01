@@ -137,8 +137,11 @@ describe('one-time link UI production-source negative controls', () => {
   )
 
   it('detects bypassing Chinese interpolation spacing before a revoke link id', async () => {
-    const chinese = readFileSync('apps/web/src/i18n/catalogues/zh-CN/admin.ts', 'utf8')
-    const catalogue = copy<Record<string, string>>(chinese, 'admin')
+    const chinese = readFileSync(
+      'apps/web/src/i18n/catalogues/zh-CN/admin/booking-links.ts',
+      'utf8',
+    )
+    const catalogue = copy<Record<string, string>>(chinese, 'bookingLinks')
     const translation = readFileSync('apps/web/src/i18n/translate.ts', 'utf8')
     const code = translation.slice(
       translation.indexOf('export function translate('),
