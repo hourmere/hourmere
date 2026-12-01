@@ -100,7 +100,7 @@ describe('a locale registered only by metadata and catalogue files', () => {
 
   it('resolves each missing key and nested message from English source values', () => {
     registerCatalogues({
-      './catalogues/en/common.ts': { 'fixture.only': 'English fallback {name}' },
+      './catalogues/en/common/booking.ts': { 'fixture.only': 'English fallback {name}' },
     })
     const key = 'fixture.only' as MessageKey
     expect(translate(fixture, key, { name: 'Ada' })).toBe('English fallback Ada')
