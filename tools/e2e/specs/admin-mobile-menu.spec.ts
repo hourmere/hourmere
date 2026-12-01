@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { axeTags } from '../a11y.ts'
-import { accountMenuButton } from '../account-menu.ts'
+import { accountMenuButton, accountMenuPanel } from '../account-menu.ts'
 import { adminMenuButton } from '../admin-menu.ts'
 import { openAuditPage } from '../audit-pages.ts'
 import { expect, test } from '../fixtures.ts'
@@ -8,6 +8,27 @@ import { focusedMeasurement } from '../layout.ts'
 
 test.use({ uiAudit: true })
 test.skip(({ isMobile }) => !isMobile, 'Uses a touch context at each compact width')
+
+test('tabbing out of the account menu reveals the focused link on a short screen', async ({
+  page,
+  app,
+}) => {
+  await page.setViewportSize({ width: 320, height: 256 })
+  await openAuditPage(page, app, 'admin-account-menu')
+  const account = accountMenuButton(page)
+  const panel = accountMenuPanel(page)
+  await expect(account).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(panel.getByRole('combobox', { name: 'Interface language' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(panel.getByRole('button', { name: 'Sign out' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(account).toHaveAttribute('aria-expanded', 'false')
+  const createEvent = page.getByRole('link', { name: 'New event type', exact: true })
+  await expect(createEvent).toBeFocused()
+  await expect(createEvent).toBeInViewport()
+  expect((await page.evaluate(focusedMeasurement)).finding).toBeUndefined()
+})
 
 for (const [width, height, locale, theme, direction] of [
   [320, 568, 'en-US', 'light', 'ltr'],
