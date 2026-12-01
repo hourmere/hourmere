@@ -1,6 +1,6 @@
 # Hourmere accessibility statement
 
-**DRAFT — NOT PUBLISHED.** Prepared on November 28, 2026, for owner review.
+Published November 30, 2026. Evidence snapshot dated November 28, 2026.
 
 This statement covers the Hourmere admin web app, public booking pages, the booking widget (inline and popup), and the Hourmere website, including its documentation. Our goal is to meet [WCAG 2.2 Level AA][wcag]. The evidence so far covers selected pages, states and tasks. An overall conformance determination is pending.
 

@@ -1,6 +1,6 @@
 # Hourmere accessibility conformance evidence
 
-**DRAFT — NOT PUBLISHED.** Evidence snapshot dated November 28, 2026. See the [draft accessibility statement][statement].
+Evidence snapshot dated November 28, 2026. See the [accessibility statement][statement].
 
 The scope is Hourmere's admin web app, public booking pages, inline and popup booking widget, and website and documentation. The target is [WCAG 2.2 Level AA][wcag]. The table follows the three-column structure of [ITI's VPAT 2.5 WCAG edition][vpat]. It is a working evidence inventory for owner review. Product-wide conformance remains undetermined.
 
@@ -76,7 +76,7 @@ The scope is Hourmere's admin web app, public booking pages, inline and popup bo
 | 3.3.8 Accessible Authentication (Minimum) | Not Evaluated | Desktop tests cover synthetic password and email-link sign-in. Cognitive tests, available alternatives and support across sign-in, recovery and configured identity providers remain unassessed. [Desktop results][cross] |
 | 4.1.3 Status Messages | Not Evaluated | Tests check embed error alerts and the chart PR's polite live-region markup. Actual screen-reader delivery and coverage across other status messages remain open. [Embed tests][embed] · [Chart interaction tests][chart-browser] |
 
-[statement]: statement-draft.md
+[statement]: statement.md
 [wcag]: https://www.w3.org/TR/WCAG22/
 [vpat]: https://www.itic.org/voluntary-product-accessibility-template-vpat/
 [ui]: https://github.com/hourmere/hourmere/actions/runs/45855099146
