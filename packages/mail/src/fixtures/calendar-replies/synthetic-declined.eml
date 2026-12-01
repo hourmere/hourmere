@@ -1,0 +1,25 @@
+From: <attendee@example.net>
+To: <reply+synthetic-v2@rsvp.example>
+Date: Tue, 13 Jan 2026 10:10:00 +0000
+Message-ID: <synthetic-declined@example.net>
+Subject: Synthetic calendar reply fixture (declined)
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="synthetic-reply-boundary"
+
+--synthetic-reply-boundary
+Content-Type: text/plain; charset=US-ASCII
+
+Synthetic text body. The attendance response is in the calendar part.
+--synthetic-reply-boundary
+Content-Type: text/calendar; method=REPLY; charset=UTF-8
+Content-Disposition: attachment; filename="response.ics"
+Content-Transfer-Encoding: base64
+
+QkVHSU46VkNBTEVOREFSDQpQUk9ESUQ6LS8vSG91cm1lcmUgVGVzdCBGaXh0dXJlcy8vU3ludGhl
+dGljIENhbGVuZGFyIFJlcGx5Ly9FTg0KVkVSU0lPTjoyLjANCk1FVEhPRDpSRVBMWQ0KQkVHSU46
+VkVWRU5UDQpVSUQ6MDE0ZWNmNzktMTgxYy00OTkzLWIxN2EtNjRiZTRkYjQ1NzAxQGhvdXJtZXJl
+DQpTRVFVRU5DRToyDQpEVFNUQU1QOjIwMjYwMTEzVDEwMTAwMFoNCk9SR0FOSVpFUjptYWlsdG86
+cmVwbHkrc3ludGhldGljLXYyQHJzdnAuZXhhbXBsZQ0KQVRURU5ERUU7UEFSVFNUQVQ9REVDTElO
+RUQ6bWFpbHRvOmF0dGVuZGVlQGV4YW1wbGUubmV0DQpFTkQ6VkVWRU5UDQpFTkQ6VkNBTEVOREFS
+DQo=
+--synthetic-reply-boundary--
