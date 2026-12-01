@@ -11,6 +11,7 @@ import {
   MCP_OAUTH_SCOPE,
   MCP_OAUTH_SCOPES,
   redactLogDetails,
+  redactWebhookSigningSecrets,
   ScimTokenError,
   withScimResources,
 } from '@hourmere/auth'
@@ -231,7 +232,14 @@ const validationHook: Hook<unknown, Env, string, unknown> = (result, c) => {
     .map((i) => (i.path.length ? `${i.path.join('.')}: ${i.message}` : i.message))
     .join('; ')
   const field = successRedirectIssueField(result.error.issues)
-  return c.json({ error: 'invalid_request', message, ...(field && { field }) }, 400)
+  return c.json(
+    {
+      error: 'invalid_request',
+      message: redactWebhookSigningSecrets(message),
+      ...(field && { field }),
+    },
+    400,
+  )
 }
 
 /**
@@ -398,7 +406,12 @@ function isMeetingPollPath(path: string): boolean {
 }
 
 const requestLineLogger = logger((line, ...rest) =>
-  console.log(escapeControlCharacters(line.replace(/\?\S*/, '').replace(COLORS, '')), ...rest),
+  console.log(
+    escapeControlCharacters(
+      redactWebhookSigningSecrets(line.replace(/\?\S*/, '').replace(COLORS, '')),
+    ),
+    ...rest,
+  ),
 )
 
 // Use the decoded path to catch encoded route segments too. Confirmation transports

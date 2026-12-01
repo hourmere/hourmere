@@ -13,8 +13,9 @@ value, a literal `.` and the original request body bytes. The key is the whole
 UTF-8 signing secret including `whsec_`. The digest is lowercase hexadecimal
 HMAC-SHA256. Receivers split the header on commas, trim optional whitespace, and
 verify any entry with exactly 64 lowercase hex digits after `v1=`. Reject the header
-if it has more than eight entries, counting empty or malformed entries too. Compare
-decoded digests in constant time and accept if any entry matches a configured secret.
+if it contains repeated `v1=` digests or more than eight entries, counting empty or
+malformed entries toward the limit. Compare decoded digests in constant time and
+accept if any entry matches a configured secret.
 Check timestamp freshness with the receiver's existing tolerance before processing the
 event. For direct HTTP receivers the guide recommends five minutes.
 
@@ -63,7 +64,8 @@ deadline was still in the future. Slack destinations continue to send unsigned r
 The audit log records `webhook.secret_rotated`, `webhook.secret_grace_started` and
 `webhook.secret_grace_ended`. The grace-ended event also covers superseding an active
 grace period or deleting an endpoint that still has its previous secret. Audit records
-and delivery history omit secrets and signatures.
+and delivery history omit secrets and signatures. Request logs, error diagnostics and
+validation messages redact signing secrets.
 
 ## Migrate a receiver
 
@@ -84,6 +86,7 @@ returns a usable key and drops any original secret that was two generations old.
 Self-hosters should update all web and worker processes before their first rotation.
 
 中文：选择宽限期前，请先更新接收端，使其在原有时间戳容差内接受逗号分隔的任一有效签名，并拒绝
-超过 8 项的签名头。控制台默认 24 小时，也可立即切换。REST、MCP 和 CLI 接受 0 至 168 的整数小时数，
+包含重复 `v1=` 摘要或超过 8 项的签名头。控制台默认 24 小时，也可立即切换。REST、MCP 和 CLI 接受 0 至 168 的整数小时数，
 省略或指定 0 均立即切换并保持单签名。轮换仅在本次返回新密钥和期限。安装新密钥后，可以提前结束宽限期，
 让后续投递立即恢复为单签名。宽限期届满后，后续投递及重试使用当前密钥，工作进程清理过期的旧密钥。
+请求日志、错误诊断及校验消息均会隐藏签名密钥。

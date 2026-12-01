@@ -25,10 +25,15 @@ const URL_TEXT = /(?:\b[a-z][a-z\d+.-]*:|\/)\S*/gi
 const UUID = /\b[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}\b/gi
 const WAITLIST_CAPABILITY = /^[\da-f-]{36}\.[A-Za-z\d_-]{43}$/i
 
-/** Preserve diagnostic text while removing identifiers and URL query/fragment values. */
+/** Remove Hourmere signing secrets from diagnostics that may repeat request text. */
+export function redactWebhookSigningSecrets(text: string): string {
+  return text.replace(/whsec_[A-Za-z\d_-]{43}/g, '[redacted webhook signing secret]')
+}
+
+/** Preserve diagnostic text while removing secrets, identifiers and URL query/fragment values. */
 export function redactLogDetails(text: string): string {
   return (
-    text
+    redactWebhookSigningSecrets(text)
       .replace(URL_TEXT, (url) => url.split(/[?#]/, 1)[0] ?? url)
       // Driver diagnostics may quote an entirely encoded URL, including the waitlist
       // segment and entry ID. Decode only capability-shaped candidates so ordinary

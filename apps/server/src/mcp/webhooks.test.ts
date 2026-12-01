@@ -4,7 +4,7 @@ import { createDb, type Db } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { createFixtures, type Fixtures } from '@hourmere/scheduling/testing'
 import type { WebhookView } from '@hourmere/webhooks'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { runCli } from '../../../../tools/cli/src/cli.ts'
 import { createApp } from '../app.ts'
 import { WebhookDeliveryPage, webhookRoutes } from '../routes/webhooks.ts'
@@ -142,8 +142,8 @@ describe.skipIf(!process.env.DATABASE_URL)('Webhook REST, MCP and CLI parity', (
     await database?.drop()
   })
 
-  function appWithWebhooks(enabled: boolean) {
-    const webhooks = { enabled, encryptionKey: randomBytes(32).toString('base64') }
+  function appWithWebhooks(enabled: boolean, now = () => Temporal.Now.instant()) {
+    const webhooks = { enabled, encryptionKey: randomBytes(32).toString('base64'), now }
     return createApp({
       checkDb: async () => {},
       authHandler: auth.handler,
@@ -596,6 +596,98 @@ describe.skipIf(!process.env.DATABASE_URL)('Webhook REST, MCP and CLI parity', (
       (await cli(readKey, args, 'deliveries')).stdout,
     ]
     expect([...seen].every((secret) => reads.every((read) => !read.includes(secret)))).toBe(true)
+  })
+
+  it('keeps both signing secrets out of active-grace responses, errors and diagnostics', async () => {
+    const host = await fixtures.host()
+    const key = await credential(host.userId, host.organizationId)
+    const requestLog = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const warningLog = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let failure: Error | undefined
+    const target = appWithWebhooks(true, () => {
+      if (failure) throw failure
+      return Temporal.Now.instant()
+    })
+    try {
+      const created = await rest(key, input, 'create', target)
+      expect(created.status).toBe(201)
+      const { webhook, secret: previous } = (await created.json()) as Created
+      const args = { id: webhook.id, gracePeriodHours: 1 }
+      const rotated = await rest(key, args, 'rotate-secret', target)
+      expect(rotated.status).toBe(200)
+      const { secret: current } = (await rotated.json()) as { secret: string }
+      const containsSecret = (text: string) =>
+        [previous, current].some((secret) => text.includes(secret))
+
+      const listed = await rest(key, undefined, 'list', target)
+      expect(listed.status).toBe(200)
+      const listText = await listed.text()
+      expect(JSON.parse(listText)[0]?.id === args.id).toBe(true)
+      const toolList = await mcp(key, undefined, 'list', target)
+      expect(toolList.isError).toBeFalsy()
+      const cliList = await cli(key, undefined, 'list', target)
+      expect(cliList.code).toBe(0)
+
+      // Strict schemas can echo unknown keys in validation errors.
+      const invalid = { ...args, [previous]: true, [current]: true }
+      const refused = await rest(key, invalid, 'rotate-secret', target)
+      expect(refused.status).toBe(400)
+      const refusalText = await refused.text()
+      expect(JSON.parse(refusalText).error === 'invalid_request').toBe(true)
+      const toolError = await mcp(key, invalid, 'rotate-secret', target)
+      expect(toolError.isError).toBe(true)
+      expect(JSON.parse(toolError.content[0].text).error === 'invalid_request').toBe(true)
+      const cliError = await cli(key, invalid, 'rotate-secret', target)
+      expect(cliError.code).toBe(1)
+      expect(cliError.stdout === '').toBe(true)
+      expect(JSON.parse(cliError.stderr).error === 'invalid_request').toBe(true)
+
+      const missing = await rest(key, { id: previous }, 'deliveries', target)
+      expect(missing.status).toBe(404)
+      const missingText = await missing.text()
+      expect(JSON.parse(missingText).error === 'webhook_not_found').toBe(true)
+
+      failure = new Error(`Injected webhook dependency failure ${previous} ${current}`)
+      const failed = await rest(key, args, 'rotate-secret', target)
+      expect(failed.status).toBe(500)
+      const failedText = await failed.text()
+      expect(JSON.parse(failedText).error === 'internal_error').toBe(true)
+      const diagnostics = errorLog.mock.calls.flat().join(' ')
+      expect(diagnostics.includes('Injected webhook dependency failure')).toBe(true)
+      errorLog.mockClear()
+      const failedTool = await mcp(key, args, 'rotate-secret', target)
+      expect(failedTool.isError).toBe(true)
+      const toolErrorText = failedTool.content[0].text
+      expect(JSON.parse(toolErrorText).error === 'internal_error').toBe(true)
+      const toolDiagnostics = errorLog.mock.calls.flat().join(' ')
+      expect(toolDiagnostics.includes('[private request diagnostic omitted]')).toBe(true)
+      expect({
+        endpointLists: containsSecret(
+          listText + JSON.stringify(toolList) + cliList.stdout + cliList.stderr,
+        ),
+        restValidation: containsSecret(refusalText),
+        mcpValidation: containsSecret(JSON.stringify(toolError)),
+        cliValidation: containsSecret(cliError.stderr),
+        restErrors: containsSecret(missingText + failedText),
+        mcpErrors: containsSecret(toolErrorText),
+        requestLog: containsSecret(requestLog.mock.calls.flat().join(' ')),
+        errorDiagnostics: containsSecret(diagnostics + warningLog.mock.calls.flat().join(' ')),
+        mcpDiagnostics: containsSecret(toolDiagnostics),
+      }).toEqual({
+        endpointLists: false,
+        restValidation: false,
+        mcpValidation: false,
+        cliValidation: false,
+        restErrors: false,
+        mcpErrors: false,
+        requestLog: false,
+        errorDiagnostics: false,
+        mcpDiagnostics: false,
+      })
+    } finally {
+      for (const logger of [requestLog, warningLog, errorLog]) logger.mockRestore()
+    }
   })
 
   it('enforces current authority and gives the same webhook error for missing and foreign ids', async () => {
