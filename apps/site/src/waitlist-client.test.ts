@@ -338,7 +338,7 @@ describe('waitlist layout protections', () => {
     expect(invalid.border).toBeUndefined()
   })
 
-  it('keeps the form fluid and gives touch users at least 44px input, button and link targets', () => {
+  it('keeps the form fluid and scales the minimum sizes of its touch targets', () => {
     expect(declarations(component, '.waitlist-fields')).toMatchObject({
       display: 'flex',
       'flex-wrap': 'wrap',
@@ -346,16 +346,16 @@ describe('waitlist layout protections', () => {
     expect(declarations(component, 'input[type="email"]')).toMatchObject({
       width: '100%',
       'min-width': '0',
-      'min-height': '46px',
+      'min-height': '2.875rem',
     })
     expect(read('./styles/global.css')).toMatch(/\.btn\s*\{[^}]*min-height: 2\.875rem\b/)
-    for (const [source, selector, targetHeight] of [
-      [component, '.waitlist-consent a', '44px'],
-      [home, 'a[data-waitlist-link]', '2.75rem'],
+    for (const [source, selector] of [
+      [component, '.waitlist-consent a'],
+      [home, 'a[data-waitlist-link]'],
     ] as const) {
       expect(declarations(source, selector, '(pointer: coarse)')).toMatchObject({
         display: 'inline-flex',
-        'min-height': targetHeight,
+        'min-height': '2.75rem',
       })
     }
   })
