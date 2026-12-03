@@ -1,11 +1,14 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { parse } from 'yaml'
 import { expect, test } from '../site-fixtures.ts'
 
-// Real-browser geometry belongs to CI. Local runs need an explicitly escalated shell.
-test.skip(!process.env.CI, 'Static-site rendering regression runs in CI')
+// For local runs Playwright connects to the shared Chrome instead of starting a browser.
+test.skip(
+  !process.env.CI && !process.env.PW_TEST_CONNECT_WS_ENDPOINT,
+  'Static-site rendering regression requires CI or the shared Chrome',
+)
 
 const legalPages = [
   { path: '/privacy', firstSection: '#scope' },
@@ -167,9 +170,17 @@ for (const { path } of legalPages) {
   })
 }
 
-// Use a separate worker fixture for Chrome's default font size. The CSS viewport still stays at 320px.
+// Set Chrome's default for this page, including rem media queries, in the shared browser too.
 const largeTextTest = test.extend({
-  launchOptions: [{ args: ['--blink-settings=defaultFontSize=32'] }, { scope: 'worker' }],
+  page: async ({ page }, use) => {
+    const session = await page.context().newCDPSession(page)
+    try {
+      await session.send('Page.setFontSizes', { fontSizes: { standard: 32 } })
+      await use(page)
+    } finally {
+      await session.detach()
+    }
+  },
 })
 
 test('shared site components preserve their default sizes', async ({
@@ -287,6 +298,91 @@ test('homepage hero and steps preserve their default sizes and breakpoint', asyn
   await expect(heroGrid).toHaveCSS('grid-template-columns', /^\S+px \S+px$/)
 })
 
+test('the booking illustration preserves its default sizes and columns', async ({
+  page,
+  siteOrigin,
+}, testInfo) => {
+  if (testInfo.project.name === 'site-mobile') {
+    await page.setViewportSize({ width: 320, height: 844 })
+  }
+  await open(page, siteOrigin, '/')
+  const preview = page.locator('.preview')
+
+  await expect(page.locator('html')).toHaveCSS('font-size', '16px')
+  await expect(preview.getByRole('img', { name: /^Example booking page:/ })).toBeVisible()
+  await assertBookingPreviewSizing(preview, 1)
+  await assertBookingPreviewColumns(preview, 5, 3)
+})
+
+async function assertBookingPreviewSizing(preview: Locator, scale: number) {
+  const sizes = [
+    ['', 'max-width', 440],
+    ['.booking', 'padding', 22],
+    ['.booking', 'border-radius', 18],
+    ['.head', 'gap', 14],
+    ['.head', 'padding-bottom', 16],
+    ['.avatar', 'width', 44],
+    ['.avatar', 'height', 44],
+    ['.avatar', 'font-size', 15],
+    ['.host', 'font-size', 14],
+    ['.event', 'font-size', 19],
+    ['.meta', 'font-size', 14],
+    ['.days', 'gap', 6],
+    ['.day-name', 'font-size', 13],
+    ['.day-date', 'font-size', 17],
+    ['.day.selected', 'border-radius', 10],
+    ['.times', 'gap', 8],
+    ['.time', 'font-size', 15],
+    ['.time', 'padding-block', 9],
+    ['.tz', 'font-size', 13],
+    ['.dot', 'width', 8],
+    ['.dot', 'height', 8],
+    ['figcaption', 'font-size', 13],
+    ['figcaption', 'margin-top', 10],
+  ] as const
+  for (const [selector, property, size] of sizes) {
+    const element = selector ? preview.locator(selector).first() : preview
+    await expect(element).toHaveCSS(property, `${size * scale}px`)
+  }
+  await expect(preview.locator('.booking')).toHaveCSS('border-width', '1px')
+}
+
+async function assertBookingPreviewColumns(
+  preview: Locator,
+  dayColumns: number,
+  timeColumns: number,
+) {
+  for (const [grid, columns] of [
+    ['.days', dayColumns],
+    ['.times', timeColumns],
+  ] as const) {
+    await expect(preview.locator(grid)).toHaveCSS(
+      'grid-template-columns',
+      new RegExp(`^(?:\\S+px ){${columns - 1}}\\S+px$`),
+    )
+  }
+}
+
+async function assertBookingPreviewLabels(preview: Locator) {
+  for (const [selector, count] of [
+    ['.day-name', 5],
+    ['.day-date', 5],
+    ['.time', 6],
+  ] as const) {
+    const labels = preview.locator(selector)
+    await expect(labels).toHaveCount(count)
+    const splitLabels = await labels.evaluateAll((elements) =>
+      elements.flatMap((element) => {
+        const range = document.createRange()
+        range.selectNodeContents(element)
+        const lines = [...range.getClientRects()].filter((rect) => rect.width > 0)
+        return lines.length === 1 ? [] : [element.textContent]
+      }),
+    )
+    expect(splitLabels, 'Weekdays, dates and times each fit on one line').toEqual([])
+  }
+}
+
 for (const scheme of ['light', 'dark'] as const) {
   largeTextTest(
     `homepage and shared components fit at 320px at 200% browser text size in ${scheme} mode`,
@@ -302,6 +398,7 @@ for (const scheme of ['light', 'dark'] as const) {
       const heroGrid = hero.locator('.hero-grid')
       const note = hero.locator('.note')
       const button = hero.locator('.btn').last()
+      const preview = hero.locator('.preview')
       const steps = page.locator('#how-it-works .steps')
       const stepNumber = steps.locator('.step-number').first()
 
@@ -326,6 +423,9 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(hero.locator('.cta-row')).toHaveCSS('gap', '24px')
       await expect(hero.locator('.cta-row')).toHaveCSS('margin-top', '56px')
       await expect(note).toHaveCSS('font-size', '30px')
+      await assertBookingPreviewSizing(preview, 2)
+      await assertBookingPreviewColumns(preview, 2, 1)
+      await assertBookingPreviewLabels(preview)
       if (testInfo.project.name === 'site-mobile') {
         await expect(note.getByRole('link', { name: 'Join the waitlist' })).toHaveCSS(
           'min-height',
@@ -379,6 +479,17 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(button).toHaveCSS('outline-width', '6px')
 
       await assertMarketingLayout(page, 320)
+      // At 32px defaults the gutters, card padding and border take 154px combined.
+      for (const [width, days, times] of [
+        [449, 3, 2],
+        [450, 3, 3],
+        [561, 4, 3],
+        [562, 5, 3],
+      ] as const) {
+        await page.setViewportSize({ width, height: 844 })
+        await assertBookingPreviewColumns(preview, days, times)
+        await assertBookingPreviewLabels(preview)
+      }
       // At an intermediate width, the enlarged track minimum still fits only one card.
       await page.setViewportSize({ width: 800, height: 844 })
       await expect(grid).toHaveCSS('grid-template-columns', '736px')
@@ -394,6 +505,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.setViewportSize({ width: 1920, height: 844 })
       await expect(heroGrid).toHaveCSS('gap', '128px')
       await expect(heroGrid).toHaveCSS('grid-template-columns', /^\S+px \S+px$/)
+      await assertBookingPreviewColumns(preview, 5, 3)
 
       const override = scheme === 'light' ? 'dark' : 'light'
       await page.evaluate((theme) => localStorage.setItem('starlight-theme', theme), override)
@@ -411,17 +523,19 @@ async function assertMarketingLayout(page: Page, width: number) {
     const overlapping: string[] = []
     const root = document.documentElement
     const groups = document.querySelectorAll(
-      '.site-header .bar, .site-header nav ul, .hero-grid, .hero-grid > :first-child, .hero .cta-row, #how-it-works :is(.container, .steps, .card), #features .grid, #agents .split, .site-footer .columns, .site-footer ul',
+      '.site-header .bar, .site-header nav ul, .hero-grid, .hero-grid > :first-child, .hero .cta-row, .preview, .booking, .booking :is(.head, .head > span:last-child, .days, .day, .times), #how-it-works :is(.container, .steps, .card), #features .grid, #agents .split, .site-footer .columns, .site-footer ul',
     )
     for (const group of groups) {
       const bounds = group.getBoundingClientRect()
+      const inBookingPreview = group.closest('.preview') !== null
       const boxes = [...group.children].filter((child) => child.getClientRects().length > 0)
       for (const [index, box] of boxes.entries()) {
         const a = box.getBoundingClientRect()
         if (
           a.left < bounds.left - 1 ||
           a.right > bounds.right + 1 ||
-          a.right > root.clientWidth + 1
+          a.right > root.clientWidth + 1 ||
+          (inBookingPreview && (a.top < bounds.top - 1 || a.bottom > bounds.bottom + 1))
         ) {
           clipped.push(box.textContent?.trim().slice(0, 60) ?? box.tagName)
         }
@@ -440,10 +554,11 @@ async function assertMarketingLayout(page: Page, width: number) {
     }
 
     const textBoxes = document.querySelectorAll(
-      '.site-header :is(.word, nav a), .hero :is(.status, h1, .lead, .note, .note a, .btn), #how-it-works :is(h2, h3, p, .step-number), #features :is(h2, h3, p), .agent-card :is(h3, li), .site-footer :is(.word, a, h2, p)',
+      '.site-header :is(.word, nav a), .hero :is(.status, h1, .lead, .note, .note a, .btn), .preview :is(.avatar, .host, .event, .meta, .day-name, .day-date, .time, .tz, figcaption), #how-it-works :is(h2, h3, p, .step-number), #features :is(h2, h3, p), .agent-card :is(h3, li), .site-footer :is(.word, a, h2, p)',
     )
     for (const box of textBoxes) {
       const bounds = box.getBoundingClientRect()
+      const dot = box.querySelector('.dot')?.getBoundingClientRect()
       const { overflowX, overflowY } = getComputedStyle(box)
       if (
         (['hidden', 'clip'].includes(overflowX) && box.scrollWidth > box.clientWidth + 1) ||
@@ -459,6 +574,15 @@ async function assertMarketingLayout(page: Page, width: number) {
         for (const rect of range.getClientRects()) {
           if (rect.width > 0 && (rect.left < bounds.left - 1 || rect.right > bounds.right + 1)) {
             clipped.push(node.textContent.trim())
+          }
+          if (
+            dot &&
+            rect.left < dot.right - 1 &&
+            rect.right > dot.left + 1 &&
+            rect.top < dot.bottom - 1 &&
+            rect.bottom > dot.top + 1
+          ) {
+            overlapping.push(`Prompt marker / ${node.textContent.trim()}`)
           }
         }
       }

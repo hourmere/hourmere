@@ -109,7 +109,7 @@ describe('marketing navigation and layout polish', () => {
   it('caps the booking illustration and centers it in single-column layouts', () => {
     expect(declarations('./components/BookingPreview.astro', '.preview')).toMatchObject({
       width: '100%',
-      'max-width': '440px',
+      'max-width': '27.5rem',
       margin: '0 auto',
     })
   })
