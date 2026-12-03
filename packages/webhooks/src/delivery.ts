@@ -792,7 +792,7 @@ async function attemptWebhook(
               'webhook-id': delivery.id,
               'webhook-event-id': delivery.event_id,
               'webhook-timestamp': timestamp,
-              'webhook-signature': secrets
+              'webhook-signature': [...new Set(secrets)]
                 .map((key) => webhookSignature(key, timestamp, delivery.payload))
                 .join(','),
             },
