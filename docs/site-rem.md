@@ -94,15 +94,33 @@ default, and at 1919px and 1920px with the 32px browser default. At 320px and
 target, the single-column steps, and the absence of clipping, overlap and
 horizontal page scroll.
 
+## Homepage booking illustration (chunk 4)
+
+Chunk 4 is complete. The booking preview uses rem for its width cap, typography,
+avatar, spacing, corners and shadows. The 1px border strokes stay fixed. The
+header can wrap, and container queries reflow the five weekday cells and six
+time slots when their columns no longer fit at the chosen text size.
+
+At the 16px browser default, shared Chrome 158 matched the `9cb78a08e` baseline
+in 34 byte-identical full-page homepage captures. Computed sizes and element
+boxes for the illustration matched at all 17 widths from 320px to 1280px in
+both light and dark themes.
+
+The site browser spec checks the original computed sizes and five-day,
+three-time column layout at a 16px browser default. At a 32px browser default
+and 320px viewport, it checks both themes for label fit, clipping, overlap and
+horizontal page scroll. At the same text size, it checks both sides of the time
+grid transition (449px and 450px) and the weekday grid transition (561px and
+562px).
+
 ## Remaining one-day chunks
 
-The remaining inventory covers 19 baseline font-size and 43 spacing declarations
+The remaining inventory covers 10 baseline font-size and 31 spacing declarations
 with pixel lengths. Each chunk below is estimated at one working day including
-browser checks, for a total of five days.
+browser checks, for a total of four days.
 
 | Chunk | Scope | Acceptance focus |
 | --- | --- | --- |
-| 4 | Booking preview | Fit of seven day columns, available-time labels and card header at larger text sizes. |
 | 5 | Remaining homepage sections, including pricing, FAQs and closing CTA | Pricing grid readability, wrapped FAQ labels, list markers and long copy. |
 | 6 | Waitlist form and Worker error page | Input and action sizing, feedback in all form states, and the no-JavaScript return link. |
 | 7 | Custom 404 and standalone embed test page | Long headings and actions at narrow widths, plus the test widget's host layout. |
