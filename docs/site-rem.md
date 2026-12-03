@@ -132,16 +132,43 @@ default and 320px viewport, it checks both themes for readable plan prices,
 wrapping FAQ labels and answers, separation between checklist markers and
 text, and the absence of clipping, overlap and horizontal page scroll.
 
-## Remaining one-day chunks
+## Waitlist form and Worker error page (chunk 6)
 
-The remaining inventory covers 5 baseline font-size and 15 spacing declarations
-with pixel lengths. Each chunk below is estimated at one working day including
-browser checks, for a total of three days.
+Chunk 6 is complete. The waitlist uses rem sizing for its email input, form
+spacing, consent link, and feedback. Its hidden honeypot box and input border
+strokes keep their fixed pixel sizes. The Worker error page's return target and
+keyboard focus outline scale with text size.
+
+At the 16px browser default, shared Chrome 158 matched the `2e435eefa` baseline
+in 76 byte-identical full-page captures, with equal computed sizes and element
+boxes. The comparison covered both themes at seven widths from 320px to 1440px.
+It included all three form locations, native success, the Worker error and its
+focused return link, and each inline feedback state at 320px and 1280px.
+
+At a 32px browser default and 320px viewport in both themes, the site browser
+spec checks all three form locations, then exercises pending, success, invalid,
+rate-limited and unavailable feedback. It verifies reserved feedback space,
+keyboard focus, and the absence of clipping, overlap and horizontal page scroll.
+With JavaScript disabled, it verifies the native success notice, submits the
+native form, and follows the Worker error page's return link with the keyboard.
+
+## Custom 404 and standalone embed test page (chunk 7)
+
+Chunk 7 is complete. Both pages use rem for host spacing and the bounds of their
+fluid headings. The embed test page also scales its content width cap and popup
+button padding. The inline widget fixture remains 720px high.
+
+At the 16px browser default, shared Chrome 158 matched the `2e435eefa` baseline
+in 28 byte-identical full-page captures, with equal computed sizes and element
+boxes at the same seven widths in both themes. At a 32px browser default and
+320px viewport, the site browser spec checks both themes for wrapping and fit of
+the 404 actions and embed host controls, including the widget load failure
+message and the fixed-height fixture.
+
+## Remaining one-day chunk
 
 | Chunk | Scope | Acceptance focus |
 | --- | --- | --- |
-| 6 | Waitlist form and Worker error page | Input and action sizing, feedback in all form states, and the no-JavaScript return link. |
-| 7 | Custom 404 and standalone embed test page | Long headings and actions at narrow widths, plus the test widget's host layout. |
 | 8 | Documentation geometry review and site-wide recheck | Confirm the existing documentation sizing, table reflow, short-screen navigation and fixed-pixel exceptions. |
 
 For each conversion, compare computed sizes at a 16px browser default and check
