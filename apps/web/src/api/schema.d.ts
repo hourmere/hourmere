@@ -1392,7 +1392,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The caller's connected Google and Microsoft accounts and calendars */
+        /**
+         * List the caller's connected accounts and calendars
+         * @description Browser sessions include the owner's CalDAV connections. API keys receive Google and Microsoft connections. The default destination calendar ID is returned only when its calendar is visible in the list.
+         */
         get: {
             parameters: {
                 query?: never;
@@ -1402,7 +1405,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Connection metadata only; never OAuth credentials */
+                /** @description Connection metadata without provider credentials */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -12721,6 +12724,11 @@ export interface operations {
                     destinationCalendarKey: string | null;
                     /** Format: password */
                     password: string;
+                    /**
+                     * @description Explicitly selects the iCloud preset. Enables shard discovery only at https://caldav.icloud.com/.
+                     * @enum {string}
+                     */
+                    preset?: "icloud";
                     serverUrl: string;
                     username: string;
                 };
@@ -12809,6 +12817,11 @@ export interface operations {
                     connectionId?: string;
                     /** Format: password */
                     password: string;
+                    /**
+                     * @description Explicitly selects the iCloud preset. Enables shard discovery only at https://caldav.icloud.com/.
+                     * @enum {string}
+                     */
+                    preset?: "icloud";
                     serverUrl: string;
                     username: string;
                 };

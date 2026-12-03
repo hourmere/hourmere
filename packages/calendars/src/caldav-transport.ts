@@ -8,6 +8,8 @@ import {
   type WebhookPrivateTarget,
 } from '@hourmere/webhooks/private-targets'
 
+import type { CalDavCredentials } from './caldav-credentials.ts'
+import { ICLOUD_CALDAV_BOOTSTRAP, icloudShardOriginPattern } from './caldav-icloud.ts'
 import { redactCalDavField } from './caldav-redaction.ts'
 
 export type CalDavPrivateTarget = WebhookPrivateTarget
@@ -64,6 +66,23 @@ export function calDavUrl(
   )
     throw new CalDavError('destination_refused')
   return normalized
+}
+
+export function calDavCredentialScope(
+  credentials: CalDavCredentials,
+  configuredTargets: readonly CalDavPrivateTarget[],
+  configuredOrigins: readonly string[],
+) {
+  const server = calDavUrl(credentials.serverUrl, configuredTargets)
+  const icloud = server === ICLOUD_CALDAV_BOOTSTRAP ? credentials.icloud : undefined
+  const origins = new Set([new URL(server).origin])
+  if (icloud) {
+    if (icloud.shardOrigin && icloudShardOriginPattern.test(icloud.shardOrigin))
+      origins.add(icloud.shardOrigin)
+  } else {
+    for (const origin of configuredOrigins) origins.add(origin)
+  }
+  return { server, icloud, origins, privateTargets: icloud ? [] : configuredTargets }
 }
 /** No redirects/proxies; validate every DNS answer and pin the selected address to TLS. */
 export const sendCalDav: CalDavTransport = async (input) => {

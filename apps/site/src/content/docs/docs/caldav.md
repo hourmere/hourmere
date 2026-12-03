@@ -7,8 +7,7 @@ Connect a CalDAV account from **Calendars → Connect CalDAV**. Choose which cal
 Hourmere checks for conflicts and, optionally, one writable calendar for booking copies.
 This is separate from signing in to Hourmere. Self-hosted instances have the same feature.
 
-**No real-account acceptance has been completed.** Automated tests use synthetic CalDAV
-servers. Presets provide starting URLs and guidance, not a compatibility guarantee.
+**Real iCloud acceptance is pending.** Automated tests use synthetic CalDAV servers.
 
 ## Before connecting
 
@@ -19,10 +18,14 @@ verification code. Hourmere sends Basic authentication only over certificate-ver
 
 | Preset | Server and credentials | What to check |
 | --- | --- | --- |
-| iCloud | `https://caldav.icloud.com/`, Apple Account login and an app-specific password. | Enable two-factor authentication and create an [app-specific password](https://support.apple.com/en-us/102654). This starting URL is an integration assumption, not an Apple endpoint guarantee. Discovery may use another exact shard origin; your operator must explicitly approve it. |
+| iCloud | `https://caldav.icloud.com/`, Apple Account login and an app-specific password. | Enable two-factor authentication and create an [app-specific password](https://support.apple.com/en-us/102654). With this preset and starting URL, Hourmere can discover and save one matching Apple shard origin. |
 | Nextcloud | Your installation’s `https://<host>[/prefix]/remote.php/dav/` URL, username and app password. | Keep the installation prefix. Use the DAV address supplied by your installation. Private addresses need an operator exception; certificates must still be trusted. See [Nextcloud’s client setup](https://docs.nextcloud.com/server/latest/user_manual/en/groupware/sync_osx.html). |
 | Fastmail | `https://caldav.fastmail.com/`, full username and an app password with calendar access. | Basic plans do not include CalDAV. See [Fastmail’s server settings](https://www.fastmail.help/hc/en-us/articles/1500000278342-Server-names-and-ports). |
 | Other CalDAV server | Your server’s HTTPS DAV URL, username and app password. | The server must support usable VEVENT discovery and expanded event reads. Do not embed credentials in the URL. |
+
+Behind a TLS proxy, Nextcloud’s `/.well-known/caldav` redirect can downgrade to HTTP and
+drop the installation prefix. Hourmere refuses it and reports the provider unavailable.
+Enter the full `https://<host>[/prefix]/remote.php/dav/` URL or fix the proxy redirect.
 
 ## Connect and choose calendars
 
@@ -96,9 +99,9 @@ reconnection; changing the key alone is not a supported rotation procedure.
 
 ## Known limitations
 
-- Real iCloud, Nextcloud and Fastmail accounts have not been accepted. The iCloud preset
-  does not bypass cross-origin credential protection. Only exact operator-approved origins
-  may receive credentials; an Apple-looking hostname or returned XML link is not trusted.
+- The iCloud preset at `https://caldav.icloud.com/` accepts one exact
+  `p<1–3 digits>-caldav.icloud.com` shard over verified HTTPS on port 443 with public DNS
+  answers. Subsequent requests use the bootstrap and the saved shard origins.
 - Only the first discovered calendar home is used. Discovery privileges are advisory;
   permissions can change before a read or write.
 - Recurring events require server-side expansion. Unexpanded recurrence, unknown/custom
@@ -118,6 +121,10 @@ reconnection; changing the key alone is not a supported rotation procedure.
 HTTPS 地址、用户名和应用专用密码。iCloud 需要双重认证和应用专用密码；不要填写
 Apple 主密码或验证码。Nextcloud 保留安装子目录，使用实例提供的 DAV 地址；Fastmail
 使用完整用户名和有日历权限的应用密码，Basic 套餐不提供 CalDAV。
+
+如果 TLS 代理后的 Nextcloud 将 `/.well-known/caldav` 重定向到 HTTP 并丢失安装路径前缀，
+Hourmere 会拒绝请求并提示服务商不可用。请填写完整的
+`https://<host>[/prefix]/remote.php/dav/` 地址，或修正代理的重定向。
 
 先发现日历，再明确选择用于检查冲突的日历及一个可写的预约目标（也可不写回），最后
 保存。发现本身不保存凭据；保存时会重新检查。目标日历不必同时用于冲突检查。新发现
@@ -139,8 +146,10 @@ Hourmere 加密保存服务器地址、用户名和密码，只保留忙碌时�
 同步数据，停止后续同步和写回，但保留提供商中已写入的事件；需要时自行删除，并在
 提供商处撤销应用密码。断开后 Hourmere 无法继续更新或取消那些副本。
 
-**尚未完成真实账号验收。** 自动化测试仅使用模拟服务器。iCloud 分片域名必须由运营者
-逐个批准；私有 Nextcloud 地址需要运营者例外设置，仍须验证 TLS 证书。仅使用首个日历
+**真实 iCloud 账号验收仍待完成。** 选择 iCloud 预设并使用 `https://caldav.icloud.com/` 时，
+可以发现一个精确匹配 `p<1–3 位数字>-caldav.icloud.com` 的分片。分片必须使用 HTTPS 443
+端口，且 DNS 只返回公网地址。后续请求使用引导来源和已保存的分片来源。
+私有 Nextcloud 地址需要运营者配置例外，仍须验证 TLS 证书。仅使用首个日历
 主目录；服务器须展开重复事件，无法解释的时区或重复规则会使同步失败。暂不支持日历
 创建、共享管理、任务、附件、推送及 RSVP。自托管功能相同，不设托管服务付费门槛。
 

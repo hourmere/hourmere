@@ -52,7 +52,6 @@ describe.skipIf(!process.env.DATABASE_URL)('MCP integration discovery with real 
   let zoom: ReturnType<typeof fakeZoom>
   let app: ReturnType<typeof createApp>
   const ownIds = new Map<Name, string>()
-  const caldavIds = new Map<string, string>()
 
   beforeAll(async () => {
     database = await createTestDatabase(process.env.DATABASE_URL as string)
@@ -156,9 +155,9 @@ describe.skipIf(!process.env.DATABASE_URL)('MCP integration discovery with real 
           .executeTakeFirstOrThrow()
       ).id,
     )
-    // Agent discovery includes only the caller’s safe CalDAV metadata, never credentials.
+    // Exercise the session-only CalDAV boundary for both owners.
     for (const principal of [owner, other]) {
-      const inserted = await db
+      await db
         .insertInto('calendar_connections')
         .values(
           createCalDavCredentialRecord(
@@ -171,9 +170,7 @@ describe.skipIf(!process.env.DATABASE_URL)('MCP integration discovery with real 
             },
           ),
         )
-        .returning('id')
-        .executeTakeFirstOrThrow()
-      caldavIds.set(principal.user.id, inserted.id)
+        .execute()
     }
     // A browser-only pending attempt must not appear in agent discovery.
     await beginZoomConnection(conference, owner)
@@ -255,10 +252,7 @@ describe.skipIf(!process.env.DATABASE_URL)('MCP integration discovery with real 
     async (name) => {
       const personal = await rest(name)
       if (name === 'list_calendar_connections') expect(personal.caldavEnabled).toBe(true)
-      expect(personal.data.map((row) => row.id)).toEqual([
-        ownIds.get(name),
-        ...(name === 'list_calendar_connections' ? [caldavIds.get(owner.user.id)] : []),
-      ])
+      expect(personal.data.map((row) => row.id)).toEqual([ownIds.get(name)])
       for (const index of [0, 1]) {
         const result = await call(name, index)
         expect(result.isError).toBeFalsy()
@@ -266,8 +260,10 @@ describe.skipIf(!process.env.DATABASE_URL)('MCP integration discovery with real 
         expect(result.structuredContent).toEqual(await rest(name, index))
       }
       const otherView = await rest(name, 2)
-      expect(otherView.data).toHaveLength(name === 'list_calendar_connections' ? 2 : 1)
-      expect(otherView.data.some((row) => row.id === caldavIds.get(owner.user.id))).toBe(false)
+      expect(otherView.data).toHaveLength(1)
+      expect(otherView.data[0]?.provider).toBe(
+        name === 'list_calendar_connections' ? 'google' : 'zoom',
+      )
       expect(otherView.data.some((row) => row.id === ownIds.get(name))).toBe(false)
       expect((await call(name, 2)).structuredContent).toEqual(otherView)
     },

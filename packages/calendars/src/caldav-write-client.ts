@@ -5,6 +5,7 @@ import {
   type CalDavPrivateTarget,
   type CalDavRequest,
   type CalDavTransport,
+  calDavCredentialScope,
   calDavUrl,
   redactCalDavRequest,
   sendCalDav,
@@ -46,7 +47,7 @@ export function createCalDavWriteClient(
     allowedOrigins?: readonly string[]
   } = {},
 ): CalDavWriteClient {
-  const privateTargets = (options.privateTargets ?? []).map((target) =>
+  const configuredTargets = (options.privateTargets ?? []).map((target) =>
     Object.freeze({ ...target }),
   )
   const allowedOrigins = [...(options.allowedOrigins ?? [])]
@@ -62,8 +63,11 @@ export function createCalDavWriteClient(
       ...(outerSignal ? [outerSignal] : []),
       AbortSignal.timeout(30_000),
     ])
-    const server = calDavUrl(credentials.serverUrl, privateTargets)
-    const origins = new Set([new URL(server).origin, ...allowedOrigins])
+    const { server, origins, privateTargets } = calDavCredentialScope(
+      credentials,
+      configuredTargets,
+      allowedOrigins,
+    )
     function resolve(value: string, base: string) {
       try {
         if (!value.isWellFormed() || /[\s\\]/.test(value)) throw new Error()
