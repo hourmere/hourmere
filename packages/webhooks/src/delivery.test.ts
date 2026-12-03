@@ -17,7 +17,7 @@ import {
 } from '@hourmere/scheduling/testing'
 import { Kysely, PostgresDialect } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { decryptWebhookSecret, webhookSignature } from './crypto.ts'
+import { decryptWebhookSecret, encryptWebhookSecret, webhookSignature } from './crypto.ts'
 import {
   deliverWebhook,
   WEBHOOK_DELIVERY_JOB,
@@ -791,6 +791,34 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
         webhook.organizationId,
       ) === earlier.secret,
     ).toBe(true)
+  })
+
+  it('signs only once when the current and grace secrets match', async () => {
+    const { delivery, webhook, secret } = await captured()
+    await db
+      .insertInto('webhook_secret_graces')
+      .values({
+        webhook_id: webhook.id,
+        previous_secret_ciphertext: encryptWebhookSecret(
+          secret,
+          key,
+          webhook.id,
+          webhook.organizationId,
+        ),
+        expires_at: new Date(NOW.add({ hours: 1 }).epochMilliseconds),
+      })
+      .execute()
+
+    let sent: WebhookRequest | undefined
+    await deliverWebhook(
+      deps(async (request) => {
+        sent = request
+        return 204
+      }),
+      delivery.id,
+      signal(),
+    )
+    expectSigningKeys(sent, secret)
   })
 
   it.each([
