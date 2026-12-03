@@ -16,7 +16,7 @@ async function chooseDay(page: Page, date: string) {
   await expect(page.locator('.calendar-grid[aria-busy="true"]')).toHaveCount(0)
   await page.locator(`button.day-available[data-day="${date}"]`).click()
   const slot = page.locator('.slots button').first()
-  await waitUntilAtRest(slot, page)
+  await waitUntilAtRest(slot)
   await slot.click()
 }
 
