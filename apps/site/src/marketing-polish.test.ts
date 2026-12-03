@@ -114,20 +114,18 @@ describe('marketing navigation and layout polish', () => {
     })
   })
 
-  it('lays out the four pricing plans in two or four columns', () => {
-    const planRules = rules(home, '.grid.plans').concat(
-      rules(home, '.grid.plans', '(min-width: 960px)'),
-    )
-    expect(planRules).toHaveLength(2)
-    expect(declarations(home, '.grid.plans')['grid-template-columns']).toBe(
-      'repeat(2, minmax(0, 1fr))',
-    )
-    expect(declarations(home, '.grid.plans', '(min-width: 960px)')['grid-template-columns']).toBe(
-      'repeat(4, minmax(0, 1fr))',
-    )
+  it('lays out the four pricing plans in one, two or four columns as space permits', () => {
+    for (const [media, columns] of [
+      [undefined, 'minmax(0, 1fr)'],
+      ['(min-width: 20rem)', 'repeat(2, minmax(0, 1fr))'],
+      ['(min-width: 60rem)', 'repeat(4, minmax(0, 1fr))'],
+    ] as const) {
+      expect(rules(home, '.grid.plans', media)).toHaveLength(1)
+      expect(declarations(home, '.grid.plans', media)['grid-template-columns']).toBe(columns)
+    }
     const plan = declarations(home, '.plan')
     expect(plan['min-width']).toBe('0')
-    expect(resolveValue(plan.padding ?? '')).toBe('16px')
+    expect(resolveValue(plan.padding ?? '')).toBe('1rem')
   })
 
   it('gives the desktop hero title more width and a conservative type cap', () => {
