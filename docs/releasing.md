@@ -315,7 +315,10 @@ curl --fail http://127.0.0.1:4187/api/health
 Setup persists `HOURMERE_VERSION` and selects
 `COMPOSE_FILE='docker-compose.yml:docker-compose.image.yml'`; proxy mode also selects
 `docker-compose.proxy.yml`. `./scripts/enable-worker.sh` preserves this selection while
-adding `docker-compose.worker.yml`. Repeat with the worker enabled and verify that app
+adding `docker-compose.worker.yml`. When `HOURMERE_VERSION` is nonempty in `.env` or the
+shell and the image overlay is missing, the worker helper warns that the app and worker
+can select different images. Clear the version for a source install or restore the image
+overlay before starting. Repeat with the worker enabled and verify that app
 and worker use the same exact GHCR image, neither has a build, and only the worker runs
 jobs. Verify fresh application and pg-boss migrations, health, and a synthetic sign-in
 link in the private app/worker log without copying that link into evidence. Test the
