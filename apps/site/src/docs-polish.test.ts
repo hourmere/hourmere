@@ -154,6 +154,13 @@ describe('documentation layout polish', () => {
     expect(declaration(short, 'white-space', cards)).toBe('normal')
     expect(declaration(short, 'overflow-wrap', cards)).toBe('break-word')
     expect(declaration('.sl-markdown-content td code', 'overflow-wrap', cards)).toBe('break-word')
+    expect(
+      declaration(
+        '.sl-markdown-content td[data-cell]',
+        'min-width',
+        '@container docs (max-width: 17.25rem)',
+      ),
+    ).toBe('0')
   })
 
   it('registers the table classifier with the Sätteri Markdown processor', () => {
@@ -208,7 +215,7 @@ describe('documentation layout polish', () => {
         expect(rule.parent?.type).toBe('atrule')
         if (rule.parent?.type === 'atrule') {
           expect(rule.parent.name).toBe('media')
-          expect(rule.parent.params).toBe('screen and (max-height: 500px)')
+          expect(rule.parent.params).toBe('screen and (max-height: 31.25rem)')
         }
       }
     }
