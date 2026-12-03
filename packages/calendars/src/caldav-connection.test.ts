@@ -6,11 +6,15 @@ import {
   type CalDavConnectionDeps,
   connectCalDav,
   disconnectCalDav,
+  discoverCalDavConnection,
   listCalDavConnections,
+  saveCalDavConnection,
 } from './caldav-connection.ts'
 import { readCalDavCredentials } from './caldav-credentials.ts'
 import type { CalDavDiscoveryResult } from './caldav-discovery.ts'
 import { createCalDavDiscovery } from './caldav-discovery.ts'
+import { createCalDavSyncClient } from './caldav-sync-client.ts'
+import { createCalDavWriteClient } from './caldav-write-client.ts'
 import { calendarTestSession, TEST_CALENDAR_KEY } from './testing.ts'
 
 const credentials = {
@@ -122,6 +126,87 @@ describe.skipIf(!process.env.DATABASE_URL)('internal CalDAV connection persisten
       readOnly: true,
       available: true,
     })
+  })
+  it('saves the discovered preset shard and restricts subsequent reads and writes to it', async () => {
+    const s = await setup()
+    const origin = 'https://p01-caldav.icloud.com'
+    const otherOrigin = 'https://p123-caldav.icloud.com'
+    const xml = (href: string, props: string) =>
+      `<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>${href}</d:href><d:propstat><d:prop>${props}</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>`
+    const principal = '/principal/'
+    const home = '/calendars/'
+    const path = `${home}events/`
+    const bodies = new Map([
+      [
+        '/.well-known/caldav',
+        xml(
+          '/.well-known/caldav',
+          `<d:current-user-principal><d:href>${principal}</d:href></d:current-user-principal>`,
+        ),
+      ],
+      [
+        principal,
+        xml(
+          principal,
+          `<c:calendar-home-set><d:href>${origin}${home}</d:href></c:calendar-home-set>`,
+        ),
+      ],
+      [home, xml(path, '<d:resourcetype><c:calendar/></d:resourcetype>')],
+    ])
+    s.deps.client = createCalDavDiscovery(async (request) => ({
+      status: 207,
+      body: bodies.get(new URL(request.url).pathname) ?? '',
+    }))
+    const input = { ...credentials, serverUrl: 'https://caldav.icloud.com/' }
+    await expect(discoverCalDavConnection(s.deps, s.owner, input)).rejects.toMatchObject({
+      code: 'destination_refused',
+    })
+    const presetInput = { ...input, preset: 'icloud' as const }
+    const discovery = await discoverCalDavConnection(s.deps, s.owner, presetInput)
+    expect(discovery.calendars).toHaveLength(1)
+    expect(JSON.stringify(discovery)).not.toContain(origin)
+    const connection = await saveCalDavConnection(s.deps, s.owner, {
+      ...presetInput,
+      calendarKeys: discovery.calendars.map(({ key }) => key),
+      conflictCalendarKeys: [],
+      destinationCalendarKey: null,
+    })
+    const record = await db
+      .selectFrom('calendar_connections')
+      .selectAll()
+      .where('id', '=', connection.id)
+      .executeTakeFirstOrThrow()
+    const stored = readCalDavCredentials(Buffer.from(TEST_CALENDAR_KEY, 'base64'), record)
+    expect(stored).toMatchObject({ serverUrl: input.serverUrl, icloud: { shardOrigin: origin } })
+
+    const redirect = vi.fn(async () => ({
+      status: 302,
+      body: '',
+      location: `${otherOrigin}${path}`,
+    }))
+    const reader = createCalDavSyncClient(redirect)
+    await expect(
+      reader.sync(stored, {
+        calendarUrl: `${origin}${path}`,
+        start: '2026-11-16T10:00:00Z',
+        end: '2026-11-17T10:00:00Z',
+      }),
+    ).rejects.toMatchObject({ code: 'destination_refused' })
+    expect(redirect).toHaveBeenCalledOnce()
+    expect(redirect.mock.calls[0]).toEqual([expect.objectContaining({ url: `${origin}${path}` })])
+
+    const transport = vi.fn(async () => ({ status: 201, body: '', etag: '"one"' }))
+    const writer = createCalDavWriteClient(transport)
+    const put = (host: string) =>
+      writer.put(stored, {
+        calendarUrl: `${host}${path}`,
+        resourceUrl: 'event.ics',
+        body: 'BEGIN:VCALENDAR',
+        etag: null,
+      })
+    await expect(put(origin)).resolves.toEqual({ etag: '"one"' })
+    await expect(put(otherOrigin)).rejects.toMatchObject({ code: 'destination_refused' })
+    expect(transport).toHaveBeenCalledOnce()
   })
   it('snapshots mutable caller credentials and selection before discovery', async () => {
     const s = await setup(),

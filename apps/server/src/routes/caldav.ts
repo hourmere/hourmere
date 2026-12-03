@@ -17,6 +17,10 @@ const credentials = z.strictObject({
   serverUrl: z.string().min(1).max(8192),
   username: z.string().min(1).max(1024),
   password: z.string().min(1).max(8192).openapi({ format: 'password', writeOnly: true }),
+  preset: z.literal('icloud').optional().openapi({
+    description:
+      'Explicitly selects the iCloud preset. Enables shard discovery only at https://caldav.icloud.com/.',
+  }),
   connectionId: z.uuid().optional(),
 })
 const selectionKey = z.string().regex(/^[a-f0-9]{64}$/)

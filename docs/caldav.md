@@ -4,8 +4,7 @@ Hourmere's Calendars page connects CalDAV accounts through browser-session-only 
 operations. Encrypted credentials, guarded discovery, bounded busy reads, incremental
 sync and conditional booking writes use the existing calendar services and background
 jobs. See the bilingual [setup guide](https://hourmere.com/docs/caldav).
-Real-account compatibility remains pending: tests use synthetic Nextcloud-style and
-iCloud-style responses, not real provider accounts.
+Automated tests use synthetic provider responses. Real iCloud acceptance is pending.
 
 ## Credentials and ownership
 
@@ -18,6 +17,7 @@ support other authentication methods; those are outside this adapter's scope.
 `createCalDavCredentialRecord` builds an insertable `calendar_connections` record using
 the existing `caldav` provider and `credentials` bytea column. No migration is needed.
 The encrypted, versioned JSON contains the canonical server URL, username and password.
+For the iCloud preset it also stores the exact shard origin reached during discovery, if any.
 The external account identity is an unsalted SHA-256 hash of the canonical server
 URL/username tuple. It omits plaintext inputs from connection metadata, but anyone with
 the hash can confirm a guessed provider URL and username offline. This is a stable
@@ -74,7 +74,8 @@ same credentials and explicit inventory/conflict/destination selections, perform
 discovery, and saves them atomically. Reconnect requires re-entry of all three fields;
 stored credentials are never prefilled. Reconnect must preserve the canonical endpoint
 and username identity; an account/endpoint change requires disconnect and a new connection. Existing list, selection, sync and disconnect
-operations apply the CalDAV owner-session boundary as well.
+operations apply the CalDAV owner-session boundary as well. The general connection list
+excludes CalDAV rows and their booking destination for API keys and MCP OAuth.
 
 `connectCalDav` discovers and saves the chosen inventory; `listCalDavConnections`
 returns only owner-scoped connection IDs/status and calendar IDs, names, colours,
@@ -187,8 +188,8 @@ connection's Basic credentials (`allowedOrigins`). The application supplies thes
 network exception alone does not authorize cross-origin password forwarding; an origin
 exception alone does not bypass the address guard. The original server origin is the
 credential boundary by default. A cross-origin redirect or href fails closed unless
-that exact origin is explicitly authorized; matching a registrable domain or a suffix
-is insufficient. No wildcard provider trust is implied by a returned XML URL.
+that exact origin is explicitly authorized. The iCloud preset has the separate provider
+policy described below.
 
 Private-target exceptions retain the existing guard's narrower policy: ordinary private
 and loopback destinations can be opted in, but link-local and known cloud metadata
@@ -413,24 +414,41 @@ existing Hourmere notification and imported-booking policies.
 
 ## Provider notes and sources
 
-Official documentation checked **2026-11-06**. These are documented provider setup
-requirements, not completed live-account acceptance. No real provider requests were
-made during implementation or tests.
+The provider setup requirements below were checked against official documentation
+on **2026-11-06**. Automated tests use synthetic responses.
 
 | Provider | Proposed bootstrap and credentials | Limits and uncertainty |
 | --- | --- | --- |
-| iCloud | Proposed bootstrap `https://caldav.icloud.com/`; Apple Account login with an app-specific password and 2FA. | Apple's app-password guide confirms the authentication requirements, but the official sources checked do not publish a stable generic CalDAV endpoint/discovery SLA. Treat this hostname as an integration assumption pending authorized acceptance, not an Apple API guarantee. Sharded cross-origin discovery is refused unless exact origins have been operator-approved. |
+| iCloud | `https://caldav.icloud.com/`; Apple Account login with an app-specific password and 2FA. | Real iCloud acceptance is pending and requires an owner-provided app-specific password. |
 | Fastmail | `https://caldav.fastmail.com/`, full Fastmail username and an app password with calendar access. | Basic plans do not include CalDAV. Regional/account paths and capabilities require discovery; there is no tested Hourmere compatibility claim or published request quota here. |
 | Nextcloud | `https://<host>[/installation-prefix]/remote.php/dav/`; dedicated app password recommended and required for the documented 2FA client setup. | Preserve the installation prefix. Correct well-known redirects depend on proxy configuration. Server/app versions, sharing permissions and installed Calendar app matter. Private addresses require operator exceptions; self-signed TLS is rejected unless the operator explicitly trusts its CA through process configuration. |
 
-**Known limitation:** define how iCloud calendar homes
-on `pNN-caldav.icloud.com` will be authorized under the exact-origin credential policy.
-One candidate is a narrowly scoped, code-defined allowlist of Apple-controlled shard
-hosts for connections explicitly identified as iCloud, with tests for lookalike hosts,
-redirects and DNS/address validation. Decide the supported host pattern and trust
-source before authorizing these cross-origin requests. Do not infer trust from response XML
-or enable a generic suffix wildcard. The iCloud preset does not grant any shard exception;
-connections that require one fail closed. There is no user-facing bypass.
+When the owner explicitly selects the iCloud preset (`preset: "icloud"`) with
+`https://caldav.icloud.com/`, discovery may follow a redirect or principal or
+calendar-home href to one Apple shard. Its normalized host must match
+`p<1–3 digits>-caldav.icloud.com` exactly, using HTTPS on port 443. Uppercase hostnames
+are normalized and trailing dots are refused. The policy uses public DNS answers only
+and pins a validated address before sending Basic credentials. The discovery result
+pins that exact origin in the encrypted connection. Sync and writeback use the
+bootstrap and saved shard origins. Selecting the preset during an owner-session
+reconnect runs discovery again. Operator origin and private address exceptions apply to
+generic CalDAV connections. A collection href alone cannot authorize a shard.
+
+Nextcloud behind a TLS proxy may redirect `/.well-known/caldav` to HTTP and drop the
+installation prefix. Hourmere refuses the redirect and reports the provider unavailable.
+Enter the full `https://<host>[/prefix]/remote.php/dav/` URL or fix the proxy redirect.
+
+仅当本人明确选择 iCloud 预设并使用 `https://caldav.icloud.com/` 时，发现流程才可通过
+重定向、主体地址或日历主目录地址访问一个 Apple 分片。规范化后的主机必须精确匹配
+`p<1–3 位数字>-caldav.icloud.com`，且使用 HTTPS 443 端口。主机名大写字母会转为小写，
+带尾点的主机名会被拒绝。发送凭据前会校验全部 DNS 结果均为公网地址并固定连接地址。
+加密连接记录保存发现时使用的精确分片来源，后续同步和写回只使用引导来源及已保存的
+分片来源。本人在浏览器会话中重新选择预设并重连时会再次发现。真实 iCloud 验收仍需
+账号所有者提供应用专用密码。
+
+TLS 代理后的 Nextcloud 可能将 `/.well-known/caldav` 重定向到 HTTP 并丢失安装路径前缀。
+Hourmere 会拒绝此重定向并显示服务商不可用。请填写完整的
+`https://<host>[/prefix]/remote.php/dav/` 地址，或修正代理的重定向。
 
 Apple's [app-specific-password guide](https://support.apple.com/en-us/102654) states that
 2FA is required, permits up to 25 active app passwords, and revokes them when the primary
@@ -464,9 +482,10 @@ private CIDR/port exceptions using the same syntax as `WEBHOOK_PRIVATE_TARGETS`.
 The settings are separate: webhook exceptions never authorize CalDAV traffic.
 `CALDAV_ALLOWED_ORIGINS` supplies at most 32 comma-separated exact HTTPS origins that
 may receive the connection's Basic credentials. No wildcard, userinfo, path, query or
-fragment is allowed. Apply both settings consistently to web and worker processes;
-they cover discovery, busy reads and writes. An origin exception does not bypass the
-address guard, and a private address exception does not authorize cross-origin secrets.
+fragment is allowed. Apply both settings consistently to web and worker processes.
+They cover discovery, busy reads and writes for generic CalDAV connections. An origin
+exception does not bypass the address guard, and a private address exception does not
+authorize cross-origin secrets.
 Link-local/metadata destinations remain blocked; exceptions never disable TLS.
 
 Out of scope here: credential entry through API keys/MCP/CLI, live-account
