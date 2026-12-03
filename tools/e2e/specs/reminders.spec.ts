@@ -1,7 +1,5 @@
 import type { Page } from '@playwright/test'
-import { selectAdminLanguage } from '../account-menu.ts'
 import { revealEventSetting } from '../event-settings.ts'
-import { waitUntilAtRest } from '../fixtures.ts'
 import { selectPublicLanguage } from '../public-language.ts'
 import {
   expect,
@@ -13,11 +11,8 @@ import {
 } from '../reminder-fixtures.ts'
 
 async function chooseDay(page: Page, date: string) {
-  await expect(page.locator('.calendar-grid[aria-busy="true"]')).toHaveCount(0)
   await page.locator(`button.day-available[data-day="${date}"]`).click()
-  const slot = page.locator('.slots button').first()
-  await waitUntilAtRest(slot, page)
-  await slot.click()
+  await page.locator('.slots button').first().click()
 }
 
 function expectedSchedule(start: string, end: string): ScheduledMessageState[] {
@@ -39,10 +34,12 @@ for (const locale of ['en', 'zh-CN'] as const) {
     reminderApp: app,
   }) => {
     const zh = locale === 'zh-CN'
+    // Mobile day selection scrolls the slots into view. Keep that scroll instant so the
+    // pointer can select a slot as soon as Playwright observes its actionable state.
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.clock.setFixedTime(new Date(REMINDER_NOW))
     await app.signIn(locale)
     await page.goto(app.url + app.editorPath)
-    await selectAdminLanguage(page, locale)
     const editor = page.locator('.notifications-editor')
     await revealEventSetting(editor)
     const reminder = editor.locator('fieldset[id="notifications.reminders"] .notification-card')
@@ -79,11 +76,12 @@ for (const locale of ['en', 'zh-CN'] as const) {
 
     await app.signOut()
     await page.goto(app.url + app.bookingPath)
-    // The loading layout has its own language menu, which is replaced when the event loads.
+    // Select the language on the loaded booking page and wait for its catalogue to render.
     await expect(
       page.getByRole('heading', { name: 'Reminder acceptance call', exact: true }),
     ).toBeVisible()
     await selectPublicLanguage(page, locale)
+    await expect(page.locator('html')).toHaveAttribute('lang', locale)
     await chooseDay(page, '2030-05-09')
     await page.getByLabel(zh ? '你的姓名' : 'Your name', { exact: true }).fill('Reminder Invitee')
     await page.getByLabel(zh ? '邮箱' : 'Email', { exact: true }).fill(REMINDER_INVITEE)
@@ -97,18 +95,19 @@ for (const locale of ['en', 'zh-CN'] as const) {
     expect(created.status()).toBe(201)
     const original = (await created.json()) as {
       booking: { id: string; start: string; end: string }
-      manageToken: string
     }
     const originalSchedule = expectedSchedule(original.booking.start, original.booking.end)
     expect(await app.scheduled(original.booking.id)).toEqual(originalSchedule)
     expect(app.messages().length).toBe(0)
 
-    // Move through the same private invitee link used in confirmation mail, before
-    // either send time. Neither predecessor message may be delivered afterwards.
-    await page.goto(`${app.url}/booking`)
-    await page.evaluate((token) => {
-      window.location.hash = new URLSearchParams({ token }).toString()
-    }, original.manageToken)
+    // Wait for confirmation to render its private invitee link and follow it in the
+    // browser so the capability stays out of the Playwright navigation arguments.
+    await page
+      .getByLabel(
+        zh ? '用于更改或取消此预约的链接' : 'Your link to change or cancel this booking',
+        { exact: true },
+      )
+      .evaluate((input) => window.location.assign((input as HTMLInputElement).value))
     await page.getByRole('button', { name: zh ? '改期' : 'Reschedule', exact: true }).click()
     await chooseDay(page, '2030-05-10')
     const moving = page.waitForResponse(
