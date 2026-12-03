@@ -1,13 +1,13 @@
 // The MCP tool framework: each tool declares its schemas, annotations and a handler that
 // calls the service layer; runTool turns the outcome into an MCP tool result with the same
 // error codes and messages as the REST API.
-import { inspect } from 'node:util'
 import { getOpenApiMetadata } from '@asteasolutions/zod-to-openapi'
 import { z } from '@hono/zod-openapi'
 import {
   ApiKeyScopeError,
   apiKeyAllows,
   InvalidApiKeyError,
+  inspectLogDetails,
   type Principal,
   redactWebhookSigningSecrets,
   requireApiKeyOperation,
@@ -277,7 +277,7 @@ export async function runTool(
     privateDiagnostics
       ? '[private request diagnostic omitted]'
       : privateInput
-        ? redactOneTimeLogDetails(inspect(detail, { breakLength: Number.POSITIVE_INFINITY }))
+        ? redactOneTimeLogDetails(inspectLogDetails(detail))
         : detail
   try {
     requireApiKeyOperation(call.caller, `mcp:${tool.name}`)

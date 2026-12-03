@@ -1,12 +1,12 @@
 // The remote MCP server: Streamable HTTP at /mcp on the same server as the REST API,
 // stateless, authenticated with API keys or optional OAuth grants. See https://hourmere.com/docs/mcp.
-import { inspect } from 'node:util'
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import {
   API_KEY_MCP_OPERATIONS,
   type CallerResolver,
   type createMcpOAuthResolver,
   escapeControlCharacters,
+  inspectLogDetails,
   redactLogDetails,
 } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
@@ -93,8 +93,7 @@ function logLine(level: 'ERROR' | 'WARN', what: string, detail: unknown): void {
   const shown =
     typeof detail === 'string'
       ? detail
-      : inspect(detail, {
-          breakLength: Number.POSITIVE_INFINITY,
+      : inspectLogDetails(detail, {
           maxStringLength: MAX_LOG_TEXT,
           maxArrayLength: 20,
         })
