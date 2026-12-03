@@ -2,6 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { Locator, Page } from '@playwright/test'
 import { parse } from 'yaml'
+import { waitlistMessages } from '../../../apps/site/src/waitlist-client.ts'
+import { handleWaitlist } from '../../../apps/site/worker/index.ts'
 import { expect, test } from '../site-fixtures.ts'
 
 // For local runs Playwright connects to the shared Chrome instead of starting a browser.
@@ -334,6 +336,265 @@ test('the remaining homepage sections preserve sizes and reflow at the default t
   await expect(pricing.locator('.plan').first()).toHaveCSS('padding', '24px')
 })
 
+const waitlistForms = ['#cloud-waitlist', '#pricing-waitlist', '#faq-waitlist'] as const
+const waitlistRows = [
+  ':scope > form > :is(label, .waitlist-fields, .waitlist-consent, .waitlist-feedback)',
+  '.waitlist-fields > *',
+  '.waitlist-status:is([data-state], :target)',
+]
+
+test('the waitlist forms preserve their default sizes', async ({ page, siteOrigin }, testInfo) => {
+  await open(page, siteOrigin, '/')
+  await page.locator('#faq summary').filter({ hasText: 'When will Hourmere Cloud' }).click()
+  await expect(page.locator('html')).toHaveCSS('font-size', '16px')
+  for (const selector of waitlistForms) {
+    await assertWaitlistSizing(page.locator(selector), 1, testInfo.project.name === 'site-mobile')
+  }
+})
+
+async function assertWaitlistSizing(waitlist: Locator, scale: number, coarse: boolean) {
+  const sizes = [
+    ['', 'margin-top', 24],
+    ['', 'scroll-margin-top', 24],
+    ['form > label', 'margin-bottom', 6],
+    ['.waitlist-fields', 'gap', 10],
+    ['input[type=email]', 'flex-basis', 220],
+    ['input[type=email]', 'font-size', 16],
+    ['input[type=email]', 'min-height', 46],
+    ['input[type=email]', 'padding-block', 10],
+    ['input[type=email]', 'padding-inline', 12],
+    ['input[type=email]', 'border-radius', 10],
+    ['button', 'min-height', 46],
+    ['.waitlist-consent', 'font-size', 14],
+    ['.waitlist-consent', 'margin-top', 12],
+    ['.waitlist-feedback', 'font-size', 16],
+    ['.waitlist-feedback', 'margin-top', 12],
+    ['.waitlist-status', 'scroll-margin-top', 24],
+  ] as const
+  for (const [selector, property, size] of sizes) {
+    const element = selector ? waitlist.locator(selector) : waitlist
+    await expect(element).toHaveCSS(property, `${size * scale}px`)
+  }
+  await expect(waitlist.locator('input[type=email]')).toHaveCSS('border-width', '2px')
+  await expect(waitlist.locator('.waitlist-trap')).toHaveCSS('width', '1px')
+  await expect(waitlist.locator('.waitlist-trap')).toHaveCSS('height', '1px')
+  if (coarse) {
+    await expect(waitlist.getByRole('link', { name: 'privacy policy' })).toHaveCSS(
+      'min-height',
+      `${44 * scale}px`,
+    )
+  }
+}
+
+for (const scheme of ['light', 'dark'] as const) {
+  largeTextTest(
+    `waitlist forms and feedback fit at 320px and 200% text in ${scheme}`,
+    async ({ page, siteOrigin }, testInfo) => {
+      await page.emulateMedia({ colorScheme: scheme })
+      await page.setViewportSize({ width: 320, height: 844 })
+      await open(page, siteOrigin, '/')
+      await page.locator('#faq summary').filter({ hasText: 'When will Hourmere Cloud' }).click()
+      await expect(page.locator('html')).toHaveCSS('font-size', '32px')
+      await expect(page.locator('html')).toHaveCSS('color-scheme', scheme)
+      for (const selector of waitlistForms) {
+        const waitlist = page.locator(selector)
+        await assertWaitlistSizing(waitlist, 2, testInfo.project.name === 'site-mobile')
+        await expect(waitlist.locator('[data-waitlist-status]')).toBeHidden()
+        await assertSiteBoxesFit(waitlist, waitlistRows)
+      }
+
+      const waitlist = page.locator('#cloud-waitlist')
+      const email = waitlist.getByRole('textbox', { name: 'Email address' })
+      const submit = waitlist.getByRole('button', { name: 'Join the Cloud waitlist' })
+      const status = waitlist.locator('[data-waitlist-status]')
+      const feedbackHeight = await waitlist
+        .locator('.waitlist-feedback')
+        .evaluate((element) => getComputedStyle(element).height)
+      await page.locator('.hero [data-waitlist-link]').first().click()
+      await expect(email).toBeFocused()
+
+      for (const [code, message] of [
+        [400, waitlistMessages.invalid],
+        [429, waitlistMessages.rateLimited],
+        [503, waitlistMessages.unavailable],
+        [200, waitlistMessages.success],
+      ] as const) {
+        await test.step(message, async () => {
+          const allowReply = Promise.withResolvers<void>()
+          await page.route(
+            `${siteOrigin}/api/waitlist`,
+            async (route) => {
+              await allowReply.promise
+              await route.fulfill({ status: code, json: { message } })
+            },
+            { times: 1 },
+          )
+          try {
+            await email.fill('person@example.com')
+            await email.press('Enter')
+            await expect(status).toBeVisible()
+            await expect(status).toHaveText(waitlistMessages.pending)
+            await expect(submit).toBeDisabled()
+            await assertSiteBoxesFit(waitlist, waitlistRows)
+          } finally {
+            allowReply.resolve()
+          }
+
+          await expect(status).toHaveText(message)
+          await expect(status).toBeFocused()
+          await expect(status).toHaveCSS('outline-width', '6px')
+          await expect(submit).toBeEnabled()
+          await expect(waitlist.locator('.waitlist-feedback')).toHaveCSS('height', feedbackHeight)
+          await assertSiteBoxesFit(waitlist, waitlistRows)
+        })
+      }
+    },
+  )
+}
+
+test.describe('waitlist without JavaScript', () => {
+  test.use({ javaScriptEnabled: false })
+
+  test('the Worker error page preserves its default sizes', async ({ page, siteOrigin }) => {
+    await page.emulateMedia({ colorScheme: 'light' })
+    await openWaitlistError(page, siteOrigin)
+    await assertWaitlistError(page, siteOrigin, 'light', 1)
+  })
+
+  for (const scheme of ['light', 'dark'] as const) {
+    largeTextTest(
+      `the Worker error page fits at 320px and 200% text in ${scheme}`,
+      async ({ page, siteOrigin }) => {
+        await page.emulateMedia({ colorScheme: scheme })
+        await page.setViewportSize({ width: 320, height: 844 })
+        await openWaitlistError(page, siteOrigin)
+        await assertSiteBoxesFit(page.locator('main'), [':scope > *', 'a'])
+        await assertWaitlistError(page, siteOrigin, scheme, 2)
+
+        await open(page, siteOrigin, '/?waitlist=success#cloud-waitlist-success')
+        const waitlist = page.locator('#cloud-waitlist')
+        await expect(waitlist.getByRole('status')).toHaveText(waitlistMessages.success)
+        await expect(waitlist.getByRole('status')).toBeVisible()
+        await assertSiteBoxesFit(waitlist, waitlistRows)
+      },
+    )
+  }
+})
+
+async function openWaitlistError(page: Page, siteOrigin: string) {
+  const endpoint = `${siteOrigin}/api/waitlist`
+  await page.route(endpoint, async (route) => {
+    const request = route.request()
+    const response = await handleWaitlist(
+      new Request(request.url(), {
+        method: request.method(),
+        headers: await request.allHeaders(),
+        body: request.postData(),
+      }),
+      {
+        WAITLIST_DEVELOPMENT: 'true',
+        ASSETS: { fetch: async () => new Response(null, { status: 404 }) },
+        WAITLIST_RATE_LIMITER: { limit: async () => ({ success: false }) },
+        WAITLIST_DB: {
+          prepare: () => {
+            throw new Error('The rate-limited submission must not reach the database')
+          },
+        },
+      },
+    )
+    await route.fulfill({
+      status: response.status,
+      headers: Object.fromEntries(response.headers),
+      body: await response.text(),
+    })
+  })
+  await open(page, siteOrigin, '/#cloud-waitlist')
+  const waitlist = page.locator('#cloud-waitlist')
+  await waitlist.getByRole('textbox', { name: 'Email address' }).fill('person@example.com')
+  const failure = page.waitForResponse(endpoint)
+  await waitlist.getByRole('button', { name: 'Join the Cloud waitlist' }).click()
+  expect((await failure).status()).toBe(429)
+}
+
+async function assertWaitlistError(
+  page: Page,
+  siteOrigin: string,
+  scheme: 'light' | 'dark',
+  scale: number,
+) {
+  await expect(page.locator('html')).toHaveCSS('font-size', `${16 * scale}px`)
+  await expect(page.locator('body')).toHaveCSS(
+    'background-color',
+    marketingTheme[scheme].background,
+  )
+  await expect(page.getByRole('heading')).toHaveCSS('font-size', `${32 * scale}px`)
+  await expect(page.getByRole('alert')).toHaveText(waitlistMessages.rateLimited)
+  const link = page.getByRole('link', { name: 'Return to the waitlist form' })
+  await expect(link).toHaveCSS('min-height', `${44 * scale}px`)
+  await expect(link).toHaveCSS('color', marketingTheme[scheme].link)
+  await page.keyboard.press('Tab')
+  await expect(link).toBeFocused()
+  await expect(link).toHaveCSS('outline-width', `${3 * scale}px`)
+  await expect(link).toHaveCSS('outline-offset', `${2 * scale}px`)
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(`${siteOrigin}/#cloud-waitlist`)
+  await expect(
+    page.locator('#cloud-waitlist').getByRole('textbox', { name: 'Email address' }),
+  ).toBeVisible()
+}
+
+async function assertSiteBoxesFit(container: Locator, groups: string[]) {
+  const layout = await container.evaluate((element, selectors) => {
+    const root = document.documentElement
+    const clipped: string[] = []
+    const overlapping: string[] = []
+    const label = (box: Element) => box.textContent?.trim() || box.tagName
+    for (const selector of selectors) {
+      const boxes = [...element.querySelectorAll(selector)]
+      for (const [index, box] of boxes.entries()) {
+        const bounds = box.getBoundingClientRect()
+        const parent = box.parentElement?.getBoundingClientRect() ?? element.getBoundingClientRect()
+        const text = document.createRange()
+        text.selectNodeContents(box)
+        const { overflowY } = getComputedStyle(box)
+        if (
+          bounds.left < parent.left - 1 ||
+          bounds.right > parent.right + 1 ||
+          bounds.left < -1 ||
+          bounds.right > root.clientWidth + 1 ||
+          // A single-line email input scrolls its value inside the control as users type.
+          (!(box instanceof HTMLInputElement) && box.scrollWidth > box.clientWidth + 1) ||
+          (['hidden', 'clip'].includes(overflowY) && box.scrollHeight > box.clientHeight + 1) ||
+          [...text.getClientRects()].some(
+            (rect) =>
+              rect.width > 0 && (rect.left < bounds.left - 1 || rect.right > bounds.right + 1),
+          )
+        ) {
+          clipped.push(label(box))
+        }
+        for (const sibling of boxes.slice(index + 1)) {
+          const other = sibling.getBoundingClientRect()
+          if (
+            bounds.left < other.right - 1 &&
+            bounds.right > other.left + 1 &&
+            bounds.top < other.bottom - 1 &&
+            bounds.bottom > other.top + 1
+          ) {
+            overlapping.push(`${label(box)} / ${label(sibling)}`)
+          }
+        }
+      }
+    }
+    return {
+      viewport: root.clientWidth,
+      scrollWidth: Math.max(root.scrollWidth, document.body.scrollWidth),
+      clipped,
+      overlapping,
+    }
+  }, groups)
+  expect(layout).toEqual({ viewport: 320, scrollWidth: 320, clipped: [], overlapping: [] })
+}
+
 async function assertHomepageSectionSizing(page: Page, scale: number) {
   const sizes = [
     ['#agents .split', 'gap', 32],
@@ -385,6 +646,91 @@ async function assertHomepageSectionSizing(page: Page, scale: number) {
       height: `${16 * scale}px`,
     })
   }
+}
+
+test('the custom 404 and embed test page preserve their default sizes', async ({
+  page,
+  siteOrigin,
+}, testInfo) => {
+  const narrow = testInfo.project.name === 'site-mobile'
+  await open(page, siteOrigin, '/404')
+  const error = page.locator('.not-found')
+  await expect(page.locator('html')).toHaveCSS('font-size', '16px')
+  await expect(error).toHaveCSS('padding-block', '96px 120px')
+  await expect(error.locator('h1')).toHaveCSS('font-size', narrow ? '32px' : '44px')
+  await expect(error.locator('h1')).toHaveCSS('margin-bottom', '12px')
+  await expect(error.locator('p:not(.eyebrow)')).toHaveCSS('margin-bottom', '28px')
+  await expect(error.locator('.links')).toHaveCSS('gap', '12px')
+
+  await openEmbedTest(page, siteOrigin)
+  const embed = page.locator('main')
+  await expect(page.locator('html')).toHaveCSS('font-size', '16px')
+  await expect(embed).toHaveCSS('padding', '32px 16px 64px')
+  await expect(embed).toHaveCSS('max-width', '960px')
+  await expect(embed.locator('h1')).toHaveCSS('font-size', narrow ? '28px' : '40px')
+  await expect(embed.locator('section').first()).toHaveCSS('margin-block', '32px')
+  await expect(embed.getByRole('button')).toHaveCSS('padding', '12px 20px')
+  await expect(embed.locator('[data-hourmere-inline]')).toHaveCSS('height', '720px')
+})
+
+for (const scheme of ['light', 'dark'] as const) {
+  largeTextTest(
+    `the custom 404 fits at 320px with 200% text in ${scheme} mode`,
+    async ({ page, siteOrigin }) => {
+      await page.emulateMedia({ colorScheme: scheme })
+      await page.setViewportSize({ width: 320, height: 844 })
+      await open(page, siteOrigin, '/404')
+      const error = page.locator('.not-found')
+      await expect(page.locator('html')).toHaveCSS('font-size', '32px')
+      await expect(page.locator('body')).toHaveCSS(
+        'background-color',
+        marketingTheme[scheme].background,
+      )
+      await expect(error).toHaveCSS('padding-block', '192px 240px')
+      await expect(error.locator('h1')).toHaveCSS('font-size', '64px')
+      await expect(error.locator('h1')).toHaveCSS('margin-bottom', '24px')
+      await expect(error.locator('p:not(.eyebrow)')).toHaveCSS('margin-bottom', '56px')
+      await expect(error.locator('.links')).toHaveCSS('gap', '24px')
+      await expect(error.getByRole('link', { name: 'Go to the homepage' })).toHaveAttribute(
+        'href',
+        '/',
+      )
+      await expect(error.getByRole('link', { name: 'Browse documentation' })).toHaveAttribute(
+        'href',
+        '/docs',
+      )
+      await assertSiteBoxesFit(error, ['h1, p, .links a'])
+    },
+  )
+
+  largeTextTest(
+    `the embed test page fits at 320px with 200% text in ${scheme} mode`,
+    async ({ page, siteOrigin }) => {
+      await page.emulateMedia({ colorScheme: scheme })
+      await page.setViewportSize({ width: 320, height: 844 })
+      await openEmbedTest(page, siteOrigin)
+      const embed = page.locator('main')
+      await expect(page.locator('html')).toHaveCSS('font-size', '32px')
+      await expect(page.locator('html')).toHaveCSS('color-scheme', 'light dark')
+      await expect(embed).toHaveCSS('padding', '64px 32px 128px')
+      await expect(embed).toHaveCSS('max-width', '1920px')
+      await expect(embed.locator('h1')).toHaveCSS('font-size', '56px')
+      await expect(embed.locator('section').first()).toHaveCSS('margin-block', '64px')
+      await expect(embed.getByRole('button')).toHaveCSS('padding', '24px 40px')
+      await expect(embed.getByRole('button')).toBeDisabled()
+      await expect(embed.getByRole('status')).toHaveText(/Booking widget could not load/)
+      await expect(embed.locator('[data-hourmere-inline]')).toHaveCSS('height', '720px')
+      await assertSiteBoxesFit(embed, ['h1, h2, p, button, [data-hourmere-inline]'])
+    },
+  )
+}
+
+async function openEmbedTest(page: Page, siteOrigin: string) {
+  // Exercise the standalone host's fallback without loading the live booking widget.
+  await page.route('https://app.hourmere.com/hourmere-embed.js', (route) =>
+    route.abort('blockedbyclient'),
+  )
+  await open(page, siteOrigin, '/embed-test/')
 }
 
 test('the booking illustration preserves its default sizes and columns', async ({
