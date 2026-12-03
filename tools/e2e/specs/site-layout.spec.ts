@@ -185,6 +185,139 @@ const largeTextTest = test.extend({
   },
 })
 
+test('documentation preserves default title, text and footer sizes', async ({
+  page,
+  siteOrigin,
+}, testInfo) => {
+  await open(page, siteOrigin, '/docs/comparison')
+  const narrow = testInfo.project.name === 'site-mobile'
+  await expectDocumentationSizing(page, 1, narrow)
+})
+
+async function expectDocumentationSizing(page: Page, scale: number, narrow: boolean) {
+  const footer = page.locator('.site-links')
+  await expect(page.locator('html')).toHaveCSS('font-size', `${16 * scale}px`)
+  await expect(page.locator('h1#_top')).toHaveCSS('font-size', `${(narrow ? 35 : 42) * scale}px`)
+  await expect(page.locator('.last-verified')).toHaveCSS('font-size', `${14 * scale}px`)
+  await expect(page.locator('.sl-markdown-content > p').first()).toHaveCSS(
+    'font-size',
+    `${16 * scale}px`,
+  )
+  await expect(footer).toHaveCSS('font-size', `${14 * scale}px`)
+  await expect(footer).toHaveCSS('gap', `${8 * scale}px ${20 * scale}px`)
+  await expect(footer).toHaveCSS('margin-top', `${32 * scale}px`)
+  await expect(footer).toHaveCSS('padding-top', `${16 * scale}px`)
+  await expect(footer).toHaveCSS('border-top-width', '1px')
+  await expect(footer.getByRole('link', { name: 'Privacy Policy' })).toHaveCSS(
+    'min-height',
+    `${44 * scale}px`,
+  )
+}
+
+largeTextTest(
+  'documentation header reflows at 544px with 200% text',
+  async ({ page, siteOrigin }) => {
+    await page.setViewportSize({ width: 545, height: 1000 })
+    await open(page, siteOrigin, '/docs/comparison')
+    const header = page.locator('.page > header')
+    const bar = header.locator('.header')
+    await expect(bar).toHaveCSS('display', 'flex')
+    await assertSiteBoxesFit(header, ['.site-title span'], 545)
+
+    await page.setViewportSize({ width: 544, height: 1000 })
+    await expect(bar).toHaveCSS('display', 'grid')
+    await assertSiteBoxesFit(header, ['.site-title span'], 544)
+  },
+)
+
+for (const [layoutTest, scale] of [
+  [test, 1],
+  [largeTextTest, 2],
+] as const) {
+  layoutTest(
+    `documentation navigation reflows at a ${500 * scale}px screen height`,
+    async ({ page, siteOrigin }, testInfo) => {
+      const narrow = testInfo.project.name === 'site-mobile'
+      const width = (narrow ? 360 : 1280) * scale
+      const height = 500 * scale
+      await page.setViewportSize({ width, height: height + 1 })
+      await open(page, siteOrigin, '/docs/comparison')
+      await expect(page.locator('html')).toHaveCSS('font-size', `${16 * scale}px`)
+
+      const mobileNav = page.locator('mobile-starlight-toc nav')
+      const dropdown = mobileNav.locator('.dropdown')
+      const desktopNav = page.locator('.right-sidebar')
+      if (narrow) {
+        await expect(mobileNav).toHaveCSS('position', 'fixed')
+        await expect(dropdown).not.toHaveCSS('max-height', 'none')
+      } else {
+        await expect(desktopNav).toHaveCSS('position', 'fixed')
+        await expect(desktopNav).toHaveCSS('padding-top', `${64 * scale}px`)
+        await expect(desktopNav).toHaveCSS('overflow-y', 'auto')
+      }
+
+      await page.setViewportSize({ width, height })
+      await expect(page.locator('.main-frame')).toHaveCSS(
+        'padding-top',
+        `${(narrow ? 56 : 64) * scale}px`,
+      )
+      if (narrow) {
+        await expect(mobileNav).toHaveCSS('position', 'static')
+        const summary = mobileNav.locator('summary')
+        await summary.press('Enter')
+        await expect(dropdown).toBeVisible()
+        await expect(dropdown).toHaveCSS('max-height', 'none')
+        const firstSection = '#deployment-and-ownership'
+        await dropdown.getByRole('link', { name: 'Deployment and ownership' }).click()
+        await expect(page).toHaveURL(`${siteOrigin}/docs/comparison${firstSection}`)
+        await expect(page.locator(firstSection)).toBeInViewport()
+        await expect(dropdown).toBeHidden()
+      } else {
+        await expect(desktopNav).toHaveCSS('position', 'static')
+        await expect(desktopNav).toHaveCSS('padding-top', '0px')
+        await expect(desktopNav).toHaveCSS('overflow-y', 'visible')
+      }
+    },
+  )
+
+  layoutTest(
+    `documentation tables stack at ${624 * scale}px of content width`,
+    async ({ page, siteOrigin }) => {
+      // Below the sidebar breakpoint the content panel contributes 1rem on either side.
+      const width = 656 * scale
+      await page.setViewportSize({ width: width + 1, height: 1200 })
+      await open(page, siteOrigin, '/docs/configuration')
+      const content = page.locator('.sl-markdown-content')
+      const table = content.getByRole('table').first()
+      const row = table.locator('tbody tr').first()
+      const prose = table.locator('td[data-cell="prose"]').first()
+      const code = content.locator('td[data-cell="code"]').first()
+      await expect(content).toHaveCSS('width', `${624 * scale + 1}px`)
+      await expect(row).toHaveCSS('display', 'table-row')
+      await expect(prose).toHaveCSS('min-width', `${240 * scale}px`)
+      await expect(code).toHaveCSS('min-width', `${176 * scale}px`)
+      await expect(table).toHaveCSS('overflow-x', 'auto')
+
+      await page.setViewportSize({ width, height: 1200 })
+      await expect(content).toHaveCSS('width', `${624 * scale}px`)
+      await expect(row).toHaveCSS('display', 'block')
+      await expect(row).toHaveCSS('padding', `${12 * scale}px ${16 * scale}px`)
+      await expect(row).toHaveCSS('border-radius', `${8 * scale}px`)
+      await expect(row).toHaveCSS('border-top-width', '1px')
+
+      // A narrower card drops the minimum column sizes so its text can fit.
+      await page.setViewportSize({ width: 308 * scale + 1, height: 1200 })
+      await expect(content).toHaveCSS('width', `${276 * scale + 1}px`)
+      await expect(prose).toHaveCSS('min-width', `${240 * scale}px`)
+      await expect(code).toHaveCSS('min-width', `${176 * scale}px`)
+      await page.setViewportSize({ width: 308 * scale, height: 1200 })
+      await expect(content).toHaveCSS('width', `${276 * scale}px`)
+      await expect(prose).toHaveCSS('min-width', '0px')
+      await expect(code).toHaveCSS('min-width', '0px')
+    },
+  )
+}
+
 test('shared site components preserve their default sizes', async ({
   page,
   siteOrigin,
@@ -543,7 +676,7 @@ async function assertWaitlistError(
   ).toBeVisible()
 }
 
-async function assertSiteBoxesFit(container: Locator, groups: string[]) {
+async function assertSiteBoxesFit(container: Locator, groups: string[], width = 320) {
   const layout = await container.evaluate((element, selectors) => {
     const root = document.documentElement
     const clipped: string[] = []
@@ -592,7 +725,7 @@ async function assertSiteBoxesFit(container: Locator, groups: string[]) {
       overlapping,
     }
   }, groups)
-  expect(layout).toEqual({ viewport: 320, scrollWidth: 320, clipped: [], overlapping: [] })
+  expect(layout).toEqual({ viewport: width, scrollWidth: width, clipped: [], overlapping: [] })
 }
 
 async function assertHomepageSectionSizing(page: Page, scale: number) {
@@ -1119,14 +1252,19 @@ async function assertMarketingLayout(page: Page, width: number) {
   expect(layout).toEqual({ viewport: width, scrollWidth: width, clipped: [], overlapping: [] })
 }
 
-for (const { path, firstSection } of legalPages) {
-  largeTextTest(`${path} fits at 320px at 200% browser text size`, async ({ page, siteOrigin }) => {
+const legalLayouts = legalPages.flatMap((legal) =>
+  (['light', 'dark'] as const).map((scheme) => ({ ...legal, scheme })),
+)
+for (const { path, firstSection, scheme } of legalLayouts) {
+  largeTextTest(`${path} fits 320px at 200% text (${scheme})`, async ({ page, siteOrigin }) => {
+    await page.emulateMedia({ colorScheme: scheme })
     await page.setViewportSize({ width: 320, height: 844 })
     await open(page, siteOrigin, path)
     const article = page.locator('article.legal')
     const contents = article.getByRole('navigation', { name: 'Contents' })
     const returnLink = article.locator('.back-to-contents a').first()
     await expect(page.locator('html')).toHaveCSS('font-size', '32px')
+    await expect(page.locator('html')).toHaveCSS('color-scheme', scheme)
     await expect(article.locator('h1')).toHaveCSS('font-size', '68px')
     await expect(article.locator('.eyebrow')).toHaveCSS('font-size', '28px')
     await expect(article.locator('.effective').first()).toHaveCSS('font-size', '34px')
@@ -1349,6 +1487,15 @@ async function tableLayout(page: Page) {
 type Layout = Awaited<ReturnType<typeof tableLayout>>
 
 function assertTables(layout: Layout) {
+  assertTableContainment(layout)
+  expect(layout.brokenHeaderWords, 'Table headers never wrap inside a word').toEqual([])
+  expect(layout.brokenWords, 'Prose and code never wrap inside a word').toEqual([])
+  expect(layout.wrappedShortValues, 'Short values and identifiers stay on one line').toEqual([])
+  expect(layout.crowdedCode, 'Long code wraps at a few separator points at most').toEqual([])
+  expect(layout.narrowColumns, 'Columns keep their readable minimum width').toEqual([])
+}
+
+function assertTableContainment(layout: Layout) {
   expect(layout.tables, 'The page contains real documentation tables').toBeGreaterThan(0)
   expect(layout.cells, 'The table cells were measured').toBeGreaterThan(0)
   expect(layout.unclassified, 'Every cell carries its build-time kind').toBe(0)
@@ -1358,12 +1505,7 @@ function assertTables(layout: Layout) {
   )
   expect(layout.wideTables, 'Tables never exceed the content column').toBe(0)
   expect(layout.unscrollable, 'A table wider than its content scrolls horizontally').toBe(0)
-  expect(layout.brokenHeaderWords, 'Table headers never wrap inside a word').toEqual([])
-  expect(layout.brokenWords, 'Prose and code never wrap inside a word').toEqual([])
-  expect(layout.wrappedShortValues, 'Short values and identifiers stay on one line').toEqual([])
-  expect(layout.crowdedCode, 'Long code wraps at a few separator points at most').toEqual([])
   expect(layout.overflowingCells, 'Cell content never overflows its cell').toEqual([])
-  expect(layout.narrowColumns, 'Columns keep their readable minimum width').toEqual([])
   if (layout.cards) {
     expect(layout.clippedHeaders, 'Stacked cards visually conceal the header row').toBe(
       layout.tables,
@@ -1428,6 +1570,86 @@ test('the configuration tables stack at 1200px and preserve the URL breakpoints'
   ).toEqual(['postgres://', 'hourmere@db:5432/'])
 })
 
+for (const scheme of ['light', 'dark'] as const) {
+  largeTextTest(
+    `documentation fits at 320px with 200% text in ${scheme}`,
+    async ({ page, siteOrigin }) => {
+      await page.emulateMedia({ colorScheme: scheme })
+      await page.setViewportSize({ width: 320, height: 844 })
+      await open(page, siteOrigin, '/docs/comparison')
+      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme)
+      await expectDocumentationSizing(page, 2, true)
+
+      const header = page.locator('.page > header')
+      const title = header.locator('.site-title')
+      const search = header.getByRole('button', { name: 'Search' })
+      const menu = page.locator('.sl-menu-button')
+      await assertSiteBoxesFit(header, ['.site-title span'])
+      const bounds = await Promise.all(
+        [title, search, menu].map(async (control) => {
+          await expect(control).toBeInViewport({ ratio: 1 })
+          const box = await control.boundingBox()
+          if (!box) throw new Error('The documentation header controls must render')
+          return box
+        }),
+      )
+      for (const [index, a] of bounds.entries()) {
+        for (const b of bounds.slice(index + 1)) {
+          expect(
+            a.x < b.x + b.width - 1 &&
+              b.x < a.x + a.width - 1 &&
+              a.y < b.y + b.height - 1 &&
+              b.y < a.y + a.height - 1,
+            'The wordmark, search and menu have separate targets',
+          ).toBe(false)
+        }
+      }
+
+      const frame = page.locator('.main-frame')
+      const nav = page.locator('mobile-starlight-toc nav')
+      await expect(nav).toHaveCSS('position', 'static')
+      const [headerBox, navBox] = await Promise.all([header.boundingBox(), nav.boundingBox()])
+      if (!headerBox || !navBox) throw new Error('Documentation and page navigation must render')
+      expect(
+        navBox.y,
+        'The documentation header clears the page navigation',
+      ).toBeGreaterThanOrEqual(headerBox.y + headerBox.height - 1)
+      await search.click()
+      const searchDialog = page.getByRole('dialog', { name: 'Search' })
+      await expect(searchDialog).toBeVisible()
+      await searchDialog.getByRole('button', { name: 'Cancel' }).click()
+      await expect(searchDialog).toBeHidden()
+      await menu.click()
+      await expect(page.locator('#starlight__sidebar:popover-open')).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(page.locator('#starlight__sidebar')).toBeHidden()
+      // A heading's permalink has a concealed label and an enlarged hit area in the gutter.
+      const prose =
+        '.sl-markdown-content > p, .sl-markdown-content .sl-heading-wrapper > :first-child'
+      await assertSiteBoxesFit(frame, ['h1#_top, .last-verified', prose, '.site-links a'])
+      await nav.locator('summary').click()
+      await expect(nav.locator('.dropdown')).toBeVisible()
+      await assertSiteBoxesFit(frame, ['mobile-starlight-toc :is(summary, .dropdown a)'])
+      const layout = await tableLayout(page)
+      expect(layout.cards).toBe(true)
+      assertTableContainment(layout)
+
+      await open(page, siteOrigin, '/docs/configuration')
+      const configuration = await tableLayout(page)
+      expect(configuration.cards).toBe(true)
+      assertTableContainment(configuration)
+      for (const kind of ['prose', 'code']) {
+        await expect(page.locator(`td[data-cell="${kind}"]`).first()).toHaveCSS('min-width', '0px')
+      }
+      await assertTableIdentifierFits(page)
+
+      await open(page, siteOrigin, '/docs/self-hosting')
+      assertCopy(await copyLayout(page))
+      await assertSiteBoxesFit(page.locator('.main-frame'), [prose, '.site-links a'])
+    },
+  )
+}
+
 test('at 320px the full identifier fits and table headers remain accessible', async ({
   page,
   siteOrigin,
@@ -1443,6 +1665,10 @@ test('at 320px the full identifier fits and table headers remain accessible', as
   expect(layout.overflow).toBeLessThanOrEqual(1)
   expect(layout.scrollingTables).toBe(0)
 
+  await assertTableIdentifierFits(page)
+})
+
+async function assertTableIdentifierFits(page: Page) {
   const identifier = 'MICROSOFT_CALENDAR_CLIENT_SECRET'
   const cell = page.locator('td[data-label="Variable"]').filter({ hasText: identifier })
   const table = page.getByRole('table').filter({ has: cell })
@@ -1469,13 +1695,15 @@ test('at 320px the full identifier fits and table headers remain accessible', as
     }),
     'The identifier is readable inside its own cell',
   ).toBe(true)
-})
+}
 
 test('table geometry assertions reject squeezed columns, wrapped words and page overflow', async ({
   page,
   siteOrigin,
 }) => {
   await open(page, siteOrigin, '/docs/configuration')
+  const baseline = await tableLayout(page)
+  assertTables(baseline)
   const squeezed = await page.addStyleTag({
     // Reintroduce blanket wrapping and squeeze every cell, so each oracle has a deterministic
     // negative control independently of the font metrics. The stacked layout hides the
@@ -1506,15 +1734,6 @@ test('table geometry assertions reject squeezed columns, wrapped words and page 
     expect(wrapped.wrappedShortValues.length).toBeGreaterThan(0)
     expect(wrapped.crowdedCode.length).toBeGreaterThan(0)
     expect(wrapped.narrowColumns.length).toBeGreaterThan(0)
-    const clean = {
-      ...wrapped,
-      brokenHeaderWords: [],
-      brokenWords: [],
-      wrappedShortValues: [],
-      crowdedCode: [],
-      narrowColumns: [],
-      overflowingCells: [],
-    }
     for (const [key, message] of [
       ['brokenHeaderWords', 'Table headers never wrap inside a word'],
       ['brokenWords', 'Prose and code never wrap inside a word'],
@@ -1522,7 +1741,7 @@ test('table geometry assertions reject squeezed columns, wrapped words and page 
       ['crowdedCode', 'Long code wraps at a few separator points at most'],
       ['narrowColumns', 'Columns keep their readable minimum width'],
     ] as const) {
-      expect(() => assertTables({ ...clean, [key]: wrapped[key] })).toThrow(message)
+      expect(() => assertTables({ ...baseline, [key]: wrapped[key] })).toThrow(message)
     }
   } finally {
     await squeezed.evaluate((element) => element.parentNode?.removeChild(element))

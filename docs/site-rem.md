@@ -1,5 +1,7 @@
 # Website rem sizing
 
+All eight conversion chunks are complete.
+
 ## Inventory
 
 The baseline covers styles authored in `apps/site` at `88803b6da`. The inventory parses
@@ -50,8 +52,8 @@ one column. The privacy and terms pages share this layout.
 
 This slice covers all 6 baseline font-size and 19 spacing declarations in
 `Legal.astro`, as well as its article width cap, contents column width and
-back-to-contents minimum target height. The remaining direct pixel lengths in
-the legal layout are border strokes and a corner radius.
+back-to-contents minimum target height. The legal layout retains fixed border
+strokes and the callout's corner radius from the shared design token.
 
 ## Shared site foundations and components (chunks 1–2)
 
@@ -165,14 +167,34 @@ boxes at the same seven widths in both themes. At a 32px browser default and
 the 404 actions and embed host controls, including the widget load failure
 message and the fixed-height fixture.
 
-## Remaining one-day chunk
+## Documentation geometry and site-wide recheck (chunk 8)
 
-| Chunk | Scope | Acceptance focus |
-| --- | --- | --- |
-| 8 | Documentation geometry review and site-wide recheck | Confirm the existing documentation sizing, table reflow, short-screen navigation and fixed-pixel exceptions. |
+The documentation title, last-verified line, prose, and footer use Starlight's
+relative type tokens. Tables keep their scrollable grid at wider content widths
+and stack as labelled cards at 39rem. Cards drop their column minima at a
+content width of 17.25rem or less so that long identifiers and prose fit at 200%.
+The header gives the wordmark its own row at 17rem and keeps search and the menu
+reachable. The short-screen contents navigation threshold is 31.25rem,
+equivalent to 500px with default text and 1000px at 200%.
 
-For each conversion, compare computed sizes at a 16px browser default and check
-200% text at 320 CSS pixels for clipping, overlap and horizontal page scroll.
-Check both sides of affected breakpoints. Review fixed lengths by purpose,
-particularly border strokes, focus outlines, visually hidden boxes and widget
-fixture dimensions.
+At the 16px browser default, shared Chrome 158 matched the `35e96430b` baseline
+in 36 byte-identical full-page captures of the homepage, legal pages, 404,
+embed test and four documentation pages at 320px and 1280px in both themes.
+It also matched 14 viewport captures of the configuration page at the table
+and short-screen contents navigation transitions. Computed sizes and measured
+element boxes matched in all 50 cases.
+
+The site browser spec checks both sides of the table and contents navigation
+breakpoints at 16px and 32px browser defaults, and the header transition at
+32px. At 32px and 320px width, it checks both themes for uncut documentation
+content, usable search and navigation, accessible table headings, and copy
+controls that clear their code blocks. It also rechecks both legal pages in
+both themes. A separate layout sweep at that size covered all 57 published
+documentation routes in each theme. The 114 page loads and 162 card tables
+showed no horizontal overflow or clipping of the measured text.
+
+The site-wide inventory retains fixed pixels for border strokes, the 1×1
+visually hidden skip link, waitlist honeypot and stacked-table headers, and
+the 720px inline widget test fixture. The legal callout keeps its fixed stroke
+and radius. Marketing keyboard focus and the Worker return-link outline and
+offset use rem.
