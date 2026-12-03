@@ -113,15 +113,33 @@ horizontal page scroll. At the same text size, it checks both sides of the time
 grid transition (449px and 450px) and the weekday grid transition (561px and
 562px).
 
+## Remaining homepage sections (chunk 5)
+
+Chunk 5 is complete. The agent section, calendar-data lists, self-hosted and
+Cloud cards, pricing grid, FAQs and closing actions use rem sizing. The checklist
+markers and their text indentation grow together. The FAQ dividers keep their
+1px strokes. The pricing grid has one column below 20rem, two from 20rem and
+four from 60rem.
+
+At the 16px browser default, shared Chrome 158 matched the `00e17a90c` baseline
+in 42 byte-identical full-page homepage captures. Computed sizes and element
+boxes matched in both themes at 17 widths from 320px to 1280px with the FAQs
+closed, and at four widths with the FAQs open and touch input enabled.
+
+The site browser spec checks both sides of the agent, self-hosting and pricing
+layout transitions at the 16px and 32px browser defaults. At a 32px browser
+default and 320px viewport, it checks both themes for readable plan prices,
+wrapping FAQ labels and answers, separation between checklist markers and
+text, and the absence of clipping, overlap and horizontal page scroll.
+
 ## Remaining one-day chunks
 
-The remaining inventory covers 10 baseline font-size and 31 spacing declarations
+The remaining inventory covers 5 baseline font-size and 15 spacing declarations
 with pixel lengths. Each chunk below is estimated at one working day including
-browser checks, for a total of four days.
+browser checks, for a total of three days.
 
 | Chunk | Scope | Acceptance focus |
 | --- | --- | --- |
-| 5 | Remaining homepage sections, including pricing, FAQs and closing CTA | Pricing grid readability, wrapped FAQ labels, list markers and long copy. |
 | 6 | Waitlist form and Worker error page | Input and action sizing, feedback in all form states, and the no-JavaScript return link. |
 | 7 | Custom 404 and standalone embed test page | Long headings and actions at narrow widths, plus the test widget's host layout. |
 | 8 | Documentation geometry review and site-wide recheck | Confirm the existing documentation sizing, table reflow, short-screen navigation and fixed-pixel exceptions. |

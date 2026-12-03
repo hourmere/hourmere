@@ -349,13 +349,13 @@ describe('waitlist layout protections', () => {
       'min-height': '46px',
     })
     expect(read('./styles/global.css')).toMatch(/\.btn\s*\{[^}]*min-height: 2\.875rem\b/)
-    for (const [source, selector] of [
-      [component, '.waitlist-consent a'],
-      [home, 'a[data-waitlist-link]'],
-    ]) {
-      expect(declarations(source ?? '', selector ?? '', '(pointer: coarse)')).toMatchObject({
+    for (const [source, selector, targetHeight] of [
+      [component, '.waitlist-consent a', '44px'],
+      [home, 'a[data-waitlist-link]', '2.75rem'],
+    ] as const) {
+      expect(declarations(source, selector, '(pointer: coarse)')).toMatchObject({
         display: 'inline-flex',
-        'min-height': '44px',
+        'min-height': targetHeight,
       })
     }
   })
