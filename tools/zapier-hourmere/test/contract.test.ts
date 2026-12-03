@@ -222,13 +222,13 @@ describe('Zapier app definition in the root suite', () => {
     await expect(deliver(previous)).resolves.toEqual([expect.objectContaining({ id })])
     await expect(deliver('unrelated')).resolves.toEqual([])
     await expect(deliver(previous, `${sign(current)},${sign(previous)}x`)).resolves.toEqual([])
-    const fillers = `${sign(current)},`.repeat(7)
-    await expect(deliver(previous, `${fillers}${sign(previous)}`)).resolves.toEqual([
+    const fillers = Array.from({ length: 7 }, (_, index) => sign(`synthetic-other-${index}`)).join(
+      ',',
+    )
+    await expect(deliver(previous, `${fillers},${sign(previous)}`)).resolves.toEqual([
       expect.objectContaining({ id }),
     ])
-    await expect(
-      deliver(previous, `${sign(previous)},${fillers}${sign(current)}`),
-    ).resolves.toEqual([])
+    await expect(deliver(previous, `${sign(previous)},${fillers},`)).resolves.toEqual([])
     expect(cache.set).toHaveBeenCalledTimes(3)
   })
 })

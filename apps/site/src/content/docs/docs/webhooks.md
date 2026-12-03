@@ -261,18 +261,66 @@ exists: receivers must reconcile by event time/booking chain rather than arrival
 | `Webhook-Timestamp` | Unix seconds at this actual delivery attempt |
 | `Webhook-Signature` | One or more comma-separated `v1=` entries with lowercase hex HMAC-SHA256 digests |
 
-Compute the HMAC using the entire UTF-8 signing secret (including `whsec_`) as the key and
-`<Webhook-Timestamp>.<exact raw request body>` as the message. Split the signature header on
-commas, trim optional whitespace, and reject the header if it contains more than eight entries,
-including empty or malformed ones. Accept the request if any supported entry matches a
-configured secret. Each `v1=` entry must contain exactly 64 lowercase hex digits. Compare
-decoded digests in constant time before parsing or acting on the body. Keep the receiver's
-existing timestamp tolerance and a
-synchronized clock. Five minutes is the recommended window for receivers processing requests
-directly. Verify the original body bytes before decoding or reserializing JSON. Each retry
-refreshes the timestamp and signatures while keeping the IDs and body unchanged. Store
-successful delivery IDs durably for at least the thirty-day delivery lifetime and return a
-2xx acknowledgement for an already processed ID.
+Each retry refreshes the timestamp and signatures while keeping the IDs and body unchanged.
+Store successful delivery IDs durably for at least the thirty-day delivery lifetime and
+return a 2xx acknowledgement for an already processed ID.
+
+### Upgrade a single-signature receiver
+
+If your verifier compares the whole `Webhook-Signature` header to one expected `v1=`
+value, deploy a verifier that accepts a list before choosing a grace period.
+
+1. Split the header on commas and trim each entry. Reject headers with more than eight
+   entries, counting empty or malformed ones. Keep `v1=` entries with exactly 64 lowercase
+   hex digits and reject the entire header if any such digest repeats.
+2. Check `Webhook-Timestamp` against the receiver's established tolerance using a
+   synchronized clock. Five minutes is the recommended window for direct receivers.
+   Compute the HMAC-SHA256 using the entire UTF-8 signing secret (including `whsec_`)
+   as the key and `<Webhook-Timestamp>.<exact raw request body>` as the message.
+3. Compare decoded digests in constant time. Accept if any eligible entry matches a
+   configured secret, regardless of position. Verify before parsing or acting on the
+   body. Test the current single-signature header and a two-entry header where your
+   configured secret matches the second entry.
+
+**中文**
+
+如果现有接收端将整个 `Webhook-Signature` 标头与单个 `v1=` 值比较，请在启用宽限期前改为支持签名列表。
+
+1. 按逗号拆分并去除每项首尾的空白。最多允许 8 项，空项和格式错误的项也计入。只保留 `v1=` 后紧跟
+   64 位小写十六进制字符的项。如果其中有重复摘要，拒绝整个标头。
+2. 使用同步的时钟检查 `Webhook-Timestamp`，沿用接收端的现有容差。直连接收端建议使用 5 分钟。
+   用完整的 UTF-8 签名密钥（含 `whsec_`），对时间戳、英文句点和原始请求体计算 HMAC-SHA256。
+3. 以恒定时间比较解码后的摘要。任一项与配置密钥计算出的摘要匹配即可通过，无需依赖签名的位置。
+   请在解析或处理请求体之前完成验签。测试当前的单签名标头，以及配置密钥匹配第二项的双签名标头。
+
+### Node.js verification example
+
+Pass the raw request body as a `Buffer`, the two raw header values, and your configured signing secret.
+
+```js
+const { createHmac, timingSafeEqual } = require('node:crypto')
+
+function verifyWebhookSignature(rawBody, timestamp, signatureHeader, secret, now = Date.now()) {
+  if (
+    typeof timestamp !== 'string' ||
+    !/^\d{1,12}$/.test(timestamp) ||
+    Math.abs(now / 1000 - Number(timestamp)) > 300 ||
+    typeof signatureHeader !== 'string'
+  ) return false
+
+  const entries = signatureHeader.split(',', 9)
+  if (entries.length > 8) return false
+  const candidates = entries
+    .map((entry) => entry.trim())
+    .filter((entry) => /^v1=[0-9a-f]{64}$/.test(entry))
+  if (new Set(candidates).size !== candidates.length) return false
+
+  const expected = createHmac('sha256', secret).update(`${timestamp}.`).update(rawBody).digest()
+  return candidates.some((entry) =>
+    timingSafeEqual(expected, Buffer.from(entry.slice(3), 'hex')),
+  )
+}
+```
 
 ## Rotate a signing secret
 
@@ -283,18 +331,21 @@ choose **Switch immediately (0 hours)** in Settings. Install the new secret at t
 REST, MCP and CLI return the one-time new `secret` and `graceEndsAt` in UTC. For an immediate
 switch, `graceEndsAt` is the time of rotation.
 
-1. Before choosing a grace period, update any receiver that requires a single signature,
-   including older n8n and Zapier integrations. Confirm the updated verifier accepts a
-   delivery signed with the current secret and can accept any valid entry in a comma-separated header.
+1. Before choosing a grace period, [upgrade the verifier](#upgrade-a-single-signature-receiver)
+   on every receiver that requires a single signature, including older n8n and Zapier integrations.
 2. Choose the 24-hour grace option in Settings or pass a positive `gracePeriodHours`
    through REST, MCP or the CLI. `graceEndsAt` gives the expiry.
 3. Store the new secret privately and switch the receiver to it before `graceEndsAt`.
    During grace the header is `v1=<new-digest>,v1=<previous-digest>`, so a receiver that
    still has the previous secret can continue verifying until it switches. Keep the result
    out of logs. If the rotate response is lost, prepare the receiver for another rotation.
-4. Confirm the receiver verifies a delivery with the new key, then remove the previous
-   key from the receiver. Use the end-grace action to restore single-signature delivery
-   immediately. Repeating the end action on the same endpoint succeeds.
+4. Confirm every receiver can verify a delivery with the new key alone, then remove the
+   previous key from the receivers. To end grace early, call
+   `POST /api/v1/webhooks/{id}/end-secret-grace`, the MCP tool `end_webhook_secret_grace` with
+   `{ id }`, or `hourmere webhooks end-secret-grace --input FILE` with `{ "id": "WEBHOOK_UUID" }`
+   in the file. The call waits for any in-flight attempt on the endpoint, then deletes the
+   previous secret. Subsequent attempts use only the current secret. Repeating the end
+   action on the same endpoint succeeds.
 
 At the exact grace expiry, newly started attempts sign only with the current secret.
 That applies to retries of deliveries created earlier. An in-flight attempt admitted
@@ -304,10 +355,16 @@ keeps only the secret that was current immediately before the latest rotation. C
 rotations one at a time to avoid dropping a key that a receiver still uses. Slack destinations
 continue to send without signatures.
 
-中文：选择宽限期前，请先更新接收端，使其接受逗号分隔列表中的任一有效签名，并拒绝超过 8 项的签名头。
-控制台默认 24 小时，也可立即切换。REST、MCP 和 CLI 接受 0 至 168 的整数小时数，省略或指定 0 均立即
-切换并保持单签名。轮换仅在本次响应中返回新密钥及时间 `graceEndsAt`。安装并验证新密钥后，可以提前结束
-宽限期，让后续投递立即恢复为单签名。宽限期届满后，后续投递及重试使用当前密钥。
+**中文**
+
+选择宽限期前，请先[升级所有接收端](#upgrade-a-single-signature-receiver)。控制台默认提供 24 小时宽限期，
+也可立即切换。REST、MCP 和 CLI 接受 0 至 168 的整数小时数。省略或指定 0 均立即切换并保持单签名。
+轮换仅在本次响应中返回新密钥及 `graceEndsAt`。宽限期内，标头为 `v1=<新摘要>,v1=<旧摘要>`，
+仍使用旧密钥的接收端可以继续验签。请在截止前切换到新密钥，并确认所有接收端仅使用新密钥即可验签。
+之后可从接收端移除旧密钥。如需提前结束宽限期，可调用 `POST /api/v1/webhooks/{id}/end-secret-grace`、
+向 MCP 工具 `end_webhook_secret_grace` 传入 `{ id }`，或运行 `hourmere webhooks end-secret-grace --input FILE`
+并在文件中提供 `{ "id": "WEBHOOK_UUID" }`。操作会等待该端点正在进行的投递尝试完成，然后删除旧密钥。
+宽限期结束或届满后，新开始的投递及重试仅使用当前密钥。
 
 ## Delivery and operational limits
 

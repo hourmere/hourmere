@@ -56,12 +56,10 @@ export function verifyWebhookSignature(
 ): boolean {
   const entries = header.split(',', MAX_SIGNATURE_ENTRIES + 1)
   if (entries.length > MAX_SIGNATURE_ENTRIES) return false
+  const candidates = entries
+    .map((entry) => entry.trim())
+    .filter((entry) => /^v1=[0-9a-f]{64}$/.test(entry))
+  if (new Set(candidates).size !== candidates.length) return false
   const expected = webhookDigest(secret, timestamp, body).digest()
-  return entries.some((entry) => {
-    const signature = entry.trim()
-    return (
-      /^v1=[0-9a-f]{64}$/.test(signature) &&
-      timingSafeEqual(expected, Buffer.from(signature.slice(3), 'hex'))
-    )
-  })
+  return candidates.some((entry) => timingSafeEqual(expected, Buffer.from(entry.slice(3), 'hex')))
 }

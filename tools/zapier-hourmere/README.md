@@ -82,7 +82,8 @@ owner/admin permissions; host booking reads and mutations require their existing
 authority. API key scope does not override membership or ownership.
 
 Webhook `perform` verifies raw-body HMAC with the secret saved in `subscribeData` and
-accepts any matching entry in the comma-separated signature header during rotation.
+accepts any eligible matching entry in the comma-separated signature header during rotation.
+It rejects headers with repeated `v1=` digests or more than eight entries.
 A one-hour timestamp tolerance accommodates asynchronous Zapier queueing after intake
 has already acknowledged delivery. Valid events claim `hm:<subscription ID>:<event ID>`
 atomically with Zapier's durable cache (`nx`), retained for 24 hours to cover Hourmere's

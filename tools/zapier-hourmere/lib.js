@@ -106,14 +106,14 @@ async function verifyDelivery(z, bundle, eventType) {
     return reject()
   const entries = signature.split(',', MAX_SIGNATURE_ENTRIES + 1)
   if (entries.length > MAX_SIGNATURE_ENTRIES) return reject()
+  const candidates = entries
+    .map((entry) => entry.trim())
+    .filter((entry) => /^v1=[0-9a-f]{64}$/.test(entry))
+  if (new Set(candidates).size !== candidates.length) return reject()
   const expected = createHmac('sha256', secret).update(`${timestamp}.${raw.content}`).digest()
-  const valid = entries.some((entry) => {
-    const candidate = entry.trim()
-    return (
-      /^v1=[a-f0-9]{64}$/.test(candidate) &&
-      timingSafeEqual(expected, Buffer.from(candidate.slice(3), 'hex'))
-    )
-  })
+  const valid = candidates.some((entry) =>
+    timingSafeEqual(expected, Buffer.from(entry.slice(3), 'hex')),
+  )
   if (!valid) return reject()
   // Zapier acknowledges intake before perform; allow one hour of queue delay.
   // Replay protection comes from the durable atomic claim, not this window.

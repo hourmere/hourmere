@@ -24,6 +24,7 @@ import {
   workflowJournal,
 } from '../../workflows/src/testing.ts'
 import { updateWorkflowDefinition } from '../../workflows/src/updates.ts'
+import { webhookSignature } from './crypto.ts'
 import {
   deliverWorkflowWebhook,
   WEBHOOK_DELIVERY_JOB,
@@ -359,6 +360,10 @@ describe.skipIf(!serverUrl)('workflow webhook delivery fences', () => {
 
   it('retries a timely delivery past expiry with the original ID for receiver deduplication', async () => {
     const fixture = await workflowDeliveryFixture(db, jobs)
+    fixture.clock.now = workflowDeliveryDueAt
+    const rotation = await rotateWebhookSecret(fixture.ctx, fixture.settings, fixture.webhook.id, {
+      gracePeriodHours: 1,
+    })
     const accepted = new Map<string, string>()
     const receiver = vi.fn(async ({ headers, body }: WebhookRequest) => {
       const id = headers['webhook-id'] as string
@@ -384,6 +389,16 @@ describe.skipIf(!serverUrl)('workflow webhook delivery fences', () => {
       fixture.delivery.event_id,
       fixture.delivery.event_id,
     ])
+    for (const [index, [request]] of receiver.mock.calls.entries()) {
+      const attemptAt = index === 0 ? expiry.subtract({ milliseconds: 1 }) : fixture.clock.now
+      const timestamp = String(Math.floor(attemptAt.epochMilliseconds / 1000))
+      const keys = index === 0 ? [rotation.secret, fixture.secret] : [rotation.secret]
+      expect(request.headers['webhook-timestamp']).toBe(timestamp)
+      expect(
+        request.headers['webhook-signature'] ===
+          keys.map((key) => webhookSignature(key, timestamp, fixture.delivery.payload)).join(','),
+      ).toBe(true)
+    }
   })
 
   it('keeps a timely first-attempt marker when the acknowledgement transaction rolls back', async () => {
