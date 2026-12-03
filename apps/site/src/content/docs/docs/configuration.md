@@ -381,18 +381,18 @@ settings as the web process.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `CALDAV_PRIVATE_TARGETS` | Unset | Operator-only private host/port or CIDR/port exceptions, using the same syntax as `WEBHOOK_PRIVATE_TARGETS`. This is a separate allowlist; webhook exceptions do not permit CalDAV traffic. |
-| `CALDAV_ALLOWED_ORIGINS` | Unset | At most 32 comma-separated exact HTTPS origins allowed to receive CalDAV Basic credentials in addition to the submitted server origin. No wildcards, userinfo, paths, queries or fragments. Approve only origins you trust with every affected connection's credentials. |
+| `CALDAV_PRIVATE_TARGETS` | Unset | Operator-only private host/port or CIDR/port exceptions for generic CalDAV connections, using the same syntax as `WEBHOOK_PRIVATE_TARGETS`. This is a separate CalDAV allowlist. |
+| `CALDAV_ALLOWED_ORIGINS` | Unset | At most 32 comma-separated exact HTTPS origins allowed to receive Basic credentials for generic CalDAV connections, in addition to the submitted server origin. Wildcards, userinfo, paths, queries and fragments are refused. |
 
 Public destinations follow the [CalDAV hostname policy](/docs/caldav#known-limitations)
 and require HTTPS on port 443. Private exceptions keep TLS verification and block
 link-local and cloud metadata targets.
 An allowed private address does not authorize credentials to cross origins; an allowed
 origin does not bypass address checks. Both policies apply to discovery, sync and writes.
-An iCloud account may require exact shard origins to be approved; no generic Apple-domain
-wildcard or automatic trust is supplied. Private Nextcloud servers need their own narrow
-exception and a certificate trusted by the process. No real-account acceptance has been
-completed for these providers.
+The iCloud preset at `https://caldav.icloud.com/` uses its own public-only policy.
+Discovery can authorize and save one exact `p<1–3 digits>-caldav.icloud.com` shard
+over HTTPS port 443. Real iCloud acceptance is pending.
+Private Nextcloud servers need a narrow exception and a certificate trusted by the process.
 
 ## Compose-only settings and overrides
 

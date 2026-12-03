@@ -966,9 +966,10 @@ See the [full safe departure contract](https://github.com/hourmere/hourmere/blob
 
 ### Integration settings
 
-The user's own `full` API keys have the same non-credential settings access as browser sessions:
-list calendar connections/status, refresh their calendar list, choose conflict calendars,
-set/clear the writeback destination and sync a selected calendar now. They may also list
+The user's own `full` API keys can list Google and Microsoft calendar connections and status,
+refresh their calendar list, choose conflict calendars, set or clear the writeback destination
+and sync a selected calendar. CalDAV connection metadata and settings require the owner's
+browser session. API key listings omit any CalDAV writeback destination. API keys may also list
 their Zoom connections and select their own meeting-mode connection for automatic Zoom
 on personal or single-host team event types they actually host. Connections belong to the
 user across organizations; event-type writes still require the acting organization's

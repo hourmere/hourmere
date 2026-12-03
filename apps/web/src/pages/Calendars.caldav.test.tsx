@@ -62,6 +62,9 @@ describe('CalDAV calendar connection', () => {
     expect(screen.getByText(/Never enter your primary Apple Account password/)).toBeDefined()
     await user.click(screen.getByRole('button', { name: 'Discover calendars' }))
     const work = await screen.findByRole('checkbox', { name: 'Check Work for conflicts' })
+    expect(api.to('POST /api/v1/calendar-connections/caldav/discover')[0]?.body).toMatchObject({
+      preset: 'icloud',
+    })
     expect((work as HTMLInputElement).checked).toBe(false)
     expect((screen.getByLabelText('CalDAV booking destination') as HTMLSelectElement).value).toBe(
       '',
@@ -73,6 +76,7 @@ describe('CalDAV calendar connection', () => {
     await screen.findByText('CalDAV connection saved. Selected calendars are synchronizing.')
     expect(api.to('POST /api/v1/calendar-connections/caldav')[0]?.body).toEqual({
       serverUrl: 'https://caldav.icloud.com/',
+      preset: 'icloud',
       username: 'synthetic-user',
       password: 'synthetic-app-password',
       calendarKeys: ['work', 'shared'],
@@ -87,7 +91,7 @@ describe('CalDAV calendar connection', () => {
   })
 
   it('shows provider presets, lets the user edit after discovery, and clears credentials on cancel', async () => {
-    fakeApi({
+    const api = fakeApi({
       ...signedIn,
       ...profile(),
       'GET /api/v1/calendar-connections': () => list(),
@@ -109,6 +113,9 @@ describe('CalDAV calendar connection', () => {
     )
     await user.click(screen.getByRole('button', { name: 'Discover calendars' }))
     await user.click(await screen.findByRole('button', { name: 'Edit CalDAV credentials' }))
+    expect(api.to('POST /api/v1/calendar-connections/caldav/discover')[0]?.body).not.toHaveProperty(
+      'preset',
+    )
     expect((screen.getByLabelText('CalDAV server URL') as HTMLInputElement).value).toBe(
       'https://dav.example.com/remote.php/dav/',
     )

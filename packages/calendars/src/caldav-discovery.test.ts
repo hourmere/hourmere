@@ -22,6 +22,10 @@ const calendar = response(
   '/calendars/host/work/',
   '<d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>Work &amp; home</d:displayname><c:supported-calendar-component-set><c:comp name="VEVENT"/></c:supported-calendar-component-set><d:current-user-privilege-set><d:privilege><d:write/></d:privilege></d:current-user-privilege-set>',
 )
+const icloud = { ...credentials, serverUrl: 'https://caldav.icloud.com/', icloud: {} }
+const shardHome = (origin: string) =>
+  principal.replace('<d:href>/calendars/host/', `<d:href>${origin}/calendars/host/`)
+
 function mock(bodies = [entry, principal, calendar]) {
   return vi
     .fn<CalDavTransport>()
@@ -188,6 +192,78 @@ describe('CalDAV discovery mock server', () => {
       expect(transport).toHaveBeenCalledTimes(1)
     },
   )
+  it.each([
+    ['https://p01-caldav.icloud.com', 'https://p01-caldav.icloud.com'],
+    ['https://p123-caldav.icloud.com', 'https://p123-caldav.icloud.com'],
+    ['https://P01-CalDAV.iCloud.com:443', 'https://p01-caldav.icloud.com'],
+  ])('discovers and records the preset calendar home on %s', async (href, origin) => {
+    const transport = mock([entry, shardHome(href), calendar])
+    await expect(createCalDavDiscovery(transport).discover(icloud)).resolves.toMatchObject({
+      icloudShardOrigin: origin,
+      calendarHomeUrl: `${origin}/calendars/host/`,
+      calendars: [{ url: `${origin}/calendars/host/work/` }],
+    })
+    expect(transport.mock.calls[2]?.[0].authorization).toBe(
+      transport.mock.calls[0]?.[0].authorization,
+    )
+  })
+  it.each([
+    'https://p1234-caldav.icloud.com',
+    'https://p01-caldav.icloud.com.evil.com',
+    'https://xp01-caldav.icloud.com',
+    'https://p01-caldav-icloud.com',
+    'https://caldav.icloud.com.evil',
+    'https://P01-CALDAV.ICLOUD.COM.',
+    'http://p01-caldav.icloud.com',
+    'https://p01-caldav.icloud.com:8443',
+  ])('refuses an unsupported shard home %s before transport', async (origin) => {
+    const transport = mock([entry, shardHome(origin)])
+    await expect(createCalDavDiscovery(transport).discover(icloud)).rejects.toMatchObject({
+      code: 'destination_refused',
+    })
+    expect(transport).toHaveBeenCalledTimes(2)
+  })
+  it.each([
+    credentials,
+    { ...credentials, serverUrl: icloud.serverUrl },
+    { ...icloud, serverUrl: 'https://dav.example.com/' },
+  ])('requires both the exact bootstrap and the explicit preset ($serverUrl)', async (input) => {
+    const transport = mock([entry, shardHome('https://p01-caldav.icloud.com')])
+    await expect(createCalDavDiscovery(transport).discover(input)).rejects.toMatchObject({
+      code: 'destination_refused',
+    })
+    expect(transport).toHaveBeenCalledTimes(2)
+  })
+  it.each(['https://unrelated.example.com', 'https://p123-caldav.icloud.com'])(
+    'refuses a redirect from the chosen shard to %s',
+    async (origin) => {
+      const transport = mock()
+        .mockResolvedValueOnce({
+          status: 301,
+          body: '',
+          location: 'https://p01-caldav.icloud.com/.well-known/caldav',
+        })
+        .mockResolvedValueOnce({ status: 302, body: '', location: `${origin}/` })
+      await expect(createCalDavDiscovery(transport).discover(icloud)).rejects.toMatchObject({
+        code: 'destination_refused',
+      })
+      expect(transport.mock.calls.map(([request]) => request.url)).toEqual([
+        'https://caldav.icloud.com/.well-known/caldav',
+        'https://p01-caldav.icloud.com/.well-known/caldav',
+      ])
+    },
+  )
+  it('does not authorize a shard solely from a collection href', async () => {
+    const transport = mock([
+      entry,
+      principal,
+      calendar.replace('<d:href>/', '<d:href>https://p01-caldav.icloud.com/'),
+    ])
+    await expect(createCalDavDiscovery(transport).discover(icloud)).rejects.toMatchObject({
+      code: 'destination_refused',
+    })
+    expect(transport).toHaveBeenCalledTimes(3)
+  })
   it.each(['red', '#123', '#123456789', 'url(https://example.com)', ''])(
     'ignores unsupported calendar color %s',
     async (color) => {

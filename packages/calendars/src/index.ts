@@ -314,6 +314,8 @@ export async function saveCalendars(
 }
 
 export async function listCalendarConnections(deps: CalendarDeps, principal: Principal) {
+  const providers =
+    principal.kind === 'session' ? ['google', 'microsoft', 'caldav'] : ['google', 'microsoft']
   const profile = await deps.db
     .selectFrom('profiles')
     .select('destination_calendar_id')
@@ -332,7 +334,7 @@ export async function listCalendarConnections(deps: CalendarDeps, principal: Pri
       'scopes',
     ])
     .where('user_id', '=', principal.user.id)
-    .where('provider', 'in', ['google', 'microsoft', 'caldav'])
+    .where('provider', 'in', providers)
     .orderBy('created_at')
     .orderBy('id')
     .execute()
@@ -360,6 +362,7 @@ export async function listCalendarConnections(deps: CalendarDeps, principal: Pri
         .orderBy('id')
         .execute()
     : []
+  const destination = calendars.find((calendar) => calendar.id === profile?.destination_calendar_id)
   const microsoftConnectionIds = new Set(
     connections.filter((c) => c.provider === 'microsoft').map((c) => c.id),
   )
@@ -372,7 +375,7 @@ export async function listCalendarConnections(deps: CalendarDeps, principal: Pri
     caldavEnabled: deps.caldav !== undefined,
     googleEnabled: deps.google !== undefined,
     microsoftEnabled: deps.microsoft !== undefined,
-    destinationCalendarId: profile?.destination_calendar_id ?? null,
+    destinationCalendarId: destination?.id ?? null,
     data: connections.map((connection) => ({
       id: connection.id,
       provider: connection.provider as CalendarProvider | 'caldav',
