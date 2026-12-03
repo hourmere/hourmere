@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import { relative } from 'node:path'
-import { inspect } from 'node:util'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { createRoute, type Hook, OpenAPIHono, z } from '@hono/zod-openapi'
 import {
@@ -8,6 +7,7 @@ import {
   type CallerResolver,
   escapeControlCharacters,
   InvalidApiKeyError,
+  inspectLogDetails,
   MCP_OAUTH_SCOPE,
   MCP_OAUTH_SCOPES,
   redactLogDetails,
@@ -557,7 +557,7 @@ export function createApp({
     logLine(c, 'ERROR', () =>
       isSlackDestinationPath(c.req.path) || isMeetingPollPath(c.req.path)
         ? ''
-        : `${label}${ssoStorageDiagnostic(detail) ?? inspect(detail, { breakLength: Number.POSITIVE_INFINITY })}`,
+        : `${label}${ssoStorageDiagnostic(detail) ?? inspectLogDetails(detail)}`,
     )
 
   // Unexpected errors (including Better Auth's, which it rethrows) are logged and answered

@@ -3,7 +3,6 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
-import { inspect } from 'node:util'
 import { z } from '@hono/zod-openapi'
 import * as auth from '@hourmere/auth'
 import * as calendars from '@hourmere/calendars'
@@ -124,7 +123,6 @@ function runner(change?: Change) {
       RoutingAdmissionError: scheduling.RoutingAdmissionError,
       MeetingPollKeyMismatchError: scheduling.MeetingPollKeyMismatchError,
       hasUnsafeJsonText,
-      inspect,
       redactOneTimeLogDetails,
       successRedirectErrorField,
       successRedirectIssueField,
@@ -250,6 +248,27 @@ describe('one-time booking MCP adapter', () => {
   it('does not echo capabilities through malformed input diagnostics', () =>
     verifyValidationPrivacy())
   it('does not echo capabilities through service errors or logs', () => verifyErrorPrivacy())
+  it('redacts signing secrets at the private diagnostic string limit', async () => {
+    const { tool } = factory()
+    const logs = vi.fn()
+    const signingSecret = `whsec_${'w'.repeat(43)}`
+    const message = 'Driver rejected input '
+    const detail = `${message.padEnd(9_980)}${signingSecret}`
+    const failing: Tool = {
+      ...tool,
+      run: async () => {
+        throw { detail: [detail] }
+      },
+    }
+
+    const result = await runTool(failing, input, { caller, rateLimit: () => {} }, logs)
+    expect(errorCode(result)).toBe('internal_error')
+    expect(logs).toHaveBeenCalledTimes(1)
+    const line = logs.mock.calls.map((args) => args.join(' ')).join(' ')
+    expect(line.includes(message)).toBe(true)
+    expect(line.includes('whsec_')).toBe(false)
+    expect(line).toContain('[redacted webhook signing secret]')
+  })
   it('does not echo capabilities through rejected result diagnostics', () => verifyResultPrivacy())
   it('returns idempotent service replay without claiming separately', async () => {
     const service = vi.fn(async () => ({ ...booked, replayed: true }))
