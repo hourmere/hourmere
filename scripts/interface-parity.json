@@ -408,6 +408,10 @@
     "exemption": "browser-session-only",
     "reason": "This identity-trust change requires a verified owner in the active team and fresh interactive administration proof bound to the browser session and exact binding revision."
   },
+  "renewScimClaim": {
+    "exemption": "browser-session-only",
+    "reason": "Renewing an expired directory enrollment claim requires the current owner's browser session and fresh interactive administration proof for the exact claim and revisions."
+  },
   "uploadBrandLogo": {
     "mcpReference": "set_branding",
     "cliUpload": "branding upload",

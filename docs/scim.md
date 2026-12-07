@@ -785,20 +785,28 @@ same-connection User IDs per conflict. Include the predecessor ID, User admissio
 revision and binding revision needed for renewal only for an authorized owner whose
 claim is eligible for renewal.
 
-Renewal needs the planned owner-only POST at
+Renewal uses the owner-only POST at
 `/api/v1/organizations/{organizationId}/provisioning/users/{scimUserId}/renew-claim`.
 The existing resend action requires an invitation and authorizes admission mail.
 SCIM profile writes authenticate the directory, and the self-link route authenticates
 the consenting member. None can express the owner's separately proven decision to
-extend an expired invitation-free claim. The renewal POST accepts the exact predecessor
-ID, expected User admission and binding revisions, and the existing fresh-proof retry input.
-Return `204` on success, `409` for scoped stale or ineligible renewal and a uniform refusal
-for wrong-team or unauthorized requests. The admin writes require an owner browser
-session, exact Origin, expected organization and fresh administration proof. Declare
-session-only security and the parity exemption for interactive identity-trust writes.
+extend an expired invitation-free claim. Send `predecessorClaimId`,
+`expectedAdmissionRevision` and `expectedBindingRevision` in the JSON body. On
+`403 sso_reauthentication_required`, finish the requested proof in the same browser
+and retry the same request with the returned ID as `proofAttemptId`.
+The endpoint returns `204` on success, `409 scim_claim_renewal_unavailable` for a scoped
+stale or ineligible claim and `403 team_management_access_denied` for wrong-team or
+unauthorized requests. It requires an owner browser session, exact Origin,
+`X-Expected-Organization-Id` and fresh administration proof. This identity-trust write
+is session-only and exempt from interface parity. Through the preparatory rows the route
+is enabled only in OIDC test fixtures.
 MCP, CLI, API-key and OAuth clients cannot act as the consenting browser or owner.
 `/scim/v2` gains no action, field, error or discovery capability. Use the generated
 client and English and Simplified Chinese controls when wiring the browser flow.
+
+中文：仅当前团队所有者可通过同源浏览器会话续期已过期的无邀请申领。重试必须使用同一浏览器、
+同一目录条目、原申领 ID 和原版本，并提供新鲜管理证明。续期在测试夹具中可用，成功后生成
+有效期为 48 小时的新申领，不发送邀请邮件。
 
 **Switches and rollback.** The explicit claim flow is hard-off in production through
 the preparatory rows. Only its release row may wire it into production after acceptance.

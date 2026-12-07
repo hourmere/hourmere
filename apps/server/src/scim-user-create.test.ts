@@ -1953,6 +1953,7 @@ describe.skipIf(!process.env.DATABASE_URL)('SCIM User creation over HTTP', () =>
     organizationId: string,
     mailbox: string,
     state: 'live' | 'expired' | 'completed',
+    active = false,
   ) {
     const connection = await db
       .selectFrom('scim_connections')
@@ -1964,7 +1965,7 @@ describe.skipIf(!process.env.DATABASE_URL)('SCIM User creation over HTTP', () =>
       .values({
         organization_id: organizationId,
         connection_id: connection.id,
-        active: false,
+        active,
         user_name: `first-${unique()}`,
         work_email: mailbox,
       })
@@ -1989,10 +1990,10 @@ describe.skipIf(!process.env.DATABASE_URL)('SCIM User creation over HTTP', () =>
     return entry
   }
 
-  async function verifyInactiveCompetitor(create: Create) {
+  async function verifyEnrollmentCompetitor(create: Create, active: boolean) {
     const organization = await team()
     const mailbox = `competing-${unique()}@example.com`
-    await seedEnrollment(organization.id, mailbox, 'live')
+    await seedEnrollment(organization.id, mailbox, 'live', active)
     const tokenId = await db
       .selectFrom('scim_provisioning_tokens')
       .select('id')
@@ -2021,7 +2022,7 @@ describe.skipIf(!process.env.DATABASE_URL)('SCIM User creation over HTTP', () =>
       expect.objectContaining({ id: answer.body?.id, active: true, linked_user_id: null }),
     ])
     const claim = after.claims.find(({ scim_user_id }) => scim_user_id === answer.body?.id)
-    expect(claim?.invitation_id, 'A live inactive User protects its mailbox').toBeNull()
+    expect(claim?.invitation_id, 'A live claim protects the User’s mailbox').toBeNull()
     expect(after.claims).toEqual([
       ...before.claims,
       expect.objectContaining({
@@ -2541,8 +2542,13 @@ describe.skipIf(!process.env.DATABASE_URL)('SCIM User creation over HTTP', () =>
     verifyDeduplication(scimUserCreation))
   it('records existing members and invitations as claims without an invitation or email', () =>
     verifyHeldAddresses(scimUserCreation))
-  it('preserves an inactive invitation-free competitor across token rotation without creating mail', () =>
-    verifyInactiveCompetitor(scimUserCreation))
+  it.each([
+    ['active', true],
+    ['inactive', false],
+  ] as const)(
+    'preserves an %s invitation-free competitor across token rotation without creating mail',
+    (_state, active) => verifyEnrollmentCompetitor(scimUserCreation, active),
+  )
   it.each(['expired', 'completed', 'invalidated', 'retired', 'outside the organization'] as const)(
     'does not reserve a mailbox with a claim that is %s',
     verifyReleasedMailbox,

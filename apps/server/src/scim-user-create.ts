@@ -26,6 +26,7 @@ import {
   lockScimWriteConnection,
   parseScimUserWrite,
   refuse,
+  scimSignupAdmits,
   scimUserWriteError,
   validateScimManager,
 } from './scim-user-write.ts'
@@ -68,16 +69,6 @@ const HELD_ELSEWHERE = [
   'INVITER_IS_NO_LONGER_A_MEMBER_OF_THE_ORGANIZATION',
 ]
 
-/**
- * SCIM is never a sign-up authority: on a restricted instance it provisions only addresses
- * the sign-up policy already admits by domain. The decision reads no account or invitation,
- * so its answer is the same whether or not a personal account exists.
- */
-function signupAdmits(policy: SignupPolicy, email: string) {
-  const domain = email.slice(email.lastIndexOf('@') + 1).toLowerCase()
-  return policy.mode === 'open' || policy.allowedDomains.includes(domain)
-}
-
 async function create(
   deps: ScimUserCreationDeps,
   request: ScimResourceRequest,
@@ -100,7 +91,7 @@ async function create(
   }
   try {
     const { profile: entry, active = true } = parseScimUserWrite(body.value)
-    if (entry.work_email !== null && !signupAdmits(deps.signup, entry.work_email))
+    if (entry.work_email !== null && !scimSignupAdmits(deps.signup, entry.work_email))
       throw refuse(403, "This instance's sign-up policy does not admit this work email address.")
     created = await deps.db
       .transaction()

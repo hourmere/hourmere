@@ -40,6 +40,8 @@ import { productRoutes } from './server.ts'
 
 const scopes = ['full', 'read', 'bookings'] as const
 const scimSsoBindingPath = '/api/v1/organizations/{organizationId}/provisioning/sso-binding'
+const scimClaimRenewalPath =
+  '/api/v1/organizations/{organizationId}/provisioning/users/{scimUserId}/renew-claim'
 const customRoleOperations = [
   'GET /api/v1/teams/{teamId}/permissions-mode',
   'PUT /api/v1/teams/{teamId}/permissions-mode',
@@ -226,6 +228,7 @@ const classes = {
     'DELETE /api/v1/organizations/{organizationId}/provisioning-tokens/{id}',
     `GET ${scimSsoBindingPath}`,
     `PUT ${scimSsoBindingPath}`,
+    `POST ${scimClaimRenewalPath}`,
     'GET /api/v1/bookings/{id}/organization',
     'DELETE /api/v1/calendar-connections/{id}',
     'POST /api/v1/calendar-connections/caldav/discover',
@@ -463,6 +466,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
           routingFormsEnabled: true,
           routingSecret: secret,
           scimProvisioningEnabled: true,
+          scimResourcesEnabled: true,
+          scimSignup: signup,
+          ssoExplicitScimClaims: true,
           // SSO reads answer sso_disabled before any scope check while hard-off; enable
           // them here so the matrix proves their scope enforcement.
           ssoOidcEnabled: true,
@@ -567,6 +573,15 @@ describe.skipIf(!process.env.DATABASE_URL)(
           headers['X-Expected-Organization-Id'] = teamId
           payload = { providerId: null, expectedRevision: 1 }
         }
+        if (template === scimClaimRenewalPath) {
+          headers.origin = publicUrl
+          headers['X-Expected-Organization-Id'] = teamId
+          payload = {
+            predecessorClaimId: randomUUID(),
+            expectedAdmissionRevision: 1,
+            expectedBindingRevision: 1,
+          }
+        }
         if (template.startsWith('/api/v1/teams/{teamId}/ownership-transfer')) {
           headers.origin = publicUrl
           headers['X-Expected-Organization-Id'] = teamId
@@ -596,6 +611,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         }
         path = path
           .replaceAll('{id}', randomUUID())
+          .replaceAll('{scimUserId}', randomUUID())
           .replaceAll('{providerId}', randomUUID())
           .replaceAll('{linkId}', randomUUID())
           .replaceAll('{bindingId}', randomUUID())
@@ -617,7 +633,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
               ? 'readiness_access_denied'
               : template === '/api/v1/instance/embed'
                 ? 'embed_configuration_access_denied'
-                : template === scimSsoBindingPath || template.startsWith('/api/v1/team')
+                : template === scimSsoBindingPath ||
+                    template === scimClaimRenewalPath ||
+                    template.startsWith('/api/v1/team')
                   ? 'team_management_access_denied'
                   : template.startsWith('/api/v1/conference-connections')
                     ? 'conference_session_required'
@@ -1329,6 +1347,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
             : operation === 'GET /api/v1/instance/embed' ||
                 operation.includes('/provisioning-tokens') ||
                 operation.endsWith(scimSsoBindingPath) ||
+                operation.endsWith(scimClaimRenewalPath) ||
                 operation.includes('/public/meeting-polls/') ||
                 (operation === 'GET /api/v1/branding/logo/{hash}' && response.ok)
               ? 'private, no-store'

@@ -141,6 +141,7 @@ it('attaches the team proof middleware to every private team write in the server
       'POST /api/v1/organizations/:organizationId/provisioning-tokens/:id/rotate',
       'DELETE /api/v1/organizations/:organizationId/provisioning-tokens/:id',
       'PUT /api/v1/organizations/:organizationId/provisioning/sso-binding',
+      'POST /api/v1/organizations/:organizationId/provisioning/users/:scimUserId/renew-claim',
       'POST /api/v1/webhooks',
       'PATCH /api/v1/webhooks/:id',
       'DELETE /api/v1/webhooks/:id',

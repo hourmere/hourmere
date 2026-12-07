@@ -18,7 +18,11 @@ export const SetScimSsoBindingInput = bindingInput.extend({ proofAttemptId: z.uu
 const denied = () => new DomainError('forbidden', 'team_management_access_denied')
 type Browser = Extract<Principal, { kind: 'session' }>
 
-function bindingBrowser(principal: Principal, organizationId: string, headers: Headers): Browser {
+export function scimProvisioningBrowser(
+  principal: Principal,
+  organizationId: string,
+  headers: Headers,
+): Browser {
   if (
     headers.has('authorization') ||
     principal.kind !== 'session' ||
@@ -29,7 +33,7 @@ function bindingBrowser(principal: Principal, organizationId: string, headers: H
   return principal
 }
 
-async function bindingManager(db: Db, principal: Browser, organizationId: string) {
+export async function scimProvisioningManager(db: Db, principal: Browser, organizationId: string) {
   try {
     return await checkTeamManagementAccess(db, principal, organizationId, 'share', {
       expectedOrganizationId: organizationId,
@@ -75,9 +79,9 @@ export async function getScimSsoBinding(
   organizationId: string,
   headers: Headers,
 ) {
-  const principal = bindingBrowser(caller, organizationId, headers)
+  const principal = scimProvisioningBrowser(caller, organizationId, headers)
   return db.transaction().execute(async (trx) => {
-    await bindingManager(trx, principal, organizationId)
+    await scimProvisioningManager(trx, principal, organizationId)
     return (
       (await bindingQuery(trx, organizationId).executeTakeFirst()) ?? {
         connectionId: null,
@@ -129,7 +133,7 @@ export function setScimSsoBinding(
   headers: Headers,
   input: z.infer<typeof SetScimSsoBindingInput>,
 ) {
-  const principal = bindingBrowser(caller, organizationId, headers)
+  const principal = scimProvisioningBrowser(caller, organizationId, headers)
   if (headers.get(EXPECTED_ORGANIZATION_HEADER)?.toLowerCase() !== organizationId.toLowerCase())
     throw denied()
   const providerId = input.providerId?.toLowerCase() ?? null
@@ -150,7 +154,7 @@ export function setScimSsoBinding(
     {
       beforeLocks: organizationContextWriteLock(principal),
       authorize: async (trx) => {
-        const manager = await bindingManager(trx, principal, organizationId)
+        const manager = await scimProvisioningManager(trx, principal, organizationId)
         if (manager.role !== 'owner') throw denied()
         const binding = await bindingQuery(trx, organizationId).forUpdate().executeTakeFirst()
         if (!binding) throw new DomainError('not_found', 'scim_sso_binding_connection_not_found')

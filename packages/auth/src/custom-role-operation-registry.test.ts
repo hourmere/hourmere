@@ -30,6 +30,7 @@ const fixedOutsideV1: ReadonlySet<string> = new Set([
   'ownership_transfer.decline',
   'scim.read_sso_binding',
   'scim.set_sso_binding',
+  'scim.renew_claim',
   'team_bookings.preview_bulk_cancellation',
   'team_bookings.confirm_bulk_cancellation',
   'team_bookings.read_bulk_cancellation',
@@ -80,6 +81,10 @@ const teamRest = new Map<string, readonly string[]>([
     ['scim.read_sso_binding'],
   ],
   ['PUT /api/v1/organizations/{organizationId}/provisioning/sso-binding', ['scim.set_sso_binding']],
+  [
+    'POST /api/v1/organizations/{organizationId}/provisioning/users/{scimUserId}/renew-claim',
+    ['scim.renew_claim'],
+  ],
   ['GET /api/v1/teams/{teamId}/permissions-mode', ['custom_roles.read']],
   ['PUT /api/v1/teams/{teamId}/permissions-mode', ['custom_roles.mode']],
   ['POST /api/v1/teams/{teamId}/permissions/renew', ['permissions.renew']],

@@ -40,6 +40,7 @@ import { loadConfig } from './config.ts'
 import { nativeTeamLeave } from './native-team-leave.ts'
 import { seedPendingOwnershipTransfer } from './ownership-transfer-fixtures.ts'
 import { eventTypeRoutes } from './routes/event-types.ts'
+import { scimClaimRenewalRoutes } from './routes/scim-claim-renewal.ts'
 import { ssoRoutes } from './routes/sso.ts'
 import { ssoDelegationRoutes } from './routes/sso-delegation.ts'
 import { ssoDomainRoutes } from './routes/sso-domains.ts'
@@ -328,6 +329,13 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
       publicUrl,
       routes: [
         eventTypeRoutes({ db }),
+        scimClaimRenewalRoutes({
+          db,
+          publicUrl,
+          capabilities,
+          explicitScimClaims,
+          signup: signupPolicy,
+        }),
         ssoRoutes({ db, capabilities }),
         ssoPolicyRoutes({ db, publicUrl, capabilities }),
         ssoRecoveryEnrollmentRoutes({
@@ -4579,6 +4587,75 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     expect((await audit()).map(({ action }) => action)).toContain('sso_link.linked')
     expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
     expect((await audit()).map(({ action }) => action)).not.toContain('scim_user.claimed')
+  })
+
+  it('requires a fresh member proof and OIDC attempt to attach a renewed claim', async () => {
+    const f = await scimClaimFixture()
+    const input = { ...scimLinkIntent, scimUserId: f.entry.id }
+    const pending = await prepareClaim(f, input)
+    const oldProof = await claimProof(f.providerId, input)
+    await proveMailbox(oldProof)
+    // Maintain the original 48-hour duration while moving the predecessor past expiry.
+    await sql`
+      UPDATE scim_user_claims
+      SET created_at = clock_timestamp() - interval '49 hours',
+        expires_at = clock_timestamp() - interval '1 hour'
+      WHERE id = ${f.directoryClaim.id}::uuid`.execute(db)
+    const renewalPath = `/api/v1/organizations/${fixture.team}/provisioning/users/${f.entry.id}/renew-claim`
+    const renewalInput = {
+      predecessorClaimId: f.directoryClaim.id,
+      expectedAdmissionRevision: 1,
+      expectedBindingRevision: 1,
+    }
+    const owner = await browserSession(fixture.owner)
+    const renew = (cookie: string, proofAttemptId?: string) =>
+      post(
+        { ...renewalInput, proofAttemptId },
+        app,
+        { cookie, 'X-Expected-Organization-Id': fixture.team },
+        renewalPath,
+      )
+    const ownerProof = await freshProofChallenge(await renew(owner.cookie), owner.cookie)
+    await proveMailbox(ownerProof)
+    expect((await renew(ownerProof.cookie, ownerProof.id)).status).toBe(204)
+    const successor = await db
+      .selectFrom('scim_user_claims')
+      .select('id')
+      .where('scim_user_id', '=', f.entry.id)
+      .where('invalidated_at', 'is', null)
+      .executeTakeFirstOrThrow()
+    expect(successor.id).not.toBe(f.directoryClaim.id)
+
+    const before = await effects()
+    const events = await claimLifecycleAudit()
+    const mail = await claimMailEffects()
+    await expectCompletionRefused(
+      await linkRequest(f.providerId, oldProof.cookie, { ...input, proofAttemptId: oldProof.id }),
+    )
+    await expectCompletionRefused(await complete(pending))
+    expect((await attemptRow(oldProof)).consumed_at).toBeNull()
+    expect((await attemptRow(pending)).consumed_at).toBeNull()
+    expect(await claimAttachment(successor.id)).toEqual(unattached)
+    expect(await effects()).toEqual(before)
+    expect(await claimLifecycleAudit()).toEqual(events)
+    expect(await claimMailEffects()).toEqual(mail)
+
+    expect((await complete(await prepareClaim(f, input))).status).toBe(302)
+    expect(await claimAttachment(successor.id)).toEqual({
+      ...unattached,
+      linked_user_id: fixture.member,
+      linked_member_id: fixture.memberMember,
+      completed_at: expect.any(Date),
+    })
+    expect(await claimAttachment(f.directoryClaim.id)).toMatchObject({
+      completed_at: null,
+      invalidated_at: expect.any(Date),
+    })
+    expect((await claimLifecycleAudit()).map(({ action }) => action)).toEqual([
+      'scim_user.claim_renewed',
+      'sso_link.linked',
+      'scim_user.claimed',
+    ])
   })
 
   it('attaches a same-mailbox personal account only after its exact ordinary invitation and independent proof', async () => {

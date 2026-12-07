@@ -51,6 +51,7 @@ export const auditDetails = {
   'scim_connection.sso_binding_changed': [],
   'scim_user.created': [],
   'scim_user.claimed': [],
+  'scim_user.claim_renewed': [],
   'scim_user.updated': ['operations'],
   'scim_user.deactivated': [],
   'scim_user.reactivated': [],

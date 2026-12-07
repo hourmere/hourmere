@@ -57,6 +57,7 @@ const DATA_OWNERS: Readonly<Record<string, readonly string[]>> = {
   ],
   // Connection binding validates the selected provider and its verified domain.
   'apps/server/src/scim-sso-binding.ts': ['sso_providers', 'sso_provider_domains', 'sso_domains'],
+  'apps/server/src/scim-claim-renewal.ts': ['sso_providers'],
   'apps/server/src/sso-policy.ts': [
     'sso_policies',
     'sso_providers',

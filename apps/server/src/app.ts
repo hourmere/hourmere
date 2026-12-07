@@ -189,6 +189,7 @@ function isSsoTrustPath(path: string, method: string): boolean {
     /^\/api\/v1\/team\/sso\/(?:providers|domains|delegations|recovery)(?:\/|$)/i.test(path) ||
     /^\/api\/v1\/scim\/team-mappings(?:\/|$)/i.test(path) ||
     /^\/api\/v1\/organizations\/[^/]+\/provisioning\/sso-binding\/?$/i.test(path) ||
+    /^\/api\/v1\/organizations\/[^/]+\/provisioning\/users\/[^/]+\/renew-claim\/?$/i.test(path) ||
     /^\/api\/v1\/teams\/[^/]+\/ownership-transfer(?:\/|$)/i.test(path) ||
     /^\/api\/auth\/(?:sign-in\/sso|sso\/(?:callback|oidc\/complete|saml2\/(?:complete|sp\/(?:acs|metadata))))(?:\/|$)/i.test(
       path,
@@ -685,13 +686,16 @@ export function createApp({
       !c.req.path.startsWith('/scim/v2/')
     ) {
       c.header('Cache-Control', 'no-store')
-      // Match registered route templates so the handoff session boundary returns its
-      // uniform denial without letting a provisioning credential reach any resolver.
+      // Match registered route templates so these session-only writes return uniform
+      // denial without letting a provisioning credential reach any resolver.
       if (
-        matchedRoutes(c).some(({ path }) =>
-          /^\/api\/v1\/team\/bookings\/(?::id\/handoff-(?:offers|preview)|handoff-runs)(?:\/|$)/.test(
-            path,
-          ),
+        matchedRoutes(c).some(
+          ({ path }) =>
+            path ===
+              '/api/v1/organizations/:organizationId/provisioning/users/:scimUserId/renew-claim' ||
+            /^\/api\/v1\/team\/bookings\/(?::id\/handoff-(?:offers|preview)|handoff-runs)(?:\/|$)/.test(
+              path,
+            ),
         )
       )
         return c.json({ error: 'team_management_access_denied' }, 403)

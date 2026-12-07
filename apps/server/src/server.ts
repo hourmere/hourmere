@@ -13,6 +13,7 @@ import {
   createCallerResolver,
   createMcpOAuthResolver,
   recordSsoAdmissionRemoval,
+  type SignupPolicy,
   scimClaimAdmissionOnly,
   scimClaimCompletion,
   withScimResources,
@@ -207,6 +208,7 @@ import { readinessRoutes } from './routes/readiness.ts'
 import { routingContinuationRoutes } from './routes/routing-continuations.ts'
 import { routingFormRoutes } from './routes/routing-forms.ts'
 import { scheduleRoutes } from './routes/schedules.ts'
+import { scimClaimRenewalRoutes } from './routes/scim-claim-renewal.ts'
 import { scimSsoBindingRoutes } from './routes/scim-sso-binding.ts'
 import { slackDestinationRoutes } from './routes/slack-destinations.ts'
 import { ssoRoutes } from './routes/sso.ts'
@@ -303,6 +305,7 @@ export function productRoutes({
   embedAllowedOrigins,
   scimProvisioningEnabled = false,
   scimResourcesEnabled,
+  scimSignup,
   slotSnippetsEnabled = false,
   teamPublicHomeOrganizationIds,
   ssoConfigurationKey,
@@ -353,11 +356,13 @@ export function productRoutes({
   embedAllowedOrigins?: readonly string[]
   scimProvisioningEnabled?: boolean
   scimResourcesEnabled?: boolean | undefined
+  /** Instance address eligibility for the fixture-only renewal route. */
+  scimSignup?: SignupPolicy | undefined
   slotSnippetsEnabled?: boolean
   teamPublicHomeOrganizationIds?: readonly string[] | undefined
   /** Operator-managed key for encrypted provider configuration; does not enable SSO. */
   ssoConfigurationKey?: Buffer | undefined
-  /** Fixture-only switch for explicit OIDC SCIM claim enrollment. */
+  /** Fixture-only switch for explicit OIDC SCIM claim enrollment and renewal. */
   ssoExplicitScimClaims?: boolean | undefined
   ssoPrivateTargets?: OidcProviderTestDeps['privateTargets']
   ssoLinkRemovalQueue?: SsoLinkRemovalQueue | undefined
@@ -460,6 +465,13 @@ export function productRoutes({
     }),
     provisioningTokenRoutes({ db, enabled: scimProvisioningEnabled }),
     scimSsoBindingRoutes({ db, publicUrl, capabilities: ssoCapabilities }),
+    scimClaimRenewalRoutes({
+      db,
+      publicUrl,
+      capabilities: ssoCapabilities,
+      explicitScimClaims: ssoExplicitScimClaims,
+      signup: scimSignup,
+    }),
     profileRoutes({ db }),
     scheduleRoutes({ db }),
     webhookRoutes({ db, ...webhooks, workflowsEnabled }),

@@ -148,6 +148,9 @@ foreign key. The User's `admission_revision` starts at 1 and advances once when 
 update changes its active state, normalized work mailbox or retirement state.
 Migration `0208_scim_sso_binding.sql` requires a purpose for new claims and limits
 updates to clearing the existing `invitation_id`.
+Migration `0209_scim_claim_mailbox_index.sql` indexes the normalized work address of
+unfinished claims by organization and connection. A successful enrollment renewal closes
+the expired predecessor and inserts a new pending claim in the same organization transaction.
 
 With either SSO protocol enabled, a member removal writes a team-local admission block
 in `scim_membership_blocks` for the removed member's normalized account email, even if

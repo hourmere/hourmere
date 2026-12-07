@@ -182,6 +182,7 @@ Team booking bulk cancellation preview, confirmation and status return 404 until
 | `DELETE /api/v1/organizations/{organizationId}/provisioning-tokens/{id}` | Browser session only | — |
 | `GET /api/v1/organizations/{organizationId}/provisioning/sso-binding` | Browser session only | — |
 | `PUT /api/v1/organizations/{organizationId}/provisioning/sso-binding` | Browser session only | — |
+| `POST /api/v1/organizations/{organizationId}/provisioning/users/{scimUserId}/renew-claim` | Browser session only | — |
 | `GET /api/v1/teams/{teamId}/permissions-mode` | Browser session only | — |
 | `PUT /api/v1/teams/{teamId}/permissions-mode` | Browser session only | — |
 | `POST /api/v1/teams/{teamId}/permissions/renew` | Browser session only | — |

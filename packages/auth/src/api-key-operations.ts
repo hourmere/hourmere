@@ -143,6 +143,12 @@ export const API_KEY_REST_OPERATIONS: readonly ApiKeyRestOperation[] = Object.fr
     'session_only',
     'session_only',
   ),
+  rest(
+    'POST',
+    '/api/v1/organizations/{organizationId}/provisioning/users/{scimUserId}/renew-claim',
+    'session_only',
+    'session_only',
+  ),
 
   rest('GET', '/api/v1/teams/{teamId}/permissions-mode', 'session_only', 'session_only'),
   rest('PUT', '/api/v1/teams/{teamId}/permissions-mode', 'session_only', 'session_only'),

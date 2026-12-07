@@ -79,7 +79,11 @@ export async function lockOidcLinkActor(
 }
 
 /** A new link needs a positive latest recheck, even before the verification deadline. */
-export async function lockOidcLinkDomain(trx: Db, provider: SsoProviderRevision, mailbox: string) {
+export async function lockOidcLinkDomain(
+  trx: Db,
+  provider: Pick<SsoProviderRevision, 'providerId' | 'organizationId'>,
+  mailbox: string,
+) {
   const domain = normalizeSsoDomain(mailbox.slice(mailbox.lastIndexOf('@') + 1))
   if (!domain) throw new OidcLinkDomainUnverified()
   const claim = await trx
@@ -338,11 +342,10 @@ export async function completeOidcLink(
         protocol,
         frozen !== undefined,
       )
+      // The attempt's team, provider and revision are frozen by sso_attempts_guard.
+      // lockLinkContext has already checked that this provider revision is current.
       const attempt = await attempts(trx)
         .select(sql<string>`expires_at::text`.as('expires_at'))
-        .where('organization_id', '=', provider.organizationId)
-        .where('provider_id', '=', provider.providerId)
-        .where('provider_revision', '=', provider.revision)
         .where('user_id', '=', actor.userId)
         .where('session_id', '=', actor.id)
         .forUpdate()
