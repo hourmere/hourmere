@@ -96,6 +96,14 @@ const GUARDED_SSO_AUTH_PATHS = [
 ] as const
 const RETAINED_SSO_AUTH_PATHS: readonly string[] = GUARDED_SSO_AUTH_PATHS.slice(0, 2)
 
+// The browser can read or clear this setting while protocols are off. Setting a
+// provider still checks the selected protocol, and claim completion stays hard-off.
+const SCIM_BINDING = {
+  path: '/api/v1/organizations/{organizationId}/provisioning/sso-binding',
+  runtimePath: '/api/v1/organizations/:organizationId/provisioning/sso-binding',
+  operations: { get: 'getScimSsoBinding', put: 'setScimSsoBinding' },
+} as const
+
 // Recovery and trust-reducing writes stay available while the setting is off; every other
 // write adds trust and answers `404 sso_disabled` before caller, input or database access.
 const RETAINED_SSO_WRITES: readonly string[] = [
@@ -235,6 +243,8 @@ function expectNoUnguardedSsoRoutes(paths: string[]) {
     paths.filter(
       (path) =>
         !(GUARDED_SSO_AUTH_PATHS as readonly string[]).includes(path) &&
+        path !== SCIM_BINDING.path &&
+        path !== SCIM_BINDING.runtimePath &&
         !GUARDED_SSO_READS.some((read) => read.path === path) &&
         !GUARDED_SSO_WRITES.some((write) => write.path === path || write.runtimePath === path),
     ),
@@ -551,11 +561,16 @@ const NOT_SHIPPED: readonly RegExp[] = [
   /^packages\/db\/src\/tables\.ts$/,
 ]
 
-type Document = { paths: Record<string, Record<string, { operationId?: string }>> }
+type Document = {
+  paths: Record<string, Record<string, { operationId?: string; security?: unknown }>>
+}
 function expectNoSsoOperations(document: Document) {
   for (const [path, methods] of Object.entries(document.paths)) {
     for (const [method, operation] of Object.entries(methods)) {
       if (
+        (path === SCIM_BINDING.path &&
+          (method === 'get' || method === 'put') &&
+          SCIM_BINDING.operations[method] === operation.operationId) ||
         GUARDED_SSO_READS.some(
           (read) =>
             read.path === path && method === 'get' && read.operationId === operation.operationId,
@@ -619,6 +634,11 @@ describe('SSO setting-off excludes only SSO from the published catalogues', () =
       expect(document.paths[read.path]?.get?.operationId).toBe(read.operationId)
     for (const write of GUARDED_SSO_WRITES)
       expect(document.paths[write.path]?.[write.method]?.operationId).toBe(write.operationId)
+    for (const [method, operationId] of Object.entries(SCIM_BINDING.operations)) {
+      const operation = document.paths[SCIM_BINDING.path]?.[method]
+      expect(operation?.operationId).toBe(operationId)
+      expect(operation?.security).toEqual([{ session: [] }])
+    }
     expectNoSsoOperations(document)
   })
 
@@ -627,11 +647,16 @@ describe('SSO setting-off excludes only SSO from the published catalogues', () =
     try {
       const { routes } = await openApiRouteInventory()
       const documentPaths = routes.map(({ path }) => path)
-      const productionPaths = createApp(productionOptions(db)).routes.map(({ path }) => path)
+      const productionRoutes = createApp(productionOptions(db)).routes
+      const productionPaths = productionRoutes.map(({ path }) => path)
       expect(productionPaths).toEqual(
         expect.arrayContaining([...documentPaths, ...productionOnlyPaths]),
       )
       expect(productionPaths).toEqual(expect.arrayContaining([...GUARDED_SSO_AUTH_PATHS]))
+      const bindingMethods = productionRoutes
+        .filter(({ path }) => path === SCIM_BINDING.runtimePath)
+        .map(({ method }) => method)
+      expect([...new Set(bindingMethods)].sort()).toEqual(['GET', 'PUT'])
       expectNoUnguardedSsoRoutes(productionPaths)
       const worker = workerPaths()
       expect(worker).toContain('/api/health')

@@ -404,6 +404,10 @@
     "exemption": "browser-session-only",
     "reason": "Provisioning credential management requires a verified organization owner/admin browser session without Authorization, like API key management."
   },
+  "setScimSsoBinding": {
+    "exemption": "browser-session-only",
+    "reason": "This identity-trust change requires a verified owner in the active team and fresh interactive administration proof bound to the browser session and exact binding revision."
+  },
   "uploadBrandLogo": {
     "mcpReference": "set_branding",
     "cliUpload": "branding upload",

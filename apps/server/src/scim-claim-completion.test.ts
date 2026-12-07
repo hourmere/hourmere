@@ -27,6 +27,7 @@ import { manageInvitation } from '../../../packages/auth/src/invitations.ts'
 import { createApp } from './app.ts'
 import { loadConfig } from './config.ts'
 import type { ScimResourceHandler } from './scim.ts'
+import { insertHistoricalScimClaim } from './scim-claims-fixture.ts'
 import { SCIM_URN } from './scim-discovery.ts'
 import { scimDiscovery } from './scim-discovery-fixture.ts'
 import { type ScimUserCreationDeps, scimUserCreation } from './scim-user-create.ts'
@@ -321,13 +322,8 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
   }
   async function asHistoricalClaim(claim: Awaited<ReturnType<typeof provision>>['claim']) {
     return db.transaction().execute(async (trx) => {
-      // Re-create the fixture with the same data an upgrade preserves from the old schema.
       await trx.deleteFrom('scim_user_claims').where('id', '=', claim.id).execute()
-      return trx
-        .insertInto('scim_user_claims')
-        .values({ ...claim, purpose: null })
-        .returningAll()
-        .executeTakeFirstOrThrow()
+      return insertHistoricalScimClaim(trx, claim)
     })
   }
   async function representation(served: { url: string }, organization: Team, id: string) {
@@ -1225,6 +1221,22 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
       expect(says(sentence), sentence).toBe(true)
   })
 
+  it('documents issuance-time re-admission eligibility and support recovery', () => {
+    for (const sentence of [
+      'Retained-member re-admission eligibility is decided at claim issuance.',
+      'Support recovery is to retire the still-unlinked SCIM User and reprovision it with the eligible identity to issue a new claim.',
+    ])
+      expect(says(sentence), sentence).toBe(true)
+  })
+
+  it('requires the persisted admission revision for later SSO claim fences', () => {
+    for (const sentence of [
+      'Capture the database `admission_revision` at ceremony start and compare it under lock at staging, confirmation and renewal.',
+      'The persisted revision fences changes that a JavaScript-normalized mailbox comparison can miss, including an off/on cycle.',
+    ])
+      expect(says(sentence), sentence).toBe(true)
+  })
+
   it("completes a SCIM-issued invitation's claim on acceptance by its addressee", async () =>
     verifyCompletion(await instance()))
   it('completes an unclassified claim on acceptance of its exact invitation', async () =>
@@ -1377,8 +1389,9 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
     ])
   })
 
-  it('refuses retained-member re-admission for an enrollment claim even after its User matches', async () => {
-    const f = await rehireFixture(await instance(), { userName: `different-${unique()}` })
+  it('keeps issuance-time re-admission eligibility and lets support retire and reprovision', async () => {
+    const served = await instance()
+    const f = await rehireFixture(served, { userName: `different-${unique()}` })
     expect(f.fresh.claim.purpose).toBe('sso_enrollment')
     const updated = await f.lifecycle('PUT', f.fresh.id, {
       schemas: [SCIM_URN.user],
@@ -1399,6 +1412,34 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
     expect(await refused.json()).toEqual(denied)
     expect(await snapshot(f.organization.id)).toEqual(before)
     expect(await f.blockers()).toEqual(blocks)
+
+    expect((await f.lifecycle('DELETE', f.fresh.id)).status).toBe(204)
+    const replacement = await provision(served, f.organization, f.mailbox, f.identifiers)
+    expect(replacement.id).not.toBe(f.fresh.id)
+    expect(replacement.claim).toMatchObject({
+      purpose: 'retained_member_readmission',
+      invitation_id: null,
+      completed_at: null,
+    })
+    expect(
+      (
+        await confirmReadmission(
+          served,
+          f.survivingSession.cookie,
+          f.organization.id,
+          replacement.id,
+        )
+      ).status,
+    ).toBe(204)
+    const recovered = await snapshot(f.organization.id)
+    expect(recovered.claims.find(({ id }) => id === f.fresh.claim.id)).toMatchObject({
+      purpose: 'sso_enrollment',
+      completed_at: null,
+      invalidated_at: expect.any(Date),
+    })
+    expect(recovered.entries.find(({ id }) => id === replacement.id)).toMatchObject({
+      linked_user_id: f.account,
+    })
   })
 
   it.each(['local suspension', 'local removal', 'live SCIM suspension'] as const)(
@@ -2088,6 +2129,7 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
         scim_user_id: entry.id,
         work_email: f.mailbox,
         expires_at: f.fresh.claim.expires_at,
+        purpose: 'retained_member_readmission',
       })
       .execute()
 

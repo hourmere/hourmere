@@ -39,6 +39,7 @@ import { createApp } from './app.ts'
 import { productRoutes } from './server.ts'
 
 const scopes = ['full', 'read', 'bookings'] as const
+const scimSsoBindingPath = '/api/v1/organizations/{organizationId}/provisioning/sso-binding'
 const customRoleOperations = [
   'GET /api/v1/teams/{teamId}/permissions-mode',
   'PUT /api/v1/teams/{teamId}/permissions-mode',
@@ -223,6 +224,8 @@ const classes = {
     'POST /api/v1/organizations/{organizationId}/provisioning-tokens',
     'POST /api/v1/organizations/{organizationId}/provisioning-tokens/{id}/rotate',
     'DELETE /api/v1/organizations/{organizationId}/provisioning-tokens/{id}',
+    `GET ${scimSsoBindingPath}`,
+    `PUT ${scimSsoBindingPath}`,
     'GET /api/v1/bookings/{id}/organization',
     'DELETE /api/v1/calendar-connections/{id}',
     'POST /api/v1/calendar-connections/caldav/discover',
@@ -559,6 +562,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
       }
       if (template === '/api/v1/bookings/export.csv') path += `?from=${start}&to=${end}`
       if (kind === 'session_only') {
+        if (template === scimSsoBindingPath && method === 'PUT') {
+          headers.origin = publicUrl
+          headers['X-Expected-Organization-Id'] = teamId
+          payload = { providerId: null, expectedRevision: 1 }
+        }
         if (template.startsWith('/api/v1/teams/{teamId}/ownership-transfer')) {
           headers.origin = publicUrl
           headers['X-Expected-Organization-Id'] = teamId
@@ -609,7 +617,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
               ? 'readiness_access_denied'
               : template === '/api/v1/instance/embed'
                 ? 'embed_configuration_access_denied'
-                : template.startsWith('/api/v1/team') || template.startsWith('/api/v1/teams')
+                : template === scimSsoBindingPath || template.startsWith('/api/v1/team')
                   ? 'team_management_access_denied'
                   : template.startsWith('/api/v1/conference-connections')
                     ? 'conference_session_required'
@@ -1320,6 +1328,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
             ? 'public, max-age=31536000, immutable'
             : operation === 'GET /api/v1/instance/embed' ||
                 operation.includes('/provisioning-tokens') ||
+                operation.endsWith(scimSsoBindingPath) ||
                 operation.includes('/public/meeting-polls/') ||
                 (operation === 'GET /api/v1/branding/logo/{hash}' && response.ok)
               ? 'private, no-store'

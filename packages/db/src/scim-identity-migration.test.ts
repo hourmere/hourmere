@@ -14,6 +14,7 @@ vi.setConfig({ testTimeout: MIGRATION_REPLAY_TIMEOUT, hookTimeout: MIGRATION_REP
 
 const serverUrl = process.env.DATABASE_URL
 const migration = '0073_scim_identity.sql'
+const lastOutOfOrderMigration = '0207_scim_claim_purpose.sql'
 const dependentMigrations = [
   '0181_scim_team_hierarchy.sql',
   '0183_scim_groups.sql',
@@ -52,11 +53,16 @@ async function predecessor() {
   const early = await mkdtemp(join(tmpdir(), 'hourmere-scim-identity-early-'))
   let database: TestDatabase | undefined
   try {
-    // Keep modeling the out-of-order upgrade from an instance with later independent
-    // migrations. The hierarchy, Group, custom-role and claim-purpose migrations need 0073.
-    for (const file of (await readdir(migrationsDir)).filter(
-      (f) => f.endsWith('.sql') && f !== migration && !dependentMigrations.includes(f),
-    )) {
+    // Keep the historical out-of-order fixture with known independent migrations.
+    // Apply newer migrations only after 0073 has installed the SCIM storage.
+    const postponed: string[] = []
+    for (const file of (await readdir(migrationsDir))
+      .filter((f) => f.endsWith('.sql') && f !== migration)
+      .sort()) {
+      if (file > lastOutOfOrderMigration || dependentMigrations.includes(file)) {
+        postponed.push(file)
+        continue
+      }
       await copyFile(join(migrationsDir, file), join(directory, file))
       if (file.slice(0, 4) <= '0012') await copyFile(join(migrationsDir, file), join(early, file))
     }
@@ -83,7 +89,7 @@ async function predecessor() {
       CROSS JOIN LATERAL (SELECT id FROM auth."user" ORDER BY id LIMIT 1) u
       WHERE o.slug IN ('upgrade-team','upgrade-scim-team');
     `)
-    return { directory, database }
+    return { directory, database, postponed }
   } catch (error) {
     await database?.drop()
     await rm(directory, { recursive: true, force: true })
@@ -95,7 +101,7 @@ async function predecessor() {
 
 describe.skipIf(!serverUrl)('SCIM identity migration', () => {
   it('preserves every predecessor record including active, overlapping and revoked credentials; equals fresh and reruns without writes', async () => {
-    const { directory, database } = await predecessor()
+    const { directory, database, postponed } = await predecessor()
     let fresh: TestDatabase | undefined
     try {
       const before = await records(database.pool)
@@ -136,10 +142,10 @@ describe.skipIf(!serverUrl)('SCIM identity migration', () => {
       const upgraded = await records(database.pool)
       expect(await runMigrations(database.pool, directory)).toEqual([])
       expect(await records(database.pool)).toEqual(upgraded)
-      for (const file of dependentMigrations) {
+      for (const file of postponed) {
         await copyFile(join(migrationsDir, file), join(directory, file))
       }
-      expect(await runMigrations(database.pool, directory)).toEqual(dependentMigrations)
+      expect(await runMigrations(database.pool, directory)).toEqual(postponed)
       fresh = await createTestDatabase(serverUrl as string)
       expect(await snapshotSchema(database.pool)).toEqual(await snapshotSchema(fresh.pool))
     } finally {

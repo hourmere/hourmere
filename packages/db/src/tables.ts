@@ -1427,6 +1427,8 @@ export interface ScimConnections {
   created_at: Generated<Timestamp>;
   id: Generated<string>;
   organization_id: string;
+  sso_binding_revision: Generated<number>;
+  sso_provider_id: string | null;
 }
 
 export interface ScimGroups {
