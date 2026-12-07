@@ -12,6 +12,7 @@ const measurementSpecs = [
 ]
 
 export default defineConfig({
+  globalSetup: './gate-docker-setup.ts',
   testDir: './specs',
   testIgnore: measurementSpecs,
   fullyParallel: true,

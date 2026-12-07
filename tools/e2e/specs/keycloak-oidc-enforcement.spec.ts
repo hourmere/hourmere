@@ -1,20 +1,12 @@
-import type { Page } from '@playwright/test'
 import {
   clickPrivate,
-  expectSession,
+  completeOidcLogin,
   isAuthorization,
-  signInAtKeycloak,
+  signInThroughOidc,
   signInUrl,
-  submitKeycloakLogin,
 } from '../keycloak/browser.ts'
 import { exerciseTeamDelegation, expectEnforcedTeamAccess } from '../keycloak/enforcement.ts'
-import { expect, type KeycloakFixture, test } from '../keycloak/fixture.ts'
-
-async function signInThroughOidc(page: Page, app: KeycloakFixture) {
-  await page.goto(signInUrl(app))
-  await signInAtKeycloak(page, app)
-  await expectSession(page, app, app.linkedUserId, false)
-}
+import { expect, test } from '../keycloak/fixture.ts'
 
 test.describe('an enforced Keycloak team', () => {
   test.use({ enforced: true })
@@ -45,7 +37,7 @@ test.describe('an enforced Keycloak team', () => {
       expect(parameters.getAll('prompt')).toEqual(['login'])
       expect(parameters.getAll('max_age')).toEqual(['0'])
       try {
-        await submitKeycloakLogin(identityProvider, app, app.idp.linked.username)
+        await completeOidcLogin(identityProvider, app)
         await expect(
           identityProvider.getByRole('heading', { name: 'Account', exact: true }),
         ).toBeVisible()

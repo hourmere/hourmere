@@ -51,6 +51,7 @@ export {
   MAILBOX_PROOF_CONSUME_PATH,
   MAILBOX_PROOF_SEND_PATH,
 } from '../../../apps/server/src/sso-mailbox-proof.ts'
+export { OIDC_CALLBACK_PATH }
 
 type KeycloakContainer = Awaited<ReturnType<typeof startKeycloak>>
 type KeycloakRealm = Awaited<ReturnType<KeycloakContainer['createRealm']>>
@@ -428,6 +429,23 @@ async function guardBrowser(
   { url, idpOrigin, personalCode }: { url: string; idpOrigin: string; personalCode: string },
 ) {
   let externalRequests = 0
+  const failedNavigations = new Set<string>()
+  context.on('requestfailed', (request) => {
+    if (!request.isNavigationRequest()) return
+    const target = new URL(request.url())
+    const code = request.failure()?.errorText
+    if (!code || !/^net::ERR_[A-Z0-9_]+$/.test(code) || code === 'net::ERR_ABORTED') return
+    if (target.origin === idpOrigin) {
+      failedNavigations.add(
+        `Keycloak ${request.method() === 'POST' ? 'form submit' : 'navigation'}: ${code}`,
+      )
+    } else if (target.origin === url) {
+      const step = target.pathname.startsWith('/api/auth/sso/callback/')
+        ? 'OIDC callback'
+        : 'navigation'
+      failedNavigations.add(`Hourmere ${step}: ${code}`)
+    }
+  })
   await context.route('**/*', async (route) => {
     const request = route.request()
     const target = new URL(request.url())
@@ -456,8 +474,11 @@ async function guardBrowser(
     externalRequests++
     return route.abort('blockedbyclient')
   })
-  return () => {
-    expect(externalRequests, 'Browser traffic must stay on fixture origins').toBe(0)
+  return {
+    assertNoExternalRequests() {
+      expect(externalRequests, 'Browser traffic must stay on fixture origins').toBe(0)
+    },
+    failedNavigations,
   }
 }
 
@@ -787,7 +808,7 @@ export const test = base.extend<
             }
           : app.fetch
         server.on('request', getRequestListener(handleRequest, { hostname: '127.0.0.1' }))
-        const checkBrowser = await guardBrowser(context, {
+        const { assertNoExternalRequests, failedNavigations } = await guardBrowser(context, {
           url,
           idpOrigin: issuer.origin,
           personalCode,
@@ -847,9 +868,12 @@ export const test = base.extend<
           },
         })
         // A failed sign-in round trip otherwise reports only a timeout. Name where it stopped.
-        if (testInfo.status !== testInfo.expectedStatus)
+        if (testInfo.status !== testInfo.expectedStatus) {
           console.log(`Keycloak test stopped at: ${await describeStrandedPage(page, { url })}`)
-        checkBrowser()
+          if (failedNavigations.size)
+            console.log(`Keycloak browser failures: ${[...failedNavigations].join(', ')}`)
+        }
+        assertNoExternalRequests()
       } finally {
         try {
           try {

@@ -68,11 +68,19 @@ explicit invitation acceptance with closed signup, JIT admission with open signu
 JIT refusal with closed signup. With the SAML setting off, the link and admission
 entries are hidden and their requests are refused.
 
+On the LAN gate, Playwright waits for the Docker Compose job to exit and finish cleanup
+before browser tests begin. Bridge interface changes on the Linux host can interrupt
+the shared Chrome's loopback navigations during a Keycloak round trip.
+
 The OIDC enforcement cases compare a mailbox session and a Keycloak session for the same
 owner. Binding a CLI and MCP lease requires a second Keycloak login with
 `prompt=login` and `max_age=0`. An unbound or revoked key cannot read the team's
 catalog. With an explicit OIDC opt-out, the seeded enforcement policy still blocks ordinary
 team access and the sign-in page has no SSO option.
+
+The enforcement and recovery cases wait for the exact Hourmere callback after submitting
+the Keycloak form, then check the resulting browser and API state. Failure diagnostics
+record the navigation stage and browser error code without callback parameters or cookies.
 
 The OIDC recovery cases spend a fresh mailbox ceremony on each provider repair write and
 exercise the existing operator command while the fixture IdP is down. Both outage
