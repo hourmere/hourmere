@@ -4695,6 +4695,70 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     expect(await claimAttachment(directoryClaim.id)).toEqual(unattached)
   })
 
+  it('refuses explicit claim attachment from an OIDC sign-in session after fresh mailbox proof', async () => {
+    const f = await linked()
+    app = instance({ explicitScimClaims: true })
+    const connection = await claimConnection(f.providerId)
+    const { entry, directoryClaim } = await pendingScimClaim(connection, f.email)
+    const signIn = await start(f.providerId)
+    const signedIn = await callback(signIn, idp.issue(signIn, f.claims))
+    expect(signedIn.status).toBe(302)
+    expect(signedIn.headers.get('location')).toBe('/app/bookings?tab=next#recent')
+    const browserProof = await proof(f.providerId)
+    expect(browserProof).toMatchObject({
+      user_id: fixture.member,
+      link_id: f.link.id,
+      session_id: expect.any(String),
+    })
+
+    const input = { ...scimLinkIntent, scimUserId: entry.id }
+    const challenge = await claimProof(f.providerId, input, sessionCookie(signedIn))
+    await proveMailbox(challenge)
+    const attempt = await attemptRow(challenge)
+    expect(attempt.session_id).toBe(browserProof.session_id)
+    const before = await effects()
+    const events = await audit()
+    await expectCompletionRefused(
+      await linkRequest(f.providerId, challenge.cookie, { ...input, proofAttemptId: challenge.id }),
+    )
+    expect(await claimAttachment(directoryClaim.id)).toEqual(unattached)
+    expect(await effects()).toEqual(before)
+    expect(await audit()).toEqual(events)
+    expect((await attemptRow(challenge)).consumed_at).toBeNull()
+  })
+
+  it('refuses confirmation when the account is already attached to another live SCIM User', async () => {
+    const f = await scimClaimFixture()
+    const pending = await prepareClaim(f, { ...scimLinkIntent, scimUserId: f.entry.id })
+    const existing = await db
+      .insertInto('scim_users')
+      .values({
+        organization_id: fixture.team,
+        connection_id: f.connection.id,
+        user_name: randomUUID(),
+        active: true,
+        linked_user_id: fixture.member,
+        linked_member_id: fixture.memberMember,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow()
+    const before = await effects()
+    const events = await audit()
+
+    await expectCompletionRefused(await complete(pending))
+    expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
+    expect(
+      await db
+        .selectFrom('scim_users')
+        .selectAll()
+        .where('id', '=', existing.id)
+        .executeTakeFirst(),
+    ).toEqual(existing)
+    expect(await effects()).toEqual(before)
+    expect(await audit()).toEqual(events)
+    expect((await attemptRow(pending)).consumed_at).toBeNull()
+  })
+
   it.each(['owner', 'admin', 'member,admin'] as const)(
     'refuses an explicit claim with protected role %s',
     async (role) => {
@@ -4709,6 +4773,30 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
       expect(response.status).toBe(403)
       expect(await response.json()).toMatchObject({ error: 'team_management_access_denied' })
       expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
+    },
+  )
+
+  it.each(['admin', 'member,admin', 'owner'] as const)(
+    'refuses explicit claim confirmation after promotion to %s',
+    async (role) => {
+      const f = await scimClaimFixture()
+      const pending = await prepareClaim(f)
+      await db
+        .updateTable('auth.member')
+        .set({ role })
+        .where('id', '=', fixture.memberMember)
+        .execute()
+      const before = await effects()
+      const journal = await audit()
+      const attempt = await attemptRow(pending)
+      expect(attempt.consumed_at).toBeNull()
+
+      await expectCompletionRefused(await complete(pending))
+
+      expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
+      expect(await effects()).toEqual(before)
+      expect(await audit()).toEqual(journal)
+      expect(await attemptRow(pending)).toEqual(attempt)
     },
   )
 
