@@ -116,6 +116,8 @@ const DATA_OWNERS: Readonly<Record<string, readonly string[]>> = {
     'sso_browser_proofs',
   ],
   'apps/server/src/sso-oidc-sign-in.ts': ['sso_providers'],
+  // Explicit SCIM claim enrollment checks the session, trust generation and reusable link.
+  'apps/server/src/sso-scim-claim.ts': ['sso_browser_proofs', 'sso_policies', 'sso_identity_links'],
   'apps/server/src/sso-saml-replay.ts': ['sso_replay_cache'],
   'apps/server/src/sso-saml-sign-in.ts': ['sso_attempts', 'sso_identity_links', 'sso_providers'],
   'apps/server/src/sso-saml-start.ts': ['sso_attempts'],
@@ -166,6 +168,8 @@ const DATA_OWNERS: Readonly<Record<string, readonly string[]>> = {
     'sso_policies',
     'sso_providers',
   ],
+  // The migration fixture exercises the provider-to-connection SET NULL cascade.
+  'packages/db/src/scim-identity-protections.ts': ['sso_providers'],
   'packages/db/src/scim-suspension.ts': ['sso_browser_proofs'],
   'packages/db/src/audit.ts': ['sso_providers'],
 }
