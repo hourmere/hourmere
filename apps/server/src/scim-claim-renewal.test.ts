@@ -699,6 +699,28 @@ describe.skipIf(!databaseUrl)('SCIM invitation-free claim renewal', () => {
     expect(await deliveryEffects()).toEqual(effects)
   })
 
+  it('refuses to reuse unconsumed proof for a superseded predecessor', async () => {
+    await db
+      .updateTable('auth.member')
+      .set({ role: 'owner' })
+      .where('id', '=', team.coOwnerMember)
+      .execute()
+    const coOwner = await browser(team.coOwner)
+    const staleProof = await prove()
+    const winningProof = await prove(enrollment.input, coOwner)
+    expect((await retry(winningProof)).status).toBe(204)
+    const successor = (await claimRows())[1]
+    if (!successor) throw new Error('Missing successor')
+    await expiry(successor.id, -1)
+
+    await error(await retry(staleProof), 409, unavailable)
+    const successorInput = { ...enrollment.input, predecessorClaimId: successor.id }
+    expect(await challenge(await retry(staleProof, successorInput))).not.toBe(staleProof.attemptId)
+    expect(await attempt(staleProof.attemptId)).toEqual({ consumed_at: null })
+    expect(await claimRows()).toHaveLength(2)
+    expect(await audit()).toEqual([expect.objectContaining({ actor_id: coOwner.userId })])
+  })
+
   const directoryChanges = [
     ['deactivation', () => patch('active', false), 200, true],
     ['retirement', () => directory('DELETE'), 204, false],
@@ -789,6 +811,21 @@ describe.skipIf(!databaseUrl)('SCIM invitation-free claim renewal', () => {
       unavailable,
     )
     expect(await claimRows()).toEqual(claims)
+    expect(await audit()).toEqual([])
+  })
+
+  it('refuses renewal of an expired claim for a deactivated entry at its current revision', async () => {
+    await expiry(enrollment.claim.id, 3600)
+    expect((await patch('active', false)).status).toBe(200)
+    expect(await entry()).toMatchObject({ active: false, admission_revision: 2 })
+    await expiry(enrollment.claim.id, -1)
+
+    await error(
+      await renew({ ...enrollment.input, expectedAdmissionRevision: 2 }),
+      409,
+      unavailable,
+    )
+    expect(await claimRows()).toHaveLength(1)
     expect(await audit()).toEqual([])
   })
 
