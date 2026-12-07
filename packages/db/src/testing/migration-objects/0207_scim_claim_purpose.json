@@ -1,0 +1,10 @@
+{
+  "migration": "0207_scim_claim_purpose.sql",
+  "objects": {
+    "constraint public.scim_user_claims.scim_claims_purpose_check": "CHECK (((purpose = ANY (ARRAY['invitation'::text, 'sso_enrollment'::text, 'retained_member_readmission'::text])) AND ((invitation_id IS NULL) OR (purpose = 'invitation'::text))))",
+    "constraint public.scim_users.scim_users_admission_revision_check": "CHECK ((admission_revision > 0))",
+    "not_null public.scim_users.admission_revision": "NOT NULL DEFAULT 1",
+    "trigger public.scim_user_claims.scim_claims_preserve_purpose": "CREATE TRIGGER scim_claims_preserve_purpose BEFORE UPDATE ON public.scim_user_claims FOR EACH ROW EXECUTE FUNCTION scim_preserve_claim_purpose() -- function SET search_path=public, pg_catalog md5 e4ff01efce02a3c4e0b74c21221b99b1",
+    "trigger public.scim_users.scim_users_advance_admission_revision": "CREATE TRIGGER scim_users_advance_admission_revision BEFORE UPDATE ON public.scim_users FOR EACH ROW EXECUTE FUNCTION scim_advance_user_admission_revision() -- function SET search_path=public, pg_catalog md5 10fb7e9712726cdc95f3c006404c91e2"
+  }
+}

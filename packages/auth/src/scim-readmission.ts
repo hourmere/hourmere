@@ -1,12 +1,66 @@
-import type { Db } from '@hourmere/db'
+import type { Database, Db, ScimMembershipBlocks } from '@hourmere/db'
 import { auditActor } from '@hourmere/db/audit'
 import { advanceAffectedMembership } from '@hourmere/db/custom-role-authorization'
 import { createAuthEndpoint, sensitiveSessionMiddleware } from 'better-auth/api'
-import { sql } from 'kysely'
+import { type Expression, expressionBuilder, sql } from 'kysely'
 import { z } from 'zod'
 import { finishScimClaim } from './scim-claims.ts'
 import { TeamManagementError, teamSession, teamSessionUser } from './team-management.ts'
 import { teamRoleDenied } from './team-role-policy.ts'
+
+interface ReadmissionIdentity {
+  connectionId: string
+  normalizedUserName: string | null
+  externalId: string | null
+}
+
+function retiredScimSuspension(identity: ReadmissionIdentity, userId: Expression<string> | string) {
+  const eb = expressionBuilder<Database & { block: ScimMembershipBlocks }, 'block'>()
+  return eb.and([
+    eb('block.source', '=', 'scim'),
+    eb('block.kind', '=', 'suspension'),
+    eb('block.user_id', '=', userId),
+    eb('block.connection_id', '=', identity.connectionId),
+    eb.exists(
+      eb
+        .selectFrom('scim_users as previous')
+        .select('previous.id')
+        .whereRef('previous.id', '=', 'block.scim_user_id')
+        .where('previous.linked_user_id', '=', userId)
+        .where('previous.retired_at', 'is not', null)
+        .where(({ eb, or }) =>
+          or([
+            eb('previous.normalized_user_name', '=', identity.normalizedUserName),
+            eb('previous.external_id', '=', identity.externalId),
+          ]),
+        ),
+    ),
+  ])
+}
+
+/** Classify an invitation-free claim under the organization lock. Completion rechecks proof and blockers. */
+export async function hasRetainedScimMember(
+  trx: Db,
+  identity: ReadmissionIdentity & { organizationId: string; mailbox: string },
+) {
+  const match = await trx
+    .selectFrom('scim_membership_blocks as block')
+    .innerJoin('auth.member as member', (join) =>
+      join
+        .onRef('member.organizationId', '=', 'block.organization_id')
+        .onRef('member.userId', '=', 'block.user_id'),
+    )
+    .innerJoin('auth.user as account', 'account.id', 'member.userId')
+    .select('block.id')
+    .where('block.organization_id', '=', identity.organizationId)
+    .where('block.cleared_at', 'is', null)
+    .where('member.role', '=', 'member')
+    .where('account.emailVerified', '=', true)
+    .where(sql<string>`lower(btrim(account.email))`, '=', identity.mailbox)
+    .where(({ ref }) => retiredScimSuspension(identity, ref('account.id')))
+    .executeTakeFirst()
+  return match !== undefined
+}
 
 /** Browser-session confirmation of a fresh SCIM entry for a retained member. */
 export function scimReadmission(db: Db) {
@@ -82,6 +136,12 @@ async function completeReadmission(
     .where('entry.id', '=', scimUserId)
     .where('claim.organization_id', '=', team.id)
     .where('claim.invitation_id', 'is', null)
+    .where(({ eb, or }) =>
+      or([
+        eb('claim.purpose', '=', 'retained_member_readmission'),
+        eb('claim.purpose', 'is', null),
+      ]),
+    )
     .where('claim.work_email', '=', mailbox)
     .where('claim.completed_at', 'is', null)
     .where('claim.invalidated_at', 'is', null)
@@ -109,26 +169,15 @@ async function completeReadmission(
   const blocks = await trx
     .selectFrom('scim_membership_blocks as block')
     .select('block.id')
-    .select(({ and, eb, exists, selectFrom }) =>
-      and([
-        eb('block.source', '=', 'scim'),
-        eb('block.kind', '=', 'suspension'),
-        eb('block.user_id', '=', userId),
-        eb('block.connection_id', '=', claim.connection_id),
-        exists(
-          selectFrom('scim_users as previous')
-            .select('previous.id')
-            .whereRef('previous.id', '=', 'block.scim_user_id')
-            .where('previous.linked_user_id', '=', userId)
-            .where('previous.retired_at', 'is not', null)
-            .where(({ eb, or }) =>
-              or([
-                eb('previous.normalized_user_name', '=', claim.normalized_user_name),
-                eb('previous.external_id', '=', claim.external_id),
-              ]),
-            ),
-        ),
-      ]).as('retiredSuspension'),
+    .select(
+      retiredScimSuspension(
+        {
+          connectionId: claim.connection_id,
+          normalizedUserName: claim.normalized_user_name,
+          externalId: claim.external_id,
+        },
+        userId,
+      ).as('retiredSuspension'),
     )
     .where('block.organization_id', '=', team.id)
     .where('block.cleared_at', 'is', null)

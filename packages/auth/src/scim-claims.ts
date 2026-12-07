@@ -106,7 +106,8 @@ async function administratorAuthorizedInvitation(trx: Db, proof: ScimInvitationP
 export const scimClaimCompletion: ScimClaimCompletion = {
   async invitation(trx, proof) {
     // Only the claim the SCIM create bound to this invitation; an invitation without one is
-    // an ordinary acceptance. Locked after the invitation (docs/data-model.md).
+    // an ordinary acceptance. Historical claims keep their exact binding. Locked after the
+    // invitation (docs/data-model.md).
     const claim = await trx
       .selectFrom('scim_user_claims')
       .select([
@@ -121,6 +122,7 @@ export const scimClaimCompletion: ScimClaimCompletion = {
       ])
       .where('organization_id', '=', proof.organizationId)
       .where('invitation_id', '=', proof.invitationId)
+      .where(({ eb, or }) => or([eb('purpose', '=', 'invitation'), eb('purpose', 'is', null)]))
       .forUpdate()
       .executeTakeFirst()
     if (!claim) return admitted
@@ -165,7 +167,7 @@ export const scimClaimCompletion: ScimClaimCompletion = {
           .onRef('entry.organization_id', '=', 'claim.organization_id')
           .onRef('entry.connection_id', '=', 'claim.connection_id'),
       )
-      .select(['claim.id', 'claim.connection_id', 'claim.scim_user_id'])
+      .select(['claim.id', 'claim.connection_id', 'claim.scim_user_id', 'claim.purpose'])
       .where('claim.organization_id', '=', proof.organizationId)
       .where('claim.work_email', '=', proof.mailbox)
       .where('claim.invitation_id', 'is', null)
@@ -182,8 +184,12 @@ export const scimClaimCompletion: ScimClaimCompletion = {
     const [claim] = claims
     if (!claim) return admitted
     if (await liveBlock(trx, proof)) return { refused: true }
-    // Leave the entries unlinked when the proof matches more than one candidate.
-    if (claims.length !== 1 || (await alreadyLinked(trx, claim.connection_id, proof.userId)))
+    // Unclassified and other non-enrollment claims still compete but can't be selected.
+    if (
+      claims.length !== 1 ||
+      claim.purpose !== 'sso_enrollment' ||
+      (await alreadyLinked(trx, claim.connection_id, proof.userId))
+    )
       return admitted
     return { refused: false, finish: finishScimClaim(proof, claim.scim_user_id, claim.id) }
   },

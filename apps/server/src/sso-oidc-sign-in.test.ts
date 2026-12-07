@@ -4371,7 +4371,16 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     expect(await effects()).toEqual(before)
   })
 
-  it.each(['live', 'expired', 'ambiguous', 'blocked', 'paused', 'production'] as const)(
+  const uninvitedScimClaimStates = [
+    'live',
+    'historical',
+    'expired',
+    'ambiguous',
+    'blocked',
+    'paused',
+    'production',
+  ] as const
+  it.each(uninvitedScimClaimStates)(
     'gates uninvited SCIM claims during OIDC self-link (%s)',
     async (state) => {
       const f = await enrollment()
@@ -4398,6 +4407,7 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
             connection_id: connection.id,
             scim_user_id: entry.id,
             work_email: f.email,
+            purpose: state === 'historical' ? null : 'sso_enrollment',
             ...(state === 'expired' && { created_at: at(-49 * 3_600) }),
             expires_at: state === 'expired' ? at(-3_600) : at(300),
           })

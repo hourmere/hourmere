@@ -550,8 +550,8 @@ request carries an explicit claim intent separate from the optional `scimUserId`
 A request omitting both fields is ordinary self-link. A User ID without claim intent is
 refused. The claim intent requires a browser session in the expected active team, exact
 Origin, no `Authorization` header, a current membership whose role is exactly `member`,
-and fresh independent Hourmere mailbox proof bound to this operation. Owner, admin and
-legacy compound roles are ineligible for directory attachment through this flow.
+and fresh independent Hourmere mailbox proof bound to this operation.
+Owner, admin and legacy compound roles are ineligible.
 Explain before confirmation that the directory can suspend or retire the team
 membership. A new validated IdP result from this ceremony can reuse
 an existing live link only for the same provider, issuer, subject, account and proven
@@ -656,17 +656,22 @@ existing rules. Cancellation or expiry still ends that invitation.
 #### Expiry and renewal
 
 Keep the original 48-hour lifetime and use the database clock after lock waits.
-At `now >= expires_at` the claim is ineligible. Record a claim's
-immutable purpose at issuance. Explicit SSO linking and renewal select only known
-invitation-free enrollment claims. Invitation acceptance selects its bound invitation
-purpose and exact invitation ID. Retained-member re-admission selects its own purpose
-and requires the existing same-account, same-connection SCIM tombstone and retired
-identifier checks. Deleting an invitation can null its foreign key and never changes
-its purpose. Historical unclassified rows can still use exact bound invitation acceptance
-or the existing guarded retained-member path where applicable. They stay outside S6b
-linking and renewal. An operator can retire and reprovision a still unlinked historical
-entry to start enrollment again, using a new resource ID and leaving any independent
-invitation under its normal rules.
+At `now >= expires_at` the claim is ineligible. The server records the original purpose
+at issuance and the database makes it immutable. A claim issued with an invitation uses
+the invitation purpose. Without an invitation, a claim for a verified ordinary member
+with a matching same-account, same-connection SCIM suspension on a retired identifier
+uses the retained-member re-admission purpose. Other invitation-free claims use the
+SSO enrollment purpose. Explicit SSO linking and renewal select only the SSO enrollment
+purpose. Invitation acceptance selects the invitation purpose and exact invitation ID.
+Retained-member re-admission selects its own purpose and rechecks the existing
+same-account, same-connection SCIM tombstone and retired identifier rules. Deleting an
+invitation can null its foreign key and never changes its purpose.
+
+Migration `0207_scim_claim_purpose.sql` leaves existing claims unclassified. Those rows
+can still use exact bound invitation acceptance or the existing guarded retained-member
+path where applicable. They stay outside S6b linking and renewal. An operator can retire
+and reprovision a still-unlinked historical entry to start enrollment again, using a new
+resource ID and leaving any independent invitation under its normal rules.
 
 Only a current owner can issue a fresh successor to the latest expired, unfinished,
 uninvalidated invitation-free claim on the same active, unlinked User with the same
@@ -701,10 +706,11 @@ proof mailbox. Ordinary invitation issuance and resend keep their own budgets be
 Directory deactivation pauses completion and renewal while `active: false`. The
 claim clock keeps running, the directory sees the ordinary `200` with `active: false`,
 and the admin sees **Directory inactive**. Reactivation can make a still-current
-claim eligible again, with a fresh S6b ceremony. It creates no successor. Capture the
-User's admission revision at start. Advance it on active-state transitions, work
-mailbox changes and retirement, in the same transaction as those writes. Reject an
-attempt from an earlier revision, including after an off/on cycle. Deletion returns
+claim eligible again, with a fresh S6b ceremony. It creates no successor. New and
+existing Users start with admission revision 1. The database advances it once per
+write that changes the active state, normalized work mailbox or retirement state, in
+the same transaction. Capture the revision at ceremony start and reject an attempt
+from an earlier revision, including after an off/on cycle. Deletion returns
 the existing `204`,
 permanently retires the ID, invalidates unfinished claims and removes eligibility for
 their invitation or SSO completion. The admin sees **Retired** and may inspect the
@@ -801,9 +807,9 @@ client and English and Simplified Chinese controls when wiring the browser flow.
 the preparatory rows. Only its release row may wire it into production after acceptance.
 At release it needs `SCIM_PROVISIONING_ENABLED`, the selected protocol's effective SSO
 capability, and the owner's current binding. SAML claim completion stays hard-off until
-its own claim release even on installations with SAML enabled. Turning SCIM off
-refuses claim start, renewal and completion without doing an
-ordinary self-link, while ordinary SSO continues under its own policy. Turning the
+its own claim release even on installations with SAML enabled.
+Turning SCIM off refuses claim start, renewal and completion without doing an ordinary self-link.
+Ordinary SSO continues under its own policy. Turning the
 bound SSO protocol off refuses claim start, renewal and completion with
 `404 sso_disabled`, even if SCIM and the other protocol are on. Those requests follow
 the SSO [setting-off rules](sso.md#rollout-gating) for operations that add trust.
@@ -841,18 +847,15 @@ the live account/mailbox blocker check and require the deleted-account tombstone
 fail. Remove the exact claim/attempt generation recheck and require the replay or
 concurrent-winner assertion to fail. Restore each source copy and rerun the affected tests.
 
-#### Decisions to confirm before implementation
+#### Decisions
 
-- **Historical invitation-free claims.** Can their original purpose be recovered reliably?
-  Recommend tagging new issuance with an immutable purpose, preserving the exact existing
-  invitation and retained-member recovery checks on upgrade, and excluding any unclassified
-  row from S6b linking and renewal. Retire and reprovision when a fresh enrollment is needed.
-- **Renewal authority and budget.** Should team admins or recipients be able to renew?
-  Recommend current owners only, one successor after each expiry and no automatic renewal
-  or invitation mail. Revisit delegation after owner support experience.
-- **Multiple connections for one organization.** The current schema admits one. If this
-  changes, recommend defining authority transfer and conflicts in a separate design before
-  admitting another connection. Other organizations remain independent.
+- Every new claim records its immutable purpose at issuance. Existing claims stay
+  unclassified and keep the exact invitation acceptance and guarded retained-member
+  re-admission rules. They are ineligible for S6b linking and renewal. Retire and
+  reprovision when a fresh enrollment is needed.
+- Only current owners can renew, with one successor after each expiry. Renewal is
+  explicit and queues no invitation mail.
+- Each organization keeps one SCIM connection. Multiple connections require a separate design.
 
 ## Invitation delivery and limits
 
@@ -1400,7 +1403,7 @@ editing `.env`.
 | [Local Keycloak harness](#local-keycloak-harness) | RFC and provider corpus | Pinned local image/plugin fixture and synthetic identities; no new interface | Resources hard-off | Document actual SCIM capability, deterministic startup/cleanup, no live third-party calls, reproducible protocol capture without secrets |
 | [Local lifecycle acceptance](#local-lifecycle-acceptance) | Local Keycloak harness; audit log PR #246; SSO design PR #247 and accepted linking implementation | Local fixture scenarios; no new interface | Resources hard-off | Create/rename/deactivate/reactivate/delete/groups, owner/admin refusal, credential rotation/revocation, recovery, rate limits and audit acceptance |
 | Release documentation and registration | Local lifecycle acceptance | Operator/provider docs and production resource registration; no new protocol operation | Enable only after all prior acceptance; same feature for self-hosters | Tested-provider matrix, limitations, rollback drill documented, any intermediate release hard-off proven; complete Users/Groups/conformance before registering handlers; default of `SCIM_PROVISIONING_ENABLED` changed to on, and an install whose `.env` was copied from an earlier `.env.example` (empty value) is on after upgrade without editing `.env` |
-| Claim purpose and migration | Release documentation and registration, Claim completion through invitation acceptance, User lifecycle: retirement and re-admission | Persist original claim purpose and the User admission revision. Reserve the migration number for implementation and add constraint coverage. | Explicit SSO claim flow hard-off | Populated predecessor, fresh install and no-op rerun; invitation deletion never converts purpose, unclassified claims stay excluded, invitation acceptance and retained-member re-admission still work |
+| Claim purpose and migration | Release documentation and registration, Claim completion through invitation acceptance, User lifecycle: retirement and re-admission | `0207_scim_claim_purpose.sql` persists original claim purpose and the User admission revision with constraint coverage. | Explicit SSO claim flow hard-off | Populated predecessor, fresh install and no-op rerun; invitation deletion never converts purpose, unclassified claims stay excluded, invitation acceptance and retained-member re-admission still work |
 | SCIM-to-SSO provider binding | Claim purpose and migration, SSO Provider activation and Fresh proof | Same-team binding storage, owner/admin GET, owner-only PUT with revision-checked set and clear | Explicit SSO claim flow hard-off | No automatic association on upgrade, cross-team and mixed-credential refusal, stale proof or revision refusal, rotation keeps connection, rebind and retirement invalidate old attempts |
 | Explicit OIDC claim attachment | SCIM-to-SSO provider binding, OIDC self-link and Keycloak OIDC linking | Extend `linkSsoAccount` and OIDC completion with the explicit intent, mailbox selection and atomic attachment (about one day) | Explicit SSO claim flow hard-off, fixture only | Unique mailbox match without an ID, wrong account/provider/connection/ID and protected roles refused, expiry, atomic link/claim/audit, existing link reuse, attachment alone writes no child roster or journal entry |
 | OIDC claim conflict and replay acceptance | Explicit OIDC claim attachment | Enforce competing-claim rules at create and completion, tombstone checks and admission revision fencing (about one day) | Explicit SSO claim flow hard-off, fixture only | Five occupied-address cases, both live-account and deleted-account tombstones, supplied ID never decides a race, candidate changes and replay refused, later authorized Group addition writes its child roster and journal together |

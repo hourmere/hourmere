@@ -135,6 +135,12 @@ the mapped profile and timestamp in the existing row. If the normalized work add
 changes, the same transaction sets the unfinished claim's `invalidated_at` and keeps its
 mailbox and invitation reference.
 
+Migration `0207_scim_claim_purpose.sql` records the immutable purpose of newly issued
+claims in `scim_user_claims.purpose`. Prior rows keep a null purpose and retain their
+existing invitation and re-admission checks. An invitation deletion clears only the
+foreign key. The User's `admission_revision` starts at 1 and advances once when an
+update changes its active state, normalized work mailbox or retirement state.
+
 With either SSO protocol enabled, a member removal writes a team-local admission block
 in `scim_membership_blocks` for the removed member's normalized account email, even if
 that team has never configured an identity provider. Distinct verified emails on active

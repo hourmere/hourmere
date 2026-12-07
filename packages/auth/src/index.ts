@@ -672,6 +672,7 @@ export {
   scimClaimAdmissionOnly,
   scimClaimCompletion,
 } from './scim-claims.ts'
+export { hasRetainedScimMember } from './scim-readmission.ts'
 export {
   authenticateScimToken,
   createScimToken,

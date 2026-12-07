@@ -2235,10 +2235,14 @@ describe.skipIf(!process.env.DATABASE_URL)('SCIM User creation over HTTP', () =>
       'scimIssued ? null : actor.userId',
       'actor.userId',
     ])
-    const copy = await sourceCopy<typeof import('./scim-user-create.ts')>('./scim-user-create.ts', [
-      "from '@hourmere/auth'",
-      `from '${invitations}'`,
-    ])
+    const copy = await sourceCopy<typeof import('./scim-user-create.ts')>(
+      './scim-user-create.ts',
+      ['  admitInvitation,\n', ''],
+      [
+        "from '@hourmere/auth'",
+        `from '@hourmere/auth'\nimport { admitInvitation } from '${invitations}'`,
+      ],
+    )
     await expect(verifyOwnerBudget(copy.scimUserCreation)).rejects.toMatchObject({
       name: 'AssertionError',
       actual: { status: 429, code: 'INVITATION_RATE_LIMITED' },
