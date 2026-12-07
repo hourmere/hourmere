@@ -19,7 +19,13 @@ import {
   type TestDatabase,
   takePoolOrderViolations,
 } from '@hourmere/db/testing'
-import { reserveInvitationEmailBudget } from '@hourmere/notifications'
+import { createJobs } from '@hourmere/jobs'
+import {
+  createInvitationEmailDispatcher,
+  INVITATION_EMAIL_JOB,
+  invitationEmailJob,
+  reserveInvitationEmailBudget,
+} from '@hourmere/notifications'
 import { sql } from 'kysely'
 import type pg from 'pg'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -56,6 +62,7 @@ const roomy = {
 }
 // The acceptance's existing uniform refusal.
 const denied = { code: 'TEAM_MANAGEMENT_ACCESS_DENIED', message: 'team_management_access_denied' }
+const inviterLeft = 'INVITER_IS_NO_LONGER_A_MEMBER_OF_THE_ORGANIZATION'
 type Json = Record<string, unknown>
 type Factory = typeof createAuth
 
@@ -119,13 +126,25 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
   let owned: TestDatabase
   let db: Db
   let authPool: pg.Pool
+  let stopJobs: (() => Promise<void>) | undefined
+  let enqueueInvitation: ReturnType<typeof createInvitationEmailDispatcher>
   const servers: ReturnType<typeof serve>[] = []
-  const enqueued: { invitationId: string; generation: number }[] = []
 
   beforeAll(async () => {
     owned = await createTestDatabase(serverUrl as string, undefined, { tag: 'scim_claims' })
     db = createDb(owned.pool)
     authPool = createAuthPool(owned.url, open)
+    const jobs = createJobs({
+      connectionString: owned.url,
+      definitions: [invitationEmailJob()],
+      work: false,
+      migrate: true,
+      maxConnections: 2,
+      log: () => {},
+    })
+    stopJobs = () => jobs.stop()
+    await jobs.start()
+    enqueueInvitation = createInvitationEmailDispatcher({ db, queue: jobs })
     // Injected failure after the completion: the acceptance's session switch, for
     // refuse-session-* accounts only.
     await sql`CREATE FUNCTION test_refuse_session() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -149,7 +168,7 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
       servers.map((server) => new Promise((resolve) => server.close(() => resolve(undefined)))),
     )
     try {
-      await authPool?.end()
+      await Promise.all([stopJobs?.(), authPool?.end()])
     } finally {
       await owned?.drop()
     }
@@ -237,15 +256,15 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
   }
   type Team = Awaited<ReturnType<typeof team>>
 
+  const reserveInvitation: ReserveInvitationEmail = (trx, input, now) =>
+    reserveInvitationEmailBudget(trx, input, roomy, now)
   const creationDeps: ScimUserCreationDeps = {
     get db() {
       return db
     },
     signup: open,
-    reserve: (trx, input, now) => reserveInvitationEmailBudget(trx, input, roomy, now),
-    enqueue: async (payload) => {
-      enqueued.push(payload)
-    },
+    reserve: reserveInvitation,
+    enqueue: (payload) => enqueueInvitation(payload),
   }
   // The resource test flag: discovery, reads and User writes injected in code.
   const flagged: ScimResourceHandler = (request) =>
@@ -278,6 +297,8 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
       signup: open,
       scimResourcesEnabled: true,
       mailer: { send: async () => {} },
+      reserveInvitationEmail: reserveInvitation,
+      enqueueInvitationEmail: enqueueInvitation,
       ...(completion ? { scimClaims: completion } : {}),
     })
     const app = createApp({
@@ -332,12 +353,26 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
     })
     return response.text()
   }
-  async function accept(served: { url: string }, cookie: string, invitationId: string) {
-    const response = await fetch(`${served.url}/api/auth/organization/accept-invitation`, {
+  function nativeTeamPost(
+    served: { url: string },
+    path: string,
+    cookie: string,
+    body: Json,
+    organizationId?: string,
+  ) {
+    return fetch(`${served.url}/api/auth/organization/${path}`, {
       method: 'POST',
-      headers: { origin, cookie, 'content-type': 'application/json' },
-      body: JSON.stringify({ invitationId }),
+      headers: {
+        origin,
+        cookie,
+        'content-type': 'application/json',
+        ...(organizationId && { 'x-expected-organization-id': organizationId }),
+      },
+      body: JSON.stringify(body),
     })
+  }
+  async function accept(served: { url: string }, cookie: string, invitationId: string) {
+    const response = await nativeTeamPost(served, 'accept-invitation', cookie, { invitationId })
     const text = await response.text()
     let body: unknown
     try {
@@ -368,12 +403,27 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
       db,
       { userId, sessionId, activeOrganizationId: organization.id },
       { organizationId: organization.id, email, ...extra },
-      {
-        reserve: (trx, input, now) => reserveInvitationEmailBudget(trx, input, roomy, now),
-        enqueue: async (payload) => {
-          enqueued.push(payload)
-        },
-      },
+      { reserve: reserveInvitation, enqueue: enqueueInvitation },
+    )
+  }
+  async function removeInviter(
+    served: Served,
+    organization: Team,
+    ownerCookie: string,
+    inviterId: string,
+  ) {
+    const { id } = await db
+      .selectFrom('auth.member')
+      .select('id')
+      .where('organizationId', '=', organization.id)
+      .where('userId', '=', inviterId)
+      .executeTakeFirstOrThrow()
+    return nativeTeamPost(
+      served,
+      'remove-member',
+      ownerCookie,
+      { organizationId: organization.id, memberIdOrEmail: id },
+      organization.id,
     )
   }
 
@@ -400,7 +450,7 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
         .execute(),
       db
         .selectFrom('auth.invitation')
-        .select(['id', 'email', 'status', 'expiresAt', 'inviterId'])
+        .select(['id', 'email', 'role', 'status', 'expiresAt', 'inviterId'])
         .where('organizationId', '=', organizationId)
         .orderBy('id')
         .execute(),
@@ -421,6 +471,31 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
         .execute(),
     ])
     return { entries, claims, members, invitations, events }
+  }
+  async function invitationMail(organizationId: string) {
+    const [deliveries, reservations, jobs] = await Promise.all([
+      db
+        .selectFrom('invitation_deliveries as delivery')
+        .innerJoin('auth.invitation as invitation', 'invitation.id', 'delivery.invitation_id')
+        .selectAll('delivery')
+        .where('invitation.organizationId', '=', organizationId)
+        .orderBy('delivery.invitation_id')
+        .execute(),
+      db
+        .selectFrom('invitation_email_requests')
+        .selectAll()
+        .where('organization_id', '=', organizationId)
+        .orderBy('requested_at')
+        .execute(),
+      sql<{ data: { invitationId: string; generation: number } }>`
+        SELECT job.data
+        FROM pgboss.job AS job
+        INNER JOIN auth.invitation AS invitation ON invitation.id::text = job.data->>'invitationId'
+        WHERE invitation."organizationId" = ${organizationId} AND job.name = ${INVITATION_EMAIL_JOB}
+        ORDER BY job.created_on, job.id
+      `.execute(db),
+    ])
+    return { deliveries, reservations, jobs: jobs.rows.map(({ data }) => data) }
   }
   // Accounts, sign-in methods, verifications and personal organizations, byte for byte.
   async function identities() {
@@ -444,17 +519,20 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
     events.filter((event) => event.action === 'scim_user.claimed')
   /** Waits until another backend waits on a lock that pid holds. */
   async function blockedBy(pid: number) {
+    let waiters: number[] = []
     await vi.waitFor(
       async () => {
-        const { rows } = await owned.pool.query<{ n: number }>(
-          `SELECT count(*)::int AS n FROM pg_stat_activity
+        const { rows } = await owned.pool.query<{ pid: number }>(
+          `SELECT pid FROM pg_stat_activity
             WHERE datname = current_database() AND $1 = ANY(pg_blocking_pids(pid))`,
           [pid],
         )
-        expect(rows[0]?.n).toBeGreaterThan(0)
+        waiters = rows.map((row) => row.pid)
+        expect(waiters).not.toHaveLength(0)
       },
       { timeout: 10_000, interval: 20 },
     )
+    return waiters
   }
 
   /** Mailbox and own-account proof: only the signed-in, verified addressee completes. */
@@ -995,8 +1073,13 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
       organization.people.admin,
       adminAddress,
     )
+    const invitationsBefore = (await snapshot(organization.id)).invitations
+    const mailBefore = await invitationMail(organization.id)
     const held = await provision(served, organization, adminAddress)
     expect(held.claim).toMatchObject({ invitation_id: null, purpose: 'sso_enrollment' })
+    expect((await snapshot(organization.id)).invitations).toEqual(invitationsBefore)
+    expect(await invitationMail(organization.id)).toEqual(mailBefore)
+    expect(await representation(served, organization, held.id)).toBe(held.text)
     // Exact invitation matching also protects unclassified historical claims.
     await asHistoricalClaim(held.claim)
     // Another entry's claim holds the owner's invitation.
@@ -1774,6 +1857,320 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
     verifyReplay(await instance()))
   it('never completes an uninvited claim through invitation acceptance', async () =>
     verifyUntouched(await instance()))
+
+  it.each(['bound', 'independent'] as const)(
+    'accepts only the exact %s invitation when duplicate invitation rows hold the same mailbox',
+    async (which) => {
+      const served = await instance()
+      const organization = await team()
+      const mailbox = `duplicated-${unique()}@example.com`
+      const recipient = await person(mailbox)
+      const browser = await signIn(recipient)
+      const bound = await provision(served, organization, mailbox)
+      const boundId = bound.claim.invitation_id
+      if (!boundId) throw new Error('Expected an invitation-bound claim')
+      // Current issuance cannot produce duplicates. Seed the independently valid legacy row.
+      const independent = await db
+        .insertInto('auth.invitation')
+        .values({
+          organizationId: organization.id,
+          email: mailbox,
+          inviterId: organization.people.admin,
+          role: 'member',
+          status: 'pending',
+          expiresAt: sql<Date>`clock_timestamp() + interval '1 hour'`,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+      const invitations = (await snapshot(organization.id)).invitations
+      const mail = await invitationMail(organization.id)
+      expect(mail.reservations).toHaveLength(1)
+      expect(mail.jobs).toEqual([{ invitationId: boundId, generation: 1 }])
+
+      const other = await provision(served, organization, mailbox)
+      expect(other.claim).toMatchObject({ purpose: 'sso_enrollment', invitation_id: null })
+      const before = await snapshot(organization.id)
+      expect(before.invitations).toEqual(invitations)
+      const selected = which === 'bound' ? boundId : independent.id
+      const response =
+        which === 'bound'
+          ? await served.auth.api.acceptInvitation({
+              body: { invitationId: selected },
+              headers: new Headers({ cookie: browser.cookie }),
+              asResponse: true,
+            })
+          : await nativeTeamPost(served, 'accept-invitation', browser.cookie, {
+              invitationId: selected,
+            })
+      expect(response.status).toBe(200)
+      const after = await snapshot(organization.id)
+      const recipientMemberships = after.members.filter(({ userId }) => userId === recipient)
+      expect(recipientMemberships).toEqual([
+        { id: expect.any(String), userId: recipient, role: 'member' },
+      ])
+      expect(after.invitations).toEqual(
+        invitations.map((row) => (row.id === selected ? { ...row, status: 'accepted' } : row)),
+      )
+      expect(after.claims).toEqual(
+        before.claims.map((row) =>
+          which === 'bound' && row.id === bound.claim.id
+            ? { ...row, completed_at: expect.any(Date) }
+            : row,
+        ),
+      )
+      expect(after.entries).toEqual(
+        before.entries.map((row) =>
+          which === 'bound' && row.id === bound.id
+            ? { ...row, linked_user_id: recipient, linked_member_id: recipientMemberships[0]?.id }
+            : row,
+        ),
+      )
+      expect(after.events.slice(before.events.length)).toMatchObject([
+        {
+          action: 'membership.accepted',
+          target_id: selected,
+          actor_id: recipient,
+          credential_id: browser.sessionId,
+          details: {},
+        },
+        ...(which === 'bound'
+          ? [
+              {
+                action: 'scim_user.claimed',
+                target_id: bound.id,
+                actor_id: recipient,
+                credential_id: browser.sessionId,
+                details: {},
+              },
+            ]
+          : []),
+      ])
+      expect(await invitationMail(organization.id)).toEqual(mail)
+      expect(await representation(served, organization, bound.id)).toBe(bound.text)
+      expect(await representation(served, organization, other.id)).toBe(other.text)
+    },
+  )
+
+  it.each(['an outdated role', 'a departed inviter'] as const)(
+    'leaves the SCIM claim pending after replacing an invitation with %s',
+    async (condition) => {
+      const served = await instance()
+      const organization = await team()
+      const { owner, admin } = organization.people
+      const mailbox = `replace-${unique()}@example.com`
+      const recipient = await person(mailbox)
+      const { cookie: recipientCookie } = await signIn(recipient)
+      const { cookie: ownerCookie, sessionId: ownerSession } = await signIn(owner, organization.id)
+      const old = await appInvitation(organization, admin, mailbox)
+      const ownerPost = (path: string, body: Json) =>
+        nativeTeamPost(served, path, ownerCookie, body, organization.id)
+      if (condition === 'an outdated role') {
+        await db
+          .updateTable('auth.invitation')
+          .set({ role: 'admin' })
+          .where('id', '=', old.id)
+          .execute()
+      } else {
+        const removed = await removeInviter(served, organization, ownerCookie, admin)
+        expect(removed.status).toBe(200)
+      }
+      const mail = await invitationMail(organization.id)
+      const occupied = await provision(served, organization, mailbox)
+      expect(occupied.claim).toMatchObject({ purpose: 'sso_enrollment', invitation_id: null })
+      expect(await invitationMail(organization.id)).toEqual(mail)
+
+      let before = await snapshot(organization.id)
+      const refused = await accept(served, recipientCookie, old.id)
+      if (condition === 'an outdated role') {
+        expect(refused).toEqual({ status: 403, body: denied })
+      } else {
+        expect(refused).toMatchObject({ status: 400, body: { code: inviterLeft } })
+        const read = await fetch(
+          `${served.url}/api/auth/organization/get-invitation?id=${old.id}`,
+          {
+            headers: { cookie: recipientCookie },
+          },
+        )
+        expect(read.status).toBe(400)
+        expect(await read.json()).toEqual(refused.body)
+        const recover = () =>
+          ownerPost('invite-member', {
+            organizationId: organization.id,
+            email: mailbox,
+            invitationId: old.id,
+            resend: true,
+            expectedGeneration: 1,
+            requestId: randomUUID(),
+          })
+        const resend = await recover()
+        expect(resend.status).toBe(409)
+        expect(await resend.json()).toMatchObject({ code: inviterLeft })
+        expect(await snapshot(organization.id)).toEqual(before)
+        await db
+          .updateTable('auth.invitation')
+          .set({ expiresAt: sql<Date>`clock_timestamp() - interval '1 second'` })
+          .where('id', '=', old.id)
+          .execute()
+        before = await snapshot(organization.id)
+        const replace = await recover()
+        expect(replace.status).toBe(409)
+        expect(await replace.json()).toMatchObject({ code: inviterLeft })
+      }
+      expect(await snapshot(organization.id)).toEqual(before)
+      expect(await invitationMail(organization.id)).toEqual(mail)
+      expect((await ownerPost('cancel-invitation', { invitationId: old.id })).status).toBe(200)
+      const fresh = await ownerPost('invite-member', {
+        organizationId: organization.id,
+        email: mailbox,
+        role: 'member',
+      })
+      expect(fresh.status).toBe(200)
+      const replacement = (await fresh.json()) as { id: string }
+      const issuedMail = await invitationMail(organization.id)
+      expect(issuedMail.jobs).toEqual([
+        ...mail.jobs,
+        expect.objectContaining({ invitationId: replacement.id, generation: 1 }),
+      ])
+      expect(issuedMail.reservations).toEqual([
+        ...mail.reservations,
+        expect.objectContaining({ user_id: owner }),
+      ])
+      expect((await accept(served, recipientCookie, replacement.id)).status).toBe(200)
+      const after = await snapshot(organization.id)
+      expect(after.invitations).toEqual(
+        expect.arrayContaining([
+          { ...before.invitations[0], status: 'canceled' },
+          expect.objectContaining({
+            id: replacement.id,
+            status: 'accepted',
+            role: 'member',
+            inviterId: owner,
+          }),
+        ]),
+      )
+      expect(after.invitations).toHaveLength(2)
+      expect(after.members.filter(({ userId }) => userId === recipient)).toEqual([
+        { id: expect.any(String), userId: recipient, role: 'member' },
+      ])
+      expect(after.claims).toEqual(before.claims)
+      expect(after.entries).toEqual(before.entries)
+      expect(after.events.slice(before.events.length)).toMatchObject([
+        {
+          action: 'membership.invitation_cancelled',
+          target_id: old.id,
+          actor_id: owner,
+          credential_id: ownerSession,
+        },
+        {
+          action: 'membership.invited',
+          target_id: replacement.id,
+          actor_id: owner,
+          credential_id: ownerSession,
+        },
+        { action: 'membership.accepted', target_id: replacement.id, actor_id: recipient },
+      ])
+      expect(await invitationMail(organization.id)).toEqual(issuedMail)
+      expect(await representation(served, organization, occupied.id)).toBe(occupied.text)
+    },
+  )
+
+  it.each(['acceptance', 'departure'] as const)(
+    'preserves the invitation-free claim when %s commits first',
+    async (first) => {
+      const served = await instance()
+      const organization = await team()
+      const { owner, admin } = organization.people
+      const mailbox = `inviter-race-${unique()}@example.com`
+      const invitation = await appInvitation(organization, admin, mailbox)
+      const occupied = await provision(served, organization, mailbox)
+      expect(occupied.claim).toMatchObject({ purpose: 'sso_enrollment', invitation_id: null })
+      const recipient = await person(mailbox)
+      const { cookie: recipientCookie, sessionId: recipientSession } = await signIn(recipient)
+      const { cookie: ownerCookie, sessionId: ownerSession } = await signIn(owner, organization.id)
+      const before = await snapshot(organization.id)
+      const mail = await invitationMail(organization.id)
+      const actions = {
+        acceptance: () =>
+          nativeTeamPost(served, 'accept-invitation', recipientCookie, {
+            invitationId: invitation.id,
+          }),
+        departure: () => removeInviter(served, organization, ownerCookie, admin),
+      }
+      const second = first === 'acceptance' ? 'departure' : 'acceptance'
+      const requests: Partial<Record<keyof typeof actions, Promise<Response>>> = {}
+      const barrier = await owned.pool.connect()
+      try {
+        await barrier.query('BEGIN')
+        await barrier.query('SELECT id FROM auth.organization WHERE id = $1 FOR UPDATE', [
+          organization.id,
+        ])
+        const { rows } = await barrier.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')
+        const barrierPid = rows[0]?.pid
+        if (!barrierPid) throw new Error('Expected the barrier backend PID')
+        requests[first] = actions[first]()
+        const [firstWaiter] = await blockedBy(barrierPid)
+        if (!firstWaiter) throw new Error('Expected the first request to hold its queue position')
+        requests[second] = actions[second]()
+        // PostgreSQL reports the earlier queued writer as the later writer's blocker.
+        await blockedBy(firstWaiter)
+        expect(await snapshot(organization.id)).toEqual(before)
+        await barrier.query('COMMIT')
+      } finally {
+        await barrier.query('ROLLBACK')
+        barrier.release()
+        await Promise.allSettled(Object.values(requests))
+      }
+      const accepted = await requests.acceptance
+      const departed = await requests.departure
+      expect(departed?.status).toBe(200)
+      expect(accepted?.status).toBe(first === 'acceptance' ? 200 : 400)
+      if (first === 'departure') expect(await accepted?.json()).toMatchObject({ code: inviterLeft })
+      const after = await snapshot(organization.id)
+      expect(after.claims).toEqual(before.claims)
+      expect(after.entries).toEqual(before.entries)
+      expect(after.members.filter(({ userId }) => userId === admin)).toEqual([])
+      expect(after.members.filter(({ userId }) => userId === recipient)).toEqual(
+        first === 'acceptance'
+          ? [{ id: expect.any(String), userId: recipient, role: 'member' }]
+          : [],
+      )
+      expect(after.invitations).toEqual(
+        first === 'acceptance'
+          ? [{ ...before.invitations[0], status: 'accepted' }]
+          : before.invitations,
+      )
+      expect(after.events.slice(before.events.length)).toMatchObject([
+        ...(first === 'acceptance'
+          ? [
+              {
+                action: 'membership.accepted',
+                target_id: invitation.id,
+                actor_id: recipient,
+                credential_id: recipientSession,
+                details: {},
+              },
+            ]
+          : []),
+        {
+          action: 'membership.removed',
+          target_id: admin,
+          actor_id: owner,
+          credential_id: ownerSession,
+          details: {},
+        },
+      ])
+      expect(
+        await db
+          .selectFrom('organization_operations')
+          .select(['operation', 'actor_user_id', 'target_user_id'])
+          .where('organization_id', '=', organization.id)
+          .execute(),
+      ).toEqual([{ operation: 'member_removed', actor_user_id: owner, target_user_id: admin }])
+      expect(await invitationMail(organization.id)).toEqual(mail)
+      expect(await representation(served, organization, occupied.id)).toBe(occupied.text)
+    },
+  )
+
   it('commits the link, completion, membership and events together', async () =>
     verifyAtomicity(await instance()))
   it.each(['app', 'scim'] as const)(

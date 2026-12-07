@@ -2,7 +2,8 @@
 // records a managed provisioning entry in the connection the token is bound to and, for its
 // work address, a pending claim whose invitation comes from the existing invitation service.
 // An address that already has its own standing in the organization (a member's, or one
-// another pending invitation holds) gets the same entry and a claim without an invitation.
+// another pending invitation or live claim holds) gets the same entry and a claim without an
+// invitation.
 // It never creates an account, a membership or a session, never marks an address verified,
 // and admits nobody: the recipient proves the mailbox through the claim later.
 import {
@@ -18,6 +19,7 @@ import type { Db } from '@hourmere/db'
 import { type AuditEvent, writeAuditEvent } from '@hourmere/db/audit'
 import { sql } from 'kysely'
 import type { ScimReply, ScimResourceHandler, ScimResourceRequest } from './scim.ts'
+import { scimUnfinishedClaimsForMailbox } from './scim-claim-conflicts.ts'
 import { parseScimProjection, projectScimResource, scimUserQuery } from './scim-query.ts'
 import {
   invalidSyntax,
@@ -143,6 +145,17 @@ async function create(
             .orderBy('auth.member.id')
             .executeTakeFirst()
           if (!inviter) throw noInviter()
+          // A live claim occupies this address even if its User is inactive or its claim
+          // has no invitation. All claim writers serialize on the organization lock.
+          const competing = await scimUnfinishedClaimsForMailbox(trx, {
+            organizationId: principal.organizationId,
+            connectionId: connection,
+            mailbox,
+          })
+            .select('claim.id')
+            .where('claim.expires_at', '>', sql<Date>`clock_timestamp()`)
+            .limit(1)
+            .executeTakeFirst()
           // Whatever admission does is kept only when the claim links its invitation.
           await sql`SAVEPOINT scim_user_invitation`.execute(trx)
           const admit = async () => {
@@ -167,7 +180,7 @@ async function create(
           }
           let admitted: Awaited<ReturnType<typeof admitInvitation>> | undefined
           try {
-            admitted = await admit()
+            if (!competing) admitted = await admit()
           } catch (error) {
             // A pending invitation for the address expired while admission waited for its
             // delivery row, the mail budget or another administrator's invitation. Admission

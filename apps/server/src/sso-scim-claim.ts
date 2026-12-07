@@ -2,6 +2,7 @@ import { findLiveScimMembershipBlock } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
 import { sql } from 'kysely'
 import { z } from 'zod'
+import { scimUnfinishedClaimsForMailbox } from './scim-claim-conflicts.ts'
 import type { SsoProviderRevision } from './sso-configuration.ts'
 import { databaseClock } from './sso-mailbox-proof.ts'
 
@@ -42,8 +43,7 @@ export async function lockScimClaimCandidate(
     .select('session_id')
     .where('session_id', '=', sessionId)
     .executeTakeFirst()
-  if (ssoSession || (await findLiveScimMembershipBlock(trx, { organizationId, userId, mailbox })))
-    return undefined
+  if (ssoSession) return undefined
 
   const policy = await trx
     .selectFrom('sso_policies')
@@ -54,14 +54,11 @@ export async function lockScimClaimCandidate(
 
   // A live claim can compete even when it was issued for an invitation or its
   // User is inactive. An explicit ID never bypasses that check.
-  const claims = await trx
-    .selectFrom('scim_user_claims as claim')
-    .innerJoin('scim_users as entry', (join) =>
-      join
-        .onRef('entry.id', '=', 'claim.scim_user_id')
-        .onRef('entry.organization_id', '=', 'claim.organization_id')
-        .onRef('entry.connection_id', '=', 'claim.connection_id'),
-    )
+  const claims = await scimUnfinishedClaimsForMailbox(trx, {
+    organizationId,
+    connectionId: connection.id,
+    mailbox,
+  })
     .select([
       'claim.id',
       'claim.scim_user_id',
@@ -69,13 +66,7 @@ export async function lockScimClaimCandidate(
       'claim.invitation_id',
       sql<string>`claim.expires_at::text`.as('deadline'),
     ])
-    .where('claim.organization_id', '=', organizationId)
-    .where('claim.connection_id', '=', connection.id)
-    .where(sql<string>`lower(btrim(claim.work_email))`, '=', mailbox)
-    .where('claim.completed_at', 'is', null)
-    .where('claim.invalidated_at', 'is', null)
     .where('claim.expires_at', '>', sql<Date>`clock_timestamp()`)
-    .where('entry.retired_at', 'is', null)
     .orderBy('claim.id')
     .forUpdate('claim')
     .execute()
@@ -114,6 +105,8 @@ export async function lockScimClaimCandidate(
     .forUpdate()
     .executeTakeFirst()
   if (link && link.proven_email !== mailbox) return undefined
+  // The account and mailbox keys cover live-account blocks and detached tombstones.
+  if (await findLiveScimMembershipBlock(trx, { organizationId, userId, mailbox })) return undefined
   const now = await databaseClock(trx)
   const live = claims.filter(
     (claim) =>
@@ -135,6 +128,7 @@ export async function lockScimClaimCandidate(
   const binding: ScimClaimBinding = {
     claimId: claim.id,
     userId: entry.id,
+    // Read with the User update lock above, after any concurrent admission change.
     admissionRevision: entry.admission_revision,
     connectionId: connection.id,
     bindingRevision: connection.sso_binding_revision,

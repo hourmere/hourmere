@@ -1983,8 +1983,10 @@ The phases within that organization boundary are:
   replay reading that record, say) is left for a later sweep.
 - SCIM User creation takes the organization update lock first, like membership management,
   then a key share lock on its provisioning token row (revocation and rotation take the
-  organization lock before their token update lock), then the shared invitation service's
-  locks: the address's pending invitation rows, their delivery rows and the mail-budget
+  organization lock before their token update lock). Under the organization lock it checks
+  for an unexpired, unfinished claim for the work address in the same connection. If the
+  address is free of competing claims it can take the shared invitation service's locks:
+  the address's pending invitation rows, their delivery rows and the mail-budget
   lock, inside a savepoint that is rolled back, releasing them, when the claim records no
   invitation. It locks no member row: the organization lock excludes membership changes while it
   reads the earliest owner who invites. When the address's pending invitation expires during

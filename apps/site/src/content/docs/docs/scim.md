@@ -84,6 +84,10 @@ and cancellation by provisioning.
 - Each team can queue 60 SCIM invitation emails per rolling hour and 240 per rolling
   24 hours, shared across its provisioning tokens. App invitations and resends use
   the team's existing app invitation limits and the administrator's own budget.
+- If a pending, unexpired claim on another live User in the same directory already
+  holds the work address, a distinct new User gets its own pending claim without an
+  invitation. This also applies when the original User is inactive. Review both entries
+  in the identity provider and correct or retire the unintended entry.
 - The SCIM recipient cap counts requests within the team. Its defaults are five per
   hour and 20 per day for one address. App invitations count app requests across
   teams and SCIM requests from their own team. An instance-wide ceiling across
@@ -167,6 +171,9 @@ SCIM 邀请邮件以身份提供商代表团队的名义发出，语言沿用邀
 每小时 5 封、每天 20 封。应用内邀请的收件人限额统计所有团队的应用内邀请和本团队的 SCIM 邀请。为限制滥用，
 所有团队的邀请另有实例级收件人上限，由 `INVITATION_GLOBAL_RECIPIENT_MULTIPLIER` 设定，
 默认为配置值的四倍，即每小时 20 封、每天 80 封。初次同步人数较多时请分批进行，遇到 429 或 503 时遵循 `Retry-After`。
+
+如果同一目录中的另一条未退役用户记录已有尚未过期的待认领记录占用该工作邮箱，新用户会有独立的待认领记录，且不会发出邀请。
+原用户处于停用状态时也适用。请在身份提供商中核对两条记录，更正或退役误建的记录。
 
 目录停用成员时会暂停其受管团队访问，并撤销相关会话、API 密钥和 MCP OAuth 授权。
 如果子团队所有者已将该受管成员提升为管理员，父目录对该用户的停用或删除会整体返回 403，
