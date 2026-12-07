@@ -1799,34 +1799,40 @@ export const test = base.extend<{
 export { expect }
 
 /**
- * Waits until `target` keeps the same position in the top-level viewport across consecutive
- * animation frames. Playwright's own stability check measures an element inside its frame,
+ * Waits until `target` keeps a stable bounding box in the top-level viewport. Playwright's
+ * own stability check measures an element inside its frame,
  * so it cannot see an embedded booking page's iframe move within the host page. On narrow
  * screens, choosing a day smoothly scrolls its times into view, which scrolls the host page
  * (or the popup's scrollable content) when the booking page is embedded. A click during that
  * scroll can press one element and release over another: no click reaches the time, yet
  * Playwright reports success. Call it between choosing a day and clicking a time.
  */
-export async function waitUntilAtRest(target: Locator, page: Page) {
+export async function waitUntilAtRest(target: Locator) {
   await target.waitFor()
-  let previous: string | undefined
+  let reference: Awaited<ReturnType<Locator['boundingBox']>> = null
   let unchanged = 0
   await expect
     .poll(
       async () => {
-        // Two frames per sample, so a scroll that starts on the next frame is seen.
-        await page.evaluate(
-          () =>
-            new Promise<void>((resolve) =>
-              requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-            ),
-        )
-        const box = JSON.stringify(await target.boundingBox())
-        unchanged = box === previous ? unchanged + 1 : 0
-        previous = box
+        const box = await target.boundingBox()
+        // Compare to the start of the quiet period so small movements cannot accumulate.
+        if (
+          box &&
+          reference &&
+          Math.abs(box.x - reference.x) < 0.5 &&
+          Math.abs(box.y - reference.y) < 0.5 &&
+          Math.abs(box.width - reference.width) < 0.5 &&
+          Math.abs(box.height - reference.height) < 0.5
+        ) {
+          unchanged += 1
+        } else {
+          reference = box
+          unchanged = 0
+        }
         return unchanged
       },
-      { message: 'The time should be at rest in the top-level viewport', intervals: [0] },
+      // Three samples span at least 100 ms without waiting for page animation callbacks.
+      { message: 'The target should be at rest in the top-level viewport', intervals: [50] },
     )
     .toBeGreaterThanOrEqual(2)
 }
@@ -1842,7 +1848,7 @@ export async function pickSlot(scope: Page | Locator | FrameLocator, page: Page)
       if (date && date >= cutoff) {
         await day.click()
         const slot = scope.locator('.slots button').first()
-        await waitUntilAtRest(slot, page)
+        await waitUntilAtRest(slot)
         await slot.click()
         return
       }

@@ -146,7 +146,7 @@ for (const selected of ['en', 'zh-CN'] as const) {
       if (await days.count()) {
         await days.last().click()
         const slot = frame.locator('.slots button').first()
-        await waitUntilAtRest(slot, page)
+        await waitUntilAtRest(slot)
         await slot.click()
         break
       }

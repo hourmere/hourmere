@@ -29,7 +29,7 @@ async function chooseSlot(page: Page) {
         await expect(page.locator('.slots button').first()).toBeVisible()
         await fits(page, 'French slot chips')
         const slot = page.locator('.slots button').first()
-        await waitUntilAtRest(slot, page)
+        await waitUntilAtRest(slot)
         await slot.click()
         return
       }
