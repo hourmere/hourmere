@@ -41,7 +41,7 @@ for (const mode of ['inline', 'popup'] as const) {
     await dialog.getByRole('button', { name: 'Copy embed code', exact: true }).click()
     await expect(dialog.getByRole('status').filter({ hasText: /^Copied$/ })).toBeVisible()
     const copied = await page.evaluate(
-      () => (window as Window & { copiedEmbedCode: string }).copiedEmbedCode,
+      () => (window as typeof window & { copiedEmbedCode: string }).copiedEmbedCode,
     )
     expect(copied).toBe(displayed)
     expect(copied).toContain(`data-hourmere-${mode}`)
