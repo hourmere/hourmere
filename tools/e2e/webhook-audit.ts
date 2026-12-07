@@ -18,10 +18,13 @@ export const webhookAuditPages = [
   { id: 'webhooks-create', title: 'Create webhook with all event choices available' },
   { id: 'webhooks-edit', title: 'Edit webhook with a stored workflow subscription' },
   // Each confirmation has different consequences and needs a clear label and safe focus target.
-  { id: 'webhooks-rotate-confirm', title: 'Confirm replacing a webhook signing secret' },
+  {
+    id: 'webhooks-rotate-confirm',
+    title: 'Choose a grace period before rotating a signing secret',
+  },
   { id: 'webhooks-delete-confirm', title: 'Confirm permanently deleting a webhook' },
   // A representative unbroken string exercises wrapping next to the explicit copy control.
-  { id: 'webhooks-secret', title: 'One-time webhook signing secret with a synthetic marker' },
+  { id: 'webhooks-secret', title: 'One-time webhook signing secret with its grace deadline' },
   // Long IDs, localized times, all outcomes and the page action exercise wrapping and reading order.
   { id: 'webhook-delivery-history', title: 'Webhook deliveries with all four outcomes' },
   // A successful empty read has different copy and actions from a pagination failure.
@@ -38,6 +41,7 @@ type Webhook = components['schemas']['Webhook']
 type Delivery = components['schemas']['WebhookDelivery']
 type DeliveryPage =
   operations['listWebhookDeliveries']['responses'][200]['content']['application/json']
+type Rotation = operations['rotateWebhookSecret']['responses'][200]['content']['application/json']
 
 export function isWebhookAuditPage(id: string): id is WebhookAuditPageId {
   return webhookAuditPages.some((entry) => entry.id === id)
@@ -56,6 +60,10 @@ const events: Webhook['events'] = [
 ]
 const apiPath = '/api/v1/webhooks'
 const deliveryPath = `${apiPath}/${id}/deliveries`
+const rotation = {
+  secret: 'syntheticauditmarker'.repeat(4),
+  graceEndsAt: '2030-01-08T10:00:00.000Z',
+} satisfies Rotation
 
 const pendingDelivery: Delivery = {
   id: '72300000-0000-4000-8000-000000000004',
@@ -157,13 +165,12 @@ export async function openWebhookAuditPage(
       state === 'webhooks-secret' &&
       pathname === `${apiPath}/${id}/rotate-secret` &&
       request.method() === 'POST'
-    )
-      return route.fulfill({
-        json: {
-          secret: 'syntheticauditmarker'.repeat(4),
-          graceEndsAt: '2026-11-29T12:00:00Z',
-        },
-      })
+    ) {
+      if (request.postDataJSON()?.gracePeriodHours !== 24) {
+        return route.fulfill({ status: 400, json: { error: 'invalid_request' } })
+      }
+      return route.fulfill({ json: rotation })
+    }
     return route.abort()
   }
   const instanceUrl = `${app.url}/api/v1/instance`
@@ -251,15 +258,31 @@ export async function openWebhookAuditPage(
       if (state !== 'webhooks-edit') {
         const remove = state === 'webhooks-delete-confirm'
         await button(remove ? 'Delete webhook…' : 'Rotate signing secret…').press('Enter')
-        const confirmation = main.locator('.webhook-confirm')
-        await confirmation
-          .getByRole('button', { name: t('Go back'), exact: true })
-          .and(confirmation.locator(':focus'))
-          .waitFor()
-        const confirm = confirmation.getByRole('button', {
-          name: t(remove ? 'Delete webhook' : 'Rotate signing secret'),
-          exact: true,
-        })
+        const name = t(remove ? 'Delete webhook' : 'Rotate signing secret')
+        const confirmation = main.getByRole('region', { name, exact: true })
+        const back = confirmation.getByRole('button', { name: t('Go back'), exact: true })
+        if (remove) {
+          await back.and(confirmation.locator(':focus')).waitFor()
+        } else {
+          const grace = confirmation.getByRole('combobox', { name: t('Grace period'), exact: true })
+          await grace.and(confirmation.locator(':focus')).waitFor()
+          await grace
+            .getByRole('option', { name: t('24 hours'), selected: true, exact: true })
+            .waitFor({ state: 'attached' })
+          await grace
+            .getByRole('option', { name: t('Switch immediately (0 hours)'), exact: true })
+            .waitFor({ state: 'attached' })
+          await confirmation
+            .getByText(
+              t(
+                'During a grace period, your receiver must accept multiple comma-separated signatures and verify any valid one.',
+              ),
+              { exact: true },
+            )
+            .waitFor()
+          await back.waitFor()
+        }
+        const confirm = confirmation.getByRole('button', { name, exact: true })
         await confirm.waitFor()
         if (state === 'webhooks-secret') {
           await confirm.press('Enter')
@@ -268,6 +291,9 @@ export async function openWebhookAuditPage(
             .getByRole('heading', { name: t('Signing secret'), exact: true })
             .and(disclosure.locator(':focus'))
             .waitFor()
+          const deadline = t('Switch your receiver to the new secret by {date}.')
+          await disclosure.getByText(deadline.slice(0, deadline.indexOf('{date}'))).waitFor()
+          await disclosure.getByText(rotation.secret, { exact: true }).waitFor()
           await disclosure
             .getByRole('button', { name: t('Copy signing secret'), exact: true })
             .waitFor()

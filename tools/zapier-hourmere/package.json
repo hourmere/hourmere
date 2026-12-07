@@ -61,7 +61,7 @@
     "electron-to-chromium": "1.5.463",
     "flow-estree": "0.337.0",
     "flow-parser": "0.337.0",
-    "glob": "14.0.4",
+    "glob": "14.0.6",
     "ip-address": "10.7.4",
     "magic-string": "1.4.3",
     "make-dir": {

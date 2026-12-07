@@ -33,6 +33,50 @@ h1#_top {
   font-weight: 800;
 }
 
+/* Give the wordmark its own row when the search and menu would squeeze it. */
+@media screen and (max-width: 17rem) {
+  :root[data-has-sidebar] {
+    --docs-nav-control-row: 2.5rem;
+    --sl-nav-height: 5.375rem;
+    --sl-nav-pad-x: 0.5rem;
+    --sl-nav-pad-y: 0.5rem;
+  }
+
+  [data-has-sidebar] header.header {
+    padding-inline-end: var(--sl-nav-pad-x);
+  }
+
+  [data-has-sidebar] header.header > .header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1fr var(--docs-nav-control-row);
+    gap: 0;
+  }
+
+  .site-title {
+    gap: 0.5rem;
+    line-height: 1.4;
+  }
+
+  .site-title img {
+    height: 1.5rem;
+  }
+
+  .sl-menu-button {
+    top: calc(
+      var(--sl-nav-height) -
+      var(--sl-nav-pad-y) -
+      (var(--docs-nav-control-row) + var(--sl-menu-button-size)) /
+      2
+    );
+  }
+
+  /* The current section is still highlighted in the contents list. */
+  mobile-starlight-toc .display-current {
+    display: none;
+  }
+}
+
 /* Documentation tables. Cells are classified at build time (src/docs-tables.ts):
    data-cell="short" holds a label or identifier, "code" a long code value with <wbr> after
    its separators, and "prose" running text. Columns keep readable minimum widths and the
@@ -141,6 +185,13 @@ h1#_top {
   }
 }
 
+/* Let classified cells shrink when a card cannot fit the 15rem prose minimum and its insets. */
+@container docs (max-width: 17.25rem) {
+  .sl-markdown-content td[data-cell] {
+    min-width: 0;
+  }
+}
+
 /* Touch copy controls get their own row, including for unwrapped dotenv blocks. */
 @media (max-width: 50rem), (hover: none) {
   .expressive-code .frame > .copy {
@@ -150,7 +201,8 @@ h1#_top {
   }
 }
 
-@media screen and (max-height: 500px) {
+/* Keep the contents navigation in flow when there is little height at the chosen text size. */
+@media screen and (max-height: 31.25rem) {
   mobile-starlight-toc nav {
     position: static;
   }

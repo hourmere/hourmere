@@ -319,6 +319,17 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
       .executeTakeFirstOrThrow()
     return { id, claim, text, location: response.headers.get('location') }
   }
+  async function asHistoricalClaim(claim: Awaited<ReturnType<typeof provision>>['claim']) {
+    return db.transaction().execute(async (trx) => {
+      // Re-create the fixture with the same data an upgrade preserves from the old schema.
+      await trx.deleteFrom('scim_user_claims').where('id', '=', claim.id).execute()
+      return trx
+        .insertInto('scim_user_claims')
+        .values({ ...claim, purpose: null })
+        .returningAll()
+        .executeTakeFirstOrThrow()
+    })
+  }
   async function representation(served: { url: string }, organization: Team, id: string) {
     const response = await fetch(`${served.url}/scim/v2/${organization.id}/Users/${id}`, {
       headers: { authorization: `Bearer ${organization.secret}` },
@@ -451,11 +462,16 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
   }
 
   /** Mailbox and own-account proof: only the signed-in, verified addressee completes. */
-  async function verifyCompletion(served: Served) {
+  async function verifyCompletion(served: Served, historical = false) {
     const organization = await team()
     const address = `Pat.${unique()}@Example.com`
-    const { id, claim, text } = await provision(served, organization, address)
-    expect(claim).toMatchObject({ completed_at: null, invalidated_at: null })
+    const { id, claim: issuedClaim, text } = await provision(served, organization, address)
+    expect(issuedClaim).toMatchObject({
+      purpose: 'invitation',
+      completed_at: null,
+      invalidated_at: null,
+    })
+    const claim = historical ? await asHistoricalClaim(issuedClaim) : issuedClaim
     const invitationId = claim.invitation_id as string
     expect(invitationId).toEqual(expect.any(String))
     const pat = await person(address.toLowerCase())
@@ -984,15 +1000,17 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
       adminAddress,
     )
     const held = await provision(served, organization, adminAddress)
-    expect(held.claim.invitation_id).toBeNull()
+    expect(held.claim).toMatchObject({ invitation_id: null, purpose: 'sso_enrollment' })
+    // Exact invitation matching also protects unclassified historical claims.
+    await asHistoricalClaim(held.claim)
     // Another entry's claim holds the owner's invitation.
     const sharedAddress = `shared-${unique()}@example.com`
     const first = await provision(served, organization, sharedAddress)
     const second = await provision(served, organization, sharedAddress)
-    expect(second.claim.invitation_id).toBeNull()
+    expect(second.claim).toMatchObject({ invitation_id: null, purpose: 'sso_enrollment' })
     // An existing member's address.
     const memberClaim = await provision(served, organization, organization.memberEmail)
-    expect(memberClaim.claim.invitation_id).toBeNull()
+    expect(memberClaim.claim).toMatchObject({ invitation_id: null, purpose: 'sso_enrollment' })
     const nullClaims = [held, second, memberClaim]
     const before = await snapshot(organization.id)
     const heldPerson = await person(adminAddress)
@@ -1185,19 +1203,23 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
         expect(flag).toContain('requires SCIM on, SAML on and explicit owner binding')
       else expect(flag, step).toMatch(/^Explicit SSO claim flow hard-off/)
     }
+    for (const sentence of [
+      'Owner, admin and legacy compound roles are ineligible.',
+      'The supplied ID never breaks a tie.',
+      'Neither occupied-address creation nor renewal queues mail or spends invitation budget.',
+      'Turning SCIM off refuses claim start, renewal and completion without doing an ordinary self-link.',
+    ])
+      expect(says(sentence), sentence).toBe(true)
   })
 
   it('documents the explicit SSO claim eligibility, side effects and switch rules', () => {
     for (const sentence of [
       'Implicit SCIM claim completion through ordinary OIDC self-link must be hard-off in production before any deployment.',
-      'Owner, admin and legacy compound roles are ineligible for directory attachment through this flow.',
       'The member can omit `scimUserId` when the proven mailbox identifies exactly one eligible claim in the bound connection.',
       'Require the ID only to disambiguate the intended entry.',
-      'The supplied ID never breaks a tie.',
-      'Neither occupied-address creation nor renewal queues mail or spends invitation budget.',
       'Attachment creates no child membership and writes no child journal entry.',
       'That write records `scim_membership.added` in the child journal in the same transaction as the roster addition.',
-      'Turning SCIM off refuses claim start, renewal and completion without doing an ordinary self-link, while ordinary SSO continues under its own policy.',
+      'Ordinary SSO continues under its own policy.',
       'Turning the bound SSO protocol off refuses claim start, renewal and completion with `404 sso_disabled`, even if SCIM and the other protocol are on.',
     ])
       expect(says(sentence), sentence).toBe(true)
@@ -1205,6 +1227,8 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
 
   it("completes a SCIM-issued invitation's claim on acceptance by its addressee", async () =>
     verifyCompletion(await instance()))
+  it('completes an unclassified claim on acceptance of its exact invitation', async () =>
+    verifyCompletion(await instance(), true))
   it('lets an existing same-email account prove itself, without disclosing it', async () =>
     verifySameEmail(await instance()))
   it(
@@ -1217,7 +1241,10 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
   it('refuses admission while a local or SCIM blocker exists', async () =>
     verifyTombstones(await instance()))
 
-  async function rehireFixture(served: Served) {
+  async function rehireFixture(
+    served: Served,
+    replacementIdentifiers?: { userName: string; externalId?: string },
+  ) {
     const organization = await team()
     const mailbox = `rehire-${unique()}@example.com`
     const account = await person(mailbox)
@@ -1238,7 +1265,12 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
         ...(body && { body: JSON.stringify(body) }),
       })
     expect((await lifecycle('DELETE', first.id)).status).toBe(204)
-    const fresh = await provision(served, organization, mailbox, identifiers)
+    const fresh = await provision(
+      served,
+      organization,
+      mailbox,
+      replacementIdentifiers ?? identifiers,
+    )
     expect(fresh.id).not.toBe(first.id)
     expect(fresh.claim).toMatchObject({ invitation_id: null, completed_at: null })
     const blockers = () =>
@@ -1268,6 +1300,7 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
   it('readmits the same account to its retained membership by confirming the fresh claim', async () => {
     const served = await instance()
     const f = await rehireFixture(served)
+    expect(f.fresh.claim.purpose).toBe('retained_member_readmission')
     const before = await snapshot(f.organization.id)
     expect(await f.blockers()).toEqual([
       expect.objectContaining({ user_id: f.account, scim_user_id: f.first.id, cleared_at: null }),
@@ -1327,6 +1360,45 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
     expect(await f.blockers()).toContainEqual(
       expect.objectContaining({ scim_user_id: f.fresh.id, cleared_at: null }),
     )
+  })
+
+  it('readmits a retained member through an unclassified claim and a matching retired suspension', async () => {
+    const f = await rehireFixture(await instance())
+    const claim = await asHistoricalClaim(f.fresh.claim)
+    expect((await f.confirm()).status).toBe(204)
+    const after = await snapshot(f.organization.id)
+    expect(after.claims.find(({ id }) => id === claim.id)).toMatchObject({
+      purpose: null,
+      completed_at: expect.any(Date),
+    })
+    expect(after.entries.find(({ id }) => id === f.fresh.id)?.linked_user_id).toBe(f.account)
+    expect(await f.blockers()).toEqual([
+      expect.objectContaining({ scim_user_id: f.first.id, cleared_at: expect.any(Date) }),
+    ])
+  })
+
+  it('refuses retained-member re-admission for an enrollment claim even after its User matches', async () => {
+    const f = await rehireFixture(await instance(), { userName: `different-${unique()}` })
+    expect(f.fresh.claim.purpose).toBe('sso_enrollment')
+    const updated = await f.lifecycle('PUT', f.fresh.id, {
+      schemas: [SCIM_URN.user],
+      ...f.identifiers,
+      emails: [{ value: f.mailbox, type: 'work', primary: true }],
+    })
+    expect(updated.status).toBe(200)
+    await updated.body?.cancel()
+    const before = await snapshot(f.organization.id)
+    const blocks = await f.blockers()
+    expect(before.claims.find(({ id }) => id === f.fresh.claim.id)).toMatchObject({
+      purpose: 'sso_enrollment',
+      completed_at: null,
+      invalidated_at: null,
+    })
+    const refused = await f.confirm()
+    expect(refused.status).toBe(403)
+    expect(await refused.json()).toEqual(denied)
+    expect(await snapshot(f.organization.id)).toEqual(before)
+    expect(await f.blockers()).toEqual(blocks)
   })
 
   it.each(['local suspension', 'local removal', 'live SCIM suspension'] as const)(

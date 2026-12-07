@@ -8,6 +8,7 @@
 import {
   admitInvitation,
   type EnqueueInvitationEmail,
+  hasRetainedScimMember,
   invitationLifetimeMs,
   invitationRefusalCode,
   type ReserveInvitationEmail,
@@ -106,7 +107,7 @@ async function create(
         const connection = await lockScimWriteConnection(trx, principal)
         await validateScimManager(trx, principal.organizationId, connection, entry.manager_id)
         // Live uniqueness is the database's: a duplicate fails here, before any invitation.
-        const { id } = await trx
+        const { id, normalized_user_name } = await trx
           .insertInto('scim_users')
           .values({
             ...entry,
@@ -114,7 +115,7 @@ async function create(
             organization_id: principal.organizationId,
             connection_id: connection,
           })
-          .returning('id')
+          .returning(['id', 'normalized_user_name'])
           .executeTakeFirstOrThrow()
         await writeAuditEvent(trx, {
           organizationId: principal.organizationId,
@@ -189,9 +190,17 @@ async function create(
             admitted = undefined
           if (!admitted) await sql`ROLLBACK TO SAVEPOINT scim_user_invitation`.execute(trx)
           await sql`RELEASE SAVEPOINT scim_user_invitation`.execute(trx)
-          // The same pending claim either way. Without an invitation nothing is sent and
-          // the claim lasts as long as an invitation would; the SSO linking completion step
-          // proves and links the person's own account.
+          let purpose = 'invitation'
+          if (!admitted) {
+            const retained = await hasRetainedScimMember(trx, {
+              organizationId: principal.organizationId,
+              connectionId: connection,
+              normalizedUserName: normalized_user_name,
+              externalId: entry.external_id,
+              mailbox,
+            })
+            purpose = retained ? 'retained_member_readmission' : 'sso_enrollment'
+          }
           await trx
             .insertInto('scim_user_claims')
             .values({
@@ -199,6 +208,7 @@ async function create(
               connection_id: connection,
               scim_user_id: id,
               invitation_id: admitted?.invitation.id ?? null,
+              purpose,
               work_email: mailbox,
               expires_at:
                 admitted?.invitation.expiresAt ??

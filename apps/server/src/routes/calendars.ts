@@ -101,12 +101,14 @@ export function calendarRoutes(deps: CalendarDeps): RouteModule {
         method: 'get',
         path: '/api/v1/calendar-connections',
         tags: ['Calendars'],
-        summary: "The caller's connected Google and Microsoft accounts and calendars",
+        summary: "List the caller's connected accounts and calendars",
+        description:
+          "Browser sessions include the owner's CalDAV connections. API keys receive Google and Microsoft connections. The default destination calendar ID is returned only when its calendar is visible in the list.",
         security: authenticated,
         middleware: caller,
         responses: {
           200: {
-            description: 'Connection metadata only; never OAuth credentials',
+            description: 'Connection metadata without provider credentials',
             content: json(CalendarConnections),
           },
           ...errorResponses({}),

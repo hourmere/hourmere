@@ -66,18 +66,21 @@ const probeTool = defineTool({
     idempotentHint: false,
     openWorldHint: true,
   },
-  async run({ outcome }, call) {
+  async run({ outcome, text }, call) {
     switch (outcome) {
       case 'domain':
         throw new DomainError('conflict', 'slot_taken', 'Someone else just booked this time')
       case 'caused':
         throw new DomainError('invalid', 'bad_thing', 'Bad thing', {
-          cause: new Error('duplicate key value\nKey (email)=(a@b.c) secret-detail'),
+          cause:
+            text === undefined
+              ? new Error('duplicate key value\nKey (email)=(a@b.c) secret-detail')
+              : { nested: [text] },
         })
       case 'weird':
         throw new DomainError('weird' as DomainErrorKind, 'weird_thing')
       case 'bug':
-        throw new Error('db password is hunter2')
+        throw new Error(text ?? 'db password is hunter2')
       case 'bad_output':
         return { outcome: 1 } as unknown as { outcome: string; caller: string }
       case 'limited':
@@ -500,7 +503,8 @@ describe('MCP transport', () => {
         lines.push(args.join(' '))
       }),
     )
-    const huge = `tool${'n'.repeat(500_000)}`
+    const signingSecret = `whsec_${'w'.repeat(43)}`
+    const huge = `${signingSecret}${'n'.repeat(500_000)}`
     try {
       // A 2026-07-28 request whose Mcp-Name header does not match the body.
       const res = await app.request(url, {
@@ -532,6 +536,7 @@ describe('MCP transport', () => {
       for (const spy of spies) spy.mockRestore()
     }
     expect(lines).toHaveLength(1)
+    expect(lines[0]?.includes(signingSecret)).toBe(false)
     expect(lines[0]).toMatch(/WARN POST \/mcp: MCP protocol request failed$/)
   })
 
@@ -754,6 +759,33 @@ describe('MCP tool results', () => {
       expect(lines[0]).not.toContain('\n')
     },
   )
+
+  it('redacts a webhook signing secret from a tool error that repeats its arguments', async () => {
+    const signingSecret = `whsec_${'w'.repeat(43)}`
+    const lines = await errorLines(async () => {
+      const result = await call({ outcome: 'bug', text: `Rejected input ${signingSecret}` })
+      expect(textOf(result)).toEqual({ error: 'internal_error' })
+    })
+    expect(lines).toHaveLength(1)
+    expect(lines[0]?.includes(signingSecret)).toBe(false)
+    expect(lines[0]).toContain('Rejected input [redacted webhook signing secret]')
+  })
+
+  it.each([
+    ['inside a nested string', 'Rejected input'],
+    // The URL query is scrubbed before final clipping, so the inspect cutoff is visible.
+    ['across the nested string limit', 'https://example.invalid/?'.padEnd(1989, 'x')],
+  ])('redacts a webhook signing secret %s', async (_case, prefix) => {
+    const signingSecret = `whsec_${'w'.repeat(43)}`
+    const lines = await errorLines(() =>
+      call({ outcome: 'caused', text: `${prefix} ${signingSecret}` }),
+    )
+
+    expect(lines).toHaveLength(1)
+    expect(lines[0]?.includes('whsec_')).toBe(false)
+    expect(lines[0]).toContain("nested: [ '")
+    expect(lines[0]).toContain('[redacted webhook signing secret]')
+  })
 
   it('answers invalid arguments with invalid_request naming the fields', async () => {
     const result = await call({ outcome: 'nope', count: 1.5, extra: true })

@@ -22,8 +22,6 @@ export const calendars = {
     '断开连接会停止同步及预约更新，删除已保存的凭证和本地日历数据，但保留服务器上的现有事件。请另行在服务商处撤销应用专用密码。',
   'CalDAV could not complete this request. Check your server, app password and calendar permissions, then try again. Your saved connection has not been replaced by failed discovery.':
     'CalDAV 无法完成此请求。请检查服务器、应用专用密码和日历权限后重试。发现失败不会替换已保存的连接。',
-  'Use your Apple Account login and an app-specific password with two-factor authentication enabled. Never enter your primary Apple Account password. iCloud shard origins may need exact operator approval; real-account compatibility has not been verified.':
-    '请使用 Apple 账号登录名，并在启用双重认证后使用应用专用密码。请勿输入 Apple 账号主密码。iCloud 分片来源可能需要管理员逐个授权；尚未验证真实账号兼容性。',
   'Use your Nextcloud DAV URL, including any installation prefix, ending in /remote.php/dav/. Use a dedicated app password. Private servers need operator configuration and verified HTTPS.':
     '请使用 Nextcloud DAV 网址，保留安装路径前缀，并以 /remote.php/dav/ 结尾。请使用专用应用密码。私有服务器需要管理员配置及有效的 HTTPS 验证。',
   'Use your full Fastmail username and an app password with calendar access. Basic plans do not support CalDAV.':
@@ -182,4 +180,8 @@ export const calendars = {
   'Microsoft Calendar has limited requests temporarily.': 'Microsoft 日历已暂时限制请求。',
   'A booking copy needs attention.': '有一个预约副本需要处理。',
   'Choose a Microsoft calendar you own.': '请选择你拥有的 Microsoft 日历。',
+
+  // iCloud CalDAV
+  'Use your Apple Account login and an app-specific password with two-factor authentication enabled. Never enter your primary Apple Account password. Real-account compatibility has not been verified.':
+    '请使用 Apple 账号登录名，并在启用双重认证后使用应用专用密码。请勿输入 Apple 账号主密码。尚未验证真实账号兼容性。',
 } as const

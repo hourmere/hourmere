@@ -22,6 +22,7 @@ const dependentMigrations = [
   // 0198 extends the audit details constraint that 0197 replaces.
   '0198_team_booking_bulk_execution.sql',
   '0200_custom_role_membership_lifecycle.sql',
+  '0207_scim_claim_purpose.sql',
 ]
 
 async function records(pool: pg.Pool, tables?: { schema: string; name: string }[]) {
@@ -52,7 +53,7 @@ async function predecessor() {
   let database: TestDatabase | undefined
   try {
     // Keep modeling the out-of-order upgrade from an instance with later independent
-    // migrations. The hierarchy, Group and custom-role references need keys created by 0073.
+    // migrations. The hierarchy, Group, custom-role and claim-purpose migrations need 0073.
     for (const file of (await readdir(migrationsDir)).filter(
       (f) => f.endsWith('.sql') && f !== migration && !dependentMigrations.includes(f),
     )) {

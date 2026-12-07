@@ -332,10 +332,15 @@ attempts with different users.
 Do not enable the disabled general `/api/auth/link-social` route to implement this.
 
 Ordinary SSO self-linking leaves the member's directory-management status unchanged.
-New-enrollment SCIM claims complete only through explicit acceptance of a SCIM-issued
-invitation with Hourmere mailbox proof, including when SSO supplies the sign-in flow.
-Claim completion through SSO linking is hard-off in production until the corresponding
-work ships. See [SCIM claim completion and rollout](scim.md#ordered-implementation-plan).
+In current production, new-enrollment SCIM claims complete only through explicit
+acceptance of the exact invitation bound to the claim with Hourmere mailbox proof,
+including when SSO supplies the sign-in flow. Implicit SCIM claims during OIDC self-link
+stay disabled. The planned S6b claim intent reuses the link operation and the existing
+completion POST, with a current owner binding, a current ordinary membership, fresh
+independent mailbox proof and explicit member consent. The callback stages the claim,
+and confirmation rechecks the exact claim and its proof in the transaction that records
+the SSO link and SCIM attachment. The explicit branch stays hard-off until its
+protocol-specific release. See [SCIM claim completion through SSO linking](scim.md#claim-completion-through-sso-linking).
 
 An unlinked IdP subject never creates a second user or an automatic link. Whether or
 not its email matches an existing account, and whatever `email_verified` says, the

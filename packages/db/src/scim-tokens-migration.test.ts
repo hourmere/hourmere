@@ -23,6 +23,7 @@ const dependentMigrations = [
   // 0198 extends the audit details constraint that 0197 replaces.
   '0198_team_booking_bulk_execution.sql',
   '0200_custom_role_membership_lifecycle.sql',
+  '0207_scim_claim_purpose.sql',
 ]
 async function records(pool: pg.Pool) {
   const tables = (

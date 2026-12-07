@@ -807,7 +807,8 @@ schedule edits and date overrides use the REST API or web app.
 The two connection tools take `{}` and call the same services as
 `GET /api/v1/calendar-connections` and `GET /api/v1/conference-connections`. They read only
 the caller's own connections across organizations and make no provider requests. `read`/`full`
-API keys and enabled MCP OAuth grants can use both tools. The user's own `full` API keys can change calendar
+API keys and enabled MCP OAuth grants can use both tools. CalDAV connections and any CalDAV
+writeback destination appear only in the owner's browser session. The user's own `full` API keys can change calendar
 conflict selection, the writeback destination, refresh the calendar list and sync now through
 REST. They can also select their own meeting-mode Zoom connection on event types they
 actually host, subject to the same organization permissions as browser sessions.

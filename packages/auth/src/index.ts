@@ -120,7 +120,12 @@ export {
   invitationRefusalCode,
   type ReserveInvitationEmail,
 } from './invitations.ts'
-export { escapeControlCharacters, redactLogDetails } from './log.ts'
+export {
+  escapeControlCharacters,
+  inspectLogDetails,
+  redactLogDetails,
+  redactWebhookSigningSecrets,
+} from './log.ts'
 export { MAGIC_LINK_CONFIRM_PATH, MAGIC_LINK_VERIFY_PARAMS } from './magic-link.ts'
 export {
   type BoundMcpOAuthIntent,
@@ -667,6 +672,7 @@ export {
   scimClaimAdmissionOnly,
   scimClaimCompletion,
 } from './scim-claims.ts'
+export { hasRetainedScimMember } from './scim-readmission.ts'
 export {
   authenticateScimToken,
   createScimToken,

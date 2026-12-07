@@ -580,15 +580,26 @@ describe('matrix-derived report completeness', () => {
         ),
       ).toBe(true)
     }
-    // Confirm the CLI applies the same selector to complete Playwright titles.
-    // Collect axe concurrently to guard against one suite affecting the other.
+  }, 30_000)
+
+  it('lists layout and axe shards with isolated suite selection', async () => {
+    // Give the CLI check its own test so the full layout listing does not share its deadline.
     const previousSuite = process.env.HOURMERE_UI_SUITE
-    const [, firstShard] = await Promise.all([
-      fullAxeMatrix(),
+    const [axeShard, firstShard] = await Promise.all([
+      listExpectedReports('a11y', '1/4'),
       listExpectedReports('layout', `1/${layoutShardCount}`),
     ])
     expect(process.env.HOURMERE_UI_SUITE).toBe(previousSuite)
-    expect(firstShard.map(reportIdentity).sort()).toEqual(shards[0]?.map(reportIdentity).sort())
+    expect(axeShard.length).toBeGreaterThan(0)
+    const viewport = layoutViewports[0]
+    const expected = auditPages.flatMap(({ id: page }) =>
+      auditLocales(page).flatMap((locale) =>
+        (['light', 'dark'] as const).map((theme) =>
+          reportIdentity({ kind: 'layout', page, viewport, locale, theme }),
+        ),
+      ),
+    )
+    expect(firstShard.map(reportIdentity).sort()).toEqual(expected.sort())
   }, 30_000)
 
   it('partitions the full axe matrix across CI shards without running browsers', async () => {

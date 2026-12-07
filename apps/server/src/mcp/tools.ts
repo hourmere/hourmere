@@ -1,14 +1,15 @@
 // The MCP tool framework: each tool declares its schemas, annotations and a handler that
 // calls the service layer; runTool turns the outcome into an MCP tool result with the same
 // error codes and messages as the REST API.
-import { inspect } from 'node:util'
 import { getOpenApiMetadata } from '@asteasolutions/zod-to-openapi'
 import { z } from '@hono/zod-openapi'
 import {
   ApiKeyScopeError,
   apiKeyAllows,
   InvalidApiKeyError,
+  inspectLogDetails,
   type Principal,
+  redactWebhookSigningSecrets,
   requireApiKeyOperation,
 } from '@hourmere/auth'
 import {
@@ -189,8 +190,9 @@ export function clip(text: string, max: number): string {
  */
 function describeIssues(issues: readonly z.core.$ZodIssue[]): string {
   const parts = issues.map((i) => {
-    const path = i.path.map((p) => clip(String(p), 100)).join('.')
-    return clip(path ? `${path}: ${i.message}` : i.message, 300)
+    const path = i.path.map((p) => clip(redactWebhookSigningSecrets(String(p)), 100)).join('.')
+    const message = redactWebhookSigningSecrets(i.message)
+    return clip(path ? `${path}: ${message}` : message, 300)
   })
   return clip(parts.join('; '), 2000)
 }
@@ -275,7 +277,7 @@ export async function runTool(
     privateDiagnostics
       ? '[private request diagnostic omitted]'
       : privateInput
-        ? redactOneTimeLogDetails(inspect(detail, { breakLength: Number.POSITIVE_INFINITY }))
+        ? redactOneTimeLogDetails(inspectLogDetails(detail))
         : detail
   try {
     requireApiKeyOperation(call.caller, `mcp:${tool.name}`)

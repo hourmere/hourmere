@@ -234,6 +234,44 @@ describe.skipIf(!process.env.DATABASE_URL)('CalDAV browser HTTP boundary (real P
       }
     expect(transport).not.toHaveBeenCalled()
   })
+  it('lists CalDAV connections and their default destination only for the owner session', async () => {
+    const caldav = await save()
+    const calendar = await db
+      .selectFrom('calendars')
+      .select('id')
+      .where('connection_id', '=', caldav.id)
+      .executeTakeFirstOrThrow()
+    const google = await db
+      .insertInto('calendar_connections')
+      .values({
+        user_id: owner.user.id,
+        provider: 'google',
+        external_account_id: 'synthetic-google-account',
+        credentials: Buffer.from('unused-fixture'),
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    const endpoint = '/api/v1/calendar-connections'
+    const session = await request(endpoint, 'GET')
+    expect(session.status).toBe(200)
+    expect(await session.json()).toMatchObject({
+      destinationCalendarId: calendar.id,
+      data: expect.arrayContaining([
+        expect.objectContaining({ id: caldav.id, provider: 'caldav' }),
+        expect.objectContaining({ id: google.id, provider: 'google' }),
+      ]),
+    })
+    const apiKey = await request(endpoint, 'GET', undefined, {
+      authorization: 'Bearer synthetic',
+      cookie: '',
+    })
+    expect(apiKey.status).toBe(200)
+    const listing = await apiKey.json()
+    expect(listing).toMatchObject({
+      destinationCalendarId: null,
+      data: [{ id: google.id, provider: 'google' }],
+    })
+  })
   it('does not reveal or reconnect another owner’s connection, including discovery', async () => {
     const { id, input } = await save()
     transport.mockClear()

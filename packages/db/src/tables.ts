@@ -1544,12 +1544,14 @@ export interface ScimUserClaims {
   invalidated_at: Timestamp | null;
   invitation_id: string | null;
   organization_id: string;
+  purpose: string | null;
   scim_user_id: string;
   work_email: string;
 }
 
 export interface ScimUsers {
   active: Generated<boolean>;
+  admission_revision: Generated<number>;
   connection_id: string;
   cost_center: string | null;
   created_at: Generated<Timestamp>;

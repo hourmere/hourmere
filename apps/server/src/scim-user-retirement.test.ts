@@ -262,6 +262,7 @@ describe.skipIf(!databaseUrl)('SCIM User retirement', () => {
     expect(retired).toEqual({
       ...original,
       active: false,
+      admission_revision: original.admission_revision + 1,
       retired_at: expect.any(Date),
       updated_at: expect.any(Date),
     })

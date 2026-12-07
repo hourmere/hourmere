@@ -55,6 +55,7 @@ export function CalDavConnect({
         serverUrl,
         username,
         password,
+        ...(provider === 'icloud' ? { preset: 'icloud' as const } : {}),
         ...(connectionId ? { connectionId } : {}),
       }
       if (calendars) {
@@ -147,7 +148,7 @@ export function CalDavConnect({
               {provider === 'icloud' && (
                 <p>
                   {t(
-                    'Use your Apple Account login and an app-specific password with two-factor authentication enabled. Never enter your primary Apple Account password. iCloud shard origins may need exact operator approval; real-account compatibility has not been verified.',
+                    'Use your Apple Account login and an app-specific password with two-factor authentication enabled. Never enter your primary Apple Account password. Real-account compatibility has not been verified.',
                   )}
                 </p>
               )}

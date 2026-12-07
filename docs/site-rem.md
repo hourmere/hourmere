@@ -1,5 +1,7 @@
 # Website rem sizing
 
+All eight conversion chunks are complete.
+
 ## Inventory
 
 The baseline covers styles authored in `apps/site` at `88803b6da`. The inventory parses
@@ -50,8 +52,8 @@ one column. The privacy and terms pages share this layout.
 
 This slice covers all 6 baseline font-size and 19 spacing declarations in
 `Legal.astro`, as well as its article width cap, contents column width and
-back-to-contents minimum target height. The remaining direct pixel lengths in
-the legal layout are border strokes and a corner radius.
+back-to-contents minimum target height. The legal layout retains fixed border
+strokes and the callout's corner radius from the shared design token.
 
 ## Shared site foundations and components (chunks 1–2)
 
@@ -75,23 +77,124 @@ covered the homepage at 320px, 360px, 1280px and both sides of all three
 breakpoints, plus `/privacy`, `/terms` and `/404` at 320px and 1280px, in both
 themes. Rendered box geometry and computed sizing also matched in those cases.
 
-## Remaining one-day chunks
+## Homepage hero and steps (chunk 3)
 
-The remaining inventory covers 23 baseline font-size and 57 spacing declarations
-with pixel lengths. Each chunk below is estimated at one working day including
-browser checks, for a total of six days.
+Chunk 3 is complete. The hero, its action row and the getting-started steps use
+rem sizing. The title and lead keep their fluid viewport terms with relative
+minimum and maximum sizes. The hero becomes a two-column grid at 60rem, and its
+copy and action links can wrap on narrow screens.
 
-| Chunk | Scope | Acceptance focus |
-| --- | --- | --- |
-| 3 | Homepage hero, CTA row and getting-started steps | Fluid heading sizing, wrapping actions and the hero breakpoint. |
-| 4 | Booking preview | Fit of seven day columns, available-time labels and card header at larger text sizes. |
-| 5 | Remaining homepage sections, including pricing, FAQs and closing CTA | Pricing grid readability, wrapped FAQ labels, list markers and long copy. |
-| 6 | Waitlist form and Worker error page | Input and action sizing, feedback in all form states, and the no-JavaScript return link. |
-| 7 | Custom 404 and standalone embed test page | Long headings and actions at narrow widths, plus the test widget's host layout. |
-| 8 | Documentation geometry review and site-wide recheck | Confirm the existing documentation sizing, table reflow, short-screen navigation and fixed-pixel exceptions. |
+At the 16px browser default, Chrome 158 matched the `4f4106db7` baseline in 36
+byte-identical full-page captures using software rasterization. Computed sizes
+and element boxes matched across all 18 viewport widths from 320px to 1280px in
+both themes. The comparison sampled the fluid type ranges and both sides of the
+steps and hero layout transitions.
 
-For each conversion, compare computed sizes at a 16px browser default and check
-200% text at 320 CSS pixels for clipping, overlap and horizontal page scroll.
-Check both sides of affected breakpoints. Review fixed lengths by purpose,
-particularly border strokes, focus outlines, visually hidden boxes and widget
-fixture dimensions.
+The site browser spec checks the hero at 959px and 960px with the 16px browser
+default, and at 1919px and 1920px with the 32px browser default. At 320px and
+200% text size in both themes, it checks the enlarged typography and touch
+target, the single-column steps, and the absence of clipping, overlap and
+horizontal page scroll.
+
+## Homepage booking illustration (chunk 4)
+
+Chunk 4 is complete. The booking preview uses rem for its width cap, typography,
+avatar, spacing, corners and shadows. The 1px border strokes stay fixed. The
+header can wrap, and container queries reflow the five weekday cells and six
+time slots when their columns no longer fit at the chosen text size.
+
+At the 16px browser default, shared Chrome 158 matched the `9cb78a08e` baseline
+in 34 byte-identical full-page homepage captures. Computed sizes and element
+boxes for the illustration matched at all 17 widths from 320px to 1280px in
+both light and dark themes.
+
+The site browser spec checks the original computed sizes and five-day,
+three-time column layout at a 16px browser default. At a 32px browser default
+and 320px viewport, it checks both themes for label fit, clipping, overlap and
+horizontal page scroll. At the same text size, it checks both sides of the time
+grid transition (449px and 450px) and the weekday grid transition (561px and
+562px).
+
+## Remaining homepage sections (chunk 5)
+
+Chunk 5 is complete. The agent section, calendar-data lists, self-hosted and
+Cloud cards, pricing grid, FAQs and closing actions use rem sizing. The checklist
+markers and their text indentation grow together. The FAQ dividers keep their
+1px strokes. The pricing grid has one column below 20rem, two from 20rem and
+four from 60rem.
+
+At the 16px browser default, shared Chrome 158 matched the `00e17a90c` baseline
+in 42 byte-identical full-page homepage captures. Computed sizes and element
+boxes matched in both themes at 17 widths from 320px to 1280px with the FAQs
+closed, and at four widths with the FAQs open and touch input enabled.
+
+The site browser spec checks both sides of the agent, self-hosting and pricing
+layout transitions at the 16px and 32px browser defaults. At a 32px browser
+default and 320px viewport, it checks both themes for readable plan prices,
+wrapping FAQ labels and answers, separation between checklist markers and
+text, and the absence of clipping, overlap and horizontal page scroll.
+
+## Waitlist form and Worker error page (chunk 6)
+
+Chunk 6 is complete. The waitlist uses rem sizing for its email input, form
+spacing, consent link, and feedback. Its hidden honeypot box and input border
+strokes keep their fixed pixel sizes. The Worker error page's return target and
+keyboard focus outline scale with text size.
+
+At the 16px browser default, shared Chrome 158 matched the `2e435eefa` baseline
+in 76 byte-identical full-page captures, with equal computed sizes and element
+boxes. The comparison covered both themes at seven widths from 320px to 1440px.
+It included all three form locations, native success, the Worker error and its
+focused return link, and each inline feedback state at 320px and 1280px.
+
+At a 32px browser default and 320px viewport in both themes, the site browser
+spec checks all three form locations, then exercises pending, success, invalid,
+rate-limited and unavailable feedback. It verifies reserved feedback space,
+keyboard focus, and the absence of clipping, overlap and horizontal page scroll.
+With JavaScript disabled, it verifies the native success notice, submits the
+native form, and follows the Worker error page's return link with the keyboard.
+
+## Custom 404 and standalone embed test page (chunk 7)
+
+Chunk 7 is complete. Both pages use rem for host spacing and the bounds of their
+fluid headings. The embed test page also scales its content width cap and popup
+button padding. The inline widget fixture remains 720px high.
+
+At the 16px browser default, shared Chrome 158 matched the `2e435eefa` baseline
+in 28 byte-identical full-page captures, with equal computed sizes and element
+boxes at the same seven widths in both themes. At a 32px browser default and
+320px viewport, the site browser spec checks both themes for wrapping and fit of
+the 404 actions and embed host controls, including the widget load failure
+message and the fixed-height fixture.
+
+## Documentation geometry and site-wide recheck (chunk 8)
+
+The documentation title, last-verified line, prose, and footer use Starlight's
+relative type tokens. Tables keep their scrollable grid at wider content widths
+and stack as labelled cards at 39rem. Cards drop their column minima at a
+content width of 17.25rem or less so that long identifiers and prose fit at 200%.
+The header gives the wordmark its own row at 17rem and keeps search and the menu
+reachable. The short-screen contents navigation threshold is 31.25rem,
+equivalent to 500px with default text and 1000px at 200%.
+
+At the 16px browser default, shared Chrome 158 matched the `35e96430b` baseline
+in 36 byte-identical full-page captures of the homepage, legal pages, 404,
+embed test and four documentation pages at 320px and 1280px in both themes.
+It also matched 14 viewport captures of the configuration page at the table
+and short-screen contents navigation transitions. Computed sizes and measured
+element boxes matched in all 50 cases.
+
+The site browser spec checks both sides of the table and contents navigation
+breakpoints at 16px and 32px browser defaults, and the header transition at
+32px. At 32px and 320px width, it checks both themes for uncut documentation
+content, usable search and navigation, accessible table headings, and copy
+controls that clear their code blocks. It also rechecks both legal pages in
+both themes. A separate layout sweep at that size covered all 57 published
+documentation routes in each theme. The 114 page loads and 162 card tables
+showed no horizontal overflow or clipping of the measured text.
+
+The site-wide inventory retains fixed pixels for border strokes, the 1×1
+visually hidden skip link, waitlist honeypot and stacked-table headers, and
+the 720px inline widget test fixture. The legal callout keeps its fixed stroke
+and radius. Marketing keyboard focus and the Worker return-link outline and
+offset use rem.

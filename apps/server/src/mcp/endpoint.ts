@@ -1,12 +1,13 @@
 // The remote MCP server: Streamable HTTP at /mcp on the same server as the REST API,
 // stateless, authenticated with API keys or optional OAuth grants. See https://hourmere.com/docs/mcp.
-import { inspect } from 'node:util'
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import {
   API_KEY_MCP_OPERATIONS,
   type CallerResolver,
   type createMcpOAuthResolver,
   escapeControlCharacters,
+  inspectLogDetails,
+  redactLogDetails,
 } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
 import { type AuthInfo, createMcpHandler, McpServer } from '@modelcontextprotocol/server'
@@ -85,20 +86,18 @@ type McpEnv = { Variables: { mcpCaller: McpCaller } }
 const MAX_LOG_TEXT = 2000
 
 /**
- * Logs one line with control characters escaped, as createApp does for REST errors, and cut
- * to MAX_LOG_TEXT: what the SDK reports repeats client input (methods, tool names, header
- * values), and an authenticated client must not be able to fill the disk.
+ * Redacts diagnostic text before clipping and escaping it, since tool errors can repeat
+ * client input. Bound the length so an authenticated client cannot fill the disk.
  */
 function logLine(level: 'ERROR' | 'WARN', what: string, detail: unknown): void {
   const shown =
     typeof detail === 'string'
       ? detail
-      : inspect(detail, {
-          breakLength: Number.POSITIVE_INFINITY,
+      : inspectLogDetails(detail, {
           maxStringLength: MAX_LOG_TEXT,
           maxArrayLength: 20,
         })
-  const text = clip(`${what}${shown}`, MAX_LOG_TEXT)
+  const text = clip(redactLogDetails(`${what}${shown}`), MAX_LOG_TEXT)
   const log = level === 'ERROR' ? console.error : console.warn
   log(`${new Date().toISOString()} ${level} ${escapeControlCharacters(text)}`)
 }

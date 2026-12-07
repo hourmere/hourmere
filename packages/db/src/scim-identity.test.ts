@@ -53,6 +53,7 @@ const dependentMigrations = [
   '0184_scim_group_members.sql',
   '0197_custom_role_storage.sql',
   '0200_custom_role_membership_lifecycle.sql',
+  '0207_scim_claim_purpose.sql',
 ]
 // Adverse order for the binding cleanup: the connection cascade before the token cascade.
 // No entry is optional, because the coverage run never runs this order.
@@ -93,6 +94,84 @@ function removeProtection(source: string, protection: Protection): string {
   return source.slice(0, comma) + source.slice(end)
 }
 
+async function rollbackTransaction(pool: pg.Pool, work: (client: pg.PoolClient) => Promise<void>) {
+  const client = await pool.connect()
+  let rolledBack = false
+  try {
+    await client.query('BEGIN')
+    await work(client)
+  } finally {
+    try {
+      await client.query('ROLLBACK')
+      rolledBack = true
+    } finally {
+      client.release(!rolledBack)
+    }
+  }
+}
+
+describe.skipIf(!serverUrl)('SCIM identity profile bounds', () => {
+  let database: TestDatabase
+  let profileCheck: string
+  beforeAll(async () => {
+    const source = await readFile(join(migrationsDir, migration), 'utf8')
+    const definition = source.match(
+      /CONSTRAINT scim_users_profile_bounds (CHECK \([\s\S]*?\))\n\);/,
+    )?.[1]
+    if (!definition) throw new Error('Expected the SCIM profile bounds CHECK in migration 0073')
+    profileCheck = definition
+    database = await createTestDatabase(serverUrl as string)
+    await database.pool.query(`
+      INSERT INTO auth.organization (id,name,slug,"createdAt") VALUES ('${org}','One','one',now());
+      INSERT INTO scim_connections (id,organization_id) VALUES ('${connection}','${org}');
+    `)
+  }, MIGRATION_REPLAY_TIMEOUT)
+  afterAll(async () => {
+    await database?.drop()
+  }, MIGRATION_REPLAY_TIMEOUT)
+
+  it.each([
+    ['given_name', 256],
+    ['family_name', 256],
+    ['formatted_name', 256],
+    ['display_name', 256],
+    ['nick_name', 256],
+    ['work_email', 320],
+    ['locale', 64],
+    ['timezone', 128],
+    ['title', 256],
+    ['user_type', 256],
+    ['employee_number', 256],
+    ['cost_center', 256],
+    ['enterprise_organization', 256],
+    ['division', 256],
+    ['department', 256],
+  ] as const)(
+    '%s profile bound rejects excess and detects removal of that individual bound',
+    async (column, limit) => {
+      const overLimit = userInsert(`,${column}`, `,repeat('x',${limit + 1})`)
+      const atLimit = userInsert(`,${column}`, `,repeat('x',${limit})`, 'boundary')
+      const clause = `char_length(coalesce(${column}, '')) <= ${limit}`
+      const mutant = profileCheck.replace(clause, 'true')
+      expect(mutant).not.toBe(profileCheck)
+
+      // The migrated fixture is reused. Roll back each CHECK replacement and both probe rows.
+      await rollbackTransaction(database.pool, async (client) => {
+        await client.query('SAVEPOINT oversized_profile')
+        await expect(client.query(overLimit)).rejects.toMatchObject({
+          code: '23514',
+          constraint: 'scim_users_profile_bounds',
+        })
+        await client.query('ROLLBACK TO SAVEPOINT oversized_profile')
+        expect((await client.query(atLimit)).rowCount).toBe(1)
+        await client.query(`ALTER TABLE scim_users DROP CONSTRAINT scim_users_profile_bounds,
+          ADD CONSTRAINT scim_users_profile_bounds ${mutant}`)
+        expect((await client.query(overLimit)).rowCount).toBe(1)
+      })
+    },
+  )
+})
+
 describe.skipIf(!serverUrl)('SCIM identity storage', () => {
   let database: TestDatabase
   let source: string
@@ -114,16 +193,11 @@ describe.skipIf(!serverUrl)('SCIM identity storage', () => {
   }, MIGRATION_REPLAY_TIMEOUT)
 
   async function transaction(sql: string, work: (client: pg.PoolClient) => Promise<void>) {
-    const client = await database.pool.connect()
-    try {
-      await client.query('BEGIN')
+    await rollbackTransaction(database.pool, async (client) => {
       await client.query(sql)
       await seed(client)
       await work(client)
-    } finally {
-      await client.query('ROLLBACK')
-      client.release()
-    }
+    })
   }
 
   it.each(protections)('$name rejects invalid storage', async (protection) => {
@@ -243,38 +317,6 @@ describe.skipIf(!serverUrl)('SCIM identity storage', () => {
       ).toEqual([{ invitation_id: null, completed: true }])
     })
   })
-  it.each([
-    ['given_name', 256],
-    ['family_name', 256],
-    ['formatted_name', 256],
-    ['display_name', 256],
-    ['nick_name', 256],
-    ['work_email', 320],
-    ['locale', 64],
-    ['timezone', 128],
-    ['title', 256],
-    ['user_type', 256],
-    ['employee_number', 256],
-    ['cost_center', 256],
-    ['enterprise_organization', 256],
-    ['division', 256],
-    ['department', 256],
-  ] as const)(
-    '%s profile bound rejects excess and detects removal of that individual bound',
-    async (column, limit) => {
-      const protection = check(column, userInsert(`,${column}`, `,repeat('x',${limit + 1})`))
-      const clause = `char_length(coalesce(${column}, '')) <= ${limit}`
-      expect(source.includes(clause)).toBe(true)
-      await transaction(source, async (client) => {
-        await rejected(client, protection)
-        await client.query(userInsert(`,${column}`, `,repeat('x',${limit})`))
-      })
-      await transaction(source.replace(clause, 'true'), async (client) => {
-        await expect(rejected(client, protection)).rejects.toMatchObject({ name: 'AssertionError' })
-      })
-    },
-  )
-
   it.each([
     check('username upper bound', userInsert('', '', 'x'.repeat(257))),
     check('externalId upper bound', userInsert(',external_id', ",repeat('x',1025)")),

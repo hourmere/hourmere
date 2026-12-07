@@ -1,8 +1,10 @@
+import type { CalDavCredentials } from './caldav-credentials.ts'
 import {
   CALDAV_MAX_RESPONSE_BYTES,
   CalDavError,
   type CalDavPrivateTarget,
   type CalDavTransport,
+  calDavCredentialScope,
   calDavUrl,
   redactCalDavRequest,
   sendCalDav,
@@ -33,7 +35,7 @@ export interface CalDavSyncResult {
 }
 export interface CalDavSyncClient {
   sync(
-    credentials: { serverUrl: string; username: string; password: string },
+    credentials: CalDavCredentials,
     input: { calendarUrl: string; start: string; end: string; previous?: CalDavSyncCursor },
     signal?: AbortSignal,
   ): Promise<CalDavSyncResult>
@@ -46,7 +48,7 @@ export function createCalDavSyncClient(
     allowedOrigins?: readonly string[]
   } = {},
 ): CalDavSyncClient {
-  const privateTargets = (options.privateTargets ?? []).map((target) =>
+  const configuredTargets = (options.privateTargets ?? []).map((target) =>
     Object.freeze({ ...target }),
   )
   const allowedOrigins = [...(options.allowedOrigins ?? [])]
@@ -56,8 +58,11 @@ export function createCalDavSyncClient(
         ...(outerSignal ? [outerSignal] : []),
         AbortSignal.timeout(30_000),
       ])
-      const server = calDavUrl(credentials.serverUrl, privateTargets)
-      const origins = new Set([new URL(server).origin, ...allowedOrigins])
+      const { server, origins, privateTargets } = calDavCredentialScope(
+        credentials,
+        configuredTargets,
+        allowedOrigins,
+      )
       function resolve(value: string, base: string) {
         try {
           if (!value.isWellFormed() || /[\s\\]/.test(value)) throw new Error()

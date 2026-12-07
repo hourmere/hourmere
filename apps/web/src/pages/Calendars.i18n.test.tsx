@@ -49,6 +49,8 @@ const calendarMessages = {
   'A booking copy has a pending change.': '有一个预约副本的变更尚待处理。',
   'Disconnect deletes stored credentials and local calendar data, but leaves existing event copies in Google Calendar and does not revoke your Google grant. You can revoke access in your Google Account:':
     '“断开连接”可删除已存储的凭证和本地日历数据，但会保留 Google 日历中的现有事件副本，也不会撤销 Google 授权。你可以在 Google 账号中撤销授权：',
+  'Use your Apple Account login and an app-specific password with two-factor authentication enabled. Never enter your primary Apple Account password. Real-account compatibility has not been verified.':
+    '请使用 Apple 账号登录名，并在启用双重认证后使用应用专用密码。请勿输入 Apple 账号主密码。尚未验证真实账号兼容性。',
 } as const
 
 describe('calendar catalogue preservation', () => {

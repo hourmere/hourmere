@@ -30,6 +30,8 @@ the viewport.
   does the same when focus is on the toggle or inside the panel. If a nested
   disclosure handles Escape, the first press closes it and the next press
   closes the navigation panel.
+- Tabbing out of the account disclosure closes it and keeps the newly focused
+  control in view when the account panel collapses.
 - Committed navigation closes the panel. A new pathname focuses the main
   content. When following a link within the same pathname from inside the
   panel, focus returns to the toggle. Cancelling the unsaved-changes prompt
