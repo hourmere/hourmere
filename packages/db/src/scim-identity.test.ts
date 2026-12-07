@@ -56,6 +56,7 @@ const dependentMigrations = [
   '0200_custom_role_membership_lifecycle.sql',
   claimPurposeMigration,
   '0208_scim_sso_binding.sql',
+  '0209_scim_claim_mailbox_index.sql',
 ]
 // Adverse order for the binding cleanup: the connection cascade before the token cascade.
 // No entry is optional, because the coverage run never runs this order.

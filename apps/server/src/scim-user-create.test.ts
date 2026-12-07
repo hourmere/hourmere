@@ -2702,7 +2702,7 @@ describe.skipIf(!process.env.DATABASE_URL)('SCIM User creation over HTTP', () =>
       [
         'signup',
         [
-          'if (entry.work_email !== null && !signupAdmits(deps.signup, entry.work_email))',
+          'if (entry.work_email !== null && !scimSignupAdmits(deps.signup, entry.work_email))',
           'if (false)',
         ],
       ],

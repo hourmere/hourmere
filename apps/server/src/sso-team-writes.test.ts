@@ -27,6 +27,7 @@ import { createApp } from './app.ts'
 import type { RouteModule } from './openapi.ts'
 import { openApiRouteInventory } from './openapi-document.ts'
 import { customRoleRoutes } from './routes/custom-roles.ts'
+import { scimClaimRenewalRoutes } from './routes/scim-claim-renewal.ts'
 import { teamBookingBulkPreviewRoutes } from './routes/team-booking-bulk-preview.ts'
 import { productRoutes } from './server.ts'
 import { databaseClock } from './sso-mailbox-proof.ts'
@@ -291,6 +292,17 @@ describe.skipIf(!serverUrl)('SSO proof on team writes', () => {
         customRoleRoutes({ db, publicUrl, capabilities: enabledCapabilities, enabled: true }),
       ],
     })
+    const renewal = instance({
+      routes: [
+        scimClaimRenewalRoutes({
+          db,
+          publicUrl,
+          capabilities: { ...enabledCapabilities, scimResourcesEnabled: true },
+          explicitScimClaims: true,
+          signup,
+        }),
+      ],
+    })
     const customRoleWrites = new Set([
       'PUT /api/v1/teams/:teamId/permissions-mode',
       'POST /api/v1/teams/:teamId/permissions/renew',
@@ -311,6 +323,11 @@ describe.skipIf(!serverUrl)('SSO proof on team writes', () => {
       let target = app
       if (path.startsWith('/api/v1/team/bookings/bulk-cancellations/')) target = bulk
       if (customRoleWrites.has(operation)) target = customRoles
+      if (
+        operation ===
+        'POST /api/v1/organizations/:organizationId/provisioning/users/:scimUserId/renew-claim'
+      )
+        target = renewal
       await expectRefused(await send(target, method, path, {}), operation)
     }
     const statusPath = `/api/v1/team/bookings/bulk-cancellations/${eventId}`
