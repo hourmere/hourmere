@@ -142,6 +142,8 @@ const restContract = {
     'POST /api/v1/organizations/{organizationId}/provisioning-tokens',
     'POST /api/v1/organizations/{organizationId}/provisioning-tokens/{id}/rotate',
     'DELETE /api/v1/organizations/{organizationId}/provisioning-tokens/{id}',
+    'GET /api/v1/organizations/{organizationId}/provisioning/sso-binding',
+    'PUT /api/v1/organizations/{organizationId}/provisioning/sso-binding',
     'GET /api/v1/bookings/{id}/organization',
     'DELETE /api/v1/calendar-connections/{id}',
     'POST /api/v1/calendar-connections/caldav/discover',
