@@ -2,7 +2,8 @@
 
 Open **Settings → Profile** to choose **Time format** and **First day of the week**.
 The settings are saved with your user profile and follow you across devices and team
-spaces in the signed-in app.
+spaces in the signed-in app. On a fresh page load, the signed-in app reads your
+profile before displaying your times and calendars.
 
 | Setting | Values | Automatic behavior |
 | --- | --- | --- |

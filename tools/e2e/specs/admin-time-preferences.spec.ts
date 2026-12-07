@@ -111,7 +111,9 @@ test('booking times and availability follow the signed-in preferences without ch
       await expect(listed.locator('time')).toHaveAttribute('datetime', booking.start)
       await expect(listed.locator('time span').last()).toHaveText(range)
 
-      await page.goto(`${app.url}/app/bookings/${booking.id}`)
+      // Open the booking from the list once it shows the saved clock preference.
+      await listed.getByRole('link').click()
+      await expect(page).toHaveURL(`${app.url}/app/bookings/${booking.id}`)
       const when = page.getByRole('region', { name: 'When', exact: true })
       await expect(when.locator('time')).toHaveAttribute('datetime', booking.start)
       await expect(when.locator('.when')).toContainText(range)
