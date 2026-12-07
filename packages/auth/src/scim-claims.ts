@@ -1,5 +1,4 @@
-// SCIM claim completion joins ordinary invitation acceptance or explicit OIDC account
-// linking. Both call it only after current-account and mailbox proof.
+// SCIM invitation acceptance and the shared attachment write for a proven mailbox.
 import type { Db } from '@hourmere/db'
 import { type AuditEvent, writeAuditEvent } from '@hourmere/db/audit'
 import { sql } from 'kysely'
@@ -23,9 +22,6 @@ export interface ScimInvitationProof {
   audit: Pick<AuditEvent, 'actor' | 'credential'>
 }
 
-/** A current ordinary member explicitly linking their verified OIDC identity. */
-type ScimLinkProof = Omit<ScimInvitationProof, 'invitationId'>
-
 /** Finishes a completion once the native acceptance has inserted the member row. */
 export type ScimClaimFinish = (
   trx: Db,
@@ -45,13 +41,18 @@ export interface ScimClaimCompletion {
    * its own recipient, expiry, inviter, membership and capacity checks, in its transaction.
    */
   invitation(trx: Db, proof: ScimInvitationProof): Promise<ScimClaimDecision>
-  /** Explicit OIDC linking holds an update lock on the team before this claim check. */
-  link?(trx: Db, proof: ScimLinkProof): Promise<ScimClaimDecision>
 }
 
 const admitted: ScimClaimDecision = { refused: false }
 
-function liveBlock(trx: Db, { organizationId, userId, mailbox }: ScimLinkProof) {
+export function findLiveScimMembershipBlock(
+  trx: Db,
+  {
+    organizationId,
+    userId,
+    mailbox,
+  }: Pick<ScimInvitationProof, 'organizationId' | 'userId' | 'mailbox'>,
+) {
   return trx
     .selectFrom('scim_membership_blocks')
     .select('id')
@@ -128,7 +129,7 @@ export const scimClaimCompletion: ScimClaimCompletion = {
     if (!claim) return admitted
     // A SCIM-issued invitation never clears an admission blocker: a live local or SCIM
     // suspension or removal of this account or of the proven mailbox refuses admission.
-    const blocked = await liveBlock(trx, proof)
+    const blocked = await findLiveScimMembershipBlock(trx, proof)
     if (blocked) return { refused: true }
     // The resource, after its claim.
     const entry = await trx
@@ -157,41 +158,6 @@ export const scimClaimCompletion: ScimClaimCompletion = {
     const linked = await alreadyLinked(trx, claim.connection_id, proof.userId)
     if (linked) return admitted
     return { refused: false, finish: finishScimClaim(proof, entry.id, claim.id) }
-  },
-  async link(trx, proof) {
-    const claims = await trx
-      .selectFrom('scim_user_claims as claim')
-      .innerJoin('scim_users as entry', (join) =>
-        join
-          .onRef('entry.id', '=', 'claim.scim_user_id')
-          .onRef('entry.organization_id', '=', 'claim.organization_id')
-          .onRef('entry.connection_id', '=', 'claim.connection_id'),
-      )
-      .select(['claim.id', 'claim.connection_id', 'claim.scim_user_id', 'claim.purpose'])
-      .where('claim.organization_id', '=', proof.organizationId)
-      .where('claim.work_email', '=', proof.mailbox)
-      .where('claim.invitation_id', 'is', null)
-      .where('claim.completed_at', 'is', null)
-      .where('claim.invalidated_at', 'is', null)
-      .where('claim.expires_at', '>', sql<Date>`${proof.checkedAt}::timestamptz`)
-      .where('entry.active', '=', true)
-      .where('entry.retired_at', 'is', null)
-      .where('entry.linked_user_id', 'is', null)
-      .orderBy('claim.id')
-      .limit(2)
-      .forUpdate(['claim', 'entry'])
-      .execute()
-    const [claim] = claims
-    if (!claim) return admitted
-    if (await liveBlock(trx, proof)) return { refused: true }
-    // Unclassified and other non-enrollment claims still compete but can't be selected.
-    if (
-      claims.length !== 1 ||
-      claim.purpose !== 'sso_enrollment' ||
-      (await alreadyLinked(trx, claim.connection_id, proof.userId))
-    )
-      return admitted
-    return { refused: false, finish: finishScimClaim(proof, claim.scim_user_id, claim.id) }
   },
 }
 

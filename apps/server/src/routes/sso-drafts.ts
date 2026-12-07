@@ -268,7 +268,7 @@ export function ssoDraftRoutes(deps: SsoDraftDeps & OidcProviderTestDeps): Route
         tags: ['SSO'],
         summary: 'Start explicit linking of the caller’s SSO identity',
         description:
-          'Current team member browser session with independent mailbox proof. Follow the authorization URL in the same browser and explicitly complete the pending link. Returns 404 sso_disabled when the provider protocol is off.',
+          'Current team member browser session with independent mailbox proof. Follow the authorization URL in the same browser and explicitly complete the pending link. Returns 404 sso_disabled when the provider protocol is off. Explicit SCIM enrollment is unavailable in production.',
         security: [{ session: [] }],
         middleware: [testEnabled, ...sessionMiddleware] as const,
         request: {
@@ -282,6 +282,10 @@ export function ssoDraftRoutes(deps: SsoDraftDeps & OidcProviderTestDeps): Route
         },
         responses: {
           ...errors,
+          ...errorResponses({
+            400: 'invalid_request or sso_oidc_completion_invalid',
+            404: 'sso_disabled, sso_not_found or scim_resources_disabled',
+          }),
           200: {
             description: 'Authorization URL and link attempt ID',
             content: json(z.object({ url: z.url(), attemptId: z.uuid() })),
@@ -303,6 +307,7 @@ export function ssoDraftRoutes(deps: SsoDraftDeps & OidcProviderTestDeps): Route
         )
         if (result.status === 'proof_required') {
           if (result.setCookie) c.header('Set-Cookie', result.setCookie, { append: true })
+          if ('claimCookie' in result) c.header('Set-Cookie', result.claimCookie, { append: true })
           return c.json(result.body, 403)
         }
         const { setCookie, stateCookie, ...body } = result.value

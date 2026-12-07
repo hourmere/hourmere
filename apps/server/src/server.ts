@@ -306,6 +306,7 @@ export function productRoutes({
   slotSnippetsEnabled = false,
   teamPublicHomeOrganizationIds,
   ssoConfigurationKey,
+  ssoExplicitScimClaims,
   ssoPrivateTargets,
   ssoLinkRemovalQueue,
   ssoRecoveryEnrollmentQueue,
@@ -356,6 +357,8 @@ export function productRoutes({
   teamPublicHomeOrganizationIds?: readonly string[] | undefined
   /** Operator-managed key for encrypted provider configuration; does not enable SSO. */
   ssoConfigurationKey?: Buffer | undefined
+  /** Fixture-only switch for explicit OIDC SCIM claim enrollment. */
+  ssoExplicitScimClaims?: boolean | undefined
   ssoPrivateTargets?: OidcProviderTestDeps['privateTargets']
   ssoLinkRemovalQueue?: SsoLinkRemovalQueue | undefined
   ssoRecoveryEnrollmentQueue?: SsoRecoveryEnrollmentQueue | undefined
@@ -478,6 +481,7 @@ export function productRoutes({
       db,
       publicUrl,
       configurationKey: ssoConfigurationKey,
+      explicitScimClaims: ssoExplicitScimClaims,
       privateTargets: ssoPrivateTargets,
       capabilities: ssoCapabilities,
     }),

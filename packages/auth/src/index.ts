@@ -665,6 +665,8 @@ export function createAuth({
 export type Auth = ReturnType<typeof createAuth>
 
 export {
+  findLiveScimMembershipBlock,
+  finishScimClaim,
   type ScimClaimCompletion,
   type ScimClaimDecision,
   type ScimClaimFinish,

@@ -546,7 +546,7 @@ positive latest recheck using the [SSO linking rules](sso.md#identity-linking-an
 **Own-account proof and consent.** The person signs in through an independent existing
 Hourmere method, opens the team's account settings and explicitly chooses to attach their
 membership to directory management while linking their sign-in. The `linkSsoAccount`
-request carries an explicit claim intent separate from the optional `scimUserId`.
+request carries `claimIntent: "scim_enrollment"` and may carry `scimUserId`.
 A request omitting both fields is ordinary self-link. A User ID without claim intent is
 refused. The claim intent requires a browser session in the expected active team, exact
 Origin, no `Authorization` header, a current membership whose role is exactly `member`,
@@ -760,8 +760,8 @@ the relevant waits to decide expiry. A retired User ID stays terminal even when 
 identifiers are reused on a new entry.
 
 **Child-team rosters.** Attachment creates no child membership and writes no child journal
-entry. An IdP's existing roster assignment becomes effective in Hourmere only when a
-subsequent authorized Group write successfully adds the now-linked User through the
+entry. An existing IdP assignment to a mapped Group takes effect in Hourmere on the next
+authorized Group write that includes the User and satisfies the
 [Group membership rules](#existing-teams-and-group-writes). That write records
 `scim_membership.added` in the child journal in the same transaction as the roster addition.
 Child owners can see the child membership ID and the `system` actor named `scim` in the
@@ -1367,8 +1367,10 @@ the binding. Select an enabled provider in this team whose protocol is enabled a
 whose verified domain is current with a positive latest recheck. Provider disablement
 or loss of domain verification makes the binding unusable. Provider retirement clears
 it and advances the revision, which fences earlier attempts along with rebinds and
-explicit clears. Reads and clears remain available when SCIM is off, subject to their
-usual authorization and proof requirements. The explicit SSO claim flow remains hard-off.
+explicit clears. Owners can set or clear a binding while SCIM provisioning is off, and
+authorized owners and admins can still read it. These operations keep their usual
+authorization and proof requirements. Setting the binding stores configuration only.
+Explicit SSO claims require SCIM provisioning to be on and remain hard-off in production.
 
 **简体中文**
 
@@ -1376,7 +1378,8 @@ usual authorization and proof requirements. The explicit SSO claim flow remains 
 设置和清除绑定仅限所有者，须提交同源请求、预期团队、绑定版本和新鲜管理证明。
 带有 `Authorization` 的请求会被拒绝。MCP、CLI 和 SCIM 令牌均不可访问该设置。
 升级后的连接默认未绑定。轮换预配令牌会保留绑定，更换或清除绑定以及退役已绑定的提供者
-都会更新版本。生产环境中的显式 SSO 认领流程仍关闭。
+都会更新版本。关闭 SCIM 预配时，仍可按原权限读取、设置和清除绑定。显式 SSO 认领需要启用
+SCIM 预配，生产环境中的显式 SSO 认领流程仍关闭。
 
 Regenerate `apps/web/src/api/schema.d.ts`; response objects remain additive/open per
 [API conventions](api-conventions.md). Admin UI ships English and Simplified Chinese,

@@ -1306,6 +1306,11 @@ completion records the link and returns to `/app/settings`. It creates no member
 session or SSO browser proof. Invitation-based admission is handled in the admission step.
 While `SSO_OIDC_ENABLED` is off the link operation returns `404 sso_disabled`.
 
+The OIDC acceptance fixture also accepts `claimIntent: "scim_enrollment"` with an optional
+`scimUserId`. This branch requires SCIM provisioning, the team's bound provider and a current
+`member` role. The ordinary link request keeps directory management unchanged. Explicit claim
+enrollment remains unavailable in production. See [SCIM claim completion](scim.md#claim-completion-through-sso-linking).
+
 OIDC 自助绑定适用于当前团队中已启用的提供商。成员使用现有浏览器会话提交同源请求和预期
 团队，完成 Hourmere 邮箱证明后，携带 `proofAttemptId` 重试。启用强制 SSO 的团队也需要
 独立邮箱证明。成员须在原浏览器和会话中打开授权地址。回调校验 IdP 声明的邮箱与已证明的
@@ -1313,6 +1318,10 @@ OIDC 自助绑定适用于当前团队中已启用的提供商。成员使用现
 地址片段，成员须明确提交同源 POST 才能完成绑定。完成时重新核对会话、成员资格、邮箱、
 提供商版本和域名验证状态。成功后仅记录绑定，不创建成员资格、会话或 SSO 浏览器证明。
 `SSO_OIDC_ENABLED` 关闭时，绑定接口返回 `404 sso_disabled`。
+
+OIDC 验收环境支持提交 `claimIntent: "scim_enrollment"`，也可以附带 `scimUserId`。
+此流程要求启用 SCIM 预配、使用团队已绑定的提供方，且当前角色为 `member`。
+普通绑定请求不会改变目录管理状态。生产环境暂不开放显式认领。
 
 Policy takes `{expectedRevision, requireSso, admission, proofAttemptId?}` with
 `admission` restricted to `invitation_only` or `jit`. `PUT /api/v1/team/sso/policy`

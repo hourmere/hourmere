@@ -8,6 +8,8 @@ import { sql } from 'kysely'
 import { createApp } from '../../../apps/server/src/app.ts'
 import { loadConfig } from '../../../apps/server/src/config.ts'
 import { mcpEndpoint } from '../../../apps/server/src/mcp/endpoint.ts'
+import { SCIM_URN } from '../../../apps/server/src/scim-discovery.ts'
+import { scimResourceHandlers } from '../../../apps/server/src/scim-resources.ts'
 import {
   productionSsoCapabilities,
   productRoutes,
@@ -30,7 +32,9 @@ import { samlServiceProviderUrls } from '../../../apps/server/src/sso-saml-state
 import {
   createAuth,
   createAuthPool,
+  createBrowserSession,
   createCallerResolver,
+  createScimToken,
   type SignupPolicy,
 } from '../../../packages/auth/src/index.ts'
 import { createDb, type Db } from '../../../packages/db/src/index.ts'
@@ -42,6 +46,11 @@ import { test as base, expect } from '../fixtures.ts'
 import { listenOwned, type OwnedListener } from '../listeners.ts'
 import { startKeycloak } from './keycloak.ts'
 import { startSamlPeer } from './saml-peer.ts'
+
+export {
+  MAILBOX_PROOF_CONSUME_PATH,
+  MAILBOX_PROOF_SEND_PATH,
+} from '../../../apps/server/src/sso-mailbox-proof.ts'
 
 type KeycloakContainer = Awaited<ReturnType<typeof startKeycloak>>
 type KeycloakRealm = Awaited<ReturnType<KeycloakContainer['createRealm']>>
@@ -74,10 +83,69 @@ export interface KeycloakFixture {
   invitationStatus: () => Promise<string>
   magicLink: (email: string) => Promise<URL>
   mailboxLink: (email: string) => Promise<URL>
+  provisionLinkableUser: () => Promise<string>
   tokenExchanges: () => readonly TokenExchange[]
   signingKeyIds: () => readonly string[]
   jwksRequests: () => number
   postSamlToPeer: (fields: URLSearchParams) => Promise<{ status: number; location: string | null }>
+}
+
+/** Provision the existing team member through the same SCIM endpoint used by a directory. */
+async function provisionLinkableUser(
+  db: Db,
+  { publicUrl, secret }: { publicUrl: string; secret: string },
+  {
+    organizationId,
+    userId,
+    providerId,
+    email,
+  }: {
+    organizationId: string
+    userId: string
+    providerId: string
+    email: string
+  },
+) {
+  const session = await db.transaction().execute((trx) =>
+    createBrowserSession(
+      trx,
+      { publicUrl, secret },
+      {
+        userId,
+        organizationId,
+        now: new Date().toISOString(),
+        headers: new Headers(),
+      },
+    ),
+  )
+  const issued = await createScimToken(db, {
+    userId,
+    organizationId,
+    sessionId: session.id,
+    name: 'Keycloak enrollment fixture',
+  })
+  await db
+    .updateTable('scim_connections')
+    .set({ sso_provider_id: providerId })
+    .where('organization_id', '=', organizationId)
+    .execute()
+  const response = await fetch(`${publicUrl}/scim/v2/${organizationId}/Users`, {
+    method: 'POST',
+    redirect: 'error',
+    headers: { authorization: `Bearer ${issued.secret}`, 'Content-Type': 'application/scim+json' },
+    body: JSON.stringify({
+      schemas: [SCIM_URN.user],
+      userName: email,
+      emails: [{ type: 'work', value: email }],
+      active: true,
+    }),
+  }).catch(() => {
+    throw new Error('Could not provision the Keycloak fixture member')
+  })
+  expect(response.status).toBe(201)
+  const { id } = await response.json()
+  if (typeof id !== 'string') throw new Error('SCIM did not return the fixture User ID')
+  return id
 }
 
 function tokenExchange(response: SsoResponse): TokenExchange {
@@ -441,6 +509,7 @@ export const test = base.extend<
     signupMode: SignupPolicy['mode']
     enforced: boolean
     brokenProvider: boolean
+    explicitScimClaims: boolean
     keyRotation: boolean
     dedicatedKeycloak: boolean
     tamperedAuthorizationField: AuthorizationField | undefined
@@ -454,6 +523,7 @@ export const test = base.extend<
   signupMode: ['closed', { option: true }],
   enforced: [false, { option: true }],
   brokenProvider: [false, { option: true }],
+  explicitScimClaims: [false, { option: true }],
   keyRotation: [false, { option: true }],
   dedicatedKeycloak: [false, { option: true }],
   tamperedAuthorizationField: [undefined, { option: true }],
@@ -486,6 +556,7 @@ export const test = base.extend<
         signupMode,
         enforced,
         brokenProvider,
+        explicitScimClaims,
         keyRotation,
         dedicatedKeycloak,
         tamperedAuthorizationField,
@@ -537,7 +608,12 @@ export const test = base.extend<
           brokenProvider,
         })
         const { personal, teamId, invitationId } = seeded
-        const signup: SignupPolicy = { mode: signupMode, allowedDomains: [] }
+        const signup: SignupPolicy = {
+          mode: signupMode,
+          allowedDomains: explicitScimClaims
+            ? [idp.linkable.email.slice(idp.linkable.email.indexOf('@') + 1)]
+            : [],
+        }
         const secret = randomBytes(32).toString('base64')
         const personalCode = randomBytes(24).toString('base64url')
         const client = {
@@ -562,6 +638,7 @@ export const test = base.extend<
           BETTER_AUTH_SECRET: secret,
           ...(oidcEnabled !== undefined && { SSO_OIDC_ENABLED: String(oidcEnabled) }),
           ...(samlEnabled !== undefined && { SSO_SAML_ENABLED: String(samlEnabled) }),
+          ...(explicitScimClaims && { SCIM_PROVISIONING_ENABLED: 'true' }),
           SSO_ENCRYPTION_KEY: configurationKey.toString('base64'),
         })
         const capabilities = productionSsoCapabilities(config)
@@ -577,6 +654,7 @@ export const test = base.extend<
           socialProviders,
           socialProviderOptions: { google: vouching, microsoft: vouching },
           ssoCapabilities: capabilities,
+          scimResourcesEnabled: explicitScimClaims,
           mailer: {
             async send() {
               throw new Error('Keycloak fixture sign-in mail must use the in-memory queue')
@@ -613,12 +691,32 @@ export const test = base.extend<
           publicUrl: url,
           checkDb: async () => {},
           authHandler: auth.handler,
-          resolveCaller: createCallerResolver({ auth, db, ssoCapabilities: capabilities }),
+          resolveCaller: createCallerResolver({
+            auth,
+            db,
+            ssoCapabilities: capabilities,
+            scimResourcesEnabled: explicitScimClaims,
+          }),
           webDist:
             process.env.HOURMERE_E2E_WEB_DIST ??
             fileURLToPath(new URL('../../../apps/web/dist', import.meta.url)),
           ssoTeamReads: { db, capabilities },
           ssoMailboxProof: mailbox.routes,
+          ...(explicitScimClaims && {
+            scim: {
+              db,
+              enabled: true,
+              resources: scimResourceHandlers(
+                db,
+                { signup },
+                {
+                  async enqueue() {
+                    throw new Error('Unexpected SCIM group notice')
+                  },
+                },
+              ),
+            },
+          }),
           mcp: mcpEndpoint({
             tools: productTools({ db, publicUrl: url, ssoCapabilities: capabilities }),
           }),
@@ -630,6 +728,7 @@ export const test = base.extend<
             signup,
             session: { secret },
             readSession,
+            explicitScimClaims,
             send: async (request) => {
               if (new URL(request.url).origin !== issuer.origin)
                 throw new Error('Keycloak fixture transport refused an unowned origin')
@@ -658,6 +757,8 @@ export const test = base.extend<
             publicUrl: url,
             socialProviders,
             ...capabilities,
+            scimProvisioningEnabled: config.SCIM_PROVISIONING_ENABLED,
+            ssoExplicitScimClaims: explicitScimClaims,
             ssoConfigurationKey,
             ssoPrivateTargets: privateTargets,
             ssoRecoveryEnrollmentQueue: {
@@ -714,6 +815,19 @@ export const test = base.extend<
             return new URL(link)
           },
           mailboxLink: mailbox.link,
+          provisionLinkableUser: () => {
+            if (!explicitScimClaims) throw new Error('The SCIM enrollment fixture is disabled')
+            return provisionLinkableUser(
+              db,
+              { publicUrl: url, secret },
+              {
+                organizationId: teamId,
+                userId: seeded.linkedUserId,
+                providerId,
+                email: idp.linkable.email,
+              },
+            )
+          },
           tokenExchanges: () => [...exchanges],
           signingKeyIds: () => [...signingKeyIds],
           jwksRequests: () => jwksRequests,

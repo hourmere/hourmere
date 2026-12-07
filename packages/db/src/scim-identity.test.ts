@@ -47,13 +47,14 @@ import { createTestDatabase, type TestDatabase } from './testing.ts'
 
 const serverUrl = process.env.DATABASE_URL
 const migration = '0073_scim_identity.sql'
+const claimPurposeMigration = '0207_scim_claim_purpose.sql'
 const dependentMigrations = [
   '0181_scim_team_hierarchy.sql',
   '0183_scim_groups.sql',
   '0184_scim_group_members.sql',
   '0197_custom_role_storage.sql',
   '0200_custom_role_membership_lifecycle.sql',
-  '0207_scim_claim_purpose.sql',
+  claimPurposeMigration,
   '0208_scim_sso_binding.sql',
 ]
 // Adverse order for the binding cleanup: the connection cascade before the token cascade.
@@ -176,6 +177,7 @@ describe.skipIf(!serverUrl)('SCIM identity profile bounds', () => {
 describe.skipIf(!serverUrl)('SCIM identity storage', () => {
   let database: TestDatabase
   let source: string
+  let claimPurposeSource: string
   beforeAll(async () => {
     const directory = await mkdtemp(join(tmpdir(), 'hourmere-scim-identity-controls-'))
     try {
@@ -185,6 +187,7 @@ describe.skipIf(!serverUrl)('SCIM identity storage', () => {
         await copyFile(join(migrationsDir, file), join(directory, file))
       database = await createTestDatabase(serverUrl as string, directory)
       source = await readFile(join(migrationsDir, migration), 'utf8')
+      claimPurposeSource = await readFile(join(migrationsDir, claimPurposeMigration), 'utf8')
     } finally {
       await rm(directory, { recursive: true, force: true })
     }
@@ -196,6 +199,7 @@ describe.skipIf(!serverUrl)('SCIM identity storage', () => {
   async function transaction(sql: string, work: (client: pg.PoolClient) => Promise<void>) {
     await rollbackTransaction(database.pool, async (client) => {
       await client.query(sql)
+      await client.query(claimPurposeSource)
       await seed(client)
       await work(client)
     })
@@ -305,7 +309,9 @@ describe.skipIf(!serverUrl)('SCIM identity storage', () => {
 
   it('deduplicated claims retain completed history, invitation deletion clears only its reference', async () => {
     await transaction(source, async (client) => {
-      await client.query(claimInsert(',id,invitation_id', `,'${claim}','${invitation}'`))
+      await client.query(
+        claimInsert(',id,invitation_id', `,'${claim}','${invitation}'`, 'invitation'),
+      )
       await client.query(`UPDATE scim_user_claims SET completed_at=now() WHERE id='${claim}'`)
       await client.query(claimInsert())
       await client.query(`DELETE FROM auth.invitation WHERE id='${invitation}'`)

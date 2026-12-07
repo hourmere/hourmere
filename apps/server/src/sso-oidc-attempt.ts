@@ -11,6 +11,7 @@ import { BIND_SSO_DELEGATION } from './sso-delegation-proof.ts'
 import { browserBindingDigest, MAILBOX_PROOF_LIMITS, sha256 } from './sso-mailbox-proof.ts'
 import { authenticationAttemptLifetime, oidcClockSkew } from './sso-oidc-limits.ts'
 import { samlClockSkew } from './sso-saml-limits.ts'
+import { scimClaimBinding } from './sso-scim-claim.ts'
 
 export const TEST_SSO_PROVIDER = 'testSsoProvider'
 export const LINK_SSO_ACCOUNT = 'linkSsoAccount'
@@ -29,6 +30,7 @@ export const oidcLinkBinding = z.strictObject({
   mailboxDigest: z.hex().length(64),
   provenAt: z.string(),
   proofExpiresAt: z.string(),
+  scimClaim: scimClaimBinding.optional(),
 })
 export const ssoStepUpBinding = z.strictObject({
   attemptId: uuid,

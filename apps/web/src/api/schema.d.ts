@@ -5751,7 +5751,7 @@ export interface paths {
         put?: never;
         /**
          * Start explicit linking of the caller’s SSO identity
-         * @description Current team member browser session with independent mailbox proof. Follow the authorization URL in the same browser and explicitly complete the pending link. Returns 404 sso_disabled when the provider protocol is off.
+         * @description Current team member browser session with independent mailbox proof. Follow the authorization URL in the same browser and explicitly complete the pending link. Returns 404 sso_disabled when the provider protocol is off. Explicit SCIM enrollment is unavailable in production.
          */
         post: operations["linkSsoAccount"];
         /**
@@ -23510,8 +23510,12 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @enum {string} */
+                    claimIntent?: "scim_enrollment";
                     /** Format: uuid */
                     proofAttemptId?: string;
+                    /** Format: uuid */
+                    scimUserId?: string;
                 };
             };
         };
@@ -23530,7 +23534,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description invalid_request */
+            /** @description invalid_request or sso_oidc_completion_invalid */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -23557,7 +23561,7 @@ export interface operations {
                     "application/json": components["schemas"]["SsoFreshProofChallenge"];
                 };
             };
-            /** @description sso_disabled or sso_not_found */
+            /** @description sso_disabled, sso_not_found or scim_resources_disabled */
             404: {
                 headers: {
                     [name: string]: unknown;

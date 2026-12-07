@@ -72,12 +72,27 @@ function verifyClaimWiring(serverSource: string) {
     'Better Auth claims',
   ).toMatchObject(claimOptions)
 
-  const oidc = option(returnedOptions('productionAppOptions'), 'ssoOidcSignIn')
+  const app = returnedOptions('productionAppOptions')
+  const oidc = option(app, 'ssoOidcSignIn')
   expect(oidc).toMatchObject(call('oidcSignInRoutes'))
   if (oidc.type !== 'CallExpression') throw new Error('Missing production OIDC routes')
   const [oidcOptions] = oidc.arguments
   if (oidcOptions?.type !== 'ObjectExpression') throw new Error('Missing production OIDC options')
   expect(option(oidcOptions, 'scimClaims'), 'OIDC claims').toMatchObject(claimOptions)
+  const routes = option(app, 'routes')
+  expect(routes).toMatchObject(call('productRoutes'))
+  if (routes.type !== 'CallExpression') throw new Error('Missing production product routes')
+  const [routeOptions] = routes.arguments
+  if (routeOptions?.type !== 'ObjectExpression') throw new Error('Missing product route options')
+  const hasFixtureSwitch = (options: Pick<ObjectExpression, 'properties'>, name: string) =>
+    options.properties.some(
+      (node) =>
+        node.type === 'ObjectProperty' &&
+        ((node.key.type === 'Identifier' && node.key.name === name) ||
+          (node.key.type === 'StringLiteral' && node.key.value === name)),
+    )
+  expect(hasFixtureSwitch(oidcOptions, 'explicitScimClaims')).toBe(false)
+  expect(hasFixtureSwitch(routeOptions, 'ssoExplicitScimClaims')).toBe(false)
 
   const authBranch = functionBody('start').find(
     (node) =>

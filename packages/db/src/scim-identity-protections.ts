@@ -23,8 +23,12 @@ export const token = id(13),
   block = id(16)
 export const userInsert = (extra = '', values = '', name = 'another') =>
   `INSERT INTO scim_users (organization_id,connection_id,user_name${extra}) VALUES ('${org}','${connection}','${name}'${values})`
-export const claimInsert = (extra = '', values = '') =>
-  `INSERT INTO scim_user_claims (organization_id,connection_id,scim_user_id,work_email,expires_at${extra}) VALUES ('${org}','${connection}','${user}','claim@example.test',now()+interval '1 hour'${values})`
+export const claimInsert = (
+  extra = '',
+  values = '',
+  purpose: 'sso_enrollment' | 'invitation' = 'sso_enrollment',
+) =>
+  `INSERT INTO scim_user_claims (organization_id,connection_id,scim_user_id,work_email,expires_at,purpose${extra}) VALUES ('${org}','${connection}','${user}','claim@example.test',now()+interval '1 hour','${purpose}'${values})`
 export const blockInsert = (extra = '', values = '', source = 'local', kind = 'suspension') =>
   `INSERT INTO scim_membership_blocks (organization_id,user_id,source,kind${extra}) VALUES ('${org}','${account}','${source}','${kind}'${values})`
 // A captured tombstone: the account is gone and only the normalized mailbox identifies it.
@@ -126,23 +130,26 @@ export const protections: Protection[] = [
   unique('scim_users_live_account', userInsert(',linked_user_id', `,'${account}'`)),
   fk(
     'scim_claims_user_scope',
-    `INSERT INTO scim_user_claims(organization_id,connection_id,scim_user_id,work_email,expires_at) VALUES ('${org}','${connection}','${otherUser}','x@example.test',now()+interval '1 hour')`,
+    `INSERT INTO scim_user_claims(organization_id,connection_id,scim_user_id,work_email,expires_at,purpose) VALUES ('${org}','${connection}','${otherUser}','x@example.test',now()+interval '1 hour','sso_enrollment')`,
   ),
-  fk('scim_claims_invitation_scope', claimInsert(',invitation_id', `,'${otherInvitation}'`)),
+  fk(
+    'scim_claims_invitation_scope',
+    claimInsert(',invitation_id', `,'${otherInvitation}'`, 'invitation'),
+  ),
   check(
     'scim_claims_email_length',
-    `INSERT INTO scim_user_claims(organization_id,connection_id,scim_user_id,work_email,expires_at) VALUES ('${org}','${connection}','${user}',' ',now()+interval '1 hour')`,
+    `INSERT INTO scim_user_claims(organization_id,connection_id,scim_user_id,work_email,expires_at,purpose) VALUES ('${org}','${connection}','${user}',' ',now()+interval '1 hour','sso_enrollment')`,
   ),
   check(
     'scim_claims_expiry',
-    `INSERT INTO scim_user_claims(organization_id,connection_id,scim_user_id,work_email,expires_at) VALUES ('${org}','${connection}','${user}','x@example.test',now())`,
+    `INSERT INTO scim_user_claims(organization_id,connection_id,scim_user_id,work_email,expires_at,purpose) VALUES ('${org}','${connection}','${user}','x@example.test',now(),'sso_enrollment')`,
   ),
   check('scim_claims_terminal', claimInsert(',completed_at,invalidated_at', ',now(),now()')),
   unique('scim_claims_pending_user', claimInsert(), claimInsert()),
   unique(
     'scim_claims_invitation',
-    claimInsert(',invitation_id', `,'${invitation}'`),
-    claimInsert(',invitation_id,completed_at', `,'${invitation}',now()`),
+    claimInsert(',invitation_id', `,'${invitation}'`, 'invitation'),
+    claimInsert(',invitation_id,completed_at', `,'${invitation}',now()`, 'invitation'),
   ),
   check('scim_blocks_source', blockInsert('', '', 'unknown'), undefined),
   check('scim_blocks_kind', blockInsert('', '', 'local', 'unknown')),
@@ -235,6 +242,7 @@ const requiredColumns: [
       work_email: 'required@example.test',
       created_at: '2030-01-01T00:00Z',
       expires_at: '2030-01-01T01:00Z',
+      purpose: 'sso_enrollment',
     },
     ['organization_id', 'connection_id', 'scim_user_id', 'work_email', 'created_at', 'expires_at'],
   ],
@@ -513,7 +521,7 @@ export async function fireCascadesInOrder(
   throw new Error(`Setup could not fire the cascades in order: ${fired.join(', ')}`)
 }
 
-export async function organizationDeletionCascades(client: pg.PoolClient) {
+export async function organizationDeletionCascades(client: pg.PoolClient, withSsoBinding = false) {
   // Adverse order for the claim cleanup: the invitation SET NULL runs before the connection
   // cascade has reached the claims, and rechecks a claim whose SCIM user is already deleted
   // (23503) unless the cleanup trigger removed the claims first. In the opposite order the
@@ -521,11 +529,25 @@ export async function organizationDeletionCascades(client: pg.PoolClient) {
   // connection FK comes from 0073, so it is the only one the coverage run drops.
   await fireCascadesInOrder(client, [
     ['auth.invitation', 'invitation_organizationId_fkey'],
+    // The provider must be deleted while the SCIM connection still exists, so its
+    // referential action has to clear only sso_provider_id on that connection.
+    ...(withSsoBinding ? [['sso_providers', 'sso_providers_organization_id_fkey'] as const] : []),
     ['scim_connections', 'scim_connections_organization_id_fkey', { optional: true }],
   ])
-  await client.query(claimInsert(',invitation_id', `,'${invitation}'`))
-  await client.query(`INSERT INTO scim_user_claims (organization_id,connection_id,scim_user_id,invitation_id,work_email,expires_at)
-    VALUES ('${otherOrg}','${otherConnection}','${otherUser}','${otherInvitation}','other@example.test',now()+interval '1 hour')`)
+  const provider = id(91)
+  const otherProvider = id(92)
+  if (withSsoBinding) {
+    await client.query(`
+      INSERT INTO sso_providers (id,organization_id,protocol,display_name,issuer,client_id,configuration) VALUES
+        ('${provider}','${org}','oidc','One','https://one.example.test','one',decode('01' || repeat('00',29),'hex')),
+        ('${otherProvider}','${otherOrg}','oidc','Two','https://two.example.test','two',decode('01' || repeat('00',29),'hex'));
+      UPDATE scim_connections SET sso_provider_id='${provider}' WHERE id='${connection}';
+      UPDATE scim_connections SET sso_provider_id='${otherProvider}' WHERE id='${otherConnection}';
+    `)
+  }
+  await client.query(claimInsert(',invitation_id', `,'${invitation}'`, 'invitation'))
+  await client.query(`INSERT INTO scim_user_claims (organization_id,connection_id,scim_user_id,invitation_id,work_email,expires_at,purpose)
+    VALUES ('${otherOrg}','${otherConnection}','${otherUser}','${otherInvitation}','other@example.test',now()+interval '1 hour','invitation')`)
   await client.query(`INSERT INTO scim_membership_blocks (organization_id,user_id,source,kind)
     VALUES ('${otherOrg}','${otherAccount}','local','removal')`)
   await client.query(blockInsert())
@@ -569,6 +591,15 @@ export async function organizationDeletionCascades(client: pg.PoolClient) {
     { id: account },
     { id: otherAccount },
   ])
+  if (withSsoBinding) {
+    expect((await client.query('SELECT id FROM sso_providers')).rows).toEqual([
+      { id: otherProvider },
+    ])
+    expect(
+      (await client.query('SELECT id, sso_provider_id, sso_binding_revision FROM scim_connections'))
+        .rows,
+    ).toEqual([{ id: otherConnection, sso_provider_id: otherProvider, sso_binding_revision: 2 }])
+  }
 }
 
 /**
@@ -631,7 +662,11 @@ export async function assertScimIdentityProtections(pool: pg.Pool): Promise<void
     ]),
     ['token creation binds the organization connection', tokenBindings, true],
     ['account deletion clears links and keeps blockers', accountDeletionClearsLinks, true],
-    ['organization deletion cascades its graph', organizationDeletionCascades, true],
+    [
+      'organization deletion cascades its graph',
+      (client) => organizationDeletionCascades(client, true),
+      true,
+    ],
   ]
   for (const [name, check, seeded] of checks) {
     const client = await pool.connect()

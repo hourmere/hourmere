@@ -1,4 +1,4 @@
-import type { ScimClaimCompletion } from '@hourmere/auth'
+import { finishScimClaim } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
 import { auditActor, writeSsoAuditEvent, writeSsoSecurityFailure } from '@hourmere/db/audit'
 import { scimSuspended } from '@hourmere/db/scim-suspension'
@@ -20,9 +20,14 @@ import {
   openOidcCompletion,
   sealOidcCompletion,
 } from './sso-oidc-completion.ts'
-import { normalizeOidcMailbox } from './sso-oidc-session.ts'
+import { findOidcLink, normalizeOidcMailbox } from './sso-oidc-session.ts'
 import type { verifyOidcIdToken } from './sso-oidc-verifier.ts'
 import { samlCompleteLinkOperation } from './sso-saml-state.ts'
+import {
+  lockScimClaimCandidate,
+  matchesScimClaimBinding,
+  type ScimClaimBinding,
+} from './sso-scim-claim.ts'
 
 export { LINK_SSO_ACCOUNT }
 export const OIDC_COMPLETE_LINK = 'oidcCompleteLink'
@@ -114,6 +119,7 @@ interface LinkDeps {
   db: Db
   configurationKey: Buffer
   scimResourcesEnabled?: boolean | undefined
+  explicitScimClaims?: boolean | undefined
 }
 
 /** Both IdP callbacks stage consent without changing the user's link. */
@@ -173,9 +179,34 @@ async function lockLinkContext(
   return { ...context, claim, issuer }
 }
 
+async function lockOidcScimAttachment(
+  trx: Db,
+  provider: SsoProviderRevision,
+  actor: OidcTestActor,
+  context: Awaited<ReturnType<typeof lockLinkContext>>,
+  frozen: ScimClaimBinding,
+  subject: string,
+) {
+  if (context.member.role !== 'member') throw new OidcAttemptRefused()
+  const current = await lockScimClaimCandidate(
+    trx,
+    provider,
+    { userId: actor.userId, sessionId: actor.id, mailbox: context.mailbox },
+    frozen.userId,
+  )
+  if (!current || !matchesScimClaimBinding(current.binding, frozen)) throw new OidcAttemptRefused()
+
+  // The subject must resolve to the frozen live link, if any. A fresh ceremony
+  // can relink a retired subject under the ordinary explicit linking rules.
+  const lastLink = await findOidcLink(trx, provider, { issuer: context.issuer, subject })
+  const liveLinkId = lastLink?.retired_at === null ? lastLink.id : undefined
+  if (liveLinkId !== frozen.link?.id) throw new OidcAttemptRefused()
+  return current
+}
+
 /** Freeze the validated IdP subject for a later explicit, same-origin completion. */
 export async function stageOidcLink(
-  { db, configurationKey, scimResourcesEnabled }: LinkDeps,
+  { db, configurationKey, scimResourcesEnabled, explicitScimClaims }: LinkDeps,
   provider: SsoProviderRevision,
   link: LinkActor,
   identity: Awaited<ReturnType<typeof verifyOidcIdToken>>,
@@ -189,8 +220,20 @@ export async function stageOidcLink(
     sha256(normalizeOidcMailbox(identity.email)) !== link.binding.mailboxDigest
   )
     throw new OidcAttemptRefused()
+  const frozen = link.binding.scimClaim
+  if (frozen && !explicitScimClaims) throw new OidcAttemptRefused()
   return db.transaction().execute(async (trx) => {
-    const context = await lockLinkContext(trx, provider, link, scimResourcesEnabled === true)
+    const context = await lockLinkContext(
+      trx,
+      provider,
+      link,
+      scimResourcesEnabled === true,
+      'oidc',
+      frozen !== undefined,
+    )
+    const scim = frozen
+      ? await lockOidcScimAttachment(trx, provider, link.actor, context, frozen, identity.subject)
+      : undefined
     const { issuedAt, deadline } = await trx
       .selectNoFrom([
         sql<string>`clock_timestamp()::text`.as('issuedAt'),
@@ -199,7 +242,8 @@ export async function stageOidcLink(
           ${identity.sessionDeadline ?? null}::timestamptz,
           ${link.binding.proofExpiresAt}::timestamptz,
           ${context.claim.deadline}::timestamptz,
-          ${context.session.deadline}::timestamptz
+          ${context.session.deadline}::timestamptz,
+          ${scim?.deadline ?? null}::timestamptz
         )`.as('deadline'),
       ])
       .executeTakeFirstOrThrow()
@@ -223,12 +267,7 @@ export async function stageOidcLink(
 const invalid = { status: 'invalid' } as const
 
 export async function completeOidcLink(
-  {
-    db,
-    configurationKey,
-    scimResourcesEnabled,
-    scimClaims,
-  }: LinkDeps & { scimClaims?: ScimClaimCompletion | undefined },
+  { db, configurationKey, scimResourcesEnabled, explicitScimClaims }: LinkDeps,
   {
     id,
     browserBinding,
@@ -242,7 +281,6 @@ export async function completeOidcLink(
   readSamlBinding?: (requestId: string) => unknown,
 ) {
   const protocol = readSamlBinding ? 'saml' : 'oidc'
-  const completesScimClaim = protocol === 'oidc' && scimClaims?.link !== undefined
   const binding = browserBindingDigest(browserBinding)
   if (!binding || !isOidcCompletionEnvelope(envelope)) return invalid
   const digest = sha256(envelope)
@@ -276,12 +314,14 @@ export async function completeOidcLink(
       const saml = samlResultSchema.parse(result)
       requestId = saml.requestId
       const initial = oidcLinkBinding.parse(readSamlBinding(requestId))
-      if (initial.mailboxDigest !== saml.mailboxDigest) return invalid
+      if (initial.scimClaim || initial.mailboxDigest !== saml.mailboxDigest) return invalid
       projection = { ...initial, subject: saml.subject }
     } else projection = resultSchema.parse(result)
   } catch {
     return invalid
   }
+  const frozen = projection.scimClaim
+  if (frozen && !explicitScimClaims) return invalid
   const details = {
     method: protocol,
     providerId: provider.providerId,
@@ -296,7 +336,7 @@ export async function completeOidcLink(
         { actor, binding: projection },
         scimResourcesEnabled === true,
         protocol,
-        completesScimClaim,
+        frozen !== undefined,
       )
       const attempt = await attempts(trx)
         .select(sql<string>`expires_at::text`.as('expires_at'))
@@ -305,6 +345,9 @@ export async function completeOidcLink(
         .forUpdate()
         .executeTakeFirst()
       if (!attempt) return invalid
+      const scim = frozen
+        ? await lockOidcScimAttachment(trx, provider, actor, context, frozen, projection.subject)
+        : undefined
       const now = await databaseClock(trx)
       const timing = await trx
         .selectNoFrom([
@@ -317,57 +360,57 @@ export async function completeOidcLink(
         ])
         .executeTakeFirstOrThrow()
       if (!timing.live) return invalid
-      if (!timing.domainLive) return { status: 'domain_unverified' } as const
+      if (!timing.domainLive) return frozen ? invalid : ({ status: 'domain_unverified' } as const)
 
       const audit = auditActor({ kind: 'session', sessionId: actor.id, user: context.user })
-      const claim =
-        completesScimClaim && context.member.role === 'member'
-          ? await scimClaims?.link?.(trx, {
-              organizationId: provider.organizationId,
-              userId: actor.userId,
-              mailbox: context.mailbox,
-              checkedAt: now,
-              audit,
-            })
-          : undefined
-      if (claim?.refused) return invalid
-
       await trx.updateTable('sso_attempts').set({ consumed_at: now }).where('id', '=', id).execute()
       // The unique indexes arbitrate simultaneous links of a subject or person.
-      const link = await trx
-        .insertInto('sso_identity_links')
-        .values({
-          organization_id: provider.organizationId,
-          provider_id: provider.providerId,
-          issuer: context.issuer,
-          subject: projection.subject,
-          user_id: actor.userId,
-          proven_email: context.mailbox,
-          email_proven_at: projection.provenAt,
+      if (!scim?.binding.link) {
+        const link = await trx
+          .insertInto('sso_identity_links')
+          .values({
+            organization_id: provider.organizationId,
+            provider_id: provider.providerId,
+            issuer: context.issuer,
+            subject: projection.subject,
+            user_id: actor.userId,
+            proven_email: context.mailbox,
+            email_proven_at: projection.provenAt,
+          })
+          .onConflict((oc) => oc.doNothing())
+          .returning('id')
+          .executeTakeFirst()
+        if (!link) {
+          if (scim) throw new OidcAttemptRefused()
+          return { status: 'conflict' } as const
+        }
+        await writeSsoAuditEvent(trx, {
+          ...audit,
+          organizationId: provider.organizationId,
+          targetType: 'sso_link',
+          targetId: link.id,
+          action: 'sso_link.linked',
+          details,
         })
-        .onConflict((oc) => oc.doNothing())
-        .returning('id')
-        .executeTakeFirst()
-      if (!link) return { status: 'conflict' } as const
-      await writeSsoAuditEvent(trx, {
-        ...audit,
-        organizationId: provider.organizationId,
-        targetType: 'sso_link',
-        targetId: link.id,
-        action: 'sso_link.linked',
-        details,
-      })
-      await claim?.finish?.(trx, {
-        id: context.member.id,
-        organizationId: provider.organizationId,
-        userId: actor.userId,
-      })
-      if (readSamlBinding) {
+      }
+      if (scim) {
+        const proof = { organizationId: provider.organizationId, userId: actor.userId, audit }
+        await finishScimClaim(
+          proof,
+          scim.binding.userId,
+          scim.binding.claimId,
+        )(trx, {
+          id: context.member.id,
+          organizationId: provider.organizationId,
+          userId: actor.userId,
+        })
+      }
+      if (readSamlBinding || scim) {
         const { live } = await trx
           .selectNoFrom(
             sql<boolean>`least(
             ${attempt.expires_at}::timestamptz, ${context.claim.deadline}::timestamptz,
-            ${context.session.deadline}::timestamptz
+            ${context.session.deadline}::timestamptz, ${scim?.deadline ?? null}::timestamptz
           ) > clock_timestamp()`.as('live'),
           )
           .executeTakeFirstOrThrow()
@@ -385,6 +428,7 @@ export async function completeOidcLink(
     return invalid
   } catch (error) {
     if (error instanceof OidcLinkDomainUnverified) {
+      if (frozen) return invalid
       // A result may expire while the domain lock is contested.
       const live = await attempts(db).select('id').executeTakeFirst()
       return live ? ({ status: 'domain_unverified' } as const) : invalid
