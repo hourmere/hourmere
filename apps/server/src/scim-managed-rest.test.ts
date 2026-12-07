@@ -360,6 +360,7 @@ describe.skipIf(!databaseUrl)('SCIM-managed memberships on existing REST routes'
         connection_id: entry.connection_id,
         scim_user_id: entry.id,
         invitation_id: row.id,
+        purpose: 'invitation',
         work_email: row.email,
         expires_at: row.expiresAt,
       })

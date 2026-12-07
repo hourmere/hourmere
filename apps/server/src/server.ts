@@ -207,6 +207,7 @@ import { readinessRoutes } from './routes/readiness.ts'
 import { routingContinuationRoutes } from './routes/routing-continuations.ts'
 import { routingFormRoutes } from './routes/routing-forms.ts'
 import { scheduleRoutes } from './routes/schedules.ts'
+import { scimSsoBindingRoutes } from './routes/scim-sso-binding.ts'
 import { slackDestinationRoutes } from './routes/slack-destinations.ts'
 import { ssoRoutes } from './routes/sso.ts'
 import { ssoDelegationRoutes } from './routes/sso-delegation.ts'
@@ -455,6 +456,7 @@ export function productRoutes({
       clientId: zoomWebhookClientId,
     }),
     provisioningTokenRoutes({ db, enabled: scimProvisioningEnabled }),
+    scimSsoBindingRoutes({ db, publicUrl, capabilities: ssoCapabilities }),
     profileRoutes({ db }),
     scheduleRoutes({ db }),
     webhookRoutes({ db, ...webhooks, workflowsEnabled }),

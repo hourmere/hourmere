@@ -47,6 +47,7 @@ import { ssoDraftRoutes } from './routes/sso-drafts.ts'
 import { ssoIdentityRecoveryRoutes } from './routes/sso-link-recovery.ts'
 import { ssoPolicyRoutes } from './routes/sso-policy.ts'
 import { ssoRecoveryEnrollmentRoutes } from './routes/sso-recovery-enrollment.ts'
+import { insertHistoricalScimClaim } from './scim-claims-fixture.ts'
 import { productionAppOptions, productionAuthOptions } from './server.ts'
 import { sealSsoProviderConfiguration, ssoProviderConfigurationAad } from './sso-configuration.ts'
 import { ssoLinkRemovalEmailJob } from './sso-link-recovery.ts'
@@ -3658,6 +3659,7 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
         connection_id: connection.id,
         scim_user_id: entry.id,
         invitation_id: invitation.id,
+        purpose: 'invitation',
         work_email: email,
         expires_at: at(300),
       })
@@ -4400,18 +4402,21 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
           })
           .returning('id')
           .executeTakeFirstOrThrow()
-        await db
-          .insertInto('scim_user_claims')
-          .values({
-            organization_id: fixture.team,
-            connection_id: connection.id,
-            scim_user_id: entry.id,
-            work_email: f.email,
-            purpose: state === 'historical' ? null : 'sso_enrollment',
-            ...(state === 'expired' && { created_at: at(-49 * 3_600) }),
-            expires_at: state === 'expired' ? at(-3_600) : at(300),
-          })
-          .execute()
+        const claim = {
+          organization_id: fixture.team,
+          connection_id: connection.id,
+          scim_user_id: entry.id,
+          work_email: f.email,
+          ...(state === 'expired' && { created_at: at(-49 * 3_600) }),
+          expires_at: state === 'expired' ? at(-3_600) : at(300),
+        }
+        if (state === 'historical')
+          await db.transaction().execute((trx) => insertHistoricalScimClaim(trx, claim))
+        else
+          await db
+            .insertInto('scim_user_claims')
+            .values({ ...claim, purpose: 'sso_enrollment' })
+            .execute()
       }
       if (state === 'production') {
         vi.mocked(sendSsoRequest).mockImplementation(idp.send)

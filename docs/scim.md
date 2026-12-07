@@ -663,9 +663,13 @@ with a matching same-account, same-connection SCIM suspension on a retired ident
 uses the retained-member re-admission purpose. Other invitation-free claims use the
 SSO enrollment purpose. Explicit SSO linking and renewal select only the SSO enrollment
 purpose. Invitation acceptance selects the invitation purpose and exact invitation ID.
-Retained-member re-admission selects its own purpose and rechecks the existing
-same-account, same-connection SCIM tombstone and retired identifier rules. Deleting an
-invitation can null its foreign key and never changes its purpose.
+Retained-member re-admission eligibility is decided at claim issuance. A later change
+that makes the account or directory identifiers eligible cannot convert a classified
+SSO enrollment claim to retained-member re-admission. Support recovery is to retire
+the still-unlinked SCIM User and reprovision it with the eligible identity to issue a
+new claim. Confirmation then rechecks the existing same-account, same-connection SCIM
+tombstone and retired identifier rules. Deleting an invitation can null its foreign key
+and never changes its purpose.
 
 Migration `0207_scim_claim_purpose.sql` leaves existing claims unclassified. Those rows
 can still use exact bound invitation acceptance or the existing guarded retained-member
@@ -709,9 +713,10 @@ and the admin sees **Directory inactive**. Reactivation can make a still-current
 claim eligible again, with a fresh S6b ceremony. It creates no successor. New and
 existing Users start with admission revision 1. The database advances it once per
 write that changes the active state, normalized work mailbox or retirement state, in
-the same transaction. Capture the revision at ceremony start and reject an attempt
-from an earlier revision, including after an off/on cycle. Deletion returns
-the existing `204`,
+the same transaction. Capture the database `admission_revision` at ceremony start and
+compare it under lock at staging, confirmation and renewal. The persisted revision
+fences changes that a JavaScript-normalized mailbox comparison can miss, including
+an off/on cycle. Deletion returns the existing `204`,
 permanently retires the ID, invalidates unfinished claims and removes eligibility for
 their invitation or SSO completion. The admin sees **Retired** and may inspect the
 existing retirement audit. Existing independently authorized invitations retain their
@@ -773,20 +778,12 @@ material out of new audit details and logs.
 
 Existing invitation acceptance and browser-session-only `linkSsoAccount` with its
 existing protocol completion POSTs are the only S6b completion paths. The planned
-GET and PUT of `/api/v1/organizations/{organizationId}/provisioning/sso-binding`
-carry the connection-wide owner decision. Provider activation authorizes sign-in,
-and token rotation changes a credential for the existing connection. The binding
-has its own revision and owner consent. Its PUT is owner-only.
-
-Reuse that GET and existing Invitations and Team members views for the admin
-projection. The GET requires a verified current owner or admin, a browser session
-in the path team and no `Authorization` header, even with a valid cookie. Use
-`Cache-Control: private, no-store`. In addition to safe binding metadata, it can
-return a claim page bounded to 100 rows with an opaque cursor. The claim page
-contains scoped User IDs, derived states, deadlines and at most two related
+claim controls will reuse the binding read and the existing Invitations and Team
+members views. The future claim page is bounded to 100 rows with an opaque cursor.
+It contains scoped User IDs, derived states, deadlines and at most two related
 same-connection User IDs per conflict. Include the predecessor ID, User admission
-revision and binding revision needed for renewal only for an authorized owner
-whose claim is eligible for renewal.
+revision and binding revision needed for renewal only for an authorized owner whose
+claim is eligible for renewal.
 
 Renewal needs the planned owner-only POST at
 `/api/v1/organizations/{organizationId}/provisioning/users/{scimUserId}/renew-claim`.
@@ -1345,6 +1342,41 @@ MCP tool or CLI command may mint or administer these secrets.
 | `POST /api/v1/organizations/{organizationId}/provisioning-tokens` | Create and show once | Owner browser session; credential administration exemption |
 | `POST /api/v1/organizations/{organizationId}/provisioning-tokens/{id}/rotate` | Rotate with overlap and show once | Owner browser session; same exemption |
 | `DELETE /api/v1/organizations/{organizationId}/provisioning-tokens/{id}` | Revoke | Owner/admin browser session, even while disabled; same exemption |
+
+The SCIM-to-SSO binding is a connection-wide identity-trust setting. Read or change it at
+`/api/v1/organizations/{organizationId}/provisioning/sso-binding` using the session in
+the path team. Both methods reject an `Authorization` header, even alongside a valid
+cookie. The browser-session-only exemption for interactive identity-trust writes
+applies to the PUT. Both operations declare `[{session: []}]` security and have no MCP
+or CLI equivalent.
+
+| Method | Access | Operation |
+|---|---|---|
+| `GET` | Verified current owner or admin | Returns only `{connectionId, providerId, revision}` with `Cache-Control: private, no-store`. The three fields are `null` if the team has no connection. |
+| `PUT` | Verified current owner with fresh administration proof | Sets `{providerId, expectedRevision, proofAttemptId?}` and returns the updated metadata. Use `providerId: null` to clear the binding. |
+
+Send the exact same-origin `Origin` and `X-Expected-Organization-Id` on PUT. If the
+server requests reauthentication, complete the returned proof methods and retry
+the same input with `proofAttemptId` in the original browser. A stale revision
+returns `409`. Choosing the current provider or clearing an already empty binding
+still requires proof and leaves the revision unchanged. A change advances the
+revision and records a session-attributed audit event for the connection.
+
+A new or upgraded connection starts unbound at revision 1. Token rotation preserves
+the binding. Select an enabled provider in this team whose protocol is enabled and
+whose verified domain is current with a positive latest recheck. Provider disablement
+or loss of domain verification makes the binding unusable. Provider retirement clears
+it and advances the revision, which fences earlier attempts along with rebinds and
+explicit clears. Reads and clears remain available when SCIM is off, subject to their
+usual authorization and proof requirements. The explicit SSO claim flow remains hard-off.
+
+**简体中文**
+
+仅当前团队中邮箱已验证的所有者或管理员可通过浏览器会话读取 SCIM 与 SSO 的绑定。
+设置和清除绑定仅限所有者，须提交同源请求、预期团队、绑定版本和新鲜管理证明。
+带有 `Authorization` 的请求会被拒绝。MCP、CLI 和 SCIM 令牌均不可访问该设置。
+升级后的连接默认未绑定。轮换预配令牌会保留绑定，更换或清除绑定以及退役已绑定的提供者
+都会更新版本。生产环境中的显式 SSO 认领流程仍关闭。
 
 Regenerate `apps/web/src/api/schema.d.ts`; response objects remain additive/open per
 [API conventions](api-conventions.md). Admin UI ships English and Simplified Chinese,

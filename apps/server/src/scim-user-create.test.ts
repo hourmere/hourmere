@@ -1777,6 +1777,7 @@ describe.skipIf(!process.env.DATABASE_URL)('SCIM User creation over HTTP', () =>
         connection_id: connection,
         scim_user_id: holder.id,
         invitation_id: held.id,
+        purpose: 'invitation',
         work_email: claimed,
         expires_at: new Date(Date.now() + 3_600_000),
       })

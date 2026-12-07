@@ -48,6 +48,7 @@ export const auditDetails = {
   'scim_token.created': [],
   'scim_token.rotated': [],
   'scim_token.revoked': [],
+  'scim_connection.sso_binding_changed': [],
   'scim_user.created': [],
   'scim_user.claimed': [],
   'scim_user.updated': ['operations'],

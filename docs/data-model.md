@@ -101,6 +101,12 @@ organization and separate `scim_token_connections` bindings. Existing credential
 including revoked history, are bound without rewriting their fields. New token inserts
 receive the same organization connection; rotation retains that binding.
 
+Migration `0208_scim_sso_binding.sql` adds the optional same-team `sso_provider_id`
+and `sso_binding_revision` to the connection. Existing connections start unbound at
+revision 1. The organization lock serializes the owner's writes with provider lifecycle
+changes. Changes to the selected provider advance the revision, including clearing the
+selection on provider retirement. Token rotation preserves both fields.
+
 `scim_users` stores organization-local mapped attributes, desired active state and
 nullable account/membership links. Its generated trimmed, lowercase user name and
 case-sensitive external ID are unique within a connection while the resource is live,
@@ -140,6 +146,8 @@ claims in `scim_user_claims.purpose`. Prior rows keep a null purpose and retain 
 existing invitation and re-admission checks. An invitation deletion clears only the
 foreign key. The User's `admission_revision` starts at 1 and advances once when an
 update changes its active state, normalized work mailbox or retirement state.
+Migration `0208_scim_sso_binding.sql` requires a purpose for new claims and limits
+updates to clearing the existing `invitation_id`.
 
 With either SSO protocol enabled, a member removal writes a team-local admission block
 in `scim_membership_blocks` for the removed member's normalized account email, even if

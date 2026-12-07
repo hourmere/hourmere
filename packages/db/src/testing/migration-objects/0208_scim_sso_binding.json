@@ -1,0 +1,12 @@
+{
+  "migration": "0208_scim_sso_binding.sql",
+  "objects": {
+    "constraint public.scim_connections.scim_connections_sso_binding_revision_check": "CHECK ((sso_binding_revision > 0))",
+    "constraint public.scim_connections.scim_connections_sso_provider_scope": "FOREIGN KEY (organization_id, sso_provider_id) REFERENCES sso_providers(organization_id, id) ON DELETE SET NULL (sso_provider_id)",
+    "not_null public.scim_connections.sso_binding_revision": "NOT NULL DEFAULT 1",
+    "trigger public.scim_connections.scim_connections_advance_sso_binding_revision": "CREATE TRIGGER scim_connections_advance_sso_binding_revision BEFORE UPDATE ON public.scim_connections FOR EACH ROW EXECUTE FUNCTION scim_advance_sso_binding_revision() -- function SET search_path=public, pg_catalog md5 05563963c78a4e8e2300d3ccdbfda692",
+    "trigger public.scim_user_claims.scim_claims_preserve_invitation": "CREATE TRIGGER scim_claims_preserve_invitation BEFORE UPDATE OF invitation_id ON public.scim_user_claims FOR EACH ROW WHEN (((new.invitation_id IS NOT NULL) AND (new.invitation_id IS DISTINCT FROM old.invitation_id))) EXECUTE FUNCTION scim_preserve_claim_invitation() -- function SET search_path=public, pg_catalog md5 c243144e921b301d5bcd0fe28170c5ba",
+    "trigger public.scim_user_claims.scim_claims_require_purpose": "CREATE TRIGGER scim_claims_require_purpose BEFORE INSERT ON public.scim_user_claims FOR EACH ROW WHEN ((new.purpose IS NULL)) EXECUTE FUNCTION scim_require_claim_purpose() -- function SET search_path=public, pg_catalog md5 46a1eb24c69a33e573deddd9aeba4cb5",
+    "trigger public.sso_providers.sso_providers_clear_scim_binding": "CREATE TRIGGER sso_providers_clear_scim_binding AFTER UPDATE OF retired_at ON public.sso_providers FOR EACH ROW WHEN (((old.retired_at IS NULL) AND (new.retired_at IS NOT NULL))) EXECUTE FUNCTION scim_clear_retired_sso_provider_binding() -- function SET search_path=public, pg_catalog md5 aae7336c9725c0afae2a7a587b3193d4"
+  }
+}
