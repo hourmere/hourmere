@@ -8,7 +8,7 @@ import { z } from 'zod'
 import { scimUnfinishedClaimsForMailbox } from './scim-claim-conflicts.ts'
 import { scimProvisioningBrowser, scimProvisioningManager } from './scim-sso-binding.ts'
 import { scimSignupAdmits } from './scim-user-write.ts'
-import { requireSsoEnabled, scimClaimProtocolReleased, scimClaimProtocols } from './sso.ts'
+import { enabledSsoProtocols, requireSsoEnabled } from './sso.ts'
 import { type FreshProofDeps, runWithFreshProof } from './sso-fresh-proof.ts'
 import { databaseClock } from './sso-mailbox-proof.ts'
 import { lockOidcLinkDomain, OidcLinkDomainUnverified } from './sso-oidc-link.ts'
@@ -33,7 +33,7 @@ const denied = () => new DomainError('forbidden', 'team_management_access_denied
 export function scimClaimRenewalAvailability(deps: ScimClaimRenewalDeps) {
   if (deps.capabilities.scimResourcesEnabled !== true)
     return { error: 'scim_resources_disabled' } as const
-  if (!scimClaimProtocols(deps.capabilities).length) return { error: 'sso_disabled' } as const
+  if (!enabledSsoProtocols(deps.capabilities).length) return { error: 'sso_disabled' } as const
   if (!deps.signup) return { error: 'scim_claim_renewal_unavailable' } as const
   return { signup: deps.signup }
 }
@@ -95,9 +95,8 @@ export function renewScimClaim(
           .forShare()
           .executeTakeFirst()
         if (!provider) throw unavailable()
-        requireSsoEnabled(deps.capabilities, provider.protocol === 'saml' ? 'saml' : 'oidc')
+        requireSsoEnabled(deps.capabilities, provider.protocol)
         if (
-          !scimClaimProtocolReleased(deps.capabilities, provider.protocol) ||
           !provider.enabled ||
           provider.retired_at !== null ||
           connection.sso_binding_revision !== input.expectedBindingRevision

@@ -797,8 +797,7 @@ claim status. Only an owner can change the binding or choose **Renew claim** for
 eligible expired entry. Renewal requires separate fresh verification and gives the
 same User a new 48-hour claim. Ask the member to start the attachment again after
 renewal. Review invitations and membership in their existing team settings sections.
-OIDC is available today. The SAML option is reserved for the local acceptance fixture
-until release approval. After release, it also requires the SAML setting to be on.
+Select an OIDC provider when OIDC is enabled or a SAML provider when SAML is enabled.
 
 Members first sign in through an independent Hourmere method and switch to the
 intended team. Under **Settings → Your team sign-in**, choose **Attach directory account**.
@@ -817,7 +816,7 @@ SCIM 和认领所用协议均启用时，切换到目标团队，打开**设置 
 然后在同一浏览器中重新验证身份。管理员可以查看绑定和认领状态。只有团队所有者可以修改绑定，
 或为符合条件的过期条目选择**续期认领**。每次续期都需要单独验证身份，并为同一目录用户创建有效期
 为 48 小时的新认领。续期后请成员重新开始关联。团队邀请和成员信息仍可在原有设置中查看。
-目前支持 OIDC。SAML 目录认领在获准发布前仅供本地验收，发布后也须开启 SAML。
+启用 OIDC 时可选择 OIDC 提供方，启用 SAML 时可选择 SAML 提供方。
 
 成员先用独立的 Hourmere 登录方式登录，再切换到目标团队。在**设置 → 你的团队登录方式**中，
 选择**关联目录账号**。如果成员已关联有效的目录账号或已有绑定提供方的登录关联，设置中会隐藏此选项。
@@ -849,8 +848,7 @@ stale or ineligible claim and `403 team_management_access_denied` for wrong-team
 unauthorized requests. It requires an owner browser session, exact Origin,
 `X-Expected-Organization-Id` and fresh administration proof. This identity-trust write
 is session-only and exempt from interface parity. Renewal requires SCIM and the enabled
-protocol of a usable owner-selected binding. The SAML claim flow stays hard-off
-through its acceptance.
+protocol of a usable owner-selected binding.
 MCP, CLI, API-key and OAuth clients cannot act as the consenting browser or owner.
 `/scim/v2` gains no action, field, error or discovery capability. The settings controls
 use the generated client and support English and Simplified Chinese.
@@ -861,12 +859,10 @@ use the generated client and support English and Simplified Chinese.
 
 #### Switches and rollback
 
-The explicit claim flow is hard-off in production through
-the preparatory rows. The OIDC release row enables the flow in production with
-`SCIM_PROVISIONING_ENABLED`, the effective OIDC capability, and the owner's current
-binding to an eligible provider. The SAML path is enabled only in fixtures through
-row 8 acceptance, including on installations with SAML sign-in enabled. After separate
-release approval, it requires SCIM on, SAML on and a usable owner binding to that SAML provider.
+The OIDC directory claim release and SAML directory claim release rows enable explicit
+claims in production for their respective protocols. Each requires
+`SCIM_PROVISIONING_ENABLED`, the bound provider's protocol to be enabled, and a current
+owner binding to an eligible provider of that protocol.
 Turning SCIM off refuses claim start, renewal and completion without doing an ordinary self-link.
 Ordinary SSO continues under its own policy. Turning the
 bound SSO protocol off refuses claim start, renewal and completion with
@@ -1449,12 +1445,10 @@ it and advances the revision, which fences earlier attempts along with rebinds a
 explicit clears. Owners can set or clear a binding while SCIM provisioning is off, and
 authorized owners and admins can still read it. These operations keep their usual
 authorization and proof requirements. Setting the binding stores configuration only.
-Through SAML claim acceptance, selecting a SAML provider returns `404 sso_disabled`.
-Owners can still clear a stored SAML binding.
-In production, explicit OIDC directory attachment requires SCIM and OIDC to be on and the
-selected OIDC provider to have a usable owner binding. SAML directory attachment stays
-hard-off through acceptance. After release it requires SCIM and SAML to be on and a
-usable owner binding for the selected SAML provider.
+Selecting a provider whose protocol is off returns `404 sso_disabled`. An owner can
+still clear a stored binding. In production, explicit directory attachment requires
+SCIM and the selected provider's protocol, OIDC or SAML, to be on and a usable owner
+binding to that provider.
 
 **简体中文**
 
@@ -1462,10 +1456,9 @@ usable owner binding for the selected SAML provider.
 设置和清除绑定仅限所有者，须提交同源请求、预期团队、绑定版本和新鲜管理证明。
 带有 `Authorization` 的请求会被拒绝。MCP、CLI 和 SCIM 令牌均不可访问该设置。
 升级后的连接默认未绑定。轮换预配令牌会保留绑定，更换或清除绑定以及退役已绑定的提供者
-都会更新版本。关闭 SCIM 预配时，仍可按原权限读取、设置和清除绑定。验收期间选择 SAML 提供方会返回
-`404 sso_disabled`，所有者仍可清除已保存的 SAML 绑定。生产环境中的显式 OIDC 目录认领要求
-SCIM 和 OIDC 均已启用，并使用所有者设置的有效绑定。SAML 目录认领在验收期间保持关闭，发布后要求
-启用 SCIM 和 SAML，并使用所有者设置的有效 SAML 绑定。
+都会更新版本。关闭 SCIM 预配时，仍可按原权限读取、设置和清除绑定。选择协议已关闭的提供方会返回
+`404 sso_disabled`，所有者仍可清除已保存的绑定。生产环境中的显式目录认领要求启用 SCIM 和所用协议
+（OIDC 或 SAML），并使用所有者为该提供方设置的有效绑定。
 
 Regenerate `apps/web/src/api/schema.d.ts`; response objects remain additive/open per
 [API conventions](api-conventions.md). Admin UI ships English and Simplified Chinese,

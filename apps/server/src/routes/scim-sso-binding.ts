@@ -42,7 +42,10 @@ const BindingRead = Binding.extend({
       }),
     })
     .optional()
-    .openapi({ description: 'Present only when directory claims are enabled.' }),
+    .openapi({
+      description:
+        'Present when directory claims are enabled or the team has a stored SAML binding.',
+    }),
 }).openapi('ScimSsoBindingRead')
 const privateResponse = createMiddleware<CallerEnv>(async (c, next) => {
   c.header('Cache-Control', 'private, no-store')
@@ -70,7 +73,7 @@ export function scimSsoBindingRoutes(deps: ScimSsoBindingDeps): RouteModule {
         operationId: 'getScimSsoBinding',
         summary: 'Read the active team’s SCIM-to-SSO provider binding',
         description:
-          'Requires a current verified owner or administrator browser session in the path team. Omit Authorization. A team without a SCIM connection has null connectionId, providerId and revision. When directory claims are enabled, claims lists up to 25 latest invitation-free SSO enrollment claims for the connection in SCIM User ID order. Follow nextCursor as cursor in the same team. Pages reflect the database clock when read. No mailboxes, local account identifiers or invitation details are returned.',
+          'Requires a current verified owner or administrator browser session in the path team. Omit Authorization. A team without a SCIM connection has null connectionId, providerId and revision. When directory claims are enabled or the team has a stored SAML binding, claims lists up to 25 latest invitation-free SSO enrollment claims for the connection in SCIM User ID order. Follow nextCursor as cursor in the same team. Pages reflect the database clock when read. No mailboxes, local account identifiers or invitation details are returned.',
         middleware: [privateResponse, session] as const,
         request: {
           params,

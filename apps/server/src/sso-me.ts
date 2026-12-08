@@ -22,7 +22,8 @@ export const MeSso = z
   .object({
     requireSso: z.boolean(),
     scimClaimManagement: z.literal(true).optional().openapi({
-      description: 'Directory claim settings are enabled and available to this team manager.',
+      description:
+        'This team manager can view directory claim settings, including a stored SAML binding while claim operations are paused.',
     }),
     scimClaimProviderId: z.uuid().optional().openapi({
       description:
@@ -84,8 +85,7 @@ export async function readSsoMe(
     return
   const cookieName = bindingCookieName(publicUrl)
   const binding = browserBindingDigest(parse(headers.get('cookie') ?? '', cookieName)[cookieName])
-  const claimProtocols =
-    capabilities.scimResourcesEnabled === true ? scimClaimProtocols(capabilities) : []
+  const claimProtocols = scimClaimProtocols(capabilities)
   const samlClaimsEnabled = claimProtocols.includes('saml')
   type Summary = z.infer<typeof MeSso>
   const { rows } = await sql<
@@ -111,12 +111,10 @@ export async function readSsoMe(
       FROM caller c
       JOIN scim_connections sc ON sc.organization_id = c.organization_id
       WHERE c.verified AND (
-        ${claimProtocols.length > 0}::boolean OR (
-          ${capabilities.scimSamlClaimEnabled === true}::boolean AND EXISTS (
-            SELECT FROM sso_providers p
-            WHERE p.id = sc.sso_provider_id AND p.organization_id = c.organization_id
-              AND p.protocol = 'saml'
-          )
+        ${claimProtocols.length > 0}::boolean OR EXISTS (
+          SELECT FROM sso_providers p
+          WHERE p.id = sc.sso_provider_id AND p.organization_id = c.organization_id
+            AND p.protocol = 'saml'
         )
       )
     ), member_provider AS (

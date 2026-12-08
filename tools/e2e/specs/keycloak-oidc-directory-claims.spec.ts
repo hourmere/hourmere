@@ -499,7 +499,7 @@ test('ordinary Keycloak linking leaves a matching directory User pending', async
 test.describe('with a SAML binding', () => {
   test.use({ protocol: 'saml' })
 
-  test('production keeps directory attachment hard-off for the enabled SAML protocol', async ({
+  test('production offers directory attachment through the explicitly bound SAML provider', async ({
     page,
     keycloak: app,
   }) => {
@@ -513,13 +513,13 @@ test.describe('with a SAML binding', () => {
       ssoSamlEnabled: true,
     })
     await expect(button(page, 'Link account (Fixture Keycloak)')).toBeVisible()
-    await expect(button(page, attach)).toHaveCount(0)
+    await expect(button(page, attach)).toBeVisible()
     expect(
       await postFromBrowser(page, app, linkPath(app), {
         claimIntent: 'scim_enrollment',
         scimUserId,
       }),
-    ).toEqual({ status: 404, error: 'scim_resources_disabled' })
+    ).toEqual({ status: 403, error: 'sso_reauthentication_required' })
     expect(await claimState(app, scimUserId)).toEqual(before)
   })
 })

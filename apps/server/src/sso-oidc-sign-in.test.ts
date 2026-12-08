@@ -4817,7 +4817,7 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     },
   )
 
-  it('keeps explicit SAML claims off in production even with an owner binding', async () => {
+  it('refuses a production OIDC claim when the owner binding points to SAML', async () => {
     const f = await scimClaimFixture()
     const saml = await db
       .insertInto('sso_providers')
@@ -4830,12 +4830,15 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
       .where('id', '=', f.connection.id)
       .execute()
     app = productionInstance().app
-    const actor = await browserSession(fixture.member)
+    const challenge = await claimProof(f.providerId)
+    await proveMailbox(challenge)
     const before = await effects()
-    const refused = await linkRequest(saml.id, actor.cookie, scimLinkIntent)
-
-    expect(refused.status).toBe(404)
-    expect(await refused.json()).toEqual({ error: 'scim_resources_disabled' })
+    await expectCompletionRefused(
+      await linkRequest(f.providerId, challenge.cookie, {
+        ...scimLinkIntent,
+        proofAttemptId: challenge.id,
+      }),
+    )
     expect(await effects()).toEqual(before)
     expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
     expect(await claimLifecycleAudit()).toEqual([])

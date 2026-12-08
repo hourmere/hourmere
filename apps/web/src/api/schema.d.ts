@@ -3061,7 +3061,7 @@ export interface paths {
         };
         /**
          * Read the active team’s SCIM-to-SSO provider binding
-         * @description Requires a current verified owner or administrator browser session in the path team. Omit Authorization. A team without a SCIM connection has null connectionId, providerId and revision. When directory claims are enabled, claims lists up to 25 latest invitation-free SSO enrollment claims for the connection in SCIM User ID order. Follow nextCursor as cursor in the same team. Pages reflect the database clock when read. No mailboxes, local account identifiers or invitation details are returned.
+         * @description Requires a current verified owner or administrator browser session in the path team. Omit Authorization. A team without a SCIM connection has null connectionId, providerId and revision. When directory claims are enabled or the team has a stored SAML binding, claims lists up to 25 latest invitation-free SSO enrollment claims for the connection in SCIM User ID order. Follow nextCursor as cursor in the same team. Pages reflect the database clock when read. No mailboxes, local account identifiers or invitation details are returned.
          */
         get: operations["getScimSsoBinding"];
         /**
@@ -8856,7 +8856,7 @@ export interface components {
             }[];
             requireSso: boolean;
             /**
-             * @description Directory claim settings are enabled and available to this team manager.
+             * @description This team manager can view directory claim settings, including a stored SAML binding while claim operations are paused.
              * @enum {boolean}
              */
             scimClaimManagement?: true;
@@ -9933,7 +9933,7 @@ export interface components {
             revision: number | null;
         };
         ScimSsoBindingRead: components["schemas"]["ScimSsoBinding"] & {
-            /** @description Present only when directory claims are enabled. */
+            /** @description Present when directory claims are enabled or the team has a stored SAML binding. */
             claims?: {
                 items: {
                     /** Format: uuid */

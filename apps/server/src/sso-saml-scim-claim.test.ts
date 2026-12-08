@@ -53,7 +53,7 @@ const samlProtocol = 'urn:oasis:names:tc:SAML:2.0:protocol'
 
 type Provider = { id: string; issuer: string; subject: string }
 type App = ReturnType<typeof createApp>
-type Rollout = { scim?: boolean; saml?: boolean; oidc?: boolean; pilot?: boolean }
+type Rollout = { scim?: boolean; saml?: boolean; oidc?: boolean }
 
 function cookiesFrom(response: Response) {
   return response.headers.getSetCookie().map((cookie) => cookie.split(';', 1)[0] ?? '')
@@ -97,7 +97,7 @@ describe.skipIf(!databaseUrl)('SAML directory claim release', () => {
     }
   })
 
-  function instance({ scim = true, saml = true, oidc = false, pilot = true }: Rollout = {}) {
+  function instance({ scim = true, saml = true, oidc = false }: Rollout = {}) {
     const config = loadConfig({
       DATABASE_URL: owned.url,
       BETTER_AUTH_SECRET: secret,
@@ -130,14 +130,14 @@ describe.skipIf(!databaseUrl)('SAML directory claim release', () => {
         jobs: { enqueue: unexpected },
       }),
     )
+    const capabilities = productionSsoCapabilities(config)
     const mailboxJobs: MailboxProofEmailPayload[] = []
     const app = createApp(
       productionAppOptions({
         config,
-        scimSamlClaimEnabled: pilot,
         db,
         auth,
-        resolveCaller: createCallerResolver({ auth, db }),
+        resolveCaller: createCallerResolver({ auth, db, ssoCapabilities: capabilities }),
         resolveMcpOAuth: unexpected,
         checkDb: unexpected,
         waitlist: { verify: unexpected, remove: unexpected },
@@ -164,7 +164,7 @@ describe.skipIf(!databaseUrl)('SAML directory claim release', () => {
     return {
       app,
       mailboxJobs,
-      capabilities: { ...productionSsoCapabilities(config), scimSamlClaimEnabled: pilot },
+      capabilities,
     }
   }
 
@@ -622,22 +622,22 @@ describe.skipIf(!databaseUrl)('SAML directory claim release', () => {
   })
 
   it.each([false, true])(
-    'keeps an ordinary SAML self-link separate from the matching claim with pilot=%s',
-    async (pilot) => {
-      const f = await fixture({ pilot, oidc: true })
-      if (!pilot) await expectError(await link(f, f.actor.cookies), 404, 'scim_resources_disabled')
+    'keeps an ordinary SAML self-link separate from the matching claim with SCIM enabled=%s',
+    async (scim) => {
+      const f = await fixture({ oidc: true })
+      const scenario = scim ? f : { ...f, ...instance({ scim, oidc: true }) }
       await expectError(
-        await link(f, f.actor.cookies, { scimUserId: f.projection.id }),
+        await link(scenario, f.actor.cookies, { scimUserId: f.projection.id }),
         400,
         'invalid_request',
       )
-      const ordinary = await linkAfterProof(f, { input: {} })
+      const ordinary = await linkAfterProof(scenario, { input: {} })
       const staged = await stage(
-        f,
+        scenario,
         await readAuthnRequest(ordinary.response, ordinary.cookies),
         'link',
       )
-      const response = await complete(f.app, staged)
+      const response = await complete(scenario.app, staged)
       expect(response.status).toBe(303)
       expect(await attachment(f)).toEqual(unattached)
       expect(await links(f)).toHaveLength(1)
@@ -645,24 +645,37 @@ describe.skipIf(!databaseUrl)('SAML directory claim release', () => {
     },
   )
 
-  it('refuses an owner binding to SAML while the SAML claim flow is hard-off', async () => {
-    const f = await fixture({ pilot: false, oidc: true })
+  it('requires an explicit owner binding and fresh proof for SAML directory attachment', async () => {
+    const f = await fixture()
     const { sso_binding_revision: revision } = await f.setBinding(null)
-    const response = await json(
-      f.app,
-      f.people.team,
-      bindingPath(f.people.team),
-      f.manager.cookies,
-      { providerId: f.provider.id, expectedRevision: revision },
-      'PUT',
+    const input = { providerId: f.provider.id, expectedRevision: revision }
+    const path = bindingPath(f.people.team)
+    const save = (cookies: string[], body: object = input, app = f.app) =>
+      json(app, f.people.team, path, cookies, body, 'PUT')
+
+    await expectError((await linkAfterProof(f)).response, 400, 'sso_oidc_completion_invalid')
+    await expectError(await save(f.actor.cookies), 403, 'team_management_access_denied')
+    await expectError(
+      await save(f.manager.cookies, input, instance({ saml: false, oidc: true }).app),
+      404,
+      'sso_disabled',
     )
-    await expectError(response, 404, 'sso_disabled')
     expect(f.mailboxJobs).toEqual([])
-    const read = await f.app.request(new URL(bindingPath(f.people.team), publicUrl), {
+
+    const proof = await prove(f, await save(f.manager.cookies), f.manager.cookies)
+    const saved = await save(proof.cookies, { ...input, proofAttemptId: proof.attemptId })
+    expect(saved.status).toBe(200)
+    expect(await saved.json()).toMatchObject({ providerId: f.provider.id, revision: revision + 1 })
+    const read = await f.app.request(new URL(path, publicUrl), {
       headers: { cookie: f.manager.cookies.join('; ') },
     })
     expect(read.status).toBe(200)
-    expect(await read.json()).toMatchObject({ providerId: null, revision })
+    expect(await read.json()).toMatchObject({
+      providerId: f.provider.id,
+      revision: revision + 1,
+      claims: { providerAvailable: true, samlProviderSelection: true },
+    })
+    expect((await complete(f.app, await stage(f, await startClaim(f)))).status).toBe(303)
   })
 
   it('refuses start, ACS and confirmation while SAML is off and OIDC and SCIM are on', async () => {

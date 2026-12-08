@@ -255,9 +255,6 @@ import type { EnqueueBulkCancellation } from './team-booking-bulk-worker.ts'
 import type { InvitationSummaryMailLimits } from './team-invitations.ts'
 import { createWorkerHealthApp } from './worker-health.ts'
 
-// The web server and mailbox proof worker use the same release decision.
-const productionScimSamlClaimEnabled = false
-
 /**
  * The SSO capabilities of the running server follow the operator settings.
  * While off, stored SSO state stays readable, recoverable and reducible
@@ -266,17 +263,14 @@ const productionScimSamlClaimEnabled = false
 export function productionSsoCapabilities(
   config: Pick<Config, 'SSO_OIDC_ENABLED' | 'SSO_SAML_ENABLED' | 'SCIM_PROVISIONING_ENABLED'>,
 ): SsoCapabilities {
-  return {
-    ...withScimResources(
-      {
-        ssoOidcEnabled: config.SSO_OIDC_ENABLED,
-        ssoSamlEnabled: config.SSO_SAML_ENABLED,
-        ssoOperatorSetting: true,
-      },
-      config.SCIM_PROVISIONING_ENABLED,
-    ),
-    ...(productionScimSamlClaimEnabled ? { scimSamlClaimEnabled: true } : {}),
-  }
+  return withScimResources(
+    {
+      ssoOidcEnabled: config.SSO_OIDC_ENABLED,
+      ssoSamlEnabled: config.SSO_SAML_ENABLED,
+      ssoOperatorSetting: true,
+    },
+    config.SCIM_PROVISIONING_ENABLED,
+  )
 }
 
 // Keep ordinary admission wired to invitations. Explicit claims use the browser link transaction.
@@ -311,7 +305,6 @@ export function productRoutes({
   embedAllowedOrigins,
   scimProvisioningEnabled = false,
   scimResourcesEnabled,
-  scimSamlClaimEnabled,
   scimSignup,
   slotSnippetsEnabled = false,
   teamPublicHomeOrganizationIds,
@@ -363,7 +356,6 @@ export function productRoutes({
   embedAllowedOrigins?: readonly string[]
   scimProvisioningEnabled?: boolean
   scimResourcesEnabled?: boolean | undefined
-  scimSamlClaimEnabled?: boolean | undefined
   /** Instance address eligibility for directory claim renewal. */
   scimSignup?: SignupPolicy | undefined
   slotSnippetsEnabled?: boolean
@@ -422,13 +414,10 @@ export function productRoutes({
 } & RecurringBookingAdmissionDeps &
   WorkflowSettings): RouteModule[] {
   const microsoftCalendarEnabled = microsoftCalendar !== undefined
-  const ssoCapabilities = {
-    ...withScimResources(
-      { ssoOidcEnabled: oidcEnabled, ssoSamlEnabled: samlEnabled, ssoOperatorSetting },
-      scimResourcesEnabled,
-    ),
-    scimSamlClaimEnabled,
-  }
+  const ssoCapabilities = withScimResources(
+    { ssoOidcEnabled: oidcEnabled, ssoSamlEnabled: samlEnabled, ssoOperatorSetting },
+    scimResourcesEnabled,
+  )
   return [
     mcpOAuthRoutes({
       auth: mcpAuth,
@@ -855,8 +844,6 @@ export interface ProductionAppDeps extends RecurringBookingAdmissionDeps {
   stripeAccountVerified?: boolean | undefined
   /** Test-only OIDC transport injection, unavailable through configuration. */
   ssoOidcTransport?: OidcProviderTestDeps['send']
-  /** Test-only until SAML directory claim acceptance. The running server omits it. */
-  scimSamlClaimEnabled?: boolean
   /** Effective state after the startup namespace check. */
   routingFormsEnabled?: boolean
   /** Better Auth session reads are used by the provider-test callback. */
@@ -900,7 +887,6 @@ export function productionAppOptions({
   stripeTransport,
   stripeAccountVerified = false,
   ssoOidcTransport,
-  scimSamlClaimEnabled = productionScimSamlClaimEnabled,
   customRolesEnabled,
   routingFormsEnabled = false,
   auth,
@@ -953,7 +939,7 @@ export function productionAppOptions({
     ? Buffer.from(config.SSO_ENCRYPTION_KEY, 'base64')
     : undefined
   const ssoPrivateTargets = config.SSO_PRIVATE_TARGETS
-  const sso = { ...productionSsoCapabilities(config), scimSamlClaimEnabled }
+  const sso = productionSsoCapabilities(config)
   const ownershipTransfer =
     config.TEAM_OWNERSHIP_TRANSFER_ENABLED && ownershipTransferNoticeQueue
       ? {

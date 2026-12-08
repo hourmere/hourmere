@@ -548,7 +548,6 @@ export const test = base.extend<
     enforced: boolean
     brokenProvider: boolean
     scimProvisioningEnabled: boolean
-    scimSamlClaimEnabled: boolean
     allowFixtureSignupDomain: boolean
     keyRotation: boolean
     dedicatedKeycloak: boolean
@@ -564,7 +563,6 @@ export const test = base.extend<
   enforced: [false, { option: true }],
   brokenProvider: [false, { option: true }],
   scimProvisioningEnabled: [false, { option: true }],
-  scimSamlClaimEnabled: [false, { option: true }],
   allowFixtureSignupDomain: [false, { option: true }],
   keyRotation: [false, { option: true }],
   dedicatedKeycloak: [false, { option: true }],
@@ -599,7 +597,6 @@ export const test = base.extend<
         enforced,
         brokenProvider,
         scimProvisioningEnabled,
-        scimSamlClaimEnabled,
         allowFixtureSignupDomain,
         keyRotation,
         dedicatedKeycloak,
@@ -722,10 +719,7 @@ export const test = base.extend<
         }
         const composeApp = async (config: typeof initial) => {
           const { signup } = config
-          const capabilities = {
-            ...productionSsoCapabilities(config),
-            ...(scimSamlClaimEnabled && { scimSamlClaimEnabled }),
-          }
+          const capabilities = productionSsoCapabilities(config)
           const mailbox = mailboxProofSink({ db, capabilities, publicUrl: url, secret })
           const auth = createAuth({
             pool,
@@ -755,7 +749,6 @@ export const test = base.extend<
           const app = createApp(
             productionAppOptions({
               config,
-              ...(scimSamlClaimEnabled && { scimSamlClaimEnabled }),
               db,
               auth,
               resolveCaller: createCallerResolver({

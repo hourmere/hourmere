@@ -12,7 +12,7 @@ import { HTTPException } from 'hono/http-exception'
 import { sql } from 'kysely'
 import { z } from 'zod'
 import { listScimClaimStatus } from './scim-claim-status.ts'
-import { requireSsoEnabled, scimClaimProtocolReleased, scimClaimProtocols } from './sso.ts'
+import { requireSsoEnabled, scimClaimProtocols } from './sso.ts'
 import { type FreshProofDeps, runWithFreshProof } from './sso-fresh-proof.ts'
 import { EXPECTED_ORGANIZATION_HEADER, organizationContextWriteLock } from './team-management.ts'
 
@@ -100,11 +100,9 @@ export async function getScimSsoBinding(
       providerId: null,
       revision: null,
     }
-    const protocols =
-      deps.capabilities.scimResourcesEnabled === true ? scimClaimProtocols(deps.capabilities) : []
+    const protocols = scimClaimProtocols(deps.capabilities)
     const storedSamlBinding =
       protocols.length === 0 &&
-      deps.capabilities.scimSamlClaimEnabled === true &&
       binding.providerId !== null &&
       (await trx
         .selectFrom('sso_providers')
@@ -142,9 +140,7 @@ async function requireBindingProvider(deps: FreshProofDeps, db: Db, teamId: stri
     .where('retired_at', 'is', null)
     .executeTakeFirst()
   if (!provider) throw new DomainError('conflict', 'scim_sso_binding_provider_unavailable')
-  requireSsoEnabled(deps.capabilities, provider.protocol === 'saml' ? 'saml' : 'oidc')
-  if (!scimClaimProtocolReleased(deps.capabilities, provider.protocol))
-    throw new DomainError('not_found', 'sso_disabled')
+  requireSsoEnabled(deps.capabilities, provider.protocol)
 
   // The background recheck can write the domain independently of the organization lock.
   const domain = await db

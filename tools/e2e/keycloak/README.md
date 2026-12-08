@@ -59,7 +59,7 @@ disposable database with SCIM and OIDC turned off independently. It checks that 
 renewals and confirmations fail with either setting off and that pending and completed
 attachments preserve their state. Ordinary OIDC linking leaves a matching claim pending,
 and ordinary sign-in remains available with SCIM off. The SAML-binding case checks that
-the production switch keeps SAML directory claims unavailable. The cases
+production offers attachment through the bound SAML provider. The cases
 also check administrator read-only access and isolation in an unrelated team.
 
 With the shared Chrome endpoint configured, set `HOURMERE_DIRECTORY_CLAIM_SCREENSHOTS`
@@ -85,8 +85,8 @@ explicit invitation acceptance with closed signup, JIT admission with open signu
 JIT refusal with closed signup. With the SAML setting off, the link and admission
 entries are hidden and their requests are refused.
 
-The SAML directory-claim spec injects the in-process pilot capability while production
-keeps it hard-off. An owner binds the team's SCIM connection, then an independently
+The SAML directory-claim spec uses production composition with SCIM and SAML enabled.
+An owner binds the team's SCIM connection, then an independently
 signed-in member proves their mailbox, returns from Keycloak with a signed assertion and
 confirms the intended attachment in the original browser. The fixture checks database and
 SCIM projections and rejects a copied attempt, an ordinary-link or OIDC completion for the

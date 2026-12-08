@@ -34,9 +34,10 @@ import {
   sealed,
 } from '../../../packages/db/src/sso-storage-fixtures.ts'
 import { createApp } from './app.ts'
-import type * as server from './server.ts'
+import * as server from './server.ts'
 import { SCIM_MAPPING_CONSENT, type SsoCapabilities } from './sso.ts'
 import * as real from './sso-mailbox-proof.ts'
+import { samlScimClaimOperation } from './sso-saml-state.ts'
 
 type Module = typeof real
 
@@ -1058,6 +1059,42 @@ describe.skipIf(!databaseUrl)('SSO mailbox proof', () => {
         await expectDenied(combined, sso, 'unissued-token', ssoBrowser)
       }
       await expectProven(combined, mapping, mappingToken, mappingBrowser)
+    },
+  )
+
+  it.each([
+    { setting: 'SAML', saml: false, scim: true },
+    { setting: 'SCIM', saml: true, scim: false },
+  ])(
+    'drops a queued SAML claim proof without mail or a token when $setting is off',
+    async ({ saml, scim }) => {
+      const capabilities = server.productionSsoCapabilities({
+        SSO_OIDC_ENABLED: true,
+        SSO_SAML_ENABLED: true,
+        SCIM_PROVISIONING_ENABLED: true,
+      })
+      const h = harness(real, { capabilities })
+      const who = browser(f.sessions[f.member])
+      const claim = await attempt('fresh_proof', who, {
+        operation: samlScimClaimOperation,
+        user_id: f.member,
+        session_id: f.sessions[f.member],
+      })
+
+      expect((await send(h, claim.id, who)).status).toBe(202)
+      expect(h.queued).toHaveLength(1)
+      // Keep OIDC on so the worker's general SSO guard cannot hide a missing claim guard.
+      await h.deliver({
+        capabilities: server.productionSsoCapabilities({
+          SSO_OIDC_ENABLED: true,
+          SSO_SAML_ENABLED: saml,
+          SCIM_PROVISIONING_ENABLED: scim,
+        }),
+      })
+      expect(h.sent.length).toBe(0)
+      expect(await tokenOf(claim.id)).toBeUndefined()
+
+      await proofToken(h, claim, who)
     },
   )
 

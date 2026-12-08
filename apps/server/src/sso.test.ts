@@ -119,16 +119,22 @@ const settings = [
 function verifySetting(capabilities = server.productionSsoCapabilities, load = loadConfig) {
   for (const [SSO_SAML_ENABLED, ssoSamlEnabled] of settings)
     for (const [SSO_OIDC_ENABLED, ssoOidcEnabled] of settings)
-      expect(
-        capabilities(
-          load({
-            ...settingBase,
-            SCIM_PROVISIONING_ENABLED: 'off',
-            SSO_OIDC_ENABLED,
-            SSO_SAML_ENABLED,
-          }),
-        ),
-      ).toEqual({ ssoOidcEnabled, ssoSamlEnabled, ssoOperatorSetting: true })
+      for (const scimEnabled of [false, true])
+        expect(
+          capabilities(
+            load({
+              ...settingBase,
+              SCIM_PROVISIONING_ENABLED: String(scimEnabled),
+              SSO_OIDC_ENABLED,
+              SSO_SAML_ENABLED,
+            }),
+          ),
+        ).toEqual({
+          ssoOidcEnabled,
+          ssoSamlEnabled,
+          ssoOperatorSetting: true,
+          ...(scimEnabled && { scimResourcesEnabled: true }),
+        })
 }
 
 it('derives each capability from its own setting and refuses invalid values', async () => {

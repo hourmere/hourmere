@@ -240,11 +240,7 @@ function attemptEnabled(
   >,
 ) {
   if (attempt.operation === samlScimClaimOperation)
-    return (
-      capabilities.ssoSamlEnabled === true &&
-      capabilities.scimSamlClaimEnabled === true &&
-      capabilities.scimResourcesEnabled === true
-    )
+    return capabilities.ssoSamlEnabled === true && capabilities.scimResourcesEnabled === true
   if (
     attempt.operation === samlLinkOperation ||
     attempt.operation === samlMailboxOperation ||

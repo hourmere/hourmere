@@ -80,16 +80,15 @@ New people join by invitation unless the team chooses **Just-in-time admission**
 
 ### Directory attachment
 
-Teams with SCIM provisioning and OIDC enabled can use **Directory claims** to bind
-their provisioning connection to one enabled OIDC provider. The team owner saves the
-binding with fresh verification. An eligible member starts with an independent
-Hourmere session, chooses **Attach directory account** in **Your team sign-in**,
-proves their mailbox and confirms in the original browser after signing in at the
-provider. This gives the directory authority to suspend or remove access to the team.
-Ordinary linking leaves directory claims pending. Directory attachment through SAML is
-in acceptance testing. After release it will require SCIM and SAML to be enabled and
-the owner to bind an eligible SAML provider. OIDC and SAML team sign-in sessions are
-both ineligible for directory attachment.
+Directory attachment requires SCIM provisioning and an enabled SSO protocol, either
+OIDC or SAML. Under **Directory claims**, the team owner binds their provisioning
+connection to one eligible provider of that protocol and completes fresh verification.
+An eligible member starts with an independent Hourmere session, chooses
+**Attach directory account** in **Your team sign-in**, proves their mailbox and
+confirms in the original browser after signing in at the provider. This gives the
+directory authority to suspend or remove access to the team.
+Ordinary linking leaves directory claims pending. OIDC and SAML team sign-in sessions
+are both ineligible for directory attachment.
 See [OIDC attachment and claim renewal](/docs/scim#attach-an-existing-member-through-oidc)
 and [SAML attachment requirements](/docs/scim#attach-an-existing-member-through-saml).
 
@@ -162,11 +161,10 @@ that already has SSO configuration:
 - Domain rechecks keep running, so verification state is current when the setting returns.
 
 A team that never configured SSO sees no SSO controls while both protocols are off.
-Turning OIDC off also pauses starting, renewing and confirming OIDC directory attachments
-even when provisioning is still on. After SAML directory attachment is released, the same
-applies when SAML is turned off for a SAML-bound team. Existing directory attachments and
-pending claims keep their recorded state and deadlines. For a single team's rollback, an
-owner can clear its binding. See the [directory attachment rollback drill](/docs/scim#drill-directory-attachment-separately).
+Turning off the bound provider's protocol pauses starting, renewing and confirming
+directory attachments even when provisioning is still on. Existing directory attachments
+and pending claims keep their recorded state and deadlines. For a single team's rollback,
+an owner can clear its binding. See the [directory attachment rollback drill](/docs/scim#drill-directory-attachment-separately).
 
 ## Limitations
 
@@ -207,11 +205,10 @@ Hourmere 的服务提供方元数据在身份提供方登记准确的 ACS 网址
 成员在**设置**的**你的团队登录方式**中关联或解除关联账号。
 所有者可在**强制单点登录**中要求团队使用单点登录，前提是至少一位所有者已完成恢复登记。
 
-SCIM 和 OIDC 均开启时，团队所有者可在**目录认领**中将预配连接绑定到本团队已启用的 OIDC 提供方，
+目录关联要求启用 SCIM 及所用的单点登录协议（OIDC 或 SAML）。团队所有者在**目录认领**中将预配连接绑定到本团队符合条件的相应协议提供方，
 并重新验证身份。符合条件的现有普通成员使用独立的 Hourmere 会话，在**你的团队登录方式**中选择
 **关联目录账号**，验证邮箱并完成身份提供方登录，然后在原浏览器中确认。确认后，目录可暂停或移除
-成员对该团队的访问。普通单点登录关联会让目录认领保持待处理。SAML 目录关联正在验收，发布后须启用 SCIM 和 SAML，
-并由所有者绑定符合条件的 SAML 提供方。通过 OIDC 或 SAML 团队单点登录建立的会话均不符合目录认领条件。
+成员对该团队的访问。普通单点登录关联会让目录认领保持待处理。通过 OIDC 或 SAML 团队单点登录建立的会话均不符合目录认领条件。
 操作步骤和续期条件参见 [OIDC 目录关联](/docs/scim#通过-oidc-关联现有成员)及
 [SAML 目录关联要求](/docs/scim#通过-saml-关联现有成员)。
 
@@ -223,8 +220,8 @@ SCIM 和 OIDC 均开启时，团队所有者可在**目录认领**中将预配�
 需要重新认证的管理操作。域名复查仍会继续。
 从未配置过单点登录的团队在两种协议都关闭时看不到相关选项。
 
-即使 SCIM 仍开启，关闭 OIDC 也会暂停 OIDC 目录认领的发起、续期和确认。SAML 目录关联发布后，关闭 SAML 对绑定了
-SAML 提供方的团队也有相同效果。已完成的关联和待处理的认领记录均会保留，原有期限继续生效。只回退一个团队时，
+即使 SCIM 仍开启，关闭绑定提供方使用的协议也会暂停目录认领的发起、续期和确认。
+已完成的关联和待处理的认领记录均会保留，原有期限继续生效。只回退一个团队时，
 团队所有者可以清除绑定。参见 [目录关联回退演练](/docs/scim#演练目录关联回退)。
 
 已登记的所有者可用原有方式登录，在个人**设置**的**单点登录恢复**中选择团队并验证邮箱。

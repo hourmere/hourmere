@@ -14,7 +14,7 @@ import { sql } from 'kysely'
 import { z } from 'zod'
 import { apiBodyLimit, routeBodyLimit } from './body-limit.ts'
 import { createRateLimiter, rateLimitKey } from './rate-limit.ts'
-import { requireSsoEnabled, type SsoCapabilities, scimClaimProtocolReleased } from './sso.ts'
+import { requireSsoEnabled, type SsoCapabilities } from './sso.ts'
 import { openSsoProviderConfiguration, type SsoProviderRevision } from './sso-configuration.ts'
 import { databaseInstantText } from './sso-database-clock.ts'
 import { delegationProofCookie, sealDelegationProof } from './sso-delegation-proof.ts'
@@ -892,7 +892,6 @@ export function samlSignInRoutes({
   readSession,
 }: SamlSignInDeps): SamlSignInModule {
   const scimResourcesEnabled = capabilities.scimResourcesEnabled === true
-  const scimClaimsEnabled = scimResourcesEnabled && scimClaimProtocolReleased(capabilities, 'saml')
   const deliveries = createRateLimiter({ limit: 30, windowSeconds: 60 })
   const completions = createRateLimiter({ limit: 30, windowSeconds: 60 })
   const guard: MiddlewareHandler = async (c, next) => {
@@ -979,7 +978,7 @@ export function samlSignInRoutes({
           const test = request.kind === 'test' && request.operation === samlTestOperation
           const scimEnrollment =
             request.kind === 'link' && request.operation === samlScimClaimOperation
-          if (scimEnrollment && !scimClaimsEnabled) return refuse()
+          if (scimEnrollment && !scimResourcesEnabled) return refuse()
           const link =
             scimEnrollment || (request.kind === 'link' && request.operation === samlLinkOperation)
           const stepUp = request.kind === 'link' && request.operation === samlStepUpOperation
@@ -1126,7 +1125,7 @@ export function samlSignInRoutes({
           if (
             !id.success ||
             query.size !== (link ? 2 : 1) ||
-            (scimEnrollment && !scimClaimsEnabled)
+            (scimEnrollment && !scimResourcesEnabled)
           )
             return c.json(completionInvalid, 400)
           const preference = cookieLanguage(c.req.header('cookie'))
@@ -1158,7 +1157,7 @@ export function samlSignInRoutes({
         const linkIntent = fields?.get('intent') === 'link' || scimEnrollment
         if (!id.success || fields?.size !== (linkIntent ? 2 : 1))
           return c.json({ error: 'invalid_request' }, 400)
-        if (scimEnrollment && !scimClaimsEnabled) return c.json(completionInvalid, 400)
+        if (scimEnrollment && !scimResourcesEnabled) return c.json(completionInvalid, 400)
         const wait = completions.hit(rateLimitKey(c.var.clientIp))
         if (wait !== undefined) {
           c.header('Retry-After', String(wait))

@@ -112,16 +112,15 @@ An eligible expired claim shows **Renew claim** for the owner under **Directory 
 Complete a separate fresh verification. Renewal creates a new 48-hour claim for the
 same User and sends no invitation. Ask the member to start attachment again. An
 inactive entry cannot be attached or renewed. A just-renewed claim can still expire
-while provisioning or OIDC is off. Historical claims issued before Hourmere recorded
-their purpose are ineligible for this attachment and renewal flow.
+while provisioning or the bound provider's protocol is off. Historical claims issued
+before Hourmere recorded their purpose are ineligible for this attachment and renewal flow.
 
 ## Attach an existing member through SAML
 
-SAML directory attachment is in acceptance testing. Hourmere deployments currently
-offer OIDC for directory attachment. After SAML attachment is released, it will use
-the same procedure and eligibility requirements. The team owner must explicitly bind
-an enabled SAML provider with current, positively rechecked domain verification, and
-the instance must have both SCIM and SAML enabled.
+SAML directory attachment requires SCIM provisioning, SAML enabled on the instance
+and an explicit owner binding to an enabled SAML provider on the same team. The
+provider needs current, positively rechecked domain verification. Follow the
+procedure and eligibility requirements above.
 
 Start with an independent Hourmere session and verify your Hourmere mailbox. The SAML
 provider must return a signed assertion with your stable identifier and the address
@@ -214,8 +213,8 @@ provisioning traffic after a restore.
 
 In the same pilot team, prepare an attached member, a pending claim and an eligible
 expired claim to check renewal. Try each control separately, restoring it before
-trying the next one. Use OIDC today and repeat with a SAML-bound pilot after SAML
-directory attachment is released.
+trying the next one. Run the drill with a team bound to an OIDC provider and repeat
+it with a team bound to a SAML provider.
 
 1. **Team binding:** As the owner, under **Settings → Directory claims**, select
    **No SSO connection selected**, save the binding and complete fresh verification.
@@ -284,13 +283,13 @@ SCIM 邀请邮件以身份提供商代表团队的名义发出，语言沿用邀
 请目录管理员更正或退役误建的记录。填写目录用户 ID 无法消除冲突。
 
 过期认领符合条件时，由所有者在**目录认领**中选择**续期认领**并单独验证身份。新认领对应同一用户，有效期为 48 小时，
-不会发送邀请。续期后请成员重新开始关联。停用的目录条目无法认领或续期。关闭 SCIM 或 OIDC 期间，认领仍会到期。
+不会发送邀请。续期后请成员重新开始关联。停用的目录条目无法认领或续期。关闭 SCIM 或绑定提供方使用的协议期间，认领仍会到期。
 在 Hourmere 开始记录认领用途前签发的历史认领不适用此关联和续期流程。
 
 ### 通过 SAML 关联现有成员
 
-SAML 目录关联正在验收，目前部署的 Hourmere 通过 OIDC 提供目录关联功能。SAML 目录关联发布后，沿用上述操作及资格要求。
-实例须启用 SCIM 和 SAML，团队所有者须明确绑定本团队已启用的 SAML 提供方。域名验证须仍在有效期内，且最近一次复查成功。
+通过 SAML 关联目录账号时，实例须启用 SCIM 和 SAML，团队所有者须明确绑定本团队已启用的 SAML 提供方。
+域名验证须仍在有效期内，且最近一次复查成功。操作及资格要求同上。
 
 请使用独立的 Hourmere 会话开始并验证邮箱。SAML 提供方须在签名断言中声明稳定的身份标识及你通过 Hourmere 验证的邮箱。请在原浏览器
 核对同意内容并点击**确认关联目录**。复制确认请求到其他浏览器无法完成关联。使用团队 SAML 登录建立的会话即使解除登录关联后，
@@ -310,7 +309,7 @@ SAML 目录关联正在验收，目前部署的 Hourmere 通过 OIDC 提供目�
 ### 演练目录关联回退
 
 在同一个测试团队中准备一位已关联成员、一条待认领记录及一条符合续期条件的过期认领。每次只调整一个开关，验证后恢复原设置，再演练下一项。
-目前可用 OIDC 演练。SAML 目录关联发布后，可在绑定 SAML 提供方的测试团队重复演练。
+先在绑定 OIDC 提供方的测试团队演练，再在绑定 SAML 提供方的测试团队重复演练。
 
 1. **清除团队绑定。** 所有者在**设置 → 目录认领**中选择**未选择单点登录连接**，保存并重新验证身份。验证无法发起新关联、
    确认清除前已进入确认步骤的尝试或续期认领。即使恢复同一提供方的绑定，成员也必须重新开始关联。强制单点登录导致所有者无法

@@ -44,7 +44,6 @@ const rollbackSettings = [
 test.use({
   protocol: 'saml',
   scimProvisioningEnabled: true,
-  scimSamlClaimEnabled: true,
   allowFixtureSignupDomain: true,
 })
 
