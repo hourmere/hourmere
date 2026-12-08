@@ -449,7 +449,7 @@ export async function openAuditPage(
         locale,
         id === 'host-poll-create-team' || id === 'host-poll-create-forbidden' ? 'team' : undefined,
       )
-      if (isPollAuditPage(id)) await openPollAuditPage(page, app, id)
+      if (isPollAuditPage(id)) await openPollAuditPage(page, app, id, locale)
       else {
         const language = locale === 'zh-CN' ? locale : 'en'
         const path = isHostPollAuditPage(id)
@@ -725,7 +725,12 @@ async function mockBookingRoutingAnswers(
 }
 
 /** Populate synthetic rows and hand capabilities to the page only through its fragment. */
-async function openPollAuditPage(page: Page, app: FixtureApp, id: PollAuditPageId) {
+async function openPollAuditPage(
+  page: Page,
+  app: FixtureApp,
+  id: PollAuditPageId,
+  locale: AuditLocale,
+) {
   const state =
     id === 'poll-verify'
       ? 'verify'
@@ -747,23 +752,41 @@ async function openPollAuditPage(page: Page, app: FixtureApp, id: PollAuditPageI
       : id === 'poll-enroll' || id === 'poll-check-email' || id === 'poll-unavailable'
         ? '/poll'
         : '/poll/voter'
-  await page.goto(app.url + path)
-  await page.locator('h1').waitFor()
-  if (id !== 'poll-unavailable' && id !== 'poll-recover') {
-    await page.evaluate(
-      (token) => {
-        window.location.hash = token
-      },
-      optOut ? fixture.optOutToken : state === 'enroll' ? fixture.publicToken : fixture.voterToken,
-    )
-    await page.waitForFunction(() => window.location.hash === '')
+  const url = app.url + path
+  const token =
+    id === 'poll-unavailable' || id === 'poll-recover'
+      ? undefined
+      : optOut
+        ? fixture.optOutToken
+        : state === 'enroll'
+          ? fixture.publicToken
+          : fixture.voterToken
+  // Give the router the same initial fragment as a voter link, without passing the
+  // capability to goto or depending on a second, same-document navigation.
+  const fragment = token
+    ? await page.addInitScript(
+        ({ url, token }) => {
+          if (window === window.top && window.location.href === url)
+            window.history.replaceState(window.history.state, '', `#${token}`)
+        },
+        { url, token },
+      )
+    : undefined
+  try {
+    await page.goto(url, { waitUntil: 'domcontentloaded' })
+  } finally {
+    await fragment?.dispose()
   }
+  if (token) await page.waitForFunction(() => window.location.hash === '')
+  const language = locale === 'zh-CN' ? locale : 'en'
+  await page.locator(`html[lang="${language}"] .meeting-poll`).waitFor()
   if (id === 'poll-check-email') {
-    await page.getByLabel(/^(Your name|你的姓名)$/).fill('Synthetic voter')
-    await page.locator('input[type="email"]').fill('synthetic-check-email@hourmere.invalid')
-    await page
+    const enrollment = page.locator('[data-poll-state="enroll"][aria-busy="false"]')
+    await enrollment.getByLabel(/^(Your name|你的姓名)$/).fill('Synthetic voter')
+    await enrollment.locator('input[type="email"]').fill('synthetic-check-email@hourmere.invalid')
+    await enrollment
       .getByRole('button', { name: /^(Send verification email|发送验证邮件)$/ })
-      .press('Enter')
+      .click()
   }
   if (id === 'poll-opted-out')
     await page.getByRole('button', { name: /^(Stop reminders|停止提醒)$/ }).press('Enter')
