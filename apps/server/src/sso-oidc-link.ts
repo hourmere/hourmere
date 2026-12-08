@@ -125,7 +125,6 @@ interface LinkDeps {
   db: Db
   configurationKey: Buffer
   scimResourcesEnabled?: boolean | undefined
-  explicitScimClaims?: boolean | undefined
 }
 
 /** Both IdP callbacks stage consent without changing the user's link. */
@@ -218,7 +217,7 @@ async function lockOidcScimAttachment(
 
 /** Freeze the validated IdP subject for a later explicit, same-origin completion. */
 export async function stageOidcLink(
-  { db, configurationKey, scimResourcesEnabled, explicitScimClaims }: LinkDeps,
+  { db, configurationKey, scimResourcesEnabled }: LinkDeps,
   provider: SsoProviderRevision,
   link: LinkActor,
   identity: Awaited<ReturnType<typeof verifyOidcIdToken>>,
@@ -233,7 +232,7 @@ export async function stageOidcLink(
   )
     throw new OidcAttemptRefused()
   const frozen = link.binding.scimClaim
-  if (frozen && !explicitScimClaims) throw new OidcAttemptRefused()
+  if (frozen && !scimResourcesEnabled) throw new OidcAttemptRefused()
   return db.transaction().execute(async (trx) => {
     const context = await lockLinkContext(
       trx,
@@ -279,7 +278,7 @@ export async function stageOidcLink(
 const invalid = { status: 'invalid' } as const
 
 export async function completeOidcLink(
-  { db, configurationKey, scimResourcesEnabled, explicitScimClaims }: LinkDeps,
+  { db, configurationKey, scimResourcesEnabled }: LinkDeps,
   {
     id,
     browserBinding,
@@ -348,7 +347,7 @@ export async function completeOidcLink(
   const frozen = projection.scimClaim
   if (
     Boolean(frozen) !== (pending.operation === OIDC_COMPLETE_SCIM_CLAIM) ||
-    (frozen && !explicitScimClaims)
+    (frozen && !scimResourcesEnabled)
   )
     return invalid
   const details = {

@@ -7,27 +7,20 @@ import type { BrowserContext, Page } from '@playwright/test'
 import { sql } from 'kysely'
 import { createApp } from '../../../apps/server/src/app.ts'
 import { loadConfig } from '../../../apps/server/src/config.ts'
-import { mcpEndpoint } from '../../../apps/server/src/mcp/endpoint.ts'
 import { SCIM_URN } from '../../../apps/server/src/scim-discovery.ts'
-import { scimResourceHandlers } from '../../../apps/server/src/scim-resources.ts'
-import {
-  productionSsoCapabilities,
-  productRoutes,
-  productTools,
-} from '../../../apps/server/src/server.ts'
+import { productionAppOptions, productionSsoCapabilities } from '../../../apps/server/src/server.ts'
 import { sealSsoProviderConfiguration } from '../../../apps/server/src/sso-configuration.ts'
 import {
   deliverMailboxProof,
   MAILBOX_PROOF_CONFIRM_PATH,
   MailboxProofEmailPayload,
-  mailboxProofRoutes,
+  type MailboxProofQueue,
 } from '../../../apps/server/src/sso-mailbox-proof.ts'
 import {
   OIDC_CALLBACK_PATH,
+  OIDC_COMPLETE_PATH,
   OIDC_SIGN_IN_PATH,
-  oidcSignInRoutes,
 } from '../../../apps/server/src/sso-oidc-sign-in.ts'
-import { samlSignInRoutes } from '../../../apps/server/src/sso-saml-sign-in.ts'
 import { samlServiceProviderUrls } from '../../../apps/server/src/sso-saml-state.ts'
 import {
   createAuth,
@@ -51,7 +44,7 @@ export {
   MAILBOX_PROOF_CONSUME_PATH,
   MAILBOX_PROOF_SEND_PATH,
 } from '../../../apps/server/src/sso-mailbox-proof.ts'
-export { OIDC_CALLBACK_PATH }
+export { OIDC_CALLBACK_PATH, OIDC_COMPLETE_PATH }
 
 type KeycloakContainer = Awaited<ReturnType<typeof startKeycloak>>
 type KeycloakRealm = Awaited<ReturnType<KeycloakContainer['createRealm']>>
@@ -59,6 +52,7 @@ type Keycloak = Omit<KeycloakRealm, 'close'> & { stop: () => Promise<void> }
 type TokenExchange = 'issued' | 'invalid_code' | 'failed'
 type Admission = 'invitation_only' | 'jit'
 type AuthorizationField = 'state' | 'nonce'
+type RolloutSettings = { scimProvisioningEnabled: boolean; oidcEnabled: boolean | undefined }
 
 interface AccountState {
   userId: string | null
@@ -66,6 +60,12 @@ interface AccountState {
   linkedSubjects: string[]
   sessionCount: number
   personalSpace: boolean
+}
+
+interface ProvisionedUser {
+  id: string
+  read: () => Promise<{ status: number; body: unknown }>
+  created: unknown
 }
 
 export interface KeycloakFixture {
@@ -84,7 +84,8 @@ export interface KeycloakFixture {
   invitationStatus: () => Promise<string>
   magicLink: (email: string) => Promise<URL>
   mailboxLink: (email: string) => Promise<URL>
-  provisionLinkableUser: (options?: { bindProvider?: boolean }) => Promise<string>
+  provisionLinkableUser: (options?: { bindProvider?: boolean }) => Promise<ProvisionedUser>
+  reloadRollout: (settings: RolloutSettings) => Promise<void>
   tokenExchanges: () => readonly TokenExchange[]
   signingKeyIds: () => readonly string[]
   jwksRequests: () => number
@@ -131,10 +132,15 @@ async function provisionLinkableUser(
       .set({ sso_provider_id: providerId })
       .where('organization_id', '=', organizationId)
       .execute()
-  const response = await fetch(`${publicUrl}/scim/v2/${organizationId}/Users`, {
+  const endpoint = `${publicUrl}/scim/v2/${organizationId}/Users`
+  const headers = {
+    authorization: `Bearer ${issued.secret}`,
+    'Content-Type': 'application/scim+json',
+  }
+  const response = await fetch(endpoint, {
     method: 'POST',
     redirect: 'error',
-    headers: { authorization: `Bearer ${issued.secret}`, 'Content-Type': 'application/scim+json' },
+    headers,
     body: JSON.stringify({
       schemas: [SCIM_URN.user],
       userName: email,
@@ -145,9 +151,19 @@ async function provisionLinkableUser(
     throw new Error('Could not provision the Keycloak fixture member')
   })
   expect(response.status).toBe(201)
-  const { id } = await response.json()
+  const created = await response.json()
+  const { id } = created
   if (typeof id !== 'string') throw new Error('SCIM did not return the fixture User ID')
-  return id
+  return {
+    id,
+    created,
+    async read() {
+      const result = await fetch(`${endpoint}/${id}`, { headers, redirect: 'error' }).catch(() => {
+        throw new Error('Could not read the Keycloak fixture User')
+      })
+      return { status: result.status, body: await result.json() }
+    },
+  }
 }
 
 function tokenExchange(response: SsoResponse): TokenExchange {
@@ -388,18 +404,14 @@ function mailboxProofSink(deps: Omit<Parameters<typeof deliverMailboxProof>[0], 
   const queued: MailboxProofEmailPayload[] = []
   const links = new Map<string, URL>()
   const prefix = new URL(MAILBOX_PROOF_CONFIRM_PATH, deps.publicUrl).href
-  const routes = mailboxProofRoutes({
-    db: deps.db,
-    capabilities: deps.capabilities,
-    queue: {
-      async enqueue(_name, payload) {
-        queued.push(MailboxProofEmailPayload.parse(payload))
-        return 'fixture-mailbox-proof'
-      },
+  const queue: MailboxProofQueue = {
+    async enqueue(_name, payload) {
+      queued.push(MailboxProofEmailPayload.parse(payload))
+      return 'fixture-mailbox-proof'
     },
-  })
+  }
   return {
-    routes,
+    queue,
     async link(email: string) {
       for (const payload of queued.splice(0))
         await deliverMailboxProof(
@@ -531,7 +543,8 @@ export const test = base.extend<
     signupMode: SignupPolicy['mode']
     enforced: boolean
     brokenProvider: boolean
-    explicitScimClaims: boolean
+    scimProvisioningEnabled: boolean
+    allowFixtureSignupDomain: boolean
     keyRotation: boolean
     dedicatedKeycloak: boolean
     tamperedAuthorizationField: AuthorizationField | undefined
@@ -545,7 +558,8 @@ export const test = base.extend<
   signupMode: ['closed', { option: true }],
   enforced: [false, { option: true }],
   brokenProvider: [false, { option: true }],
-  explicitScimClaims: [false, { option: true }],
+  scimProvisioningEnabled: [false, { option: true }],
+  allowFixtureSignupDomain: [false, { option: true }],
   keyRotation: [false, { option: true }],
   dedicatedKeycloak: [false, { option: true }],
   tamperedAuthorizationField: [undefined, { option: true }],
@@ -578,7 +592,8 @@ export const test = base.extend<
         signupMode,
         enforced,
         brokenProvider,
-        explicitScimClaims,
+        scimProvisioningEnabled,
+        allowFixtureSignupDomain,
         keyRotation,
         dedicatedKeycloak,
         tamperedAuthorizationField,
@@ -630,19 +645,12 @@ export const test = base.extend<
           brokenProvider,
         })
         const { personal, teamId, invitationId } = seeded
-        const signup: SignupPolicy = {
-          mode: signupMode,
-          allowedDomains: explicitScimClaims
-            ? [idp.linkable.email.slice(idp.linkable.email.indexOf('@') + 1)]
-            : [],
-        }
         const secret = randomBytes(32).toString('base64')
         const personalCode = randomBytes(24).toString('base64url')
         const client = {
           clientId: 'fixture-personal',
           clientSecret: randomBytes(32).toString('base64url'),
         }
-        const socialProviders = { google: client, microsoft: client }
         const vouching = {
           getUserInfo: async () => ({
             user: {
@@ -654,160 +662,138 @@ export const test = base.extend<
           }),
         }
         const mail = new Map<string, string>()
-        // Positive cases inherit the production defaults. Off cases explicitly opt out.
-        const config = loadConfig({
-          DATABASE_URL: owned.url,
-          BETTER_AUTH_SECRET: secret,
-          ...(oidcEnabled !== undefined && { SSO_OIDC_ENABLED: String(oidcEnabled) }),
-          ...(samlEnabled !== undefined && { SSO_SAML_ENABLED: String(samlEnabled) }),
-          ...(explicitScimClaims && { SCIM_PROVISIONING_ENABLED: 'true' }),
-          SSO_ENCRYPTION_KEY: configurationKey.toString('base64'),
-        })
-        const capabilities = productionSsoCapabilities(config)
-        const ssoConfigurationKey = Buffer.from(config.SSO_ENCRYPTION_KEY ?? '', 'base64')
-        const mailbox = mailboxProofSink({ db, capabilities, publicUrl: url, secret })
-        authPool = createAuthPool(owned.url, signup)
-        const auth = createAuth({
-          pool: authPool,
-          db,
-          baseURL: url,
-          secret,
-          signup,
-          socialProviders,
-          socialProviderOptions: { google: vouching, microsoft: vouching },
-          ssoCapabilities: capabilities,
-          scimResourcesEnabled: explicitScimClaims,
-          mailer: {
-            async send() {
-              throw new Error('Keycloak fixture sign-in mail must use the in-memory queue')
-            },
-          },
-          async queueSignInEmail({ email, url: link }) {
-            mail.set(email, link)
-          },
-        })
-        for (const provider of (await auth.$context).socialProviders)
-          provider.validateAuthorizationCode = async ({ code, codeVerifier, redirectURI }) => {
-            if (
-              code !== personalCode ||
-              !codeVerifier ||
-              redirectURI !== `${url}/api/auth/callback/${provider.id}`
-            )
-              throw new Error('Unexpected personal fixture OAuth exchange')
-            return { accessToken: personalCode, scopes: ['openid', 'profile', 'email'] }
-          }
         const issuer = new URL(idp.issuer)
-        const privateTargets = [{ host: issuer.hostname, port: Number(issuer.port) }]
+        const webDist =
+          process.env.HOURMERE_E2E_WEB_DIST ??
+          fileURLToPath(new URL('../../../apps/web/dist', import.meta.url))
+        const configFor = (settings: RolloutSettings) =>
+          loadConfig({
+            DATABASE_URL: owned.url,
+            BETTER_AUTH_SECRET: secret,
+            PUBLIC_URL: url,
+            WEB_DIST: webDist,
+            SIGNUP: signupMode,
+            ...(allowFixtureSignupDomain && {
+              SIGNUP_ALLOWED_DOMAINS: idp.linkable.email.split('@')[1],
+            }),
+            // Positive cases inherit the production defaults; off cases opt out explicitly.
+            ...(settings.oidcEnabled !== undefined && {
+              SSO_OIDC_ENABLED: String(settings.oidcEnabled),
+            }),
+            ...(samlEnabled !== undefined && { SSO_SAML_ENABLED: String(samlEnabled) }),
+            SCIM_PROVISIONING_ENABLED: String(settings.scimProvisioningEnabled),
+            SSO_ENCRYPTION_KEY: configurationKey.toString('base64'),
+            SSO_PRIVATE_TARGETS: issuer.host,
+            GOOGLE_CLIENT_ID: client.clientId,
+            GOOGLE_CLIENT_SECRET: client.clientSecret,
+            MICROSOFT_CLIENT_ID: client.clientId,
+            MICROSOFT_CLIENT_SECRET: client.clientSecret,
+          })
+        const initial = configFor({ scimProvisioningEnabled, oidcEnabled })
+        const pool = createAuthPool(owned.url, initial.signup)
+        authPool = pool
         const oidcEndpoint = `${idp.issuer}/protocol/openid-connect`
         const exchanges: TokenExchange[] = []
         const signingKeyIds: string[] = []
         let jwksRequests = 0
-        const readSession = async (headers: Headers) =>
-          (
-            await auth.api.getSession({
-              headers,
-              query: { disableRefresh: true, disableCookieCache: true },
-            })
-          )?.session
-        const app = createApp({
-          publicUrl: url,
-          checkDb: async () => {},
-          authHandler: auth.handler,
-          resolveCaller: createCallerResolver({
-            auth,
+        const unexpected = async (): Promise<never> => {
+          throw new Error('Unexpected Keycloak fixture side effect')
+        }
+        const sendOidc = async (request: Parameters<typeof sendSsoRequest>[0]) => {
+          if (new URL(request.url).origin !== issuer.origin)
+            throw new Error('Keycloak fixture transport refused an unowned origin')
+          const response = await sendSsoRequest(request)
+          if (request.url === `${oidcEndpoint}/certs`) jwksRequests++
+          if (request.url === `${oidcEndpoint}/token`) {
+            const exchange = tokenExchange(response)
+            exchanges.push(exchange)
+            if (keyRotation && exchange === 'issued') signingKeyIds.push(readSigningKeyId(response))
+          }
+          return response
+        }
+        const composeApp = async (config: typeof initial) => {
+          const { signup } = config
+          const capabilities = productionSsoCapabilities(config)
+          const mailbox = mailboxProofSink({ db, capabilities, publicUrl: url, secret })
+          const auth = createAuth({
+            pool,
             db,
+            baseURL: url,
+            secret,
+            signup,
+            socialProviders: config.socialProviders,
+            socialProviderOptions: { google: vouching, microsoft: vouching },
             ssoCapabilities: capabilities,
-            scimResourcesEnabled: explicitScimClaims,
-          }),
-          webDist:
-            process.env.HOURMERE_E2E_WEB_DIST ??
-            fileURLToPath(new URL('../../../apps/web/dist', import.meta.url)),
-          ssoTeamReads: { db, capabilities, explicitScimClaims },
-          ssoMailboxProof: mailbox.routes,
-          ...(explicitScimClaims && {
-            scim: {
-              db,
-              enabled: true,
-              resources: scimResourceHandlers(
-                db,
-                { signup },
-                {
-                  async enqueue() {
-                    throw new Error('Unexpected SCIM group notice')
-                  },
-                },
-              ),
+            scimResourcesEnabled: config.SCIM_PROVISIONING_ENABLED,
+            mailer: { send: unexpected },
+            async queueSignInEmail({ email, url: link }) {
+              mail.set(email, link)
             },
-          }),
-          mcp: mcpEndpoint({
-            tools: productTools({ db, publicUrl: url, ssoCapabilities: capabilities }),
-          }),
-          ssoOidcSignIn: oidcSignInRoutes({
-            db,
-            capabilities,
-            configurationKey: ssoConfigurationKey,
-            privateTargets,
-            signup,
-            session: { secret },
-            readSession,
-            explicitScimClaims,
-            send: async (request) => {
-              if (new URL(request.url).origin !== issuer.origin)
-                throw new Error('Keycloak fixture transport refused an unowned origin')
-              const response = await sendSsoRequest(request)
-              if (request.url === `${oidcEndpoint}/certs`) jwksRequests++
-              if (request.url === `${oidcEndpoint}/token`) {
-                const exchange = tokenExchange(response)
-                exchanges.push(exchange)
-                if (keyRotation && exchange === 'issued')
-                  signingKeyIds.push(readSigningKeyId(response))
-              }
-              return response
-            },
-          }),
-          ssoSamlSignIn: samlSignInRoutes({
-            db,
-            capabilities,
-            configurationKey: ssoConfigurationKey,
-            signup,
-            session: { secret },
-            readSession,
-          }),
-          routes: productRoutes({
-            db,
-            invitationMailLimits: { secret },
-            publicUrl: url,
-            socialProviders,
-            ...capabilities,
-            scimProvisioningEnabled: config.SCIM_PROVISIONING_ENABLED,
-            ...(explicitScimClaims && { ssoExplicitScimClaims: true, scimSignup: signup }),
-            ssoConfigurationKey,
-            ssoPrivateTargets: privateTargets,
-            ssoRecoveryEnrollmentQueue: {
-              async enqueue() {
-                return 'fixture-sso-recovery-notice'
-              },
-            },
-          }),
-        })
-        const handleRequest = tamperedAuthorizationField
-          ? async (request: Request, env: Parameters<typeof app.fetch>[1]) => {
-              const response = await app.fetch(request, env)
-              // Give the SPA the altered URL for every navigation. A one-shot
-              // Playwright override applies only to the first browser request.
+          })
+          for (const provider of (await auth.$context).socialProviders)
+            provider.validateAuthorizationCode = async ({ code, codeVerifier, redirectURI }) => {
               if (
-                request.method === 'POST' &&
-                new URL(request.url).pathname === OIDC_SIGN_IN_PATH &&
-                response.ok
+                code !== personalCode ||
+                !codeVerifier ||
+                redirectURI !== `${url}/api/auth/callback/${provider.id}`
               )
-                return tamperAuthorization(
-                  response,
-                  `${oidcEndpoint}/auth`,
-                  tamperedAuthorizationField,
-                )
-              return response
+                throw new Error('Unexpected personal fixture OAuth exchange')
+              return { accessToken: personalCode, scopes: ['openid', 'profile', 'email'] }
             }
-          : app.fetch
+          const app = createApp(
+            productionAppOptions({
+              config,
+              db,
+              auth,
+              resolveCaller: createCallerResolver({
+                auth,
+                db,
+                ssoCapabilities: capabilities,
+                scimResourcesEnabled: config.SCIM_PROVISIONING_ENABLED,
+              }),
+              resolveMcpOAuth: unexpected,
+              checkDb: async () => {},
+              waitlist: { verify: unexpected, remove: unexpected },
+              invitationMailLimits: { secret },
+              webhookSettings: { enabled: false },
+              webhookQueue: { enqueue: unexpected },
+              notify: unexpected,
+              notifyAttendeeNoShow: unexpected,
+              googleCalendar: undefined,
+              microsoftCalendar: undefined,
+              zoomConference: undefined,
+              enqueueCalendarSync: unexpected,
+              enqueueCalendarWritebackRecovery: unexpected,
+              mailboxProofQueue: mailbox.queue,
+              scimMappingNotices: { enqueue: unexpected },
+              enqueueScimInvitation: unexpected,
+              ssoOidcTransport: sendOidc,
+              ssoRecoveryEnrollmentQueue: {
+                async enqueue() {
+                  return 'fixture-sso-recovery-notice'
+                },
+              },
+            }),
+          )
+          return { app, config, capabilities, mailbox }
+        }
+        let running = await composeApp(initial)
+        const handleRequest = async (
+          request: Request,
+          env: Parameters<typeof running.app.fetch>[1],
+        ) => {
+          const response = await running.app.fetch(request, env)
+          // Give the SPA the altered URL for every navigation. A one-shot
+          // Playwright override applies only to the first browser request.
+          if (
+            tamperedAuthorizationField &&
+            request.method === 'POST' &&
+            new URL(request.url).pathname === OIDC_SIGN_IN_PATH &&
+            response.ok
+          )
+            return tamperAuthorization(response, `${oidcEndpoint}/auth`, tamperedAuthorizationField)
+          return response
+        }
         server.on('request', getRequestListener(handleRequest, { hostname: '127.0.0.1' }))
         const { assertNoExternalRequests, failedNavigations } = await guardBrowser(context, {
           url,
@@ -836,9 +822,10 @@ export const test = base.extend<
             mail.delete(email)
             return new URL(link)
           },
-          mailboxLink: mailbox.link,
+          mailboxLink: (email) => running.mailbox.link(email),
           provisionLinkableUser: ({ bindProvider = true } = {}) => {
-            if (!explicitScimClaims) throw new Error('The SCIM enrollment fixture is disabled')
+            if (!running.config.SCIM_PROVISIONING_ENABLED)
+              throw new Error('The SCIM enrollment fixture is disabled')
             return provisionLinkableUser(
               db,
               { publicUrl: url, secret },
@@ -850,18 +837,21 @@ export const test = base.extend<
               },
             )
           },
+          reloadRollout: async (settings) => {
+            running = await composeApp(configFor(settings))
+          },
           tokenExchanges: () => [...exchanges],
           signingKeyIds: () => [...signingKeyIds],
           jwksRequests: () => jwksRequests,
           postSamlToPeer: async (fields) => {
-            if (!samlSp || !capabilities.ssoSamlEnabled)
+            if (!samlSp || !running.capabilities.ssoSamlEnabled)
               throw new Error('The Keycloak SAML fixture is disabled')
             samlPeer ??= startSamlPeer({
               databaseUrl: owned.url,
               publicUrl: url,
-              capabilities,
-              configurationKey: ssoConfigurationKey,
-              signup,
+              capabilities: running.capabilities,
+              configurationKey,
+              signup: running.config.signup,
               secret,
             })
             const peer = await samlPeer

@@ -295,8 +295,7 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     expiresIn,
     signupPolicy = signup,
     scimClaims = false,
-    explicitScimClaims = false,
-    scimResourcesEnabled = explicitScimClaims,
+    scimResourcesEnabled = false,
     failRecoveryNotification = false,
     nativeAuth,
     operatorSetting = false,
@@ -309,7 +308,6 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     expiresIn?: number
     signupPolicy?: SignupPolicy
     scimClaims?: boolean
-    explicitScimClaims?: boolean
     scimResourcesEnabled?: boolean
     failRecoveryNotification?: boolean
     nativeAuth?: typeof auth
@@ -333,7 +331,6 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
           db,
           publicUrl,
           capabilities,
-          explicitScimClaims,
           signup: signupPolicy,
         }),
         ssoRoutes({ db, capabilities }),
@@ -371,7 +368,6 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
           configurationKey,
           privateTargets: [],
           send: idp.send,
-          explicitScimClaims,
         }),
       ],
       ssoTeamReads: enforceTeamSso ? { db, capabilities } : undefined,
@@ -387,7 +383,6 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
         privateTargets: [],
         send: idp.send,
         signup: signupPolicy,
-        explicitScimClaims,
         ...(scimClaims && { scimClaims: scimClaimCompletion }),
         readSession: async (headers) =>
           (
@@ -408,13 +403,16 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     })
   }
 
-  function productionInstance() {
+  function productionInstance({ scim = true, oidc = true } = {}) {
     const config = loadConfig({
       DATABASE_URL: owned.url,
       BETTER_AUTH_SECRET: secret,
       PUBLIC_URL: publicUrl,
       SSO_ENCRYPTION_KEY: configurationKey.toString('base64'),
       SIGNUP: 'open',
+      SCIM_PROVISIONING_ENABLED: String(scim),
+      SSO_OIDC_ENABLED: String(oidc),
+      SSO_SAML_ENABLED: 'true',
     })
     const unavailable = async (): Promise<never> => {
       throw new Error('Unexpected collaborator in production OIDC flow')
@@ -3723,7 +3721,6 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
       })
       expect(authOptions.scimResourcesEnabled).toBe(true)
       expect(oidcOptions?.scimClaims).toStrictEqual(invitationOnly)
-      expect(oidcOptions?.explicitScimClaims).toBeUndefined()
       expect(authOptions.scimClaims).toStrictEqual(invitationOnly)
     } finally {
       oidcRoutes.mockRestore()
@@ -4515,7 +4512,7 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
   }
 
   async function scimClaimFixture() {
-    app = instance({ explicitScimClaims: true })
+    app = instance({ scimResourcesEnabled: true })
     const f = await enrollment()
     const connection = await claimConnection(f.providerId)
     return { ...f, connection, ...(await pendingScimClaim(connection, f.email)) }
@@ -4585,14 +4582,19 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     return pendingLink(attempt, idp.issue(attempt, f.claims))
   }
 
-  it('keeps ordinary OIDC self-link ordinary even with a matching live SCIM claim', async () => {
-    const f = await scimClaimFixture()
-    const pending = await prepareLink(f)
-    expect((await complete(pending)).status).toBe(302)
-    expect((await audit()).map(({ action }) => action)).toContain('sso_link.linked')
-    expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
-    expect((await audit()).map(({ action }) => action)).not.toContain('scim_user.claimed')
-  })
+  it.each([true, false])(
+    'keeps ordinary OIDC self-link separate from a matching SCIM claim with SCIM enabled=%s',
+    async (scim) => {
+      const f = await scimClaimFixture()
+      vi.mocked(sendSsoRequest).mockImplementation(idp.send)
+      app = productionInstance({ scim }).app
+      const pending = await prepareLink(f)
+      expect((await complete(pending)).status).toBe(302)
+      expect((await audit()).map(({ action }) => action)).toContain('sso_link.linked')
+      expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
+      expect((await audit()).map(({ action }) => action)).not.toContain('scim_user.claimed')
+    },
+  )
 
   it.each([
     ['oidcCompleteLink', 'oidcCompleteScimClaim'],
@@ -4694,7 +4696,7 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
 
   it('attaches a same-mailbox personal account only after its exact ordinary invitation and independent proof', async () => {
     const f = await scimClaimFixture()
-    app = instance({ scimClaims: true, explicitScimClaims: true })
+    app = instance({ scimClaims: true, scimResourcesEnabled: true })
     const directory = await scimDirectory()
     const userPath = `Users/${f.entry.id}`
     const provisioned = await directory(userPath)
@@ -4754,31 +4756,68 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     ])
   })
 
-  it.each(['production', 'SCIM off', 'OIDC off'] as const)(
-    'refuses explicit OIDC claim intent with %s',
-    async (mode) => {
+  it.each([
+    ['SCIM off', { scim: false }, 'scim_resources_disabled'],
+    ['OIDC off', { oidc: false }, 'sso_disabled'],
+  ] as const)(
+    'pauses new and pending production OIDC claims with %s',
+    async (_mode, settings, error) => {
       const f = await scimClaimFixture()
       vi.mocked(sendSsoRequest).mockImplementation(idp.send)
-      app =
-        mode === 'production'
-          ? productionInstance().app
-          : instance({
-              explicitScimClaims: true,
-              scimResourcesEnabled: mode !== 'SCIM off',
-              enabled: mode !== 'OIDC off',
-              samlEnabled: true,
-              operatorSetting: true,
-            })
-      const actor = await browserSession(fixture.member)
-      const response = await linkRequest(f.providerId, actor.cookie, scimLinkIntent)
+      app = productionInstance().app
+      const pending = await prepareClaim(f)
+      const before = await effects()
+      const events = await audit()
+      const outboundRequests = idp.send.mock.calls.length
+
+      app = productionInstance(settings).app
+      const response = await linkRequest(f.providerId, pending.cookie, scimLinkIntent)
       expect(response.status).toBe(404)
-      expect(await response.json()).toMatchObject({
-        error: mode === 'OIDC off' ? 'sso_disabled' : 'scim_resources_disabled',
-      })
+      expect(await response.json()).toMatchObject({ error })
+      const confirmation = await complete(pending)
+      if ('oidc' in settings) {
+        expect(confirmation.status).toBe(404)
+        expect(await confirmation.json()).toEqual({ error: 'sso_disabled' })
+      } else await expectCompletionRefused(confirmation)
       expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
-      expect(idp.send).not.toHaveBeenCalled()
+      expect((await attemptRow(pending)).consumed_at).toBeNull()
+      expect(await effects()).toEqual(before)
+      expect(await audit()).toEqual(events)
+      expect(idp.send).toHaveBeenCalledTimes(outboundRequests)
+
+      app = productionInstance().app
+      expect((await complete(pending)).status).toBe(302)
+      expect(await claimAttachment(f.directoryClaim.id)).toMatchObject({
+        linked_user_id: fixture.member,
+        linked_member_id: fixture.memberMember,
+        completed_at: expect.any(Date),
+      })
     },
   )
+
+  it('keeps explicit SAML claims off in production even with an owner binding', async () => {
+    const f = await scimClaimFixture()
+    const saml = await db
+      .insertInto('sso_providers')
+      .values({ ...samlProviderValues(fixture.team), enabled: true })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    await db
+      .updateTable('scim_connections')
+      .set({ sso_provider_id: saml.id })
+      .where('id', '=', f.connection.id)
+      .execute()
+    app = productionInstance().app
+    const actor = await browserSession(fixture.member)
+    const before = await effects()
+    const refused = await linkRequest(saml.id, actor.cookie, scimLinkIntent)
+
+    expect(refused.status).toBe(404)
+    expect(await refused.json()).toEqual({ error: 'scim_resources_disabled' })
+    expect(await effects()).toEqual(before)
+    expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
+    expect(await claimLifecycleAudit()).toEqual([])
+  })
 
   it('attaches the unique proven mailbox without an ID and waits for an authorized Group write', async () => {
     const f = await scimClaimFixture()
@@ -4883,6 +4922,7 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     'wrong ID',
     'other connection',
     'other mailbox',
+    'unbound connection',
     'wrong provider',
     'historical',
     'invitation',
@@ -4895,8 +4935,11 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     async (scenario) => {
       const f = await enrollment()
       const otherProvider = scenario === 'wrong provider' ? await provider() : null
-      const connection = await claimConnection(otherProvider?.providerId ?? f.providerId)
-      app = instance({ explicitScimClaims: true })
+      const connection = await claimConnection(
+        scenario === 'unbound connection' ? undefined : (otherProvider?.providerId ?? f.providerId),
+      )
+      vi.mocked(sendSsoRequest).mockImplementation(idp.send)
+      app = productionInstance().app
       const purpose =
         scenario === 'historical'
           ? null
@@ -4952,7 +4995,7 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
   it('requires explicit intent with an entry ID and freezes an absent candidate across mailbox proof', async () => {
     const f = await enrollment()
     const connection = await claimConnection(f.providerId)
-    app = instance({ explicitScimClaims: true })
+    app = instance({ scimResourcesEnabled: true })
     const actor = await browserSession(fixture.member)
     const response = await linkRequest(f.providerId, actor.cookie, { scimUserId: randomUUID() })
     expect(response.status).toBe(400)
@@ -5076,7 +5119,7 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
 
   it('refuses explicit claim attachment from an OIDC sign-in session after fresh mailbox proof', async () => {
     const f = await linked()
-    app = instance({ explicitScimClaims: true })
+    app = instance({ scimResourcesEnabled: true })
     const connection = await claimConnection(f.providerId)
     const { entry, directoryClaim } = await pendingScimClaim(connection, f.email)
     const signIn = await start(f.providerId)
@@ -5124,7 +5167,7 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     'refuses explicit directory attachment in a surviving OIDC session after %s',
     async (action) => {
       const source = await linked()
-      app = instance({ explicitScimClaims: true })
+      app = instance({ scimResourcesEnabled: true })
       const signIn = await start(source.providerId)
       const signedIn = await callback(signIn, idp.issue(signIn, source.claims))
       expect(signedIn.headers.get('location')).toBe('/app/bookings?tab=next#recent')
@@ -5609,7 +5652,7 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     'serializes native member removal and explicit claim confirmation with %s first',
     async (first) => {
       const f = await scimClaimFixture()
-      app = instance({ explicitScimClaims: true, nativeAuth: oidcAuth })
+      app = instance({ scimResourcesEnabled: true, nativeAuth: oidcAuth })
       const owner = await browserSession(fixture.owner)
       const pending = await prepareClaim(f)
       const before = await effects()
@@ -5697,7 +5740,7 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
 
   it('reuses the exact pre-existing OIDC link without changing its generation or repeating its audit', async () => {
     const f = await linked()
-    app = instance({ explicitScimClaims: true })
+    app = instance({ scimResourcesEnabled: true })
     const connection = await claimConnection(f.providerId)
     const { directoryClaim } = await pendingScimClaim(connection, f.email)
     const pending = await prepareClaim(f)
@@ -5716,7 +5759,7 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     'serializes unlink and confirmation of an existing SSO link with %s first',
     async (first) => {
       const f = await linked()
-      app = instance({ explicitScimClaims: true })
+      app = instance({ scimResourcesEnabled: true })
       const connection = await claimConnection(f.providerId)
       const { directoryClaim } = await pendingScimClaim(connection, f.email)
       const pending = await prepareClaim(f)

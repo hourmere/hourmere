@@ -327,7 +327,7 @@ describe.skipIf(!process.env.DATABASE_URL)('SSO /me projection', () => {
     expect(await oauth.json()).toEqual({ error: 'sso_required' })
   })
 
-  it('projects directory controls only for the fixture, eligible active team, and original member browser', async () => {
+  it('projects directory controls only with both capabilities, an eligible active team and the original browser', async () => {
     const f = fixture
     const client = await owned.pool.connect()
     let localSession: string
@@ -370,7 +370,6 @@ describe.skipIf(!process.env.DATABASE_URL)('SSO /me projection', () => {
     const withClaims = {
       ...deps,
       capabilities: { ...deps.capabilities, scimResourcesEnabled: true },
-      explicitScimClaims: true,
     }
     const member = { ...principal, sessionId: localSession }
     const summary = async (viewer = member, context = withClaims, value = browser) => {
@@ -390,12 +389,17 @@ describe.skipIf(!process.env.DATABASE_URL)('SSO /me projection', () => {
       'scimClaimProviderId',
     )
     expect(await summary(member, withClaims, otherBrowser)).toMatchObject({ attempts: [] })
-    expect(await summary(member, { ...withClaims, explicitScimClaims: false })).toMatchObject({
-      attempts: [],
-    })
-    expect(await summary(member, { ...withClaims, explicitScimClaims: false })).not.toHaveProperty(
-      'scimClaimProviderId',
-    )
+    for (const off of [
+      { scimResourcesEnabled: false },
+      { ssoOidcEnabled: false, ssoSamlEnabled: true },
+    ]) {
+      const disabled = await summary(member, {
+        ...withClaims,
+        capabilities: { ...withClaims.capabilities, ...off },
+      })
+      expect(disabled).toMatchObject({ attempts: [] })
+      expect(disabled).not.toHaveProperty('scimClaimProviderId')
+    }
     expect(await summary(principal)).not.toHaveProperty('scimClaimProviderId')
     const admin = {
       ...principal,

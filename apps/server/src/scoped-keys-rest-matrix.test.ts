@@ -468,7 +468,6 @@ describe.skipIf(!process.env.DATABASE_URL)(
           scimProvisioningEnabled: true,
           scimResourcesEnabled: true,
           scimSignup: signup,
-          ssoExplicitScimClaims: true,
           // SSO reads answer sso_disabled before any scope check while hard-off; enable
           // them here so the matrix proves their scope enforcement.
           ssoOidcEnabled: true,

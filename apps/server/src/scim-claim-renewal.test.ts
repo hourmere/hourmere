@@ -22,7 +22,7 @@ import { createApp } from './app.ts'
 import { loadConfig } from './config.ts'
 import { insertHistoricalScimClaim } from './scim-claims-fixture.ts'
 import { SCIM_URN } from './scim-discovery.ts'
-import { productionAppOptions, productionSsoCapabilities, productRoutes } from './server.ts'
+import { productionAppOptions, productionSsoCapabilities } from './server.ts'
 import {
   bindingCookieName,
   databaseClock,
@@ -107,13 +107,11 @@ describe.skipIf(!databaseUrl)('SCIM invitation-free claim renewal', () => {
   })
 
   function instance({
-    fixture = true,
     scim = true,
     oidc = true,
     saml = true,
     policy = signup,
   }: {
-    fixture?: boolean
     scim?: boolean
     oidc?: boolean
     saml?: boolean
@@ -124,6 +122,7 @@ describe.skipIf(!databaseUrl)('SCIM invitation-free claim renewal', () => {
       BETTER_AUTH_SECRET: secret,
       PUBLIC_URL: publicUrl,
       SIGNUP: policy.mode,
+      SIGNUP_ALLOWED_DOMAINS: policy.allowedDomains.join(','),
       SCIM_PROVISIONING_ENABLED: String(scim),
       SSO_OIDC_ENABLED: String(oidc),
       // Keeping the other protocol on checks that it cannot re-enable OIDC renewal.
@@ -158,21 +157,7 @@ describe.skipIf(!databaseUrl)('SCIM invitation-free claim renewal', () => {
       scimMappingNotices: { enqueue: unexpected },
       enqueueScimInvitation: scimMail,
     })
-    if (!fixture) return createApp(production)
-    return createApp({
-      ...production,
-      routes: productRoutes({
-        ...capabilities,
-        publicUrl,
-        db,
-        invitationMailLimits,
-        socialProviders: config.socialProviders,
-        scimProvisioningEnabled: scim,
-        scimResourcesEnabled: scim,
-        scimSignup: policy,
-        ssoExplicitScimClaims: true,
-      }),
-    })
+    return createApp(production)
   }
 
   async function browser(userId: string, organizationId = team.team): Promise<Browser> {
@@ -1026,11 +1011,6 @@ describe.skipIf(!databaseUrl)('SCIM invitation-free claim renewal', () => {
       await retry(proof, enrollment.input, instance({ oidc: false })),
       404,
       'sso_disabled',
-    )
-    await error(
-      await retry(proof, enrollment.input, instance({ fixture: false })),
-      404,
-      unavailable,
     )
     expect(await claimRows()).toEqual([enrollment.claim])
     expect(await audit()).toEqual([])

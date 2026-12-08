@@ -3087,7 +3087,7 @@ export interface paths {
         put?: never;
         /**
          * Renew an expired directory enrollment claim
-         * @description Fixture-only. Requires a verified current owner in the active team, exact same-origin Origin, the expected organization header and fresh administration proof. Omit Authorization. A successful renewal creates a new invitation-free claim for the same active User.
+         * @description Requires SCIM provisioning, OIDC and a current provider binding. Requires a verified current owner in the active team, exact same-origin Origin, the expected organization header and fresh administration proof. Omit Authorization. A successful renewal creates a new invitation-free claim for the same active User.
          */
         post: operations["renewScimClaim"];
         delete?: never;
@@ -5771,7 +5771,7 @@ export interface paths {
         put?: never;
         /**
          * Start explicit linking of the caller’s SSO identity
-         * @description Current team member browser session with independent mailbox proof. Follow the authorization URL in the same browser and explicitly complete the pending link. Returns 404 sso_disabled when the provider protocol is off. Explicit SCIM enrollment is unavailable in production.
+         * @description Current team member browser session with independent mailbox proof. Follow the authorization URL in the same browser and explicitly complete the pending link. Returns 404 sso_disabled when the provider protocol is off. Explicit SCIM enrollment requires an independently signed-in ordinary member, SCIM provisioning enabled and the owner-bound OIDC provider.
          */
         post: operations["linkSsoAccount"];
         /**

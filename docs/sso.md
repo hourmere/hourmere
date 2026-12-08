@@ -341,15 +341,15 @@ attempts with different users.
 Do not enable the disabled general `/api/auth/link-social` route to implement this.
 
 Ordinary SSO self-linking leaves the member's directory-management status unchanged.
-In current production, new-enrollment SCIM claims complete only through explicit
-acceptance of the exact invitation bound to the claim with Hourmere mailbox proof,
-including when SSO supplies the sign-in flow. Implicit SCIM claims during OIDC self-link
-stay disabled. The planned S6b claim intent reuses the link operation and the existing
-completion POST, with a current owner binding, a current ordinary membership, fresh
-independent mailbox proof and explicit member consent. The callback stages the claim,
-and confirmation rechecks the exact claim and its proof in the transaction that records
-the SSO link and SCIM attachment. The explicit branch stays hard-off until its
-protocol-specific release. See [SCIM claim completion through SSO linking](scim.md#claim-completion-through-sso-linking).
+An invitation-bound claim completes through explicit acceptance of the exact bound
+invitation with Hourmere mailbox proof, including when SSO supplies sign-in. The separate
+S6b claim intent uses the OIDC link operation and its existing completion POST for
+eligible invitation-free enrollment claims. It requires SCIM and OIDC enabled, a current
+owner binding, a current ordinary membership, an independent sign-in session, fresh
+mailbox proof and explicit member consent. The callback stages the claim, and confirmation
+rechecks the exact claim and its proof in the transaction that records the SSO link and
+SCIM attachment. SAML directory attachment stays hard-off.
+See [SCIM claim completion through SSO linking](scim.md#claim-completion-through-sso-linking).
 
 An unlinked IdP subject never creates a second user or an automatic link. Whether or
 not its email matches an existing account, and whatever `email_verified` says, the
@@ -619,6 +619,15 @@ changes do not. A server-side generation check avoids
 waiting for cached cookies or OAuth token expiry. Recheck queued authenticated work
 before acting; durable booking notification/calendar reconciliation continues under
 its existing booking lifecycle and is not arbitrarily deleted on member logout.
+
+The session's immutable sign-in source records how the session was created. A
+browser proof describes access to a particular team and can end while the session
+survives. Unlinking, SCIM suspension in a different active space, and deleting the
+domain can remove the team's proof from a surviving session. Any session created by
+team SSO remains an SSO session for directory attachment eligibility. Existing sessions
+whose source cannot be determined can continue ordinary use. To attach, use a session
+started through an email sign-in link or Hourmere's Google or Microsoft sign-in, and
+separately prove the Hourmere mailbox. See [SCIM claim completion](scim.md#claim-completion-through-sso-linking).
 
 ## Protocol security requirements
 
@@ -1315,10 +1324,12 @@ completion records the link and returns to `/app/settings`. It creates no member
 session or SSO browser proof. Invitation-based admission is handled in the admission step.
 While `SSO_OIDC_ENABLED` is off the link operation returns `404 sso_disabled`.
 
-The OIDC acceptance fixture also accepts `claimIntent: "scim_enrollment"` with an optional
-`scimUserId`. This branch requires SCIM provisioning, the team's bound provider and a current
-`member` role. The ordinary link request keeps directory management unchanged. Explicit claim
-enrollment remains unavailable in production. See [SCIM claim completion](scim.md#claim-completion-through-sso-linking).
+With SCIM and OIDC on, `linkSsoAccount` accepts `claimIntent: "scim_enrollment"` with an
+optional `scimUserId` for the team's usable owner-bound OIDC provider. Use an independent
+sign-in session with a current `member` role and prove the Hourmere mailbox as for ordinary
+linking. The final confirmation attaches the existing membership to directory management.
+An ordinary link request keeps directory management unchanged.
+See [SCIM claim completion](scim.md#claim-completion-through-sso-linking).
 
 OIDC 自助绑定适用于当前团队中已启用的提供商。成员使用现有浏览器会话提交同源请求和预期
 团队，完成 Hourmere 邮箱证明后，携带 `proofAttemptId` 重试。启用强制 SSO 的团队也需要
@@ -1328,9 +1339,9 @@ OIDC 自助绑定适用于当前团队中已启用的提供商。成员使用现
 提供商版本和域名验证状态。成功后仅记录绑定，不创建成员资格、会话或 SSO 浏览器证明。
 `SSO_OIDC_ENABLED` 关闭时，绑定接口返回 `404 sso_disabled`。
 
-OIDC 验收环境支持提交 `claimIntent: "scim_enrollment"`，也可以附带 `scimUserId`。
-此流程要求启用 SCIM 预配、使用团队已绑定的提供方，且当前角色为 `member`。
-普通绑定请求不会改变目录管理状态。生产环境暂不开放显式认领。
+SCIM 和 OIDC 均已启用时，可为团队所有者已绑定的有效 OIDC 提供方提交 `claimIntent: "scim_enrollment"`，
+也可以附带 `scimUserId`。成员须使用独立登录的会话，当前角色须为 `member`，并验证 Hourmere 邮箱。
+最终确认会将现有成员资格交由目录管理。普通登录关联请求会保留原有目录管理状态。
 
 Policy takes `{expectedRevision, requireSso, admission, proofAttemptId?}` with
 `admission` restricted to `invitation_only` or `jit`. `PUT /api/v1/team/sso/policy`
@@ -2168,6 +2179,38 @@ unlink, link-retirement and delegation-revocation views and the trust-reducing s
 controls (provider deactivation and deletion, domain deletion, turning enforcement off).
 After a setting step the domain recheck worker keeps running even while the setting is
 off, so verification state stays current.
+
+**OIDC directory attachment.** The separate SCIM enrollment intent is an OIDC
+trust-adding operation available with SCIM provisioning on, OIDC on and a usable,
+explicit owner binding to an enabled OIDC provider for the current team. An owner
+saves the provider under **Settings → Directory claims** with fresh verification.
+The same section lets an owner renew an eligible expired claim with separate fresh
+proof. Each renewal starts a new 48-hour claim for the same directory User. An eligible
+ordinary member starts from an independently signed-in Hourmere browser session and
+chooses **Attach directory account** under **Your team sign-in**, proves their
+mailbox and consents in the original browser after IdP authentication. Ordinary
+linking leaves a directory claim pending. The existing signup and invitation-only
+rules apply. The SAML directory claim flow stays hard-off while ordinary SAML sign-in
+and linking follow the SAML setting.
+
+Setting `SCIM_PROVISIONING_ENABLED=false` disables directory attachment, confirmation
+and renewal independently of OIDC. Setting `SSO_OIDC_ENABLED=false` disables those
+operations even with SCIM on, along with ordinary trust-adding OIDC operations. The
+owner can also clear the team binding as a trust-reducing operation with the usual
+proof, using recovery first if enforcement prevents fresh authentication. Clearing
+the binding invalidates outstanding attachment attempts through its revision. Either
+instance switch or clearing the binding preserves existing directory attachments, memberships, SSO links
+and pending claim deadlines. See the [rollback drill](scim.md#switches-and-rollback).
+
+中文：目录认领需要启用 SCIM 和 OIDC，并由团队所有者在**设置 → 目录认领**中明确绑定本团队已启用的 OIDC 提供方，
+再重新验证身份。符合条件的过期认领由所有者在同一位置单独验证后续期，新的认领有效期为 48 小时。普通成员须使用独立的
+Hourmere 会话，在**你的团队登录方式**中选择**关联目录账号**，验证邮箱，在身份提供方登录后回到原浏览器确认。
+会话的登录来源不会因解除关联、SCIM 暂停或域名删除而消失。来源未知的旧会话需先用邮件登录链接或 Hourmere 的 Google 或
+Microsoft 登录方式重新登录。SAML 目录认领仍关闭，
+普通 SAML 登录和关联照常按协议开关生效。
+
+可单独关闭 SCIM 或 OIDC，或由所有者清除团队绑定来回退。清除绑定会使原尝试失效。关停或清除绑定均保留已完成的
+目录关联、成员资格及登录关联，待处理认领仍按原期限到期。参见[目录认领回退](scim.md#switches-and-rollback)。
 
 ## Domain lifecycle operations
 

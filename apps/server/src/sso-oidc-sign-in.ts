@@ -128,8 +128,6 @@ interface OidcSignInDeps {
   signup: SignupPolicy
   /** The same claim decision that native invitation acceptance receives. */
   scimClaims?: ScimClaimCompletion | undefined
-  /** Explicit OIDC claim enrollment is available only in acceptance fixtures. */
-  explicitScimClaims?: boolean | undefined
   session: OidcSessionOptions
   readSession: (headers: Headers) => Promise<OidcTestActor | null | undefined>
 }
@@ -244,7 +242,6 @@ function authorizationBindingCookie(publicUrl: string, browserBinding: string) {
 const testInput = z.strictObject({ expectedRevision: z.number().int().min(1).max(2147483647) })
 export const TestSsoProviderInput = testInput.extend({ proofAttemptId: z.uuid().optional() })
 export interface OidcProviderTestDeps extends FreshProofDeps {
-  explicitScimClaims?: boolean | undefined
   configurationKey?: Buffer | undefined
   privateTargets?: SsoRequest['privateTargets'] | undefined
   send?: typeof sendSsoRequest | undefined
@@ -449,12 +446,12 @@ export async function linkSsoAccount(
   const snapshot = await findProvider(db, providerId, organizationId)
   const protocol = snapshot?.protocol === 'saml' ? 'saml' : 'oidc'
   const scimResourcesEnabled = deps.capabilities.scimResourcesEnabled === true
-  const attachClaim = deps.explicitScimClaims === true && input.claimIntent === 'scim_enrollment'
+  const attachClaim = input.claimIntent === 'scim_enrollment'
   if (input.scimUserId !== undefined && input.claimIntent === undefined)
     throw new DomainError('invalid', 'invalid_request')
   if (input.claimIntent !== undefined) {
     requireSsoEnabled(deps.capabilities, protocol)
-    if (!attachClaim || !scimResourcesEnabled || protocol !== 'oidc')
+    if (!scimResourcesEnabled || protocol !== 'oidc')
       throw new DomainError('not_found', 'scim_resources_disabled')
   }
   const invalidClaim = () => new DomainError('invalid', completionInvalid.error)
@@ -661,8 +658,6 @@ export interface OidcSignInModule {
 
 export function oidcSignInRoutes(deps: OidcSignInDeps): OidcSignInModule {
   const { db, capabilities, configurationKey, privateTargets, signup, scimClaims } = deps
-  const explicitScimClaims =
-    deps.explicitScimClaims === true && capabilities.scimResourcesEnabled === true
   const scimResourcesEnabled = capabilities.scimResourcesEnabled === true
   const transport = { send: deps.send ?? sendSsoRequest, privateTargets }
   const keys = new OidcJwksCache(transport)
@@ -956,7 +951,7 @@ export function oidcSignInRoutes(deps: OidcSignInDeps): OidcSignInModule {
           }
           if (attempt.link) {
             const pending = await stageOidcLink(
-              { db, configurationKey, scimResourcesEnabled, explicitScimClaims },
+              { db, configurationKey, scimResourcesEnabled },
               provider,
               attempt.link,
               identity,
@@ -1061,7 +1056,7 @@ export function oidcSignInRoutes(deps: OidcSignInDeps): OidcSignInModule {
         const name = resultCookieName(id)
         const pending = { id, browserBinding: getCookie(c, cookie), envelope: getCookie(c, name) }
         const link = await completeOidcLink(
-          { db, configurationKey, scimResourcesEnabled, explicitScimClaims },
+          { db, configurationKey, scimResourcesEnabled },
           pending,
           () => deps.readSession(c.req.raw.headers),
         )

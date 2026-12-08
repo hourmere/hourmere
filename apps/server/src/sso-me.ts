@@ -59,7 +59,7 @@ export const MeSso = z
 
 /** The enrollment projection excludes other members' attempts, links and proofs. */
 export async function readSsoMe(
-  { capabilities, db, explicitScimClaims }: SsoTeamReadDeps,
+  { capabilities, db }: SsoTeamReadDeps,
   principal: Principal,
   headers: Headers,
   publicUrl: string,
@@ -79,10 +79,7 @@ export async function readSsoMe(
     return
   const cookieName = bindingCookieName(publicUrl)
   const binding = browserBindingDigest(parse(headers.get('cookie') ?? '', cookieName)[cookieName])
-  const claimsEnabled =
-    explicitScimClaims === true &&
-    capabilities.ssoOidcEnabled &&
-    capabilities.scimResourcesEnabled === true
+  const claimsEnabled = capabilities.ssoOidcEnabled && capabilities.scimResourcesEnabled === true
   type Summary = z.infer<typeof MeSso>
   const { rows } = await sql<
     Summary & {

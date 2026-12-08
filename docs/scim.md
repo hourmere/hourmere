@@ -312,10 +312,11 @@ account; SCIM `active` describes desired lifecycle state, not proof of login eli
 Default admission is **invitation/claim**, not direct creation of a login-capable auth
 account. POST creates the provisioning entry and a bounded, deduplicated invitation
 intent, using the existing mail queue and admission policy. It does not set
-`emailVerified=true`, create a sign-in session, or bypass restricted signup. New
-enrollment claims currently complete only through invitation acceptance with Hourmere
-mailbox proof. Ordinary SSO self-linking leaves pending claims and directory attachments
-unchanged, including after the separately gated explicit claim flow ships. See
+`emailVerified=true`, create a sign-in session, or bypass restricted signup. An
+invitation-bound claim completes through acceptance of the exact invitation with
+Hourmere mailbox proof. An eligible invitation-free enrollment claim can complete
+through explicit OIDC attachment by an existing member. Ordinary SSO self-linking
+leaves pending claims and directory attachments unchanged. See
 [Claim completion through SSO linking](#claim-completion-through-sso-linking).
 
 Existing same-email personal accounts receive the same claim flow and require their own
@@ -526,8 +527,8 @@ with ordinary invitation acceptance. Implicit SCIM claim completion through ordi
 OIDC self-link must be hard-off in production before any deployment.
 [Disable implicit SCIM claims during OIDC self-link](https://github.com/hourmere/hourmere/pull/582)
 has merged. The production composition supplies only the invitation handler to the
-current claim interface. S6b keeps that implicit link hook unwired and adds a separate,
-explicit claim intent to the existing SSO linking ceremony. Existing SCIM attachments,
+legacy claim interface. S6b leaves the implicit hook unwired and enables a separate,
+explicit OIDC claim intent in the existing SSO linking ceremony. Existing SCIM attachments,
 invitation-based completion and
 [retained-member re-admission](#deactivation-deletion-and-manual-control) keep their
 existing authority. SSO unlinking or provider retirement does not undo a completed SCIM
@@ -558,11 +559,15 @@ an existing live link only for the same provider, issuer, subject, account and p
 mailbox. A different proven mailbox follows the existing SSO mailbox-change rules
 before starting a new claim ceremony.
 
-Use the existing OIDC callback or SAML ACS to stage the verified identity and the
-existing same-origin completion POST to confirm. The asserted address, independently
+Use the existing OIDC callback to stage the verified identity and the existing
+same-origin completion POST to confirm. The SAML claim release will use its ACS
+for staging. The asserted address, independently
 proven address, verified address on the signed-in account and claim mailbox must all
-normalize to the same value. OIDC `email_verified`, a SAML email attribute and an SSO
-session from the selected provider cannot supply independent local proof. The ceremony
+normalize to the same value. OIDC `email_verified` and a SAML email attribute cannot
+supply independent mailbox proof. The stored session sign-in source must positively
+identify an independent method. A surviving SSO session remains ineligible after
+unlink, SCIM suspension or domain deletion removes its browser proof. An older session
+with an unknown sign-in source also needs a fresh independent sign-in. The ceremony
 binds the original browser, account, session, membership, exact claim and User IDs,
 organization, connection, User admission revision, binding revision, provider revision, `trustGeneration`,
 verified domain claim and generation, and the ID and generation of any existing link
@@ -779,10 +784,11 @@ material out of new audit details and logs.
 Existing invitation acceptance and browser-session-only `linkSsoAccount` with its
 existing protocol completion POSTs are the only S6b completion paths.
 
-#### Directory claim controls in the OIDC fixture
+#### Directory claim controls for OIDC
 
-In the OIDC fixture, switch to the team and open **Settings → Directory claims**.
-An owner with an existing SCIM connection can choose an SSO connection, or choose
+When SCIM and OIDC are enabled, switch to the team and open **Settings → Directory claims**.
+An owner with an existing SCIM connection can choose an enabled, currently verified
+OIDC provider under **SSO connection**, or choose
 **No SSO connection selected** to clear it. Select **Save binding** and complete the
 fresh verification in the same browser. An administrator can view the binding and
 claim status. Only an owner can change the binding or choose **Renew claim** for an
@@ -799,10 +805,10 @@ Hourmere email. Choose **Verify and continue**, prove the Hourmere mailbox and c
 to the identity provider. Review the intended attachment in the original browser and
 choose **Confirm directory attachment** to allow the directory to manage this team
 membership, including suspension or removal. An unavailable attachment returns a generic
-refusal. These claim controls are available only in the OIDC fixture.
+refusal. If the sign-in source is unknown, start a new independent session before trying again.
 
-在 OIDC 测试环境中，切换到目标团队，打开**设置 → 目录认领**。若团队已有 SCIM 连接，
-团队所有者可以选择单点登录连接，或选择**未选择单点登录连接**来清除绑定。选择**保存绑定**，
+SCIM 和 OIDC 均启用时，切换到目标团队，打开**设置 → 目录认领**。若团队已有 SCIM 连接，
+团队所有者可以选择已启用且验证有效的 OIDC 提供方，或选择**未选择单点登录连接**来清除绑定。选择**保存绑定**，
 然后在同一浏览器中重新验证身份。管理员可以查看绑定和认领状态。只有团队所有者可以修改绑定，
 或为符合条件的过期条目选择**续期认领**。每次续期都需要单独验证身份，并为同一目录用户创建有效期
 为 48 小时的新认领。续期后请成员重新开始关联。团队邀请和成员信息仍可在原有设置中查看。
@@ -812,9 +818,9 @@ refusal. These claim controls are available only in the OIDC fixture.
 请输入团队所有者提供的目录用户 ID，或留空以使用已验证的 Hourmere 邮箱。
 选择**验证并继续**，验证 Hourmere 邮箱，然后前往身份提供方。在原浏览器中核对关联，选择
 **确认关联目录**，授权目录管理此团队成员资格，包括暂停或移除访问权限。关联不可用时会显示通用提示。
-这些认领控件仅在 OIDC 测试环境中提供。
+如果当前会话的登录来源未知，请先用独立的 Hourmere 登录方式开启新会话，再重新尝试。
 
-The fixture's binding read adds `claims` with at most 25 latest invitation-free
+When SCIM and OIDC are on, the binding read includes `claims` with at most 25 latest invitation-free
 SSO enrollment claims in SCIM User ID order. Send the opaque `nextCursor` as `cursor`
 on the next read for the same team. Each row contains a scoped User ID, derived state,
 expiry and at most two related same-connection User IDs per conflict. Only an authorized
@@ -835,20 +841,22 @@ The endpoint returns `204` on success, `409 scim_claim_renewal_unavailable` for 
 stale or ineligible claim and `403 team_management_access_denied` for wrong-team or
 unauthorized requests. It requires an owner browser session, exact Origin,
 `X-Expected-Organization-Id` and fresh administration proof. This identity-trust write
-is session-only and exempt from interface parity. Through the preparatory rows the route
-is enabled only in OIDC test fixtures.
+is session-only and exempt from interface parity. In production, SCIM, OIDC and a
+usable owner-selected OIDC binding are required for renewal.
 MCP, CLI, API-key and OAuth clients cannot act as the consenting browser or owner.
 `/scim/v2` gains no action, field, error or discovery capability. The settings controls
 use the generated client and support English and Simplified Chinese.
 
 中文：仅当前团队所有者可通过同源浏览器会话续期已过期的无邀请申领。重试必须使用同一浏览器、
-同一目录条目、原申领 ID 和原版本，并提供新鲜管理证明。续期在测试夹具中可用，成功后生成
+同一目录条目、原申领 ID 和原版本，并提供新鲜管理证明。续期要求 SCIM、OIDC 和所有者设置的有效绑定，成功后生成
 有效期为 48 小时的新申领，不发送邀请邮件。
 
-**Switches and rollback.** The explicit claim flow is hard-off in production through
-the preparatory rows. Only its release row may wire it into production after acceptance.
-At release it needs `SCIM_PROVISIONING_ENABLED`, the selected protocol's effective SSO
-capability, and the owner's current binding. SAML claim completion stays hard-off until
+#### Switches and rollback
+
+The explicit claim flow is hard-off in production through
+the preparatory rows. The OIDC release row enables the flow in production with
+`SCIM_PROVISIONING_ENABLED`, the effective OIDC capability, and the owner's current
+binding to an eligible provider. SAML claim completion stays hard-off until
 its own claim release even on installations with SAML enabled.
 Turning SCIM off refuses claim start, renewal and completion without doing an ordinary self-link.
 Ordinary SSO continues under its own policy. Turning the
@@ -856,13 +864,20 @@ bound SSO protocol off refuses claim start, renewal and completion with
 `404 sso_disabled`, even if SCIM and the other protocol are on. Those requests follow
 the SSO [setting-off rules](sso.md#rollout-gating) for operations that add trust.
 Native invitation completion and retained-member
-re-admission keep their existing SCIM gates. After release, an owner can clear the
-binding under the SSO trust-reducing rules and their normal proof requirements. An
-enforced team without step-up uses existing SSO recovery. Both rollback paths preserve
-completed links, memberships, enforcement and admission blocks. Claim and proof clocks
-run during downtime. After resumption, an unspent attempt can complete only before
-its original deadlines and after passing every current check. Neither switch restores
-an expired or consumed proof.
+re-admission keep their existing SCIM gates. An owner can clear the binding under
+the SSO trust-reducing rules and their normal proof requirements. An enforced team
+without step-up uses existing SSO recovery. Clearing advances the binding revision.
+Rebinding the same provider requires a new claim attempt. Clearing and either instance
+switch preserve completed attachments, links, memberships, enforcement and admission
+blocks. Pending claims stay pending or expire on their original schedule. After the
+instance setting resumes, an unspent attempt can complete only before its original
+deadlines and after passing every current check. Expired or consumed proofs remain
+unusable. Follow the [directory attachment rollback drill](https://hourmere.com/docs/scim#drill-directory-attachment-separately).
+
+中文：清除团队绑定时，原认领尝试因绑定版本变化而失效，恢复同一提供方也须重新开始。实例层面可单独关闭
+SCIM 或 OIDC，以暂停目录认领的发起、续期和确认。关闭 SCIM 时，普通 OIDC 仍按团队策略运行。关闭 OIDC 时，
+SCIM 仍可独立运行。三种回退操作都保留已完成的目录关联、登录关联、成员资格和入组阻止记录，待处理认领按原期限到期。
+恢复实例开关后，之前未使用的尝试只有在原期限内且仍通过当前检查时才能完成。
 
 #### S6b implementation acceptance
 
@@ -947,8 +962,9 @@ the scans before restarting them.
 - User creation records an existing member's address, or one that another pending
   invitation or another entry's claim already holds, as an entry with a pending claim and no
   invitation, and sends nothing. These claims expire after 48 hours. The dedicated
-  retained-member re-admission confirmation serves eligible returning members. Claim
-  completion through SSO linking is unavailable in production.
+  retained-member re-admission confirmation serves eligible returning members.
+  [Explicit OIDC attachment](#claim-completion-through-sso-linking) serves eligible
+  ordinary members with an invitation-free enrollment claim and a current owner binding.
 - A claim also lasts 48 hours when it has an invitation. An administrator who resends or
   replaces that invitation gives it a new lifetime but not the claim: once the claim has
   expired, accepting the invitation admits the person as an ordinary member and leaves the
@@ -1397,7 +1413,7 @@ or CLI equivalent.
 
 | Method | Access | Operation |
 |---|---|---|
-| `GET` | Verified current owner or admin | Returns only `{connectionId, providerId, revision}` with `Cache-Control: private, no-store`. The three fields are `null` if the team has no connection. |
+| `GET` | Verified current owner or admin | Returns `{connectionId, providerId, revision}` with `Cache-Control: private, no-store`. The three fields are `null` if the team has no connection. With SCIM and OIDC on, the response also includes the current page of `claims`. |
 | `PUT` | Verified current owner with fresh administration proof | Sets `{providerId, expectedRevision, proofAttemptId?}` and returns the updated metadata. Use `providerId: null` to clear the binding. |
 
 Send the exact same-origin `Origin` and `X-Expected-Organization-Id` on PUT. If the
@@ -1415,7 +1431,8 @@ it and advances the revision, which fences earlier attempts along with rebinds a
 explicit clears. Owners can set or clear a binding while SCIM provisioning is off, and
 authorized owners and admins can still read it. These operations keep their usual
 authorization and proof requirements. Setting the binding stores configuration only.
-Explicit SSO claims require SCIM provisioning to be on and remain hard-off in production.
+In production, explicit directory attachment requires SCIM and OIDC to be on and the
+selected OIDC provider to have a usable owner binding. SAML directory attachment stays hard-off.
 
 **简体中文**
 
@@ -1423,8 +1440,8 @@ Explicit SSO claims require SCIM provisioning to be on and remain hard-off in pr
 设置和清除绑定仅限所有者，须提交同源请求、预期团队、绑定版本和新鲜管理证明。
 带有 `Authorization` 的请求会被拒绝。MCP、CLI 和 SCIM 令牌均不可访问该设置。
 升级后的连接默认未绑定。轮换预配令牌会保留绑定，更换或清除绑定以及退役已绑定的提供者
-都会更新版本。关闭 SCIM 预配时，仍可按原权限读取、设置和清除绑定。显式 SSO 认领需要启用
-SCIM 预配，生产环境中的显式 SSO 认领流程仍关闭。
+都会更新版本。关闭 SCIM 预配时，仍可按原权限读取、设置和清除绑定。生产环境中的显式 OIDC 目录认领要求
+SCIM 和 OIDC 均已启用，并使用所有者设置的有效绑定。SAML 目录认领仍关闭。
 
 Regenerate `apps/web/src/api/schema.d.ts`; response objects remain additive/open per
 [API conventions](api-conventions.md). Admin UI ships English and Simplified Chinese,

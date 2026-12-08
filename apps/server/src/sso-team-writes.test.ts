@@ -298,7 +298,6 @@ describe.skipIf(!serverUrl)('SSO proof on team writes', () => {
           db,
           publicUrl,
           capabilities: { ...enabledCapabilities, scimResourcesEnabled: true },
-          explicitScimClaims: true,
           signup,
         }),
       ],

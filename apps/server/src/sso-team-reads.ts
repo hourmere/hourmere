@@ -23,8 +23,6 @@ export interface TeamReadAccess {
 }
 export type SsoTeamReadDeps = TeamSsoDeps & {
   scimResourcesEnabled?: boolean
-  /** Supplied by the Keycloak fixture only. */
-  explicitScimClaims?: boolean
 }
 
 type Scope = Pick<Principal['organization'], 'id' | 'personal'>

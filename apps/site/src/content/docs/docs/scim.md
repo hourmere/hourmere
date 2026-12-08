@@ -47,8 +47,9 @@ lists the exact requests exercised by the Keycloak fixture.
 - An active User with an eligible work address can receive an invitation. The
   person proves control of their verified mailbox and own account to claim the
   membership. Instance signup policy applies. Claims expire
-  after 48 hours. Some existing accounts require OIDC linking or re-admission
-  proof instead of an invitation.
+  after 48 hours. Existing members with an invitation-free claim can follow
+  the OIDC attachment procedure below. Returning members may need separate
+  re-admission proof.
 - Deactivation blocks managed team access and revokes the member's team
   sessions, API keys and MCP OAuth grants. User DELETE also retires the SCIM
   resource. The person's account, personal space, other teams and booking
@@ -73,6 +74,47 @@ lists the exact requests exercised by the Keycloak fixture.
   removals, suspensions, reactivations and team credential revocations. It
   identifies the child membership and the SCIM system actor. The log omits
   directory attributes and parent credential identifiers.
+
+## Attach an existing member through OIDC
+
+Directory attachment requires SCIM provisioning, OIDC enabled on the instance and
+an explicit owner binding to an enabled OIDC provider on the same team. The provider
+needs current, positively rechecked domain verification. SAML is available for
+ordinary team sign-in. Directory attachment through SAML is unavailable.
+
+1. As a team owner, switch to the team and open **Settings → Directory claims**.
+   With an existing SCIM connection, choose the provider under **SSO connection**,
+   select **Save binding** and confirm your identity in the same browser. A team
+   administrator can review claim status and expiry. Binding and renewal are owner actions.
+2. As the member, start a fresh Hourmere session with an email sign-in link,
+   **Continue with Google** or **Sign in with Microsoft**, then switch to the team.
+   In **Settings → Your team sign-in**, choose
+   **Attach directory account**. Use the **Directory User ID** your owner shared,
+   or leave the field blank to match one eligible claim to your verified Hourmere
+   email. Choose **Verify and continue**, verify your Hourmere mailbox and sign in
+   at the team's identity provider. A session started through team SSO is ineligible
+   even after unlinking the sign-in method. If your session predates this feature,
+   sign in again so Hourmere can verify how the session started.
+3. In the original browser, review the account and provider and choose
+   **Confirm directory attachment**. This lets the directory suspend or remove your
+   access to this team. You keep your existing membership and role. An ordinary SSO
+   link or a matching email alone leaves the directory claim pending.
+
+Only existing ordinary members can consent. Owners and admins are ineligible. A valid
+invitation must be accepted first if the person still needs to join an invitation-only
+team. The instance's signup and the team's admission rules still apply. The attach
+control is hidden if the account already has a directory attachment or a sign-in link
+to the bound provider. When a claim is unavailable, the member sees a generic refusal.
+An owner or administrator can check the team's **Directory claims** list. If more than
+one current entry competes for the same mailbox, ask the directory operator to correct
+or retire the unintended entry. Supplying a User ID cannot resolve a conflict.
+
+An eligible expired claim shows **Renew claim** for the owner under **Directory claims**.
+Complete a separate fresh verification. Renewal creates a new 48-hour claim for the
+same User and sends no invitation. Ask the member to start attachment again. An
+inactive entry cannot be attached or renewed. A just-renewed claim can still expire
+while provisioning or OIDC is off. Historical claims issued before Hourmere recorded
+their purpose are ineligible for this attachment and renewal flow.
 
 ## Invitations and initial sync
 
@@ -154,6 +196,36 @@ provisioning traffic after a restore.
    should remain unusable. Run the IdP connection and pilot checks before resuming
    its scheduled sync.
 
+### Drill directory attachment separately
+
+In the same pilot team, prepare an attached member, a pending claim and an eligible
+expired claim to check renewal. Try each control separately, restoring it before
+trying the next one.
+
+1. **Team binding:** As the owner, under **Settings → Directory claims**, select
+   **No SSO connection selected**, save the binding and complete fresh verification.
+   Verify that you cannot start an attachment, finish one that was staged before
+   clearing, or renew a claim. Restoring the binding requires a new attachment attempt,
+   even with the same provider. If enforcement prevents the owner from getting fresh SSO
+   proof, use the existing [SSO recovery](/docs/sso#repair-a-provider-during-recovery)
+   procedure first.
+2. **SCIM off, OIDC on:** Follow the SCIM rollback steps above. Verify that starting,
+   confirming and renewing a claim are unavailable and that ordinary OIDC sign-in and
+   linking still work under the team's SSO policy.
+3. **OIDC off, SCIM on:** Set `SSO_OIDC_ENABLED=false` and recreate the app and workers
+   using the same procedure. Verify that SCIM still responds to an authorized
+   provisioning request and that OIDC sign-in, linking, claim start, confirmation and
+   renewal are unavailable. Enforced teams still require a current proof from an
+   enabled protocol or [SSO recovery](/docs/sso#what-off-means).
+
+After each check, verify that the attached member still has the same directory attachment,
+SSO link and membership. The pending claim stays unattached, and its original expiry
+keeps running. No switch renews a claim or proof. Restore the original settings and
+binding, refresh Settings and start a new attachment attempt. If the claim expired,
+have the owner renew it first. An unspent attempt left over from an instance switch
+can complete after re-enabling only while its original deadlines and all current
+eligibility checks still pass.
+
 For more detail, see [instance configuration](/docs/configuration),
 [the supported protocol subset](https://github.com/hourmere/hourmere/blob/main/docs/scim.md#protocol-surface)
 and the [offline mapping recovery runbook](https://github.com/hourmere/hourmere/blob/main/docs/scim.md#offline-mapping-recovery-runbook).
@@ -175,6 +247,29 @@ SCIM 邀请邮件以身份提供商代表团队的名义发出，语言沿用邀
 如果同一目录中的另一条未退役用户记录已有尚未过期的待认领记录占用该工作邮箱，新用户会有独立的待认领记录，且不会发出邀请。
 原用户处于停用状态时也适用。请在身份提供商中核对两条记录，更正或退役误建的记录。
 
+### 通过 OIDC 关联现有成员
+
+目录关联需要启用 SCIM 和 OIDC，并由团队所有者明确绑定本团队已启用的 OIDC 提供方。提供方的域名验证必须仍在
+有效期内，且最近一次复查成功。SAML 可用于普通团队登录，目前无法用于目录关联。
+
+1. 团队所有者切换到目标团队，打开**设置 → 目录认领**。团队已有 SCIM 连接时，在**单点登录连接**中选择
+   OIDC 提供方，点击**保存绑定**，在同一浏览器中重新验证身份。管理员可查看认领状态和到期时间，绑定和续期由所有者操作。
+2. 成员使用邮件登录链接、**继续使用 Google** 或 **使用 Microsoft 登录**开启新的 Hourmere 会话，再切换到目标团队。
+   在**设置 → 你的团队登录方式**中选择**关联目录账号**。输入所有者提供的**目录用户 ID**，或留空，使用已验证的 Hourmere 邮箱匹配唯一符合条件的认领。
+   点击**验证并继续**，验证 Hourmere 邮箱，然后在团队的身份提供方登录。通过团队单点登录建立的会话即使解除登录关联，
+   也无法用于目录认领。如果当前会话早于此功能上线，请重新登录，以便 Hourmere 确认会话的登录方式。
+3. 在原浏览器中核对账号和提供方，点击**确认关联目录**。目录随后可以暂停或移除你在此团队的访问权限。关联会保留现有的
+   成员资格和角色。普通单点登录关联完成后，目录认领仍会保持待处理。仅匹配邮箱也无法完成认领。
+
+只有团队现有的普通成员可以同意关联，所有者和管理员不符合条件。尚未加入仅限邀请的团队时，需要先接受有效邀请。
+实例注册规则和团队入组规则继续生效。已有目录关联，或已有绑定提供方的登录关联时，界面会隐藏**关联目录账号**。
+成员只会看到通用的失败提示。所有者或管理员可以在**目录认领**中查看状态。若同一邮箱对应多个冲突的有效条目，
+请目录管理员更正或退役误建的记录。填写目录用户 ID 无法消除冲突。
+
+过期认领符合条件时，由所有者在**目录认领**中选择**续期认领**并单独验证身份。新认领对应同一用户，有效期为 48 小时，
+不会发送邀请。续期后请成员重新开始关联。停用的目录条目无法认领或续期。关闭 SCIM 或 OIDC 期间，认领仍会到期。
+在 Hourmere 开始记录认领用途前签发的历史认领不适用此关联和续期流程。
+
 目录停用成员时会暂停其受管团队访问，并撤销相关会话、API 密钥和 MCP OAuth 授权。
 如果子团队所有者已将该受管成员提升为管理员，父目录对该用户的停用或删除会整体返回 403，
 父子团队的状态均保持原样。子团队的审计日志会记录受管成员和访问凭证的变更。
@@ -185,3 +280,20 @@ SCIM 邀请邮件以身份提供商代表团队的名义发出，语言沿用邀
 暂停的成员仍无法访问，已撤销的凭证不会恢复。关闭期间，运维人员仍可离线暂停或解除映射。
 如果还需暂停所有新成员加入，请取消未处理的邀请。关闭 SCIM 后，会完成有效目录认领的邀请须等待预配恢复，
 普通邀请仍可接受。团队所有者和管理员仍可查看或撤销预配令牌，尚未撤销的令牌在重新启用后可以继续使用。
+
+### 演练目录关联回退
+
+在同一个测试团队中准备一位已关联成员、一条待认领记录及一条符合续期条件的过期认领。每次只调整一个开关，验证后恢复原设置，再演练下一项。
+
+1. **清除团队绑定。** 所有者在**设置 → 目录认领**中选择**未选择单点登录连接**，保存并重新验证身份。验证无法发起新关联、
+   确认清除前已进入确认步骤的尝试或续期认领。即使恢复同一提供方的绑定，成员也必须重新开始关联。强制单点登录导致所有者无法
+   重新认证时，先按[单点登录恢复流程](/docs/sso#repair-a-provider-during-recovery)操作。
+2. **关闭 SCIM，保留 OIDC。** 按上述步骤设置 `SCIM_PROVISIONING_ENABLED=false` 并重建各进程。验证不能发起、确认或续期
+   目录认领，同时确认普通 OIDC 登录和关联仍按团队策略运行。
+3. **关闭 OIDC，保留 SCIM。** 设置 `SSO_OIDC_ENABLED=false` 并重建应用及后台进程。验证授权的 SCIM 请求仍能成功，
+   OIDC 登录、关联以及目录认领的发起、确认和续期均不可用。强制单点登录的团队仍需要启用协议的有效凭证，
+   或使用[单点登录恢复](/docs/sso#what-off-means)。
+
+每项演练后检查已关联成员的目录关联、登录关联和成员资格均保留，待处理认领仍未关联，原到期时间继续生效。
+恢复原设置与绑定后，刷新设置页面并重新开始关联；认领过期时，先请所有者续期。若只切换实例开关，恢复后仍想继续之前未用完的
+尝试，必须处在原有效期内并通过所有当前检查。关停或恢复都不会延长认领或证明期限。

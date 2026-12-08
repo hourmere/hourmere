@@ -4,13 +4,14 @@ The fixture runs the official Keycloak 26.8.2 container pinned to the multi-plat
 image digest `sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3`
 from `quay.io/keycloak/keycloak`. The pin supports Linux AMD64 and ARM64.
 
-Install the repository dependencies, Docker, OpenSSL and Google Chrome. Build the web
-app first. Run Playwright in an escalated shell locally. The required CI browser shards
-discover the Keycloak specs for desktop and mobile. The fixture pulls the pinned image when it is absent from Docker's
-cache.
+Install the repository dependencies, Docker and OpenSSL. Build the web app first. Before
+running Playwright locally, connect it to the shared Chrome using the dispatch-provided
+`PW_TEST_CONNECT_WS_ENDPOINT`. The required CI browser shards discover the Keycloak specs
+for desktop and mobile. The fixture pulls the pinned image if Docker has not cached it.
 
 ```sh
 npm run build --workspace @hourmere/web
+test -n "$PW_TEST_CONNECT_WS_ENDPOINT" && \
 HOURMERE_E2E_BOOTSTRAP_URL=postgres://hourmere:hourmere@localhost:5432/hourmere \
   npm run test --workspace @hourmere/e2e -- keycloak-oidc keycloak-saml sso-defaults --project=desktop
 ```
@@ -30,9 +31,9 @@ the team SSO validator's public DNS syntax. The fixture seeds the verified domai
 PostgreSQL without a DNS query. Personal sign-in uses `example.test`, an in-memory mail
 sink and fake Google and Microsoft responses.
 
-The fixture starts Hourmere in process, parses the production configuration and leaves both
+The fixture starts Hourmere in process with production app composition. It leaves both
 protocol settings unset for the positive cases. Both protocols are enabled by default. The
-off cases use the same seeded realm and set both settings explicitly to `false`.
+off cases use the same seeded realm and set the tested settings explicitly to `false`.
 The browser spec checks that a changed state stops before the token exchange,
 a changed nonce is refused after Keycloak issues a signed token, and a used code is
 refused with both consumed and fresh state.
@@ -51,10 +52,17 @@ admission requires instance signup eligibility and is refused with closed signup
 OIDC off, the sign-in and member-link controls are hidden and the link and admission
 requests are refused.
 
-The fixture-only directory-claim cases use the Settings UI to bind and clear a provider,
-renew an expired claim, and attach an intended User through mailbox proof and a real OIDC
-callback. The cases also check administrator read-only access and isolation in an unrelated
-team. With the shared Chrome endpoint configured, set `HOURMERE_DIRECTORY_CLAIM_SCREENSHOTS`
+The directory-claim cases enable `SCIM_PROVISIONING_ENABLED` and use Settings to bind and
+clear a provider, renew an expired claim, and attach an intended User through mailbox
+proof and a real OIDC callback. The rollback drill rebuilds the app on the same origin and
+disposable database with SCIM and OIDC turned off independently. It checks that starts,
+renewals and confirmations fail with either setting off and that pending and completed
+attachments preserve their state. Ordinary OIDC linking leaves a matching claim pending,
+and ordinary sign-in remains available with SCIM off. The SAML-binding case checks that
+the SAML protocol can still link accounts but cannot attach a directory claim. The cases
+also check administrator read-only access and isolation in an unrelated team.
+
+With the shared Chrome endpoint configured, set `HOURMERE_DIRECTORY_CLAIM_SCREENSHOTS`
 to an output directory and select `keycloak-oidc-directory-claims.spec.ts` to capture both
 languages in the desktop and mobile projects. The optional screenshot case intercepts
 only the fixture team's binding read to capture loading, denial, error, empty and status

@@ -129,7 +129,6 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
   function instance(
     capabilities: SsoCapabilities = on,
     scimEnabled = true,
-    explicitScimClaims = false,
     claimSignup: SignupPolicy = signup,
   ): App {
     return createApp({
@@ -150,7 +149,6 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
           db,
           publicUrl,
           capabilities: { ...capabilities, scimResourcesEnabled: scimEnabled },
-          explicitScimClaims,
           signup: claimSignup,
           now: async (trx) => proofClock ?? databaseClock(trx),
         }),
@@ -468,13 +466,13 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
   it('scopes reads to verified active-team managers and writes to owners with a browser session', async () => {
     const providerId = await provider()
     const path = bindingPath(fixture.team)
-    expect(await read()).toEqual({ connectionId: null, providerId: null, revision: null })
+    expect(await read()).toMatchObject({ connectionId: null, providerId: null, revision: null })
     const admin = await browser(fixture.admin)
     const member = await browser(fixture.member)
     const outsider = await browser(fixture.otherOwner, fixture.otherTeam)
     const personal = await browser(fixture.personalUser, fixture.personal)
     const credential = await issueToken()
-    expect(await read(admin)).toEqual({
+    expect(await read(admin)).toMatchObject({
       connectionId: expect.any(String),
       providerId: null,
       revision: 1,
@@ -547,13 +545,12 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
     ).toEqual([])
   })
 
-  it('pages private fixture claim status for verified managers of the expected team only', async () => {
-    const fixtureApp = instance(on, true, true)
+  it('pages private claim status for verified managers of the expected team only', async () => {
     const path = bindingPath(fixture.team)
     const admin = await browser(fixture.admin)
     const member = await browser(fixture.member)
     const otherOwner = await browser(fixture.otherOwner, fixture.otherTeam)
-    expect(await read(admin, fixtureApp)).toEqual({
+    expect(await read(admin)).toEqual({
       connectionId: null,
       providerId: null,
       revision: null,
@@ -593,7 +590,7 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
       relatedScimUserIds: [],
       renewable: false,
     }))
-    const first = await read(admin, fixtureApp)
+    const first = await read(admin)
     expect(first).toEqual({
       connectionId,
       providerId: null,
@@ -604,7 +601,7 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
         providerAvailable: false,
       },
     })
-    expect(await read(owner, fixtureApp, first.claims?.nextCursor)).toEqual({
+    expect(await read(owner, app, first.claims?.nextCursor)).toEqual({
       connectionId,
       providerId: null,
       revision: 1,
@@ -612,13 +609,13 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
     })
 
     for (const who of [member, otherOwner])
-      await error(await request(path, { who, target: fixtureApp }), 403, denied)
-    await error(await request(bindingPath(fixture.otherTeam), { target: fixtureApp }), 403, denied)
+      await error(await request(path, { who, target: app }), 403, denied)
+    await error(await request(bindingPath(fixture.otherTeam), { target: app }), 403, denied)
     await error(
       await request(path, {
         who: admin,
         headers: { 'x-expected-organization-id': fixture.otherTeam },
-        target: fixtureApp,
+        target: app,
       }),
       403,
       denied,
@@ -627,24 +624,23 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
       await request(path, {
         who: admin,
         headers: { authorization: '' },
-        target: fixtureApp,
+        target: app,
       }),
       403,
       denied,
     )
     await error(
-      await request(`${path}?cursor=invalid`, { who: admin, target: fixtureApp }),
+      await request(`${path}?cursor=invalid`, { who: admin, target: app }),
       400,
       'invalid_request',
     )
 
-    for (const target of [app, instance(on, false, true), instance(settingOff, true, true)])
+    for (const target of [instance(on, false), instance(settingOff)])
       expect(await read(owner, target)).toEqual({ connectionId, providerId: null, revision: 1 })
     expect(await audit()).toEqual([])
   })
 
-  it('derives current fixture claim states and safe renewal hints from the database clock', async () => {
-    const fixtureApp = instance(on, true, true)
+  it('derives current claim states and safe renewal hints from the database clock', async () => {
     const domainName = `claim-${randomUUID()}.example.com`
     const providerId = await provider({ domainName })
     const connectionId = await connection(fixture.team, providerId)
@@ -715,7 +711,7 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
     const expiredRival = await directoryEntry(connectionId, competingMailbox, { expired: true })
 
     proofClock = '2099-01-01T00:00:00.000Z'
-    const { claims } = await read(owner, fixtureApp)
+    const { claims } = await read(owner)
     expect(claims?.providerAvailable).toBe(true)
     const byUser = new Map(claims?.items.map((item) => [item.scimUserId, item]))
     for (const [entry, status, canRenew = false] of [
@@ -752,7 +748,7 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
     )
     const admin = await browser(fixture.admin)
     expect(
-      (await read(admin, fixtureApp)).claims?.items.find(
+      (await read(admin)).claims?.items.find(
         ({ scimUserId }) => scimUserId === renewable.scimUserId,
       ),
     ).toEqual({
@@ -762,7 +758,7 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
       relatedScimUserIds: [],
       renewable: true,
     })
-    const closed = instance(on, true, true, { mode: 'closed', allowedDomains: [] })
+    const closed = instance(on, true, { mode: 'closed', allowedDomains: [] })
     expect(
       (await read(owner, closed)).claims?.items.find(
         ({ scimUserId }) => scimUserId === renewable.scimUserId,
@@ -787,7 +783,7 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
       })
       .execute()
     expect(
-      (await read(owner, fixtureApp)).claims?.items.filter(
+      (await read(owner)).claims?.items.filter(
         ({ scimUserId }) => scimUserId === renewable.scimUserId,
       ),
     ).toEqual([
@@ -805,7 +801,7 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
       .set({ last_check_outcome: 'failed', last_checked_at: sql`clock_timestamp()` })
       .where('name', '=', domainName)
       .execute()
-    expect((await read(owner, fixtureApp)).claims?.providerAvailable).toBe(false)
+    expect((await read(owner)).claims?.providerAvailable).toBe(false)
     expect(await audit()).toEqual([])
   })
 
@@ -837,7 +833,7 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
       body: { overlapSeconds: 0 },
     })
     expect(rotation.status).toBe(200)
-    expect(await read()).toEqual({ connectionId, providerId: first, revision: 2 })
+    expect(await read()).toMatchObject({ connectionId, providerId: first, revision: 2 })
 
     const stale = await ready({ providerId: null, expectedRevision: 2 })
     const deadline = (await consumption(stale.proof.attemptId)).mailbox_proof_expires_at
@@ -847,7 +843,7 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
     expect(expired.attemptId).not.toBe(stale.proof.attemptId)
     expect((await consumption(stale.proof.attemptId)).consumed_at).toBeNull()
     proofClock = undefined
-    expect(await read()).toEqual({ connectionId, providerId: first, revision: 2 })
+    expect(await read()).toMatchObject({ connectionId, providerId: first, revision: 2 })
 
     const clear = await ready({ providerId: null, expectedRevision: 2 })
     await applied(await put(clear.input, clear.proof), connectionId, null, 3)
@@ -910,7 +906,7 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
     )
     expect(stepUp.attemptId).not.toBe(mailboxOnly.proof.attemptId)
     expect((await consumption(mailboxOnly.proof.attemptId)).consumed_at).toBeNull()
-    expect(await read()).toEqual({ connectionId, providerId: null, revision: 1 })
+    expect(await read()).toMatchObject({ connectionId, providerId: null, revision: 1 })
     expect(await audit()).toEqual([])
 
     // OIDC protocol tests cover the signed freshness result. Record that result on this
@@ -1017,7 +1013,7 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
     })
     expect(retired.status).toBe(200)
     expect(await retired.json()).toEqual({ deleted: true })
-    expect(await read()).toEqual({ connectionId, providerId: null, revision: 4 })
+    expect(await read()).toMatchObject({ connectionId, providerId: null, revision: 4 })
     await error(await put(beforeRetirement.input, beforeRetirement.proof), 409, changed)
     expect((await consumption(beforeRetirement.proof.attemptId)).consumed_at).toBeNull()
     await error(await put({ providerId: second, expectedRevision: 4 }), 409, unavailable)
@@ -1094,7 +1090,11 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
       if (response.status === 200) {
         winners.push(auditEvent(proof, connectionId))
         await applied(response, connectionId, input.providerId, 2)
-        expect(await read()).toEqual({ connectionId, providerId: input.providerId, revision: 2 })
+        expect(await read()).toMatchObject({
+          connectionId,
+          providerId: input.providerId,
+          revision: 2,
+        })
         expect((await consumption(proof.attemptId)).consumed_at).not.toBeNull()
       } else {
         await error(response, 409, changed)

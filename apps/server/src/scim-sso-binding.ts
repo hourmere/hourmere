@@ -25,7 +25,6 @@ const denied = () => new DomainError('forbidden', 'team_management_access_denied
 type Browser = Extract<Principal, { kind: 'session' }>
 
 export interface ScimSsoBindingDeps extends FreshProofDeps {
-  explicitScimClaims?: boolean | undefined
   signup?: SignupPolicy | undefined
 }
 
@@ -101,11 +100,7 @@ export async function getScimSsoBinding(
       providerId: null,
       revision: null,
     }
-    if (
-      deps.explicitScimClaims !== true ||
-      deps.capabilities.scimResourcesEnabled !== true ||
-      !deps.capabilities.ssoOidcEnabled
-    )
+    if (deps.capabilities.scimResourcesEnabled !== true || !deps.capabilities.ssoOidcEnabled)
       return binding
     const claims = binding.connectionId
       ? await listScimClaimStatus(

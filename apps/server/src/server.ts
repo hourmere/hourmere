@@ -273,7 +273,7 @@ export function productionSsoCapabilities(
   )
 }
 
-// Production completes SCIM claims through invitation acceptance only.
+// Keep ordinary admission wired to invitations. Explicit claims use the browser link transaction.
 const productionScimClaims = { invitation: scimClaimCompletion.invitation }
 
 /**
@@ -309,7 +309,7 @@ export function productRoutes({
   slotSnippetsEnabled = false,
   teamPublicHomeOrganizationIds,
   ssoConfigurationKey,
-  ssoExplicitScimClaims,
+  ssoOidcTransport,
   ssoPrivateTargets,
   ssoLinkRemovalQueue,
   ssoRecoveryEnrollmentQueue,
@@ -356,14 +356,13 @@ export function productRoutes({
   embedAllowedOrigins?: readonly string[]
   scimProvisioningEnabled?: boolean
   scimResourcesEnabled?: boolean | undefined
-  /** Instance address eligibility for the fixture-only renewal route. */
+  /** Instance address eligibility for directory claim renewal. */
   scimSignup?: SignupPolicy | undefined
   slotSnippetsEnabled?: boolean
   teamPublicHomeOrganizationIds?: readonly string[] | undefined
   /** Operator-managed key for encrypted provider configuration; does not enable SSO. */
   ssoConfigurationKey?: Buffer | undefined
-  /** Fixture-only switch for explicit OIDC SCIM claim enrollment and renewal. */
-  ssoExplicitScimClaims?: boolean | undefined
+  ssoOidcTransport?: OidcProviderTestDeps['send']
   ssoPrivateTargets?: OidcProviderTestDeps['privateTargets']
   ssoLinkRemovalQueue?: SsoLinkRemovalQueue | undefined
   ssoRecoveryEnrollmentQueue?: SsoRecoveryEnrollmentQueue | undefined
@@ -468,14 +467,12 @@ export function productRoutes({
       db,
       publicUrl,
       capabilities: ssoCapabilities,
-      explicitScimClaims: ssoExplicitScimClaims,
       signup: scimSignup,
     }),
     scimClaimRenewalRoutes({
       db,
       publicUrl,
       capabilities: ssoCapabilities,
-      explicitScimClaims: ssoExplicitScimClaims,
       signup: scimSignup,
     }),
     profileRoutes({ db }),
@@ -499,7 +496,7 @@ export function productRoutes({
       db,
       publicUrl,
       configurationKey: ssoConfigurationKey,
-      explicitScimClaims: ssoExplicitScimClaims,
+      send: ssoOidcTransport,
       privateTargets: ssoPrivateTargets,
       capabilities: ssoCapabilities,
     }),
@@ -845,6 +842,8 @@ export interface ProductionAppDeps extends RecurringBookingAdmissionDeps {
   db: Db
   stripeTransport?: typeof fetch | undefined
   stripeAccountVerified?: boolean | undefined
+  /** Isolated OIDC provider fixtures can supply a guarded test transport. */
+  ssoOidcTransport?: OidcProviderTestDeps['send']
   /** Effective state after the startup namespace check. */
   routingFormsEnabled?: boolean
   /** Better Auth session reads are used by the provider-test callback. */
@@ -887,6 +886,7 @@ export function productionAppOptions({
   db,
   stripeTransport,
   stripeAccountVerified = false,
+  ssoOidcTransport,
   customRolesEnabled,
   routingFormsEnabled = false,
   auth,
@@ -1008,6 +1008,7 @@ export function productionAppOptions({
       db,
       configurationKey: ssoConfigurationKey,
       privateTargets: ssoPrivateTargets,
+      send: ssoOidcTransport,
       signup: config.signup,
       scimClaims: config.SCIM_PROVISIONING_ENABLED ? productionScimClaims : scimClaimAdmissionOnly,
       session: { secret: config.BETTER_AUTH_SECRET },
@@ -1025,7 +1026,9 @@ export function productionAppOptions({
     routes: productRoutes({
       ...sso,
       customRolesEnabled,
+      scimSignup: config.signup,
       ssoConfigurationKey,
+      ssoOidcTransport,
       ssoPrivateTargets,
       ssoLinkRemovalQueue,
       ssoRecoveryEnrollmentQueue,

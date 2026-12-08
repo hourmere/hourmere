@@ -24,8 +24,6 @@ const proofInput = renewalInput.extend({ scimUserId: z.uuid() })
 export const RenewScimClaimInput = renewalInput.extend({ proofAttemptId: z.uuid().optional() })
 
 export interface ScimClaimRenewalDeps extends FreshProofDeps {
-  /** The explicit enrollment switch is supplied by fixtures only. */
-  explicitScimClaims?: boolean | undefined
   signup?: SignupPolicy | undefined
 }
 
@@ -35,9 +33,8 @@ const denied = () => new DomainError('forbidden', 'team_management_access_denied
 export function scimClaimRenewalAvailability(deps: ScimClaimRenewalDeps) {
   if (deps.capabilities.scimResourcesEnabled !== true)
     return { error: 'scim_resources_disabled' } as const
-  if (!ssoProtocolEnabled(deps.capabilities)) return { error: 'sso_disabled' } as const
-  if (deps.explicitScimClaims !== true || !deps.signup)
-    return { error: 'scim_claim_renewal_unavailable' } as const
+  if (!ssoProtocolEnabled(deps.capabilities, 'oidc')) return { error: 'sso_disabled' } as const
+  if (!deps.signup) return { error: 'scim_claim_renewal_unavailable' } as const
   return { signup: deps.signup }
 }
 

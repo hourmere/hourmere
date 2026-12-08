@@ -17,6 +17,7 @@ import {
   openMemberSettings,
   openPrivateLink,
   proveMailbox,
+  readFixtureApi,
   returnPath,
   signInAtKeycloak,
   signInUrl,
@@ -31,6 +32,7 @@ import { expect, type KeycloakFixture, test } from '../keycloak/fixture.ts'
 const callbackRoute = '/api/auth/sso/callback/'
 const completePath = '/api/auth/sso/oidc/complete'
 const personalSignInLabels = ['Continue with Google', 'Sign in with Microsoft']
+const scimTest = test.extend({ scimProvisioningEnabled: true })
 
 async function signInToCallback(page: Page, app: KeycloakFixture, username?: string) {
   const [callback] = await Promise.all([
@@ -253,36 +255,55 @@ test('unlinked subjects get the same prompt and a matching verified IdP email gr
   expect(app.tokenExchanges()).toEqual(['issued', 'issued'])
 })
 
-test('a proved Keycloak recipient explicitly accepts a pending invitation on closed signup', async ({
-  page,
-  keycloak: app,
-}) => {
-  const { email, subject, username } = app.idp.invited
-  await beginAdmission(page, app, username)
-  expect(await app.account(email)).toEqual(noAccount)
-  const attemptId = await proveMailbox(page, app, email)
-  const waiting = await continueAdmission(page, app, 409)
-  expect((await waiting.json()).error === 'sso_invitation_required').toBe(true)
-  expect(await app.invitationStatus()).toBe('pending')
-  expect(await app.account(email)).toEqual(noAccount)
+scimTest(
+  'a proved Keycloak recipient explicitly accepts a pending invitation on closed signup',
+  async ({ page, keycloak: app }) => {
+    const { email, subject, username } = app.idp.invited
+    await beginAdmission(page, app, username)
+    expect(await (await readFixtureApi(page, `${app.url}/api/v1/instance`)).json()).toMatchObject({
+      scimProvisioningEnabled: true,
+      ssoOidcEnabled: true,
+    })
+    expect(await app.account(email)).toEqual(noAccount)
+    const attemptId = await proveMailbox(page, app, email)
+    const waiting = await continueAdmission(page, app, 409)
+    expect((await waiting.json()).error === 'sso_invitation_required').toBe(true)
+    expect(await app.invitationStatus()).toBe('pending')
+    expect(await app.account(email)).toEqual(noAccount)
 
-  expect(await acceptFixtureInvitation(page, app, attemptId)).toBe(200)
-  expect(await app.invitationStatus()).toBe('accepted')
-  const admitted = await app.account(email)
-  expect(admitted).toMatchObject({
-    teamRole: 'member',
-    linkedSubjects: [subject],
-    sessionCount: 1,
-    personalSpace: true,
+    expect(await acceptFixtureInvitation(page, app, attemptId)).toBe(200)
+    expect(await app.invitationStatus()).toBe('accepted')
+    const admitted = await app.account(email)
+    expect(admitted).toMatchObject({
+      teamRole: 'member',
+      linkedSubjects: [subject],
+      sessionCount: 1,
+      personalSpace: true,
+    })
+    if (!admitted.userId) throw new Error('Invitation acceptance did not create a fixture account')
+    await page.goto(`${app.url}${returnPath}`)
+    await expectSession(page, app, admitted.userId, false)
+    expect(app.tokenExchanges()).toEqual(['issued'])
+  },
+)
+
+scimTest.describe('invitation-only team admission', () => {
+  scimTest.use({ signupMode: 'open' })
+
+  scimTest('open signup still requires a current invitation', async ({ page, keycloak: app }) => {
+    await app.provisionLinkableUser()
+    const { email, username } = app.idp.unverified
+    await beginAdmission(page, app, username)
+    await proveMailbox(page, app, email)
+    const refused = await continueAdmission(page, app, 409)
+    expect((await refused.json()).error === 'sso_invitation_required').toBe(true)
+    expect(await app.account(email)).toEqual(noAccount)
+    expect(app.tokenExchanges()).toEqual(['issued'])
   })
-  if (!admitted.userId) throw new Error('Invitation acceptance did not create a fixture account')
-  await page.goto(`${app.url}${returnPath}`)
-  await expectSession(page, app, admitted.userId, false)
-  expect(app.tokenExchanges()).toEqual(['issued'])
 })
 
 test.describe('JIT team admission', () => {
-  test.use({ admission: 'jit' })
+  test.use({ admission: 'jit', scimProvisioningEnabled: true })
 
   test.describe('open signup', () => {
     test.use({ signupMode: 'open' })
