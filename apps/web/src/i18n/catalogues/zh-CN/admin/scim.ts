@@ -149,7 +149,7 @@ export const scim = {
     '请验证 Hourmere 邮箱以关联目录账号。',
   'Confirm your directory attachment': '确认目录关联',
   'Attach the directory record verified for {email} using {name}? Your directory can suspend or remove your access to this team.':
-    '要通过 {name} 关联已为 {email} 验证的目录记录吗？目录可以暂停或移除你的团队访问权限。',
+    '要通过{name}关联已为{email}验证的目录记录吗？目录可以暂停或移除你的团队访问权限。',
   'Confirm directory attachment': '确认关联目录',
   'This directory attachment could not be completed. Start again.':
     '无法完成目录关联。请重新开始。',

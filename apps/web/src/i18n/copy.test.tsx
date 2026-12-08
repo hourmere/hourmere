@@ -155,6 +155,19 @@ describe('Chinese copy and punctuation', () => {
     expect(translate('zh-CN', 'Clear no-show for {name}', { name })).toBe(clear)
   })
 
+  it.each([
+    ['Company identity', '要通过 Company identity 关联已为 ada@example.test 验证的目录记录吗？'],
+    ['公司目录', '要通过公司目录关联已为 ada@example.test 验证的目录记录吗？'],
+  ])('spaces directory attachment confirmation for %s', (name, question) => {
+    expect(
+      translate(
+        'zh-CN',
+        'Attach the directory record verified for {email} using {name}? Your directory can suspend or remove your access to this team.',
+        { email: 'ada@example.test', name },
+      ),
+    ).toBe(`${question}目录可以暂停或移除你的团队访问权限。`)
+  })
+
   it('separates the Chinese one-time revoke label from its UUID during interpolation', () => {
     const id = 'a0000000-0000-7000-8000-000000000001'
     expect(admin['Revoke one-time link {0}']).toBe('撤销一次性链接{0}')
