@@ -102,4 +102,75 @@ export const scim = {
     'SCIM provisioning is disabled on this instance.',
   // SCIM invitation attribution
   'SCIM connection': 'SCIM connection',
+  // Directory claim browser settings
+  'Directory claims': 'Directory claims',
+  'Loading directory claims…': 'Loading directory claims…',
+  'Directory claim settings are unavailable in this team.':
+    'Directory claim settings are unavailable in this team.',
+  'Could not load directory claims.': 'Could not load directory claims.',
+  'Could not change directory claim settings. Refresh and try again.':
+    'Could not change directory claim settings. Refresh and try again.',
+  'Current SSO connection': 'Current SSO connection',
+  'Directory binding unavailable': 'Directory binding unavailable',
+  'No SSO connection selected': 'No SSO connection selected',
+  'SSO connection': 'SSO connection',
+  'Save binding': 'Save binding',
+  'Directory binding saved.': 'Directory binding saved.',
+  'Confirm your identity to change directory claim settings.':
+    'Confirm your identity to change directory claim settings.',
+  'No directory claims on this page.': 'No directory claims on this page.',
+  'Directory User ID': 'Directory User ID',
+  'Claim status': 'Claim status',
+  'Claim expiry': 'Claim expiry',
+  'Claim status unavailable': 'Claim status unavailable',
+  'Related directory User IDs': 'Related directory User IDs',
+  'Awaiting member confirmation': 'Awaiting member confirmation',
+  'Role ineligible': 'Role ineligible',
+  'Awaiting invitation acceptance': 'Awaiting invitation acceptance',
+  'Resolve duplicate invitations': 'Resolve duplicate invitations',
+  'Replace invitation': 'Replace invitation',
+  'Competing directory entries': 'Competing directory entries',
+  'Claim expired': 'Claim expired',
+  'Claim invalidated': 'Claim invalidated',
+  'Directory record retired': 'Directory record retired',
+  'Directory account attached': 'Directory account attached',
+  'Directory record inactive': 'Directory record inactive',
+  'Claim pending': 'Claim pending',
+  'Review team invitations': 'Review team invitations',
+  'Review team members': 'Review team members',
+  'Share the directory User ID with the member so they can review their team sign-in settings.':
+    'Share the directory User ID with the member so they can review their team sign-in settings.',
+  'Select an available SSO connection before sharing the directory User ID.':
+    'Select an available SSO connection before sharing the directory User ID.',
+  'Ask your directory operator to review the related entries.':
+    'Ask your directory operator to review the related entries.',
+  'Renew claim for {id}': 'Renew claim for {id}',
+  'Renew claim': 'Renew claim',
+  'Ask a team owner to renew this claim.': 'Ask a team owner to renew this claim.',
+  'Directory claim renewed.': 'Directory claim renewed.',
+  'Attach directory account': 'Attach directory account',
+  'After you attach your directory account, your directory can suspend or remove your access to this team.':
+    'After you attach your directory account, your directory can suspend or remove your access to this team.',
+  'Use the ID supplied by your team owner, or leave it blank to use your verified Hourmere email.':
+    'Use the ID supplied by your team owner, or leave it blank to use your verified Hourmere email.',
+  'Verify and continue': 'Verify and continue',
+  'Verify your Hourmere email to attach your directory account.':
+    'Verify your Hourmere email to attach your directory account.',
+  'Confirm your directory attachment': 'Confirm your directory attachment',
+  'Attach the directory record verified for {email} using {name}? Your directory can suspend or remove your access to this team.':
+    'Attach the directory record verified for {email} using {name}? Your directory can suspend or remove your access to this team.',
+  'Confirm directory attachment': 'Confirm directory attachment',
+  'This directory attachment could not be completed. Start again.':
+    'This directory attachment could not be completed. Start again.',
+  'Directory account attached.': 'Directory account attached.',
+  'Review team members and invitations for the next step.':
+    'Review team members and invitations for the next step.',
+  'Ask your directory operator to review this entry.':
+    'Ask your directory operator to review this entry.',
+  'Ask your directory operator to check for a current record.':
+    'Ask your directory operator to check for a current record.',
+  'Review the SSO connection and ask your directory operator to check this entry.':
+    'Review the SSO connection and ask your directory operator to check this entry.',
+  'Ask a team owner to select an available SSO connection.':
+    'Ask a team owner to select an available SSO connection.',
 } as const

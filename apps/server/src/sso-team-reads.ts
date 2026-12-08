@@ -21,7 +21,11 @@ export interface TeamReadAccess {
   /** Only while every protocol's setting is off: the team has stored SSO state. */
   stored?: boolean
 }
-export type SsoTeamReadDeps = TeamSsoDeps & { scimResourcesEnabled?: boolean }
+export type SsoTeamReadDeps = TeamSsoDeps & {
+  scimResourcesEnabled?: boolean
+  /** Supplied by the Keycloak fixture only. */
+  explicitScimClaims?: boolean
+}
 
 type Scope = Pick<Principal['organization'], 'id' | 'personal'>
 

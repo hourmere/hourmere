@@ -22,7 +22,7 @@ import {
 } from '../../../packages/db/src/sso-storage-fixtures.ts'
 import { createApp } from './app.ts'
 import { bindingCookieName, sha256 } from './sso-mailbox-proof.ts'
-import { LINK_SSO_ACCOUNT, OIDC_COMPLETE_LINK } from './sso-oidc-link.ts'
+import { LINK_SSO_ACCOUNT, OIDC_COMPLETE_LINK, OIDC_COMPLETE_SCIM_CLAIM } from './sso-oidc-link.ts'
 import { configuredSsoCapabilities } from './sso-setting-fixtures.ts'
 import type { SsoTeamReadDeps } from './sso-team-reads.ts'
 
@@ -325,5 +325,73 @@ describe.skipIf(!process.env.DATABASE_URL)('SSO /me projection', () => {
     )
     expect(oauth.status).toBe(403)
     expect(await oauth.json()).toEqual({ error: 'sso_required' })
+  })
+
+  it('projects directory controls only for the fixture, eligible active team, and original member browser', async () => {
+    const f = fixture
+    const client = await owned.pool.connect()
+    let localSession: string
+    let claimAttempt: Record<string, unknown>
+    try {
+      await client.query('BEGIN')
+      await insert(client, 'scim_connections', {
+        organization_id: f.team,
+        sso_provider_id: f.provider.id,
+      })
+      localSession = await session(client, f.member)
+      await client.query('UPDATE auth.session SET "activeOrganizationId"=$1 WHERE id=$2', [
+        f.team,
+        localSession,
+      ])
+      claimAttempt = await insert(client, 'sso_attempts', {
+        ...linkAttemptValues(f),
+        session_id: localSession,
+        operation: OIDC_COMPLETE_SCIM_CLAIM,
+        browser_binding_digest: sha256(browser),
+      })
+      await client.query('COMMIT')
+    } finally {
+      client.release()
+    }
+    const withClaims = {
+      ...deps,
+      capabilities: { ...deps.capabilities, scimResourcesEnabled: true },
+      explicitScimClaims: true,
+    }
+    const member = { ...principal, sessionId: localSession }
+    const summary = async (viewer = member, context = withClaims, value = browser) => {
+      const response = await me(viewer, context, browserHeaders(value))
+      const { sso } = (await response.json()) as { sso?: unknown }
+      return sso
+    }
+
+    // There are no SCIM User or claim rows. The entry point depends on the binding alone.
+    const eligible = await summary()
+    expect(eligible).toMatchObject({
+      scimClaimProviderId: f.provider.id,
+      attempts: [{ id: claimAttempt.id, phase: 'completion', scimEnrollment: true }],
+    })
+    expect(eligible).not.toHaveProperty('scimClaimManagement')
+    expect(await summary(member, withClaims, otherBrowser)).toMatchObject({ attempts: [] })
+    expect(await summary(member, { ...withClaims, explicitScimClaims: false })).toMatchObject({
+      attempts: [],
+    })
+    expect(await summary(member, { ...withClaims, explicitScimClaims: false })).not.toHaveProperty(
+      'scimClaimProviderId',
+    )
+    expect(await summary(principal)).not.toHaveProperty('scimClaimProviderId')
+    const admin = {
+      ...principal,
+      user: { ...principal.user, id: f.admin },
+      sessionId: f.sessions[f.admin] as string,
+    }
+    const managed = await summary(admin)
+    expect(managed).toMatchObject({ scimClaimManagement: true })
+    expect(managed).not.toMatchObject({
+      attempts: expect.arrayContaining([expect.objectContaining({ scimEnrollment: true })]),
+    })
+    expect(managed).not.toHaveProperty('scimClaimProviderId')
+    const otherTeam = { ...member, organization: { ...member.organization, id: f.otherTeam } }
+    expect(await summary(otherTeam)).toBeUndefined()
   })
 })

@@ -3061,7 +3061,7 @@ export interface paths {
         };
         /**
          * Read the active team’s SCIM-to-SSO provider binding
-         * @description Requires a current verified owner or administrator browser session in the path team. Omit Authorization. A team without a SCIM connection has null connectionId, providerId and revision.
+         * @description Requires a current verified owner or administrator browser session in the path team. Omit Authorization. A team without a SCIM connection has null connectionId, providerId and revision. The explicit enrollment fixture adds at most 25 latest invitation-free SSO claims scoped to the connection in SCIM User ID order. Follow nextCursor as cursor in the same team. Pages reflect the database clock when read. No mailboxes, local account identifiers or invitation details are returned.
          */
         get: operations["getScimSsoBinding"];
         /**
@@ -8828,6 +8828,8 @@ export interface components {
                 phase: string;
                 /** Format: uuid */
                 providerId: string | null;
+                /** @enum {boolean} */
+                scimEnrollment?: true;
             }[];
             links: {
                 generation: number;
@@ -8853,6 +8855,16 @@ export interface components {
                 revision: number;
             }[];
             requireSso: boolean;
+            /**
+             * @description Directory claim settings are available to a manager of this fixture team.
+             * @enum {boolean}
+             */
+            scimClaimManagement?: true;
+            /**
+             * Format: uuid
+             * @description The bound OIDC provider available for explicit directory attachment. This field does not depend on whether a matching claim exists.
+             */
+            scimClaimProviderId?: string;
         };
         OneTimeBookingLink: {
             /** Format: uuid */
@@ -9919,6 +9931,27 @@ export interface components {
             /** Format: uuid */
             providerId: string | null;
             revision: number | null;
+        };
+        ScimSsoBindingRead: components["schemas"]["ScimSsoBinding"] & {
+            claims?: {
+                items: {
+                    /** Format: uuid */
+                    claimId?: string;
+                    expectedAdmissionRevision?: number;
+                    /** Format: date-time */
+                    expiresAt: string;
+                    relatedScimUserIds: string[];
+                    /** @description The current snapshot permits an owner to try renewal. */
+                    renewable: boolean;
+                    /** Format: uuid */
+                    scimUserId: string;
+                    /** @description Open status code. Display unknown codes neutrally. */
+                    status: string;
+                }[];
+                /** Format: uuid */
+                nextCursor: string | null;
+                providerAvailable: boolean;
+            };
         };
         ScimTeamMapping: {
             /** Format: uuid */
@@ -16829,8 +16862,13 @@ export interface operations {
     };
     getScimSsoBinding: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                cursor?: string;
+            };
+            header?: {
+                /** @description When supplied, must match the path and active organization. */
+                "x-expected-organization-id"?: string;
+            };
             path: {
                 organizationId: string;
             };
@@ -16838,13 +16876,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Safe binding metadata */
+            /** @description Safe binding metadata and fixture-only claim status */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ScimSsoBinding"];
+                    "application/json": components["schemas"]["ScimSsoBindingRead"];
                 };
             };
             /** @description invalid_request */

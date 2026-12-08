@@ -5,10 +5,10 @@ import { ErrorBody, errorResponses, json, type RouteModule } from '../openapi.ts
 import { createRateLimiter, rateLimit } from '../rate-limit.ts'
 import {
   getScimSsoBinding,
+  type ScimSsoBindingDeps,
   SetScimSsoBindingInput,
   setScimSsoBinding,
 } from '../scim-sso-binding.ts'
-import type { FreshProofDeps } from '../sso-fresh-proof.ts'
 import { teamManagementSessionCaller } from '../team-management.ts'
 import { FreshProofChallenge } from './sso-drafts.ts'
 
@@ -20,13 +20,33 @@ const Binding = z
     revision: z.int().positive().nullable(),
   })
   .openapi('ScimSsoBinding')
+const ClaimStatus = z.object({
+  scimUserId: z.uuid(),
+  claimId: z.uuid().optional(),
+  expectedAdmissionRevision: z.int().positive().optional(),
+  expiresAt: z.iso.datetime(),
+  status: z.string().openapi({ description: 'Open status code. Display unknown codes neutrally.' }),
+  relatedScimUserIds: z.array(z.uuid()).max(2),
+  renewable: z
+    .boolean()
+    .openapi({ description: 'The current snapshot permits an owner to try renewal.' }),
+})
+const BindingRead = Binding.extend({
+  claims: z
+    .object({
+      items: z.array(ClaimStatus).max(25),
+      nextCursor: z.uuid().nullable(),
+      providerAvailable: z.boolean(),
+    })
+    .optional(),
+}).openapi('ScimSsoBindingRead')
 const privateResponse = createMiddleware<CallerEnv>(async (c, next) => {
   c.header('Cache-Control', 'private, no-store')
   c.header('Referrer-Policy', 'no-referrer')
   await next()
 })
 
-export function scimSsoBindingRoutes(deps: FreshProofDeps): RouteModule {
+export function scimSsoBindingRoutes(deps: ScimSsoBindingDeps): RouteModule {
   return ({ app, caller }) => {
     const session = teamManagementSessionCaller(caller)
     const limit = rateLimit(createRateLimiter({ limit: 30, windowSeconds: 60 }))
@@ -46,11 +66,22 @@ export function scimSsoBindingRoutes(deps: FreshProofDeps): RouteModule {
         operationId: 'getScimSsoBinding',
         summary: 'Read the active team’s SCIM-to-SSO provider binding',
         description:
-          'Requires a current verified owner or administrator browser session in the path team. Omit Authorization. A team without a SCIM connection has null connectionId, providerId and revision.',
+          'Requires a current verified owner or administrator browser session in the path team. Omit Authorization. A team without a SCIM connection has null connectionId, providerId and revision. The explicit enrollment fixture adds at most 25 latest invitation-free SSO claims scoped to the connection in SCIM User ID order. Follow nextCursor as cursor in the same team. Pages reflect the database clock when read. No mailboxes, local account identifiers or invitation details are returned.',
         middleware: [privateResponse, session] as const,
-        request: { params },
+        request: {
+          params,
+          query: z.object({ cursor: z.uuid().optional() }),
+          headers: z.object({
+            'x-expected-organization-id': z.string().optional().openapi({
+              description: 'When supplied, must match the path and active organization.',
+            }),
+          }),
+        },
         responses: {
-          200: { description: 'Safe binding metadata', content: json(Binding) },
+          200: {
+            description: 'Safe binding metadata and fixture-only claim status',
+            content: json(BindingRead),
+          },
           ...errorResponses({ 400: 'invalid_request', 403: 'team_management_access_denied' }),
           ...common.responses,
         },
@@ -58,10 +89,11 @@ export function scimSsoBindingRoutes(deps: FreshProofDeps): RouteModule {
       async (c) =>
         c.json(
           await getScimSsoBinding(
-            deps.db,
+            deps,
             c.var.principal,
             c.req.valid('param').organizationId,
             c.req.raw.headers,
+            c.req.valid('query').cursor,
           ),
           200,
         ),

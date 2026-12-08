@@ -51,6 +51,15 @@ admission requires instance signup eligibility and is refused with closed signup
 OIDC off, the sign-in and member-link controls are hidden and the link and admission
 requests are refused.
 
+The fixture-only directory-claim cases use the Settings UI to bind and clear a provider,
+renew an expired claim, and attach an intended User through mailbox proof and a real OIDC
+callback. The cases also check administrator read-only access and isolation in an unrelated
+team. With the shared Chrome endpoint configured, set `HOURMERE_DIRECTORY_CLAIM_SCREENSHOTS`
+to an output directory and select `keycloak-oidc-directory-claims.spec.ts` to capture both
+languages in the desktop and mobile projects. The optional screenshot case intercepts
+only the fixture team's binding read to capture loading, denial, error, empty and status
+list presentations.
+
 The SAML sign-in cases add a SAML client to the same realm and register the exact SP
 entity ID and ACS URL. Keycloak 26.8.2 starts with **Sign documents** enabled and
 **Sign assertions** disabled. Hourmere refuses that response. After the fixture enables

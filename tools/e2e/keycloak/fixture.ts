@@ -47,11 +47,6 @@ import { listenOwned, type OwnedListener } from '../listeners.ts'
 import { startKeycloak } from './keycloak.ts'
 import { startSamlPeer } from './saml-peer.ts'
 
-export {
-  MAILBOX_PROOF_CONSUME_PATH,
-  MAILBOX_PROOF_SEND_PATH,
-} from '../../../apps/server/src/sso-mailbox-proof.ts'
-
 type KeycloakContainer = Awaited<ReturnType<typeof startKeycloak>>
 type KeycloakRealm = Awaited<ReturnType<KeycloakContainer['createRealm']>>
 type Keycloak = Omit<KeycloakRealm, 'close'> & { stop: () => Promise<void> }
@@ -83,7 +78,7 @@ export interface KeycloakFixture {
   invitationStatus: () => Promise<string>
   magicLink: (email: string) => Promise<URL>
   mailboxLink: (email: string) => Promise<URL>
-  provisionLinkableUser: () => Promise<string>
+  provisionLinkableUser: (options?: { bindProvider?: boolean }) => Promise<string>
   tokenExchanges: () => readonly TokenExchange[]
   signingKeyIds: () => readonly string[]
   jwksRequests: () => number
@@ -102,7 +97,7 @@ async function provisionLinkableUser(
   }: {
     organizationId: string
     userId: string
-    providerId: string
+    providerId?: string
     email: string
   },
 ) {
@@ -124,11 +119,12 @@ async function provisionLinkableUser(
     sessionId: session.id,
     name: 'Keycloak enrollment fixture',
   })
-  await db
-    .updateTable('scim_connections')
-    .set({ sso_provider_id: providerId })
-    .where('organization_id', '=', organizationId)
-    .execute()
+  if (providerId)
+    await db
+      .updateTable('scim_connections')
+      .set({ sso_provider_id: providerId })
+      .where('organization_id', '=', organizationId)
+      .execute()
   const response = await fetch(`${publicUrl}/scim/v2/${organizationId}/Users`, {
     method: 'POST',
     redirect: 'error',
@@ -700,7 +696,7 @@ export const test = base.extend<
           webDist:
             process.env.HOURMERE_E2E_WEB_DIST ??
             fileURLToPath(new URL('../../../apps/web/dist', import.meta.url)),
-          ssoTeamReads: { db, capabilities },
+          ssoTeamReads: { db, capabilities, explicitScimClaims },
           ssoMailboxProof: mailbox.routes,
           ...(explicitScimClaims && {
             scim: {
@@ -758,7 +754,7 @@ export const test = base.extend<
             socialProviders,
             ...capabilities,
             scimProvisioningEnabled: config.SCIM_PROVISIONING_ENABLED,
-            ssoExplicitScimClaims: explicitScimClaims,
+            ...(explicitScimClaims && { ssoExplicitScimClaims: true, scimSignup: signup }),
             ssoConfigurationKey,
             ssoPrivateTargets: privateTargets,
             ssoRecoveryEnrollmentQueue: {
@@ -815,7 +811,7 @@ export const test = base.extend<
             return new URL(link)
           },
           mailboxLink: mailbox.link,
-          provisionLinkableUser: () => {
+          provisionLinkableUser: ({ bindProvider = true } = {}) => {
             if (!explicitScimClaims) throw new Error('The SCIM enrollment fixture is disabled')
             return provisionLinkableUser(
               db,
@@ -823,7 +819,7 @@ export const test = base.extend<
               {
                 organizationId: teamId,
                 userId: seeded.linkedUserId,
-                providerId,
+                ...(bindProvider && { providerId }),
                 email: idp.linkable.email,
               },
             )

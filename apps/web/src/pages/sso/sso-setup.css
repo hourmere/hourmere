@@ -49,3 +49,17 @@
 .sso-member-methods .confirm {
   min-width: min(12rem, 100%);
 }
+
+.scim-directory-entries {
+  padding: 0;
+  list-style: none;
+}
+
+.scim-directory-entries > li {
+  padding-block: var(--space-3);
+  border-block-start: 1px solid var(--border);
+}
+
+.scim-directory-entries .details {
+  margin: 0;
+}
