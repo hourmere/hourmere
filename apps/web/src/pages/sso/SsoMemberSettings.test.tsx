@@ -55,6 +55,7 @@ const samlLink = { ...linked, protocol: 'saml' as const }
 const proofAttemptId = '00000000-0000-7000-8000-000000000044'
 const callbackId = '00000000-0000-7000-8000-000000000045'
 const anotherAttemptId = '00000000-0000-7000-8000-000000000046'
+const directoryUserId = '00000000-0000-7000-8000-000000000047'
 const token = 'synthetic-mailbox-token'
 const authorization = 'https://id.example.test/authorize?state=synthetic'
 const linkPath = `/api/v1/team/sso/providers/${provider.id}/link`
@@ -145,6 +146,10 @@ function callbackViewer(change?: Partial<Schemas['MeSso']['attempts'][number]>):
   }
 }
 
+function directoryViewer(viewer = teamMe) {
+  return { ...viewer, sso: { ...empty, ...viewer.sso, scimClaimProviderId: provider.id } }
+}
+
 const mailRoutes: Routes = {
   [sendEmail]: () => json(202, { status: 'queued' }),
   [consumeEmail]: () => json(200, { status: 'proven' }),
@@ -183,6 +188,101 @@ function expectTeamWrites(calls: Call[], bodies: unknown[]) {
 }
 
 describe('Member SSO settings', () => {
+  it('sends explicit directory intent and keeps refusal details private after mailbox proof', async () => {
+    const { requests, user } = showSettings({
+      viewer: directoryViewer(),
+      routes: {
+        ...mailRoutes,
+        [startLink]: ({ body }) =>
+          (body as { proofAttemptId?: string }).proofAttemptId
+            ? json(400, { error: 'private-claim-reason' })
+            : mailboxChallenge(),
+      },
+    })
+    await user.click(await screen.findByRole('button', { name: 'Attach directory account' }))
+    const resource = screen.getByRole('textbox', { name: /^Directory User ID\s*\(optional\)$/ })
+    expect(document.activeElement).toBe(resource)
+    expect(screen.getByText(/your directory can suspend or remove your access/)).toBeTruthy()
+    expect(requests.to(startLink)).toHaveLength(0)
+    await user.type(resource, directoryUserId)
+    await user.click(screen.getByRole('button', { name: 'Verify and continue' }))
+    const heading = await screen.findByRole('heading', {
+      name: 'Verify your Hourmere email to attach your directory account.',
+    })
+    expect(document.activeElement).toBe(heading)
+    await user.click(screen.getByRole('button', { name: 'Send verification email' }))
+    await pasteMailboxLink(user, await screen.findByLabelText('Email verification link'))
+    await screen.findByText('Email verification complete.')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await screen.findByText('This directory attachment could not be completed. Start again.')
+    const consent = { claimIntent: 'scim_enrollment', scimUserId: directoryUserId }
+    expectTeamWrites(requests.to(startLink), [consent, { ...consent, proofAttemptId }])
+    expect(requests.to(complete)).toHaveLength(0)
+    expect(screen.queryByText('private-claim-reason')).toBeNull()
+  })
+
+  it('renders separate final directory consent only for an eligible bound provider and staged attempt', async () => {
+    const viewer = directoryViewer(callbackViewer({ scimEnrollment: true }))
+    const { requests, user } = showSettings({
+      viewer,
+      hash: `#sso-link=${callbackId}`,
+      routes: { [complete]: () => new Response(null, { status: 409 }) },
+    })
+    const consent = await screen.findByRole('heading', {
+      name: 'Confirm your directory attachment',
+    })
+    await waitFor(() => expect(document.activeElement).toBe(consent))
+    expect(screen.getByText(/verified for ada@example.com using Company identity/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Confirm link' })).toBeNull()
+    expect(requests.to(complete)).toHaveLength(0)
+    await user.click(screen.getByRole('button', { name: 'Confirm directory attachment' }))
+    await screen.findByText('This directory attachment could not be completed. Start again.')
+    expect(requests.to(complete).map(({ body }) => body)).toEqual([{ attemptId: callbackId }])
+  })
+
+  it('omits directory start and completion controls without the scoped fixture provider', async () => {
+    const { requests } = showSettings({
+      viewer: callbackViewer({ scimEnrollment: true }),
+      hash: `#sso-link=${callbackId}`,
+    })
+    await screen.findByText('This directory attachment could not be completed. Start again.')
+    expect(screen.queryByRole('button', { name: 'Attach directory account' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Confirm directory attachment' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Confirm link' })).toBeNull()
+    expect(requests.to(complete)).toHaveLength(0)
+  })
+
+  it('hides directory attachment when the member has a link to the bound provider', async () => {
+    const viewer = directoryViewer()
+    showSettings({ viewer: { ...viewer, sso: { ...viewer.sso, links: [linked] } } })
+
+    await screen.findByRole('button', { name: 'Unlink account (Company identity)' })
+    expect(screen.queryByRole('button', { name: 'Attach directory account' })).toBeNull()
+  })
+
+  it('discards a pending directory proof when the active team no longer offers attachment', async () => {
+    let viewer: Schemas['Me'] = directoryViewer()
+    const { requests, user } = showSettings({
+      viewer,
+      routes: { 'GET /api/v1/me': () => json(200, viewer), [startLink]: mailboxChallenge },
+    })
+    await user.click(await screen.findByRole('button', { name: 'Attach directory account' }))
+    await user.click(screen.getByRole('button', { name: 'Verify and continue' }))
+    const proofTitle = 'Verify your Hourmere email to attach your directory account.'
+    await screen.findByRole('heading', { name: proofTitle })
+
+    viewer = teamMe
+    window.dispatchEvent(new Event('focus'))
+    await waitFor(() => expect(screen.queryByRole('heading', { name: proofTitle })).toBeNull())
+    expect(screen.queryByRole('button', { name: 'Attach directory account' })).toBeNull()
+
+    viewer = directoryViewer()
+    window.dispatchEvent(new Event('focus'))
+    await screen.findByRole('button', { name: 'Attach directory account' })
+    expect(screen.queryByRole('heading', { name: proofTitle })).toBeNull()
+    expectTeamWrites(requests.to(startLink), [{ claimIntent: 'scim_enrollment' }])
+  })
+
   it.each(['OIDC', 'SAML'])('proves the mailbox before %s linking', async (protocol) => {
     const samlEnabled = protocol === 'SAML'
     const { requests, user } = showSettings({

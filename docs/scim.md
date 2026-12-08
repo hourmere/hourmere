@@ -777,13 +777,50 @@ mailbox values, IdP subjects, proofs, invitation IDs, bearer credentials and att
 material out of new audit details and logs.
 
 Existing invitation acceptance and browser-session-only `linkSsoAccount` with its
-existing protocol completion POSTs are the only S6b completion paths. The planned
-claim controls will reuse the binding read and the existing Invitations and Team
-members views. The future claim page is bounded to 100 rows with an opaque cursor.
-It contains scoped User IDs, derived states, deadlines and at most two related
-same-connection User IDs per conflict. Include the predecessor ID, User admission
-revision and binding revision needed for renewal only for an authorized owner whose
-claim is eligible for renewal.
+existing protocol completion POSTs are the only S6b completion paths.
+
+#### Directory claim controls in the OIDC fixture
+
+In the OIDC fixture, switch to the team and open **Settings → Directory claims**.
+An owner with an existing SCIM connection can choose an SSO connection, or choose
+**No SSO connection selected** to clear it. Select **Save binding** and complete the
+fresh verification in the same browser. An administrator can view the binding and
+claim status. Only an owner can change the binding or choose **Renew claim** for an
+eligible expired entry. Renewal requires separate fresh verification and gives the
+same User a new 48-hour claim. Ask the member to start the attachment again after
+renewal. Review invitations and membership in their existing team settings sections.
+
+Members first sign in through an independent Hourmere method and switch to the
+intended team. Under **Settings → Your team sign-in**, choose **Attach directory account**.
+The control is hidden if the member already has a live directory attachment or sign-in
+link to the bound provider.
+Use the directory User ID supplied by the owner, or leave it blank to use the verified
+Hourmere email. Choose **Verify and continue**, prove the Hourmere mailbox and continue
+to the identity provider. Review the intended attachment in the original browser and
+choose **Confirm directory attachment** to allow the directory to manage this team
+membership, including suspension or removal. An unavailable attachment returns a generic
+refusal. These claim controls are available only in the OIDC fixture.
+
+在 OIDC 测试环境中，切换到目标团队，打开**设置 → 目录认领**。若团队已有 SCIM 连接，
+团队所有者可以选择单点登录连接，或选择**未选择单点登录连接**来清除绑定。选择**保存绑定**，
+然后在同一浏览器中重新验证身份。管理员可以查看绑定和认领状态。只有团队所有者可以修改绑定，
+或为符合条件的过期条目选择**续期认领**。每次续期都需要单独验证身份，并为同一目录用户创建有效期
+为 48 小时的新认领。续期后请成员重新开始关联。团队邀请和成员信息仍可在原有设置中查看。
+
+成员先用独立的 Hourmere 登录方式登录，再切换到目标团队。在**设置 → 你的团队登录方式**中，
+选择**关联目录账号**。如果成员已关联有效的目录账号或已有绑定提供方的登录关联，设置中会隐藏此选项。
+请输入团队所有者提供的目录用户 ID，或留空以使用已验证的 Hourmere 邮箱。
+选择**验证并继续**，验证 Hourmere 邮箱，然后前往身份提供方。在原浏览器中核对关联，选择
+**确认关联目录**，授权目录管理此团队成员资格，包括暂停或移除访问权限。关联不可用时会显示通用提示。
+这些认领控件仅在 OIDC 测试环境中提供。
+
+The fixture's binding read adds `claims` with at most 25 latest invitation-free
+SSO enrollment claims in SCIM User ID order. Send the opaque `nextCursor` as `cursor`
+on the next read for the same team. Each row contains a scoped User ID, derived state,
+expiry and at most two related same-connection User IDs per conflict. Only an authorized
+owner with an eligible claim sees its predecessor claim ID and User admission revision.
+Use the binding's current revision with those fields. The read derives status using the
+database clock. The renewal write authorizes the caller and rechecks eligibility and revisions.
 
 Renewal uses the owner-only POST at
 `/api/v1/organizations/{organizationId}/provisioning/users/{scimUserId}/renew-claim`.
@@ -801,8 +838,8 @@ unauthorized requests. It requires an owner browser session, exact Origin,
 is session-only and exempt from interface parity. Through the preparatory rows the route
 is enabled only in OIDC test fixtures.
 MCP, CLI, API-key and OAuth clients cannot act as the consenting browser or owner.
-`/scim/v2` gains no action, field, error or discovery capability. Use the generated
-client and English and Simplified Chinese controls when wiring the browser flow.
+`/scim/v2` gains no action, field, error or discovery capability. The settings controls
+use the generated client and support English and Simplified Chinese.
 
 中文：仅当前团队所有者可通过同源浏览器会话续期已过期的无邀请申领。重试必须使用同一浏览器、
 同一目录条目、原申领 ID 和原版本，并提供新鲜管理证明。续期在测试夹具中可用，成功后生成

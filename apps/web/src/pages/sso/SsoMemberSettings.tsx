@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api, type Schemas } from '../../api/client.ts'
 import { isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
 import { BreakableText } from '../../components/BreakableText.tsx'
 import { ConfirmAction } from '../../components/ConfirmAction.tsx'
+import { Field } from '../../components/forms.tsx'
 import { PageSkeleton } from '../../components/PageSkeleton.tsx'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { MessageKey } from '../../i18n/translate.ts'
@@ -22,11 +23,13 @@ type Summary = Schemas['MeSso']
 type Link = Summary['links'][number]
 type Operation =
   | { kind: 'link'; providerId: string }
+  | { kind: 'scim'; providerId: string; scimUserId?: string }
   | { kind: 'unlink'; providerId: string; link: Link }
 type PendingProof = { operation: Operation; challenge: SsoProofChallenge }
 
 const unavailable = 'Your team sign-in settings are unavailable.'
 const staleLink = 'This SSO link request is unavailable. Start again.'
+const staleClaim = 'This directory attachment could not be completed. Start again.'
 
 export function SsoMemberSettings({
   callbackAttemptId,
@@ -38,10 +41,12 @@ export function SsoMemberSettings({
   samlEnabled: boolean
 }) {
   const { t } = useI18n()
-  const { organization, sso } = useMe()
+  const { organization, sso, user } = useMe()
   const { refresh, confirmReload } = useSession()
-  const [pending, setPending] = useState<PendingProof | null>(null)
-  const [authorization, setAuthorization] = useState<string | null>(null)
+  const [proof, setPending] = useState<PendingProof | null>(null)
+  const [handoff, setAuthorization] = useState<{ url: string; operation: Operation } | null>(null)
+  const [reviewClaim, setReviewClaim] = useState(false)
+  const [directoryUserId, setDirectoryUserId] = useState('')
   const [busy, setBusy] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [summaryError, setSummaryError] = useState<MessageKey | null>(null)
@@ -51,6 +56,7 @@ export function SsoMemberSettings({
   const opener = useRef<HTMLElement | null>(null)
   const authorizeLink = useRef<HTMLAnchorElement>(null)
   const callbackHeading = useRef<HTMLHeadingElement>(null)
+  const claimInput = useRef<HTMLInputElement>(null)
   const memberHeading = useRef<HTMLHeadingElement>(null)
   const callbackWasActive = useRef(false)
   const hasCallback = callbackAttemptId !== undefined
@@ -67,6 +73,31 @@ export function SsoMemberSettings({
   const completionProvider = sso?.providers.find(
     ({ id, protocol }) => id === completion?.providerId && protocol !== 'saml',
   )
+  const claimProvider = sso?.providers.find(
+    ({ id, protocol }) =>
+      id === sso.scimClaimProviderId &&
+      protocol !== 'saml' &&
+      !sso.links.some(({ providerId }) => providerId === id),
+  )
+  const claimProviderId = claimProvider?.id
+  const operationAvailable = useCallback(
+    (operation: Operation) => operation.kind !== 'scim' || operation.providerId === claimProviderId,
+    [claimProviderId],
+  )
+  const pending = proof && operationAvailable(proof.operation) ? proof : null
+  const authorization = handoff && operationAvailable(handoff.operation) ? handoff.url : null
+  const claimCompletion = completion?.scimEnrollment === true
+  const confirmationProvider =
+    claimCompletion && completionProvider?.id !== claimProviderId ? undefined : completionProvider
+
+  useEffect(() => {
+    setPending((current) => (current && operationAvailable(current.operation) ? current : null))
+    setAuthorization((current) =>
+      current && operationAvailable(current.operation) ? current : null,
+    )
+    setReviewClaim(false)
+    setDirectoryUserId('')
+  }, [operationAvailable])
 
   useLayoutEffect(() => {
     function reset() {
@@ -75,6 +106,8 @@ export function SsoMemberSettings({
       opener.current = null
       setPending(null)
       setAuthorization(null)
+      setReviewClaim(false)
+      setDirectoryUserId('')
       setBusy(false)
       setRefreshing(false)
       onDismissCallback()
@@ -102,6 +135,10 @@ export function SsoMemberSettings({
     }
   }, [authorization, pending, busy])
 
+  useEffect(() => {
+    if (reviewClaim) claimInput.current?.focus()
+  }, [reviewClaim])
+
   async function readSummary(signal: AbortSignal) {
     setRefreshing(true)
     const updated = await refresh({ fresh: true })
@@ -110,7 +147,7 @@ export function SsoMemberSettings({
     setSummaryError(updated?.sso ? null : updated ? unavailable : 'Could not load SSO settings.')
   }
 
-  async function run(action: (signal: AbortSignal) => Promise<void>) {
+  async function run(action: (signal: AbortSignal) => Promise<void>, claim = false) {
     if (request.current) return
     const controller = new AbortController()
     request.current = controller
@@ -121,7 +158,9 @@ export function SsoMemberSettings({
       await action(controller.signal)
     } catch (cause) {
       if (controller.signal.aborted) return
-      if (isOrganizationContextChanged(cause)) {
+      if (claim) {
+        setError(staleClaim)
+      } else if (isOrganizationContextChanged(cause)) {
         setSummaryError('Your space changed. Reload before making changes.')
       } else if (cause instanceof RequestError) {
         if (cause.status === 403 || cause.code === 'sso_disabled') setSummaryError(unavailable)
@@ -139,7 +178,8 @@ export function SsoMemberSettings({
     }
   }
 
-  function changeLink(operation: Operation, proofAttemptId?: string) {
+  async function changeLink(operation: Operation, proofAttemptId?: string) {
+    if (!operationAvailable(operation)) return
     if (!proofAttemptId && document.activeElement instanceof HTMLElement) {
       opener.current = document.activeElement
     }
@@ -152,10 +192,18 @@ export function SsoMemberSettings({
       const proof = proofAttemptId ? { proofAttemptId } : {}
       const path = '/api/v1/team/sso/providers/{providerId}/link'
       try {
-        if (operation.kind === 'link') {
-          const result = await unwrapSsoWrite(api.POST(path, { ...options, body: proof }))
+        if (operation.kind !== 'unlink') {
+          const body =
+            operation.kind === 'scim'
+              ? {
+                  ...proof,
+                  claimIntent: 'scim_enrollment' as const,
+                  scimUserId: operation.scimUserId,
+                }
+              : proof
+          const result = await unwrapSsoWrite(api.POST(path, { ...options, body }))
           if (signal.aborted) return
-          setAuthorization(ssoAuthorizationUrl(result.url))
+          setAuthorization({ url: ssoAuthorizationUrl(result.url), operation })
           setPending(null)
         } else {
           const { id: linkId, generation: expectedLinkGeneration } = operation.link
@@ -171,7 +219,12 @@ export function SsoMemberSettings({
         if (signal.aborted) return
         setPending(null)
         if (cause instanceof SsoProofRequired) {
-          if (proofAttemptId) setError('This verification request expired. Start again.')
+          if (proofAttemptId)
+            setError(
+              operation.kind === 'scim'
+                ? staleClaim
+                : 'This verification request expired. Start again.',
+            )
           else if (cause.challenge.proofMethods.join() === 'mailbox')
             setPending({ operation, challenge: cause.challenge })
           else setError('Identity verification is unavailable.')
@@ -179,13 +232,13 @@ export function SsoMemberSettings({
         }
         throw cause
       }
-    })
+    }, operation.kind === 'scim')
   }
 
   function confirmCallback() {
-    if (!completion || !completionProvider || Date.parse(completion.expiresAt) <= Date.now()) {
+    if (!completion || !confirmationProvider || Date.parse(completion.expiresAt) <= Date.now()) {
       onDismissCallback()
-      setError(staleLink)
+      setError(claimCompletion ? staleClaim : staleLink)
       return
     }
     void run(async (signal) => {
@@ -193,9 +246,9 @@ export function SsoMemberSettings({
         const result = await completeOidcAttempt(completion.id, signal)
         if (signal.aborted) return
         if (result.kind !== 'redirect' || result.path !== PATHS.settings) {
-          setError(staleLink)
+          setError(claimCompletion ? staleClaim : staleLink)
         } else {
-          setStatus('Sign-in method linked.')
+          setStatus(claimCompletion ? 'Directory account attached.' : 'Sign-in method linked.')
           await readSummary(signal)
         }
       } catch (cause) {
@@ -204,7 +257,8 @@ export function SsoMemberSettings({
           setError('Too many requests. Wait a minute and try again.')
           return
         }
-        if (cause instanceof RequestError && cause.status === 403) setSummaryError(unavailable)
+        if (claimCompletion) setError(staleClaim)
+        else if (cause instanceof RequestError && cause.status === 403) setSummaryError(unavailable)
         else setError(staleLink)
       }
       if (!signal.aborted) onDismissCallback()
@@ -263,28 +317,33 @@ export function SsoMemberSettings({
           {hasCallback && (
             <div className="stack">
               <h3 ref={callbackHeading} tabIndex={-1}>
-                {t('Confirm your SSO link')}
+                {t(claimCompletion ? 'Confirm your directory attachment' : 'Confirm your SSO link')}
               </h3>
-              {completionProvider ? (
+              {confirmationProvider ? (
                 <p className="user-content">
-                  {t('Link {name} to your Hourmere account for this team?', {
-                    name: completionProvider.displayName,
-                  })}
+                  {claimCompletion
+                    ? t(
+                        'Attach the directory record verified for {email} using {name}? Your directory can suspend or remove your access to this team.',
+                        { email: user.email, name: confirmationProvider.displayName },
+                      )
+                    : t('Link {name} to your Hourmere account for this team?', {
+                        name: confirmationProvider.displayName,
+                      })}
                 </p>
               ) : (
                 <p className="alert alert-error" role="alert">
-                  {t(staleLink)}
+                  {t(claimCompletion ? staleClaim : staleLink)}
                 </p>
               )}
               <div className="form-actions">
-                {completionProvider && (
+                {confirmationProvider && (
                   <button
                     className="button button-primary"
                     type="button"
                     disabled={busy}
                     onClick={confirmCallback}
                   >
-                    {t('Confirm link')}
+                    {t(claimCompletion ? 'Confirm directory attachment' : 'Confirm link')}
                   </button>
                 )}
                 <button
@@ -305,6 +364,9 @@ export function SsoMemberSettings({
               organizationId={organization.id}
               stepUpProviders={[]}
               busy={busy}
+              {...(pending.operation.kind === 'scim' && {
+                title: 'Verify your Hourmere email to attach your directory account.' as const,
+              })}
               onRetry={() => void changeLink(pending.operation, pending.challenge.attemptId)}
               onCancel={() => setPending(null)}
             />
@@ -327,8 +389,8 @@ export function SsoMemberSettings({
           )}
           <fieldset
             className="form-fieldset"
-            disabled={actionsBlocked}
-            inert={actionsBlocked && !busy}
+            disabled={actionsBlocked || reviewClaim}
+            inert={(actionsBlocked && !busy) || reviewClaim}
           >
             <p className="hint">
               {t(
@@ -368,6 +430,75 @@ export function SsoMemberSettings({
               </ul>
             )}
           </fieldset>
+          {claimProvider &&
+            status !== 'Directory account attached.' &&
+            !actionsBlocked &&
+            (reviewClaim ? (
+              <form
+                className="stack"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  const scimUserId = directoryUserId.trim()
+                  setReviewClaim(false)
+                  setDirectoryUserId('')
+                  void changeLink({
+                    kind: 'scim',
+                    providerId: claimProvider.id,
+                    ...(scimUserId && { scimUserId }),
+                  })
+                }}
+              >
+                <p className="hint">
+                  {t(
+                    'After you attach your directory account, your directory can suspend or remove your access to this team.',
+                  )}
+                </p>
+                <Field
+                  id="scim-directory-user"
+                  label={t('Directory User ID')}
+                  optional
+                  hint={t(
+                    'Use the ID supplied by your team owner, or leave it blank to use your verified Hourmere email.',
+                  )}
+                >
+                  {(control) => (
+                    <input
+                      {...control}
+                      ref={claimInput}
+                      value={directoryUserId}
+                      onChange={(event) => setDirectoryUserId(event.currentTarget.value)}
+                      autoComplete="off"
+                      spellCheck={false}
+                      maxLength={36}
+                      pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                      data-private
+                    />
+                  )}
+                </Field>
+                <div className="form-actions">
+                  <button type="submit" className="button button-primary">
+                    {t('Verify and continue')}
+                  </button>
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() => {
+                      setReviewClaim(false)
+                      setDirectoryUserId('')
+                      memberHeading.current?.focus()
+                    }}
+                  >
+                    {t('Cancel')}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="form-actions">
+                <button type="button" className="button" onClick={() => setReviewClaim(true)}>
+                  {t('Attach directory account')}
+                </button>
+              </div>
+            ))}
         </>
       )}
     </section>

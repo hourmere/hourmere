@@ -464,7 +464,13 @@ export function productRoutes({
       clientId: zoomWebhookClientId,
     }),
     provisioningTokenRoutes({ db, enabled: scimProvisioningEnabled }),
-    scimSsoBindingRoutes({ db, publicUrl, capabilities: ssoCapabilities }),
+    scimSsoBindingRoutes({
+      db,
+      publicUrl,
+      capabilities: ssoCapabilities,
+      explicitScimClaims: ssoExplicitScimClaims,
+      signup: scimSignup,
+    }),
     scimClaimRenewalRoutes({
       db,
       publicUrl,

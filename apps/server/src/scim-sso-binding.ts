@@ -1,4 +1,9 @@
-import { checkTeamManagementAccess, type Principal, TeamManagementError } from '@hourmere/auth'
+import {
+  checkTeamManagementAccess,
+  type Principal,
+  type SignupPolicy,
+  TeamManagementError,
+} from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
 import { auditActor, writeAuditEvent } from '@hourmere/db/audit'
 import { checkTeamWriteDeadline } from '@hourmere/db/team-write'
@@ -6,6 +11,7 @@ import { DomainError } from '@hourmere/scheduling'
 import { HTTPException } from 'hono/http-exception'
 import { sql } from 'kysely'
 import { z } from 'zod'
+import { listScimClaimStatus } from './scim-claim-status.ts'
 import { requireSsoEnabled } from './sso.ts'
 import { type FreshProofDeps, runWithFreshProof } from './sso-fresh-proof.ts'
 import { EXPECTED_ORGANIZATION_HEADER, organizationContextWriteLock } from './team-management.ts'
@@ -17,6 +23,11 @@ const bindingInput = z.strictObject({
 export const SetScimSsoBindingInput = bindingInput.extend({ proofAttemptId: z.uuid().optional() })
 const denied = () => new DomainError('forbidden', 'team_management_access_denied')
 type Browser = Extract<Principal, { kind: 'session' }>
+
+export interface ScimSsoBindingDeps extends FreshProofDeps {
+  explicitScimClaims?: boolean | undefined
+  signup?: SignupPolicy | undefined
+}
 
 export function scimProvisioningBrowser(
   principal: Principal,
@@ -74,21 +85,37 @@ export function journalScimSsoBindingChange(
 }
 
 export async function getScimSsoBinding(
-  db: Db,
+  deps: ScimSsoBindingDeps,
   caller: Principal,
   organizationId: string,
   headers: Headers,
+  cursor?: string,
 ) {
   const principal = scimProvisioningBrowser(caller, organizationId, headers)
-  return db.transaction().execute(async (trx) => {
-    await scimProvisioningManager(trx, principal, organizationId)
-    return (
-      (await bindingQuery(trx, organizationId).executeTakeFirst()) ?? {
-        connectionId: null,
-        providerId: null,
-        revision: null,
-      }
+  const expected = headers.get(EXPECTED_ORGANIZATION_HEADER)
+  if (expected !== null && expected.toLowerCase() !== organizationId.toLowerCase()) throw denied()
+  return deps.db.transaction().execute(async (trx) => {
+    const manager = await scimProvisioningManager(trx, principal, organizationId)
+    const binding = (await bindingQuery(trx, organizationId).executeTakeFirst()) ?? {
+      connectionId: null,
+      providerId: null,
+      revision: null,
+    }
+    if (
+      deps.explicitScimClaims !== true ||
+      deps.capabilities.scimResourcesEnabled !== true ||
+      !deps.capabilities.ssoOidcEnabled
     )
+      return binding
+    const claims = binding.connectionId
+      ? await listScimClaimStatus(
+          trx,
+          { organizationId, connectionId: binding.connectionId, providerId: binding.providerId },
+          cursor,
+          { includeRenewalDetails: manager.role === 'owner', signup: deps.signup },
+        )
+      : { items: [], nextCursor: null, providerAvailable: false }
+    return { ...binding, claims }
   })
 }
 

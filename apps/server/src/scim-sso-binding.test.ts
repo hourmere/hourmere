@@ -4,6 +4,7 @@ import {
   createAuthPool,
   createBrowserSession,
   createCallerResolver,
+  type SignupPolicy,
 } from '@hourmere/auth'
 import { createDb, type Db } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
@@ -53,7 +54,21 @@ const changed = 'scim_sso_binding_changed'
 const unavailable = 'scim_sso_binding_provider_unavailable'
 
 type App = ReturnType<typeof createApp>
-type Binding = { connectionId: string | null; providerId: string | null; revision: number | null }
+type ClaimStatus = {
+  claimId?: string
+  scimUserId: string
+  expectedAdmissionRevision?: number
+  expiresAt: string
+  status: string
+  relatedScimUserIds: string[]
+  renewable: boolean
+}
+type Binding = {
+  connectionId: string | null
+  providerId: string | null
+  revision: number | null
+  claims?: { items: ClaimStatus[]; nextCursor: string | null; providerAvailable: boolean }
+}
 type BindingInput = { providerId: string | null; expectedRevision: number; proofAttemptId?: string }
 type Browser = { userId: string; sessionId: string; cookie: string }
 type Proof = Browser & { attemptId: string }
@@ -111,7 +126,12 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
     owner = await browser(fixture.owner)
   })
 
-  function instance(capabilities: SsoCapabilities = on, scimEnabled = true): App {
+  function instance(
+    capabilities: SsoCapabilities = on,
+    scimEnabled = true,
+    explicitScimClaims = false,
+    claimSignup: SignupPolicy = signup,
+  ): App {
     return createApp({
       checkDb: async () => {},
       authHandler: auth.handler,
@@ -129,7 +149,9 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
         scimSsoBindingRoutes({
           db,
           publicUrl,
-          capabilities,
+          capabilities: { ...capabilities, scimResourcesEnabled: scimEnabled },
+          explicitScimClaims,
+          signup: claimSignup,
           now: async (trx) => proofClock ?? databaseClock(trx),
         }),
         ssoDraftRoutes({ db, capabilities, publicUrl, configurationKey }),
@@ -192,8 +214,9 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
     return request(bindingPath(fixture.team), { method: 'PUT', who, body, target })
   }
 
-  async function read(who = owner, target = app): Promise<Binding> {
-    const response = await request(bindingPath(fixture.team), { who, target })
+  async function read(who = owner, target = app, cursor?: string | null): Promise<Binding> {
+    const path = bindingPath(fixture.team)
+    const response = await request(cursor ? `${path}?cursor=${cursor}` : path, { who, target })
     expect(response.status).toBe(200)
     expect(response.headers.get('cache-control')).toBe('private, no-store')
     return (await response.json()) as Binding
@@ -270,7 +293,12 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
   }
 
   async function provider(
-    options: { team?: string; enabled?: boolean; domain?: 'verified' | 'expired' | 'failed' } = {},
+    options: {
+      team?: string
+      enabled?: boolean
+      domain?: 'verified' | 'expired' | 'failed'
+      domainName?: string
+    } = {},
   ) {
     const { team = fixture.team, enabled = true, domain = 'verified' } = options
     const values = oidcProviderValues(team)
@@ -292,7 +320,10 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
         ),
       })
       .execute()
-    const domainValues = domain === 'expired' ? lapsedDomainValues(team) : claimedDomainValues(team)
+    const domainValues =
+      domain === 'expired'
+        ? lapsedDomainValues(team, options.domainName)
+        : claimedDomainValues(team, options.domainName)
     const claim = await db
       .insertInto('sso_domains')
       .values({
@@ -308,13 +339,72 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
     return id
   }
 
-  async function connection() {
+  async function connection(organizationId = fixture.team, providerId: string | null = null) {
     const row = await db
       .insertInto('scim_connections')
-      .values({ organization_id: fixture.team })
+      .values({ organization_id: organizationId, sso_provider_id: providerId })
       .returning('id')
       .executeTakeFirstOrThrow()
     return row.id
+  }
+
+  async function directoryEntry(
+    connectionId: string,
+    mailbox: string,
+    options: {
+      team?: string
+      purpose?: 'invitation' | 'retained_member_readmission' | 'sso_enrollment'
+      inactive?: boolean
+      retired?: boolean
+      expired?: boolean
+      completed?: boolean
+      invalidated?: boolean
+    } = {},
+  ) {
+    const scope = { organization_id: options.team ?? fixture.team, connection_id: connectionId }
+    const now = sql<Date>`clock_timestamp()`
+    const { id: scimUserId } = await db
+      .insertInto('scim_users')
+      .values({
+        ...scope,
+        work_email: mailbox,
+        user_name: randomUUID(),
+        active: !options.inactive && !options.retired,
+        retired_at: options.retired ? now : null,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    const { id: claimId } = await db
+      .insertInto('scim_user_claims')
+      .values({
+        ...scope,
+        scim_user_id: scimUserId,
+        work_email: mailbox,
+        purpose: options.purpose ?? 'sso_enrollment',
+        created_at: sql<Date>`${now} - interval '2 days'`,
+        expires_at: options.expired
+          ? sql<Date>`${now} - interval '1 hour'`
+          : sql<Date>`${now} + interval '1 hour'`,
+        completed_at: options.completed ? now : null,
+        invalidated_at: options.invalidated ? now : null,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    return { scimUserId, claimId }
+  }
+
+  async function invite(mailbox: string, role = 'member', inviterId = fixture.admin) {
+    await db
+      .insertInto('auth.invitation')
+      .values({
+        organizationId: fixture.team,
+        email: mailbox,
+        role,
+        inviterId,
+        status: 'pending',
+        expiresAt: sql<Date>`clock_timestamp() + interval '1 hour'`,
+      })
+      .execute()
   }
 
   async function issueToken() {
@@ -455,6 +545,268 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
         .where('organization_id', '=', fixture.team)
         .execute(),
     ).toEqual([])
+  })
+
+  it('pages private fixture claim status for verified managers of the expected team only', async () => {
+    const fixtureApp = instance(on, true, true)
+    const path = bindingPath(fixture.team)
+    const admin = await browser(fixture.admin)
+    const member = await browser(fixture.member)
+    const otherOwner = await browser(fixture.otherOwner, fixture.otherTeam)
+    expect(await read(admin, fixtureApp)).toEqual({
+      connectionId: null,
+      providerId: null,
+      revision: null,
+      claims: { items: [], nextCursor: null, providerAvailable: false },
+    })
+
+    const connectionId = await connection()
+    const foreignConnectionId = await connection(fixture.otherTeam)
+    const mailbox = 'foreign-match@example.test'
+    await directoryEntry(foreignConnectionId, mailbox, { team: fixture.otherTeam })
+    const supersededMailbox = 'superseded@example.test'
+    const superseded = await directoryEntry(connectionId, supersededMailbox, { invalidated: true })
+    await db
+      .insertInto('scim_user_claims')
+      .values({
+        organization_id: fixture.team,
+        connection_id: connectionId,
+        scim_user_id: superseded.scimUserId,
+        work_email: supersededMailbox,
+        purpose: 'invitation',
+        expires_at: sql<Date>`clock_timestamp() + interval '1 hour'`,
+      })
+      .execute()
+    const entries = [await directoryEntry(connectionId, mailbox)]
+    for (let index = 0; index < 27; index++)
+      entries.push(await directoryEntry(connectionId, `private-${index}@example.test`))
+    await directoryEntry(connectionId, 'retained@example.test', {
+      purpose: 'retained_member_readmission',
+    })
+    await directoryEntry(connectionId, 'invitation@example.test', { purpose: 'invitation' })
+
+    entries.sort((a, b) => a.scimUserId.localeCompare(b.scimUserId))
+    const expected = entries.map(({ scimUserId }) => ({
+      scimUserId,
+      expiresAt: expect.any(String),
+      status: 'pending',
+      relatedScimUserIds: [],
+      renewable: false,
+    }))
+    const first = await read(admin, fixtureApp)
+    expect(first).toEqual({
+      connectionId,
+      providerId: null,
+      revision: 1,
+      claims: {
+        items: expected.slice(0, 25),
+        nextCursor: entries[24]?.scimUserId,
+        providerAvailable: false,
+      },
+    })
+    expect(await read(owner, fixtureApp, first.claims?.nextCursor)).toEqual({
+      connectionId,
+      providerId: null,
+      revision: 1,
+      claims: { items: expected.slice(25), nextCursor: null, providerAvailable: false },
+    })
+
+    for (const who of [member, otherOwner])
+      await error(await request(path, { who, target: fixtureApp }), 403, denied)
+    await error(await request(bindingPath(fixture.otherTeam), { target: fixtureApp }), 403, denied)
+    await error(
+      await request(path, {
+        who: admin,
+        headers: { 'x-expected-organization-id': fixture.otherTeam },
+        target: fixtureApp,
+      }),
+      403,
+      denied,
+    )
+    await error(
+      await request(path, {
+        who: admin,
+        headers: { authorization: '' },
+        target: fixtureApp,
+      }),
+      403,
+      denied,
+    )
+    await error(
+      await request(`${path}?cursor=invalid`, { who: admin, target: fixtureApp }),
+      400,
+      'invalid_request',
+    )
+
+    for (const target of [app, instance(on, false, true), instance(settingOff, true, true)])
+      expect(await read(owner, target)).toEqual({ connectionId, providerId: null, revision: 1 })
+    expect(await audit()).toEqual([])
+  })
+
+  it('derives current fixture claim states and safe renewal hints from the database clock', async () => {
+    const fixtureApp = instance(on, true, true)
+    const domainName = `claim-${randomUUID()}.example.com`
+    const providerId = await provider({ domainName })
+    const connectionId = await connection(fixture.team, providerId)
+    const ordinaryMember = await db
+      .selectFrom('auth.user')
+      .select('email')
+      .where('id', '=', fixture.member)
+      .executeTakeFirstOrThrow()
+    const privilegedMember = await db
+      .selectFrom('auth.user')
+      .select('email')
+      .where('id', '=', fixture.coOwner)
+      .executeTakeFirstOrThrow()
+    const waiting = await directoryEntry(connectionId, ordinaryMember.email.toUpperCase())
+    const protectedRole = await directoryEntry(connectionId, privilegedMember.email)
+    const invited = await directoryEntry(connectionId, 'invited@example.test')
+    await invite('invited@example.test')
+    const duplicate = await directoryEntry(connectionId, 'duplicate@example.test')
+    await invite('duplicate@example.test')
+    await invite('duplicate@example.test')
+    const outdated = await directoryEntry(connectionId, 'outdated@example.test')
+    await invite('outdated@example.test', 'admin')
+    const departed = await directoryEntry(connectionId, 'departed@example.test')
+    await invite('departed@example.test', 'member', fixture.otherOwner)
+    const inactive = await directoryEntry(connectionId, 'inactive@example.test', { inactive: true })
+    const invalidated = await directoryEntry(connectionId, 'invalidated@example.test', {
+      invalidated: true,
+    })
+    const retired = await directoryEntry(connectionId, 'retired@example.test', {
+      retired: true,
+      invalidated: true,
+    })
+    const completed = await directoryEntry(connectionId, 'completed@example.test', {
+      completed: true,
+      expired: true,
+    })
+    const renewable = await directoryEntry(connectionId, `renew@${domainName}`, { expired: true })
+    for (const active of [false, true]) {
+      await db
+        .updateTable('scim_users')
+        .set({ active })
+        .where('id', '=', renewable.scimUserId)
+        .execute()
+    }
+    const wrongDomain = await directoryEntry(connectionId, 'wrong-domain@example.com', {
+      expired: true,
+    })
+    const blocked = await directoryEntry(connectionId, `blocked@${domainName}`, { expired: true })
+    await db
+      .insertInto('scim_membership_blocks')
+      .values({
+        organization_id: fixture.team,
+        identity_email: `blocked@${domainName}`,
+        source: 'local',
+        kind: 'removal',
+      })
+      .execute()
+    const competingMailbox = `competing@${domainName}`
+    const competing = await directoryEntry(connectionId, competingMailbox)
+    const rivals = []
+    for (let index = 0; index < 4; index++)
+      rivals.push(
+        await directoryEntry(connectionId, competingMailbox, {
+          inactive: true,
+          purpose: 'invitation',
+        }),
+      )
+    const expiredRival = await directoryEntry(connectionId, competingMailbox, { expired: true })
+
+    proofClock = '2099-01-01T00:00:00.000Z'
+    const { claims } = await read(owner, fixtureApp)
+    expect(claims?.providerAvailable).toBe(true)
+    const byUser = new Map(claims?.items.map((item) => [item.scimUserId, item]))
+    for (const [entry, status, canRenew = false] of [
+      [waiting, 'awaiting_member_confirmation'],
+      [protectedRole, 'role_ineligible'],
+      [invited, 'awaiting_invitation_acceptance'],
+      [duplicate, 'resolve_duplicate_invitations'],
+      [outdated, 'replace_invitation'],
+      [departed, 'replace_invitation'],
+      [inactive, 'directory_inactive'],
+      [invalidated, 'invalidated'],
+      [retired, 'retired'],
+      [completed, 'completed'],
+      [renewable, 'expired', true],
+      [wrongDomain, 'expired'],
+      [blocked, 'expired'],
+      [competing, 'competing_directory_entries'],
+      [expiredRival, 'expired'],
+    ] as const) {
+      expect(byUser.get(entry.scimUserId)).toEqual({
+        scimUserId: entry.scimUserId,
+        status,
+        expiresAt: expect.any(String),
+        relatedScimUserIds: expect.any(Array),
+        renewable: canRenew,
+        ...(canRenew && { claimId: entry.claimId, expectedAdmissionRevision: 3 }),
+      })
+    }
+    expect(byUser.get(competing.scimUserId)?.relatedScimUserIds).toEqual(
+      rivals
+        .map(({ scimUserId }) => scimUserId)
+        .sort()
+        .slice(0, 2),
+    )
+    const admin = await browser(fixture.admin)
+    expect(
+      (await read(admin, fixtureApp)).claims?.items.find(
+        ({ scimUserId }) => scimUserId === renewable.scimUserId,
+      ),
+    ).toEqual({
+      scimUserId: renewable.scimUserId,
+      expiresAt: expect.any(String),
+      status: 'expired',
+      relatedScimUserIds: [],
+      renewable: true,
+    })
+    const closed = instance(on, true, true, { mode: 'closed', allowedDomains: [] })
+    expect(
+      (await read(owner, closed)).claims?.items.find(
+        ({ scimUserId }) => scimUserId === renewable.scimUserId,
+      )?.renewable,
+    ).toBe(false)
+
+    // A renewed entry has one visible successor and captures the exact revision used by renewal.
+    await db
+      .updateTable('scim_user_claims')
+      .set({ invalidated_at: sql<Date>`clock_timestamp()` })
+      .where('id', '=', renewable.claimId)
+      .execute()
+    await db
+      .insertInto('scim_user_claims')
+      .values({
+        organization_id: fixture.team,
+        connection_id: connectionId,
+        scim_user_id: renewable.scimUserId,
+        purpose: 'sso_enrollment',
+        work_email: `renew@${domainName}`,
+        expires_at: sql<Date>`clock_timestamp() + interval '48 hours'`,
+      })
+      .execute()
+    expect(
+      (await read(owner, fixtureApp)).claims?.items.filter(
+        ({ scimUserId }) => scimUserId === renewable.scimUserId,
+      ),
+    ).toEqual([
+      {
+        scimUserId: renewable.scimUserId,
+        expiresAt: expect.any(String),
+        status: 'pending',
+        relatedScimUserIds: [],
+        renewable: false,
+      },
+    ])
+
+    await db
+      .updateTable('sso_domains')
+      .set({ last_check_outcome: 'failed', last_checked_at: sql`clock_timestamp()` })
+      .where('name', '=', domainName)
+      .execute()
+    expect((await read(owner, fixtureApp)).claims?.providerAvailable).toBe(false)
+    expect(await audit()).toEqual([])
   })
 
   it('binds and clears with fresh input-bound proof, and preserves the decision through token rotation', async () => {

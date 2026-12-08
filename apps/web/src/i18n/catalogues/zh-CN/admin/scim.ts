@@ -96,4 +96,69 @@ export const scim = {
   'SCIM provisioning is disabled on this instance.': '此实例已禁用 SCIM 预配。',
   // SCIM invitation attribution
   'SCIM connection': 'SCIM 连接',
+  // Directory claim browser settings
+  'Directory claims': '目录认领',
+  'Loading directory claims…': '正在加载目录认领…',
+  'Directory claim settings are unavailable in this team.': '此团队的目录认领设置不可用。',
+  'Could not load directory claims.': '无法加载目录认领。',
+  'Could not change directory claim settings. Refresh and try again.':
+    '无法更改目录认领设置。请刷新后重试。',
+  'Current SSO connection': '当前单点登录连接',
+  'Directory binding unavailable': '目录绑定不可用',
+  'No SSO connection selected': '未选择单点登录连接',
+  'SSO connection': '单点登录连接',
+  'Save binding': '保存绑定',
+  'Directory binding saved.': '目录绑定已保存。',
+  'Confirm your identity to change directory claim settings.': '请验证身份后更改目录认领设置。',
+  'No directory claims on this page.': '此页没有目录认领。',
+  'Directory User ID': '目录用户 ID',
+  'Claim status': '认领状态',
+  'Claim expiry': '认领到期时间',
+  'Claim status unavailable': '认领状态不可用',
+  'Related directory User IDs': '相关目录用户 ID',
+  'Awaiting member confirmation': '等待成员确认',
+  'Role ineligible': '角色不符合条件',
+  'Awaiting invitation acceptance': '等待接受邀请',
+  'Resolve duplicate invitations': '处理重复邀请',
+  'Replace invitation': '更换邀请',
+  'Competing directory entries': '目录条目存在冲突',
+  'Claim expired': '认领已过期',
+  'Claim invalidated': '认领已失效',
+  'Directory record retired': '目录记录已退役',
+  'Directory account attached': '目录账号已关联',
+  'Directory record inactive': '目录记录未启用',
+  'Claim pending': '认领待处理',
+  'Review team invitations': '查看团队邀请',
+  'Review team members': '查看团队成员',
+  'Share the directory User ID with the member so they can review their team sign-in settings.':
+    '请将目录用户 ID 提供给成员，以便他们检查团队登录设置。',
+  'Select an available SSO connection before sharing the directory User ID.':
+    '请先选择可用的单点登录连接，再共享目录用户 ID。',
+  'Ask your directory operator to review the related entries.': '请目录管理员检查相关条目。',
+  'Renew claim for {id}': '续期认领（{id}）',
+  'Renew claim': '续期认领',
+  'Ask a team owner to renew this claim.': '请团队所有者续期此认领。',
+  'Directory claim renewed.': '目录认领已续期。',
+  'Attach directory account': '关联目录账号',
+  'After you attach your directory account, your directory can suspend or remove your access to this team.':
+    '关联目录账号后，目录可以暂停或移除你的团队访问权限。',
+  'Use the ID supplied by your team owner, or leave it blank to use your verified Hourmere email.':
+    '请输入团队所有者提供的 ID，或留空以使用已验证的 Hourmere 邮箱。',
+  'Verify and continue': '验证并继续',
+  'Verify your Hourmere email to attach your directory account.':
+    '请验证 Hourmere 邮箱以关联目录账号。',
+  'Confirm your directory attachment': '确认目录关联',
+  'Attach the directory record verified for {email} using {name}? Your directory can suspend or remove your access to this team.':
+    '要通过{name}关联已为{email}验证的目录记录吗？目录可以暂停或移除你的团队访问权限。',
+  'Confirm directory attachment': '确认关联目录',
+  'This directory attachment could not be completed. Start again.':
+    '无法完成目录关联。请重新开始。',
+  'Directory account attached.': '目录账号已关联。',
+  'Review team members and invitations for the next step.':
+    '请查看团队成员和邀请，确认下一步操作。',
+  'Ask your directory operator to review this entry.': '请目录管理员检查此条目。',
+  'Ask your directory operator to check for a current record.': '请目录管理员检查是否有当前记录。',
+  'Review the SSO connection and ask your directory operator to check this entry.':
+    '请检查单点登录连接，并请目录管理员检查此条目。',
+  'Ask a team owner to select an available SSO connection.': '请团队所有者选择可用的单点登录连接。',
 } as const

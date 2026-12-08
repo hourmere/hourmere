@@ -31,6 +31,7 @@ import {
 
 export { LINK_SSO_ACCOUNT }
 export const OIDC_COMPLETE_LINK = 'oidcCompleteLink'
+export const OIDC_COMPLETE_SCIM_CLAIM = 'oidcCompleteScimClaim'
 export const oidcLinkReturnPath = '/app/settings'
 export class OidcLinkDomainUnverified extends OidcAttemptRefused {}
 
@@ -139,6 +140,9 @@ export async function stageSsoLinkResult(
 ) {
   const { id } = await trx.selectNoFrom(sql<string>`uuidv7()`.as('id')).executeTakeFirstOrThrow()
   const envelope = sealOidcCompletion(configurationKey, provider, id, binding, projection)
+  let operation = OIDC_COMPLETE_LINK
+  if ('requestId' in projection) operation = samlCompleteLinkOperation
+  else if (projection.scimClaim) operation = OIDC_COMPLETE_SCIM_CLAIM
   await trx
     .insertInto('sso_attempts')
     .values({
@@ -150,7 +154,7 @@ export async function stageSsoLinkResult(
       user_id: actor.userId,
       session_id: actor.id,
       browser_binding_digest: binding,
-      operation: 'requestId' in projection ? samlCompleteLinkOperation : OIDC_COMPLETE_LINK,
+      operation,
       input_digest: sha256(envelope),
       created_at: issuedAt,
       expires_at: expiresAt,
@@ -293,13 +297,26 @@ export async function completeOidcLink(
       .selectFrom('sso_attempts')
       .where('id', '=', id)
       .where('kind', '=', 'link')
-      .where('operation', '=', readSamlBinding ? samlCompleteLinkOperation : OIDC_COMPLETE_LINK)
+      .where(
+        'operation',
+        'in',
+        readSamlBinding
+          ? [samlCompleteLinkOperation]
+          : [OIDC_COMPLETE_LINK, OIDC_COMPLETE_SCIM_CLAIM],
+      )
       .where('browser_binding_digest', '=', binding)
       .where('input_digest', '=', digest)
       .where('consumed_at', 'is', null)
       .where('expires_at', '>', sql<Date>`clock_timestamp()`)
   const pending = await attempts(db)
-    .select(['organization_id', 'provider_id', 'provider_revision', 'user_id', 'session_id'])
+    .select([
+      'organization_id',
+      'provider_id',
+      'provider_revision',
+      'user_id',
+      'session_id',
+      'operation',
+    ])
     .executeTakeFirst()
   // The shared endpoint may instead have a sign-in completion for this browser.
   if (!pending?.provider_id || pending.provider_revision === null) return undefined
@@ -325,7 +342,11 @@ export async function completeOidcLink(
     return invalid
   }
   const frozen = projection.scimClaim
-  if (frozen && !explicitScimClaims) return invalid
+  if (
+    Boolean(frozen) !== (pending.operation === OIDC_COMPLETE_SCIM_CLAIM) ||
+    (frozen && !explicitScimClaims)
+  )
+    return invalid
   const details = {
     method: protocol,
     providerId: provider.providerId,
