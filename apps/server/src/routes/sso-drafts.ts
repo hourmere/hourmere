@@ -268,7 +268,7 @@ export function ssoDraftRoutes(deps: SsoDraftDeps & OidcProviderTestDeps): Route
         tags: ['SSO'],
         summary: 'Start explicit linking of the caller’s SSO identity',
         description:
-          'Current team member browser session with independent mailbox proof. Follow the authorization URL in the same browser and explicitly complete the pending link. Returns 404 sso_disabled when the provider protocol is off. Explicit SCIM enrollment requires an independently signed-in ordinary member, SCIM provisioning enabled and the owner-bound OIDC provider.',
+          'Current team member browser session with independent mailbox proof. Follow the authorization URL in the same browser and explicitly complete the pending link. Returns 404 sso_disabled when the provider protocol is off. Explicit SCIM enrollment requires an independently signed-in ordinary member, SCIM provisioning enabled and a provider explicitly bound by the owner for a protocol enabled for directory claims.',
         security: [{ session: [] }],
         middleware: [testEnabled, ...sessionMiddleware] as const,
         request: {

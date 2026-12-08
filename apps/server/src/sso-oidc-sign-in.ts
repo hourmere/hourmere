@@ -12,7 +12,7 @@ import { serialize } from 'hono/utils/cookie'
 import { z } from 'zod'
 import { apiBodyLimit } from './body-limit.ts'
 import { createRateLimiter, rateLimitKey } from './rate-limit.ts'
-import { requireSsoEnabled, type SsoCapabilities } from './sso.ts'
+import { requireScimClaimEnabled, requireSsoEnabled, type SsoCapabilities } from './sso.ts'
 import { openSsoProviderConfiguration } from './sso-configuration.ts'
 import { delegationProofCookie, sealDelegationProof } from './sso-delegation-proof.ts'
 import { type FreshProofDeps, runWithFreshProof } from './sso-fresh-proof.ts'
@@ -73,6 +73,7 @@ import { providerRecoveryAuthority, ssoWriteContextAccess } from './sso-recovery
 import { SamlStartRefused, startSamlSignIn } from './sso-saml-start.ts'
 import {
   samlLinkOperation,
+  samlScimClaimOperation,
   samlStateCookie,
   type samlTestBinding,
   sealSamlState,
@@ -449,11 +450,7 @@ export async function linkSsoAccount(
   const attachClaim = input.claimIntent === 'scim_enrollment'
   if (input.scimUserId !== undefined && input.claimIntent === undefined)
     throw new DomainError('invalid', 'invalid_request')
-  if (input.claimIntent !== undefined) {
-    requireSsoEnabled(deps.capabilities, protocol)
-    if (!scimResourcesEnabled || protocol !== 'oidc')
-      throw new DomainError('not_found', 'scim_resources_disabled')
-  }
+  if (attachClaim) requireScimClaimEnabled(deps.capabilities, protocol)
   const invalidClaim = () => new DomainError('invalid', completionInvalid.error)
   const browserCookieName = bindingCookieName(publicUrl)
   const browserDigest = () => browserBindingDigest(readBindingCookie(headers, browserCookieName))
@@ -492,7 +489,12 @@ export async function linkSsoAccount(
         userId: actor.userId,
         sessionId: actor.id,
         organizationId,
-        operation: protocol === 'saml' ? samlLinkOperation : LINK_SSO_ACCOUNT,
+        operation:
+          protocol === 'saml'
+            ? attachClaim
+              ? samlScimClaimOperation
+              : samlLinkOperation
+            : LINK_SSO_ACCOUNT,
         proofMode: 'mailbox',
         input: { ...input, providerId, revision: snapshot?.revision ?? 1 },
         schema: linkInput,
@@ -565,7 +567,14 @@ export async function linkSsoAccount(
               { db: trx, configurationKey, privateTargets: deps.privateTargets ?? [], publicUrl },
               snapshot,
               browserBinding,
-              { kind: 'link', actor, deadline: mailboxProof.expiresAt },
+              scim
+                ? {
+                    kind: 'scim_enrollment',
+                    actor,
+                    deadline: mailboxProof.expiresAt,
+                    claimBinding: { ...binding, scimClaim: scim.binding },
+                  }
+                : { kind: 'link', actor, deadline: mailboxProof.expiresAt },
             )
             const cookie = samlStateCookie(publicUrl, 'link', id)
             return {

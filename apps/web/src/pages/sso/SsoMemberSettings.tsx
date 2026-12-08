@@ -76,7 +76,7 @@ export function SsoMemberSettings({
   const claimProvider = sso?.providers.find(
     ({ id, protocol }) =>
       id === sso.scimClaimProviderId &&
-      protocol !== 'saml' &&
+      (samlEnabled || protocol !== 'saml') &&
       !sso.links.some(({ providerId }) => providerId === id),
   )
   const claimProviderId = claimProvider?.id

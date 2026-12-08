@@ -52,7 +52,11 @@ type Keycloak = Omit<KeycloakRealm, 'close'> & { stop: () => Promise<void> }
 type TokenExchange = 'issued' | 'invalid_code' | 'failed'
 type Admission = 'invitation_only' | 'jit'
 type AuthorizationField = 'state' | 'nonce'
-type RolloutSettings = { scimProvisioningEnabled: boolean; oidcEnabled: boolean | undefined }
+interface RolloutSettings {
+  scimProvisioningEnabled: boolean
+  oidcEnabled?: boolean | undefined
+  samlEnabled?: boolean | undefined
+}
 
 interface AccountState {
   userId: string | null
@@ -544,6 +548,7 @@ export const test = base.extend<
     enforced: boolean
     brokenProvider: boolean
     scimProvisioningEnabled: boolean
+    scimSamlClaimEnabled: boolean
     allowFixtureSignupDomain: boolean
     keyRotation: boolean
     dedicatedKeycloak: boolean
@@ -559,6 +564,7 @@ export const test = base.extend<
   enforced: [false, { option: true }],
   brokenProvider: [false, { option: true }],
   scimProvisioningEnabled: [false, { option: true }],
+  scimSamlClaimEnabled: [false, { option: true }],
   allowFixtureSignupDomain: [false, { option: true }],
   keyRotation: [false, { option: true }],
   dedicatedKeycloak: [false, { option: true }],
@@ -593,6 +599,7 @@ export const test = base.extend<
         enforced,
         brokenProvider,
         scimProvisioningEnabled,
+        scimSamlClaimEnabled,
         allowFixtureSignupDomain,
         keyRotation,
         dedicatedKeycloak,
@@ -680,7 +687,9 @@ export const test = base.extend<
             ...(settings.oidcEnabled !== undefined && {
               SSO_OIDC_ENABLED: String(settings.oidcEnabled),
             }),
-            ...(samlEnabled !== undefined && { SSO_SAML_ENABLED: String(samlEnabled) }),
+            ...(settings.samlEnabled !== undefined && {
+              SSO_SAML_ENABLED: String(settings.samlEnabled),
+            }),
             SCIM_PROVISIONING_ENABLED: String(settings.scimProvisioningEnabled),
             SSO_ENCRYPTION_KEY: configurationKey.toString('base64'),
             SSO_PRIVATE_TARGETS: issuer.host,
@@ -689,7 +698,7 @@ export const test = base.extend<
             MICROSOFT_CLIENT_ID: client.clientId,
             MICROSOFT_CLIENT_SECRET: client.clientSecret,
           })
-        const initial = configFor({ scimProvisioningEnabled, oidcEnabled })
+        const initial = configFor({ scimProvisioningEnabled, oidcEnabled, samlEnabled })
         const pool = createAuthPool(owned.url, initial.signup)
         authPool = pool
         const oidcEndpoint = `${idp.issuer}/protocol/openid-connect`
@@ -713,7 +722,10 @@ export const test = base.extend<
         }
         const composeApp = async (config: typeof initial) => {
           const { signup } = config
-          const capabilities = productionSsoCapabilities(config)
+          const capabilities = {
+            ...productionSsoCapabilities(config),
+            ...(scimSamlClaimEnabled && { scimSamlClaimEnabled }),
+          }
           const mailbox = mailboxProofSink({ db, capabilities, publicUrl: url, secret })
           const auth = createAuth({
             pool,
@@ -743,6 +755,7 @@ export const test = base.extend<
           const app = createApp(
             productionAppOptions({
               config,
+              ...(scimSamlClaimEnabled && { scimSamlClaimEnabled }),
               db,
               auth,
               resolveCaller: createCallerResolver({

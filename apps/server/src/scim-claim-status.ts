@@ -36,7 +36,11 @@ export async function listScimClaimStatus(
   db: Db,
   scope: { organizationId: string; connectionId: string; providerId: string | null },
   cursor: string | undefined,
-  options: { includeRenewalDetails: boolean; signup: SignupPolicy | undefined },
+  options: {
+    includeRenewalDetails: boolean
+    signup: SignupPolicy | undefined
+    protocols: readonly ('oidc' | 'saml')[]
+  },
 ) {
   const { organizationId, connectionId, providerId } = scope
   const { rows } = await sql<ClaimStatusRow>`
@@ -50,7 +54,8 @@ export async function listScimClaimStatus(
         ON domain.organization_id = relation.organization_id AND domain.id = relation.domain_id
       CROSS JOIN read_clock
       WHERE provider.organization_id = ${organizationId}::uuid AND provider.id = ${providerId}::uuid
-        AND provider.protocol = 'oidc' AND provider.enabled AND provider.retired_at IS NULL
+        AND provider.protocol = ANY(${options.protocols}::text[])
+        AND provider.enabled AND provider.retired_at IS NULL
         AND domain.retired_at IS NULL AND domain.verified_at IS NOT NULL
         AND domain.last_check_outcome = 'positive' AND domain.verification_expires_at > read_clock.now
     ),

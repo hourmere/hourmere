@@ -79,8 +79,7 @@ lists the exact requests exercised by the Keycloak fixture.
 
 Directory attachment requires SCIM provisioning, OIDC enabled on the instance and
 an explicit owner binding to an enabled OIDC provider on the same team. The provider
-needs current, positively rechecked domain verification. SAML is available for
-ordinary team sign-in. Directory attachment through SAML is unavailable.
+needs current, positively rechecked domain verification.
 
 1. As a team owner, switch to the team and open **Settings → Directory claims**.
    With an existing SCIM connection, choose the provider under **SSO connection**,
@@ -115,6 +114,21 @@ same User and sends no invitation. Ask the member to start attachment again. An
 inactive entry cannot be attached or renewed. A just-renewed claim can still expire
 while provisioning or OIDC is off. Historical claims issued before Hourmere recorded
 their purpose are ineligible for this attachment and renewal flow.
+
+## Attach an existing member through SAML
+
+SAML directory attachment is in acceptance testing. Hourmere deployments currently
+offer OIDC for directory attachment. After SAML attachment is released, it will use
+the same procedure and eligibility requirements. The team owner must explicitly bind
+an enabled SAML provider with current, positively rechecked domain verification, and
+the instance must have both SCIM and SAML enabled.
+
+Start with an independent Hourmere session and verify your Hourmere mailbox. The SAML
+provider must return a signed assertion with your stable identifier and the address
+you proved through Hourmere.
+Review consent and select **Confirm directory attachment** in the original browser. A
+copied confirmation cannot be used in another browser. A session created by team SAML
+sign-in remains ineligible even after the team sign-in method is unlinked.
 
 ## Invitations and initial sync
 
@@ -200,7 +214,8 @@ provisioning traffic after a restore.
 
 In the same pilot team, prepare an attached member, a pending claim and an eligible
 expired claim to check renewal. Try each control separately, restoring it before
-trying the next one.
+trying the next one. Use OIDC today and repeat with a SAML-bound pilot after SAML
+directory attachment is released.
 
 1. **Team binding:** As the owner, under **Settings → Directory claims**, select
    **No SSO connection selected**, save the binding and complete fresh verification.
@@ -209,14 +224,16 @@ trying the next one.
    even with the same provider. If enforcement prevents the owner from getting fresh SSO
    proof, use the existing [SSO recovery](/docs/sso#repair-a-provider-during-recovery)
    procedure first.
-2. **SCIM off, OIDC on:** Follow the SCIM rollback steps above. Verify that starting,
-   confirming and renewing a claim are unavailable and that ordinary OIDC sign-in and
-   linking still work under the team's SSO policy.
-3. **OIDC off, SCIM on:** Set `SSO_OIDC_ENABLED=false` and recreate the app and workers
-   using the same procedure. Verify that SCIM still responds to an authorized
-   provisioning request and that OIDC sign-in, linking, claim start, confirmation and
-   renewal are unavailable. Enforced teams still require a current proof from an
-   enabled protocol or [SSO recovery](/docs/sso#what-off-means).
+2. **SCIM off, bound protocol on:** Follow the SCIM rollback steps above. Verify that
+   starting, confirming and renewing a claim are unavailable and that ordinary sign-in
+   and linking through the bound protocol still work under the team's SSO policy.
+3. **Bound protocol off, SCIM on:** For OIDC, set `SSO_OIDC_ENABLED=false`. For SAML,
+   set `SSO_SAML_ENABLED=false`. Recreate the app and workers using the same procedure.
+   Keep the other SSO protocol enabled to verify that its setting cannot authorize a
+   claim for the disabled provider. Verify that SCIM still responds to an authorized
+   provisioning request and that the disabled protocol's sign-in, linking, claim start,
+   confirmation and renewal are unavailable. Enforced teams still require a current proof
+   from an enabled protocol or [SSO recovery](/docs/sso#what-off-means).
 
 After each check, verify that the attached member still has the same directory attachment,
 SSO link and membership. The pending claim stays unattached, and its original expiry
@@ -250,7 +267,7 @@ SCIM 邀请邮件以身份提供商代表团队的名义发出，语言沿用邀
 ### 通过 OIDC 关联现有成员
 
 目录关联需要启用 SCIM 和 OIDC，并由团队所有者明确绑定本团队已启用的 OIDC 提供方。提供方的域名验证必须仍在
-有效期内，且最近一次复查成功。SAML 可用于普通团队登录，目前无法用于目录关联。
+有效期内，且最近一次复查成功。
 
 1. 团队所有者切换到目标团队，打开**设置 → 目录认领**。团队已有 SCIM 连接时，在**单点登录连接**中选择
    OIDC 提供方，点击**保存绑定**，在同一浏览器中重新验证身份。管理员可查看认领状态和到期时间，绑定和续期由所有者操作。
@@ -270,6 +287,15 @@ SCIM 邀请邮件以身份提供商代表团队的名义发出，语言沿用邀
 不会发送邀请。续期后请成员重新开始关联。停用的目录条目无法认领或续期。关闭 SCIM 或 OIDC 期间，认领仍会到期。
 在 Hourmere 开始记录认领用途前签发的历史认领不适用此关联和续期流程。
 
+### 通过 SAML 关联现有成员
+
+SAML 目录关联正在验收，目前部署的 Hourmere 通过 OIDC 提供目录关联功能。SAML 目录关联发布后，沿用上述操作及资格要求。
+实例须启用 SCIM 和 SAML，团队所有者须明确绑定本团队已启用的 SAML 提供方。域名验证须仍在有效期内，且最近一次复查成功。
+
+请使用独立的 Hourmere 会话开始并验证邮箱。SAML 提供方须在签名断言中声明稳定的身份标识及你通过 Hourmere 验证的邮箱。请在原浏览器
+核对同意内容并点击**确认关联目录**。复制确认请求到其他浏览器无法完成关联。使用团队 SAML 登录建立的会话即使解除登录关联后，
+也无法用于目录认领。
+
 目录停用成员时会暂停其受管团队访问，并撤销相关会话、API 密钥和 MCP OAuth 授权。
 如果子团队所有者已将该受管成员提升为管理员，父目录对该用户的停用或删除会整体返回 403，
 父子团队的状态均保持原样。子团队的审计日志会记录受管成员和访问凭证的变更。
@@ -284,14 +310,16 @@ SCIM 邀请邮件以身份提供商代表团队的名义发出，语言沿用邀
 ### 演练目录关联回退
 
 在同一个测试团队中准备一位已关联成员、一条待认领记录及一条符合续期条件的过期认领。每次只调整一个开关，验证后恢复原设置，再演练下一项。
+目前可用 OIDC 演练。SAML 目录关联发布后，可在绑定 SAML 提供方的测试团队重复演练。
 
 1. **清除团队绑定。** 所有者在**设置 → 目录认领**中选择**未选择单点登录连接**，保存并重新验证身份。验证无法发起新关联、
    确认清除前已进入确认步骤的尝试或续期认领。即使恢复同一提供方的绑定，成员也必须重新开始关联。强制单点登录导致所有者无法
    重新认证时，先按[单点登录恢复流程](/docs/sso#repair-a-provider-during-recovery)操作。
-2. **关闭 SCIM，保留 OIDC。** 按上述步骤设置 `SCIM_PROVISIONING_ENABLED=false` 并重建各进程。验证不能发起、确认或续期
-   目录认领，同时确认普通 OIDC 登录和关联仍按团队策略运行。
-3. **关闭 OIDC，保留 SCIM。** 设置 `SSO_OIDC_ENABLED=false` 并重建应用及后台进程。验证授权的 SCIM 请求仍能成功，
-   OIDC 登录、关联以及目录认领的发起、确认和续期均不可用。强制单点登录的团队仍需要启用协议的有效凭证，
+2. **关闭 SCIM，保留绑定提供方的协议。** 按上述步骤设置 `SCIM_PROVISIONING_ENABLED=false` 并重建各进程。
+   验证不能发起、确认或续期目录认领，同时确认该协议的普通登录和关联仍按团队策略运行。
+3. **关闭绑定提供方的协议，保留 SCIM。** OIDC 使用 `SSO_OIDC_ENABLED=false`，SAML 使用 `SSO_SAML_ENABLED=false`，
+   然后重建应用及后台进程。保留另一种单点登录协议，验证它无法替已关闭的提供方授权目录认领。确认授权的 SCIM 请求仍能成功，
+   已关闭协议的登录、关联以及目录认领的发起、确认和续期均不可用。强制单点登录的团队仍需要启用协议的有效凭证，
    或使用[单点登录恢复](/docs/sso#what-off-means)。
 
 每项演练后检查已关联成员的目录关联、登录关联和成员资格均保留，待处理认领仍未关联，原到期时间继续生效。

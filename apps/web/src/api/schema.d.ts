@@ -3087,7 +3087,7 @@ export interface paths {
         put?: never;
         /**
          * Renew an expired directory enrollment claim
-         * @description Requires SCIM provisioning, OIDC and a current provider binding. Requires a verified current owner in the active team, exact same-origin Origin, the expected organization header and fresh administration proof. Omit Authorization. A successful renewal creates a new invitation-free claim for the same active User.
+         * @description Requires SCIM provisioning and a current provider binding for a protocol enabled for directory claims. Requires a verified current owner in the active team, exact same-origin Origin, the expected organization header and fresh administration proof. Omit Authorization. A successful renewal creates a new invitation-free claim for the same active User.
          */
         post: operations["renewScimClaim"];
         delete?: never;
@@ -5771,7 +5771,7 @@ export interface paths {
         put?: never;
         /**
          * Start explicit linking of the caller’s SSO identity
-         * @description Current team member browser session with independent mailbox proof. Follow the authorization URL in the same browser and explicitly complete the pending link. Returns 404 sso_disabled when the provider protocol is off. Explicit SCIM enrollment requires an independently signed-in ordinary member, SCIM provisioning enabled and the owner-bound OIDC provider.
+         * @description Current team member browser session with independent mailbox proof. Follow the authorization URL in the same browser and explicitly complete the pending link. Returns 404 sso_disabled when the provider protocol is off. Explicit SCIM enrollment requires an independently signed-in ordinary member, SCIM provisioning enabled and a provider explicitly bound by the owner for a protocol enabled for directory claims.
          */
         post: operations["linkSsoAccount"];
         /**
@@ -8862,7 +8862,7 @@ export interface components {
             scimClaimManagement?: true;
             /**
              * Format: uuid
-             * @description The bound OIDC provider available for explicit directory attachment to an eligible team member. This field does not depend on whether a matching claim exists.
+             * @description The bound SSO provider available for explicit directory attachment to an eligible team member. This field does not depend on whether a matching claim exists.
              */
             scimClaimProviderId?: string;
         };
@@ -9952,6 +9952,11 @@ export interface components {
                 /** Format: uuid */
                 nextCursor: string | null;
                 providerAvailable: boolean;
+                /**
+                 * @description The owner can select a SAML provider for directory claims when available.
+                 * @enum {boolean}
+                 */
+                samlProviderSelection?: true;
             };
         };
         ScimTeamMapping: {

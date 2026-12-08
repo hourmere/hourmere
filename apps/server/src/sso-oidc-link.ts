@@ -22,11 +22,12 @@ import {
 } from './sso-oidc-completion.ts'
 import { findOidcLink, normalizeOidcMailbox } from './sso-oidc-session.ts'
 import type { verifyOidcIdToken } from './sso-oidc-verifier.ts'
-import { samlCompleteLinkOperation } from './sso-saml-state.ts'
+import { samlCompleteLinkOperation, samlCompleteScimClaimOperation } from './sso-saml-state.ts'
 import {
   lockScimClaimCandidate,
   matchesScimClaimBinding,
   type ScimClaimBinding,
+  scimClaimBinding,
 } from './sso-scim-claim.ts'
 
 export { LINK_SSO_ACCOUNT }
@@ -115,6 +116,7 @@ const samlResultSchema = z.strictObject({
     .min(1)
     .refine((subject) => Buffer.byteLength(subject) <= 1024),
   mailboxDigest: z.hex().length(64),
+  scimClaim: scimClaimBinding.optional(),
 })
 type LinkBinding = z.infer<typeof oidcLinkBinding>
 type LinkActor = {
@@ -141,7 +143,8 @@ export async function stageSsoLinkResult(
   const { id } = await trx.selectNoFrom(sql<string>`uuidv7()`.as('id')).executeTakeFirstOrThrow()
   const envelope = sealOidcCompletion(configurationKey, provider, id, binding, projection)
   let operation = OIDC_COMPLETE_LINK
-  if ('requestId' in projection) operation = samlCompleteLinkOperation
+  if ('requestId' in projection)
+    operation = projection.scimClaim ? samlCompleteScimClaimOperation : samlCompleteLinkOperation
   else if (projection.scimClaim) operation = OIDC_COMPLETE_SCIM_CLAIM
   await trx
     .insertInto('sso_attempts')
@@ -209,10 +212,20 @@ async function lockOidcScimAttachment(
 
   // The subject must resolve to the frozen live link, if any. A fresh ceremony
   // can relink a retired subject under the ordinary explicit linking rules.
-  const lastLink = await findOidcLink(trx, provider, { issuer: context.issuer, subject })
+  await requireScimClaimSubject(trx, provider, context.issuer, subject, frozen)
+  return current
+}
+
+export async function requireScimClaimSubject(
+  trx: Db,
+  provider: SsoProviderRevision,
+  issuer: string,
+  subject: string,
+  frozen: ScimClaimBinding,
+) {
+  const lastLink = await findOidcLink(trx, provider, { issuer, subject })
   const liveLinkId = lastLink?.retired_at === null ? lastLink.id : undefined
   if (liveLinkId !== frozen.link?.id) throw new OidcAttemptRefused()
-  return current
 }
 
 /** Freeze the validated IdP subject for a later explicit, same-origin completion. */
@@ -289,9 +302,13 @@ export async function completeOidcLink(
     envelope: string | undefined
   },
   readActor: () => Promise<OidcTestActor | null | undefined>,
-  readSamlBinding?: (requestId: string) => unknown,
+  saml?: { scimEnrollment: boolean; readBinding: (requestId: string) => unknown },
 ) {
-  const protocol = readSamlBinding ? 'saml' : 'oidc'
+  const protocol = saml ? 'saml' : 'oidc'
+  const claimOperation = saml ? samlCompleteScimClaimOperation : OIDC_COMPLETE_SCIM_CLAIM
+  const operations = saml
+    ? [saml.scimEnrollment ? claimOperation : samlCompleteLinkOperation]
+    : [OIDC_COMPLETE_LINK, claimOperation]
   const binding = browserBindingDigest(browserBinding)
   if (!binding || !isOidcCompletionEnvelope(envelope)) return invalid
   const digest = sha256(envelope)
@@ -300,13 +317,7 @@ export async function completeOidcLink(
       .selectFrom('sso_attempts')
       .where('id', '=', id)
       .where('kind', '=', 'link')
-      .where(
-        'operation',
-        'in',
-        readSamlBinding
-          ? [samlCompleteLinkOperation]
-          : [OIDC_COMPLETE_LINK, OIDC_COMPLETE_SCIM_CLAIM],
-      )
+      .where('operation', 'in', operations)
       .where('browser_binding_digest', '=', binding)
       .where('input_digest', '=', digest)
       .where('consumed_at', 'is', null)
@@ -334,19 +345,27 @@ export async function completeOidcLink(
   let requestId: string | undefined
   try {
     const result = openOidcCompletion(configurationKey, provider, id, binding, envelope)
-    if (readSamlBinding) {
-      const saml = samlResultSchema.parse(result)
-      requestId = saml.requestId
-      const initial = oidcLinkBinding.parse(readSamlBinding(requestId))
-      if (initial.scimClaim || initial.mailboxDigest !== saml.mailboxDigest) return invalid
-      projection = { ...initial, subject: saml.subject }
+    if (saml) {
+      const staged = samlResultSchema.parse(result)
+      requestId = staged.requestId
+      const initial = oidcLinkBinding.parse(saml.readBinding(requestId))
+      if (
+        initial.mailboxDigest !== staged.mailboxDigest ||
+        Boolean(initial.scimClaim) !== saml.scimEnrollment ||
+        Boolean(staged.scimClaim) !== saml.scimEnrollment ||
+        (initial.scimClaim &&
+          staged.scimClaim &&
+          !matchesScimClaimBinding(initial.scimClaim, staged.scimClaim))
+      )
+        return invalid
+      projection = { ...initial, subject: staged.subject }
     } else projection = resultSchema.parse(result)
   } catch {
     return invalid
   }
   const frozen = projection.scimClaim
   if (
-    Boolean(frozen) !== (pending.operation === OIDC_COMPLETE_SCIM_CLAIM) ||
+    Boolean(frozen) !== (pending.operation === claimOperation) ||
     (frozen && !scimResourcesEnabled)
   )
     return invalid
@@ -435,7 +454,7 @@ export async function completeOidcLink(
           userId: actor.userId,
         })
       }
-      if (readSamlBinding || scim) {
+      if (saml || scim) {
         const { live } = await trx
           .selectNoFrom(
             sql<boolean>`least(

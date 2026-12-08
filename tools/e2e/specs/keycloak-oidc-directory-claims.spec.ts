@@ -499,7 +499,10 @@ test('ordinary Keycloak linking leaves a matching directory User pending', async
 test.describe('with a SAML binding', () => {
   test.use({ protocol: 'saml' })
 
-  test('the enabled protocol cannot attach a directory claim', async ({ page, keycloak: app }) => {
+  test('production keeps directory attachment hard-off for the enabled SAML protocol', async ({
+    page,
+    keycloak: app,
+  }) => {
     const { id: scimUserId } = await app.provisionLinkableUser()
     const before = await claimState(app, scimUserId)
     expect((await binding(app)).sso_provider_id).toBe(app.providerId)

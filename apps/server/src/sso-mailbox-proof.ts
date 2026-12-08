@@ -38,6 +38,7 @@ import {
   samlAdmissionOperation,
   samlLinkOperation,
   samlMailboxOperation,
+  samlScimClaimOperation,
 } from './sso-saml-state.ts'
 import { ssoStorageDiagnostic } from './sso-storage-errors.ts'
 
@@ -238,6 +239,12 @@ function attemptEnabled(
     'capabilities' | 'scimMappingConsentEnabled' | 'ownershipTransferEnabled' | 'customRolesEnabled'
   >,
 ) {
+  if (attempt.operation === samlScimClaimOperation)
+    return (
+      capabilities.ssoSamlEnabled === true &&
+      capabilities.scimSamlClaimEnabled === true &&
+      capabilities.scimResourcesEnabled === true
+    )
   if (
     attempt.operation === samlLinkOperation ||
     attempt.operation === samlMailboxOperation ||

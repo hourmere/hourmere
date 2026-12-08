@@ -52,14 +52,14 @@ admission requires instance signup eligibility and is refused with closed signup
 OIDC off, the sign-in and member-link controls are hidden and the link and admission
 requests are refused.
 
-The directory-claim cases enable `SCIM_PROVISIONING_ENABLED` and use Settings to bind and
+The OIDC directory-claim cases enable `SCIM_PROVISIONING_ENABLED` and use Settings to bind and
 clear a provider, renew an expired claim, and attach an intended User through mailbox
 proof and a real OIDC callback. The rollback drill rebuilds the app on the same origin and
 disposable database with SCIM and OIDC turned off independently. It checks that starts,
 renewals and confirmations fail with either setting off and that pending and completed
 attachments preserve their state. Ordinary OIDC linking leaves a matching claim pending,
 and ordinary sign-in remains available with SCIM off. The SAML-binding case checks that
-the SAML protocol can still link accounts but cannot attach a directory claim. The cases
+the production switch keeps SAML directory claims unavailable. The cases
 also check administrator read-only access and isolation in an unrelated team.
 
 With the shared Chrome endpoint configured, set `HOURMERE_DIRECTORY_CLAIM_SCREENSHOTS`
@@ -84,6 +84,15 @@ whether or not an Hourmere account already exists for the asserted email. The ca
 explicit invitation acceptance with closed signup, JIT admission with open signup, and
 JIT refusal with closed signup. With the SAML setting off, the link and admission
 entries are hidden and their requests are refused.
+
+The SAML directory-claim spec injects the in-process pilot capability while production
+keeps it hard-off. An owner binds the team's SCIM connection, then an independently
+signed-in member proves their mailbox, returns from Keycloak with a signed assertion and
+confirms the intended attachment in the original browser. The fixture checks database and
+SCIM projections and rejects a copied attempt, an ordinary-link or OIDC completion for the
+claim, and a duplicate ACS delivery to the peer process. The rollback drill clears and
+restores the binding, turns SCIM and SAML off independently, and checks stale attempts,
+renewal and completed attachments. Ordinary SAML self-link leaves a matching claim pending.
 
 Docker Compose bridge changes on the LAN gate host can interrupt the shared Chrome's
 loopback navigations during a Keycloak round trip. The gate runs its Docker job to

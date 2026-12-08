@@ -12,7 +12,7 @@ import { HTTPException } from 'hono/http-exception'
 import { sql } from 'kysely'
 import { z } from 'zod'
 import { listScimClaimStatus } from './scim-claim-status.ts'
-import { requireSsoEnabled } from './sso.ts'
+import { requireSsoEnabled, scimClaimProtocolReleased, scimClaimProtocols } from './sso.ts'
 import { type FreshProofDeps, runWithFreshProof } from './sso-fresh-proof.ts'
 import { EXPECTED_ORGANIZATION_HEADER, organizationContextWriteLock } from './team-management.ts'
 
@@ -100,17 +100,35 @@ export async function getScimSsoBinding(
       providerId: null,
       revision: null,
     }
-    if (deps.capabilities.scimResourcesEnabled !== true || !deps.capabilities.ssoOidcEnabled)
-      return binding
+    const protocols =
+      deps.capabilities.scimResourcesEnabled === true ? scimClaimProtocols(deps.capabilities) : []
+    const storedSamlBinding =
+      protocols.length === 0 &&
+      deps.capabilities.scimSamlClaimEnabled === true &&
+      binding.providerId !== null &&
+      (await trx
+        .selectFrom('sso_providers')
+        .select('id')
+        .where('organization_id', '=', organizationId)
+        .where('id', '=', binding.providerId)
+        .where('protocol', '=', 'saml')
+        .executeTakeFirst())
+    if (protocols.length === 0 && !storedSamlBinding) return binding
     const claims = binding.connectionId
       ? await listScimClaimStatus(
           trx,
           { organizationId, connectionId: binding.connectionId, providerId: binding.providerId },
           cursor,
-          { includeRenewalDetails: manager.role === 'owner', signup: deps.signup },
+          { includeRenewalDetails: manager.role === 'owner', signup: deps.signup, protocols },
         )
       : { items: [], nextCursor: null, providerAvailable: false }
-    return { ...binding, claims }
+    return {
+      ...binding,
+      claims: {
+        ...claims,
+        ...(protocols.includes('saml') && { samlProviderSelection: true as const }),
+      },
+    }
   })
 }
 
@@ -125,6 +143,8 @@ async function requireBindingProvider(deps: FreshProofDeps, db: Db, teamId: stri
     .executeTakeFirst()
   if (!provider) throw new DomainError('conflict', 'scim_sso_binding_provider_unavailable')
   requireSsoEnabled(deps.capabilities, provider.protocol === 'saml' ? 'saml' : 'oidc')
+  if (!scimClaimProtocolReleased(deps.capabilities, provider.protocol))
+    throw new DomainError('not_found', 'sso_disabled')
 
   // The background recheck can write the domain independently of the organization lock.
   const domain = await db

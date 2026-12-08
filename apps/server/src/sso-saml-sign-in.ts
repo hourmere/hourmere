@@ -14,7 +14,7 @@ import { sql } from 'kysely'
 import { z } from 'zod'
 import { apiBodyLimit, routeBodyLimit } from './body-limit.ts'
 import { createRateLimiter, rateLimitKey } from './rate-limit.ts'
-import { requireSsoEnabled, type SsoCapabilities } from './sso.ts'
+import { requireSsoEnabled, type SsoCapabilities, scimClaimProtocolReleased } from './sso.ts'
 import { openSsoProviderConfiguration, type SsoProviderRevision } from './sso-configuration.ts'
 import { databaseInstantText } from './sso-database-clock.ts'
 import { delegationProofCookie, sealDelegationProof } from './sso-delegation-proof.ts'
@@ -49,7 +49,9 @@ import {
 import {
   completeOidcLink,
   lockOidcLinkActor,
+  lockOidcLinkDomain,
   oidcLinkReturnPath,
+  requireScimClaimSubject,
   stageSsoLinkResult,
 } from './sso-oidc-link.ts'
 import {
@@ -85,6 +87,8 @@ import {
   samlLinkOperation,
   samlProviderConfig,
   samlRelayAttemptId,
+  samlScimClaimIntent,
+  samlScimClaimOperation,
   samlServiceProviderUrls,
   samlStartOperation,
   samlStateCookie,
@@ -100,6 +104,7 @@ import {
   type VerifiedSamlResponse,
   verifySamlResponse,
 } from './sso-saml-verifier.ts'
+import { lockScimClaimCandidate, matchesSamlClaimRelay } from './sso-scim-claim.ts'
 
 const persistentNameId = 'urn:oasis:names:tc:SAML:2.0:nameid-format:persistent'
 const confirmationLabels: Record<InterfaceLanguage, { link: string; continue: string }> = {
@@ -109,6 +114,32 @@ const confirmationLabels: Record<InterfaceLanguage, { link: string; continue: st
   fr: { link: 'Associer le compte', continue: 'Continuer' },
   es: { link: 'Vincular cuenta', continue: 'Continuar' },
   'pt-BR': { link: 'Vincular conta', continue: 'Continuar' },
+}
+const claimConfirmation: Record<InterfaceLanguage, { label: string; consent: string }> = {
+  en: {
+    label: 'Confirm directory attachment',
+    consent: 'Your directory can suspend or remove your membership in this team.',
+  },
+  'zh-CN': {
+    label: '确认关联目录',
+    consent: '你的目录可以暂停或移除你在此团队中的成员资格。',
+  },
+  de: {
+    label: 'Verzeichnisverknüpfung bestätigen',
+    consent: 'Dein Verzeichnis kann deine Mitgliedschaft in diesem Team aussetzen oder beenden.',
+  },
+  fr: {
+    label: 'Confirmer l’association à l’annuaire',
+    consent: 'Votre annuaire peut suspendre ou supprimer votre adhésion à cette équipe.',
+  },
+  es: {
+    label: 'Confirmar la vinculación con el directorio',
+    consent: 'Tu directorio puede suspender o eliminar tu pertenencia a este equipo.',
+  },
+  'pt-BR': {
+    label: 'Confirmar vínculo com o diretório',
+    consent: 'Seu diretório pode suspender ou remover sua participação nesta equipe.',
+  },
 }
 const emailAddress = z.email().max(320)
 const errorPath = '/sign-in?error=unable_to_create_session'
@@ -204,18 +235,19 @@ function correlatedSamlRequest(
   { organizationId, providerId, revision }: SsoProviderRevision,
   requestId: string,
   relayState: string,
-  kind: 'test' | 'link' | 'sign_in' | 'step_up',
+  kind: 'test' | 'link' | 'sign_in' | 'step_up' | typeof samlScimClaimIntent,
 ) {
   const operations = {
     test: samlTestOperation,
     link: samlLinkOperation,
     sign_in: samlStartOperation,
     step_up: samlStepUpOperation,
+    [samlScimClaimIntent]: samlScimClaimOperation,
   }
   return db
     .selectFrom('sso_attempts')
     .where('id', '=', requestId)
-    .where('kind', '=', kind === 'step_up' ? 'link' : kind)
+    .where('kind', '=', kind === 'step_up' || kind === samlScimClaimIntent ? 'link' : kind)
     .where('operation', '=', operations[kind])
     .where('organization_id', '=', organizationId)
     .where('provider_id', '=', providerId)
@@ -430,10 +462,11 @@ async function stageSamlCompletion(
   relayState: string,
   response: VerifiedSamlResponse,
   scimResourcesEnabled: boolean,
-  ceremony?: { kind: 'link' | 'step_up'; actor: OidcTestActor },
+  ceremony?: { kind: 'link' | 'step_up' | typeof samlScimClaimIntent; actor: OidcTestActor },
 ) {
   const { organizationId, providerId, revision } = provider
   const { actor } = ceremony ?? {}
+  const scimEnrollment = ceremony?.kind === samlScimClaimIntent
   const { issuer, attributes } = response.assertion
   const subject = stableSamlSubject(response, provider.spEntityId, provider.subjectAttribute)
   const [email, ...otherEmails] = Object.hasOwn(attributes, 'email') ? (attributes.email ?? []) : []
@@ -455,7 +488,8 @@ async function stageSamlCompletion(
         .executeTakeFirst()
     }
     const local =
-      actor && (await lockOidcLinkActor(trx, organizationId, actor, scimResourcesEnabled))
+      actor &&
+      (await lockOidcLinkActor(trx, organizationId, actor, scimResourcesEnabled, scimEnrollment))
     await lockOidcProvider(trx, provider, true, 'saml')
     const correlated = correlatedSamlRequest(
       trx,
@@ -554,26 +588,78 @@ async function stageSamlCompletion(
     )
     if (actor) {
       if (local?.mailbox !== identity.mailbox) return undefined
+      const mailboxDigest = sha256(identity.mailbox)
+      let scim: Awaited<ReturnType<typeof lockScimClaimCandidate>>
+      let domainDeadline: string | undefined
+      if (scimEnrollment) {
+        if (local.member.role !== 'member') return undefined
+        const domain = await lockOidcLinkDomain(trx, provider, local.mailbox)
+        scim = await lockScimClaimCandidate(trx, provider, {
+          userId: local.user.id,
+          signInSource: local.session.sign_in_source,
+          mailbox: local.mailbox,
+        })
+        if (
+          !scim ||
+          !matchesSamlClaimRelay(
+            configurationKey,
+            {
+              id: requestId,
+              browserDigest: request.browser_binding_digest,
+              memberId: local.member.id,
+              mailboxDigest,
+              domainId: domain.id,
+              domainGeneration: domain.generation,
+              scimClaim: scim.binding,
+            },
+            relayState,
+          )
+        )
+          return undefined
+        await requireScimClaimSubject(
+          trx,
+          provider,
+          identity.issuer,
+          identity.subject,
+          scim.binding,
+        )
+        domainDeadline = domain.deadline
+      }
       const { expiresAt } = await trx
         .selectNoFrom(
           databaseInstantText(sql`least(
             ${signInDeadline.round({ smallestUnit: 'microsecond', roundingMode: 'floor' }).toString()}::timestamptz,
-            ${local.session.deadline}::timestamptz
+            ${local.session.deadline}::timestamptz, ${scim?.deadline ?? null}::timestamptz,
+            ${domainDeadline ?? null}::timestamptz
           )`).as('expiresAt'),
         )
         .executeTakeFirstOrThrow()
-      if (samlRequestExpired(Temporal.Instant.from(expiresAt), now)) return undefined
+      const issuedAt = scim ? await samlDatabaseNow(trx) : now
+      const expiry = Temporal.Instant.from(expiresAt)
+      if (samlRequestExpired(expiry, issuedAt)) return undefined
       const pending = await stageSsoLinkResult(
         trx,
         configurationKey,
         provider,
         actor,
         request.browser_binding_digest,
-        { requestId, subject: identity.subject, mailboxDigest: sha256(identity.mailbox) },
-        now.toString(),
+        {
+          requestId,
+          subject: identity.subject,
+          mailboxDigest,
+          ...(scim && { scimClaim: scim.binding }),
+        },
+        issuedAt.toString(),
         expiresAt,
       )
-      return { id: pending.id, result: pending.envelope, kind: 'link-result' as const }
+      if (scim && samlRequestExpired(expiry, await samlDatabaseNow(trx)))
+        throw new SamlTimingError('request_expired')
+      return {
+        id: pending.id,
+        result: pending.envelope,
+        kind: 'link-result' as const,
+        scimEnrollment,
+      }
     }
     const link = candidate
     if (link?.retired_at) return undefined
@@ -806,6 +892,7 @@ export function samlSignInRoutes({
   readSession,
 }: SamlSignInDeps): SamlSignInModule {
   const scimResourcesEnabled = capabilities.scimResourcesEnabled === true
+  const scimClaimsEnabled = scimResourcesEnabled && scimClaimProtocolReleased(capabilities, 'saml')
   const deliveries = createRateLimiter({ limit: 30, windowSeconds: 60 })
   const completions = createRateLimiter({ limit: 30, windowSeconds: 60 })
   const guard: MiddlewareHandler = async (c, next) => {
@@ -890,7 +977,11 @@ export function samlSignInRoutes({
             .executeTakeFirst()
           if (!request) return refuse()
           const test = request.kind === 'test' && request.operation === samlTestOperation
-          const link = request.kind === 'link' && request.operation === samlLinkOperation
+          const scimEnrollment =
+            request.kind === 'link' && request.operation === samlScimClaimOperation
+          if (scimEnrollment && !scimClaimsEnabled) return refuse()
+          const link =
+            scimEnrollment || (request.kind === 'link' && request.operation === samlLinkOperation)
           const stepUp = request.kind === 'link' && request.operation === samlStepUpOperation
           const signIn = request.kind === 'sign_in' && request.operation === samlStartOperation
           if (
@@ -917,6 +1008,7 @@ export function samlSignInRoutes({
             id: string
             result: string
             kind?: 'result' | 'link-result' | 'mailbox' | 'admission'
+            scimEnrollment?: boolean
           }) => {
             const cookie =
               pending.kind === 'admission'
@@ -928,7 +1020,10 @@ export function samlSignInRoutes({
             })
             if (pending.kind === 'mailbox' || pending.kind === 'admission')
               return c.redirect(`${MAILBOX_PROOF_CONFIRM_PATH}#attempt=${pending.id}&saml=1`, 303)
-            const intent = pending.kind === 'link-result' ? '&intent=link' : ''
+            const intent =
+              pending.kind === 'link-result'
+                ? `&intent=${pending.scimEnrollment ? samlScimClaimIntent : 'link'}`
+                : ''
             return c.redirect(`${SAML_COMPLETE_PATH}?attemptId=${pending.id}${intent}`, 303)
           }
           const stageTest = (verdict: VerifiedSamlResponse | SamlTestFailure) => {
@@ -1000,7 +1095,7 @@ export function samlSignInRoutes({
               scimResourcesEnabled,
               (link || stepUp) && request.user_id && request.session_id
                 ? {
-                    kind: stepUp ? 'step_up' : 'link',
+                    kind: stepUp ? 'step_up' : scimEnrollment ? samlScimClaimIntent : 'link',
                     actor: { userId: request.user_id, id: request.session_id },
                   }
                 : undefined,
@@ -1025,20 +1120,32 @@ export function samlSignInRoutes({
         if (c.req.method === 'GET') {
           const query = new URL(c.req.url).searchParams
           const id = samlId.safeParse(query.get('attemptId'))
-          const link = query.get('intent') === 'link'
-          if (!id.success || query.size !== (link ? 2 : 1)) return c.json(completionInvalid, 400)
+          const intent = query.get('intent')
+          const scimEnrollment = intent === samlScimClaimIntent
+          const link = intent === 'link' || scimEnrollment
+          if (
+            !id.success ||
+            query.size !== (link ? 2 : 1) ||
+            (scimEnrollment && !scimClaimsEnabled)
+          )
+            return c.json(completionInvalid, 400)
           const preference = cookieLanguage(c.req.header('cookie'))
           const language =
             preference && interfaceLanguages('public').includes(preference)
               ? preference
               : acceptLanguage(c.req.header('accept-language'), 'public')
-          const label = confirmationLabels[language][link ? 'link' : 'continue']
-          const consent = link ? '<input type="hidden" name="intent" value="link">' : ''
+          const label = scimEnrollment
+            ? claimConfirmation[language].label
+            : confirmationLabels[language][link ? 'link' : 'continue']
+          const intentField = link
+            ? `<input type="hidden" name="intent" value="${scimEnrollment ? samlScimClaimIntent : 'link'}">`
+            : ''
+          const consent = scimEnrollment ? `<p>${claimConfirmation[language].consent}</p>` : ''
           // This origin-only policy lets a native form POST send Origin without the attempt URL.
           c.header('Referrer-Policy', 'strict-origin')
           c.header('Vary', 'Accept-Language, Cookie')
           return c.html(
-            `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${label}</title></head><body><main><form action="${SAML_COMPLETE_PATH}" method="post"><input type="hidden" name="attemptId" value="${id.data}">${consent}<button type="submit">${label}</button></form></main></body></html>`,
+            `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${label}</title></head><body><main><form action="${SAML_COMPLETE_PATH}" method="post"><input type="hidden" name="attemptId" value="${id.data}">${intentField}${consent}<button type="submit">${label}</button></form></main></body></html>`,
           )
         }
         if (c.req.method !== 'POST') return c.json({ error: 'method_not_allowed' }, 405)
@@ -1047,9 +1154,11 @@ export function samlSignInRoutes({
 
         const fields = await form(c)
         const id = samlId.safeParse(fields?.get('attemptId'))
-        const linkIntent = fields?.get('intent') === 'link'
+        const scimEnrollment = fields?.get('intent') === samlScimClaimIntent
+        const linkIntent = fields?.get('intent') === 'link' || scimEnrollment
         if (!id.success || fields?.size !== (linkIntent ? 2 : 1))
           return c.json({ error: 'invalid_request' }, 400)
+        if (scimEnrollment && !scimClaimsEnabled) return c.json(completionInvalid, 400)
         const wait = completions.hit(rateLimitKey(c.var.clientIp))
         if (wait !== undefined) {
           c.header('Retry-After', String(wait))
@@ -1077,11 +1186,14 @@ export function samlSignInRoutes({
             { db, configurationKey, scimResourcesEnabled },
             { id: id.data, browserBinding, envelope: linkEnvelope },
             async () => readSession?.(c.req.raw.headers),
-            (requestId) => {
-              const name = samlStateCookie(publicUrl, 'link', requestId).name
-              const state = getCookie(c, name)
-              const plaintext = state && openSamlState(configurationKey, 'link', requestId, state)
-              if (plaintext) return JSON.parse(plaintext)
+            {
+              scimEnrollment,
+              readBinding(requestId) {
+                const name = samlStateCookie(publicUrl, 'link', requestId).name
+                const state = getCookie(c, name)
+                const plaintext = state && openSamlState(configurationKey, 'link', requestId, state)
+                if (plaintext) return JSON.parse(plaintext)
+              },
             },
           )
           if (completed?.status === 'domain_unverified')

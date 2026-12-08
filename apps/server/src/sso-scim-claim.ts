@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from 'node:crypto'
 import { findLiveScimMembershipBlock, independentSignInSources } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
 import { sql } from 'kysely'
@@ -18,6 +19,53 @@ export const scimClaimBinding = z.strictObject({
 export type ScimClaimBinding = z.infer<typeof scimClaimBinding>
 
 type ClaimActor = { userId: string; signInSource: string; mailbox: string }
+
+type SamlClaimCorrelation = {
+  id: string
+  browserDigest: string
+  memberId: string
+  mailboxDigest: string
+  domainId: string
+  domainGeneration: number
+  scimClaim: ScimClaimBinding
+}
+
+/**
+ * ACS is cross-site and cannot read the original browser's Strict cookie. Bind its
+ * existing RelayState slot to the claim snapshot so ACS can compare current state
+ * without carrying the snapshot or any account data through the IdP.
+ */
+export function samlClaimRelaySecret(key: Buffer, correlation: SamlClaimCorrelation) {
+  const { id, browserDigest, memberId, mailboxDigest, domainId, domainGeneration, scimClaim } =
+    correlation
+  return createHmac('sha256', key)
+    .update('hourmere-saml-directory-claim-v1:')
+    .update(
+      JSON.stringify([
+        id,
+        browserDigest,
+        memberId,
+        mailboxDigest,
+        domainId,
+        domainGeneration,
+        scimClaim,
+      ]),
+    )
+    .digest('base64url')
+}
+
+export function matchesSamlClaimRelay(
+  key: Buffer,
+  correlation: SamlClaimCorrelation,
+  relay: string,
+) {
+  const secret = relay.split('.')[1]
+  const expected = samlClaimRelaySecret(key, correlation)
+  return (
+    secret?.length === expected.length &&
+    timingSafeEqual(Buffer.from(secret), Buffer.from(expected))
+  )
+}
 
 /** The caller holds the verified account, team update, member and session locks. */
 export async function lockScimClaimCandidate(

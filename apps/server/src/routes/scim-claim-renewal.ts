@@ -36,7 +36,7 @@ export function scimClaimRenewalRoutes(deps: ScimClaimRenewalDeps): RouteModule 
         security: [{ session: [] }],
         summary: 'Renew an expired directory enrollment claim',
         description:
-          'Requires SCIM provisioning, OIDC and a current provider binding. Requires a verified current owner in the active team, exact same-origin Origin, the expected organization header and fresh administration proof. Omit Authorization. A successful renewal creates a new invitation-free claim for the same active User.',
+          'Requires SCIM provisioning and a current provider binding for a protocol enabled for directory claims. Requires a verified current owner in the active team, exact same-origin Origin, the expected organization header and fresh administration proof. Omit Authorization. A successful renewal creates a new invitation-free claim for the same active User.',
         middleware: [privateResponse, access, teamManagementSessionCaller(caller)] as const,
         request: {
           params: z.object({ organizationId: z.uuid(), scimUserId: z.uuid() }),

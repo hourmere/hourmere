@@ -188,38 +188,61 @@ function expectTeamWrites(calls: Call[], bodies: unknown[]) {
 }
 
 describe('Member SSO settings', () => {
-  it('sends explicit directory intent and keeps refusal details private after mailbox proof', async () => {
-    const { requests, user } = showSettings({
-      viewer: directoryViewer(),
-      routes: {
-        ...mailRoutes,
-        [startLink]: ({ body }) =>
-          (body as { proofAttemptId?: string }).proofAttemptId
-            ? json(400, { error: 'private-claim-reason' })
-            : mailboxChallenge(),
-      },
-    })
-    await user.click(await screen.findByRole('button', { name: 'Attach directory account' }))
-    const resource = screen.getByRole('textbox', { name: /^Directory User ID\s*\(optional\)$/ })
-    expect(document.activeElement).toBe(resource)
-    expect(screen.getByText(/your directory can suspend or remove your access/)).toBeTruthy()
-    expect(requests.to(startLink)).toHaveLength(0)
-    await user.type(resource, directoryUserId)
-    await user.click(screen.getByRole('button', { name: 'Verify and continue' }))
-    const heading = await screen.findByRole('heading', {
-      name: 'Verify your Hourmere email to attach your directory account.',
-    })
-    expect(document.activeElement).toBe(heading)
-    await user.click(screen.getByRole('button', { name: 'Send verification email' }))
-    await pasteMailboxLink(user, await screen.findByLabelText('Email verification link'))
-    await screen.findByText('Email verification complete.')
-    await user.click(screen.getByRole('button', { name: 'Continue' }))
-    await screen.findByText('This directory attachment could not be completed. Start again.')
-    const consent = { claimIntent: 'scim_enrollment', scimUserId: directoryUserId }
-    expectTeamWrites(requests.to(startLink), [consent, { ...consent, proofAttemptId }])
-    expect(requests.to(complete)).toHaveLength(0)
-    expect(screen.queryByText('private-claim-reason')).toBeNull()
-  })
+  it.each(['OIDC', 'SAML'])(
+    'sends explicit %s directory intent and keeps refusal details private',
+    async (protocol) => {
+      const samlEnabled = protocol === 'SAML'
+      const { requests, user } = showSettings({
+        enabled: !samlEnabled,
+        samlEnabled,
+        viewer: directoryViewer(
+          samlEnabled ? { ...teamMe, sso: { ...empty, providers: [samlProvider] } } : teamMe,
+        ),
+        routes: {
+          ...mailRoutes,
+          [startLink]: ({ body }) =>
+            (body as { proofAttemptId?: string }).proofAttemptId
+              ? json(400, { error: 'private-claim-reason' })
+              : mailboxChallenge(),
+        },
+      })
+      await user.click(await screen.findByRole('button', { name: 'Attach directory account' }))
+      const resource = screen.getByRole('textbox', { name: /^Directory User ID\s*\(optional\)$/ })
+      expect(document.activeElement).toBe(resource)
+      expect(screen.getByText(/your directory can suspend or remove your access/)).toBeTruthy()
+      expect(requests.to(startLink)).toHaveLength(0)
+      await user.type(resource, directoryUserId)
+      await user.click(screen.getByRole('button', { name: 'Verify and continue' }))
+      const heading = await screen.findByRole('heading', {
+        name: 'Verify your Hourmere email to attach your directory account.',
+      })
+      expect(document.activeElement).toBe(heading)
+      await user.click(screen.getByRole('button', { name: 'Send verification email' }))
+      await pasteMailboxLink(user, await screen.findByLabelText('Email verification link'))
+      await screen.findByText('Email verification complete.')
+      await user.click(screen.getByRole('button', { name: 'Continue' }))
+      await screen.findByText('This directory attachment could not be completed. Start again.')
+      const consent = { claimIntent: 'scim_enrollment', scimUserId: directoryUserId }
+      expectTeamWrites(requests.to(startLink), [consent, { ...consent, proofAttemptId }])
+      expect(requests.to(complete)).toHaveLength(0)
+      expect(screen.queryByText('private-claim-reason')).toBeNull()
+    },
+  )
+
+  it.each([true, false])(
+    'hides SAML directory attachment when SAML is on=%s but the current capability or binding is missing',
+    async (samlEnabled) => {
+      const viewer = { ...teamMe, sso: { ...empty, providers: [samlProvider] } }
+      const { requests } = showSettings({
+        samlEnabled,
+        viewer: samlEnabled ? viewer : directoryViewer(viewer),
+      })
+
+      await screen.findByRole('heading', { name: memberHeading })
+      expect(screen.queryByRole('button', { name: 'Attach directory account' })).toBeNull()
+      expect(requests.to(startLink)).toHaveLength(0)
+    },
+  )
 
   it('renders separate final directory consent only for an eligible bound provider and staged attempt', async () => {
     const viewer = directoryViewer(callbackViewer({ scimEnrollment: true }))

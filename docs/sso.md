@@ -343,12 +343,13 @@ Do not enable the disabled general `/api/auth/link-social` route to implement th
 Ordinary SSO self-linking leaves the member's directory-management status unchanged.
 An invitation-bound claim completes through explicit acceptance of the exact bound
 invitation with Hourmere mailbox proof, including when SSO supplies sign-in. The separate
-S6b claim intent uses the OIDC link operation and its existing completion POST for
-eligible invitation-free enrollment claims. It requires SCIM and OIDC enabled, a current
-owner binding, a current ordinary membership, an independent sign-in session, fresh
-mailbox proof and explicit member consent. The callback stages the claim, and confirmation
+S6b claim intent uses the existing link operation and the same-origin completion POST
+of the bound provider's protocol for eligible invitation-free enrollment claims. It
+requires SCIM and that protocol to be enabled, a current owner binding, a current
+ordinary membership, an independent sign-in session, fresh mailbox proof and explicit
+member consent. The OIDC callback or SAML ACS stages the verified identity. Confirmation
 rechecks the exact claim and its proof in the transaction that records the SSO link and
-SCIM attachment. SAML directory attachment stays hard-off.
+SCIM attachment. SAML directory attachment stays hard-off through its acceptance.
 See [SCIM claim completion through SSO linking](scim.md#claim-completion-through-sso-linking).
 
 An unlinked IdP subject never creates a second user or an automatic link. Whether or
@@ -623,8 +624,8 @@ its existing booking lifecycle and is not arbitrarily deleted on member logout.
 The session's immutable sign-in source records how the session was created. A
 browser proof describes access to a particular team and can end while the session
 survives. Unlinking, SCIM suspension in a different active space, and deleting the
-domain can remove the team's proof from a surviving session. Any session created by
-team SSO remains an SSO session for directory attachment eligibility. Existing sessions
+domain can remove the team's proof from a surviving session. Sessions created by OIDC
+or SAML team sign-in remain ineligible for directory attachment. Existing sessions
 whose source cannot be determined can continue ordinary use. To attach, use a session
 started through an email sign-in link or Hourmere's Google or Microsoft sign-in, and
 separately prove the Hourmere mailbox. See [SCIM claim completion](scim.md#claim-completion-through-sso-linking).
@@ -755,6 +756,23 @@ instead. It must have one nonempty value and cannot be an email address. The cho
 fixed for that provider. The member's own Settings summary shows their SAML providers,
 pending links and opaque link IDs. Members can still see and unlink their existing links
 while the SAML setting is off.
+
+For the gated SAML directory claim flow, `linkSsoAccount` uses the same explicit
+`claimIntent: "scim_enrollment"` and optional `scimUserId` as OIDC. It requires the
+current team's owner-bound SAML provider, an ordinary member and an independent
+Hourmere session. The ACS verifies a signed assertion for that exact provider,
+entity ID and immutable subject, consumes the request and assertion replay digests,
+and stages a pending result for directory attachment. The original browser posts
+confirmation to `/api/auth/sso/saml2/complete`. The transaction checks the exact
+claim bindings and both the local proof and assertion deadlines before attaching the
+existing membership and writing or reusing the SSO link. A different browser,
+protocol or provider cannot complete the attempt. Ordinary SAML linking leaves
+the claim pending.
+
+受发布控制的 SAML 目录认领与 OIDC 使用相同的显式认领意图及可选的 `scimUserId`。
+普通成员须使用独立的 Hourmere 会话并验证邮箱。ACS 校验签名断言所属的提供方、实体 ID 和不可变身份标识，
+核销请求和断言后保存待确认结果。成员在原浏览器同意关联，确认事务重新检查本地证明、断言有效期和认领绑定，
+成功后保留现有成员资格并记录或复用登录关联。其他浏览器、协议或提供方无法完成这次认领。
 
 When a linked subject asserts a different email address, Hourmere asks the browser to
 verify that mailbox through the existing email proof flow. The prompt and message are
@@ -1981,14 +1999,14 @@ separately; key loss prevents login and requires recovery/reconfiguration. Rotat
 key re-seals every provider that is not retired at a new revision (see Fetching,
 credentials and audit).
 
-The six Keycloak fixture, linking and acceptance steps use an owned local Keycloak
+The Keycloak SSO and directory-claim fixtures use an owned local Keycloak
 container/realm, synthetic users, their own disposable database/volumes and free ports
 other than shared development ports. Pin the Keycloak image/version in the Keycloak OIDC
 fixture step, record its digest and import a non-secret realm fixture. Configure distinct OIDC and SAML clients, exact callbacks, verified and
 unverified email personas, multiple subjects with the same email, and a disabled user.
 A narrowly scoped private-target exception permits that fixture's exact host/port;
 DNS TXT is faked deterministically in tests. Never query a real enterprise IdP or SMTP.
-Browser processes require an escalated shell or CI. Stop only owned PIDs/containers
+Use the shared Chrome endpoint for local Playwright acceptance. Stop only owned PIDs/containers
 and delete only named fixture resources created by the step; retain no tokens/assertions.
 
 Acceptance must exercise OIDC and SAML happy paths, personal magic-link/Google/Microsoft
@@ -2180,9 +2198,10 @@ controls (provider deactivation and deletion, domain deletion, turning enforceme
 After a setting step the domain recheck worker keeps running even while the setting is
 off, so verification state stays current.
 
-**OIDC directory attachment.** The separate SCIM enrollment intent is an OIDC
-trust-adding operation available with SCIM provisioning on, OIDC on and a usable,
-explicit owner binding to an enabled OIDC provider for the current team. An owner
+**Directory attachment.** The separate SCIM enrollment intent requires SCIM provisioning,
+the bound provider's protocol and a usable explicit owner binding for the current team.
+OIDC is available in production. SAML attachment is fixture-only through row 8 acceptance
+and requires separate approval to release. An owner
 saves the provider under **Settings → Directory claims** with fresh verification.
 The same section lets an owner renew an eligible expired claim with separate fresh
 proof. Each renewal starts a new 48-hour claim for the same directory User. An eligible
@@ -2190,26 +2209,26 @@ ordinary member starts from an independently signed-in Hourmere browser session 
 chooses **Attach directory account** under **Your team sign-in**, proves their
 mailbox and consents in the original browser after IdP authentication. Ordinary
 linking leaves a directory claim pending. The existing signup and invitation-only
-rules apply. The SAML directory claim flow stays hard-off while ordinary SAML sign-in
-and linking follow the SAML setting.
+rules apply. Ordinary SAML sign-in and linking follow the SAML setting.
 
 Setting `SCIM_PROVISIONING_ENABLED=false` disables directory attachment, confirmation
-and renewal independently of OIDC. Setting `SSO_OIDC_ENABLED=false` disables those
-operations even with SCIM on, along with ordinary trust-adding OIDC operations. The
+and renewal independently of protocol. Setting `SSO_OIDC_ENABLED=false` or
+`SSO_SAML_ENABLED=false` disables the matching protocol's claim operations even with
+SCIM on, along with its ordinary trust-adding operations. The
 owner can also clear the team binding as a trust-reducing operation with the usual
 proof, using recovery first if enforcement prevents fresh authentication. Clearing
 the binding invalidates outstanding attachment attempts through its revision. Either
 instance switch or clearing the binding preserves existing directory attachments, memberships, SSO links
 and pending claim deadlines. See the [rollback drill](scim.md#switches-and-rollback).
 
-中文：目录认领需要启用 SCIM 和 OIDC，并由团队所有者在**设置 → 目录认领**中明确绑定本团队已启用的 OIDC 提供方，
+中文：目录认领需要启用 SCIM 和所用协议，并由团队所有者在**设置 → 目录认领**中明确绑定本团队已启用的提供方，
 再重新验证身份。符合条件的过期认领由所有者在同一位置单独验证后续期，新的认领有效期为 48 小时。普通成员须使用独立的
 Hourmere 会话，在**你的团队登录方式**中选择**关联目录账号**，验证邮箱，在身份提供方登录后回到原浏览器确认。
 会话的登录来源不会因解除关联、SCIM 暂停或域名删除而消失。来源未知的旧会话需先用邮件登录链接或 Hourmere 的 Google 或
-Microsoft 登录方式重新登录。SAML 目录认领仍关闭，
+Microsoft 登录方式重新登录。SAML 目录认领在获准发布前仅供本地验收，
 普通 SAML 登录和关联照常按协议开关生效。
 
-可单独关闭 SCIM 或 OIDC，或由所有者清除团队绑定来回退。清除绑定会使原尝试失效。关停或清除绑定均保留已完成的
+可单独关闭 SCIM 或绑定提供方的协议，或由所有者清除团队绑定来回退。清除绑定会使原尝试失效。关停或清除绑定均保留已完成的
 目录关联、成员资格及登录关联，待处理认领仍按原期限到期。参见[目录认领回退](scim.md#switches-and-rollback)。
 
 ## Domain lifecycle operations

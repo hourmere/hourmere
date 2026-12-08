@@ -7,10 +7,15 @@ import {
 } from '@hourmere/auth'
 import { parse } from 'hono/utils/cookie'
 import { sql } from 'kysely'
-import { samlLinkRecoveryAvailable, ssoRetained } from './sso.ts'
+import { samlLinkRecoveryAvailable, scimClaimProtocols, ssoRetained } from './sso.ts'
 import { bindingCookieName, browserBindingDigest } from './sso-mailbox-proof.ts'
 import { LINK_SSO_ACCOUNT, OIDC_COMPLETE_LINK, OIDC_COMPLETE_SCIM_CLAIM } from './sso-oidc-link.ts'
-import { samlCompleteLinkOperation, samlLinkOperation } from './sso-saml-state.ts'
+import {
+  samlCompleteLinkOperation,
+  samlCompleteScimClaimOperation,
+  samlLinkOperation,
+  samlScimClaimOperation,
+} from './sso-saml-state.ts'
 import { liveBrowserProofs, type SsoTeamReadDeps, type TeamReadPolicy } from './sso-team-reads.ts'
 
 export const MeSso = z
@@ -21,7 +26,7 @@ export const MeSso = z
     }),
     scimClaimProviderId: z.uuid().optional().openapi({
       description:
-        'The bound OIDC provider available for explicit directory attachment to an eligible team member. This field does not depend on whether a matching claim exists.',
+        'The bound SSO provider available for explicit directory attachment to an eligible team member. This field does not depend on whether a matching claim exists.',
     }),
     providers: z.array(
       z.object({
@@ -79,7 +84,9 @@ export async function readSsoMe(
     return
   const cookieName = bindingCookieName(publicUrl)
   const binding = browserBindingDigest(parse(headers.get('cookie') ?? '', cookieName)[cookieName])
-  const claimsEnabled = capabilities.ssoOidcEnabled && capabilities.scimResourcesEnabled === true
+  const claimProtocols =
+    capabilities.scimResourcesEnabled === true ? scimClaimProtocols(capabilities) : []
+  const samlClaimsEnabled = claimProtocols.includes('saml')
   type Summary = z.infer<typeof MeSso>
   const { rows } = await sql<
     Summary & {
@@ -103,13 +110,21 @@ export async function readSsoMe(
       SELECT sc.id AS connection_id, sc.sso_provider_id
       FROM caller c
       JOIN scim_connections sc ON sc.organization_id = c.organization_id
-      WHERE ${claimsEnabled}::boolean AND c.verified
+      WHERE c.verified AND (
+        ${claimProtocols.length > 0}::boolean OR (
+          ${capabilities.scimSamlClaimEnabled === true}::boolean AND EXISTS (
+            SELECT FROM sso_providers p
+            WHERE p.id = sc.sso_provider_id AND p.organization_id = c.organization_id
+              AND p.protocol = 'saml'
+          )
+        )
+      )
     ), member_provider AS (
       SELECT p.id
       FROM caller c
       JOIN directory d ON c.role = 'member'
       JOIN sso_providers p ON p.id = d.sso_provider_id AND p.organization_id = c.organization_id
-      WHERE p.protocol = 'oidc' AND p.enabled AND p.retired_at IS NULL
+      WHERE p.protocol = ANY(${claimProtocols}::text[]) AND p.enabled AND p.retired_at IS NULL
         AND c.sign_in_source = ANY(${independentSignInSources}::text[])
         AND NOT EXISTS (
           SELECT FROM scim_users u
@@ -144,12 +159,13 @@ export async function readSsoMe(
           'id', a.id, 'providerId', a.provider_id,
           'phase', CASE
             WHEN a.kind = 'fresh_proof' THEN 'fresh_proof'
-            WHEN a.operation IN (${OIDC_COMPLETE_LINK}, ${OIDC_COMPLETE_SCIM_CLAIM}, ${samlCompleteLinkOperation}) THEN 'completion'
+            WHEN a.operation IN (${OIDC_COMPLETE_LINK}, ${OIDC_COMPLETE_SCIM_CLAIM},
+              ${samlCompleteLinkOperation}, ${samlCompleteScimClaimOperation}) THEN 'completion'
             ELSE 'authorization'
           END,
           'mailboxProven', a.kind = 'link' OR a.mailbox_proven_at IS NOT NULL,
           'expiresAt', a.expires_at
-        ) || CASE WHEN a.operation = ${OIDC_COMPLETE_SCIM_CLAIM}
+        ) || CASE WHEN a.operation IN (${OIDC_COMPLETE_SCIM_CLAIM}, ${samlCompleteScimClaimOperation})
           THEN '{"scimEnrollment":true}'::jsonb ELSE '{}'::jsonb END
         FROM sso_attempts a
         LEFT JOIN sso_providers p ON p.id = a.provider_id
@@ -161,6 +177,7 @@ export async function readSsoMe(
             (a.kind = 'fresh_proof' AND (
               (a.operation = ${LINK_SSO_ACCOUNT} AND ${capabilities.ssoOidcEnabled}::boolean)
               OR (a.operation = ${samlLinkOperation} AND ${capabilities.ssoSamlEnabled}::boolean)
+              OR (a.operation = ${samlScimClaimOperation} AND ${samlClaimsEnabled}::boolean)
             )) OR (a.kind = 'link' AND p.organization_id = c.organization_id
               AND p.enabled AND p.retired_at IS NULL AND p.revision = a.provider_revision
               AND (
@@ -169,7 +186,10 @@ export async function readSsoMe(
                     OR (a.operation = ${OIDC_COMPLETE_SCIM_CLAIM}
                       AND a.provider_id = (SELECT id FROM member_provider))))
                 OR (p.protocol = 'saml' AND ${capabilities.ssoSamlEnabled}::boolean
-                  AND a.operation IN (${samlLinkOperation}, ${samlCompleteLinkOperation}))
+                  AND (a.operation IN (${samlLinkOperation}, ${samlCompleteLinkOperation})
+                    OR (${samlClaimsEnabled}::boolean
+                      AND a.operation IN (${samlScimClaimOperation}, ${samlCompleteScimClaimOperation})
+                      AND a.provider_id = (SELECT id FROM member_provider))))
               ))
           )
         ORDER BY a.id

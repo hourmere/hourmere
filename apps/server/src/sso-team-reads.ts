@@ -11,6 +11,7 @@ import {
 } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
 import { DomainError } from '@hourmere/scheduling'
+import type { SsoCapabilities } from './sso.ts'
 
 export type { TeamReadPolicy } from '@hourmere/auth'
 export interface TeamReadAccess {
@@ -22,6 +23,7 @@ export interface TeamReadAccess {
   stored?: boolean
 }
 export type SsoTeamReadDeps = TeamSsoDeps & {
+  capabilities: SsoCapabilities
   scimResourcesEnabled?: boolean
 }
 

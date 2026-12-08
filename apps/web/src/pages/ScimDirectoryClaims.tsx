@@ -230,7 +230,9 @@ export function ScimDirectoryClaims({
   const claims = binding?.claims
   const bound = providers.find(({ id }) => id === binding?.providerId)
   const selectionId = selection ?? binding?.providerId ?? ''
-  const options = providers.filter(({ protocol }) => protocol !== 'saml')
+  const options = providers.filter(
+    ({ protocol }) => protocol !== 'saml' || claims?.samlProviderSelection === true,
+  )
   const names = new Map<string, number>()
   for (const { displayName } of options) names.set(displayName, (names.get(displayName) ?? 0) + 1)
   const providerLabel = ({ id, displayName }: Provider) =>

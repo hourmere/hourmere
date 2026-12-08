@@ -37,6 +37,9 @@ const BindingRead = Binding.extend({
       items: z.array(ClaimStatus).max(25),
       nextCursor: z.uuid().nullable(),
       providerAvailable: z.boolean(),
+      samlProviderSelection: z.literal(true).optional().openapi({
+        description: 'The owner can select a SAML provider for directory claims when available.',
+      }),
     })
     .optional()
     .openapi({ description: 'Present only when directory claims are enabled.' }),

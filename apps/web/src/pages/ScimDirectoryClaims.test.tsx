@@ -17,6 +17,12 @@ const provider = {
   revision: 2,
   displayName: 'Test identity',
 }
+const samlProvider = {
+  ...provider,
+  id: claimId,
+  protocol: 'saml' as const,
+  displayName: 'SAML identity',
+}
 const binding = `/api/v1/organizations/${organizationId}/provisioning/sso-binding`
 const renew = `POST /api/v1/organizations/${organizationId}/provisioning/users/${scimUserId}/renew-claim`
 const send = 'POST /api/auth/sso/mailbox-proof/send'
@@ -34,12 +40,18 @@ const page = (
   items: Claim[] = [],
   providerId: string | null = provider.id,
   nextCursor: string | null = null,
+  samlProviderSelection = false,
 ) =>
   json(200, {
     connectionId,
     providerId,
     revision: 7,
-    claims: { items, providerAvailable: !!providerId, nextCursor },
+    claims: {
+      items,
+      providerAvailable: !!providerId && (providerId !== samlProvider.id || samlProviderSelection),
+      nextCursor,
+      ...(samlProviderSelection && { samlProviderSelection: true }),
+    },
   })
 const challenge = () =>
   json(403, {
@@ -60,10 +72,7 @@ function show(canWrite = true, locale = 'en') {
         <ScimDirectoryClaims
           organizationId={organizationId}
           canWrite={canWrite}
-          providers={[
-            provider,
-            { ...provider, id: claimId, protocol: 'saml', displayName: 'SAML identity' },
-          ]}
+          providers={[provider, samlProvider]}
           stepUpProviders={[]}
         />
       </AccountLanguage>
@@ -197,6 +206,43 @@ describe('Directory claim management', () => {
     await user.selectOptions(updated, '')
     await user.click(screen.getByRole('button', { name: 'Save binding' }))
     expect(api.to(`PUT ${binding}`).at(-1)?.body).toEqual({ expectedRevision: 7, providerId: null })
+  })
+
+  it('lets owners select a SAML binding only when offered and clear it when SAML is unavailable', async () => {
+    let current: string | null = null
+    let samlProviderSelection = true
+    const api = fakeApi({
+      ...mail,
+      [`GET ${binding}`]: () => page([], current, null, samlProviderSelection),
+      [`PUT ${binding}`]: ({ body }) => {
+        const input = body as { proofAttemptId?: string; providerId: string | null }
+        if (!input.proofAttemptId) return challenge()
+        current = input.providerId
+        samlProviderSelection = false
+        return json(200, { providerId: current, connectionId, revision: 8 })
+      },
+    })
+    const user = userEvent.setup()
+    show()
+    const select = await screen.findByLabelText<HTMLSelectElement>('SSO connection')
+    await user.selectOptions(select, samlProvider.id)
+    await user.click(screen.getByRole('button', { name: 'Save binding' }))
+    await prove(user)
+
+    const updated = await screen.findByLabelText<HTMLSelectElement>('SSO connection')
+    expect(updated.value).toBe(samlProvider.id)
+    expect(
+      screen.getByRole<HTMLOptionElement>('option', { name: 'Directory binding unavailable' })
+        .disabled,
+    ).toBe(true)
+    await user.selectOptions(updated, '')
+    await user.click(screen.getByRole('button', { name: 'Save binding' }))
+
+    expect(api.to(`PUT ${binding}`).map(({ body }) => body)).toEqual([
+      { expectedRevision: 7, providerId: samlProvider.id },
+      { expectedRevision: 7, providerId: samlProvider.id, proofAttemptId },
+      { expectedRevision: 7, providerId: null },
+    ])
   })
 
   it.each([204, 409])(
