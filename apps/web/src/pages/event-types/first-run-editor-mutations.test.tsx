@@ -10,12 +10,19 @@ import { CopyButton } from '../../components/CopyButton.tsx'
 import { parseWhole } from '../../components/forms.tsx'
 import { EVENT_TYPE, PROFILE as PROFILE_RULES } from '../../limits.ts'
 import * as paths from '../../paths.ts'
+import { teamPageAllows } from '../../team-page-permissions.ts'
 import { compileSourceCopy } from '../../test/compile-source-copy.ts'
 import { ME, PROFILE } from '../../test/fake-api.tsx'
 import { eventType } from '../../test/fixtures.ts'
 import { validSchedule } from '../availability/valid-default.ts'
 import { teamReadinessBlocksSharing } from './event-readiness.ts'
-import { emptyDraft, slugify, suggestedBookingSlug } from './event-type-form.ts'
+import {
+  draftFromEventType,
+  emptyDraft,
+  orderedLocations,
+  slugify,
+  suggestedBookingSlug,
+} from './event-type-form.ts'
 import type { SavedEventShare } from './SavedEventShare.tsx'
 
 const editor = readFileSync('apps/web/src/pages/event-types/EventTypeEditor.tsx', 'utf8')
@@ -283,6 +290,7 @@ describe('first-run editor production-source negative controls', () => {
         PROFILE: PROFILE_RULES,
         validSchedule,
         teamReadinessBlocksSharing,
+        teamPageAllows,
         useI18n: () => ({ t: (text: string) => text }),
         useTeamManagementAccess: () => ({ status: 'ready', role: 'owner' }),
       })
@@ -313,15 +321,18 @@ describe('first-run editor production-source negative controls', () => {
   })
 
   it.each(['en', 'zh-CN'] as const)('detects losing the clearer question limit in %s', (locale) => {
-    const source = readFileSync(`apps/web/src/i18n/catalogues/${locale}/admin.ts`, 'utf8')
+    const source = readFileSync(
+      `apps/web/src/i18n/catalogues/${locale}/admin/event-type-questions.ts`,
+      'utf8',
+    )
     const expected =
       locale === 'en'
         ? 'Invitees always give their name and email. You can add up to {count} extra questions.'
         : '受邀人始终需要提供姓名和邮箱。你还可以添加最多{count}个问题。'
     detects(source, `    '${expected}',`, "    '最多 {count}。',", (code) => {
-      const admin = copy<Record<string, string>>(code, 'admin')
+      const questions = copy<Record<string, string>>(code, 'eventTypeQuestions')
       expect(
-        admin[
+        questions[
           'Invitees always give their name and email. Add questions for anything else you need to know, up to {count}.'
         ],
       ).toBe(expected)
@@ -336,11 +347,19 @@ it('detects hiding configured location options in a closed group', () => {
     opening.indexOf('initiallyOpen={') + 'initiallyOpen={'.length,
     opening.lastIndexOf('}'),
   )
+  const saved = eventType({
+    location: { kind: 'zoom' },
+    locations: [
+      { id: 'a', kind: 'zoom' },
+      { id: 'b', kind: 'google_meet' },
+    ],
+  })
   detects(expression, '(saved?.locations?.length ?? 0) > 1', 'false', (code) => {
     const isOpen = copy<() => boolean>(`function isOpen() { return (${code}) }`, 'isOpen', {
       editing: true,
-      baseline: { autoCreateZoom: false, autoCreateMeet: false },
-      saved: { locations: [{ id: 'a' }, { id: 'b' }] },
+      baseline: draftFromEventType(saved),
+      orderedLocations,
+      saved,
     })
     expect(isOpen()).toBe(true)
   })

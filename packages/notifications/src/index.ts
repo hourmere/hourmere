@@ -1,6 +1,13 @@
 import { sendRescheduleRequestNotification } from './reschedule-request.ts'
 import { enqueueBookingSmsReminders, type SmsReminderQueue } from './sms-reminders.ts'
 
+export {
+  createDepartureHandoffEmailQueue,
+  DEPARTURE_HANDOFF_EMAIL_JOB,
+  deliverDepartureHandoffEmail,
+  departureHandoffCleanupJob,
+  departureHandoffEmailJob,
+} from './departure-handoff.ts'
 export { rescheduleRequestExpiryJob } from './reschedule-request.ts'
 
 // Booking notifications (https://hourmere.com/docs/notifications): the job that emails attendees and hosts
@@ -20,6 +27,7 @@ import {
   bookingHostNames,
   bookingLocationForRecipient,
   calendarBookingDescription,
+  calendarMeetingLocation,
   calendarResponseDescription,
   calendarSummary,
   type IcsPerson,
@@ -29,9 +37,11 @@ import {
   MailRejectedError,
   type ManageLinks,
   type MeetingLocation,
-  meetingLocationText,
 } from '@hourmere/mail'
+import type { BookingEvent } from '@hourmere/scheduling'
+import { readBookingPayment } from '@hourmere/scheduling/booking-payment-details'
 import { conferenceOrganizerAvailable } from '@hourmere/scheduling/conferences'
+import { readTeamsMeetingLocations } from '@hourmere/scheduling/teams-meeting-locations'
 import { sql } from 'kysely'
 import { z } from 'zod'
 import {
@@ -101,11 +111,27 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number]
 
 export const BOOKING_NOTIFICATION_JOB = 'booking-notification'
 
+export async function hasPendingHandoffCancellation(db: Db, bookingId: string): Promise<boolean> {
+  // The handoff and this job commit together. A skipped or exhausted job cannot make
+  // further progress, even after pg-boss prunes its terminal history.
+  const result = await sql`
+    SELECT 1 FROM pgboss.job
+    WHERE name = ${BOOKING_NOTIFICATION_JOB}
+      AND policy = 'exclusive'
+      AND state <= 'active'
+      AND COALESCE(singleton_key, '') = ${`${bookingId}:cancelled`}
+      AND data = ${JSON.stringify({ bookingId, kind: 'cancelled', handoff: 'source' })}::jsonb
+    LIMIT 1
+  `.execute(db)
+  return result.rows.length > 0
+}
+
 /**
  * How long before a meeting its reminder goes out: an absolute 24 hours, so across a
  * daylight saving change it arrives an hour earlier or later on the clock.
  */
 export const REMINDER_LEAD = { hours: 24 } as const
+const TEAMS_CONFIRMATION_GRACE = { seconds: 20 } as const
 
 export { REMINDER_MIN_GAP } from './scheduled.ts'
 
@@ -117,6 +143,16 @@ export const CALENDAR_UID_DOMAIN = 'hourmere'
  * the job loads the booking when it runs and mints the invitee's link secret itself.
  */
 export const BookingNotificationPayload = z.union([
+  z.strictObject({
+    bookingId: z.uuid(),
+    kind: z.literal('cancelled'),
+    handoff: z.literal('source'),
+  }),
+  z.strictObject({
+    bookingId: z.uuid(),
+    kind: z.literal('confirmed'),
+    handoff: z.literal('replacement'),
+  }),
   z.strictObject({
     bookingId: z.uuid(),
     kind: z.enum(NOTIFICATION_KINDS),
@@ -157,22 +193,16 @@ export function bookingNotificationJob(deps: NotificationDeps) {
     handler: (payload, { signal }) =>
       'requestId' in payload
         ? sendRescheduleRequestNotification(deps, payload, signal)
-        : sendBookingNotification(deps, payload.bookingId, payload.kind, { signal }),
+        : sendBookingNotification(deps, payload.bookingId, payload.kind, {
+            signal,
+            handoff: 'handoff' in payload ? payload.handoff : undefined,
+          }),
   })
 }
 
 // --- Queueing (called by the booking services, inside their transactions) ----------------
 
-export type BookingEvent =
-  | { type: 'created'; bookingId: string; start: Temporal.Instant; seriesAction?: 'create' }
-  /** `bookingId` is the new booking, the one that replaced the old. */
-  | { type: 'rescheduled'; bookingId: string; start: Temporal.Instant }
-  | { type: 'cancelled'; bookingId: string; seriesAction?: 'bulk_cancel' }
-  | {
-      type: 'reschedule_requested' | 'reschedule_request_expired'
-      bookingId: string
-      requestId: string
-    }
+export type { BookingEvent } from '@hourmere/scheduling'
 
 /** What enqueueBookingNotifications needs of a Jobs instance. */
 export interface NotificationQueue {
@@ -216,7 +246,11 @@ export async function enqueueBookingNotifications(
   const send = (kind: NotificationKind, startAfter?: Temporal.Instant) =>
     queue.enqueue(
       BOOKING_NOTIFICATION_JOB,
-      { bookingId: event.bookingId, kind },
+      event.type === 'cancelled' && event.handoff && kind === 'cancelled'
+        ? { bookingId: event.bookingId, kind, handoff: event.handoff }
+        : event.type === 'created' && event.handoff && kind === 'confirmed'
+          ? { bookingId: event.bookingId, kind, handoff: event.handoff }
+          : { bookingId: event.bookingId, kind },
       { transaction, singletonKey: `${event.bookingId}:${kind}`, startAfter },
     )
   if (event.type === 'cancelled') {
@@ -224,8 +258,15 @@ export async function enqueueBookingNotifications(
     return
   }
   // Series creation owns the confirmation. Scheduled member email remains per booking.
-  if (event.type !== 'created' || event.seriesAction !== 'create')
-    await send(event.type === 'created' ? 'confirmed' : 'rescheduled')
+  if (event.type === 'rescheduled') await send('rescheduled')
+  else if (event.seriesAction !== 'create') {
+    // Give Graph's initial write a chance to return the link while allowing short-notice
+    // bookings to receive a confirmation promptly.
+    const graceEnd = now.add(TEAMS_CONFIRMATION_GRACE)
+    const teams =
+      event.teamsMeeting && Temporal.Instant.compare(graceEnd.add({ minutes: 1 }), event.start) <= 0
+    await send('confirmed', teams ? graceEnd : undefined)
+  }
   await enqueueBookingSmsReminders(
     queue as unknown as SmsReminderQueue,
     transaction,
@@ -268,7 +309,7 @@ export function bookingNotifier(queue: NotificationQueue) {
  */
 export function inviteeManageLinks(publicUrl: string, token: string): ManageLinks {
   const base = `${new URL(publicUrl).origin}/booking#token=${encodeURIComponent(token)}`
-  return { reschedule: `${base}&action=reschedule`, cancel: `${base}&action=cancel` }
+  return { details: base, reschedule: `${base}&action=reschedule`, cancel: `${base}&action=cancel` }
 }
 
 /** The booking ID alone locates the page; the server resolves authorized space access. */
@@ -327,18 +368,23 @@ export function answersOf(
   questions: Json | null,
   responses: Json,
   language: InterfaceLanguage,
-): { question: string; answer: string }[] {
+): { question: string; answer: string | string[] }[] {
   const given = isRecord(responses) ? responses : {}
-  const answers: { question: string; answer: string }[] = []
+  const answers: { question: string; answer: string | string[] }[] = []
   const seen = new Set<string>()
+  const answerValue = (value: unknown) => {
+    const text = bookingAnswerText(value, language)
+    // Retain the option boundaries for HTML while using the existing plain-text separator.
+    return text && Array.isArray(value) ? value.filter((item) => typeof item === 'string') : text
+  }
   for (const q of Array.isArray(questions) ? questions : []) {
     if (!isRecord(q) || typeof q.id !== 'string' || !Object.hasOwn(given, q.id)) continue
     seen.add(q.id)
-    const answer = bookingAnswerText(given[q.id], language)
+    const answer = answerValue(given[q.id])
     if (answer) answers.push({ question: typeof q.label === 'string' ? q.label : q.id, answer })
   }
   for (const [id, value] of Object.entries(given)) {
-    const answer = seen.has(id) ? undefined : bookingAnswerText(value, language)
+    const answer = seen.has(id) ? undefined : answerValue(value)
     if (answer) answers.push({ question: id, answer })
   }
   return answers
@@ -389,6 +435,7 @@ export interface NotificationData {
     ical_version: number
     ical_organizer_name: string | null
     ical_organizer_email: string | null
+    payment_confirmed_at: string | null
   }
   /** Hosts with a pinned provider calendar copy; do not email a second new invitation. */
   calendarCopyHosts: Set<string>
@@ -396,6 +443,7 @@ export interface NotificationData {
   previous: { start: Temporal.Instant; end: Temporal.Instant; status: string } | undefined
   /** A booking that replaced this one (it was cancelled by a reschedule). */
   replaced: boolean
+  departureHandoffReplacement: boolean
   automaticConference: boolean
   conferenceRevision: number | undefined
   conferenceIdentity:
@@ -431,6 +479,7 @@ export function loadNotificationData(
         'b.location_option',
         'b.responses',
         'b.cancel_reason',
+        'b.notification_snapshot',
         'b.rescheduled_from_id',
         'et.title as event_title',
         'et.questions',
@@ -494,7 +543,8 @@ export function loadNotificationData(
           FROM bookings b JOIN chain c ON b.id = c.rescheduled_from_id
          WHERE c.depth < 1000
       )
-      SELECT c.id, c.depth, b.ical_version, b.ical_organizer_name, b.ical_organizer_email
+      SELECT c.id, c.depth, b.ical_version, b.ical_organizer_name, b.ical_organizer_email,
+        b.payment_confirmed_at
         FROM chain c JOIN bookings b ON b.id=c.id ORDER BY c.depth DESC LIMIT 1`.execute(conn)
     const root = chain.rows[0]
     if (!root) return undefined
@@ -540,6 +590,10 @@ export function loadNotificationData(
       .select('id')
       .where('rescheduled_from_id', '=', bookingId)
       .executeTakeFirst()
+    const teamsLocation =
+      isRecord(b.location) && b.location.kind === 'microsoft_teams'
+        ? (await readTeamsMeetingLocations(conn, [b])).get(bookingId)
+        : undefined
 
     return {
       collective: b.scheduling_type === 'collective' || Number(hostRows.count) > 1,
@@ -562,7 +616,7 @@ export function loadNotificationData(
               isRecord(b.location)
               ? meetingLocation({ ...b.location, url: conference.join_url })
               : null
-            : meetingLocation(b.location),
+            : (teamsLocation ?? meetingLocation(b.location)),
         inviteePhone: isRecord(b.location_option) && b.location_option.askInvitee === true,
         questions: b.questions,
         responses: b.responses,
@@ -601,6 +655,9 @@ export function loadNotificationData(
         status: previous.status,
       },
       replaced: successor !== undefined,
+      departureHandoffReplacement:
+        isRecord(b.notification_snapshot) &&
+        b.notification_snapshot.departureHandoff === 'replacement',
       automaticConference: isRecord(b.location) && b.location.autoCreate === true,
     }
   }
@@ -875,9 +932,11 @@ async function deliverBookingNotification(
   {
     signal,
     conferenceClaim,
+    handoff: handoffIntent,
   }: {
     signal?: AbortSignal | undefined
     conferenceClaim?: ConferenceNotificationClaim | undefined
+    handoff?: 'source' | 'replacement' | undefined
   } = {},
 ): Promise<'completed' | 'skipped'> {
   const clock = deps.now ?? (() => Temporal.Now.instant())
@@ -885,7 +944,22 @@ async function deliverBookingNotification(
   if (!(await conferenceNotificationAllowed(deps.db, bookingId, kind))) return 'skipped'
   const data = await loadNotificationData(deps.db, bookingId)
   if (!data || !stillApplies(kind, data, now)) return 'skipped'
+  // Automatic conference jobs can enqueue a confirmation after the lifecycle job ran.
+  // Keep the marker with its own root, without consulting the other booking chain.
+  const handoff =
+    kind === 'cancelled' && handoffIntent === 'source'
+      ? 'source'
+      : (kind === 'confirmed' || kind === 'conference_failed') &&
+          (handoffIntent === 'replacement' || data.departureHandoffReplacement)
+        ? 'replacement'
+        : undefined
+  if (handoff && deps.mailer.deliveryAvailable === false) return 'skipped'
   const { booking, hosts, attendees } = data
+  const payment =
+    data.root.payment_confirmed_at &&
+    (kind === 'confirmed' || kind === 'rescheduled' || kind === 'cancelled')
+      ? await readBookingPayment(deps.db, data.root.id, booking.organizationId)
+      : undefined
   const identity = data.conferenceIdentity
   const organizer = invitationOrganizer(data)
   if (
@@ -897,8 +971,10 @@ async function deliverBookingNotification(
     throw new NotificationRetryError(
       'The pinned invitation organizer is unavailable; delivery remains pending',
     )
+  const teams = booking.location?.kind === 'microsoft_teams'
   const invitee =
-    attendees.find((a) => a.isBooker) ?? (kind === 'conference_failed' ? undefined : attendees[0])
+    attendees.find((a) => a.isBooker) ??
+    (teams || kind === 'conference_failed' ? undefined : attendees[0])
   const log = deps.log ?? ((line: string) => console.warn(line))
   // Automatic invitation proof is checked above. Preserve the legacy no-host behavior.
   if (!organizer && kind !== 'conference_failed' && kind !== 'cancelled') {
@@ -918,8 +994,8 @@ async function deliverBookingNotification(
   const bookingLanguage = interfaceLanguage(invitee.locale) ?? 'en'
   const guests = kind === 'conference_failed' ? [] : attendees.filter((a) => a !== invitee)
   const email: typeof bookingEmail = (...args) => ({
-    ...bookingEmail(...args),
-    sensitive: data.automaticConference,
+    ...bookingEmail(args[0], args[1], args[2], { ...args[3], handoff, plainText }),
+    sensitive: data.automaticConference || teams || handoff !== undefined,
     // A collective booking's invitee and guests get no host address: their replies go to
     // MAIL_FROM, and the email says so. Single-host and round-robin reply to their host.
     replyTo:
@@ -947,6 +1023,7 @@ async function deliverBookingNotification(
     location: booking.location,
     previous: data.previous,
     cancelReason: booking.cancelReason,
+    payment: payment?.summary,
   }
   // Persist before any SMTP call, with a compare-and-set: concurrent jobs and a changed
   // MAIL_FROM must never give the same UID two calendar organizers. The short UPDATE ends
@@ -955,27 +1032,30 @@ async function deliverBookingNotification(
     data.root.ical_organizer_name && data.root.ical_organizer_email
       ? { name: data.root.ical_organizer_name, email: data.root.ical_organizer_email }
       : undefined
-  const modern =
-    data.root.ical_version === 2 && Boolean(calendarOrganizer || deps.mailer.senderEmail)
+  const plainText = handoff === 'source' && !calendarOrganizer
+  const senderEmail = deps.mailer.senderEmail
+  const modern = data.root.ical_version === 2 && Boolean(calendarOrganizer || senderEmail)
   if (
+    !plainText &&
     !calendarOrganizer &&
     organizer &&
     kind !== 'reminder' &&
     kind !== 'conference_failed' &&
-    deps.mailer.senderEmail
+    (senderEmail || handoff === 'replacement')
   ) {
     // A collective root never pins a host address, even a legacy (v1) one first sent now.
-    const candidate = data.collective
-      ? {
-          name:
-            hosts.find((h) => h.id === organizer.id)?.displayName ||
-            bookingHostName(bookingLanguage),
-          email: deps.mailer.senderEmail,
-        }
-      : { name: organizer.name, email: modern ? deps.mailer.senderEmail : organizer.email }
+    const candidate =
+      data.collective && senderEmail
+        ? {
+            name:
+              hosts.find((h) => h.id === organizer.id)?.displayName ||
+              bookingHostName(bookingLanguage),
+            email: senderEmail,
+          }
+        : { name: organizer.name, email: modern && senderEmail ? senderEmail : organizer.email }
     calendarOrganizer = await pinCalendarOrganizer(deps.db, data.root.id, candidate)
   }
-  calendarOrganizer ??= organizer
+  if (!plainText) calendarOrganizer ??= organizer
   // Hosts listed with their addresses in a calendar invitation. Hosts see each other; an
   // invitee or guest of a collective booking sees none (ORGANIZER stays as pinned) and finds
   // every host's name in SUMMARY and DESCRIPTION.
@@ -986,80 +1066,84 @@ async function deliverBookingNotification(
     language: InterfaceLanguage,
     role: 'invitee' | 'host' | 'guest',
     hostId?: string,
-  ) =>
-    kind === 'reminder' ||
-    kind === 'conference_failed' ||
-    !calendarOrganizer ||
-    (hostId !== undefined &&
-      (Boolean(booking.groupSlotId) || (modern && data.calendarCopyHosts.has(hostId))))
-      ? undefined
-      : icsAttachment({
-          method: kind === 'cancelled' ? 'CANCEL' : 'REQUEST',
-          // The first booking of the chain: a reschedule updates the same calendar entry.
-          uid: `${data.root.id}@${CALENDAR_UID_DOMAIN}`,
-          // Each reschedule is a new version; a cancellation supersedes the current one.
-          sequence: data.root.depth + (kind === 'cancelled' ? 1 : 0),
-          stamp: now,
-          start: booking.start,
-          end: booking.end,
-          // Each recipient sees the other person, while UID/SEQUENCE retain event identity.
-          summary: calendarSummary(booking.eventName, other, language),
-          description:
-            [
-              modern
-                ? calendarBookingDescription(
-                    meeting.hostNames
-                      ? bookingHostNames(meeting.hostNames, language)
-                      : calendarOrganizer.name,
-                    language,
-                  )
-                : undefined,
-              kind !== 'cancelled' ? calendarResponseDescription(role, language) : undefined,
-            ]
-              .filter(Boolean)
-              .join('\n\n') || undefined,
-          location: (() => {
-            const location = bookingLocationForRecipient(
-              booking.location,
-              booking.inviteePhone,
-              role,
-              language,
-            )
-            return location ? meetingLocationText(location) : undefined
-          })(),
-          organizer: {
-            ...calendarOrganizer,
-            sentBy:
-              deps.mailer.senderEmail &&
-              deps.mailer.senderEmail.toLowerCase() !== calendarOrganizer.email.toLowerCase()
-                ? deps.mailer.senderEmail
-                : undefined,
-          },
-          attendees: modern
-            ? [
-                ...calendarHosts(role).map(({ id, name, email }) => ({
-                  name,
-                  email,
-                  role: id === organizer?.id ? ('CHAIR' as const) : ('REQ-PARTICIPANT' as const),
-                  partstat: 'ACCEPTED' as const,
-                })),
-                ...attendees.map(({ name, email }) => ({
-                  name,
-                  email,
-                  partstat: 'NEEDS-ACTION' as const,
-                })),
-              ].filter(
-                (a, index, people) =>
-                  people.findIndex((p) => p.email.toLowerCase() === a.email.toLowerCase()) ===
-                  index,
+  ) => {
+    if (
+      kind === 'reminder' ||
+      kind === 'conference_failed' ||
+      !calendarOrganizer ||
+      (hostId !== undefined &&
+        (Boolean(booking.groupSlotId) || (modern && data.calendarCopyHosts.has(hostId))))
+    )
+      return undefined
+    const method = kind === 'cancelled' ? 'CANCEL' : 'REQUEST'
+    const location = bookingLocationForRecipient(
+      booking.location,
+      booking.inviteePhone,
+      role,
+      language,
+      Boolean(handoff),
+    )
+    const calendarLocation = calendarMeetingLocation(location, method, language)
+    return icsAttachment({
+      method,
+      // The first booking of the chain: a reschedule updates the same calendar entry.
+      uid: `${data.root.id}@${CALENDAR_UID_DOMAIN}`,
+      // Each reschedule is a new version; a cancellation supersedes the current one.
+      sequence: data.root.depth + (kind === 'cancelled' ? 1 : 0),
+      stamp: now,
+      start: booking.start,
+      end: booking.end,
+      // Each recipient sees the other person, while UID/SEQUENCE retain event identity.
+      summary: calendarSummary(booking.eventName, other, language),
+      description:
+        [
+          modern
+            ? calendarBookingDescription(
+                meeting.hostNames
+                  ? bookingHostNames(meeting.hostNames, language)
+                  : calendarOrganizer.name,
+                language,
               )
-            : [
-                ...attendees.map(({ name, email }) => ({ name, email })),
-                ...calendarHosts(role)
-                  .filter((h) => h.id !== organizer?.id)
-                  .map(({ name, email }) => ({ name, email })),
-              ],
-        })
+            : undefined,
+          kind !== 'cancelled' ? calendarResponseDescription(role, language) : undefined,
+          calendarLocation.description,
+        ]
+          .filter(Boolean)
+          .join('\n\n') || undefined,
+      location: calendarLocation.location,
+      organizer: {
+        ...calendarOrganizer,
+        sentBy:
+          deps.mailer.senderEmail &&
+          deps.mailer.senderEmail.toLowerCase() !== calendarOrganizer.email.toLowerCase()
+            ? deps.mailer.senderEmail
+            : undefined,
+      },
+      attendees: modern
+        ? [
+            ...calendarHosts(role).map(({ id, name, email }) => ({
+              name,
+              email,
+              role: id === organizer?.id ? ('CHAIR' as const) : ('REQ-PARTICIPANT' as const),
+              partstat: 'ACCEPTED' as const,
+            })),
+            ...attendees.map(({ name, email }) => ({
+              name,
+              email,
+              partstat: 'NEEDS-ACTION' as const,
+            })),
+          ].filter(
+            (a, index, people) =>
+              people.findIndex((p) => p.email.toLowerCase() === a.email.toLowerCase()) === index,
+          )
+        : [
+            ...attendees.map(({ name, email }) => ({ name, email })),
+            ...calendarHosts(role)
+              .filter((h) => h.id !== organizer?.id)
+              .map(({ name, email }) => ({ name, email })),
+          ],
+    })
+  }
   const toAttendee = (attendee: (typeof attendees)[number]) => ({
     key: `attendee:${attendee.id}`,
     email: attendee.email,
@@ -1075,6 +1159,7 @@ async function deliverBookingNotification(
             booking.inviteePhone,
             attendee === invitee ? 'invitee' : 'guest',
             bookingLanguage,
+            Boolean(handoff),
           ),
         },
         {

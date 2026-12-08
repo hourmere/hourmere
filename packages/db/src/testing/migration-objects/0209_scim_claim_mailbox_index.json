@@ -1,0 +1,6 @@
+{
+  "migration": "0209_scim_claim_mailbox_index.sql",
+  "objects": {
+    "index public.scim_user_claims.scim_claims_unfinished_mailbox_idx": "CREATE INDEX scim_claims_unfinished_mailbox_idx ON public.scim_user_claims USING btree (organization_id, connection_id, lower(btrim(work_email))) WHERE ((completed_at IS NULL) AND (invalidated_at IS NULL))"
+  }
+}

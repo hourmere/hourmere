@@ -1,20 +1,16 @@
 # Organization SSO: evaluation and implementation design
 
-The plugin evaluation was first run on 2026-11-06 against the Better Auth 1.7.12 family,
-repeated on 2026-11-09 in the Upgrade step against 1.7.16, and repeated on 2026-11-24
-against the installed 1.7.25 family. `@better-auth/sso`
-1.7.25 is a development dependency of the auth workspace. No shipped source imports or
-registers it, and the production image excludes it. The first plan step that
-imports it from shipped code moves it to `dependencies`. Migration 0074 adds the
-configuration storage of the Configuration storage step (see
-[Data model](data-model.md#sso-configuration-storage)) and migration 0075 the identity
-storage of the Identity storage step (see
-[Data model](data-model.md#sso-identity-storage)). The first users of this storage were
-mailbox proof and delivery, attempt cleanup, the operation-bound retry gate, and redacted
-provider and policy reads.
-OIDC is opt-in through `SSO_OIDC_ENABLED` and SAML is hard-off in production.
-SSO will be available to every instance, including self-hosted ones. There is no license,
-subscription or hosted-service requirement.
+Organization SSO is available on every instance, including self-hosted deployments.
+OIDC and SAML are on by default. Teams configure their identity providers and enable
+enforcement separately. See the [single sign-on guide](https://hourmere.com/docs/sso)
+for setup, member sign-in and recovery.
+
+The plugin evaluation was first run on 2026-11-06 against the Better Auth 1.7.12
+family, repeated on 2026-11-09 against the installed 1.7.16 family, and repeated on
+2026-11-24 and 2026-12-07 against the 1.7.25 family. The stock `@better-auth/sso`
+plugin is a development dependency and the production image does not register it.
+See the data model for [configuration storage](data-model.md#sso-configuration-storage) and
+[identity storage](data-model.md#sso-identity-storage).
 
 ## Decision and release conditions
 
@@ -31,7 +27,7 @@ A post-login hook cannot repair a session that should never have been issued.
 
 ### Method and exact versions
 
-`packages/auth/package.json` pins the Better Auth family entries it declares at exactly 1.7.25. The root lockfile also resolves the transitive Better Auth adapters and telemetry to 1.7.25. This evaluation reads the installed `node_modules/@better-auth/sso/dist/index.mjs`. Line numbers below refer to that file unless another file is named. Its locked library versions include samlify 2.15.1, jose 6.2.17, @xmldom/xmldom 0.9.12 (with 0.8.15 nested under xml-crypto and @authenio/xml-encryption), fast-xml-parser 5.12.0, xml-crypto 6.4.0 and tldts 7.4.18. The server declares tldts 7.5.4 separately. The image's `npm prune --omit=dev --omit=optional` removes the SSO plugin. The server declares jose, xml-crypto and @xmldom/xmldom directly for its verifiers, and samlify for SAML request generation. `npm audit` and `npm audit --omit=dev` returned zero advisories on 2026-11-24.
+`packages/auth/package.json` pins the Better Auth family entries it declares at exactly 1.7.25. The root lockfile also resolves the transitive Better Auth adapters and telemetry to 1.7.25. This evaluation reads the installed `packages/auth/node_modules/@better-auth/sso/dist/index.mjs`. Line numbers below refer to that file unless another file is named. Its locked library versions include samlify 2.15.1, jose 6.2.17, @xmldom/xmldom 0.9.12 (with 0.8.15 nested under xml-crypto and @authenio/xml-encryption), fast-xml-parser 5.12.1, xml-crypto 6.4.0 and tldts 7.5.4, also declared by the server. The image's `npm prune --omit=dev --omit=optional` removes the SSO plugin. The server declares jose, xml-crypto and @xmldom/xmldom directly for its verifiers, and samlify for SAML request generation. `npm audit` and `npm audit --omit=dev` returned zero advisories on 2026-11-24.
 
 The 2026-11-09 evaluation found no runtime changes in the plugin since 1.7.12. The 1.7.16 to 1.7.25 installed-source comparison found changes to SAML timestamp tolerance, assertion replay IDs, recipient selection, single logout and cross-package error handling. Core's `oauth2/verify-id-token.mjs` differs only in source comments. The locked jose 6.2.17 still checks future `iat` and age only with `maxTokenAge` set.
 
@@ -172,7 +168,7 @@ cached a mismatch. [Better Auth 1.7.22 release](https://github.com/better-auth/b
 
 The 1.7.25 OAuth provider release defaults `oauthProviderResourceClient(auth)` to in-process signing keys. Hourmere does not call that helper. Its separate OIDC adapter owns federation discovery and JWKS fetches. [Better Auth 1.7.25 release](https://github.com/better-auth/better-auth/releases/tag/v1.7.25).
 
-On 2026-11-24 the upstream GitHub repository advisory API reported 49 published advisories, with the newest from 2026-11-03. Of these, 43 name packages present in the root lockfile. Comparing the ranges to the locked Better Auth family yields zero matches for 1.7.25. [Better Auth security advisories](https://github.com/better-auth/better-auth/security/advisories).
+On 2026-12-07 the upstream GitHub repository advisory API reported 49 published advisories, with the newest from 2026-11-03. Of these, 43 name packages present in the root lockfile. Comparing the ranges to the locked Better Auth family yields zero matches for 1.7.25. [Better Auth security advisories](https://github.com/better-auth/better-auth/security/advisories).
 
 | Advisory | Risk | Patch | 1.7.25 status |
 |---|---|---|---|
@@ -187,7 +183,7 @@ On 2026-11-24 the upstream GitHub repository advisory API reported 49 published 
 | [GHSA-fvxx-76fc-893x](https://github.com/better-auth/better-auth/security/advisories/GHSA-fvxx-76fc-893x) | revoked sessions remain cached or in secondary storage | 1.7.16 on the stable 1.7 line | outside affected range |
 | [GHSA-c85h-5mrr-mgx4](https://github.com/better-auth/better-auth/security/advisories/GHSA-c85h-5mrr-mgx4) | padded owner invitation role | 1.7.16 on the stable 1.7 line | outside affected range |
 
-### Upstream bugs and limitations (queried 2026-11-24)
+### Upstream bugs and limitations (queried 2026-12-07)
 
 - [12081](https://github.com/better-auth/better-auth/issues/12081): no OIDC nonce; confirmed installed source.
 - [10625](https://github.com/better-auth/better-auth/issues/10625): no custom federation fetch seam; confirmed options/source limitation. Its historical redirect implementation details differ from inspected artifact.
@@ -344,6 +340,17 @@ mismatch, provider change, logout, stale session, conflicting links and concurre
 attempts with different users.
 Do not enable the disabled general `/api/auth/link-social` route to implement this.
 
+Ordinary SSO self-linking leaves the member's directory-management status unchanged.
+In current production, new-enrollment SCIM claims complete only through explicit
+acceptance of the exact invitation bound to the claim with Hourmere mailbox proof,
+including when SSO supplies the sign-in flow. Implicit SCIM claims during OIDC self-link
+stay disabled. The planned S6b claim intent reuses the link operation and the existing
+completion POST, with a current owner binding, a current ordinary membership, fresh
+independent mailbox proof and explicit member consent. The callback stages the claim,
+and confirmation rechecks the exact claim and its proof in the transaction that records
+the SSO link and SCIM attachment. The explicit branch stays hard-off until its
+protocol-specific release. See [SCIM claim completion through SSO linking](scim.md#claim-completion-through-sso-linking).
+
 An unlinked IdP subject never creates a second user or an automatic link. Whether or
 not its email matches an existing account, and whatever `email_verified` says, the
 callback stores a frozen pending result and returns one generic outcome: “Complete
@@ -453,8 +460,8 @@ Slack 测试投递会在发送前复查发起者的会话。预约提醒、邮�
 Enabling enforcement requires a verified domain, an enabled tested provider of a protocol
 that is currently on and supports step-up, a successful owner SSO test against the exact
 current revision, and at least one usable recovery owner: a current owner with accepted
-recovery status. Until SAML step-up ships, only OIDC qualifies. A pending nomination does
-not count. An owner can enable enforcement before any owner or admin has linked an SSO
+recovery status. A pending nomination does not count. An owner can enable enforcement
+before any owner or admin has linked an SSO
 identity. The independent linking flow remains available, and an accepted recovery owner
 can turn enforcement off if nobody can finish linking. Only an owner can change
 enforcement or recovery. Owners and admins can prepare replacements, and an enforced team
@@ -586,13 +593,14 @@ ID-token `iat`. OIDC step-up sends `prompt=login` and `max_age=0` and requires a
 numeric `auth_time` no earlier than attempt creation minus `oidcClockSkew`, no later
 than now plus `oidcClockSkew`, and at most `freshAdministrationProof` before the
 callback. The lower bound uses the OIDC authorization attempt created at step-up initiation.
-SAML step-up sends `ForceAuthn="true"` and requires a signed AuthnStatement `AuthnInstant`
-within the same bounds, using `clockSkew`. An OIDC token with a missing `auth_time` proves
-only the linked identity and adds `mailbox`. A signed OIDC `auth_time` outside the allowed
-window is refused. The result must come from the attempt's own user
-and that user's existing link at that provider; it is recorded on the pending attempt
+SAML step-up sends `ForceAuthn="true"` and checks the signed AuthnStatement `AuthnInstant`
+against the same bounds, using `clockSkew` and the SAML authorization attempt. A missing
+OIDC `auth_time` or a missing or old SAML `AuthnInstant` proves only the linked identity
+and adds `mailbox`. A signed OIDC `auth_time` outside the allowed window, or a SAML
+`AuthnInstant` later than now plus `clockSkew`, is refused. The result must come from the
+attempt's own user and that user's existing link at that provider. It is recorded on the pending attempt
 and creates no session, browser proof or link. It expires at the earlier of attempt
-expiry and the authentication instant plus `freshAdministrationProof`. For the missing-claim
+expiry and the authentication instant plus `freshAdministrationProof`. For the mailbox
 fallback, receipt time caps the identity result until the mailbox is also proven. Silent IdP SSO,
 rolling sessions and refresh tokens never renew freshness.
 
@@ -641,9 +649,9 @@ replacement and outage, unknown/duplicate key IDs and an algorithm/key-type mism
 Request only `openid email profile`, no offline access. Discard ID/access/refresh
 tokens after validation; never repurpose calendar or MCP OAuth credentials.
 
-The internal verifier is in place while both protocols stay hard-off. It accepts only
-signed RS256 ID tokens with a matching attempt nonce. It returns the exact issuer and
-subject and, when present, the signed `auth_time` used by step-up.
+The OIDC verifier accepts only signed RS256 ID tokens with a matching attempt nonce.
+It returns the exact issuer and subject and, when present, the signed `auth_time` used
+by step-up.
 Sign-in attempts use a fresh S256 challenge and an authenticated state envelope. The
 attempt row binds that state to the initiating browser, provider revision and team, and
 only one callback can take the verifier and nonce. The OIDC sign-in adapter uses these
@@ -699,22 +707,20 @@ later completion step. The replay write checks database wall time again after th
 can wait on a competing transaction. It stores only ID digests, and its bounded cleanup
 removes expired rows.
 
-The shared sign-in POST starts SAML `sign_in` for an enabled provider in in-process
-tests. It creates an HTTP-Redirect AuthnRequest with an issuer and ACS URL derived from
+The shared sign-in POST starts SAML `sign_in` for an enabled provider when SAML is on. It creates an HTTP-Redirect AuthnRequest with an issuer and ACS URL derived from
 `PUBLIC_URL` and the provider ID. It commits the attempt before returning the URL and
 the existing HttpOnly, SameSite=Lax, Path=/ binding cookie (Secure and `__Host-` on HTTPS).
 The attempt stores the request ID through its row ID, plus the SHA-256 digests of the
 binding and the opaque RelayState. Its deadline is 600 seconds from the database clock,
 with no skew on request expiry. An encrypted cookie tied to the request keeps the
-validated `returnTo` under `/app` until completion. SAML stays hard-off. Selecting an
-enabled SAML provider returns `404 sso_disabled` while OIDC follows its operator setting,
-default false.
+validated `returnTo` under `/app` until completion. Selecting an enabled SAML provider
+returns `404 sso_disabled` when the SAML setting is off. OIDC follows its own setting.
 
-进程内测试可发起 SAML 登录。服务器先保存请求标识、RelayState 和浏览器绑定的摘要及过期时间，
-再返回身份提供方的跳转 URL 并设置绑定 Cookie。请求有效期为 600 秒。SAML 在生产环境保持关闭，
-选择 SAML 提供方会返回 `404 sso_disabled`。OIDC 登录仍由原有设置控制，默认关闭。
+启用 SAML 后可发起 SAML 登录。服务器先保存请求标识、RelayState 和浏览器绑定的摘要及过期时间，
+再返回身份提供方的跳转 URL 并设置绑定 Cookie。请求有效期为 600 秒。SAML 设置关闭时，
+选择 SAML 提供方会返回 `404 sso_disabled`。OIDC 登录由其独立设置控制。
 
-In-process SAML fixtures can complete sign-in for an already-linked persistent NameID
+SAML can complete sign-in for an already-linked persistent NameID
 scoped to the configured IdP and SP, with its previously proven email. The ACS verifies
 the signed assertion and commits request consumption, replay digests and the pending
 attempt together. The pending attempt lasts
@@ -724,30 +730,30 @@ inert. The form POST requires the exact instance origin and the original browser
 Before issuing a session and browser proof, it rechecks the assertion deadline, provider
 revision, live link, team membership and domain claim. The pending result is used once and
 its cookies are cleared on success. A missing, expired or wrong-browser result returns
-`400 sso_saml_completion_invalid`. Production ACS and completion return `404 sso_disabled`.
+`400 sso_saml_completion_invalid`. ACS and completion return `404 sso_disabled` when SAML is off.
 
-进程内测试可用已关联的持久 NameID 和已验证邮箱完成 SAML 登录。ACS 校验签名后保存待确认结果，
+可用已关联的持久 NameID 和已验证邮箱完成 SAML 登录。ACS 校验签名后保存待确认结果，
 并将浏览器转到确认页面。在发起登录的浏览器中选择**继续登录**，服务器会重新校验断言有效期和账号
-的团队访问资格，然后创建会话及浏览器凭据。待确认结果只能使用一次。生产环境中 ACS 和确认端点
+的团队访问资格，然后创建会话及浏览器凭据。待确认结果只能使用一次。SAML 关闭时，ACS 和确认端点
 均返回 `404 sso_disabled`。
 
-In-process tests also support self-linking through the existing `linkSsoAccount` operation.
+SAML self-linking uses the existing `linkSsoAccount` operation.
 A team member first verifies their Hourmere mailbox. After the IdP returns a signed
 assertion for that mailbox, the member selects **Link account** in the original browser
 and session. The link uses the IdP- and SP-scoped persistent NameID by default. Set
 `saml.subjectAttribute` when creating a provider to use one exact, immutable attribute
 instead. It must have one nonempty value and cannot be an email address. The choice is
 fixed for that provider. The member's own Settings summary shows their SAML providers,
-pending links and opaque link IDs while SAML is enabled in-process.
+pending links and opaque link IDs. Members can still see and unlink their existing links
+while the SAML setting is off.
 
 When a linked subject asserts a different email address, Hourmere asks the browser to
 verify that mailbox through the existing email proof flow. The prompt and message are
 identical whether or not another account holds the address. After verification, Hourmere
 can disclose a collision to that mailbox holder and leaves the existing link unchanged.
-The production SAML switch stays off and the link operation returns `404 sso_disabled`
-for SAML.
+The link operation returns `404 sso_disabled` for SAML when its setting is off.
 
-进程内测试可通过现有的 `linkSsoAccount` 操作关联 SAML 账号。团队成员先验证自己的 Hourmere
+可通过现有的 `linkSsoAccount` 操作关联 SAML 账号。团队成员先验证自己的 Hourmere
 邮箱，身份提供方再返回使用同一邮箱的签名断言，成员随后在原浏览器及会话中选择**关联账号**。
 系统默认使用限定于身份提供方和服务提供方的持久 NameID。创建提供方时可用
 `saml.subjectAttribute` 固定一个不可变的属性名，该属性必须有唯一且非空的值，且该值不能是
@@ -755,24 +761,22 @@ for SAML.
 
 如果已关联的身份改用另一邮箱，Hourmere 会通过现有邮件流程要求验证。无论该邮箱是否已被
 其他账号使用，验证提示和邮件内容都相同。验证后才会向邮箱持有人告知冲突，原有关联保持不变。
-生产环境仍关闭 SAML，SAML 关联请求返回 `404 sso_disabled`。
+`SSO_SAML_ENABLED` 关闭时，创建 SAML 关联的请求返回 `404 sso_disabled`。
 
 SAML identity recovery uses `unlinkSsoAccount` with independent mailbox proof and
 `removeSsoIdentityLink` with fresh administration proof. Both apply the same team and
-owner rules, exact link generation, and link-scoped revocation as OIDC. While SAML is
-enabled in-process, the browser-session provider inventory supplies the opaque SAML
+owner rules, exact link generation, and link-scoped revocation as OIDC. The
+browser-session provider inventory supplies the opaque SAML
 link IDs and generations for retirement. A conflicting subject stays bound until its
 link is explicitly retired. The member can then sign in locally and explicitly link
-the subject on a team without enforcement. While SAML is hard-off, both operations
-return `404 sso_disabled` for SAML links before creating a proof attempt. OIDC recovery
-remains available while `SSO_OIDC_ENABLED` is off.
+the subject on a team without enforcement. Both operations stay available for stored
+links while the corresponding protocol setting is off, with their usual authorization.
 
 SAML 身份恢复沿用 `unlinkSsoAccount` 和 `removeSsoIdentityLink`。前者要求独立邮箱证明，后者要求
-新的管理权限证明。团队及所有者权限、精确关联代数和按关联撤销凭据的规则与 OIDC 相同。进程内
-启用 SAML 时，浏览器会话的提供方列表会显示解除关联所需的不透明关联标识符和代数。身份发生冲突时，
+新的管理权限证明。团队及所有者权限、精确关联代数和按关联撤销凭据的规则与 OIDC 相同。浏览器会话
+的提供方列表会显示解除关联所需的不透明关联标识符和代数。身份发生冲突时，
 须显式解除旧关联。未启用强制单点登录的团队成员随后可用原有方式登录，再显式关联 SAML 身份。
-SAML 保持关闭时，这两个操作对 SAML 关联均在创建证明尝试前返回 `404 sso_disabled`。关闭
-`SSO_OIDC_ENABLED` 时仍可恢复 OIDC 关联。
+协议设置关闭时，仍可按原有权限验证流程解除该协议下已保存的关联。
 
 For an unlinked subject, the SAML ACS redirects to `/app/mailbox-proof` with the
 opaque attempt ID and `saml=1` in the fragment. The redirect and queued verification
@@ -782,7 +786,7 @@ existing SAML completion endpoint. Each successful resolution consumes the resul
 An existing account receives `link_required` and must sign in independently to link.
 An eligible new account can join through JIT or explicitly accept a current invitation
 using `X-Hourmere-Sso-Attempt` on the existing invitation endpoint. Both protocols apply
-the same signup, inviter, domain, capacity and removal checks. While SAML is hard-off,
+the same signup, inviter, domain, capacity and removal checks. While the SAML setting is off,
 SAML completion and SAML invitation acceptance return `404 sso_disabled`, including
 when OIDC is enabled.
 
@@ -791,7 +795,7 @@ when OIDC is enabled.
 须在原浏览器向现有 SAML 确认端点提交尝试标识。每个结果只能成功使用一次。已有账号会收到
 `link_required`，须用原有方式登录后显式关联。符合条件的新用户可通过 JIT 入组，也可在现有
 邀请接受端点用 `X-Hourmere-Sso-Attempt` 显式接受有效邀请。两种协议采用相同的注册、邀请人、
-域名、团队名额和移除检查。生产环境仍关闭 SAML，即使启用了 OIDC，SAML 确认和 SAML 邀请接受
+域名、团队名额和移除检查。SAML 设置关闭时，即使启用了 OIDC，SAML 确认和 SAML 邀请接受
 仍返回 `404 sso_disabled`。
 
 ### Fetching, credentials and audit
@@ -824,8 +828,8 @@ changes; no automatic trust replacement from a refreshed metadata URL.
 Self-hosted IdPs on a private network, or public ones served on a port other than 443,
 require a separate operator-owned exact host/port allowlist, `SSO_PRIVATE_TARGETS`, never a
 team-editable bypass or reuse of the webhook allowlist setting. The configuration loader
-parses it at startup, empty by default, and server composition passes it to guarded OIDC
-sign-in. It routes nothing while OIDC stays hard-off. Each of at most 32 entries is one exact
+parses it at startup, empty by default. Enabled OIDC flows and SAML metadata URL imports
+use it for server-side requests. Each of at most 32 entries is one exact
 `host:port`, `IPv4:port` or `[IPv6]:port`, without networks, wildcards or port ranges; an
 IP entry must be RFC1918, loopback or IPv6 unique-local space, never metadata or
 link-local. A request URL's exact host and port must match an entry, so a different port,
@@ -835,10 +839,10 @@ with public syntax, a dotted DNS name without a special-use suffix, may instead 
 answer public: that is how a public IdP on a non-default port, such as
 `https://idp.example.com:8443`, is reached. A listed name without public syntax, a single
 label such as `keycloak` or a name under `.local`, `.internal`, `.localhost`, `.home.arpa`,
-`.test`, `.example`, `.invalid` or `.onion`, accepts only private or loopback answers. If a
-search domain, wildcard DNS or NXDOMAIN rewriting expands such a name to a public address,
-the request is therefore refused before any connection opens. Answers that mix the two, or
-that include metadata, link-local, IPv4-mapped or other reserved space, are refused. Hosts
+`.service.arpa`, `.alt`, `.test`, `.example`, `.invalid` or `.onion`, accepts only private or
+loopback answers. If a search domain, wildcard DNS or NXDOMAIN rewriting expands such a
+name to a public address, the request is refused before any connection opens. Answers that
+mix the two, or that include metadata, link-local, IPv4-mapped or other reserved space, are refused. Hosts
 that are not listed keep the default rules above: public answers only, on the default port
 only, and no private routing. HTTPS stays required, and a listed target is fetched like any
 other: the validated address is pinned to the socket and TLS verifies the original
@@ -891,6 +895,8 @@ The Audit actions step built this vocabulary. The [SSO actions](audit-log.md#sso
 are defined in `packages/db/src/sso-audit.ts` and checked by migration 0085. Later steps call
 `writeSsoAuditEvent` inside the transaction of the change they record, so a rollback removes
 the event with the change, and `writeSsoSecurityFailure` for a security failure. The
+change writer checks the stored-ID shape of user, API-key, OAuth-client and SCIM-token
+actors and any supplied session or API-key credential ID. System actors use service names. The
 provider and correlation IDs must be stored provider and attempt IDs (UUIDv7); the checks
 enforce that shape, which refuses a secret, a token, an assertion, a mailbox capability or an
 IdP subject of any other shape. The source of a security failure is its action: a failed
@@ -960,6 +966,7 @@ imports to pin this table.
 |---|---:|---|
 | `ssoSecurityFailureEvents` | 20 | events |
 | `ssoSecurityFailureWindow` | 3600 | seconds |
+| `ssoSecurityFailureDropReportWindow` | 60 | seconds |
 
 `writeSsoSecurityFailure` records a failure only while fewer than `ssoSecurityFailureEvents`
 failures of the same provider and source were recorded in the last `ssoSecurityFailureWindow`
@@ -967,24 +974,29 @@ seconds, by the database clock; it drops the rest and reports that it did. With 
 provider records at most 80 failures an hour, however many attempts fail. A transaction-level
 advisory lock per provider and source serializes the count and the insert, so a burst of
 parallel failures cannot exceed the bound, and a failure already past the bound is dropped from
-an unlocked count without waiting for that lock. Callers write a failure after the request's
-own transaction has settled, with the team, provider and protocol of the provider they loaded.
-A provider's successes and changes are never dropped: only security failures are bounded. The
-cost is that junk failures can fill a window and hide later failures of the same source until
-the window slides.
+an unlocked count without waiting for that lock.
+
+Callers use the team, ID and protocol of the provider they loaded and wait for any
+request transaction to settle. Passing the outer database handle from inside a transaction
+callback is invalid because the failure writer needs its own pool connection. Before inserting,
+the writer confirms under a row lock that the provider still exists in that team and uses that
+protocol. A missing or mismatched provider produces no event.
+
+Each process counts dropped failures by source and emits one structured
+`sso.security_failures_dropped` warning `ssoSecurityFailureDropReportWindow` seconds after
+the first drop in a batch. Reports contain counts only, with no provider, team or
+request identifiers. Pending counts are process-local and reset when the process exits.
+A provider's successes and changes are outside the failure bound.
 
 ## Proposed REST, MCP and CLI contracts
 
-Status sentences in this section were written as each step landed. Since the OIDC
-setting step, "OIDC hard-off" in them means `SSO_OIDC_ENABLED` off, which is still the
-default: operations that add trust answer `404 sso_disabled` as described, while reads,
-recovery and trust-reducing operations follow
-[Setting-off behaviour](#rollout-gating) and stay available. SAML is still hard-off.
+Both protocols have independent settings and default to on. Disabled protocols refuse
+trust-adding operations. Reads, recovery and trust-reducing operations follow
+[Setting-off behaviour](#rollout-gating).
 
-All paths and names in this section are future contracts. Configuration uses only the
-web's generated `/api/v1` client. Register every write with `app.openapi()` and a unique
-operationId; regenerate `apps/web/src/api/schema.d.ts` in the implementation PR.
-Do not add entries to the frozen interface-parity known-gap list.
+Configuration uses the web's generated `/api/v1` client. Register every write with
+`app.openapi()` and a unique operationId, and regenerate `apps/web/src/api/schema.d.ts`
+when changing the contract. Do not add entries to the frozen interface-parity known-gap list.
 
 All trust-changing configuration writes are browser-session-only. Installing an IdP,
 changing domain authority or disabling enforcement changes who can authenticate;
@@ -1102,8 +1114,7 @@ checks remain distinct. Validation status is currently `unknown`. Test status re
 the latest `passed` or `failed` receipt at the current revision, or `unknown` if no
 applicable receipt is retained. These reads use the audit journal without opening the
 sealed provider configuration. The active team's owner/admin browser sessions also receive
-`links: [{id, generation}]` for OIDC providers and for SAML providers while the SAML
-capability is enabled, limited to current members and live links.
+`links: [{id, generation}]` for both protocols, limited to current members and live links.
 `getSsoPolicy` returns `requireSso`, `admission`, `policyRevision` and `trustGeneration`;
 a team without a stored policy gets `false`, `invitation_only`, `1` and `1` respectively.
 No read creates a policy, changes trust or emits an audit event.
@@ -1111,7 +1122,7 @@ No read creates a policy, changes trust or emits an audit event.
 当前草稿读取仅允许当前团队中已验证的所有者或管理员使用；API 密钥须具有 `read` 或
 `full` 范围，MCP OAuth 须具有 `mcp:tools` 权限。提供者列表按团队分页，不返回已退役
 提供者、密封配置、密钥或原始元数据。当前团队的所有者或管理员通过浏览器会话可查看现有成员的
-有效关联不透明标识和代数，适用于 OIDC 提供者和进程内启用 SAML 时的 SAML 提供者。验证状态
+有效关联不透明标识和代数，适用于 OIDC 和 SAML 提供者。验证状态
 目前为 `unknown`，测试状态仅显示当前版本的最新收据。没有适用收据时，测试状态为 `unknown`。
 
 Provider draft writes are registered as browser-session-only POST/PATCH/DELETE operations,
@@ -1128,7 +1139,7 @@ Deletion retires the record and an authorized repeat deletion is idempotent.
 Keep it stable and back it up privately; configuring it never enables a protocol.
 
 提供者草稿的创建、修改和删除仅允许浏览器会话使用，没有 MCP/CLI 写命令。
-创建或修改要求对应协议已启用。SAML 在生产环境保持关闭，请求返回 `404 sso_disabled`。
+创建或修改要求对应协议已启用。协议设置关闭时，请求返回 `404 sso_disabled`。
 已验证的团队所有者或管理员必须提供同源请求、预期团队和操作绑定的新鲜证明。
 修改须携带预期版本；省略密钥会保留旧值，响应不回显密钥或密封配置。
 信任配置变更和退役会递增团队信任代次，仅修改显示名称不会；重复退役具有幂等性。
@@ -1154,7 +1165,7 @@ audit event. `wantAssertionsSigned` defaults to `true`
 and only accepts `true`. The SP metadata endpoint publishes `WantAssertionsSigned="true"`,
 the stable SP entity ID and the exact HTTP-POST ACS URL for the provider, including a
 disabled draft. It derives both URLs from `PUBLIC_URL` and returns only the SP metadata.
-SAML stays hard-off in production. Server-generated callback URLs cannot be supplied by
+Server-generated callback URLs cannot be supplied by
 the caller. Return `{provider}` with id, protocol,
 revision, enabled, safe display fields and validation/test status; never echo secrets,
 raw metadata or identities. New providers are disabled. Update takes `{expectedRevision,
@@ -1186,8 +1197,8 @@ passed test for the exact current revision and at least one associated, unexpire
 domain with a positive latest recheck. Disabling the last usable provider while enforcing
 SSO returns `409 sso_last_provider`. Another enabled, non-retired provider can satisfy the
 guard if its protocol is on, it supports step-up, and it has an unexpired verified domain.
-Until SAML step-up ships, only OIDC providers count. A failed recheck freezes
-new activation while the existing provider can still serve that domain until verification expires.
+A failed recheck freezes new activation while the existing provider can still serve that
+domain until verification expires.
 Changing activation state keeps the provider revision and records an audit event.
 Disabling also increments `trustGeneration`. An authorized request to enable an already
 enabled provider still checks the current prerequisites.
@@ -1199,7 +1210,7 @@ When the provider protocol is off, enabling returns `404 sso_disabled` and disab
 使用一次浏览器恢复授权完成新鲜管理验证。启用前，当前版本必须通过测试，
 且至少一个关联域名的验证仍有效、最近一次复查通过。已强制 SSO 的团队停用最后一个可用提供者时，
 会收到 `409 sso_last_provider`。启停变更保留提供者版本并写入审计日志，停用还会递增信任代次。
-协议关闭时，启用提供者返回 `404 sso_disabled`，停用仍可用。SAML 在生产环境保持关闭。
+协议关闭时，启用提供者返回 `404 sso_disabled`，停用仍可用。
 
 Domain challenge takes `{domain, proofAttemptId?}` and returns `{domain: {id, name,
 status}, txtName, txtValue, expiresAt}` once; repeated creation rotates rather than
@@ -1207,10 +1218,11 @@ recovering the value. Verify/delete take `{expectedGeneration, proofAttemptId?}`
 Domains are organization-owned and providers
 reference their IDs; the provider inventory includes safe domain status/generation.
 The three domain writes are browser-session-only. While no protocol is on, creating a
-challenge and verifying return `404 sso_disabled` and deleting a claim stays available; they have no MCP tools or CLI commands. With the internal
-test capability enabled, each requires a verified current team owner/admin, the exact
-Origin, expected organization header and operation-bound fresh administration proof. A new
-challenge lasts 24 hours and rotates the generation; the TXT value is returned only once.
+challenge and verifying return `404 sso_disabled` and deleting a claim stays available.
+These operations have no MCP tools or CLI commands. Each requires a verified current
+team owner/admin, the exact Origin, expected organization header and operation-bound
+fresh administration proof. A new challenge lasts 24 hours and rotates the generation;
+the TXT value is returned only once.
 Names are normalized to lowercase IDNA ASCII and one trailing DNS root dot is removed.
 Wildcards, IPs, special-use names, public suffixes (including private suffixes) and known
 public mailbox namespaces are refused; the mailbox restriction also covers subdomains.
@@ -1227,14 +1239,14 @@ move personal spaces or enable a provider. Scheduled rechecks and operator retir
 follow the [domain lifecycle runbook](#domain-lifecycle-operations) below.
 
 域名挑战、验证与退役只允许浏览器会话调用，没有 MCP 工具或 CLI 命令。
-OIDC 和 SAML 仍在代码中关闭，三个接口均返回 `404 sso_disabled`。内部测试开启后，
+OIDC 和 SAML 均关闭时，创建挑战和验证域名返回 `404 sso_disabled`，仍可删除声明。
 当前团队中已验证的所有者或管理员须提供同源请求、预期团队和操作绑定的新鲜管理证明。
 域名转换为小写 IDNA ASCII，并移除一个末尾根点；拒绝通配符、IP、特殊用途名称、
 公共后缀（含私有后缀）以及已知公共邮箱域名及其子域名。父域名与子域名须分别证明。
 挑战有效期为 24 小时；重新创建会轮换代次，TXT 值只返回一次。DNS 故障显示 `unknown`，
 不能视为所有权已验证。未验证挑战不占用域名；其他团队已验证或过期暂停的声明不会被抢占。
 退役保留声明 ID，域名验证不会创建账号、加入团队、移动个人空间或启用提供者。
-定期复查与运营者退役命令仍属于后续的域名生命周期工作。
+定期复查与运营者退役命令见下文的域名生命周期操作手册。
 
 The OIDC test takes `{expectedRevision, proofAttemptId?}` and applies to a disabled draft
 under ordinary fresh administration. On an enforced team a recovery owner can spend a
@@ -1266,22 +1278,22 @@ SSO 的团队使用管理员自己的 Hourmere 邮箱完成证明。重试成功
 关闭，接口返回 `404 sso_disabled`。
 
 SAML uses the same test operation, expected revision and fresh administration flow.
-An enforcing team uses OIDC step-up until SAML step-up ships. A recovery owner can
-update, test and re-activate the provider using three separate recovery grants.
+An enforcing team uses step-up through an enabled OIDC or SAML provider. A recovery owner
+can update, test and re-activate the provider using three separate recovery grants.
 Follow the authorization URL in the initiating browser, then select **Continue**
 on the SAML completion page. The ACS verifies the response and stages its result.
 Completion checks the initiating browser, session and administrator, the provider
 revision and, for recovery tests, the enrollment, activation state and grant deadline.
 It returns to settings and writes the revision-bound receipt for the inventory.
-The test can authenticate an IdP identity without enrolling it. SAML stays hard-off
-and testing a SAML provider returns `404 sso_disabled` in production.
+The test can authenticate an IdP identity without enrolling it. Testing a SAML provider
+returns `404 sso_disabled` when the SAML setting is off.
 
-SAML 使用同一测试接口、预期版本和新鲜管理证明流程。在 SAML 重新认证交付前，已强制 SSO
-的团队使用 OIDC 重新认证。恢复所有者可以分别使用三次恢复授权来修改、测试和重新启用提供者。
+SAML 使用同一测试接口、预期版本和新鲜管理证明流程。已强制 SSO 的团队可使用已启用的
+OIDC 或 SAML 提供方重新认证。恢复所有者可以分别使用三次恢复授权来修改、测试和重新启用提供者。
 请在发起测试的浏览器中打开授权 URL，并在 SAML 确认页面选择**继续**。ACS 校验响应并暂存结果。
 确认时会核对原浏览器、会话、管理员和提供者版本。恢复测试还核对恢复登记、启停状态和授权期限。
 确认后返回设置并写入当前版本的测试回执，结果可在提供者列表中查看。测试不会注册 IdP 身份。
-生产环境中 SAML 保持关闭，测试 SAML 提供者返回 `404 sso_disabled`。
+SAML 设置关闭时，测试 SAML 提供者返回 `404 sso_disabled`。
 
 The OIDC self-link operation takes `{proofAttemptId?}` and applies to an enabled provider
 in the caller's active team. A current member uses their existing browser session and
@@ -1303,6 +1315,11 @@ completion records the link and returns to `/app/settings`. It creates no member
 session or SSO browser proof. Invitation-based admission is handled in the admission step.
 While `SSO_OIDC_ENABLED` is off the link operation returns `404 sso_disabled`.
 
+The OIDC acceptance fixture also accepts `claimIntent: "scim_enrollment"` with an optional
+`scimUserId`. This branch requires SCIM provisioning, the team's bound provider and a current
+`member` role. The ordinary link request keeps directory management unchanged. Explicit claim
+enrollment remains unavailable in production. See [SCIM claim completion](scim.md#claim-completion-through-sso-linking).
+
 OIDC 自助绑定适用于当前团队中已启用的提供商。成员使用现有浏览器会话提交同源请求和预期
 团队，完成 Hourmere 邮箱证明后，携带 `proofAttemptId` 重试。启用强制 SSO 的团队也需要
 独立邮箱证明。成员须在原浏览器和会话中打开授权地址。回调校验 IdP 声明的邮箱与已证明的
@@ -1310,6 +1327,10 @@ OIDC 自助绑定适用于当前团队中已启用的提供商。成员使用现
 地址片段，成员须明确提交同源 POST 才能完成绑定。完成时重新核对会话、成员资格、邮箱、
 提供商版本和域名验证状态。成功后仅记录绑定，不创建成员资格、会话或 SSO 浏览器证明。
 `SSO_OIDC_ENABLED` 关闭时，绑定接口返回 `404 sso_disabled`。
+
+OIDC 验收环境支持提交 `claimIntent: "scim_enrollment"`，也可以附带 `scimUserId`。
+此流程要求启用 SCIM 预配、使用团队已绑定的提供方，且当前角色为 `member`。
+普通绑定请求不会改变目录管理状态。生产环境暂不开放显式认领。
 
 Policy takes `{expectedRevision, requireSso, admission, proofAttemptId?}` with
 `admission` restricted to `invitation_only` or `jit`. `PUT /api/v1/team/sso/policy`
@@ -1319,14 +1340,15 @@ protocol with an owner test of its current revision, a positively rechecked and 
 linked domain, and a current owner who accepted recovery enrollment. The write records
 `sso_enforcement.enabled`, `sso_enforcement.disabled` or `sso_enforcement.updated` with
 the resulting revision when policy values change. Deactivation and retirement share the
-same last-usable-provider guard. While `SSO_OIDC_ENABLED` is off, enabling, creating and
-editing return `404 sso_disabled`; deactivation and retirement stay available.
+same last-usable-provider guard. Creating, editing and enabling a provider return
+`404 sso_disabled` when its protocol setting is off. Deactivation and retirement
+stay available with the usual authorization.
 
 策略写入成功后返回更新后的策略。只有所有者可以更改强制 SSO，所有者和管理员可以更改
 准入模式。开启强制 SSO 需要已启用且协议可用的提供商、该版本通过所有者测试的记录、最近
 一次复查通过且尚未过期的关联域名，以及已接受恢复登记的当前所有者。策略变更与版本审计
-同时提交。强制 SSO 期间，最后一个可用的提供商无法停用或退役。两种协议仍在代码中保持
-关闭，接口返回 `404 sso_disabled`。
+同时提交。强制 SSO 期间，最后一个可用的提供商无法停用或退役。协议设置关闭时，该协议的
+提供方无法创建、修改或启用，接口返回 `404 sso_disabled`。停用和退役仍按原有权限执行。
 
 Recovery enrollment takes
 `{expectedRevision, ownerUserId, proofAttemptId?}`
@@ -1378,7 +1400,7 @@ owner can spend one grant to create, update, test or activate a provider, or to 
 `PUT /api/v1/team/sso/policy` and `requireSso: false`. Each successful write spends the
 grant in its transaction. Updating, testing and re-activating a provider takes three
 mailbox ceremonies. The grant ends at the mailbox proof deadline or when the browser loses its session or
-current recovery ownership. Recovery use stays available while `SSO_OIDC_ENABLED` is off.
+current recovery ownership. Recovery use stays available when the protocol settings are off.
 
 已接受提名的恢复所有者可在浏览器会话中启动恢复。请求须以 `X-Expected-Organization-Id`
 指定恢复目标团队，并以 `expectedRevision` 传入当前策略版本。目标团队必须启用强制单点登录，可以与当前空间不同。
@@ -1388,8 +1410,7 @@ current recovery ownership. Recovery use stays available while `SSO_OIDC_ENABLED
 恢复授权随邮箱证明一起到期，可反复查看 SSO 配置。在强制 SSO 的团队，可使用一次授权来
 创建、更新、测试或启停提供者，或关闭强制单点登录。每项成功写入均在同一事务中消耗授权，
 因此更新、测试和重新启用同一个提供者需要三次邮箱验证。
-授权不能用于启用即时入组或访问其他团队数据。OIDC 和 SAML 均关闭时，接口返回
-`404 sso_disabled`。
+授权不能用于启用即时入组或访问其他团队数据。OIDC 和 SAML 均关闭时仍可开始恢复。
 
 In the web app, a team owner nominates a current owner from **Settings → Team members**.
 The nominee opens the email link in the nominated team, selects **Accept nomination** and
@@ -1397,13 +1418,21 @@ verifies their Hourmere mailbox within 72 hours. Opening the link alone does not
 
 For an enforced team, **Settings → Single sign-on → SSO recovery** starts a mailbox
 verification. The resulting grant lets the owner inspect the providers and make one change.
-Save the repair, verify again to test the saved revision, and complete the provider test in
-a new tab. Return to the recovery tab and verify again to enable the tested revision. The
+When SAML is enabled on the instance, choose **Edit** on the SAML provider. Under
+**SAML configuration source**, supply the replacement settings by pasting IdP metadata XML,
+importing it from an HTTPS URL, or entering the configuration manually. To replace signing
+certificates, enter the full set the IdP uses. Saved certificates and metadata are write-only,
+so the fields open blank. **Download service provider metadata** gives the IdP administrator
+the Hourmere entity ID and ACS URL.
+Select **Save changes**, verify again for **Test provider**, and complete the provider test in
+a new tab. Return to the recovery tab and verify again for **Enable provider**. The
 owner can also spend a grant to stop requiring SSO while keeping the team's admission mode.
 An enrolled owner can use the same Settings entry after an ordinary sign-in that lands
 in personal space. Choose a team if more than one is eligible and select **Start recovery**
 to begin mailbox verification. The session stays in its current space throughout recovery.
-These controls stay available to a team with stored SSO state while `SSO_OIDC_ENABLED` is off.
+The recovery view, configuration reads and turning off enforcement stay available with
+stored SSO state even while both protocols are off. Provider edits, tests and activation
+require the provider's protocol to be enabled.
 
 OIDC sign-in uses session storage in the sign-in tab to restore the return URL
 fragment. If storage is unavailable, sign-in can still finish and returns to the
@@ -1414,10 +1443,13 @@ accepted path and query. The fragment is lost.
 链接不会接受提名。
 
 在强制单点登录的团队中，可从**设置 → 单点登录 → 单点登录恢复**开始验证邮箱。验证后，
-所有者可查看身份提供方并进行一次更改。保存修复后，请重新验证邮箱，测试已保存的版本，
+所有者可查看身份提供方并进行一次更改。SAML 启用时，可在提供方的**编辑**中手动填写配置、
+粘贴元数据 XML 或从 HTTPS 网址导入。更换签名证书时，请填写提供方使用的全部证书。
+已保存的证书和元数据仅供写入，打开表单时相应字段为空。可通过**下载服务提供方元数据**
+获取 Hourmere 的实体 ID 和 ACS 网址。保存修复后，请重新验证邮箱，测试已保存的版本，
 并在新标签页完成测试。回到恢复页面，再次验证邮箱后启用通过测试的版本。所有者也可使用
-一次授权关闭强制单点登录，保留团队原有的入组方式。两种协议目前都在代码中关闭，生产环境
-不会显示这些操作。已接受提名的恢复所有者在普通登录进入个人空间后，仍可打开同一设置入口。
+一次授权关闭强制单点登录，保留团队原有的入组方式。两种协议均关闭时，仍可查看配置并关闭
+强制单点登录。已接受提名的恢复所有者在普通登录进入个人空间后，仍可打开同一设置入口。
 若有多个符合条件的团队，请选择目标团队，然后点击**开始恢复**以验证邮箱。恢复期间会话留在原空间。
 
 OIDC 登录使用登录标签页的会话存储来恢复回跳网址的片段。浏览器无法使用会话存储时，
@@ -1428,8 +1460,10 @@ proofAttemptId?}`, verifies that the current team member owns the credential and
 that it belongs to the current team, and returns `201` with `{id, expiresAt}`.
 `revokeSsoDelegation` accepts an owned binding ID and returns `204` without a
 response body. A current team browser session can withdraw its own delegation
-without a live SSO browser proof or a fresh proof challenge. On an enforced team,
-if OIDC is off while another protocol is on, revocation returns `403 sso_required`.
+without a live SSO browser proof or a fresh proof challenge. On an enforced team
+with OIDC off, an owned SAML-bound delegation can still be revoked with `204`.
+An OIDC-bound delegation or a binding ID that does not resolve to the caller's team
+and account returns `403 sso_required` in that state.
 Both writes require the exact origin and `X-Expected-Organization-Id` for the current team.
 
 The owner's API-key list (`GET /api/auth/api-key/list`) and OAuth connection list
@@ -1490,8 +1524,8 @@ must append that cookie and return the challenge as HTTP 403, after its attempt 
 Successful proof consumption and the protected mutation share one transaction; a failed
 mutation rolls back consumption. The database clock is read after the row locks, and an
 expired recorded mailbox proof requires a new attempt. Teams without enforcement need
-`mailbox`. A stored enforcement policy requires OIDC step-up for fresh administration.
-Satisfying that proof requires an available OIDC protocol and an enabled provider where the
+`mailbox`. A stored enforcement policy requires SSO step-up for fresh administration.
+Satisfying that proof requires an available protocol and an enabled provider where the
 caller has a live link. The gate rechecks the recorded result's deadline, provider, link and
 trust generation before consuming the attempt.
 Independent local proof still requires `mailbox`.
@@ -1599,7 +1633,7 @@ While `SSO_OIDC_ENABLED` is off, sign-in, callback and completion return
 已关联身份的 OIDC 登录沿用现有会话流程。发起登录时需校验 `Origin` 并将尝试绑定到浏览器；
 回调仅使用一次授权码和状态，并在创建会话前重新检查提供商版本、域名声明、身份关联、
 已证明的邮箱和当前团队成员资格。浏览器证明取适用期限中的最早时间，会话续期不延长证明。
-OIDC 在生产代码中保持关闭，登录发起、回调和完成端点均返回 `404 sso_disabled`。
+`SSO_OIDC_ENABLED` 关闭时，登录发起、回调和完成端点均返回 `404 sso_disabled`。
 
 OIDC step-up uses the same initiation and callback. Its state binds the authorization
 response to the pending write attempt, existing session and browser, provider revision,
@@ -1612,8 +1646,17 @@ discovery, code exchange and signing-key fetches run outside database transactio
 OIDC 二次验证沿用登录发起和回调端点，并要求身份提供方重新认证。回调在兑换授权码前及记录
 结果时，都检查原写入尝试、浏览器、会话、提供方版本、身份关联和团队信任代数。完成后返回
 `returnTo`，客户端用原 `proofAttemptId` 重试写入。如果令牌缺少 `auth_time`，重试会要求在
-同一个尝试中补做邮箱证明。签名中的认证时间超出允许范围时，二次验证会被拒绝。只有 OIDC
-已启用且团队已强制 SSO 并有活动的 OIDC 提供方时，管理写入才要求此验证。
+同一个尝试中补做邮箱证明。签名中的认证时间超出允许范围时，二次验证会被拒绝。
+
+SAML step-up uses the same initiation, ACS and same-origin completion as other SAML
+intents. The ACS verifies the assertion and reserves the replay keys before staging the
+result. Select **Continue** in the initiating browser to record the result on the original
+write attempt. Retry the write with the same `proofAttemptId`. If the signed authentication
+instant is missing or too old, complete the requested mailbox proof before retrying.
+
+SAML 二次验证沿用 SAML 登录发起、ACS 和同源完成端点。ACS 验证签名断言并记录防重放键，
+然后暂存结果。在发起请求的浏览器中选择**继续**，将结果写入原尝试。使用同一个
+`proofAttemptId` 重试原写入。若签名断言缺少认证时间或时间过早，须先补做邮箱验证。
 
 When the OIDC callback sees a changed email for a linked identity, it stores a short-lived,
 frozen result for the original browser and hands off to `/app/mailbox-proof` with the opaque
@@ -1695,6 +1738,23 @@ identifies the team's provider. The sign-in page offers no email or domain looku
 for SSO. Continue using your existing sign-in method for your personal space. If
 you are already signed in, sign out before using the team's SSO link.
 
+When SAML is enabled, team owners and admins can add a SAML provider under
+**Settings → Single sign-on**.
+Enter the IdP's details manually, paste its metadata XML, or import that metadata from
+a URL. The form shows the provider revision and offers the service provider metadata
+for configuring the IdP. Saved IdP metadata and certificates are write-only. To test a
+certificate rotation, use a disabled draft. Submit the complete overlapping list, test
+the new revision, then save a list without the old certificate after the IdP switches.
+Keep another usable provider enabled if the team requires single sign-on.
+
+A team's SAML sign-in link uses `/sign-in?sso=<providerId>&saml=1` and opens the same
+sign-in screen. In **Your team sign-in**, verify your mailbox to start linking and
+confirm **Link account** after returning from the IdP. When a write calls for fresh
+SSO verification, choose your linked provider, complete its verification in the new
+tab, then return to the original tab and select **Continue**. If prompted for email
+verification, complete it there before continuing. SAML controls only appear when
+the instance reports SAML as enabled.
+
 If prompted to verify your email, request a verification message. In the same
 browser, open the email link in another tab and explicitly verify it, then return
 to the tab where you started. You can also copy and paste the email link into
@@ -1708,15 +1768,28 @@ team's space and open **Settings**. Choose the provider under **Your team sign-i
 verify your Hourmere mailbox, and continue to the identity provider.
 When you return, confirm the link to finish. To unlink, use the same section in
 that team and independently verify your Hourmere mailbox again. An expired or
-cancelled request must be started again. OIDC is off unless the operator sets
-`SSO_OIDC_ENABLED=true`; while it is off the sign-in and link controls are hidden, and a
-member who already has a link can still unlink it.
+cancelled request must be started again. If the operator sets
+`SSO_OIDC_ENABLED=false`, the sign-in and link controls are hidden. A member who
+already has a link can still unlink it.
 
 #### 成员登录和账号设置
 
 OIDC 可用时，打开团队提供的登录链接（`/sign-in?sso=<providerId>`），选择
 **使用单点登录**。链接指定团队的身份提供方。登录页不会通过邮箱地址或域名查找单点登录
 提供方。个人空间仍可使用原有方式登录。如果你已经登录，请先退出，再使用团队的单点登录链接。
+
+SAML 启用时，团队所有者和管理员可在
+**设置 → 单点登录**中添加 SAML 提供方。可以手动填写身份提供方信息、粘贴元数据 XML，
+或从网址导入。表单显示提供方版本，并提供配置身份提供方所需的服务提供方元数据下载。
+已保存的身份提供方元数据和证书只写。请在已停用的草稿上测试证书轮换。提交包含新旧证书的
+完整列表，测试新版本，等身份提供方切换后再保存去掉旧证书的列表。若团队强制使用单点登录，
+请保持另一个可用的提供方处于启用状态。
+
+团队 SAML 登录链接使用 `/sign-in?sso=<providerId>&saml=1`，打开同一个登录页面。
+在**你的团队登录方式**中验证邮箱后发起关联，从身份提供方返回后选择**关联账号**。
+写入操作要求重新验证身份时，选择已关联的提供方，在新标签页完成验证，再返回原标签页选择
+**继续**。若提示验证邮箱，请在原标签页完成后继续。仅当实例报告 SAML 已启用时，页面才显示
+相关选项。
 
 如需验证邮箱，请先发送验证邮件。在同一浏览器的新标签页中打开邮件链接，确认验证后返回
 发起请求的标签页。也可以把邮件链接粘贴到原标签页验证。如果浏览器无法跨标签页确认，请将链接
@@ -1726,8 +1799,8 @@ OIDC 可用时，打开团队提供的登录链接（`/sign-in?sso=<providerId>`
 如需关联已有账号，请用原有方式登录，切换到团队空间后打开**设置**。在**你的团队登录方式**
 下选择身份提供方，验证 Hourmere 邮箱后继续前往该提供方。返回时，确认关联以完成操作。
 解除关联也在同一团队的设置中进行，并需再次独立验证 Hourmere 邮箱。请求过期或取消后，
-请重新发起。除非运营者设置 `SSO_OIDC_ENABLED=true`，否则 OIDC 保持关闭：登录和关联选项会隐藏，
-已有关联的成员仍可解除关联。
+请重新发起。运营者设置 `SSO_OIDC_ENABLED=false` 时，登录和关联选项会隐藏，已有关联的成员
+仍可解除关联。
 
 Ownership (all auth-protocol exceptions, no MCP/CLI surface): OIDC sign-in owns
 initiation and callback for linked identities; OIDC completion owns
@@ -1742,7 +1815,7 @@ fixed sign-in error page, or the exact internal SAML completion route
 
 ## Provider and domain setup in team settings
 
-With `SSO_OIDC_ENABLED=true`, a current team owner or admin can open
+When OIDC is enabled, a current team owner or admin can open
 **Settings → Single sign-on** to create, edit or retire an OIDC provider and manage
 its associated domains. Issuer and client ID are fixed after creation. To change the
 client secret, select **Replace client secret** and enter a new value. Saving other
@@ -1756,7 +1829,7 @@ challenge rotates the value and resets verification. The domain list shows domai
 linked to providers plus those added during the current visit. Associate a new domain
 with a provider to find it on a later visit.
 
-生产环境仍关闭 OIDC 和 SAML。注入 OIDC 测试能力后，当前团队的所有者或管理员可在
+OIDC 启用时，当前团队的所有者或管理员可在
 **设置 → 单点登录**中创建、编辑或停用提供方，并管理关联域名。创建后，签发者网址和客户端
 ID 固定。如需更换密钥，请选择**替换客户端密钥**并输入新值。保存其他更改时会保留现有密钥。
 如果配置版本已变更，请重新加载设置并核对当前配置，再提交更改。
@@ -1768,18 +1841,18 @@ ID 固定。如需更换密钥，请选择**替换客户端密钥**并输入新�
 
 ### Test a provider and require SSO
 
-In **Identity providers**, choose **Test provider** on an OIDC draft. After verifying
+In **Identity providers**, choose **Test provider** on a provider draft. After verifying
 your identity, continue to the identity provider in the same browser. When the test
 returns you to Settings, reopen **Identity providers** to see the result for the
 current revision. A team owner can enable the provider after that revision passes
 and an associated domain is verified. Editing the provider creates a new revision.
 
 In **SSO enforcement**, a team owner can require SSO or stop requiring it. To require
-SSO, a current owner must have accepted recovery enrollment. An enabled OIDC provider
-needs a verified domain and a passing test for its current revision by a team owner.
+SSO, a current owner must have accepted recovery enrollment. An enabled provider on
+an enabled protocol needs a verified domain and a passing test for its current revision by a team owner.
 Have the owner test the draft before enabling it.
 Hourmere checks these conditions when you submit. If the team requires SSO, Hourmere
-also checks that a usable OIDC provider remains before disabling the current provider.
+also checks that a usable provider remains before disabling the current provider.
 
 When Hourmere asks for email verification, send the verification email and paste the
 link from your Hourmere inbox into the prompt in the original tab. Verify the link
@@ -1822,8 +1895,8 @@ SSO delegation. Binding needs the current trust generation from the team policy
 read and a fresh SSO verification. The existing policy read is available to owners
 and administrators. A session that cannot read it can still revoke its own existing
 delegation. The form displays the delegation expiration in local time.
-While `SSO_OIDC_ENABLED` is off, the controls that add trust are hidden; a team with
-stored SSO configuration keeps the read, recovery and trust-reducing controls.
+The UI hides controls that add trust through a disabled protocol. Teams with stored
+SSO configuration keep the read, recovery and trust-reducing controls.
 
 在**强制单点登录**中，团队所有者和管理员可以选择**仅限受邀者**或**即时入组**。
 启用即时入组前须验证团队域名。保存更改前，请按界面提示完成身份验证。
@@ -1834,20 +1907,39 @@ stored SSO configuration keeps the read, recovery and trust-reducing controls.
 
 在凭据所属的团队空间中，打开 **API 密钥**或**已连接的应用**，管理单点登录委托。绑定需要从团队策略
 读取当前信任代数，并重新验证单点登录。现有策略接口仅向所有者和管理员开放。无法读取策略的会话仍可
-撤销本人已有的委托。页面以本地时间显示到期时间。`SSO_OIDC_ENABLED` 关闭时，增加信任的操作不会显示；
+撤销本人已有的委托。页面以本地时间显示到期时间。已关闭协议的信任添加操作不会显示；
 已保存单点登录配置的团队仍可使用读取、恢复和降低信任的操作。
 
 ## Self-hosting and local acceptance
 
 Operators configure canonical HTTPS `PUBLIC_URL`, working SMTP for independent email
 proof/recovery, credential encryption keys, trusted proxy settings and optional private
-IdP destinations. Which protocols an operator can turn on follows Rollout gating below:
-until a protocol's setting step, no configuration can enable it; from then on
-`SSO_OIDC_ENABLED` or `SSO_SAML_ENABLED` does, on every instance. A setting turned off
-never bypasses a team's enforcement policy. In the current release OIDC has its setting,
-`SSO_OIDC_ENABLED`, whose default is still off (unset and empty mean off, `true` turns it
-on, any other value fails startup); SAML is hard-off and `SSO_SAML_ENABLED` is not read.
+IdP destinations. Each protocol is on with an unset or empty setting or `true`.
+Set `SSO_OIDC_ENABLED=false` or `SSO_SAML_ENABLED=false` to turn a protocol off.
+Other values fail startup. Configure the same settings on web and worker. Stored
+enforcement still applies when a protocol is off. Existing `.env` files created by
+`scripts/setup.sh` or copied from `.env.example` during the setting window can be used
+unchanged after upgrade. Direct startup treats empty or missing settings as on, and
+Compose passes through the empty values. An upgrade on an instance with no SSO
+configuration adds navigation and sign-in options. Teams configure providers and
+enable enforcement separately.
+
 The public operator and user guide is `apps/site/src/content/docs/docs/sso.md`.
+The [backup and recovery drill](https://hourmere.com/docs/self-hosting#sso-backup-and-recovery-drill)
+covers restoring configuration, disabling enforcement without the IdP and retiring an expired domain
+claim. Both [enforcement recovery](#operator-recovery-runbook) and
+[domain retirement](#retire-an-expired-claim-for-another-team) run from the server container in
+every setting state.
+
+Each process counts SSO security failures dropped by the audit rate limit. It counts by action
+for 60 seconds starting with the first drop in a batch. The `sso.security_failures_dropped`
+warning contains counts without provider, team or request IDs.
+Pending counts are held in memory and lost if the process exits before it emits the warning.
+Dropped failures leave no entry in the affected team's audit log.
+
+每个进程从首条 SSO 安全失败记录被限流丢弃起，按动作累计 60 秒。随后输出的
+`sso.security_failures_dropped` 警告只包含计数，不含提供方、团队或请求 ID。计数保存在内存中，
+进程在输出警告前退出时会丢失计数。被丢弃的记录不会写入受影响团队的审计日志。
 
 Known compatibility limitations:
 - Keycloak SAML response-only signing is insufficient: enable **Sign assertions**
@@ -1938,21 +2030,20 @@ Public user guides for a protocol land in its setting step, which also rewrites 
 and the bullet for the new setting; Release docs completes the cross-protocol operator
 guides, and Acceptance and defaults updates them for the on-by-default state.
 
-**After the OIDC setting step.** The running server derives its capabilities in one place
-(`productionSsoCapabilities` in `apps/server/src/server.ts`): OIDC from `SSO_OIDC_ENABLED`,
-SAML from the remaining code constant, plus a marker that an operator setting exists. With
+**After the setting steps.** The running server derives its capabilities in one place
+(`productionSsoCapabilities` in `apps/server/src/server.ts`) from `SSO_OIDC_ENABLED` and
+`SSO_SAML_ENABLED`, plus a marker that operator settings exist. With
 that marker, `requireSsoRetained` (`apps/server/src/sso.ts`) keeps reads, recovery,
 trust-reducing operations and their mailbox proof available while every protocol is off,
 and `requireSsoEnabled` keeps refusing everything that adds trust. Without the marker,
 which only in-process tests assemble, both protocols are hard-off as before. The catalogue
-regression suite therefore runs its production checks with `SSO_OIDC_ENABLED` unset, empty
-and `false` and with `SSO_SAML_ENABLED=true`: the OIDC sign-in, callback and completion
-endpoints and every trust-adding write still answer `404 sso_disabled` before caller, input
-or database access; the Mailbox proof pair, the two reads and the recovery and
-trust-reducing writes answer through their own authorization instead. The startup check
-runs `apps/server/src/index.ts` with `SSO_OIDC_ENABLED` empty and `true` (and
-`SSO_SAML_ENABLED=true` both times) and requires `/instance` to report OIDC accordingly
-and SAML `false`.
+regression suite tests the production off state with explicit `false`. The protocol
+endpoints and trust-adding writes still answer `404 sso_disabled` as
+specified for each endpoint. The mailbox proof pair, the two reads, recovery and
+trust-reducing writes keep their usual authorization. A dedicated policy test covers a
+team whose only enabled provider is SAML when only OIDC is on. Startup tests use the
+production entry point and check `/instance` for the effective state with unset and
+empty settings and with explicit `false`.
 
 The Hard-off guard catalogue regression checks reject SSO names in the Hono route
 inventory of the app built from `productionAppOptions` (`apps/server/src/server.ts`),
@@ -2015,8 +2106,8 @@ pair `/api/auth/sign-in/sso` and `/api/auth/sso/callback/{providerId}`, OIDC com
 at `/api/auth/sso/oidc/complete`, and the SAML ACS and completion paths, `/api/auth/sso/saml2/sp/acs/{providerId}`
 and `/api/auth/sso/saml2/complete`), are exempt
 in the route inventory and the source literals only, and only because the suite requests
-each of them in the app built from `productionAppOptions` with `SSO_OIDC_ENABLED=true` and
-`SSO_SAML_ENABLED=true` in the environment and requires `404 {"error":"sso_disabled"}` for
+each of them in the app built from `productionAppOptions` with the relevant protocol
+disabled and requires `404 {"error":"sso_disabled"}` for
 every tested method, header set and input ID, with a queue, caller resolver and database that
 would fail any effect; the worker role's routes get no exemption. The existing MCP OAuth discovery route
 `/.well-known/openid-configuration/api/auth` is exempt in the route inventory and the
@@ -2030,9 +2121,7 @@ routes and their two paths, `/app/settings/sso` and `/app/settings/sso/domains`.
 component tests check that hard-off hides the Settings entry, renders not-found on both
 routes and sends no SSO requests. The source check does not inspect imported route
 components, other files or route-object definitions; extend that inventory if routing
-moves to those sources. The startup check also runs the production entry point
-`apps/server/src/index.ts` in a child process with `SSO_OIDC_ENABLED=true` and
-`SSO_SAML_ENABLED=true` and requires both `/instance` flags to be `false`. The
+moves to those sources. The
 designed REST operation-ID table currently has exactly 19 entries, checked by the
 regression suite. Unrelated catalogue additions remain allowed.
 
@@ -2050,8 +2139,8 @@ stays scheduled. Two other things work in every state: a stored `requireSso` pol
 enforcement onward (no product path can store one while hard-off), and the operator
 maintenance commands, which only remove trust, run.
 
-**Setting-off behaviour** (after the setting step: unset or empty before the default
-flip, or `false`). Operations that add trust through that protocol return
+**Setting-off behaviour.** After Acceptance and defaults, an explicit `false` turns
+a protocol off. Operations that add trust through that protocol return
 `404 sso_disabled`: sign-in initiation, callbacks, ACS, metadata and completion; provider
 create, update, test and `activateSsoProvider` with `enabled: true`; linking, step-up and
 delegation binding. `setSsoPolicy` with `requireSso: true` is refused with
@@ -2082,9 +2171,9 @@ off, so verification state stays current.
 
 ## Domain lifecycle operations
 
-Since the OIDC setting step the recheck worker is scheduled and runs in every state of
-`SSO_OIDC_ENABLED`, so verification state stays current while the setting is off; SAML
-remains hard-off. Tests exercise renewal with synthetic DNS. Operator retirement is available in every state:
+The recheck worker runs in every state of `SSO_OIDC_ENABLED` and `SSO_SAML_ENABLED`, so
+verification state stays current while both are off. Tests exercise renewal with synthetic DNS.
+Operator retirement is available in every state:
 it only removes an expired claim's authority. It is a server-container maintenance
 command, not a REST endpoint, MCP tool or product CLI command; interface inventories and
 scope counts do not change.
@@ -2131,8 +2220,8 @@ be retired through this procedure.
 
 ### 域名复查与退役
 
-OIDC 与 SAML 仍在代码中关闭，生产环境不调度或执行域名复查。运维退役命令仅移除
-过期声明的信任，因此在关闭状态下仍可使用；它不属于 REST、MCP 或产品 CLI。
+OIDC 与 SAML 均关闭时，后台进程仍执行域名复查。运维退役命令在所有设置状态下均可使用，
+只移除过期声明的信任。该命令独立于 REST、MCP 和产品 CLI。
 验证成功后每日复查，成功则续期七天；TXT 不匹配为 `failed`，DNS 故障为 `unknown`。
 两者立即冻结新增信任，保留原到期时间并每日重试，不会从每次失败起另加宽限期。
 到期前恢复可解除冻结；到期即暂停但仍独占域名，不会自动退役或关闭强制 SSO 策略。
@@ -2272,9 +2361,6 @@ behaviour keeps available stay available.
 
 ## Out of scope and remaining decisions
 
-No product implementation or migration lands with this design. The Upgrade step adds one
-development dependency, `@better-auth/sso` at the pinned family version, which no shipped
-source imports or registers.
 IdP group role mapping, service accounts, IdP-initiated SAML, SAML SLO, encrypted
 assertions, automatic domain transfers, wildcard domain claims, a separate
 recovery-owner withdrawal operation and global forced SSO are deferred.
@@ -2289,9 +2375,7 @@ policy is reachable only as an after-the-fact header check (see
 Pre-session hook and plugin paths). Better Auth is retained for local sessions, and the
 OIDC and SAML federation paths are replaced by maintained-library adapters; the OIDC
 verifier and SAML verifier steps record their negative tests before either protocol
-leaves hard-off. The audit journal of PR #246 is an
-external prerequisite of the Audit actions step. Confirm the conservative
-no-automatic-linking policy, invitation-only default, expiring delegated proof policy,
-mailbox fresh administration for teams without enforcement and the 72-hour recovery
-nomination with the project lead;
-these are proposed safe defaults, not existing customer behavior.
+left hard-off. The audit journal of PR #246 was a prerequisite of the Audit actions step.
+The release uses explicit account linking, invitation-only admission by default, expiring
+delegated proof, mailbox fresh administration for teams without enforcement and a 72-hour
+recovery nomination.

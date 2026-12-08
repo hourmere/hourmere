@@ -2,6 +2,7 @@ const { createHmac, timingSafeEqual } = require('node:crypto')
 
 // Attendance changes add attendee and marker fields; unmarking sets both markers to null.
 const NO_SHOW_EVENT = 'booking.attendee_no_show_changed'
+const MAX_SIGNATURE_ENTRIES = 8
 
 function baseUrl(z, bundle) {
   let url
@@ -100,12 +101,20 @@ async function verifyDelivery(z, bundle, eventType) {
     typeof secret !== 'string' ||
     !secret ||
     !/^\d+$/.test(timestamp ?? '') ||
-    typeof signature !== 'string' ||
-    !/^v1=[0-9a-f]{64}$/.test(signature)
+    typeof signature !== 'string'
   )
     return reject()
+  const entries = signature.split(',', MAX_SIGNATURE_ENTRIES + 1)
+  if (entries.length > MAX_SIGNATURE_ENTRIES) return reject()
+  const candidates = entries
+    .map((entry) => entry.trim())
+    .filter((entry) => /^v1=[0-9a-f]{64}$/.test(entry))
+  if (new Set(candidates).size !== candidates.length) return reject()
   const expected = createHmac('sha256', secret).update(`${timestamp}.${raw.content}`).digest()
-  if (!timingSafeEqual(expected, Buffer.from(signature.slice(3), 'hex'))) return reject()
+  const valid = candidates.some((entry) =>
+    timingSafeEqual(expected, Buffer.from(entry.slice(3), 'hex')),
+  )
+  if (!valid) return reject()
   // Zapier acknowledges intake before perform; allow one hour of queue delay.
   // Replay protection comes from the durable atomic claim, not this window.
   if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 3600)

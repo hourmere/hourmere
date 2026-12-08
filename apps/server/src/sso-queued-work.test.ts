@@ -328,7 +328,14 @@ it('classifies every production worker by its source of authority', () => {
     throw new Error(`Unclassified production job definition syntax: ${value.type}`)
   }
 
-  const authenticated = ['invitationEmailJob', 'meetingPollEmailJob', 'webhookDeliveryJob']
+  const authenticated = [
+    'departureHandoffRunJobs',
+    'invitationEmailJob',
+    'meetingPollEmailJob',
+    // The recovery wake only dispatches work. Each item rechecks the submitting session.
+    'teamBookingBulkCancellationJobs',
+    'webhookDeliveryJob',
+  ]
   const lifecycle = [
     'bookingCalendarJob',
     'bookingCalendarRecoveryJob',
@@ -340,7 +347,10 @@ it('classifies every production worker by its source of authority', () => {
     'conferenceMirrorDispatchJob',
     'conferenceNotificationDispatchJob',
     'configuredSmsJobs',
+    // Delivery belongs to a committed proposal version and rechecks that it is still live.
+    'departureHandoffEmailJob',
     'groupHostMailJob',
+    'ownershipTransferNoticeJob',
     'rescheduleRequestExpiryJob',
     'scheduledBookingEmailJob',
     'scheduledBookingEmailRepairJob',
@@ -355,6 +365,7 @@ it('classifies every production worker by its source of authority', () => {
     'calDavSyncJob',
     'calendarDispatchJob',
     'calendarSyncJob',
+    'departureHandoffCleanupJob',
     'invitationEmailRepairJob',
     'mailboxProofJobs',
     'mcpOAuthCleanupJob',
@@ -363,6 +374,7 @@ it('classifies every production worker by its source of authority', () => {
     'notificationEmailCleanupJob',
     'oneTimeBookingLinksRetentionJob',
     'paymentHoldsExpiryJob',
+    'paymentRefundJob',
     'routingRetentionJob',
     'signInEmailJobs',
     'ssoDomainRecheckJob',
@@ -371,6 +383,7 @@ it('classifies every production worker by its source of authority', () => {
     'ssoOperatorRecoveryEmailJob',
     'scimMappingNoticeJob',
     'webhookCleanupJob',
+    'webhookSecretGraceCleanupJob',
   ]
   expect(workerNames(definitions.value).sort()).toEqual(
     [...authenticated, ...lifecycle, ...system].sort(),

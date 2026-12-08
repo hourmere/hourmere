@@ -41,8 +41,10 @@ export {
   findPublicBookingPath,
   findSlots,
   getOneTimeBookingPage,
+  getPublicEventOgImage,
   getPublicEventType,
   getPublicHost,
+  getPublicTeam,
   getPublicTeamEventType,
   LOCATION_KINDS,
   type Location,
@@ -54,9 +56,11 @@ export {
   MAX_SLOT_RANGE_DAYS,
   type OneTimeBookingPage,
   type OneTimeEventType,
+  type PublicEventOgImage,
   type PublicEventType,
   type PublicEventTypeSummary,
   type PublicHost,
+  type PublicTeam,
   type SlotView,
 } from './availability.ts'
 export {
@@ -74,7 +78,7 @@ export {
   prepareBookingExport,
 } from './booking-export.ts'
 export { resolveBookingOrganization } from './booking-organization.ts'
-export { MAX_SEARCH_LENGTH } from './booking-page.ts'
+export { MAX_SEARCH_LENGTH, normalizedBookingPageIdentity } from './booking-page.ts'
 export {
   type Attendee,
   type Booking,
@@ -311,20 +315,31 @@ export { expirePaymentHolds } from './payment-expiry.ts'
 export {
   type CheckoutOperation,
   type CheckoutSession,
+  checkoutReconciliationWindow,
   checkoutSessionExpiry,
   FakePaymentProvider,
   type PaymentMode,
   type PaymentProvider,
 } from './payment-provider.ts'
 export {
+  type PaymentRefundProvider,
+  PaymentRefundProviderError,
+  runPaymentRefunds,
+  type StripeRefundObservation,
+} from './payment-refunds.ts'
+export {
   cancelPaymentHold,
+  cancelPublicCheckout,
   confirmPaymentHold,
   createPaymentCheckout,
   createPaymentHold,
+  getPublicCheckoutStatus,
   PAYMENT_HOLD_MINUTES,
   type PaymentContext,
   type PaymentPrice,
+  type PublicCheckoutStatus,
   recordStripePaymentEvent,
+  startPublicCheckout,
 } from './payments.ts'
 export {
   findLegacyHandleCollisions,
@@ -340,6 +355,7 @@ export {
   updateDisplayName,
 } from './profile.ts'
 export {
+  InvalidBookingAnswerError,
   MAX_ANSWER_LENGTH,
   MAX_OPTION_LENGTH,
   MAX_OPTIONS,
@@ -484,10 +500,21 @@ export {
   toTeamAdminBooking,
 } from './team-admin-booking.ts'
 export {
+  BULK_BOOKING_PREVIEW_CODES,
+  cancelTeamBookingBulkItem,
+  teamBookingBulkPreview,
+} from './team-booking-bulk-preview.ts'
+export {
   cancelTeamAdminBooking,
   getTeamAdminBooking,
   listTeamAdminBookings,
 } from './team-bookings.ts'
+export {
+  allowsManagedTeamOperations,
+  lockVersionedTeamWrite,
+  managedTeamPermissionChecks,
+} from './team-permission.ts'
+export { readTeamsMeetingLocations, type TeamsMeetingLocation } from './teams-meeting-locations.ts'
 export {
   cleanText,
   isMultiLineText,

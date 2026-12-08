@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from '@hono/zod-openapi'
 import type { ApiKeyScope, CallerResolver, Principal } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
+import { departureHandoffStore } from '@hourmere/scheduling/departure-handoff-store'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { describe, expect, it, vi } from 'vitest'
 import { runCli } from '../../../../tools/cli/src/cli.ts'
@@ -16,6 +17,7 @@ const URL = 'http://localhost:4186'
 const scopes = ['full', 'read', 'bookings'] as const
 const all = [
   'whoami',
+  'get_public_team',
   'find_available_slots',
   'create_booking',
   'reschedule_booking',
@@ -32,6 +34,7 @@ const all = [
   'cancel_group_occurrence',
   'get_booking_activity',
   'get_profile',
+  'update_profile',
   'list_event_types',
   'get_event_type',
   'set_event_type_notifications',
@@ -60,6 +63,7 @@ const all = [
   'update_webhook',
   'delete_webhook',
   'rotate_webhook_secret',
+  'end_webhook_secret_grace',
   'list_webhook_deliveries',
   'generate_open_time_snippet',
   'troubleshoot_availability',
@@ -72,6 +76,8 @@ const all = [
   'submit_meeting_poll_vote',
   'withdraw_meeting_poll_vote',
   'opt_out_meeting_poll_reminder',
+  'read_booking_handoff_offer',
+  'answer_booking_handoff_offer',
   'list_meeting_polls',
   'get_meeting_poll',
   'get_meeting_poll_results',
@@ -118,6 +124,7 @@ const ssoDisabled = { error: 'sso_disabled' }
 // Full scope only: audit reads reveal who did what (see api-key-operations.ts).
 const auditReads = new Set(['list_audit_events', 'get_audit_log_settings'])
 const configurationWrites = new Set([
+  'update_profile',
   'create_routing_form',
   'update_routing_form',
   'archive_routing_form',
@@ -136,6 +143,7 @@ const configurationWrites = new Set([
   'update_webhook',
   'delete_webhook',
   'rotate_webhook_secret',
+  'end_webhook_secret_grace',
   'duplicate_event_type',
   'create_event_type',
   'update_event_type',
@@ -144,6 +152,7 @@ const configurationWrites = new Set([
   'remove_waitlist_entry',
 ])
 const writes = new Set([
+  'answer_booking_handoff_offer',
   'enroll_meeting_poll_voter',
   'recover_meeting_poll_voter',
   'verify_meeting_poll_voter',
@@ -223,6 +232,7 @@ const denial = {
 }
 const catalog = productTools({
   db: {} as Db,
+  departureHandoffs: { store: departureHandoffStore },
   slotSnippetsEnabled: true,
   routingFormsEnabled: true,
   workflowsEnabled: true,
@@ -540,7 +550,9 @@ describe('CLI scope parity', () => {
     ['branding set', 'set_branding'],
     ['whoami', 'whoami'],
     ['profile', 'get_profile'],
+    ['update-profile', 'update_profile'],
     ['catalog', 'list_event_types'],
+    ['team-home', 'get_public_team'],
     ['event', 'get_event_type'],
     ['create-event', 'create_event_type'],
     ['duplicate-event', 'duplicate_event_type'],
@@ -562,6 +574,8 @@ describe('CLI scope parity', () => {
     ['set-no-show', 'set_attendee_no_show'],
     ['booking-activity', 'get_booking_activity'],
     ['polls view', 'read_meeting_poll'],
+    ['booking-handoff offer', 'read_booking_handoff_offer'],
+    ['booking-handoff answer', 'answer_booking_handoff_offer'],
     ['polls join', 'enroll_meeting_poll_voter'],
     ['polls recover', 'recover_meeting_poll_voter'],
     ['polls verify', 'verify_meeting_poll_voter'],
@@ -595,6 +609,7 @@ describe('CLI scope parity', () => {
     ['webhooks update', 'update_webhook'],
     ['webhooks delete', 'delete_webhook'],
     ['webhooks rotate-secret', 'rotate_webhook_secret'],
+    ['webhooks end-secret-grace', 'end_webhook_secret_grace'],
     ['webhooks deliveries', 'list_webhook_deliveries'],
     ['workflows update', 'update_workflow'],
     ['workflows delete', 'delete_workflow'],

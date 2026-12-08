@@ -31,6 +31,8 @@ const webhooks = { enabled: true, encryptionKey: randomBytes(32).toString('base6
  * write enforcement"). MCP has no enrollment-exception tools (link and unlink are REST only).
  */
 const ungated: Record<string, string> = {
+  'mcp:read_booking_handoff_offer': 'capability link: private terms for one participant',
+  'mcp:answer_booking_handoff_offer': 'capability link: only the linked participant can decide',
   'mcp:read_meeting_poll': 'capability link: voter reads a poll through its public link',
   'mcp:enroll_meeting_poll_voter': 'capability link: public poll enrollment',
   'mcp:recover_meeting_poll_voter': 'capability link: public poll voter recovery',
@@ -39,6 +41,7 @@ const ungated: Record<string, string> = {
   'mcp:withdraw_meeting_poll_vote': 'capability link: public poll vote withdrawal',
   'mcp:opt_out_meeting_poll_reminder': 'capability link: public poll reminder opt-out',
   'mcp:get_public_routing_form': 'public: published routing form',
+  'mcp:get_public_team': 'public: opted-in team directory',
   'mcp:route_lead': 'public: published routing form submission',
   'mcp:resolve_routing_continuation': 'capability link: capability token, no team session',
   'mcp:find_routed_slots': 'capability link: capability token, no team session',
@@ -55,6 +58,7 @@ const ungated: Record<string, string> = {
   'mcp:resend_waitlist_verification:personal': 'public: personal booking page waitlist',
   'mcp:resend_waitlist_verification:team': 'public: team booking page waitlist',
   'mcp:get_profile': 'personal account: the caller’s own profile',
+  'mcp:update_profile': 'personal account: the caller’s own profile',
   'mcp:list_schedules': 'personal account: schedules belong to the user',
   'mcp:get_schedule': 'personal account: schedules belong to the user',
   'mcp:get_schedule_availability': 'personal account: schedules belong to the user',

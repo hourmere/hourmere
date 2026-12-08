@@ -39,6 +39,22 @@ import { createApp } from './app.ts'
 import { productRoutes } from './server.ts'
 
 const scopes = ['full', 'read', 'bookings'] as const
+const scimSsoBindingPath = '/api/v1/organizations/{organizationId}/provisioning/sso-binding'
+const scimClaimRenewalPath =
+  '/api/v1/organizations/{organizationId}/provisioning/users/{scimUserId}/renew-claim'
+const customRoleOperations = [
+  'GET /api/v1/teams/{teamId}/permissions-mode',
+  'PUT /api/v1/teams/{teamId}/permissions-mode',
+  'POST /api/v1/teams/{teamId}/permissions/renew',
+  'GET /api/v1/teams/{teamId}/members/{memberId}/custom-role',
+  'GET /api/v1/teams/{teamId}/permissions',
+  'GET /api/v1/teams/{teamId}/roles',
+  'POST /api/v1/teams/{teamId}/roles',
+  'GET /api/v1/teams/{teamId}/roles/{roleId}',
+  'PATCH /api/v1/teams/{teamId}/roles/{roleId}',
+  'DELETE /api/v1/teams/{teamId}/roles/{roleId}',
+  'PUT /api/v1/teams/{teamId}/members/{memberId}/custom-role',
+] as const
 // Do not derive expectations from the production registry being tested.
 const classes = {
   booking_read: [
@@ -46,6 +62,7 @@ const classes = {
     'GET /api/v1/meeting-polls/{id}',
     'GET /api/v1/meeting-polls/{id}/results',
     'POST /api/v1/public/meeting-polls/read',
+    'POST /api/v1/booking-handoffs/offer',
     'POST /api/v1/open-time-snippets',
     'GET /api/v1/book/{token}',
     'GET /api/v1/book/{token}/slots',
@@ -65,7 +82,9 @@ const classes = {
     'GET /api/v1/public/-/routing/teams/{teamSlug}/{slug}',
     'GET /api/v1/public/{handle}/{slug}',
     'GET /api/v1/public/{handle}/{slug}/slots',
+    'POST /api/v1/public/checkout/status',
     'GET /api/v1/public/teams/{handle}/{slug}',
+    'GET /api/v1/public/teams/{handle}',
     'GET /api/v1/public/teams/{handle}/{slug}/slots',
   ],
   booking_write: [
@@ -88,6 +107,7 @@ const classes = {
     'POST /api/v1/public/meeting-polls/recover',
     'POST /api/v1/public/meeting-polls/verify',
     'POST /api/v1/public/meeting-polls/vote',
+    'POST /api/v1/booking-handoffs/answer',
     'POST /api/v1/public/meeting-polls/withdraw',
     'POST /api/v1/public/meeting-polls/reminder-opt-out',
 
@@ -104,6 +124,8 @@ const classes = {
     'POST /api/v1/bookings/manage/cancel',
     'POST /api/v1/bookings/manage/reschedule',
     'POST /api/v1/public/{handle}/{slug}/bookings',
+    'POST /api/v1/public/{handle}/{slug}/checkout',
+    'POST /api/v1/public/checkout/cancel',
     'POST /api/v1/public/teams/{handle}/{slug}/bookings',
     'POST /api/v1/public/{handle}/{slug}/waitlist',
     'POST /api/v1/public/{handle}/{slug}/waitlist/resend',
@@ -180,6 +202,7 @@ const classes = {
     'DELETE /api/v1/webhooks/{id}',
     'PATCH /api/v1/webhooks/{id}',
     'POST /api/v1/webhooks/{id}/rotate-secret',
+    'POST /api/v1/webhooks/{id}/end-secret-grace',
   ],
   session_only: [
     'POST /api/v1/team/sso/domains',
@@ -203,6 +226,9 @@ const classes = {
     'POST /api/v1/organizations/{organizationId}/provisioning-tokens',
     'POST /api/v1/organizations/{organizationId}/provisioning-tokens/{id}/rotate',
     'DELETE /api/v1/organizations/{organizationId}/provisioning-tokens/{id}',
+    `GET ${scimSsoBindingPath}`,
+    `PUT ${scimSsoBindingPath}`,
+    `POST ${scimClaimRenewalPath}`,
     'GET /api/v1/bookings/{id}/organization',
     'DELETE /api/v1/calendar-connections/{id}',
     'POST /api/v1/calendar-connections/caldav/discover',
@@ -225,6 +251,18 @@ const classes = {
     'GET /api/v1/team/bookings',
     'GET /api/v1/team/bookings/{id}',
     'POST /api/v1/team/bookings/{id}/cancel',
+    'GET /api/v1/team/bookings/{id}/handoff-preview',
+    'POST /api/v1/team/bookings/{id}/handoff-offers',
+    'GET /api/v1/team/bookings/{id}/handoff-offers/{offerId}',
+    'POST /api/v1/team/bookings/{id}/handoff-offers/{offerId}/withdraw',
+    'POST /api/v1/team/bookings/{id}/handoff-offers/{offerId}/resend',
+    'POST /api/v1/team/bookings/{id}/handoff-offers/{offerId}/apply',
+    'POST /api/v1/team/bookings/handoff-runs',
+    'GET /api/v1/team/bookings/handoff-runs/{runId}',
+    'POST /api/v1/team/bookings/handoff-runs/{runId}/control',
+    'POST /api/v1/team/bookings/bulk-cancellations/preview',
+    'POST /api/v1/team/bookings/bulk-cancellations/{id}/confirm',
+    'GET /api/v1/team/bookings/bulk-cancellations/{id}',
     'GET /api/v1/team/invitations',
     'GET /api/v1/team/invitations/{invitationId}',
     'POST /api/v1/team/invitations/{invitationId}/cancel',
@@ -233,8 +271,14 @@ const classes = {
     'POST /api/v1/team/members/{memberUserId}/removal',
     'GET /api/v1/team/members/{memberUserId}/removal-handling',
     'POST /api/v1/teams/{teamId}/leave',
+    'GET /api/v1/teams/{teamId}/ownership-transfer',
+    'POST /api/v1/teams/{teamId}/ownership-transfer',
+    'POST /api/v1/teams/{teamId}/ownership-transfer/{transferId}/confirm',
+    'POST /api/v1/teams/{teamId}/ownership-transfer/{transferId}/revoke',
+    'POST /api/v1/teams/{teamId}/ownership-transfer/{transferId}/decline',
     'GET /api/v1/teams/{teamId}/member-readiness',
     'GET /api/v1/teams/{teamId}/readiness',
+    ...customRoleOperations,
   ],
   diagnostic_read: ['GET /api/v1/event-types/{id}/availability-troubleshooting'],
   public_metadata: [
@@ -418,12 +462,26 @@ describe.skipIf(!process.env.DATABASE_URL)(
         routes: productRoutes({
           db,
           slotSnippetsEnabled: true,
+          teamPublicHomeOrganizationIds: [teamId],
           routingFormsEnabled: true,
           routingSecret: secret,
           scimProvisioningEnabled: true,
+          scimResourcesEnabled: true,
+          scimSignup: signup,
+          ssoExplicitScimClaims: true,
           // SSO reads answer sso_disabled before any scope check while hard-off; enable
           // them here so the matrix proves their scope enforcement.
           ssoOidcEnabled: true,
+          ownershipTransfer: {
+            db,
+            publicUrl,
+            capabilities: { ssoOidcEnabled: true, ssoSamlEnabled: false },
+            notificationQueue: {
+              enqueue: async () => {
+                throw new Error('No transfer should be queued')
+              },
+            },
+          },
           mcpAuth: auth,
           publicUrl,
           googleCalendar: calendar.google,
@@ -510,6 +568,37 @@ describe.skipIf(!process.env.DATABASE_URL)(
       }
       if (template === '/api/v1/bookings/export.csv') path += `?from=${start}&to=${end}`
       if (kind === 'session_only') {
+        if (template === scimSsoBindingPath && method === 'PUT') {
+          headers.origin = publicUrl
+          headers['X-Expected-Organization-Id'] = teamId
+          payload = { providerId: null, expectedRevision: 1 }
+        }
+        if (template === scimClaimRenewalPath) {
+          headers.origin = publicUrl
+          headers['X-Expected-Organization-Id'] = teamId
+          payload = {
+            predecessorClaimId: randomUUID(),
+            expectedAdmissionRevision: 1,
+            expectedBindingRevision: 1,
+          }
+        }
+        if (template.startsWith('/api/v1/teams/{teamId}/ownership-transfer')) {
+          headers.origin = publicUrl
+          headers['X-Expected-Organization-Id'] = teamId
+        }
+        if (customRoleOperations.some((route) => route === operation)) {
+          return {
+            method,
+            path: path
+              .replace('{teamId}', teamId)
+              .replace('{roleId}', randomUUID())
+              .replace('{memberId}', randomUUID()),
+            payload,
+            headers,
+            expectedStatus: 404,
+            nativeError: 'custom_roles_disabled',
+          }
+        }
         if (template === '/api/v1/team/sso/policy') {
           headers.origin = publicUrl
           headers['X-Expected-Organization-Id'] = teamId
@@ -522,23 +611,31 @@ describe.skipIf(!process.env.DATABASE_URL)(
         }
         path = path
           .replaceAll('{id}', randomUUID())
+          .replaceAll('{scimUserId}', randomUUID())
           .replaceAll('{providerId}', randomUUID())
           .replaceAll('{linkId}', randomUUID())
           .replaceAll('{bindingId}', randomUUID())
           .replaceAll('{enrollmentId}', randomUUID())
+          .replaceAll('{offerId}', randomUUID())
+          .replaceAll('{transferId}', randomUUID())
           .replaceAll('{invitationId}', randomUUID())
           .replaceAll('{operationId}', randomUUID())
+          .replaceAll('{runId}', randomUUID())
           .replaceAll('{memberUserId}', owner.user.id)
           .replaceAll('{teamId}', teamId)
           .replaceAll('{organizationId}', teamId)
-        const error =
-          template === '/api/v1/bookings/{id}/organization'
+        const bulkCancellationOff = template.startsWith('/api/v1/team/bookings/bulk-cancellations/')
+        const error = bulkCancellationOff
+          ? 'not_found'
+          : template === '/api/v1/bookings/{id}/organization'
             ? 'booking_not_found'
             : template === '/api/v1/readiness/self'
               ? 'readiness_access_denied'
               : template === '/api/v1/instance/embed'
                 ? 'embed_configuration_access_denied'
-                : template.startsWith('/api/v1/team') || template.startsWith('/api/v1/teams')
+                : template === scimSsoBindingPath ||
+                    template === scimClaimRenewalPath ||
+                    template.startsWith('/api/v1/team')
                   ? 'team_management_access_denied'
                   : template.startsWith('/api/v1/conference-connections')
                     ? 'conference_session_required'
@@ -548,7 +645,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
           path,
           payload,
           headers,
-          expectedStatus: error === 'booking_not_found' ? 404 : 403,
+          expectedStatus: bulkCancellationOff || error === 'booking_not_found' ? 404 : 403,
           nativeError: error,
           cleanupEvent,
           cleanupSchedule,
@@ -721,6 +818,19 @@ describe.skipIf(!process.env.DATABASE_URL)(
             .executeTakeFirstOrThrow()
           payload = { versionId: form.published_version_id, answers: {} }
         }
+      } else if (template === '/api/v1/public/{handle}/{slug}/checkout') {
+        path = path.replace('{handle}', 'rest-scoped-host').replace('{slug}', 'intro')
+        headers['idempotency-key'] = randomUUID()
+        payload = {
+          start,
+          invitee: { name: 'Matrix invitee', email: 'matrix@example.test', timeZone: 'UTC' },
+          expectedAmountMinor: 5000,
+          expectedCurrency: 'usd',
+        }
+        expectedStatus = 409
+      } else if (template.startsWith('/api/v1/public/checkout/')) {
+        payload = { token: 'unavailable' }
+        expectedStatus = 404
       } else if (
         template.startsWith('/api/v1/public/') &&
         !template.startsWith('/api/v1/public/meeting-polls/')
@@ -950,7 +1060,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
           expectedStatus = 201
         }
         if (method === 'PATCH') payload = { isActive: false }
-        if (method === 'DELETE') expectedStatus = 204
+        if (method === 'DELETE' || operation === 'POST /api/v1/webhooks/{id}/end-secret-grace')
+          expectedStatus = 204
       } else if (template.startsWith('/api/v1/routing-forms')) {
         const input = {
           slug: nonce,
@@ -1052,14 +1163,36 @@ describe.skipIf(!process.env.DATABASE_URL)(
       }
     }
 
-    it('covers the exact 189-operation contract and all 567 scope combinations', () => {
-      const ids = Object.values(classes).flat()
-      expect(ids).toHaveLength(189)
-      expect(new Set(ids).size).toBe(189)
-      expect([...ids].sort()).toEqual(
-        API_KEY_REST_OPERATIONS.map((operation) => operation.id).sort(),
+    it('covers every registered REST operation with every scope', () => {
+      // Hono includes middleware and repeats an operation for each of its handlers.
+      const registered = new Set(
+        app.routes
+          .filter(
+            ({ method, path }) =>
+              method !== 'ALL' && (path === '/api/v1' || path.startsWith('/api/v1/')),
+          )
+          .map(({ method, path }) => `${method} ${path.replace(/:([A-Za-z0-9_]+)/g, '{$1}')}`),
       )
-      expect(cases).toHaveLength(567)
+      const expected = [...registered].sort()
+      const classified: string[] = Object.values(classes).flat().sort()
+      expect(
+        expected.filter((operation) => !classified.includes(operation)),
+        'REST operations missing an explicit scope classification',
+      ).toEqual([])
+      expect(classified, 'Scope classifications must match registered REST operations').toEqual(
+        expected,
+      )
+      expect(
+        API_KEY_REST_OPERATIONS.map((operation) => operation.id).sort(),
+        'The scope policy must match registered REST operations',
+      ).toEqual(expected)
+      expect(
+        cases.map(({ operation, scope }) => `${scope} ${operation}`).sort(),
+        'The matrix must exercise every registered REST operation with every scope',
+      ).toEqual(
+        expected.flatMap((operation) => scopes.map((scope) => `${scope} ${operation}`)).sort(),
+      )
+      expect(cases).toHaveLength(registered.size * scopes.length)
     })
 
     it.each(cases)('$scope $operation', async ({ operation, kind, scope }) => {
@@ -1085,7 +1218,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
           },
           { incoming: { socket: { remoteAddress: `192.0.2.${(sequence % 250) + 1}` } } },
         )
-        if (kind === 'session_only') {
+        if (operation.startsWith('POST /api/v1/booking-handoffs/')) {
+          expect(response.status).toBe(404)
+          expect(await response.json()).toEqual({ error: 'handoff_offer_unavailable' })
+        } else if (kind === 'session_only') {
           expect(response.status).toBe(fixture.expectedStatus)
           const body = await response.json()
           expect(body).toMatchObject({ error: fixture.nativeError })
@@ -1127,6 +1263,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
             expect(await response.json()).toMatchObject({ error })
           } else if (operation === 'POST /api/v1/meeting-polls') {
             expect(await response.json()).toEqual({ error: 'event_type_not_found' })
+          } else if (operation === 'POST /api/v1/public/{handle}/{slug}/checkout') {
+            expect(await response.json()).toMatchObject({ error: 'paid_bookings_disabled' })
+          } else if (operation.startsWith('POST /api/v1/public/checkout/')) {
+            expect(await response.json()).toMatchObject({ error: 'payment_checkout_not_found' })
           } else if (operation.includes('/meeting-polls/') && response.status === 404) {
             expect(await response.json()).toMatchObject({ error: 'poll_not_found' })
           } else if (response.status !== 204) {
@@ -1206,6 +1346,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
             ? 'public, max-age=31536000, immutable'
             : operation === 'GET /api/v1/instance/embed' ||
                 operation.includes('/provisioning-tokens') ||
+                operation.endsWith(scimSsoBindingPath) ||
+                operation.endsWith(scimClaimRenewalPath) ||
                 operation.includes('/public/meeting-polls/') ||
                 (operation === 'GET /api/v1/branding/logo/{hash}' && response.ok)
               ? 'private, no-store'

@@ -75,7 +75,7 @@ export function ssoRoutes(deps: SsoReadDeps): RouteModule {
         tags: ['SSO'],
         summary: 'List safe SSO provider drafts for the current team',
         description:
-          'Owner/admin only; read/full API key or authorized MCP OAuth. OIDC SSO is off unless the operator sets SSO_OIDC_ENABLED=true; while off, this read still answers for stored configuration. Follow nextCursor for all providers. Opaque links and generations are only returned to browser sessions. Configuration, secrets, raw metadata and identity claims are never returned. Objects and status strings may gain values.',
+          'Owner/admin only; read/full API key or authorized MCP OAuth. This read remains available while both SSO protocol settings are off. Follow nextCursor for all providers. Opaque links and generations are only returned to browser sessions. Configuration, secrets, raw metadata and identity claims are never returned. Objects and status strings may gain values.',
         security: authenticated,
         middleware: [enabled, caller] as const,
         request: {
@@ -90,7 +90,7 @@ export function ssoRoutes(deps: SsoReadDeps): RouteModule {
       async (c) => {
         const recovery = ssoRecoveryReadPrincipal(c)
         const principal = recovery ?? c.var.principal
-        await authorizeSsoRead(deps, principal)
+        await authorizeSsoRead(deps, principal, ['sso.read_providers'], Boolean(recovery))
         if (principal === c.var.principal)
           await organizationContextAccess(principal, c.req.header(EXPECTED_ORGANIZATION_HEADER))(
             deps.db,
@@ -102,6 +102,7 @@ export function ssoRoutes(deps: SsoReadDeps): RouteModule {
             ...query,
             limit: queryLimit(query.limit),
             includeRecoveryLinks: !c.req.raw.headers.has('authorization') && !recovery,
+            recovery: Boolean(recovery),
           }),
           200,
         )
@@ -115,7 +116,7 @@ export function ssoRoutes(deps: SsoReadDeps): RouteModule {
         tags: ['SSO'],
         summary: 'Read the current team SSO policy',
         description:
-          'Owner/admin only; read/full API key or authorized MCP OAuth. An unconfigured team has invitation-only admission and no SSO requirement. OIDC SSO is off unless the operator sets SSO_OIDC_ENABLED=true; while off, this read still answers for stored configuration.',
+          'Owner/admin only; read/full API key or authorized MCP OAuth. An unconfigured team has invitation-only admission and no SSO requirement. This read remains available while both SSO protocol settings are off.',
         security: authenticated,
         middleware: [enabled, caller] as const,
         request: { headers: recoveryReadHeaders },
@@ -125,9 +126,10 @@ export function ssoRoutes(deps: SsoReadDeps): RouteModule {
         },
       }),
       async (c) => {
-        const principal = ssoRecoveryReadPrincipal(c) ?? c.var.principal
-        await authorizeSsoRead(deps, principal)
-        if (principal !== c.var.principal) return c.json(await getSsoPolicy(deps, principal), 200)
+        const recovery = ssoRecoveryReadPrincipal(c)
+        const principal = recovery ?? c.var.principal
+        await authorizeSsoRead(deps, principal, ['sso.read_policy'], Boolean(recovery))
+        if (recovery) return c.json(await getSsoPolicy(deps, principal, undefined, true), 200)
         await organizationContextAccess(principal, c.req.header(EXPECTED_ORGANIZATION_HEADER))(
           deps.db,
           principal.organization.id,

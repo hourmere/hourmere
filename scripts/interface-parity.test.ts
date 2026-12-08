@@ -315,6 +315,24 @@ check('rejects an unregistered MCP tool', ({ interfaceParityErrors }) => {
   ).toContain('createBooking: MCP tool "nonexistent_tool" is not registered.')
 })
 
+it('limits the invitee checkout exemption to the published Stripe flow', () => {
+  const mapping = {
+    startPublicCheckout: { exemption: 'invitee-checkout', reason: 'Hosted payment.' },
+  }
+  const operation = {
+    method: 'post' as const,
+    path: '/api/v1/public/{handle}/{slug}/checkout',
+    operationId: 'startPublicCheckout',
+    security: [{}, { apiKey: [] }],
+  }
+  const check = (rest: InterfaceInventory['rest']) =>
+    interfaceParityErrors({ ...baseline, rest }, mapping)
+  expect(check([operation])).toEqual([])
+  expect(check([{ ...operation, path: '/api/v1/bookings' }])).toHaveLength(1)
+  expect(check([{ ...operation, security: [] }])).toHaveLength(1)
+  expect(check([{ ...operation, operationId: 'someOtherWrite' }])).not.toEqual([])
+})
+
 check('rejects a nonexistent CLI command', ({ interfaceParityErrors }) => {
   expect(
     interfaceParityErrors(baseline, {
@@ -741,6 +759,28 @@ describe('REST, MCP and CLI write parity', () => {
       errors,
       `Interface parity failed:\n${errors.map((error) => `- ${error}`).join('\n')}`,
     ).toEqual([])
+  })
+
+  it('registers the private handoff offer and answer across all participant interfaces', async () => {
+    const inventory = await loadInterfaceInventory()
+    for (const [operationId, action, tool] of [
+      ['readBookingHandoffOffer', 'offer', 'read_booking_handoff_offer'],
+      ['answerBookingHandoffOffer', 'answer', 'answer_booking_handoff_offer'],
+    ] as const) {
+      const cli = `booking-handoff ${action}`
+      expect(inventory.rest).toContainEqual({
+        operationId,
+        method: 'post',
+        path: `/api/v1/booking-handoffs/${action}`,
+        security: [{}, { apiKey: [] }],
+      })
+      expect((checkedMapping as Record<string, unknown>)[operationId]).toEqual({
+        mcp: tool,
+        cli,
+      })
+      expect(inventory.mcp).toContain(tool)
+      expect(inventory.cli[cli]).toBe(tool)
+    }
   })
 
   it('keeps SSO trust writes precisely session-only with no machine equivalents', async () => {

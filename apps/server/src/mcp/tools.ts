@@ -1,19 +1,21 @@
 // The MCP tool framework: each tool declares its schemas, annotations and a handler that
 // calls the service layer; runTool turns the outcome into an MCP tool result with the same
 // error codes and messages as the REST API.
-import { inspect } from 'node:util'
 import { getOpenApiMetadata } from '@asteasolutions/zod-to-openapi'
 import { z } from '@hono/zod-openapi'
 import {
   ApiKeyScopeError,
   apiKeyAllows,
   InvalidApiKeyError,
+  inspectLogDetails,
   type Principal,
+  redactWebhookSigningSecrets,
   requireApiKeyOperation,
 } from '@hourmere/auth'
 import {
   DomainError,
   type DomainErrorKind,
+  InvalidBookingAnswerError,
   MeetingPollAlreadyCreatedError,
   MeetingPollAlreadyScheduledError,
   MeetingPollKeyMismatchError,
@@ -122,6 +124,8 @@ export interface Tool<I extends z.ZodType = z.ZodType, O extends z.ZodType = z.Z
   requireAvailable?(args?: unknown): void
   /** Controls discovery while keeping a tool available to authorized direct calls. */
   discoverable?(): boolean
+  /** Charges the call before argument validation, after feature and scope checks. */
+  checkRateLimit?(call: ToolCall): void
   /** Calls the service layer. Throw DomainError for failures the caller can act on. */
   run(args: z.output<I>, call: ToolCall): Promise<z.input<O>>
 }
@@ -134,7 +138,7 @@ export function defineTool<I extends z.ZodType, O extends z.ZodType>(tool: Tool<
 /** The body of an error result: the REST API's error shape, plus Retry-After's value. */
 export interface ToolErrorBody {
   error: string
-  field?: SuccessRedirectErrorField
+  field?: SuccessRedirectErrorField | InvalidBookingAnswerError['field']
   message?: string
   poll?: z.output<typeof MeetingPollHostOutput>
   pollId?: string | null
@@ -150,12 +154,14 @@ function errorResult(body: ToolErrorBody): CallToolResult {
 /** Same text as the REST API's guard for JSON bodies. */
 const UNSAFE_TEXT = 'Text in the request must not contain NUL characters or malformed Unicode'
 
-/** Thrown by ToolCall.rateLimit; never leaves runTool. */
+/** Refuses a tool call with its retry delay; never leaves runTool. */
 export class RateLimited extends Error {
   readonly retryAfterSeconds: number
-  constructor(retryAfterSeconds: number) {
+  readonly scope: 'user' | 'ip'
+  constructor(retryAfterSeconds: number, scope: 'user' | 'ip' = 'user') {
     super('rate limited')
     this.retryAfterSeconds = retryAfterSeconds
+    this.scope = scope
   }
 }
 
@@ -184,8 +190,9 @@ export function clip(text: string, max: number): string {
  */
 function describeIssues(issues: readonly z.core.$ZodIssue[]): string {
   const parts = issues.map((i) => {
-    const path = i.path.map((p) => clip(String(p), 100)).join('.')
-    return clip(path ? `${path}: ${i.message}` : i.message, 300)
+    const path = i.path.map((p) => clip(redactWebhookSigningSecrets(String(p)), 100)).join('.')
+    const message = redactWebhookSigningSecrets(i.message)
+    return clip(path ? `${path}: ${message}` : message, 300)
   })
   return clip(parts.join('; '), 2000)
 }
@@ -270,7 +277,7 @@ export async function runTool(
     privateDiagnostics
       ? '[private request diagnostic omitted]'
       : privateInput
-        ? redactOneTimeLogDetails(inspect(detail, { breakLength: Number.POSITIVE_INFINITY }))
+        ? redactOneTimeLogDetails(inspectLogDetails(detail))
         : detail
   try {
     requireApiKeyOperation(call.caller, `mcp:${tool.name}`)
@@ -279,6 +286,7 @@ export async function runTool(
     // A feature that is not available answers its DomainError code here, after the scope
     // check and before the argument checks.
     checkAvailable(tool, args)
+    tool.checkRateLimit?.(call)
     const teamRead = await call.checkTeamRead?.(tool.name)
     if (hasUnsafeJsonText(args)) {
       const field = privateInput ? undefined : successRedirectUnsafeField(args, hasUnsafeJsonText)
@@ -321,9 +329,10 @@ export async function runTool(
       return errorResult({ error: err.error, message: err.message })
     if (err instanceof InvalidApiKeyError) return errorResult({ error: 'unauthorized' })
     if (err instanceof RateLimited) {
+      const scope = err.scope === 'user' ? ' for this user' : ''
       return errorResult({
         error: 'rate_limited',
-        message: `Too many ${tool.name} calls for this user; try again in ${err.retryAfterSeconds} s`,
+        message: `Too many ${tool.name} calls${scope}; try again in ${err.retryAfterSeconds} s`,
         retryAfterSeconds: err.retryAfterSeconds,
       })
     }
@@ -347,17 +356,18 @@ export async function runTool(
       // The lower-level error a service wrapped is for us, not the client.
       if (err.cause !== undefined)
         logError(`${tool.name}: ${err.code} caused by `, diagnostic(err.cause))
-      return errorResult(
-        err.detail && !privateInput
-          ? {
-              error: err.code,
-              message: err.detail,
-              ...(successRedirectErrorField(err.code, err.detail) && {
-                field: successRedirectErrorField(err.code, err.detail),
-              }),
-            }
-          : { error: err.code },
-      )
+      // Only a routed create_booking call uses private diagnostics in this tool.
+      const field = privateInput
+        ? tool.name === 'create_booking' &&
+          privateDiagnostics &&
+          err instanceof InvalidBookingAnswerError &&
+          err.field
+        : err.detail && successRedirectErrorField(err.code, err.detail)
+      return errorResult({
+        error: err.code,
+        ...(err.detail && !privateInput && { message: err.detail }),
+        ...(field && { field }),
+      })
     }
     logError(`${tool.name}: `, diagnostic(err))
     return errorResult({ error: 'internal_error' })
@@ -453,6 +463,7 @@ export function registerTools(
   trustedIp?: string | undefined,
   checkTeamRead?: ToolCall['checkTeamRead'],
   runTeamWrite?: ToolCall['runTeamWrite'],
+  hiddenTeamTools?: ReadonlySet<string>,
 ): void {
   const call: ToolCall = {
     caller,
@@ -467,7 +478,12 @@ export function registerTools(
   const visible = new Map<string, PreparedTool>()
   for (const prepared of tools) {
     const { tool, inputSchema, outputSchema } = prepared
-    if (!isDiscoverable(tool) || !apiKeyAllows(caller, `mcp:${tool.name}`)) continue
+    if (
+      hiddenTeamTools?.has(tool.name) ||
+      !isDiscoverable(tool) ||
+      !apiKeyAllows(caller, `mcp:${tool.name}`)
+    )
+      continue
     visible.set(tool.name, prepared)
     server.registerTool(
       tool.name,

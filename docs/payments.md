@@ -1,8 +1,9 @@
 # Paid bookings: design and foundation
 
-Status: design plus internal holds, Stripe Checkout Session creation and a signed Stripe
-webhook receiver. Paid booking admission stays off in deployed servers. Checkout UI,
-price settings, automatic Session expiry, refunds and background reconciliation remain later work.
+Status: optional test-mode Stripe Checkout, event prices, signed webhooks, automatic refunds,
+paid booking changes, and operator reconciliation. New paid admission defaults to off and
+live admission remains closed. Automatic Stripe Session expiry on local release remains
+later work.
 See the [operator note](https://hourmere.com/docs/payments).
 
 ## Shipped foundation boundary
@@ -12,18 +13,17 @@ team, collective, round-robin and group events, guests, waitlist conversion and 
 conference or phone locations. The location rule applies to the invitee's chosen location
 option, or the default when the choice is omitted; a hold stores that option's snapshot and
 resolved location exactly as a confirmed booking would. `PAID_BOOKINGS_ENABLED` defaults
-to false. The deployed server leaves paid hold admission disabled even when the variable
-is true and Stripe configuration is present. Internal tests opt in through the service
-context. The internal hold service can snapshot a trusted price and create a hosted Session
-after committing the hold. There is no public Checkout UI, route, MCP tool or CLI command.
+to false. The server opens public checkout only with this switch on and a verified test
+account configuration. The hold service snapshots the saved event price and creates a hosted
+Session after committing the hold. Event prices can be set through REST, MCP and CLI.
+Invitees complete payment on Stripe Checkout from the public booking page.
 
 `pending_payment` can transition to `confirmed`, `expired` or `cancelled`. The immutable
 `payment_hold_expires_at` deadline and host exclusion protect capacity. Confirmation records
 a unique `payment_reference` and an immutable `payment_confirmed_at` marker; late success records `payment_refund_required=true` without
-reoccupying the slot. The Stripe receiver invokes the booking notifier at most once. Ordinary
-booking cancel/reschedule paths reject paid rows because refund-aware lifecycle handling
-has not shipped. Internal confirmation, cancellation and expiry continue draining old holds
-when new admission is disabled.
+reoccupying the slot. The Stripe receiver invokes the booking notifier at most once.
+Existing booking management handles cancellation and rescheduling of confirmed,
+Checkout-bound bookings. Expiry and committed refund work drain independently of admission.
 
 ## Payment integration and ownership
 
@@ -57,15 +57,16 @@ partial configuration and an API credential prefix that disagrees with the selec
 Set `STRIPE_ACCOUNT_ID` to the single operator account. `STRIPE_MODE` defaults to `test`
 outside production and requires an explicit `test` or `live` value in production whenever
 Stripe is configured. The adapter verifies the key's own Stripe account before operating
-on Sessions. A restricted key needs account read and Checkout Sessions write access,
-including Session reads. The receiver uses the signing secret for the configured account's
+on Sessions and refunds. A restricted key needs Account read, Checkout Sessions read,
+PaymentIntents read and Refunds read/write. Session creation also needs Checkout Sessions
+write. The receiver uses the signing secret for the configured account's
 direct snapshot destination. Credentials stay in server memory. Rotate them with coordinated
 web and worker restarts.
 See [Stripe API keys](https://docs.stripe.com/keys).
 
 ## Prices and scope
 
-The future event configuration has one explicit positive integer amount in currency minor
+The event configuration has one explicit positive integer amount in currency minor
 units for each offered duration, plus one ISO currency for the event. Respect zero-decimal
 currencies and Stripe's supported amount bounds; never use binary floating-point money.
 A missing price is a configuration error for a paid duration, not permission to book free.
@@ -74,9 +75,9 @@ An event is either free or paid; enabling payment requires prices for every offe
 The internal service snapshots amount and currency alongside the booked duration. Future
 event settings must also snapshot the cancellation-policy version at hold creation.
 Validate the eventual payment against that immutable snapshot and the configured account
-and mode. Later event edits cannot change an in-progress checkout. Clients cannot submit
-a price override. The future schema and public APIs for these settings are not part of
-this migration. Automatic tax, tax calculation, invoices, coupons, subscriptions, deposits,
+and mode. Later event edits cannot change an in-progress checkout. A client echoes the price
+it displayed so the server can reject a stale quote. The stored event controls the amount
+charged. Automatic tax, tax calculation, invoices, coupons, subscriptions, deposits,
 currency conversion and partial payments are out of scope. Operators must assess their
 tax obligations before offering the future feature; it does not calculate tax.
 
@@ -91,7 +92,7 @@ UTC instants, so DST does not lengthen or shorten it. See the
 Paid admission requires the full hold window before the scheduled start, even when an
 event permits shorter notice for free bookings. The stored deadline cannot exceed the
 meeting start, so payment confirmation cannot create a meeting that has already begun.
-Future paid availability must apply this same minimum lead time before offering a slot.
+Paid availability applies this same minimum lead time before offering a slot.
 
 The database deadline begins when the reservation is admitted. Stripe requires at least
 30 minutes from its Session creation time. The adapter uses the database deadline rounded
@@ -109,8 +110,9 @@ Sessions and handle late-payment races under the refund rule below. See Stripe's
    submission before it calls the adapter with an idempotency key derived from the retained
    attempt ID. It holds no database transaction or pool connection during provider calls.
    Stripe creates a hosted one-time payment Session limited to immediate card methods.
-   Both return URLs use the instance's public origin without booking or payment data. Only
-   an internal caller can get the Checkout URL, and only while the hold and Session are open.
+   Both return URLs use the instance's public origin without booking or payment data. The
+   original browser tab retains a private continuation to poll Hourmere after returning.
+   The Checkout URL is available only while the hold and Session are open.
 3. A verified payment observation can confirm only while database time is strictly before
    the deadline. The transaction locks and compares the reservation state. Confirmation
    preserves the same reservation, price and hosts, and the receiver queues normal
@@ -135,20 +137,18 @@ not a commercial gate.
 if the slot is currently free or the Stripe event says the charge happened before expiry.
 This chooses deterministic capacity and a clear deadline over guessing whether an invitee
 still wants a booking. Webhook delay can therefore cause a refund of an on-time payment;
-the future checkout page must explain that only Hourmere confirmation secures the booking.
+the checkout page explains that only Hourmere confirmation secures the booking.
 
 The foundation persists `payment_reference` and `payment_refund_required` and returns a
-stable `refund_required` outcome for late confirmation attempts; actual refund execution
-and its durable leased outbox are later work. The receiver persists the unique payment
-reference and refund intent before acknowledgement. Retries reuse the same intent. Future
-refund execution must reuse its provider idempotency key. Expired/cancelled remains terminal even
+stable `refund_required` outcome for late confirmation attempts. The receiver persists the unique payment
+reference and refund obligation before acknowledgement. Retries reuse the same obligation
+and provider idempotency key. Expired/cancelled remains terminal even
 if the refund is pending, failed or disputed. A fresh booking requires a fresh attempt and
 ordinary availability checks. Never silently charge again on retry.
 
 Confirmed paid bookings remain visible in booking lists, details, exports and activity
-analytics after cancellation. Visibility uses the durable confirmation marker, not the
-current status; never-confirmed terminal holds stay hidden. Refund-aware cancellation
-and rescheduling are still future work.
+analytics after cancellation. The durable confirmation marker keeps root history visible.
+Never-confirmed terminal holds stay hidden.
 
 ## Idempotency and incoming events
 
@@ -177,13 +177,18 @@ can confirm a hold. The account, mode, Checkout Session and its PaymentIntent, a
 and local attempt binding must agree. A signed, fully bound Session can restore the Session ID
 if a dispatched create lost its response. `checkout.session.expired` releases a still-pending
 hold once its database deadline has passed. An expiry snapshot cannot undo a confirmation.
-`payment_intent.succeeded`, `refund.updated` and `refund.failed` receive event-ID receipts. A
-PaymentIntent snapshot lacks the required Session binding, and refund-state reconciliation is
-future work. Other event types are acknowledged without storage. Checkout uses immediate card
-methods; delayed settlement methods need a separate contract.
+A signed paid Session carrying Hourmere identifiers or matching a known Session that fails
+binding creates a reconciliation finding with its Session and PaymentIntent IDs. The
+incomplete binding does not authorize either confirmation or money movement.
+`payment_intent.succeeded` receives a receipt because its snapshot lacks the Session
+binding. `refund.created`, `refund.updated` and `refund.failed` update previously submitted
+obligations when the account, mode, PaymentIntent, amount, currency and refund identity
+match. Stale pending events cannot regress a final state. A verified failure takes
+precedence over success for the same refund because a bank can return the funds later.
+Other event types are acknowledged without storage. Checkout uses immediate card methods.
 
 The event ID's primary key deduplicates concurrent deliveries. The receipt, booking row
-transition, and any notification jobs or refund-required flag commit together. The unique
+transition, and any notification jobs, refund obligation or finding commit together. The unique
 payment reference and booking row lock protect against distinct events describing one payment.
 A failed transaction returns a retryable `503`. The receiver stores no webhook bodies and
 does no Stripe API I/O. Follow Stripe's
@@ -198,9 +203,11 @@ does no Stripe API I/O. Follow Stripe's
 | Hold expires or is cancelled, but payment succeeds | Full refund | No override |
 | Unpaid hold is released | No charge to refund | No override |
 
-Snapshot the chosen invitee policy and cutoff when the hold is created and display it before
-payment. A cutoff compares cancellation time to the scheduled start as elapsed time; equality
-is on the non-refundable side. Policy changes cannot retroactively worsen an existing booking.
+This release always uses the full-refund policy for authorized cancellations. Existing
+invitee booking-change deadlines still govern whether the invitee can cancel. Future
+refund settings must snapshot the chosen policy and cutoff at hold creation and display
+them before payment. A refund cutoff compares elapsed time to the scheduled start.
+Equality is on the non-refundable side. Policy changes cannot retroactively worsen a booking.
 Partial refunds and fee deductions are outside the first integration. Operator discretion
 for exceptional refunds remains in Stripe Dashboard, and reconciliation must observe those
 refunds. Refund work must be authorized by the booking's actual cancellation actor, not by
@@ -233,11 +240,11 @@ Unpaid holds cannot be rescheduled; cancel the hold and begin a separate attempt
 | Reminders and emails | No confirmation, ICS, reminder, follow-up, conference or calendar writeback for a hold. Release sends no booking-cancelled mail for a meeting that was never confirmed. Webhook confirmation queues normal effects once; workers recheck confirmed state and existing delivery gates. Payment/refund notices need separate deduplication and localized text. |
 | Redirects and embeds | Existing booking-success redirects are available only after confirmed payment. A Checkout return page polls protected local status; it must not leak payment IDs or tokens to an arbitrary redirect target or parent frame. |
 
-Every later public capability must share service behavior across REST, MCP and CLI, with
-additive OpenAPI fields and open response values per [API conventions](api-conventions.md).
-This internal foundation adds no checkout action to any of those interfaces and adds no
-admin or invitee UI strings. Later UI work requires all public locales and en/zh-CN admin
-translations before rollout.
+Booking cancellation and rescheduling share the existing REST, MCP and CLI services.
+Public catalog responses expose event prices. Private booking-management responses show
+the original amount and a safe refund state after authorization. Host details include a
+Stripe Dashboard link. Detailed provider references and reconciliation findings remain
+restricted to the operator. [API conventions](api-conventions.md).
 
 ## Storage, retention and recovery
 
@@ -245,28 +252,28 @@ Keep only Stripe object IDs needed for reconciliation (Session, PaymentIntent, r
 processed event IDs), account/mode binding and minimal local financial facts such as amount,
 currency, policy snapshot, timestamps and safe operation status. Do not store PAN, CVC,
 expiry, card brand/last-four, billing addresses, raw provider payloads or checkout client
-secrets. IDs are private references, not authorization credentials: do not expose them in
-public booking catalogs, analytics or ordinary logs. The foundation stores a unique
+secrets. Keep provider IDs out of invitee responses, public catalogs, analytics and ordinary
+logs. The authorized host's Dashboard link contains the bound payment ID. The foundation stores a unique
 `payment_reference` for the PaymentIntent, alongside `payment_hold_expires_at` and
 `payment_refund_required`. Confirmation from the receiver requires a signed, price-bound
-Checkout observation. The complete payment ledger remains future work.
+Checkout observation.
 
 Migration 0124 retains one local Checkout attempt per priced hold. It stores the local ID,
 hold ID, account, mode, amount, currency, provider idempotency key, submission timestamp
 and optional Session ID. The hosted URL is returned from Stripe to the internal caller
 and is never stored. Hold contact-data erasure preserves this dedupe record. Migration 0189
-retains only the verified event ID in each receipt. Automatic purge of the Checkout attempts
-and event receipts remains future work.
+retains verified event receipts. Migration 0190 retains minimal evidence for paid Session
+binding failures and one refund obligation per Checkout attempt. It backfills bound late
+payments from the original refund-required marker and links rescheduled payments to the
+current booking. The marker describes why the payment needs a refund. The obligation
+tracks whether that refund has been requested, is pending, succeeded or failed.
 
-The later ledger retains unresolved payment/refund operations until resolution, including
-a minimal tombstone if booking contact data is erased. Resolved references default to
-180 days after the later of meeting end or payment/refund resolution, then are purged;
-operators may explicitly configure a documented longer accounting period before launch.
-Do not silently restore erased attendee details from Stripe. Keep only the minimal dedupe
-marker needed by unresolved work. Booking deletion must not cascade away an outstanding
-refund obligation. Stripe's own retention is governed separately by the operator's Stripe
-account; deleting a local reference does not delete the provider record. Implement and test
-this ledger/retention policy before enabling real checkout; it is not shipped here.
+Checkout attempts, receipts and obligations stay available after hold contact data is erased.
+The database restricts deletion of their linked bookings and attempts while those records
+are retained. Before enabling real checkout, implement the resolved-reference purge
+at 180 days after the later of meeting end or payment/refund resolution, with a documented
+longer accounting option and continued retention of minimal unresolved obligations.
+Stripe manages its own retention separately.
 
 The shipped foundation also erases personal data from never-confirmed `expired` or
 `cancelled` holds once their original hold deadline is at least **seven days** old.
@@ -282,22 +289,60 @@ only releases capacity and does not run retention work. A cancelled hold's deadl
 at most 30 minutes after creation, so retention ends within seven days and 30 minutes of
 cancellation, subject to worker availability and bounded backlog processing.
 
-The foundation expiry sweep is local-only and atomic. The later payment reconciler claims
-bounded work using durable leases, commits before provider I/O, then compares the lease and
-current state when applying results. Use finite request deadlines and bounded retry backoff;
-retry an ambiguous operation with its original identity. Reconcile Session creation gaps,
-missed/late webhooks, expired Sessions, paid-but-unconfirmed attempts and pending/failed
-refunds. Queue lost work again from durable state. After an attempt budget is exhausted,
-retain the obligation and raise an operator-visible safe error; manual reconciliation may
-resume the same operation, never a new charge. Monitor oldest overdue hold, oldest unpaid
-operation, refund backlog and terminal failures without contact or credential logging.
+The expiry sweep is local-only and atomic. A separate refund worker runs each minute
+and processes up to five due obligations for its configured account and mode. It claims
+each one with a durable lease, releases its database connection before Stripe I/O, and
+checks the lease again when applying the result. A crash leaves work eligible when the
+lease expires. Transient errors retry the same operation at most six times in total with
+exponential backoff. Requests stop 23 hours after the first attempt to stay inside Stripe's
+idempotency window. A terminal API error or exhausted budget retains the failed obligation.
+Once Stripe assigns a refund, its status comes from the API response and signed events.
+See [Stripe idempotent requests](https://docs.stripe.com/api/idempotent_requests).
+
+### Reconcile Stripe records
+
+Run a read-only batch from the Hourmere checkout or server container with the instance's
+`DATABASE_URL` and `STRIPE_*` configuration. This works with the webhook switch off.
+The command uses the configured Stripe account and mode and reads a page of 20 records
+by default. A page can contain up to 50 records. Follow `nextCursor` through the retained
+booking roots and signed findings. Pages reflect live data.
+
+```sh
+node apps/server/src/payment-reconciliation-cli.ts --limit 20
+node apps/server/src/payment-reconciliation-cli.ts --limit 20 --after "$CURSOR"
+```
+
+The JSON report covers missing or mismatched local attempts, Stripe Sessions and
+PaymentIntents, overdue holds, paid-but-unconfirmed and late payments, incorrect payment
+associations, and missing, conflicting, external or failed refunds. Page limits in Stripe
+lookups can yield an incomplete-scan finding. Treat results as a starting point for
+inspection. The report contains private provider IDs suitable for the matching Stripe
+Dashboard. Keep it in operator-controlled storage.
+
+### Recover a failed or missing refund
+
+1. Run reconciliation and open the referenced payment in the matching Stripe account
+   and mode. Inspect refund history, pending refunds and disputes in Stripe before taking
+   action. A pending refund can be waiting for sufficient balance.
+2. For a missed webhook, verify the account, mode and payment binding before redelivering
+   the original Stripe event. The receiver applies its ordinary deadline and replay rules.
+   For a binding mismatch, compare the actual Stripe Session and PaymentIntent with the
+   local attempt, then resolve it in the Dashboard after establishing ownership.
+3. For an exhausted or permanently failed operation, verify Stripe's final state and the
+   outstanding amount. Use Stripe's [failed-refund guidance](https://docs.stripe.com/refunds#failed-refunds)
+   before arranging a refund or another reimbursement. Keep the settlement record and
+   rerun reconciliation. Dashboard refunds appear as external refunds.
+
+The reconciliation command changes no booking or Stripe state. Keep the original
+obligation and its attempt history when investigating. Existing booking cancellation
+releases the slot even while Stripe is unavailable.
 
 ## Self-hoster testing and rollout
 
-The real-Postgres hold, Session and webhook tests use a fake provider, stubbed HTTP and a
-throwaway database. They require no Stripe account or real credentials. Leave Stripe settings
-empty and `PAID_BOOKINGS_ENABLED=false` on deployed instances at this stage. Existing holds
-continue to expire regardless of the receiver setting.
+Automated acceptance uses a local mock of the documented Stripe objects, hosted redirect
+and signed events, plus a throwaway database. Leave Stripe settings empty and
+`PAID_BOOKINGS_ENABLED=false` on deployed instances. Existing holds continue to expire
+regardless of the receiver setting.
 
 To exercise delivery on an isolated test instance, set `PAID_BOOKINGS_ENABLED=true`,
 `STRIPE_MODE=test`, `STRIPE_ACCOUNT_ID` to your test account and use the matching
@@ -312,7 +357,7 @@ port 3100. Replace the port if your test server listens elsewhere.
 
 ```sh
 stripe login
-stripe listen --events checkout.session.completed,checkout.session.expired,payment_intent.succeeded,refund.updated,refund.failed --forward-to http://localhost:3100/api/webhooks/stripe
+stripe listen --events checkout.session.completed,checkout.session.expired,payment_intent.succeeded,refund.created,refund.updated,refund.failed --forward-to http://localhost:3100/api/webhooks/stripe
 ```
 
 The CLI prints a listener signing secret. Configure it privately, then start or restart the
@@ -323,8 +368,8 @@ receiver has restarted. During the overlap Stripe includes a `v1` signature for 
 secret. Keep the destination scoped to direct account events. See [Stripe webhook setup and rotation](https://docs.stripe.com/webhooks).
 
 CLI-triggered fixtures check delivery and signatures. End-to-end confirmation additionally
-requires a matching Checkout attempt created through the internal service. There is no public
-flow for creating one. Cover duplicate/out-of-order delivery, wrong signature, wrong mode,
+requires a matching Checkout attempt created through the public flow. Cover duplicate and
+out-of-order delivery, wrong signature, wrong mode,
 wrong amount, worker outage, exact deadline, cancellation races, delayed success/refund,
 lost create response, reschedule replay and DST-crossing slots before production rollout.
 

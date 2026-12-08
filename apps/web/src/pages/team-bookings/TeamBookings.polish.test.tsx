@@ -1,9 +1,10 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Schemas } from '../../api/client.ts'
 import * as formatting from '../../format.ts'
 import { chooseLanguage } from '../../i18n/store.ts'
+import { AppShell, RequireSession, SessionLayout, TeamBookingsPage } from '../../lazy-pages.tsx'
 import { offsetAt, wallTime } from '../../public/time.ts'
 import styles from '../../styles.css?raw'
 import {
@@ -17,10 +18,12 @@ import {
   renderApp,
   signedInAs,
 } from '../../test/fake-api.tsx'
+import { resolveLazy } from '../../test/resolve-lazy.ts'
 import { teamBookingPanelApi } from '../../test/team-booking-panel-api.ts'
 import bookingStyles from './team-bookings.css?raw'
 
 const PAGE = '/app/team/bookings'
+beforeAll(() => resolveLazy(SessionLayout, RequireSession, AppShell, TeamBookingsPage))
 const LIST = 'GET /api/v1/team/bookings'
 const TEAM: Schemas['Me'] = {
   ...ME,
@@ -88,8 +91,9 @@ function required<T>(value: T | null | undefined): T {
 const detail = () => screen.getByRole('region', { name: 'Team booking details' })
 const displayed = (term: string) =>
   within(detail()).getByText(term, { selector: 'dt' }).nextElementSibling
-async function openDetail(title = 'Global sync') {
-  await userEvent.setup().click(await screen.findByRole('button', { name: title }))
+async function openDetail(name = 'Team booking details') {
+  await userEvent.setup().click(await screen.findByRole('button', { name: 'Global sync' }))
+  return screen.findByRole('region', { name })
 }
 const copy = [
   {
@@ -200,10 +204,7 @@ describe('team booking acceptance polish', () => {
       expect(row.querySelector('.booking-when time')?.textContent).toBe(
         `${format.date(current.start)} ${format.timeRange(current.start, current.end)}`,
       )
-      await openDetail()
-      const panel = screen.getByRole('region', {
-        name: text.locale === 'en' ? 'Team booking details' : '团队预约详情',
-      })
+      const panel = await openDetail(text.locale === 'en' ? 'Team booking details' : '团队预约详情')
       const when = within(panel).getByText(text.locale === 'en' ? 'When' : '时间', {
         selector: 'dt',
       }).nextElementSibling
@@ -361,10 +362,7 @@ describe('team booking acceptance polish', () => {
           .closest('tr')
           ?.querySelector('.badge')?.textContent,
       ).toBe(text.cancelled)
-      await openDetail()
-      const panel = screen.getByRole('region', {
-        name: text.locale === 'en' ? 'Team booking details' : '团队预约详情',
-      })
+      const panel = await openDetail(text.locale === 'en' ? 'Team booking details' : '团队预约详情')
       expect(within(panel).getByText(text.rescheduled, { selector: 'dd' })).toBeDefined()
       expect(within(panel).queryByText(text.cancelled, { selector: 'dt' })).toBeNull()
       expect(

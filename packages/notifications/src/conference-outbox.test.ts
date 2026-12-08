@@ -8,8 +8,11 @@ import {
   rescheduleManagedBooking,
 } from '@hourmere/scheduling'
 import { createFixtures } from '@hourmere/scheduling/testing'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { dispatchConferenceNotifications } from './index.ts'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, type TestContext } from 'vitest'
+import {
+  type NotificationDeps,
+  dispatchConferenceNotifications as runConferenceNotifications,
+} from './index.ts'
 
 const serverUrl = process.env.DATABASE_URL
 const NOW = Temporal.Instant.from('2030-11-03T12:00:00Z')
@@ -20,10 +23,13 @@ const gate = () => {
   })
   return { promise, release }
 }
-async function until(check: () => Promise<boolean>) {
+async function until(signal: AbortSignal, check: () => Promise<boolean>) {
   const end = Date.now() + 3000
   while (Date.now() < end) {
-    if (await check()) return
+    signal.throwIfAborted()
+    const reached = await check()
+    signal.throwIfAborted()
+    if (reached) return
     await new Promise((resolve) => setTimeout(resolve, 10))
   }
   throw new Error('Expected the controlled database barrier to be reached')
@@ -34,11 +40,15 @@ describe.skipIf(!serverUrl)('bounded conference notification outbox (real Postgr
   let db: Db
   let now = NOW
   let logs: string[]
+  let closing = false
+  const inFlight = new Set<Promise<void>>()
   beforeAll(async () => {
     owned = await createTestDatabase(serverUrl as string)
     db = createDb(owned.pool)
   })
   afterAll(async () => {
+    closing = true
+    await Promise.allSettled(inFlight)
     await owned?.drop()
   })
   beforeEach(async () => {
@@ -55,6 +65,46 @@ describe.skipIf(!serverUrl)('bounded conference notification outbox (real Postgr
     publicUrl: 'https://hourmere.example',
     log: (line: string) => logs.push(line),
   })
+  function dispatchConferenceNotifications(config: NotificationDeps, signal?: AbortSignal) {
+    if (closing) throw new Error('The conference notification test database is closing')
+    const dispatch = runConferenceNotifications(config, signal)
+    inFlight.add(dispatch)
+    const settled = () => inFlight.delete(dispatch)
+    void dispatch.then(settled, settled)
+    return dispatch
+  }
+  function controlledDispatches({ signal, onTestFinished }: TestContext, release: () => unknown) {
+    const pending: Promise<void>[] = []
+    // Vitest can time out the test while its body is still waiting for a dispatch.
+    onTestFinished(async () => {
+      try {
+        await release()
+      } finally {
+        await Promise.allSettled(pending)
+      }
+    })
+    return (config: NotificationDeps, shutdown?: AbortSignal) => {
+      signal.throwIfAborted()
+      const dispatch = dispatchConferenceNotifications(
+        config,
+        shutdown ? AbortSignal.any([signal, shutdown]) : signal,
+      )
+      pending.push(dispatch)
+      return dispatch
+    }
+  }
+  async function lockClient(signal: AbortSignal) {
+    const client = await owned.pool.connect()
+    if (signal.aborted) {
+      client.release()
+      signal.throwIfAborted()
+    }
+    let rollback: Promise<unknown> | undefined
+    return {
+      client,
+      release: () => (rollback ??= client.query('ROLLBACK').finally(() => client.release())),
+    }
+  }
   const row = (id: string) =>
     db
       .selectFrom('booking_conference_notifications')
@@ -333,7 +383,7 @@ describe.skipIf(!serverUrl)('bounded conference notification outbox (real Postgr
     ).toHaveLength(0)
   })
 
-  it('does not steal a live ten-minute lease after the first one-minute retry delay', async () => {
+  it('does not steal a live ten-minute lease after the first one-minute retry delay', async (test) => {
     const { id } = await fixture()
     const entered = gate(),
       hold = gate()
@@ -345,17 +395,21 @@ describe.skipIf(!serverUrl)('bounded conference notification outbox (real Postgr
         await hold.promise
       },
     })
-    const first = dispatchConferenceNotifications(config)
+    const dispatch = controlledDispatches(test, hold.release)
+    const first = dispatch(config)
     let second: Promise<void> | undefined
     try {
       await entered.promise
       const originalLease = (await row(id)).lease_id
+      test.signal.throwIfAborted()
       now = NOW.add({ minutes: 2 })
       let secondFinished = false
-      second = dispatchConferenceNotifications(config).then(() => {
+      second = dispatch(config)
+      const settled = () => {
         secondFinished = true
-      })
-      await until(async () => secondFinished || (await row(id)).attempts > 1)
+      }
+      void second.then(settled, settled)
+      await until(test.signal, async () => secondFinished || (await row(id)).attempts > 1)
       expect((await row(id)).attempts).toBe(1)
       expect((await row(id)).lease_id).toBe(originalLease)
       expect(calls).toBe(1)
@@ -455,7 +509,7 @@ describe.skipIf(!serverUrl)('bounded conference notification outbox (real Postgr
     expect((await row(id)).delivered).toBe(true)
   })
 
-  it('commits a single claim across dispatchers and holds no booking/outbox row locks over SMTP', async () => {
+  it('commits a single claim across dispatchers and holds no booking/outbox row locks over SMTP', async (test) => {
     const { id } = await fixture()
     const entered = gate()
     const hold = gate()
@@ -467,24 +521,26 @@ describe.skipIf(!serverUrl)('bounded conference notification outbox (real Postgr
         await hold.promise
       },
     })
-    const sending = dispatchConferenceNotifications(config)
+    const dispatch = controlledDispatches(test, hold.release)
+    const sending = dispatch(config)
     try {
       await entered.promise
       expect((await row(id)).attempts).toBe(1)
       expect((await row(id)).lease_id).not.toBeNull()
-      const client = await owned.pool.connect()
+      const { client, release } = await lockClient(test.signal)
       try {
         await client.query('BEGIN')
+        test.signal.throwIfAborted()
         await client.query('SELECT id FROM bookings WHERE id=$1 FOR UPDATE NOWAIT', [id])
+        test.signal.throwIfAborted()
         await client.query(
           'SELECT booking_id FROM booking_conference_notifications WHERE booking_id=$1 FOR UPDATE NOWAIT',
           [id],
         )
       } finally {
-        await client.query('ROLLBACK')
-        client.release()
+        await release()
       }
-      await dispatchConferenceNotifications(config)
+      await dispatch(config)
       expect(calls).toBe(1)
       expect((await row(id)).attempts).toBe(1)
     } finally {
@@ -495,14 +551,34 @@ describe.skipIf(!serverUrl)('bounded conference notification outbox (real Postgr
     expect((await row(id)).delivered).toBe(true)
   })
 
-  it('fences an expired worker from later recipients and the replacement claim completion', async () => {
+  it('fences an expired worker from later recipients and the replacement claim completion', async (test) => {
     const { id } = await fixture()
     const firstEntered = gate()
     const firstHold = gate()
+    const secondDelivery = gate()
     const secondHold = gate()
+    const release = () => {
+      firstHold.release()
+      secondDelivery.release()
+      secondHold.release()
+    }
+    const dispatch = controlledDispatches(test, release)
+    let secondAtDelivery = false
+    const replacementDb = db.withPlugin({
+      transformQuery: ({ node }) => node,
+      async transformResult({ result }) {
+        // Pause at the delivery gate after the claim commits, before any receipt locks.
+        // Otherwise the replacement's fake SMTP can hold a receipt the stale worker needs.
+        if (result.rows.some((row) => 'slot_state' in row && 'applied_revision' in row)) {
+          secondAtDelivery = true
+          await secondDelivery.promise
+        }
+        return result
+      },
+    })
     let secondRecipientStarted = false
     const sent: string[] = []
-    const first = dispatchConferenceNotifications(
+    const first = dispatch(
       deps({
         send: async (m) => {
           firstEntered.release()
@@ -515,29 +591,34 @@ describe.skipIf(!serverUrl)('bounded conference notification outbox (real Postgr
     try {
       await firstEntered.promise
       const originalLease = (await row(id)).lease_id
+      test.signal.throwIfAborted()
       now = NOW.add({ minutes: 11 })
-      second = dispatchConferenceNotifications(
-        deps({
+      second = dispatch({
+        ...deps({
           send: async (m) => {
             secondRecipientStarted = true
             await secondHold.promise
             sent.push(m.to)
           },
         }),
-      )
-      await until(async () => (await row(id)).attempts === 2)
+        db: replacementDb,
+      })
+      await until(test.signal, async () => secondAtDelivery && (await row(id)).attempts === 2)
       const replacementLease = (await row(id)).lease_id
+      expect(replacementLease).not.toBeNull()
       expect(replacementLease).not.toBe(originalLease)
       firstHold.release()
       await first
-      await until(async () => secondRecipientStarted || (await row(id)).delivered)
+      expect(sent).toHaveLength(1)
+      expect((await row(id)).lease_id).toBe(replacementLease)
+      secondDelivery.release()
+      await until(test.signal, async () => secondRecipientStarted || (await row(id)).delivered)
       expect(secondRecipientStarted).toBe(true)
       const current = await row(id)
       expect(current.delivered).toBe(false)
       expect(current.lease_id).toBe(replacementLease)
     } finally {
-      firstHold.release()
-      secondHold.release()
+      release()
       await Promise.all([first, second])
     }
     expect(sent).toHaveLength(2)
@@ -545,24 +626,27 @@ describe.skipIf(!serverUrl)('bounded conference notification outbox (real Postgr
     expect((await row(id)).delivered).toBe(true)
   })
 
-  it('does not fabricate delivery when its lease expires during a real user lock wait', async () => {
+  it('does not fabricate delivery when its lease expires during a real user lock wait', async (test) => {
     const { id, host } = await fixture()
-    const blocker = await owned.pool.connect()
-    await blocker.query('BEGIN')
-    await blocker.query('SELECT id FROM auth."user" WHERE id=$1 FOR UPDATE', [host.userId])
-    const blockerPid = (await blocker.query<{ pid: number }>('SELECT pg_backend_pid() AS pid'))
-      .rows[0]?.pid
-    expect(blockerPid).toBeTypeOf('number')
+    const { client: blocker, release } = await lockClient(test.signal)
+    const dispatch = controlledDispatches(test, release)
     let calls = 0
     const config = deps({
       send: async () => {
         calls++
       },
     })
-    const sending = dispatchConferenceNotifications(config)
-    let held = true
+    let sending: Promise<void> | undefined
     try {
-      await until(async () => {
+      await blocker.query('BEGIN')
+      test.signal.throwIfAborted()
+      await blocker.query('SELECT id FROM auth."user" WHERE id=$1 FOR UPDATE', [host.userId])
+      test.signal.throwIfAborted()
+      const blockerPid = (await blocker.query<{ pid: number }>('SELECT pg_backend_pid() AS pid'))
+        .rows[0]?.pid
+      expect(blockerPid).toBeTypeOf('number')
+      sending = dispatch(config)
+      await until(test.signal, async () => {
         const result = await owned.pool.query<{ blocked: boolean }>(
           'SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND $1=ANY(pg_blocking_pids(pid))) AS blocked',
           [blockerPid],
@@ -570,24 +654,22 @@ describe.skipIf(!serverUrl)('bounded conference notification outbox (real Postgr
         return (await row(id)).attempts === 1 && result.rows[0]?.blocked === true
       })
       now = now.add({ minutes: 11 })
-      await blocker.query('ROLLBACK')
-      held = false
+      await release()
       await sending
       expect(calls).toBe(0)
       expect((await row(id)).delivered).toBe(false)
       expect((await row(id)).attempts).toBe(1)
-      await dispatchConferenceNotifications(config)
+      await dispatch(config)
       expect(calls).toBe(2)
       expect((await row(id)).attempts).toBe(2)
       expect((await row(id)).delivered).toBe(true)
     } finally {
-      if (held) await blocker.query('ROLLBACK')
-      blocker.release()
+      await release()
       await sending
     }
   })
 
-  it('checks its lease after waiting for the pinned organizer before the original booker send', async () => {
+  it('checks its lease after waiting for the pinned organizer before the original booker send', async (test) => {
     const { id, host } = await fixture()
     await db
       .updateTable('bookings')
@@ -622,17 +704,27 @@ describe.skipIf(!serverUrl)('bounded conference notification outbox (real Postgr
         }
       },
     })
-    const sending = dispatchConferenceNotifications(config)
-    const blocker = await owned.pool.connect()
-    let acquiring: Promise<unknown> | undefined
+    const { client: blocker, release } = await lockClient(test.signal)
+    const dispatch = controlledDispatches(test, () => {
+      hold.release()
+      return release()
+    })
+    const sending = dispatch(config)
     try {
       await entered.promise
+      test.signal.throwIfAborted()
       await blocker.query('BEGIN')
+      test.signal.throwIfAborted()
       const pid = (await blocker.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]
         ?.pid
       expect(pid).toBeDefined()
-      acquiring = blocker.query('SELECT id FROM auth."user" WHERE id=$1 FOR UPDATE', [host.userId])
+      test.signal.throwIfAborted()
+      const acquiring = blocker.query('SELECT id FROM auth."user" WHERE id=$1 FOR UPDATE', [
+        host.userId,
+      ])
+      void acquiring.catch(() => {})
       await until(
+        test.signal,
         async () =>
           (
             await owned.pool.query<{ blocked: boolean }>(
@@ -644,6 +736,7 @@ describe.skipIf(!serverUrl)('bounded conference notification outbox (real Postgr
       hold.release()
       await acquiring
       await until(
+        test.signal,
         async () =>
           (
             await owned.pool.query<{ blocked: boolean }>(
@@ -653,22 +746,20 @@ describe.skipIf(!serverUrl)('bounded conference notification outbox (real Postgr
           ).rows[0]?.blocked === true,
       )
       now = NOW.add({ minutes: 11 })
-      await blocker.query('ROLLBACK')
+      await release()
       await sending
       expect(messages).toHaveLength(1)
       expect(messages[0]?.to).not.toBe('booker@example.test')
       expect((await row(id)).delivered).toBe(false)
       expect((await row(id)).attempts).toBe(1)
-      await dispatchConferenceNotifications(config)
+      await dispatch(config)
       expect(messages).toHaveLength(2)
       expect(messages[1]?.to).toBe('booker@example.test')
       expect((await row(id)).attempts).toBe(2)
       expect((await row(id)).delivered).toBe(true)
     } finally {
       hold.release()
-      await acquiring?.catch(() => {})
-      await blocker.query('ROLLBACK')
-      blocker.release()
+      await release()
       await sending
     }
   })
@@ -813,13 +904,15 @@ describe.skipIf(!serverUrl)('bounded conference notification outbox (real Postgr
     expect((await row(id)).delivered).toBe(true)
   })
 
-  it('persists a consumed interrupted attempt then propagates shutdown and recovers only when due', async () => {
+  it('persists a consumed interrupted attempt then propagates shutdown and recovers only when due', async (test) => {
     const { id } = await fixture()
     const entered = gate()
     const controller = new AbortController()
-    const sending = dispatchConferenceNotifications(
+    const dispatch = controlledDispatches(test, () => controller.abort())
+    const sending = dispatch(
       deps({
         send: async (_message, { signal } = {}) => {
+          signal?.throwIfAborted()
           entered.release()
           await new Promise((_resolve, reject) =>
             signal?.addEventListener('abort', () => reject(signal.reason), { once: true }),
@@ -844,10 +937,10 @@ describe.skipIf(!serverUrl)('bounded conference notification outbox (real Postgr
         calls++
       },
     })
-    await dispatchConferenceNotifications(recovery)
+    await dispatch(recovery)
     expect(calls).toBe(0)
     now = now.add({ minutes: 1 })
-    await dispatchConferenceNotifications(recovery)
+    await dispatch(recovery)
     expect(calls).toBe(2)
     expect((await row(id)).attempts).toBe(2)
     expect((await row(id)).delivered).toBe(true)

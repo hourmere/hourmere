@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { BreakableText } from '../../components/BreakableText.tsx'
 import { zoned } from '../../format.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
@@ -30,9 +31,10 @@ export function PollResultsMatrix({
   showAvailability: boolean
 }) {
   const { t, formatLocale } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const headingId = useId()
   const matrixId = useId()
-  const format = zoned(results.poll.displayTimeZone, formatLocale)
+  const format = zoned(results.poll.displayTimeZone, formatLocale, clock)
   return (
     <section className="panel" aria-labelledby={headingId}>
       <h2 id={headingId}>{t('Votes')}</h2>
@@ -96,10 +98,12 @@ export function PollResultsMatrix({
             {results.roster.map((voter) => (
               <tr key={voter.voterId}>
                 <th scope="row" data-private>
-                  {voter.name}
+                  <bdi>{voter.name}</bdi>{' '}
                   <span className="meeting-poll-cell-detail">
-                    <BreakableText>{voter.email}</BreakableText>
-                  </span>
+                    <bdi dir="ltr">
+                      <BreakableText>{voter.email}</BreakableText>
+                    </bdi>
+                  </span>{' '}
                   <span className="meeting-poll-cell-detail">
                     {t(VOTER_STATUS[voter.status] ?? 'Unknown')}
                   </span>

@@ -7,6 +7,7 @@ import {
   createCallerResolver,
   recordSsoAdmissionRemoval,
   type SignupPolicy,
+  ssoDelegationStatus,
 } from '@hourmere/auth'
 import { createDb, type Db } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
@@ -26,12 +27,16 @@ import {
 import { createApp } from './app.ts'
 import { loadConfig } from './config.ts'
 import { type SsoProviderPage, ssoRoutes } from './routes/sso.ts'
+import { ssoDelegationRoutes } from './routes/sso-delegation.ts'
+import { ssoDomainRoutes } from './routes/sso-domains.ts'
 import { ssoDraftRoutes } from './routes/sso-drafts.ts'
 import { ssoIdentityRecoveryRoutes } from './routes/sso-link-recovery.ts'
+import { ssoPolicyRoutes } from './routes/sso-policy.ts'
 import { ssoRecoveryEnrollmentRoutes } from './routes/sso-recovery-enrollment.ts'
 import { productionSsoCapabilities } from './server.ts'
 import type { SsoCapabilities } from './sso.ts'
 import { sealSsoProviderConfiguration } from './sso-configuration.ts'
+import { SSO_DELEGATIONS_PATH } from './sso-delegation-proof.ts'
 import * as mailboxProofModule from './sso-mailbox-proof.ts'
 import {
   databaseClock,
@@ -95,6 +100,7 @@ interface Start {
   recipient: string
   relayState: string
   cookies: string[]
+  forceAuthn: string | null
 }
 
 interface SignedResponseOptions {
@@ -109,6 +115,7 @@ interface SignedResponseOptions {
   subjectAttributeValues?: readonly string[]
   bearerLifetime?: number
   sessionLifetime?: number
+  authnInstant?: string | null
   signingIdentity?: ReturnType<typeof samlSigningIdentity>
   responseOnly?: boolean
 }
@@ -172,6 +179,7 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
     signupPolicy: SignupPolicy = signup,
     database = db,
     removalNotices: string[] = [],
+    resolveTxt = async (_name: string): Promise<string[][]> => [],
   ) {
     const deps = {
       db: database,
@@ -198,6 +206,9 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
         routes: [
           ssoRoutes({ db: database, capabilities }),
           ssoDraftRoutes({ ...deps, publicUrl, privateTargets: [] }),
+          ssoDomainRoutes({ ...deps, publicUrl, resolveTxt }),
+          ssoDelegationRoutes({ ...deps, publicUrl }),
+          ssoPolicyRoutes({ ...deps, publicUrl }),
           ssoIdentityRecoveryRoutes({
             ...deps,
             publicUrl,
@@ -237,10 +248,22 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
         ...deps,
         privateTargets: [],
         send: async () => expect.unreachable('The IdP uses a local signed fixture'),
-        readSession: async () => expect.unreachable('Sign-in does not read a session'),
+        readSession,
       }),
       ssoSamlSignIn: samlSignInRoutes({ ...deps, readSession }),
     })
+  }
+
+  function productionCapabilities(saml: string, oidc: string) {
+    return productionSsoCapabilities(
+      loadConfig({
+        DATABASE_URL: owned.url,
+        PUBLIC_URL: publicUrl,
+        BETTER_AUTH_SECRET: secret,
+        SSO_OIDC_ENABLED: oidc,
+        SSO_SAML_ENABLED: saml,
+      }),
+    )
   }
 
   async function providerId() {
@@ -299,7 +322,7 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
     return { ...provider, link }
   }
 
-  async function seedLink(provider: Provider, userId: string) {
+  async function seedLink(provider: Provider, userId: string, organizationId = team.team) {
     const user = await db
       .selectFrom('auth.user')
       .select('email')
@@ -308,7 +331,7 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
     return db
       .insertInto('sso_identity_links')
       .values({
-        organization_id: team.team,
+        organization_id: organizationId,
         provider_id: provider.id,
         user_id: userId,
         issuer: provider.issuer,
@@ -352,6 +375,7 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
       relayState,
       audience,
       recipient,
+      forceAuthn: request.getAttribute('ForceAuthn'),
       cookies: mergeCookies(cookies, cookiesFrom(response)),
     }
   }
@@ -399,6 +423,7 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
       subjectAttributeValues,
       bearerLifetime = 300,
       sessionLifetime,
+      authnInstant,
       signingIdentity,
       responseOnly = false,
     } = options
@@ -407,6 +432,7 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
     const sessionDeadline =
       sessionLifetime === undefined ? undefined : issued.add({ seconds: sessionLifetime })
     const sessionBound = sessionDeadline ? ` SessionNotOnOrAfter="${sessionDeadline}"` : ''
+    const authnTime = authnInstant === null ? '' : ` AuthnInstant="${authnInstant ?? issued}"`
     const correlation = correlatedId === null ? '' : ` InResponseTo="${correlatedId}"`
     const nameScope = nameQualifier ? ` NameQualifier="${nameQualifier}"` : ''
     const spScope = spNameQualifier ? ` SPNameQualifier="${spNameQualifier}"` : ''
@@ -426,7 +452,7 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
       <saml:Conditions NotBefore="${issued.subtract({ seconds: 1 })}" NotOnOrAfter="${issued.add({ seconds: 720 })}">
         <saml:AudienceRestriction><saml:Audience>${audience}</saml:Audience></saml:AudienceRestriction>
       </saml:Conditions>
-      <saml:AuthnStatement AuthnInstant="${issued}"${sessionBound}/>
+      <saml:AuthnStatement${authnTime}${sessionBound}/>
       <saml:AttributeStatement>
         <saml:Attribute Name="email"><saml:AttributeValue>${mailbox}</saml:AttributeValue></saml:Attribute>
         ${immutableAttribute}
@@ -520,6 +546,50 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
     ).toBe(false)
   }
 
+  function requestStepUp(request: App, provider: Provider, attemptId: string, cookies: string[]) {
+    return request.request(new URL(startPath, publicUrl), {
+      method: 'POST',
+      headers: {
+        origin: publicUrl,
+        cookie: cookies.join('; '),
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        providerId: provider.id,
+        intent: 'step_up',
+        attemptId,
+        returnTo: returnPath,
+      }),
+    })
+  }
+
+  async function stepUp(
+    request: App,
+    provider: Provider,
+    attemptId: string,
+    cookies: string[],
+    options?: SignedResponseOptions,
+  ) {
+    const attempt = await readStart(
+      provider,
+      await requestStepUp(request, provider, attemptId, cookies),
+      cookies,
+    )
+    expect(attempt.forceAuthn).toBe('true')
+    const signed = await signedResponse(attempt, options)
+    const result = await pending(
+      await acs(provider.id, signed.encoded, attempt.relayState, request),
+      attempt,
+    )
+    const completed = await complete(result, { request })
+    expect(completed.status).toBe(303)
+    expect(completed.headers.get('location')).toBe(returnPath)
+    expect(
+      cookiesFrom(completed).some((cookie) => cookie.includes('better-auth.session_token')),
+    ).toBe(false)
+    return { cookies: mergeCookies(result.cookies, cookiesFrom(completed)) }
+  }
+
   const identityEffects = () =>
     db
       .selectNoFrom([
@@ -588,10 +658,11 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
     organizationId = team.team,
     capabilities: SsoCapabilities = samlOnly,
     signupPolicy: SignupPolicy = signup,
+    resolveTxt?: (name: string) => Promise<string[][]>,
   ) {
     const jobs: MailboxProofEmailPayload[] = []
     const removalNotices: string[] = []
-    const request = instance(capabilities, jobs, signupPolicy, db, removalNotices)
+    const request = instance(capabilities, jobs, signupPolicy, db, removalNotices, resolveTxt)
     const json = (
       path: string,
       cookies: string[],
@@ -712,6 +783,17 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
   const removeLinkPath = (provider: Provider, linkId: string) =>
     `${providersPath}/${provider.id}/links/${linkId}`
 
+  async function me(request: App, cookies: string[]) {
+    const response = await request.request(new URL('/api/v1/me', publicUrl), {
+      headers: { cookie: cookies.join('; ') },
+    })
+    expect(response.status).toBe(200)
+    return (await response.json()) as {
+      organization: { id: string; name: string }
+      sso: Record<string, unknown>
+    }
+  }
+
   async function providerInventory(request: App, cookies: string[]) {
     const response = await request.request(new URL(providersPath, publicUrl), {
       headers: { cookie: cookies.join('; ') },
@@ -772,7 +854,484 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
     const response = await complete(result, { request })
     expect(response.status).toBe(303)
     expect(response.headers.get('location')).toBe(returnPath)
+    return response
   }
+
+  describe('SAML step-up ceremony', () => {
+    const domainsPath = '/api/v1/team/sso/domains'
+
+    async function oidcTeamSession(
+      fixture: SsoFixture,
+      claim: { id: string; generation: number },
+      ownerMailbox: string,
+    ) {
+      const oidc = await db
+        .insertInto('sso_providers')
+        .values({ ...oidcProviderValues(fixture.team), enabled: true })
+        .returning(['id', 'issuer'])
+        .executeTakeFirstOrThrow()
+      await db
+        .insertInto('sso_provider_domains')
+        .values({ organization_id: fixture.team, provider_id: oidc.id, domain_id: claim.id })
+        .execute()
+      const link = await seedLink(
+        { ...oidc, subject: `oidc-${randomUUID()}`, mailbox: ownerMailbox },
+        fixture.owner,
+        fixture.team,
+      )
+      const session = await browserSession(fixture.owner, fixture.team)
+      await db
+        .insertInto('sso_browser_proofs')
+        .values({
+          organization_id: fixture.team,
+          user_id: fixture.owner,
+          member_id: fixture.ownerMember,
+          session_id: session.id,
+          provider_id: oidc.id,
+          link_id: link.id,
+          link_generation: link.generation,
+          trust_generation: 1,
+          domain_id: claim.id,
+          domain_generation: claim.generation,
+          expires_at: at(300),
+        })
+        .execute()
+      return session.cookies
+    }
+
+    async function setup(browserProofProtocol: 'saml' | 'oidc' = 'saml') {
+      const fixture = await seedTeam()
+      const name = `saml-proof-${randomUUID()}.example.com`
+      const ownerMailbox = `owner@${name}`
+      await db
+        .updateTable('auth.user')
+        .set({ email: ownerMailbox })
+        .where('id', '=', fixture.owner)
+        .execute()
+      const claim = await db
+        .insertInto('sso_domains')
+        .values(claimedDomainValues(fixture.team, name))
+        .returning(['id', 'generation'])
+        .executeTakeFirstOrThrow()
+      const provider = await enabledProvider({
+        organizationId: fixture.team,
+        domainId: claim.id,
+        assertedMailbox: ownerMailbox,
+      })
+      const link = await seedLink(provider, fixture.owner, fixture.team)
+      const useOidcBrowserProof = browserProofProtocol === 'oidc'
+      const manager = management(fixture.team, { ...samlOnly, ssoOidcEnabled: useOidcBrowserProof })
+      const browser = useOidcBrowserProof
+        ? await oidcTeamSession(fixture, claim, ownerMailbox)
+        : cookiesFrom(await completeLinkedSignIn(provider, manager.request))
+      await db
+        .insertInto('sso_policies')
+        .values({ organization_id: fixture.team, require_sso: true })
+        .execute()
+      async function challenge() {
+        const body = { domain: `challenge-${randomUUID()}.example.com` }
+        const response = await manager.json(domainsPath, browser, body)
+        expect(response.status).toBe(403)
+        const { attemptId, proofMethods } = (await response.json()) as {
+          attemptId: string
+          proofMethods: string[]
+        }
+        expect(proofMethods).toEqual(['sso'])
+        return { body, attemptId, cookies: mergeCookies(browser, cookiesFrom(response)) }
+      }
+      return { fixture, claim, manager, provider, link, challenge }
+    }
+
+    const readProof = (id: string) =>
+      db
+        .selectFrom('sso_attempts')
+        .select([
+          'step_up_link_id',
+          'step_up_provider_id',
+          'step_up_authenticated_at',
+          'step_up_proof_expires_at',
+          'requires_mailbox',
+          'mailbox_proven_at',
+          'consumed_at',
+        ])
+        .where('id', '=', id)
+        .executeTakeFirstOrThrow()
+
+    it.each([
+      { boundary: 'just inside', offsetMs: -1 },
+      { boundary: 'just outside', offsetMs: 1 },
+    ])('checks a signed AuthnInstant $boundary the future skew limit', async ({ offsetMs }) => {
+      const { manager, provider, link, challenge } = await setup()
+      const { request } = manager
+      const write = await challenge()
+      const attempt = await readStart(
+        provider,
+        await requestStepUp(request, provider, write.attemptId, write.cookies),
+        write.cookies,
+      )
+      const now = Temporal.Instant.fromEpochMilliseconds(
+        (await samlReplay.samlDatabaseNow(db)).epochMilliseconds,
+      )
+      const authnInstant = now.add({ milliseconds: samlClockSkew * 1000 + offsetMs })
+      const signed = await signedResponse(attempt, { authnInstant: authnInstant.toString() })
+      // Pin the ACS receipt time so handler latency cannot move it across the boundary.
+      const clock = vi.spyOn(samlReplay, 'samlDatabaseNow').mockResolvedValue(now)
+      const response = await acs(provider.id, signed.encoded, attempt.relayState, request)
+      clock.mockRestore()
+
+      if (offsetMs > 0) {
+        expectRefusedAcs(response)
+        expect(await readProof(write.attemptId)).toMatchObject({
+          step_up_authenticated_at: null,
+          step_up_link_id: null,
+          consumed_at: null,
+        })
+        return
+      }
+
+      const result = await pending(response, attempt)
+      const completed = await complete(result, { request })
+      expect(completed.status).toBe(303)
+      expect(completed.headers.get('location')).toBe(returnPath)
+      expect(await readProof(write.attemptId)).toMatchObject({
+        step_up_authenticated_at: new Date(authnInstant.epochMilliseconds),
+        step_up_link_id: link.id,
+        requires_mailbox: false,
+      })
+    })
+
+    it.each(['fresh', 'missing', 'old'] as const)(
+      'uses signed %s AuthnInstant for the original challenge and creates no identity state',
+      async (time) => {
+        const { manager, provider, link, challenge } = await setup()
+        const write = await challenge()
+        const now = await samlReplay.samlDatabaseNow(db)
+        const authnInstant =
+          time === 'missing'
+            ? null
+            : time === 'old'
+              ? now.subtract({ seconds: samlClockSkew + 10 }).toString()
+              : now.toString()
+        const before = await identityEffects()
+        const { cookies } = await stepUp(
+          manager.request,
+          provider,
+          write.attemptId,
+          write.cookies,
+          { authnInstant },
+        )
+        const stored = await readProof(write.attemptId)
+        expect(stored).toMatchObject({
+          step_up_link_id: link.id,
+          step_up_provider_id: provider.id,
+          step_up_authenticated_at:
+            time === 'fresh' ? new Date(now.epochMilliseconds) : expect.any(Date),
+          step_up_proof_expires_at: expect.any(Date),
+          requires_mailbox: time !== 'fresh',
+          mailbox_proven_at: null,
+          consumed_at: null,
+        })
+        expect(await identityEffects()).toEqual(before)
+        const retry = () =>
+          manager.json(domainsPath, cookies, { ...write.body, proofAttemptId: write.attemptId })
+        if (time !== 'fresh') {
+          const pendingMailbox = await retry()
+          expect(pendingMailbox.status).toBe(403)
+          expect(await pendingMailbox.json()).toMatchObject({
+            error: 'sso_reauthentication_required',
+            attemptId: write.attemptId,
+            proofMethods: ['mailbox'],
+          })
+          const { token } = await manager.deliverProof(write.attemptId, cookies)
+          expect((await manager.consumeProof(write.attemptId, cookies, token)).status).toBe(200)
+        }
+        expect((await retry()).status).toBe(201)
+        expect((await readProof(write.attemptId)).consumed_at).toBeInstanceOf(Date)
+      },
+    )
+
+    it('refuses a different user, browser, provider or subject and validates replay across requests', async () => {
+      const { fixture, claim, manager, provider, link, challenge } = await setup()
+      const { request } = manager
+      const write = await challenge()
+      const otherProvider = await enabledProvider({
+        organizationId: fixture.team,
+        domainId: claim.id,
+      })
+      const otherSubject = { ...provider, subject: `other-${randomUUID()}` }
+      await seedLink(otherSubject, fixture.member, fixture.team)
+      const other = await browserSession(fixture.member, fixture.team)
+      const wrongUser = mergeCookies(write.cookies, other.cookies)
+      const wrongBrowser = mergeCookies(write.cookies, [
+        `${bindingCookie}=${randomBytes(32).toString('base64url')}`,
+      ])
+      for (const [candidate, cookies] of [
+        [provider, wrongUser],
+        [provider, wrongBrowser],
+        [otherProvider, write.cookies],
+      ] as const) {
+        const refused = await requestStepUp(request, candidate, write.attemptId, cookies)
+        expect(refused.status).toBe(404)
+        expect(await refused.json()).toEqual({ error: 'sso_not_found' })
+      }
+      const startAttempt = async () =>
+        readStart(
+          provider,
+          await requestStepUp(request, provider, write.attemptId, write.cookies),
+          write.cookies,
+        )
+      const first = await startAttempt()
+      const wrong = await signedResponse(first, { subject: otherSubject.subject })
+      expectRefusedAcs(await acs(otherProvider.id, wrong.encoded, first.relayState, request))
+      const before = await identityEffects()
+      const wrongResult = await pending(
+        await acs(provider.id, wrong.encoded, first.relayState, request),
+        first,
+      )
+      await expectRefusedCompletion(await complete(wrongResult, { request }))
+      expect((await readProof(write.attemptId)).step_up_link_id).toBeNull()
+
+      const valid = await startAttempt()
+      const signed = await signedResponse(valid)
+      const result = await pending(
+        await acs(provider.id, signed.encoded, valid.relayState, request),
+        valid,
+      )
+      expect((await readProof(write.attemptId)).step_up_link_id).toBeNull()
+      await expectRefusedCompletion(
+        await complete(result, { request, cookies: mergeCookies(result.cookies, other.cookies) }),
+      )
+      await expectRefusedCompletion(
+        await complete(result, { request, cookies: mergeCookies(result.cookies, wrongBrowser) }),
+      )
+      const replay = await startAttempt()
+      const reusedAssertion = await signedResponse(replay, { assertionId: signed.assertionId })
+      expectRefusedAcs(await acs(provider.id, reusedAssertion.encoded, replay.relayState, request))
+      expect((await readProof(write.attemptId)).step_up_link_id).toBeNull()
+      expect((await complete(result, { request })).status).toBe(303)
+      await expectRefusedCompletion(await complete(result, { request }))
+      expect((await readProof(write.attemptId)).step_up_link_id).toBe(link.id)
+      expect(await identityEffects()).toEqual(before)
+    })
+
+    it('leaves an in-flight SAML step-up and replay cache untouched while the SAML setting is off', async () => {
+      const {
+        manager: { request },
+        provider,
+        challenge,
+      } = await setup()
+      const write = await challenge()
+      const attempt = await readStart(
+        provider,
+        await requestStepUp(request, provider, write.attemptId, write.cookies),
+        write.cookies,
+      )
+      const assertion = await signedResponse(attempt)
+      const result = await pending(
+        await acs(provider.id, assertion.encoded, attempt.relayState, request),
+        attempt,
+      )
+      const off = instance(productionCapabilities('false', 'true'))
+      const before = await protocolEffects(provider.id)
+      const effects = await identityEffects()
+      const proof = await readProof(write.attemptId)
+      for (const response of [
+        await requestStepUp(off, provider, write.attemptId, write.cookies),
+        await acs(provider.id, assertion.encoded, attempt.relayState, off),
+        await complete(result, { request: off }),
+      ]) {
+        expect(response.status).toBe(404)
+        expect(await response.json()).toEqual({ error: 'sso_disabled' })
+        expect(response.headers.getSetCookie()).toEqual([])
+      }
+      expect(await protocolEffects(provider.id)).toEqual(before)
+      expect(await identityEffects()).toEqual(effects)
+      expect(await readProof(write.attemptId)).toEqual(proof)
+    })
+
+    it('requires new step-up for a protected write while its recorded SAML protocol is off', async () => {
+      // Keep ordinary team access through OIDC while exercising the separate fresh-proof gate.
+      const { fixture, manager, provider, link, challenge } = await setup('oidc')
+      const write = await challenge()
+      const { cookies } = await stepUp(manager.request, provider, write.attemptId, write.cookies)
+      const proof = await readProof(write.attemptId)
+      expect(proof).toMatchObject({
+        step_up_link_id: link.id,
+        step_up_provider_id: provider.id,
+        requires_mailbox: false,
+        consumed_at: null,
+      })
+      const off = management(fixture.team, productionCapabilities('false', 'true'))
+      const input = { ...write.body, proofAttemptId: write.attemptId }
+      const refused = await off.json(domainsPath, cookies, input)
+      expect(refused.status).toBe(403)
+      const replacement = (await refused.json()) as { attemptId: string }
+      expect(replacement).toMatchObject({
+        error: 'sso_reauthentication_required',
+        attemptId: expect.any(String),
+        proofMethods: ['sso'],
+      })
+      expect(replacement.attemptId).not.toBe(write.attemptId)
+      expect(await readProof(write.attemptId)).toEqual(proof)
+      expect(
+        await db
+          .selectFrom('sso_domains')
+          .select('id')
+          .where('organization_id', '=', fixture.team)
+          .where('name', '=', write.body.domain)
+          .executeTakeFirst(),
+      ).toBeUndefined()
+    })
+  })
+
+  describe('SAML fresh administration', () => {
+    const domainsPath = '/api/v1/team/sso/domains'
+
+    it.each([
+      ['create provider', 'POST', 201],
+      ['update provider', 'PATCH', 200],
+      ['delete provider', 'DELETE', 200],
+      ['activate provider', 'POST', 200],
+      ['deactivate provider', 'POST', 200],
+      ['test provider', 'POST', 200],
+      ['challenge domain', 'POST', 201],
+      ['verify domain', 'POST', 200],
+      ['delete domain', 'DELETE', 200],
+      ['set policy', 'PUT', 200],
+      ['nominate recovery owner', 'POST', 201],
+    ] as const)('requires a signed SAML step-up to %s', async (operation, method, status) => {
+      const fixture = await seedTeam()
+      const organizationId = fixture.team
+      const name = `step-up-${randomUUID()}.example.com`
+      const ownerMailbox = `owner@${name}`
+      await db
+        .updateTable('auth.user')
+        .set({ email: ownerMailbox })
+        .where('id', '=', fixture.owner)
+        .execute()
+      const claim = await db
+        .insertInto('sso_domains')
+        .values(claimedDomainValues(organizationId, name))
+        .returning('id')
+        .executeTakeFirstOrThrow()
+      const provider = await enabledProvider({
+        organizationId,
+        domainId: claim.id,
+        assertedMailbox: ownerMailbox,
+      })
+      const link = await seedLink(provider, fixture.owner, organizationId)
+      const records = new Map<string, string>()
+      const admin = management(organizationId, samlOnly, signup, async (name) => {
+        const value = records.get(name)
+        return value ? [[value]] : []
+      })
+      const browser = cookiesFrom(await completeLinkedSignIn(provider, admin.request))
+      const draft =
+        operation === 'deactivate provider'
+          ? await enabledProvider({ organizationId, domainId: claim.id })
+          : await samlDraft(organizationId)
+      const providerPath = `${providersPath}/${draft.id}`
+      const revision = { expectedRevision: 1 }
+      const generation = { expectedGeneration: 1 }
+      const domainName = `new-${randomUUID()}.example.com`
+      let targetDomain = domain.id
+      if (operation === 'activate provider') {
+        const { response, cookies } = await admin.withMailbox(
+          `${providerPath}/test`,
+          browser,
+          revision,
+        )
+        await finishProviderTest(admin.request, await readStart(draft, response, cookies))
+        await db
+          .insertInto('sso_provider_domains')
+          .values({
+            organization_id: organizationId,
+            domain_id: claim.id,
+            provider_id: draft.id,
+          })
+          .execute()
+      }
+      if (operation === 'verify domain' || operation === 'delete domain') {
+        const { response } = await admin.withMailbox(domainsPath, browser, { domain: domainName })
+        expect(response.status).toBe(201)
+        const challenge = (await response.json()) as {
+          domain: { id: string }
+          txtName: string
+          txtValue: string
+        }
+        targetDomain = challenge.domain.id
+        records.set(challenge.txtName, challenge.txtValue)
+      }
+      const targets = {
+        'create provider': [
+          providersPath,
+          {
+            protocol: 'saml',
+            displayName: 'SAML draft after step-up',
+            domainIds: [],
+            saml: {
+              entityId: `https://login.example.com/${randomUUID()}`,
+              ssoUrl: ssoEndpoint,
+              signingCertificates: [idp.pem],
+            },
+          },
+        ],
+        'update provider': [providerPath, { ...revision, displayName: 'Updated SAML draft' }],
+        'delete provider': [providerPath, revision],
+        'activate provider': [`${providerPath}/activation`, { ...revision, enabled: true }],
+        'deactivate provider': [`${providerPath}/activation`, { ...revision, enabled: false }],
+        'test provider': [`${providerPath}/test`, revision],
+        'challenge domain': [domainsPath, { domain: domainName }],
+        'verify domain': [`${domainsPath}/${targetDomain}/verify`, generation],
+        'delete domain': [`${domainsPath}/${targetDomain}`, generation],
+        'set policy': [
+          '/api/v1/team/sso/policy',
+          { ...revision, requireSso: false, admission: 'invitation_only' },
+        ],
+        'nominate recovery owner': [
+          '/api/v1/team/sso/recovery',
+          { ...revision, ownerUserId: fixture.coOwner },
+        ],
+      } as const
+      const [path, input] = targets[operation]
+      const write = (cookies: string[], proofAttemptId?: string) =>
+        admin.json(path, cookies, { ...input, ...(proofAttemptId && { proofAttemptId }) }, method)
+      const mailbox = await admin.mailboxProof(await write(browser), browser)
+      await db
+        .insertInto('sso_policies')
+        .values({ organization_id: organizationId, require_sso: true })
+        .execute()
+      const refusedMailbox = await write(mailbox.cookies, mailbox.attemptId)
+      expect(refusedMailbox.status).toBe(403)
+      const challenge = (await refusedMailbox.json()) as { attemptId: string }
+      expect(challenge).toMatchObject({
+        error: 'sso_reauthentication_required',
+        proofMethods: ['sso'],
+      })
+      expect(challenge.attemptId).not.toBe(mailbox.attemptId)
+      const { cookies } = await stepUp(
+        admin.request,
+        provider,
+        challenge.attemptId,
+        mailbox.cookies,
+      )
+      expect((await write(cookies, challenge.attemptId)).status).toBe(status)
+      const readAttempt = (id: string) =>
+        db
+          .selectFrom('sso_attempts')
+          .select(['consumed_at', 'step_up_link_id'])
+          .where('id', '=', id)
+          .executeTakeFirstOrThrow()
+      expect(await readAttempt(mailbox.attemptId)).toEqual({
+        consumed_at: null,
+        step_up_link_id: null,
+      })
+      expect(await readAttempt(challenge.attemptId)).toEqual({
+        consumed_at: expect.any(Date),
+        step_up_link_id: link.id,
+      })
+    })
+  })
 
   async function stageMailbox(request: App, provider: Provider, options?: SignedResponseOptions) {
     const attempt = await readStart(provider, await signIn(provider.id, request))
@@ -852,18 +1411,13 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
     const member = await browserSession(team.member)
     const otherSession = await browserSession(team.member)
     const otherMember = await browserSession(team.admin)
-    const me = async (cookies: string[], application = request) => {
-      const response = await application.request(new URL('/api/v1/me', publicUrl), {
-        headers: { cookie: cookies.join('; ') },
-      })
-      expect(response.status).toBe(200)
-      return ((await response.json()) as { sso: Record<string, unknown> }).sso
-    }
+    const ownSso = async (cookies: string[], application = request) =>
+      (await me(application, cookies)).sso
     const before = await identityEffects()
     const challenge = await json(linkPath(provider), member.cookies, {})
     expect(await protocolEffects(provider.id)).toEqual([[], []])
     expect(await identityEffects()).toEqual(before)
-    expect(await me(mergeCookies(member.cookies, cookiesFrom(challenge)))).toMatchObject({
+    expect(await ownSso(mergeCookies(member.cookies, cookiesFrom(challenge)))).toMatchObject({
       attempts: [{ phase: 'fresh_proof', mailboxProven: false }],
     })
     const proof = await mailboxProof(challenge, member.cookies)
@@ -873,10 +1427,10 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
       proof.cookies,
     )
     const authorizationId = attempt.requestId.slice(1)
-    const authorizationSummary = await me(attempt.cookies)
+    const authorizationSummary = await ownSso(attempt.cookies)
     expect(authorizationSummary).toMatchObject({
       providers: expect.arrayContaining([
-        { id: provider.id, revision: 1, displayName: 'Synthetic AD FS' },
+        { id: provider.id, revision: 1, displayName: 'Synthetic AD FS', protocol: 'saml' },
       ]),
       attempts: [
         {
@@ -901,22 +1455,33 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
     const form = await page.text()
     expect(form).toContain('Link account')
     expect(form).toContain('name="intent" value="link"')
+    const localized = await request.request(staged.location, {
+      headers: {
+        cookie: [...staged.cookies, 'hourmere-language=fr'].join('; '),
+        'accept-language': 'en',
+      },
+    })
+    expect(localized.status).toBe(200)
+    expect(localized.headers.get('vary')).toBe('Accept-Language, Cookie')
+    const localizedForm = await localized.text()
+    expect(localizedForm).toContain('<html lang="fr">')
+    expect(localizedForm).toContain('<button type="submit">Associer le compte</button>')
     expect(await identityEffects()).toEqual(beforeConsent)
     expect(await storedLinks(provider)).toEqual([])
-    expect(await me(staged.cookies)).toMatchObject({
+    expect(await ownSso(staged.cookies)).toMatchObject({
       attempts: [
         { id: staged.id, providerId: provider.id, phase: 'completion', mailboxProven: true },
       ],
     })
     const off = management(team.team, { ssoOidcEnabled: true, ssoSamlEnabled: false }).request
-    expect(await me(staged.cookies, off)).toMatchObject({ providers: [], attempts: [] })
+    expect(await ownSso(staged.cookies, off)).toMatchObject({ providers: [], attempts: [] })
     const wrongBrowser = mergeCookies(staged.cookies, [
       `${bindingCookie}=${randomBytes(32).toString('base64url')}`,
     ])
     const wrongSession = mergeCookies(staged.cookies, otherSession.cookies)
     const wrongUser = mergeCookies(staged.cookies, otherMember.cookies)
     for (const cookies of [wrongBrowser, wrongSession, wrongUser]) {
-      expect(await me(cookies)).toMatchObject({ attempts: [] })
+      expect(await ownSso(cookies)).toMatchObject({ attempts: [] })
       await expectRefusedCompletion(await complete(staged, { request, cookies }))
     }
     await expectRefusedCompletion(await complete(staged, { request, intent: null }))
@@ -939,7 +1504,7 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
       generation: 1,
       proven_email: mailbox,
     })
-    const summary = await me(staged.cookies)
+    const summary = await ownSso(staged.cookies)
     expect(summary).toMatchObject({
       attempts: [],
       links: [{ id: link?.id, generation: 1, providerId: provider.id }],
@@ -947,7 +1512,7 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
     })
     expect(JSON.stringify(summary)).not.toContain(provider.subject)
     expect(JSON.stringify(summary)).not.toContain(mailbox)
-    expect(await me(wrongUser)).toMatchObject({ links: [], attempts: [] })
+    expect(await ownSso(wrongUser)).toMatchObject({ links: [], attempts: [] })
   })
 
   it('refuses transient NameID, uses only a single pinned immutable attribute and still needs a matching mailbox', async () => {
@@ -1351,7 +1916,7 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
     expect(new Set(uses.map(({ details }) => JSON.stringify(details))).size).toBe(3)
   })
 
-  it('refuses tests of a hard-off SAML provider before writing while OIDC administration still requests proof', async () => {
+  it('refuses SAML provider trust additions while the SAML setting is off and OIDC is on', async () => {
     const saml = await samlDraft(team.team)
     const oidc = await db
       .insertInto('sso_providers')
@@ -1359,17 +1924,25 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
       .returning('id')
       .executeTakeFirstOrThrow()
     const owner = await browserSession(team.owner)
-    const { json } = management(team.team, {
-      ssoOidcEnabled: true,
-      ssoSamlEnabled: false,
-      ssoOperatorSetting: true,
-    })
+    const { json } = management(team.team, productionCapabilities('false', 'true'))
     const before = await protocolEffects(saml.id)
-    const response = await json(`${providersPath}/${saml.id}/test`, owner.cookies, {
-      expectedRevision: 1,
-    })
-    expect(response.status).toBe(404)
-    expect(await response.json()).toEqual({ error: 'sso_disabled' })
+    const path = `${providersPath}/${saml.id}`
+    const signing = { signingCertificates: [rotatedIdp.pem] }
+    for (const response of [
+      await json(providersPath, owner.cookies, {
+        protocol: 'saml',
+        displayName: 'Disabled fixture',
+        domainIds: [],
+        saml: signing,
+      }),
+      await json(path, owner.cookies, { expectedRevision: 1, saml: signing }, 'PATCH'),
+      await json(path, owner.cookies, { expectedRevision: 1, displayName: 'Still off' }, 'PATCH'),
+      await json(`${path}/test`, owner.cookies, { expectedRevision: 1 }),
+      await json(`${path}/activation`, owner.cookies, { expectedRevision: 1, enabled: true }),
+    ]) {
+      expect(response.status).toBe(404)
+      expect(await response.json()).toEqual({ error: 'sso_disabled' })
+    }
     expect(await protocolEffects(saml.id)).toEqual(before)
     expect(await receipts(saml.id)).toEqual([])
     const challenge = await json(`${providersPath}/${oidc.id}/test`, owner.cookies, {
@@ -1380,6 +1953,85 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
       error: 'sso_reauthentication_required',
       proofMethods: ['mailbox'],
     })
+  })
+
+  it('retains mailbox recovery and trust reductions for an enforced SAML team with both settings off', async () => {
+    const fixture = await seedTeam()
+    const claim = await db
+      .insertInto('sso_domains')
+      .values(claimedDomainValues(fixture.team))
+      .returning(['id', 'generation'])
+      .executeTakeFirstOrThrow()
+    const provider = await enabledProvider({ organizationId: fixture.team, domainId: claim.id })
+    const owner = await browserSession(fixture.owner, fixture.team)
+    const off = management(fixture.team, productionCapabilities('false', 'false'))
+    await db.insertInto('sso_recovery_owners').values(recoveryOwnerValues(fixture)).execute()
+    await db
+      .insertInto('sso_policies')
+      .values({ organization_id: fixture.team, require_sso: true })
+      .execute()
+    const providerPath = `${providersPath}/${provider.id}`
+    const revision = { expectedRevision: 1 }
+    const blocked = await off.json(providerPath, owner.cookies, revision, 'DELETE')
+    expect(blocked.status).toBe(403)
+    expect(await blocked.json()).toEqual({ error: 'sso_required' })
+    const { response: grant, cookies } = await off.withMailbox(
+      recoveryUsePath,
+      owner.cookies,
+      revision,
+    )
+    expect(grant.status).toBe(204)
+    expect(await providerInventory(off.request, cookies)).toMatchObject({
+      data: [{ id: provider.id, protocol: 'saml', enabled: true }],
+    })
+    const policyPath = '/api/v1/team/sso/policy'
+    const disabled = await off.json(
+      policyPath,
+      cookies,
+      {
+        ...revision,
+        requireSso: false,
+        admission: 'invitation_only',
+      },
+      'PUT',
+    )
+    expect(disabled.status).toBe(200)
+    expect(await disabled.json()).toMatchObject({ requireSso: false, policyRevision: 2 })
+
+    const oidcOn = management(fixture.team, productionCapabilities('false', 'true'))
+    const cannotEnforce = await oidcOn.json(
+      policyPath,
+      owner.cookies,
+      {
+        expectedRevision: 2,
+        requireSso: true,
+        admission: 'invitation_only',
+      },
+      'PUT',
+    )
+    expect(cannotEnforce.status).toBe(404)
+    expect(await cannotEnforce.json()).toEqual({ error: 'sso_disabled' })
+    const deactivation = await off.withMailbox(`${providerPath}/activation`, owner.cookies, {
+      ...revision,
+      enabled: false,
+    })
+    expect(deactivation.response.status).toBe(200)
+    expect(await deactivation.response.json()).toMatchObject({ provider: { enabled: false } })
+    expect(
+      (await off.withMailbox(providerPath, owner.cookies, revision, 'DELETE')).response.status,
+    ).toBe(200)
+    expect(
+      (
+        await off.withMailbox(
+          `/api/v1/team/sso/domains/${claim.id}`,
+          owner.cookies,
+          {
+            expectedGeneration: claim.generation,
+          },
+          'DELETE',
+        )
+      ).response.status,
+    ).toBe(200)
   })
 
   it('only issues the linked native session and browser proof at the original browser POST', async () => {
@@ -2151,7 +2803,7 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
     expect((await tombstone()).cleared_at).toBeInstanceOf(Date)
   })
 
-  it('keeps the SAML routes hard-off with no writes and OIDC sign-in available', async () => {
+  it('keeps the SAML routes off with no writes and OIDC sign-in available', async () => {
     const provider = await linkedProvider()
     const attempt = await start(provider)
     const signed = await signedResponse(attempt)
@@ -2161,15 +2813,7 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
     )
     const fresh = await start(provider)
     const freshResponse = await signedResponse(fresh)
-    const capabilities = productionSsoCapabilities(
-      loadConfig({
-        DATABASE_URL: owned.url,
-        PUBLIC_URL: publicUrl,
-        BETTER_AUTH_SECRET: secret,
-        SSO_OIDC_ENABLED: 'true',
-        SSO_SAML_ENABLED: 'true',
-      }),
-    )
+    const capabilities = productionCapabilities('false', 'true')
     const admissionProvider = await enabledProvider({
       assertedMailbox: `off-${randomUUID()}@${verifiedDomain}`,
     })
@@ -2483,95 +3127,537 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
     })
   })
 
-  it('refuses recovery for hard-off SAML links without writing and keeps OIDC recovery available', async () => {
-    const provider = await linkedProvider()
-    const { request, json, mailboxProof } = management()
-    const member = await browserSession(team.member)
-    const owner = await browserSession(team.owner)
-    const path = linkPath(provider)
-    const body = { linkId: provider.link.id, expectedLinkGeneration: provider.link.generation }
-    const proof = await mailboxProof(
-      await json(path, member.cookies, body, 'DELETE'),
-      member.cookies,
-    )
-    await completeLinkedSignIn(provider, request)
-    const oidc = await db
-      .insertInto('sso_providers')
-      .values({ ...oidcProviderValues(team.team), enabled: true })
-      .returning(['id', 'issuer'])
+  function createDelegationKey(userId: string, organizationId: string) {
+    return db
+      .insertInto('auth.apikey')
+      .values({
+        configId: 'default',
+        referenceId: userId,
+        key: digest(randomUUID()),
+        metadata: JSON.stringify({ scope: 'full', organizationId }),
+        enabled: true,
+        createdAt: at(0),
+        updatedAt: at(0),
+      })
+      .returning('id')
       .executeTakeFirstOrThrow()
-    const oidcProvider = { ...oidc, subject: `oidc-${randomUUID()}`, mailbox }
-    const oidcLink = await seedLink(oidcProvider, team.member)
+  }
 
-    const capability = (oidcEnabled: string) =>
-      productionSsoCapabilities(
-        loadConfig({
-          DATABASE_URL: owned.url,
-          PUBLIC_URL: publicUrl,
-          BETTER_AUTH_SECRET: secret,
-          SSO_OIDC_ENABLED: oidcEnabled,
-          SSO_SAML_ENABLED: 'true',
-        }),
-      )
-    const attempts = () =>
-      db
-        .selectFrom('sso_attempts')
-        .select(['id', 'consumed_at'])
-        .where('organization_id', '=', team.team)
-        .orderBy('id')
+  it.each([
+    { oidc: 'on', ssoOidcEnabled: true },
+    { oidc: 'off', ssoOidcEnabled: false },
+  ])(
+    'revokes a SAML delegation while SAML is off and OIDC is $oidc',
+    async ({ ssoOidcEnabled }) => {
+      const fixture = await seedTeam()
+      const domainName = `delegations-${randomUUID()}.example.com`
+      const memberMailbox = `member@${domainName}`
+      await db
+        .updateTable('auth.user')
+        .set({ email: memberMailbox })
+        .where('id', '=', fixture.member)
         .execute()
-    const before = await identityEffects()
-    const priorAttempts = await attempts()
-    for (const oidcEnabled of ['false', 'true']) {
-      const off = management(team.team, capability(oidcEnabled))
-      const inventory = await providerInventory(off.request, owner.cookies)
-      const saml = inventory.data.find(({ id }) => id === provider.id)
-      expect(saml).toBeDefined()
-      expect(saml).not.toHaveProperty('links')
-      expect(inventory.data).toContainEqual(
-        expect.objectContaining({
-          id: oidc.id,
-          links: [{ id: oidcLink.id, generation: oidcLink.generation }],
-        }),
+      const claim = await db
+        .insertInto('sso_domains')
+        .values(claimedDomainValues(fixture.team, domainName))
+        .returning('id')
+        .executeTakeFirstOrThrow()
+      const provider = await enabledProvider({
+        organizationId: fixture.team,
+        domainId: claim.id,
+        assertedMailbox: memberMailbox,
+      })
+      await seedLink(provider, fixture.member, fixture.team)
+      const oidcSetting = String(ssoOidcEnabled)
+      const on = productionCapabilities('true', oidcSetting)
+      const { request, json } = management(fixture.team, on)
+      const browser = cookiesFrom(await completeLinkedSignIn(provider, request))
+      await db
+        .insertInto('sso_policies')
+        .values({ organization_id: fixture.team, require_sso: true })
+        .execute()
+      const key = await createDelegationKey(fixture.member, fixture.team)
+      const input = { credentialKind: 'api_key', credentialId: key.id, expectedTrustGeneration: 1 }
+      const challenge = await json(SSO_DELEGATIONS_PATH, browser, input)
+      expect(challenge.status).toBe(403)
+      const proof = (await challenge.json()) as { attemptId: string }
+      expect(proof).toMatchObject({ error: 'sso_reauthentication_required', proofMethods: ['sso'] })
+      const { cookies } = await stepUp(
+        request,
+        provider,
+        proof.attemptId,
+        mergeCookies(browser, cookiesFrom(challenge)),
       )
-      for (const response of [
-        await off.json(path, member.cookies, body, 'DELETE'),
-        await off.json(path, proof.cookies, { ...body, proofAttemptId: proof.attemptId }, 'DELETE'),
-        await off.json(
-          removeLinkPath(provider, provider.link.id),
-          owner.cookies,
-          { expectedLinkGeneration: provider.link.generation },
-          'DELETE',
-        ),
-      ]) {
-        expect(response.status).toBe(404)
-        expect(await response.json()).toEqual({ error: 'sso_disabled' })
-        expect(response.headers.getSetCookie()).toEqual([])
+      const bound = await json(SSO_DELEGATIONS_PATH, cookies, {
+        ...input,
+        proofAttemptId: proof.attemptId,
+      })
+      expect(bound.status).toBe(201)
+      const { id } = (await bound.json()) as { id: string }
+      const binding = () =>
+        db
+          .selectFrom('sso_delegation_bindings')
+          .select(['provider_id', 'api_key_id', 'expires_at'])
+          .where('id', '=', id)
+          .execute()
+      const before = await binding()
+      expect(before).toEqual([
+        { provider_id: provider.id, api_key_id: key.id, expires_at: expect.any(Date) },
+      ])
+
+      const offCapabilities = productionCapabilities('false', oidcSetting)
+      const off = management(fixture.team, offCapabilities)
+      const delegationStatus = (capabilities: SsoCapabilities) =>
+        db
+          .selectNoFrom(
+            ssoDelegationStatus(
+              sql<string>`${fixture.team}`,
+              sql<string>`${fixture.member}`,
+              'api_key',
+              sql<string>`${key.id}`,
+              capabilities,
+            ).as('status'),
+          )
+          .executeTakeFirstOrThrow()
+      const original = await me(request, browser)
+      expect(original.sso).toMatchObject({
+        requireSso: true,
+        proofs: [{ providerId: provider.id, expiresAt: expect.any(String) }],
+      })
+      expect(await delegationStatus(on)).toEqual({ status: 'valid' })
+      expect(await me(off.request, browser)).toMatchObject({
+        organization: { id: fixture.team, name: '' },
+        sso: { requireSso: true, proofs: [] },
+      })
+      expect(await delegationStatus(offCapabilities)).toEqual({ status: 'required' })
+      expect(await binding()).toEqual(before)
+      expect(await delegationStatus(on)).toEqual({ status: 'valid' })
+      expect((await me(request, browser)).sso.proofs).toEqual(original.sso.proofs)
+      expect(await binding()).toEqual(before)
+      const revoked = await off.json(`${SSO_DELEGATIONS_PATH}/${id}`, browser, {}, 'DELETE')
+      expect(revoked.status).toBe(204)
+      expect(await binding()).toEqual([])
+      expect(await linkAudit(id)).toContainEqual({
+        actor_id: fixture.member,
+        action: 'sso_delegation.revoked',
+        details: { method: 'saml', providerId: provider.id, revision: 1 },
+      })
+    },
+  )
+
+  it.each(['self unlink', 'admin removal'] as const)(
+    'retires a SAML delegation by %s and permits explicit re-linking while enforcement stays on',
+    async (operation) => {
+      const fixture = await seedTeam()
+      const domainName = `delegations-${randomUUID()}.example.com`
+      const claim = await db
+        .insertInto('sso_domains')
+        .values(claimedDomainValues(fixture.team, domainName))
+        .returning(['id', 'generation'])
+        .executeTakeFirstOrThrow()
+      const memberMailbox = `member@${domainName}`
+      const provider = await enabledProvider({
+        organizationId: fixture.team,
+        domainId: claim.id,
+        assertedMailbox: memberMailbox,
+      })
+      const ownerProvider = {
+        ...provider,
+        subject: `owner-${randomUUID()}`,
+        mailbox: `owner@${domainName}`,
       }
+      for (const [id, email] of [
+        [fixture.member, memberMailbox],
+        [fixture.owner, ownerProvider.mailbox],
+      ] as const) {
+        await db.updateTable('auth.user').set({ email }).where('id', '=', id).execute()
+      }
+      const memberLink = await seedLink(provider, fixture.member, fixture.team)
+      const ownerLink = await seedLink(ownerProvider, fixture.owner, fixture.team)
+      const manager = management(fixture.team)
+      const { request, json, mailboxProof } = manager
+      const memberCookies = cookiesFrom(await completeLinkedSignIn(provider, request))
+      const ownerCookies = cookiesFrom(await completeLinkedSignIn(ownerProvider, request))
+      const adminPath = removeLinkPath(provider, memberLink.id)
+      const adminInput = { expectedLinkGeneration: memberLink.generation }
+      const adminMailbox =
+        operation === 'admin removal'
+          ? await mailboxProof(
+              await json(adminPath, ownerCookies, adminInput, 'DELETE'),
+              ownerCookies,
+            )
+          : undefined
+      await db
+        .insertInto('sso_policies')
+        .values({ organization_id: fixture.team, require_sso: true })
+        .execute()
+
+      async function prove(response: Response, identity: Provider, original: string[]) {
+        expect(response.status).toBe(403)
+        const challenge = (await response.json()) as { attemptId: string }
+        expect(challenge).toMatchObject({
+          error: 'sso_reauthentication_required',
+          attemptId: expect.any(String),
+          proofMethods: ['sso'],
+        })
+        const { cookies } = await stepUp(
+          request,
+          identity,
+          challenge.attemptId,
+          mergeCookies(original, cookiesFrom(response)),
+        )
+        return { cookies, attemptId: challenge.attemptId }
+      }
+
+      const bindings = () =>
+        db
+          .selectFrom('sso_delegation_bindings')
+          .selectAll()
+          .where('organization_id', '=', fixture.team)
+          .orderBy('id')
+          .execute()
+      async function bind(
+        userId: string,
+        identity: Provider,
+        original: string[],
+        mailboxOnlyAttemptId?: string,
+      ) {
+        const key = await createDelegationKey(userId, fixture.team)
+        const input = {
+          credentialKind: 'api_key',
+          credentialId: key.id,
+          expectedTrustGeneration: 1,
+        }
+        const before = await bindings()
+        const pending = await json(SSO_DELEGATIONS_PATH, original, {
+          ...input,
+          proofAttemptId: mailboxOnlyAttemptId,
+        })
+        const { cookies, attemptId } = await prove(pending, identity, original)
+        expect(attemptId).not.toBe(mailboxOnlyAttemptId)
+        expect(await bindings()).toEqual(before)
+        const bound = await json(SSO_DELEGATIONS_PATH, cookies, {
+          ...input,
+          proofAttemptId: attemptId,
+        })
+        expect(bound.status).toBe(201)
+        const { id } = (await bound.json()) as { id: string }
+        return { id, keyId: key.id }
+      }
+
+      const unlinkPath = linkPath(provider)
+      const unlink = { linkId: memberLink.id, ...adminInput }
+      const independent = await mailboxProof(
+        await json(unlinkPath, memberCookies, unlink, 'DELETE'),
+        memberCookies,
+      )
+      const memberBinding = await bind(
+        fixture.member,
+        provider,
+        independent.cookies,
+        independent.attemptId,
+      )
+      const ownerBinding = await bind(fixture.owner, ownerProvider, ownerCookies)
+      const before = await bindings()
+      expect(before).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: memberBinding.id,
+            api_key_id: memberBinding.keyId,
+            user_id: fixture.member,
+            link_id: memberLink.id,
+            provider_id: provider.id,
+            domain_id: claim.id,
+          }),
+          expect.objectContaining({
+            id: ownerBinding.id,
+            api_key_id: ownerBinding.keyId,
+            user_id: fixture.owner,
+            link_id: ownerLink.id,
+            provider_id: provider.id,
+            domain_id: claim.id,
+          }),
+        ]),
+      )
+      expect(before).toHaveLength(2)
+      const beforeUnlink = await identityLink(memberLink.id)
+      let removed: Response
+      if (!adminMailbox) {
+        removed = await json(
+          unlinkPath,
+          independent.cookies,
+          { ...unlink, proofAttemptId: independent.attemptId },
+          'DELETE',
+        )
+      } else {
+        const { cookies, attemptId } = await prove(
+          await json(
+            adminPath,
+            adminMailbox.cookies,
+            { ...adminInput, proofAttemptId: adminMailbox.attemptId },
+            'DELETE',
+          ),
+          ownerProvider,
+          adminMailbox.cookies,
+        )
+        expect(attemptId).not.toBe(adminMailbox.attemptId)
+        expect(await bindings()).toEqual(before)
+        removed = await json(
+          adminPath,
+          cookies,
+          { ...adminInput, proofAttemptId: attemptId },
+          'DELETE',
+        )
+      }
+      expect(removed.status).toBe(204)
+      expect(await bindings()).toEqual(before.filter(({ id }) => id === ownerBinding.id))
+      const retired = await identityLink(memberLink.id)
+      expect(retired).toEqual({
+        ...beforeUnlink,
+        generation: memberLink.generation + 1,
+        retired_at: expect.any(Date),
+      })
+      expect(await identityLink(ownerLink.id)).toEqual(ownerLink)
+      expect(manager.removalNotices).toEqual([fixture.member])
+
+      const nextLink = await stageLink(request, await startLink(provider, memberCookies, manager))
+      const relinked = await complete(nextLink, { request })
+      expect(relinked.status).toBe(303)
+      expect(relinked.headers.get('location')).toBe('/app/settings')
+      const links = await storedLinks(provider)
+      expect(links).toHaveLength(3)
+      expect(
+        links.find(({ id, user_id }) => id !== memberLink.id && user_id === fixture.member),
+      ).toEqual({
+        id: expect.any(String),
+        user_id: fixture.member,
+        issuer: provider.issuer,
+        subject: provider.subject,
+        generation: 1,
+        proven_email: memberMailbox,
+      })
+      expect(await identityLink(memberLink.id)).toEqual(retired)
+      expect(await bindings()).toEqual(before.filter(({ id }) => id === ownerBinding.id))
+      expect(
+        await db
+          .selectFrom('sso_policies')
+          .select(['require_sso', 'trust_generation'])
+          .where('organization_id', '=', fixture.team)
+          .executeTakeFirstOrThrow(),
+      ).toEqual({ require_sso: true, trust_generation: 1 })
+    },
+  )
+
+  it.each([
+    { operation: 'admin removal', target: 'owner', self: false },
+    { operation: 'admin removal', target: 'unknown', self: false },
+    { operation: 'admin removal', target: 'retired', self: false },
+    { operation: 'self unlink', target: 'unknown', self: true },
+    { operation: 'self unlink', target: 'retired', self: true },
+  ])(
+    'refuses $operation for a hard-off SAML $target link before checking the target',
+    async ({ target, self }) => {
+      const provider = await enabledProvider()
+      const affectedUser = target === 'owner' ? team.coOwner : team.member
+      const link = await seedLink(provider, affectedUser)
+      if (target === 'retired') {
+        await db
+          .updateTable('sso_identity_links')
+          .set({ retired_at: at(0), generation: link.generation + 1 })
+          .where('id', '=', link.id)
+          .execute()
+      }
+      const linkId = target === 'unknown' ? randomUUID() : link.id
+      const caller = await browserSession(self ? affectedUser : team.admin)
+      const off = management(team.team, { ssoOidcEnabled: true, ssoSamlEnabled: false })
+      const attempts = () => db.selectFrom('sso_attempts').select('id').orderBy('id').execute()
+      const before = await identityEffects()
+      const priorAttempts = await attempts()
+      const priorLink = await identityLink(link.id)
+      const response = await off.json(
+        self ? linkPath(provider) : removeLinkPath(provider, linkId),
+        caller.cookies,
+        { expectedLinkGeneration: priorLink.generation, ...(self && { linkId }) },
+        'DELETE',
+      )
+      expect(response.status).toBe(404)
+      expect(await response.json()).toEqual({ error: 'sso_disabled' })
+      expect(response.headers.getSetCookie()).toEqual([])
+      expect(await identityEffects()).toEqual(before)
+      expect(await attempts()).toEqual(priorAttempts)
+      expect(await identityLink(link.id)).toEqual(priorLink)
+      expect(await linkAudit(link.id)).toEqual([])
       expect(off.jobs).toEqual([])
       expect(off.removalNotices).toEqual([])
+    },
+  )
+
+  it('keeps known SAML link recovery hard-off before the enforced team proof check', async () => {
+    const fixture = await seedTeam()
+    const claim = await db
+      .insertInto('sso_domains')
+      .values(claimedDomainValues(fixture.team))
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    const provider = await enabledProvider({ organizationId: fixture.team, domainId: claim.id })
+    const retired = await enabledProvider({ organizationId: fixture.team, domainId: claim.id })
+    const link = await seedLink(provider, fixture.owner, fixture.team)
+    const retiredLink = await seedLink(retired, fixture.member, fixture.team)
+    await db
+      .updateTable('sso_providers')
+      .set({ enabled: false, retired_at: at(0) })
+      .where('id', '=', retired.id)
+      .execute()
+    await db
+      .insertInto('sso_policies')
+      .values({ organization_id: fixture.team, require_sso: true })
+      .execute()
+    const admin = await browserSession(fixture.admin, fixture.team)
+    const member = await browserSession(fixture.member, fixture.team)
+    const off = management(fixture.team, { ssoOidcEnabled: true, ssoSamlEnabled: false })
+    const adminPath = removeLinkPath(provider, link.id)
+    const input = { expectedLinkGeneration: link.generation }
+    const before = await identityEffects()
+    for (const response of [
+      await off.json(adminPath, admin.cookies, input, 'DELETE'),
+      await off.json(removeLinkPath(retired, retiredLink.id), admin.cookies, input, 'DELETE'),
+      await off.json(
+        linkPath(retired),
+        member.cookies,
+        { ...input, linkId: retiredLink.id },
+        'DELETE',
+      ),
+    ]) {
+      expect(response.status).toBe(404)
+      expect(await response.json()).toEqual({ error: 'sso_disabled' })
+      expect(response.headers.getSetCookie()).toEqual([])
+    }
+    const foreignProvider = await enabledProvider()
+    for (const response of [
+      await off.json(adminPath, member.cookies, input, 'DELETE'),
+      await off.json(removeLinkPath(foreignProvider, link.id), admin.cookies, input, 'DELETE'),
+      await off.json(adminPath, admin.cookies, input, 'DELETE', {
+        'X-Expected-Organization-Id': fixture.otherTeam,
+      }),
+    ]) {
+      expect(response.status).toBe(403)
+      expect(await response.json()).toEqual({ error: 'sso_required' })
+      expect(response.headers.getSetCookie()).toEqual([])
     }
     expect(await identityEffects()).toEqual(before)
-    expect(await attempts()).toEqual(priorAttempts)
-    expect(await identityLink(provider.link.id)).toEqual(provider.link)
-    expect(await linkAudit(provider.link.id)).toEqual([])
+    expect(await identityLink(link.id)).toEqual(link)
+    expect(await identityLink(retiredLink.id)).toEqual(retiredLink)
+    expect(await linkAudit(link.id)).toEqual([])
+    expect(await linkAudit(retiredLink.id)).toEqual([])
+    expect(
+      await db
+        .selectFrom('sso_attempts')
+        .select('id')
+        .where('organization_id', '=', fixture.team)
+        .execute(),
+    ).toEqual([])
+    expect(off.jobs).toEqual([])
+    expect(off.removalNotices).toEqual([])
+  })
 
-    const { response } = await management(team.team, capability('false')).withMailbox(
-      linkPath(oidcProvider),
+  it('keeps OIDC self-unlink available with both settings off', async () => {
+    const fixture = await seedTeam()
+    const oidc = await db
+      .insertInto('sso_providers')
+      .values({ ...oidcProviderValues(fixture.team), enabled: true })
+      .returning(['id', 'issuer'])
+      .executeTakeFirstOrThrow()
+    const provider = { ...oidc, subject: `oidc-${randomUUID()}`, mailbox }
+    const link = await seedLink(provider, fixture.member, fixture.team)
+    const member = await browserSession(fixture.member, fixture.team)
+    const off = management(fixture.team, productionCapabilities('false', 'false'))
+    const { response } = await off.withMailbox(
+      linkPath(provider),
       member.cookies,
-      { linkId: oidcLink.id, expectedLinkGeneration: oidcLink.generation },
+      { linkId: link.id, expectedLinkGeneration: link.generation },
       'DELETE',
     )
     expect(response.status).toBe(204)
-    expect(await identityLink(oidcLink.id)).toEqual({
-      ...oidcLink,
-      generation: oidcLink.generation + 1,
+    expect(await identityLink(link.id)).toEqual({
+      ...link,
+      generation: link.generation + 1,
       retired_at: expect.any(Date),
     })
-    expect(await linkAudit(oidcLink.id)).toContainEqual({
-      actor_id: team.member,
+    expect(await linkAudit(link.id)).toContainEqual({
+      actor_id: fixture.member,
       action: 'sso_link.unlinked',
-      details: expect.objectContaining({ method: 'oidc', providerId: oidc.id }),
+      details: expect.objectContaining({ method: 'oidc', providerId: provider.id }),
     })
   })
+
+  it.each(['false', 'true'] as const)(
+    'keeps SAML link recovery available with SAML off and SSO_OIDC_ENABLED=%s',
+    async (oidc) => {
+      const fixture = await seedTeam()
+      const claim = await db
+        .insertInto('sso_domains')
+        .values(claimedDomainValues(fixture.team))
+        .returning('id')
+        .executeTakeFirstOrThrow()
+      const provider = await enabledProvider({ organizationId: fixture.team, domainId: claim.id })
+      const ownLink = await seedLink(provider, fixture.member, fixture.team)
+      const other = { ...provider, subject: `admin-${randomUUID()}` }
+      const otherLink = await seedLink(other, fixture.admin, fixture.team)
+      const member = await browserSession(fixture.member, fixture.team)
+      const owner = await browserSession(fixture.owner, fixture.team)
+      const off = management(fixture.team, productionCapabilities('false', oidc))
+      const summary = (await me(off.request, member.cookies)).sso
+      expect(summary).toEqual({
+        requireSso: false,
+        providers: [],
+        attempts: [],
+        links: [
+          {
+            id: ownLink.id,
+            providerId: provider.id,
+            generation: ownLink.generation,
+            protocol: 'saml',
+          },
+        ],
+        proofs: [],
+      })
+      const inventory = await providerInventory(off.request, owner.cookies)
+      const stored = inventory.data.find(({ id }) => id === provider.id)
+      expect(stored).toMatchObject({
+        protocol: 'saml',
+        links: expect.arrayContaining([
+          { id: ownLink.id, generation: ownLink.generation },
+          { id: otherLink.id, generation: otherLink.generation },
+        ]),
+      })
+      expect(stored?.links).toHaveLength(2)
+      const adminPath = removeLinkPath(provider, otherLink.id)
+      const adminBody = { expectedLinkGeneration: otherLink.generation }
+      const denied = await off.json(adminPath, member.cookies, adminBody, 'DELETE')
+      expect(denied.status).toBe(403)
+      expect(await denied.json()).toEqual({ error: 'team_management_access_denied' })
+      expect(await identityLink(otherLink.id)).toEqual(otherLink)
+      const results = [
+        await off.withMailbox(
+          linkPath(provider),
+          member.cookies,
+          {
+            linkId: ownLink.id,
+            expectedLinkGeneration: ownLink.generation,
+          },
+          'DELETE',
+        ),
+        await off.withMailbox(adminPath, owner.cookies, adminBody, 'DELETE'),
+      ]
+      for (const { response } of results) expect(response.status).toBe(204)
+      for (const link of [ownLink, otherLink]) {
+        expect(await identityLink(link.id)).toEqual({
+          ...link,
+          generation: link.generation + 1,
+          retired_at: expect.any(Date),
+        })
+      }
+      expect(off.removalNotices).toEqual([fixture.member, fixture.admin])
+    },
+  )
 })

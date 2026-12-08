@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { api, type Schemas, unwrap } from '../../api/client.ts'
 import { RequestError } from '../../api/errors.ts'
 import { EmptyState } from '../../components/EmptyState.tsx'
@@ -57,6 +58,7 @@ function MeetingPollListPage({
   next: (cursor: string) => void
 }) {
   const { formatLocale, t } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const load = useCallback(
     async (signal: AbortSignal): Promise<Schemas['MeetingPollHostPage'] | 'forbidden'> => {
       try {
@@ -107,13 +109,13 @@ function MeetingPollListPage({
       {data.length ? (
         <ul className="card-list plain-list meeting-poll-list">
           {data.map((poll) => {
-            const format = zoned(poll.displayTimeZone, formatLocale)
+            const format = zoned(poll.displayTimeZone, formatLocale, clock)
             return (
               <li className="panel card-item" key={poll.id}>
                 <div className="card-main">
                   <h2 className="card-title">
                     <Link className="user-content" to={meetingPollPath(poll.id, organizationId)}>
-                      {poll.title}
+                      <bdi>{poll.title}</bdi>
                     </Link>
                   </h2>
                   <p>{t(POLL_STATUS[poll.status] ?? 'Unknown')}</p>

@@ -4,7 +4,14 @@ import nodemailer from 'nodemailer'
 import addressparser from 'nodemailer/lib/addressparser'
 import SMTPTransport from 'nodemailer/lib/smtp-transport'
 import { mailMessage } from './catalogue.ts'
-import { emailButton, emailLayout, emailLinkStyle, emailWrapStyle } from './layout.ts'
+import {
+  emailButton,
+  emailFooterStyle,
+  emailLayout,
+  emailLinkStyle,
+  emailMutedColorStyle,
+  emailSmallPrintStyle,
+} from './layout.ts'
 import { emailText, escapeHtml, singleLine } from './text.ts'
 
 export function scimMappingEmail(
@@ -23,6 +30,7 @@ export function scimMappingEmail(
 
 export * from './booking.ts'
 export * from './branding.ts'
+export * from './departure-handoff.ts'
 export * from './ics.ts'
 export { emailLayout } from './layout.ts'
 export * from './team-invitation.ts'
@@ -71,6 +79,8 @@ export interface SendOptions {
 export interface Mailer {
   /** One configured SMTP sender mailbox, used to align iMIP's organizer and email From. */
   readonly senderEmail?: string | undefined
+  /** A local sink can resolve send() without submitting anything to a mail server. */
+  readonly deliveryAvailable?: false
   send(message: MailMessage, options?: SendOptions): Promise<void>
   /** One SMTP exchange, with no transport-level requeue. */
   sendWorkflowAttempt?(message: MailMessage): Promise<WorkflowSmtpAttemptOutcome>
@@ -421,6 +431,7 @@ const unicodeEscape = (c: string) => `\\u${c.charCodeAt(0).toString(16).padStart
  */
 export function createLogMailer(print: (line: string) => void = console.log): Mailer {
   return {
+    deliveryAvailable: false,
     async send({ to, subject, text, attachments, sensitive }, { signal } = {}) {
       signal?.throwIfAborted()
       if (sensitive) {
@@ -486,9 +497,9 @@ export function mailboxProofEmail({
       words.subject,
       `<p>${emailText(words.htmlInstruction, language)}</p>
 ${emailButton(words.button, url, false, language)}
-<p style="color: #555;">${emailText(words.expiry, language)}</p>
-<p style="color: #555; font-size: 13px; ${emailWrapStyle}">${emailText(words.fallback, language)}<br><a href="${link}" style="${emailLinkStyle}">${emailText(url, language)}</a></p>
-<p style="margin-top: 24px; border-top: 1px solid #ddd; padding-top: 16px; color: #555; font-size: 13px;">${emailText(words.footer, language)}</p>`,
+<p style="${emailMutedColorStyle}">${emailText(words.expiry, language)}</p>
+<p style="${emailSmallPrintStyle}">${emailText(words.fallback, language)}<br><a href="${link}" style="${emailLinkStyle}">${emailText(url, language)}</a></p>
+<p style="${emailFooterStyle}">${emailText(words.footer, language)}</p>`,
     ),
   }
 }
@@ -527,6 +538,26 @@ export function ssoOperatorRecoveryEmail(to: string, language: InterfaceLanguage
   return { to, subject, text: `Hourmere\n\n${message}\n`, sensitive: true }
 }
 
+export function ownershipTransferEmail({
+  to,
+  language,
+  kind,
+  teamName,
+  link,
+}: {
+  to: string
+  language: InterfaceLanguage
+  kind: 'offered' | 'confirmed'
+  teamName: string
+  link: URL
+}): MailMessage {
+  const subject = mailMessage(language, `ownershipTransfer.${kind}.subject`)
+  const message = mailMessage(language, `ownershipTransfer.${kind}.message`, {
+    team: singleLine(teamName),
+  })
+  return { to, subject, text: `Hourmere\n\n${message}\n\n${link.href}\n`, sensitive: true }
+}
+
 export function magicLinkEmail({
   to,
   url,
@@ -561,9 +592,9 @@ export function magicLinkEmail({
       words.subject,
       `<p>${emailText(words.htmlInstruction, language)}</p>
 ${emailButton(words.button, url, false, language)}
-<p style="color: #555;">${emailText(words.expiry, language)}</p>
-<p style="color: #555; font-size: 13px; ${emailWrapStyle}">${emailText(words.fallback, language)}<br><a href="${link}" style="${emailLinkStyle}">${emailText(url, language)}</a></p>
-<p style="margin-top: 24px; border-top: 1px solid #ddd; padding-top: 16px; color: #555; font-size: 13px;">${emailText(words.footer, language)}</p>`,
+<p style="${emailMutedColorStyle}">${emailText(words.expiry, language)}</p>
+<p style="${emailSmallPrintStyle}">${emailText(words.fallback, language)}<br><a href="${link}" style="${emailLinkStyle}">${emailText(url, language)}</a></p>
+<p style="${emailFooterStyle}">${emailText(words.footer, language)}</p>`,
     ),
   }
 }

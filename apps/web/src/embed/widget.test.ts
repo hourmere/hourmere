@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { closePopup, destroyInline, iframeUrl, init, initInline, openPopup } from './widget.ts'
+import { setWidgetThemeDefaults } from './theme.ts'
+import {
+  closePopup,
+  destroyInline,
+  type InlineOptions,
+  iframeUrl,
+  init,
+  initInline,
+  openPopup,
+} from './widget.ts'
 
 const url = 'https://hourmere.test/ada/intro'
 const handles: ReturnType<typeof initInline>[] = []
@@ -46,6 +55,7 @@ function mount(raw = url) {
 afterEach(() => {
   closePopup()
   for (const handle of handles.splice(0)) handle.destroy()
+  setWidgetThemeDefaults()
   vi.useRealTimers()
   document.body.replaceChildren()
   document.documentElement.removeAttribute('lang')
@@ -634,6 +644,112 @@ describe('standalone booking widget', () => {
     init()
     expect(element.querySelectorAll('iframe')).toHaveLength(1)
     destroyInline(element)
+  })
+})
+
+describe('standalone widget themes', () => {
+  it('combines loader script defaults, widget attributes and JS options per field', () => {
+    const script = document.createElement('script')
+    script.setAttribute('data-hourmere-color-scheme', 'light')
+    script.setAttribute('data-hourmere-accent-color', '#2468ac')
+    script.setAttribute('data-hourmere-border-radius', 'sm')
+    setWidgetThemeDefaults(script)
+
+    const element = document.createElement('div')
+    element.setAttribute('data-hourmere-color-scheme', 'dark')
+    element.setAttribute('data-hourmere-font-family', 'system')
+    document.body.append(element)
+    const handle = initInline({ element, url, theme: { borderRadius: 'lg' } })
+    handles.push(handle)
+
+    const query = new URL(handle.iframe.src).searchParams
+    expect(Object.fromEntries(query)).toMatchObject({
+      colorScheme: 'dark',
+      accentColor: '#2468AC',
+      borderRadius: 'lg',
+      fontFamily: 'system',
+    })
+    expect(query.has('hostFont')).toBe(false)
+  })
+
+  it('passes only the popup opener’s supported generic family and preserves its styles', () => {
+    stubDialogs()
+    const opener = document.createElement('button')
+    opener.dataset.hourmerePopup = ''
+    opener.dataset.hourmereUrl = url
+    opener.setAttribute('data-hourmere-font-family', 'inherit-from-host')
+    opener.setAttribute('data-hourmere-color-scheme', 'auto')
+    opener.style.fontFamily = '"A named, serif, host font", monospace, serif'
+    const originalStyle = opener.getAttribute('style')
+    document.body.append(opener)
+    init()
+    opener.click()
+
+    const iframe = popupRoot()?.querySelector('iframe') as HTMLIFrameElement
+    const query = new URL(iframe.src).searchParams
+    expect(query.get('fontFamily')).toBe('inherit-from-host')
+    expect(query.get('hostFont')).toBe('monospace')
+    expect(query.get('colorScheme')).toBe('auto')
+    expect(iframe.style.getPropertyValue('color-scheme')).toBe('light dark')
+    expect(opener.getAttribute('style')).toBe(originalStyle)
+    expect(popupDialog()?.style.getPropertyValue('color-scheme')).toBe('')
+  })
+
+  it('drops invalid known options and ignores unknown options without sending them to the frame', () => {
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const element = document.createElement('div')
+    element.setAttribute('data-hourmere-accent-color', '#2468ac')
+    document.body.append(element)
+    try {
+      const handle = initInline({
+        element,
+        url,
+        theme: {
+          accentColor: '#fff; color: red',
+          borderRadius: '12px',
+          colorScheme: 'light',
+          fontUrl: 'https://example.com/font.woff',
+        } as unknown as InlineOptions['theme'],
+      })
+      handles.push(handle)
+
+      const query = new URL(handle.iframe.src).searchParams
+      expect(query.get('colorScheme')).toBe('light')
+      expect(query.has('accentColor')).toBe(false)
+      expect(query.has('borderRadius')).toBe(false)
+      expect(query.has('fontUrl')).toBe(false)
+      expect(warning).toHaveBeenCalledTimes(2)
+      expect(warning.mock.calls.flat().join(' ')).not.toMatch(/color: red|12px|font\.woff/)
+    } finally {
+      warning.mockRestore()
+    }
+  })
+
+  it.each([
+    ['#ggg', null],
+    ['#12;', null],
+    ['#1;}a{b', null],
+    ['#GGGGGG', null],
+    ['#12345g', null],
+    ['#abc', '#AABBCC'],
+    ['#ABC', '#AABBCC'],
+    ['#a1b2c3', '#A1B2C3'],
+    ['#A1B2C3', '#A1B2C3'],
+  ])('forwards only valid hex accents to the iframe (%s)', (accentColor, expected) => {
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const element = document.createElement('div')
+    document.body.append(element)
+    try {
+      const handle = initInline({ element, url, theme: { accentColor } })
+      handles.push(handle)
+
+      expect(new URL(handle.iframe.src).searchParams.get('accentColor')).toBe(expected)
+      expect(warning.mock.calls).toEqual(
+        expected === null ? [['Hourmere: invalid embed accentColor']] : [],
+      )
+    } finally {
+      warning.mockRestore()
+    }
   })
 })
 

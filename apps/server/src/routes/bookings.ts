@@ -99,10 +99,21 @@ const ExpectedOrganizationHeaders = z.object({
   }),
 })
 
-export const BookingLocation = z.looseObject({ kind: LocationKind }).openapi('BookingLocation', {
-  description:
-    'Where the meeting happens. Details depend on the kind: `number` (phone), `address` (in_person), `url` (link)',
-})
+export const BookingLocation = z
+  .looseObject({
+    kind: LocationKind,
+    url: z.unknown().optional().openapi({
+      description: 'A ready Teams booking includes a validated HTTPS participant URL.',
+    }),
+    status: z.unknown().optional().openapi({
+      description:
+        'Microsoft Teams meeting state when available: join_url_pending, ready, teams_unavailable or writeback_failed. Clients must tolerate additional values.',
+    }),
+  })
+  .openapi('BookingLocation', {
+    description:
+      'Where the meeting happens. Details depend on the kind: `number` (phone), `address` (in_person), `url` (link or a ready online meeting). A Teams join URL requires host access or the invitee’s booking capability.',
+  })
 
 const Attendee = z
   .object({
@@ -198,6 +209,10 @@ export const Booking = z
       description:
         'Authenticated reads only: whether this caller can change attendee no-show markers now.',
     }),
+    paidManagementUnavailable: z.literal(true).optional().openapi({
+      description:
+        'Authenticated host reads only: the payment binding prevents cancellation, rescheduling and reschedule requests.',
+    }),
     attendees: z.array(Attendee).openapi({ description: 'The invitee first, then guests' }),
     coHosts: z
       .array(z.object({ name: z.string() }))
@@ -262,7 +277,18 @@ const BookingRouting = z
   })
   .openapi('BookingRouting')
 
+const BookingPayment = z.object({
+  status: z.string().openapi({ description: 'Currently paid. Clients must accept new values.' }),
+  amountMinor: z.number().int().positive(),
+  currency: z.string(),
+  refundStatus: z.string().nullable().openapi({
+    description:
+      'None (null), requested, pending, succeeded or failed. Clients must accept new values.',
+  }),
+})
+
 export const HostBooking = Booking.extend({
+  payment: BookingPayment.extend({ stripeDashboardUrl: z.url().optional() }).optional(),
   routing: BookingRouting.optional().openapi({
     description: 'The original stored routing provenance and question and answer snapshots.',
   }),
@@ -270,6 +296,7 @@ export const HostBooking = Booking.extend({
 
 export const ManagedBooking = Booking.extend({
   branding: PublicBranding.optional(),
+  payment: BookingPayment.optional(),
   eventType: z
     .object({
       title: z.string(),
@@ -304,6 +331,10 @@ export const ManagedBooking = Booking.extend({
       description:
         "Present only when the manage token came from a host's reschedule request email: the request that email was sent for and what became of it. Other manage tokens omit it.",
     }),
+  wasRescheduled: z.literal(true).optional().openapi({
+    description:
+      'Present when the manage link still resolves to a cancelled booking that was moved to a new time.',
+  }),
   changeDeadlines: z
     .object({
       rescheduleBy: z.iso.datetime().nullable(),
@@ -498,6 +529,7 @@ export interface BookingRoutesDeps {
   automaticMeet?: boolean | undefined
   smsRemindersAvailable?: boolean | undefined
   automaticZoom?: boolean | undefined
+  microsoftCalendarEnabled?: boolean | undefined
   now?: () => Temporal.Instant
   notifyAttendeeNoShow?: AttendeeNoShowNotifier | undefined
   /** Queues the booking emails in the transaction of each change; none are sent without it. */
@@ -524,6 +556,7 @@ export function bookingRoutes({
   automaticMeet,
   smsRemindersAvailable,
   automaticZoom,
+  microsoftCalendarEnabled,
   rateLimits = {},
   hostRateLimits = {},
 }: BookingRoutesDeps): RouteModule {
@@ -534,6 +567,7 @@ export function bookingRoutes({
     automaticMeet,
     smsRemindersAvailable,
     automaticZoom,
+    microsoftCalendarEnabled,
     bookingMaxInviteeReschedules,
   }
   const manageLimit = rateLimit(createRateLimiter(rateLimits.manage ?? PUBLIC_RATE_LIMITS.manage))
@@ -576,6 +610,7 @@ export function bookingRoutes({
       automaticMeet,
       smsRemindersAvailable,
       automaticZoom,
+      microsoftCalendarEnabled,
       bookingExportMaxConcurrent,
       routingFormsEnabled,
       authorizeOrganizationWrite: bookingWriteAccess(principal, expectedOrganizationId),
@@ -893,7 +928,7 @@ export function bookingRoutes({
         method: 'get',
         path: '/api/v1/bookings/manage/slots',
         summary: 'Times the booking can move to',
-        description: `The slots the booking behind the manage token can be rescheduled to, fully inside [start, end]: its event type's slots with the booking itself ignored, so they may overlap its current time. The same range limits as public slots (at most ${MAX_SLOT_RANGE_DAYS} days).`,
+        description: `The slots the booking behind the manage token can be rescheduled to, fully inside [start, end]: its event type's slots with the booking itself ignored, so they may overlap its current time. Paid bookings keep their original duration. The same range limits as public slots (at most ${MAX_SLOT_RANGE_DAYS} days).`,
         middleware: manageSlotsLimit,
         request: {
           headers: ManageToken,
@@ -936,7 +971,7 @@ export function bookingRoutes({
         operationId: 'cancelManagedBooking',
         summary: 'Cancel with the manage token',
         description:
-          'When answering a host request, pass pendingReschedule.id as rescheduleRequestId. Repeating cancellation returns the cancelled booking without changing the saved reason. A request already answered by a pick, replaced request or expired pending request returns reschedule_request_changed. Without that request ID, retrying a cancelled booking returns booking_cancelled.',
+          'Cancelling a paid booking requests a full refund. When answering a host request, pass pendingReschedule.id as rescheduleRequestId. Repeating cancellation returns the cancelled booking without changing the saved reason. A request already answered by a pick, replaced request or expired pending request returns reschedule_request_changed. Without that request ID, retrying a cancelled booking returns booking_cancelled.',
         middleware: manageLimit,
         request: {
           headers: ManageToken,
@@ -972,7 +1007,7 @@ export function bookingRoutes({
         operationId: 'rescheduleManagedBooking',
         summary: 'Reschedule with the manage token',
         description:
-          'Cancels the booking and books the new time in one step. The new time may overlap the old one. Returns the new booking and its manage token. Invitee moves are limited across the entire chain (default five); reaching the instance limit returns 409 `booking_reschedule_limit`, while cancellation stays available. Host moves do not consume that limit. When answering a host request, pass pendingReschedule.id as rescheduleRequestId: an identical pick replay returns the saved successor with manageToken null; a changed answer, replaced request or expired request returns reschedule_request_changed. Without that request ID, the token returned for the old booking shows the cancelled booking, so a retry after a lost response gets 409 `booking_cancelled`; tokens from booking emails open the new booking (and would move it again). Group seats require an Idempotency-Key; an exact replay returns the same successor seat without a new manage token.',
+          'Cancels the booking and books the new time in one step. The new time may overlap the old one. A paid booking keeps its duration and payment without another charge or a refund. Returns the new booking and its manage token. Invitee moves are limited across the entire chain (default five); reaching the instance limit returns 409 `booking_reschedule_limit`, while cancellation stays available. Host moves do not consume that limit. When answering a host request, pass pendingReschedule.id as rescheduleRequestId: an identical pick replay returns the saved successor with manageToken null; a changed answer, replaced request or expired request returns reschedule_request_changed. Without that request ID, the token returned for the old booking shows the cancelled booking, so a retry after a lost response gets 409 `booking_cancelled`; tokens from booking emails open the new booking (and would move it again). Group seats require an Idempotency-Key; an exact replay returns the same successor seat without a new manage token.',
         middleware: manageLimit,
         request: {
           headers: ManageToken.extend({
@@ -1019,7 +1054,7 @@ export function bookingRoutes({
         method: 'get',
         path: '/api/v1/bookings/{id}/slots',
         summary: 'Times a booking the caller hosts can move to',
-        description: `The same reschedule slots as the invitee sees, with the current booking ignored so a new time may overlap it. The caller must host this booking in their acting organization. The range is at most ${MAX_SLOT_RANGE_DAYS} days.`,
+        description: `The same reschedule slots as the invitee sees, with the current booking ignored so a new time may overlap it. Paid bookings keep their original duration. The caller must host this booking in their acting organization. The range is at most ${MAX_SLOT_RANGE_DAYS} days.`,
         security: authenticated,
         middleware: hostSlots,
         request: {
@@ -1064,7 +1099,7 @@ export function bookingRoutes({
         operationId: 'rescheduleHostBooking',
         summary: 'Reschedule a booking the caller hosts',
         description:
-          'Cancels the old booking and creates its successor in one transaction. The caller must host the booking in their acting organization. Invitee links keep working, and manageToken is always null: host authority does not reveal an invitee bearer secret. Retrying the old id gets booking_cancelled.',
+          'Cancels the old booking and creates its successor in one transaction. A paid booking keeps its duration and payment without another charge or a refund. The caller must host the booking in their acting organization. Invitee links keep working, and manageToken is always null: host authority does not reveal an invitee bearer secret. Retrying the old id gets booking_cancelled.',
         security: authenticated,
         middleware: hostManage,
         request: {
@@ -1158,7 +1193,7 @@ export function bookingRoutes({
               bom: z.enum(['true', 'false']).optional(),
               includeRoutingAnswers: z.enum(['true', 'false']).optional().openapi({
                 description:
-                  'Append routing provenance and saved answers to personal exports only. Requires routing forms to be enabled (ROUTING_FORMS_ENABLED=true, off by default). False is equivalent to omitting the option.',
+                  'Append routing provenance and saved answers to personal exports only. Requires routing forms to be enabled, which is the default. False is equivalent to omitting the option.',
               }),
             })
             .strict(),
@@ -1274,6 +1309,7 @@ export function bookingRoutes({
         path: '/api/v1/bookings/{id}/cancel',
         operationId: 'cancelHostBooking',
         summary: 'Cancel a booking the caller hosts',
+        description: 'Cancelling a paid booking requests a full refund.',
         security: authenticated,
         middleware: caller,
         request: {

@@ -2,9 +2,10 @@ import { registeredLocales } from '@hourmere/core/language'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { commonCatalogues } from '../i18n/common.ts'
+import { commonCatalogues, holdTestCatalogue } from '../i18n/catalogues.fixture.ts'
 import { fakeApi, json, later, renderApp } from '../test/fake-api.tsx'
 import { EVENT, eventRoutes, slotsAnswer } from '../test/public-fixtures.ts'
+import { selectPublicLanguage } from '../test/public-language.ts'
 import { waitlistWindow } from './waitlist-window.ts'
 
 const clock = vi.hoisted(() => ({ now: Date.parse('2026-11-01T04:30:00Z') }))
@@ -65,7 +66,9 @@ describe('public waitlist entry', () => {
         'The host or the team’s owners and admins can see your email, name and requested period.',
       ),
     ).toBeDefined()
-    expect(screen.getByLabelText(/Your name/).getAttribute('required')).toBeNull()
+    const name = screen.getByLabelText(/Your name/)
+    expect(name.getAttribute('required')).toBeNull()
+    expect(name.getAttribute('dir')).toBe('auto')
     expect(screen.queryByLabelText('Guests')).toBeNull()
     await fill(user)
     await user.click(screen.getByRole('button', { name: 'Join the waitlist' }))
@@ -86,6 +89,59 @@ describe('public waitlist entry', () => {
       'Confirmation email requested. Check your email; sending limits may prevent delivery.',
     )
     expect(api.to(`POST ${endpoint}/waitlist/resend`)).toHaveLength(1)
+  })
+
+  it('keeps the mixed-direction name while switching the open form to Simplified Chinese', async () => {
+    const endpoint = '/api/v1/public/ada/intro/waitlist'
+    const mixedName = '✨ 42 ليلى (Layla) [נועה]'
+    const email = 'visitor@example.invalid'
+    const api = fakeApi({
+      ...eventRoutes({ ...enabled, title: 'שלום (Team planning)' }, []),
+      [`POST ${endpoint}`]: () => json(202, { accepted: true }),
+    })
+    renderApp('/ada/intro')
+    const user = await openForm()
+    const name = screen.getByRole<HTMLInputElement>('textbox', { name: /^Your name/ })
+    fireEvent.change(name, { target: { value: mixedName } })
+    await user.type(screen.getByRole('textbox', { name: 'Email' }), email)
+    await user.click(screen.getByRole('checkbox', { name: consent }))
+
+    await selectPublicLanguage(user, 'zh-CN')
+    expect(screen.getByRole('textbox', { name: /^你的姓名/ })).toBe(name)
+    expect(name.getAttribute('dir')).toBe('auto')
+    expect(name.value).toBe(mixedName)
+    expect(document.documentElement.dir).toBe('ltr')
+    await user.click(screen.getByRole('button', { name: '加入候补名单' }))
+    const heading = await screen.findByRole('heading', { name: '请查收邮件并确认' })
+    expect(document.activeElement).toBe(heading)
+    expect(api.to(`POST ${endpoint}`)[0]?.body).toMatchObject({
+      name: mixedName,
+      email,
+      locale: 'zh-CN',
+      consent: true,
+    })
+    expect(screen.getByRole('main').textContent).not.toContain(mixedName)
+    expect(screen.getByRole('main').textContent).not.toContain(email)
+  })
+
+  it('keeps the visitor clock and sends the requested language while downloading the catalogue', async () => {
+    const download = holdTestCatalogue('de', 'common')
+    const endpoint = 'POST /api/v1/public/ada/intro/waitlist'
+    const api = fakeApi({
+      ...eventRoutes(enabled, []),
+      [endpoint]: () => json(202, { accepted: true }),
+    })
+    renderApp('/ada/intro')
+    const user = await openForm()
+    await user.click(screen.getByText('Time display', { selector: 'summary' }))
+    await user.selectOptions(screen.getByLabelText('Time format'), '24h')
+    await fill(user)
+    await selectPublicLanguage(user, 'de')
+    expect(screen.getByText(/^From .*00:35/)).toBeDefined()
+    await user.click(screen.getByRole('button', { name: 'Join the waitlist' }))
+    await screen.findByRole('heading', { name: success })
+    expect(download).toHaveBeenCalledOnce()
+    expect(api.to(endpoint)[0]?.body).toMatchObject({ locale: 'de' })
   })
 
   it.each([false, undefined])('offers no join when enabled=%s', async (value) => {

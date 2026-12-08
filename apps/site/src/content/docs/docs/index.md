@@ -34,18 +34,20 @@ The website at hourmere.com is separate from your Hourmere instance.
 - [One-time booking links](/docs/one-time-links): create, list and revoke private links
   through the editor, REST, MCP or CLI, with the booking URL shown once.
 - Use [routing forms](/docs/routing-forms) to ask questions and direct each invitee to a
-  booking or a message. Routing is off by default. Enable it with
-  `ROUTING_FORMS_ENABLED=true` and a server restart. For REST, MCP and CLI examples,
+  booking or a message. Routing is on by default. Turn it off with
+  `ROUTING_FORMS_ENABLED=false` and a server restart. For REST, MCP and CLI examples,
   see [routing forms for agents](/docs/routing-forms-api).
 - [Reminders and follow-ups](/docs/reminders-and-follow-ups): choose email times, recipients
   and optional host notes, with delivery limits and configuration examples.
 - [Troubleshoot availability](/docs/availability-troubleshooting): see why a time cannot be
   booked, from the admin, REST, MCP or CLI.
-- [Open-time snippets for agents](/docs/open-time-snippets): draft an email with current
-  alternatives and direct booking links through REST, MCP or CLI.
+- [Share available times in email](/docs/open-time-snippets) covers picking times in the
+  dashboard, pasting direct booking links, and generating snippets through REST, MCP or CLI.
 - [REST quickstart](/docs/rest): create an API key and find, book and manage a time slot.
 - [CSV booking export](/docs/booking-export): download a bounded date range for reporting,
   with personal-owner and team-administrator permissions.
+- [Departure booking handoff](/docs/booking-handoffs) covers replacement proposals, private
+  participant decisions and team administrator controls.
 - [MCP quickstart](/docs/mcp): connect a client with an API key and use the booking tools.
 - [Google Calendar](/docs/google-calendar): configure separate calendar authorization and
   choose busy-time calendars and a booking destination.
@@ -63,6 +65,22 @@ The website at hourmere.com is separate from your Hourmere instance.
   review responses and schedule a meeting in the app or through REST, MCP or CLI.
 - [Voting in a meeting poll](/docs/meeting-poll-voting): verify your email, submit or
   withdraw a ballot, and understand who can see your choices.
+
+## Navigate the admin app
+
+Use the main navigation for event types, availability, bookings and booking activity.
+Find **Conference accounts**, **Calendars**, **API keys** and **Connected apps** under
+**Integrations**. On a phone or narrow tablet, scroll the main tabs sideways and open
+**Integrations** below them. You can still use existing bookmarks for each page.
+
+Open the **Account menu** from the initials button at the bottom of the sidebar to see
+your email, choose an interface language or sign out. On a narrow screen, the same
+button sits beside **Integrations** below the tabs. Use Tab to move through the menu
+and Escape to close it and return focus to the initials button.
+
+中文：主导航可打开活动类型、可用时间、预约和预约统计。会议账号、日历、API 密钥及已连接应用位于
+**集成**分组。窄屏上可横向滚动主导航，并在下方展开集成列表。打开侧栏底部的**账户菜单**可查看邮箱、
+切换界面语言或退出登录。窄屏上的账户按钮位于**集成**旁。按 Tab 可在菜单内移动，按 Escape 可关闭菜单并返回按钮。
 
 ## Create an event type
 
@@ -201,10 +219,49 @@ not grant host rescheduling or reschedule-request authority through REST, MCP or
 直接改期会创建替代预约；改期请求在受邀人回答前保留原时段。缺席标记是开始后的私人管理记录，
 不会发送邮件，也不会取消预约。导入记录仍需在原系统管理。
 
+### Hand off a departed host's booking
+
+On instances with handoff enabled, owners and admins can preview and confirm a replacement
+in **Team bookings** after the original host leaves. The booker and every guest must accept
+the same proposal version before the team can confirm the handoff. See the
+[departure booking handoff guide](/docs/booking-handoffs) for the complete steps.
+
+中文：启用预约交接后，团队所有者及管理员可在**团队预约**中试算和确认离队主持人的预约交接。
+请参阅[交接操作指南](/docs/booking-handoffs#中文操作指南)了解如何发出提议并收集全员同意。
+
+### Cancel multiple team bookings
+
+On instances that [enable bulk cancellation](/docs/configuration#server-and-database),
+team owners and admins can open **Team bookings**, apply the desired filters and select up
+to 25 upcoming confirmed bookings from the current page. **Show more bookings** moves the
+selection to the newly loaded page, even though earlier rows stay visible. Refreshing the
+list, changing filters or sort order, or switching teams clears the selection.
+
+Review the team, time zone, selected count and each booking before confirming. The preview
+shows which bookings can be cancelled and explains each skip. Bookings with online
+payments and imported records are skipped. The confirmation button shows how many bookings
+are eligible. Cancellation is permanent, queues the usual notifications as applicable,
+and only proceeds for bookings that are still eligible when processed.
+
+An accepted batch continues when you close its progress view. Return to the same team in
+the current tab to view the result again. If the submission response is lost, check the
+batch status and use the offered retry to resend the same confirmation. When processing
+ends, the list refreshes and the result shows what happened to each selected booking. To
+retry any unsuccessful booking that is still eligible, select it again and review a new
+preview.
+
+中文：实例启用批量取消后，团队所有者和管理员可在**团队预约**中应用筛选条件，
+从当前页勾选最多 25 条尚未开始且已确认的预约。加载下一页、刷新列表、更改筛选条件或排序、
+切换团队都会清除选择。确认前请核对团队、时区、选择数量和每条预约的取消资格。涉及在线付款的预约和导入记录会跳过。
+取消无法撤销，系统会按原有规则将通知排入队列，并在处理每条预约时再次检查资格。
+批次受理后，关闭进度窗口不会停止处理。可在同一标签页返回原团队查看结果。
+若提交未收到响应，请先查看该批次状态，再按界面提示重试同一次确认。
+处理完成后列表会刷新，逐条结果会保留。若要重试仍符合条件的预约，请重新勾选并确认新的预览。
+
 ## Known limitations
 
 - [Microsoft Calendar](/docs/microsoft-calendar#known-limitations) supports Outlook booking
-  writeback. Event types cannot select automatic Microsoft Teams meetings yet.
+  writeback and Teams meetings for single-host event types. Real-tenant Teams acceptance is pending.
 - Event-type timing units are a web display preference and are not persisted. Notice and
   buffers require whole minutes; booking windows require whole calendar days, even when
   shown in hours or minutes. REST, MCP and CLI retain their existing units.
@@ -213,20 +270,23 @@ not grant host rescheduling or reschedule-request authority through REST, MCP or
 - Prebuilt image installs have no runtime switch to disable app installation or the
   offline shell. Changing `VITE_PWA_ENABLED` requires rebuilding from source and replacing
   the deployed image; see [conversion steps](/docs/self-hosting#turn-off-app-installation).
-- Organization [OIDC single sign-on](/docs/sso) is off by default: the operator turns it
-  on with `SSO_OIDC_ENABLED=true`, on every instance and without a paid-plan requirement.
-  SAML is being built and is not available yet. The
+- Hourmere does not send Web Push notifications. The [Web Push assessment](/docs/install-app#web-push-assessment)
+  covers browser support, self-hosting dependencies and the proposed opt-in pilot.
+- Organization single sign-on is on by default. It is available without a paid-plan requirement.
+  Teams configure a provider and enable enforcement separately. Operators can turn OIDC or
+  SAML off with `SSO_OIDC_ENABLED=false` or `SSO_SAML_ENABLED=false`. SAML sign-in starts at
+  Hourmere and requires signed, unencrypted assertions. See the [single sign-on guide](/docs/sso). The
   [SSO design](https://github.com/hourmere/hourmere/blob/main/docs/sso.md) covers
-  self-hosting, linking, enforcement and the remaining implementation sequence.
+  self-hosting, linking, enforcement and the implementation sequence.
 - [Make](/docs/make) recipes require manual assembly; no import-verified blueprint or native
   Hourmere Make app is shipped. Verify signed webhooks before any downstream action.
 - The [n8n community node](/docs/n8n) supports self-hosted installations. n8n Cloud
   installation requires verification by n8n. Downstream effects need durable idempotency.
 - [Zapier](/docs/zapier) is not yet published in the Zapier directory. The source app
   can be deployed privately with your own Zapier account.
-- Booking workflows are available and off by default. Self-hosted operators can opt in
-  without a paid plan. Existing reminders, follow-ups and signed booking webhooks continue
-  to work. See the [configuration reference](/docs/configuration#email-and-registration)
+- Booking workflows are enabled by default, including on self-hosted instances.
+  Operators can pause them with `WORKFLOWS_ENABLED=false`. Existing reminders, follow-ups
+  and signed booking webhooks continue to work. See the [configuration reference](/docs/configuration#email-and-registration)
   and [workflow operating guide](https://github.com/hourmere/hourmere/blob/main/docs/workflows.md#operating-guide).
 - [Cal.com imports](/docs/calcom-import#known-limitations) create inactive drafts and read-only
   local busy records. Same-owner incremental completion is unavailable; group-slot overlaps
@@ -259,8 +319,8 @@ not grant host rescheduling or reschedule-request authority through REST, MCP or
   includes internal busy-time sync and conditional booking writes, with no production
   worker registration or UI/API/MCP/CLI access. Real-account acceptance
   is still pending; see the [operator note](/docs/self-hosting#caldav-foundation).
-- [Paid bookings](/docs/payments) have internal holds and Stripe Checkout Session creation.
-  Public checkout, payment settings and automatic refunds remain future work.
+- Paid bookings support Stripe Checkout, automatic refunds and read-only reconciliation
+  in Stripe test mode after operator opt-in. [Paid bookings](/docs/payments).
 - [Requests to choose another time](/docs/request-reschedule) retain the original booking
   until it is moved or cancelled. Expiry keeps it confirmed; imported and group-seat
   bookings do not support requests.

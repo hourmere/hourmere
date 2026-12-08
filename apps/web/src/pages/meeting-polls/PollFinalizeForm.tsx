@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { BreakableText } from '../../components/BreakableText.tsx'
 import { zoned } from '../../format.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
@@ -28,12 +29,13 @@ export function PollFinalizeForm({
   onFinalize: (body: FinalizeBody) => void
 }) {
   const { t, formatLocale } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const headingId = useId()
   const [slotId, setSlotId] = useState('')
   const [bookerId, setBookerId] = useState('')
   const [guests, setGuests] = useState<string[]>([])
   const [acknowledged, setAcknowledged] = useState(false)
-  const format = zoned(results.poll.displayTimeZone, formatLocale)
+  const format = zoned(results.poll.displayTimeZone, formatLocale, clock)
   const slot = candidates.find(
     ({ id, availability }) => id === slotId && availability === 'available',
   )
@@ -137,7 +139,7 @@ export function PollFinalizeForm({
                 >
                   <option value="">{t('Choose a booker')}</option>
                   {eligible.map((voter) => (
-                    <option key={voter.voterId} value={voter.voterId}>
+                    <option key={voter.voterId} value={voter.voterId} dir="auto">
                       {t('{name} ({email})', { name: voter.name, email: voter.email })}
                     </option>
                   ))}
@@ -171,9 +173,11 @@ export function PollFinalizeForm({
                             }}
                           />
                           <span data-private>
-                            {voter.name}
+                            <bdi>{voter.name}</bdi>{' '}
                             <span className="meeting-poll-cell-detail">
-                              <BreakableText>{voter.email}</BreakableText>
+                              <bdi dir="ltr">
+                                <BreakableText>{voter.email}</BreakableText>
+                              </bdi>
                             </span>
                           </span>
                         </label>

@@ -1,5 +1,8 @@
 # Safe team departure
 
+The [proposed custom roles design](custom-roles.md) carries the current team departure,
+owner continuity and recovery-owner protections into the future permission model.
+
 `POST /api/v1/teams/{teamId}/leave` accepts an empty JSON object and requires a current,
 verified browser session. Bind the action to its original team with
 `X-Expected-Organization-Id`. Missing or changed context returns
@@ -85,7 +88,7 @@ Owners may remove admins and members; admins may remove members only. Owner-targ
 requests receive the uniform team access denial before any write; only the owner’s own
 safe departure is allowed. REST immediate removal refuses self targets; use safe departure
 for dependency checks and the personal fallback.
-Assigning an owner role and full ownership transfer remain unavailable at launch.
+Direct owner assignment remains unavailable. A separate [ownership transfer](team-ownership-transfer.md)
+can be enabled by the operator and takes effect only when the named recipient confirms.
 `/organization/delete` is refused with `403 TEAM_OPERATION_NOT_SUPPORTED` for HTTP and
-trusted server-side calls before any booking-history cascade. There is no separate
-ownership-transfer endpoint on this instance.
+trusted server-side calls before any booking-history cascade.

@@ -26,9 +26,13 @@ export function StickyFormActions({ children }: { children: ReactNode }) {
           element.contains(focused)
         )
           return
-        const gap = Number.parseFloat(getComputedStyle(element).paddingBottom) || 12
-        const bottom = Math.min(window.innerHeight, element.getBoundingClientRect().top) - gap
         const field = focused.getBoundingClientRect()
+        const barBounds = element.getBoundingClientRect()
+        // A control below the bar is already clear of it. Scrolling it on pointer
+        // focus can move it between press and release, losing the click.
+        if (field.top >= barBounds.bottom) return
+        const gap = Number.parseFloat(getComputedStyle(element).paddingBottom) || 12
+        const bottom = Math.min(window.innerHeight, barBounds.top) - gap
         const overlap = field.bottom - bottom
         if (field.height > 0 && overlap > 0) window.scrollBy({ top: overlap, behavior: 'instant' })
       })

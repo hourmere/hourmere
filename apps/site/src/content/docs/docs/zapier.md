@@ -80,12 +80,14 @@ Rate-limit errors use `Retry-After` to ask Zapier to delay a retry.
 
 ## Delivery verification and limits
 
-The Zapier app does not offer a `workflow.executed` trigger. Workflows are hard-off.
+The Zapier app does not offer a `workflow.executed` trigger.
 
 The app verifies each delivery's HMAC-SHA256 against the exact raw request body using
 the signing secret returned by webhook registration. Zapier supplies that saved secret
 through `bundle.subscribeData` during the hook's `perform`; its raw headers use the
-`Http-Webhook-*` names. Invalid signatures, wrong secrets and malformed payloads return
+`Http-Webhook-*` names. During signing-secret grace, any eligible signature in the comma-separated
+header may match the saved secret. Headers with repeated `v1=` digests or more than eight entries
+are rejected. Invalid signatures, wrong secrets and malformed payloads return
 an empty result with a masked reason code. Stale timestamps have a distinct
 `stale_webhook_timestamp` reason from `invalid_webhook_signature`. Keep the instance
 clock synchronized and the hook URL private.
@@ -113,9 +115,10 @@ hooks can include bookings the connected administrator does not host, which the 
 list and Find Booking cannot read. Webhook samples are projected to the same minimal
 fields as live events, with `organizationId: null` because host booking reads omit that
 field. Live deliveries include the organization ID. No-show samples list only attendees
-currently marked on those bookings, timed at the mark; unmarking leaves no sample. Disable and re-enable the Zap to
-register a fresh subscription
-after signing-secret rotation; a manually rotated secret cannot be recovered by the app.
+currently marked on those bookings, timed at the mark; unmarking leaves no sample. The Zap
+stores the secret from subscription registration. To replace it, disable and re-enable the
+Zap to register a fresh subscription. If the endpoint was rotated manually, do this before
+grace ends so the Zap can still verify with its saved secret while active.
 See [webhook delivery limits](/docs/webhooks#delivery-and-operational-limits) for bounded
 retries, retention, deletion and out-of-order delivery.
 
@@ -124,8 +127,8 @@ retries, retention, deletion and out-of-order delivery.
 The integration is separate from the Hourmere server and is excluded from its Docker
 image. The repository uses Node.js 26; Zapier's runtime uses Node.js 22. Keep your normal
 Hourmere installation on Node.js 26 and use Node.js 22 for this package's Zapier commands.
-The package pins `zapier-platform-core` and `zapier-platform-cli` to **19.2.1**, released
-on October 14, 2026. The package README contains the offline checks.
+The package pins `zapier-platform-core` and `zapier-platform-cli` to **19.3.0**, released
+on October 30, 2026. The package README contains the offline checks.
 
 Install this package separately with `npm ci --ignore-scripts` in `tools/zapier-hourmere`;
 its committed package lock pins the deployed dependency tree. Root workspace installs

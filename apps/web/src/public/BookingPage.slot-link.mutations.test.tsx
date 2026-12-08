@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import * as language from '@hourmere/core/language'
+import * as payment from '@hourmere/core/payment'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import * as react from 'react'
@@ -9,6 +10,7 @@ import * as conferenceNotice from '../components/ConferenceNotice.tsx'
 import * as emailHint from '../components/EmailDeliveryHint.tsx'
 import * as formComponents from '../components/forms.tsx'
 import * as zonePicker from '../components/TimeZonePicker.tsx'
+import * as userContent from '../components/UserContent.tsx'
 import * as format from '../format.ts'
 import * as hooks from '../hooks.ts'
 import * as duration from '../i18n/duration.ts'
@@ -21,10 +23,13 @@ import { booking, EVENT, slot, slotsAnswer } from '../test/public-fixtures.ts'
 import * as calendar from './AddToCalendar.tsx'
 import * as publicApi from './api.ts'
 import * as details from './BookingDetails.tsx'
+import * as factIcon from './BookingFactIcon.tsx'
 import * as form from './BookingForm.tsx'
+import * as formActions from './BookingFormActions.tsx'
 import type { BookingPage, OneTimeBookingPage } from './BookingPage.tsx'
 import * as bookingParts from './BookingPageParts.tsx'
 import * as calendarDates from './calendar.ts'
+import * as checkoutReturn from './checkout-return.ts'
 import * as description from './EventDescription.tsx'
 import * as embed from './embed-context.ts'
 import * as env from './env.ts'
@@ -33,6 +38,7 @@ import * as paths from './paths.ts'
 import * as picker from './SlotPicker.tsx'
 import * as slotLink from './slot-link.ts'
 import * as time from './time.ts'
+import * as visitorPreferences from './VisitorTimePreferences.tsx'
 import * as validation from './validation.ts'
 import * as visitorZone from './visitor-time-zone.ts'
 import * as waitlistJoin from './WaitlistJoin.tsx'
@@ -85,16 +91,20 @@ function compile<T>(file: string, text: string, dependencies: Record<string, unk
 
 function partsCopy(text: string) {
   return compile<typeof bookingParts>('apps/web/src/public/BookingPageParts.tsx', text, {
+    '@hourmere/core/payment': payment,
     react,
     '../components/TimeZonePicker.tsx': zonePicker,
+    '../components/UserContent.tsx': userContent,
     '../format.ts': format,
     '../i18n/duration.ts': duration,
     '../i18n/formatting.ts': formatting,
     '../i18n/runtime.tsx': runtime,
     './BookingDetails.tsx': details,
+    './BookingFactIcon.tsx': factIcon,
     './EventDescription.tsx': description,
     './PublicLayout.tsx': layout,
     './time.ts': time,
+    './VisitorTimePreferences.tsx': visitorPreferences,
   })
 }
 
@@ -106,10 +116,10 @@ function pageCopy(text = source, parts = bookingParts): Pages {
     '../components/ConferenceNotice.tsx': conferenceNotice,
     '../components/EmailDeliveryHint.tsx': emailHint,
     '../components/TimeZonePicker.tsx': zonePicker,
+    '../components/UserContent.tsx': userContent,
     '../format.ts': format,
     '../hooks.ts': hooks,
     '../i18n/duration.ts': duration,
-    '../i18n/formatting.ts': formatting,
     '../i18n/runtime.tsx': runtime,
     '../i18n/translate.ts': translate,
     './AddToCalendar.tsx': calendar,
@@ -118,6 +128,7 @@ function pageCopy(text = source, parts = bookingParts): Pages {
     './BookingForm.tsx': form,
     './BookingPageParts.tsx': parts,
     './calendar.ts': calendarDates,
+    './checkout-return.ts': checkoutReturn,
     './EventDescription.tsx': description,
     './embed-context.ts': embed,
     './env.ts': {
@@ -133,6 +144,7 @@ function pageCopy(text = source, parts = bookingParts): Pages {
     './time.ts': time,
     './validation.ts': validation,
     './visitor-time-zone.ts': visitorZone,
+    './VisitorTimePreferences.tsx': visitorPreferences,
     './WaitlistJoin.tsx': waitlistJoin,
     './waitlist-link.ts': waitlistLink,
     './waitlist-window.ts': waitlistWindow,
@@ -733,9 +745,11 @@ it('detects rejecting formatted international phone input in the public form', (
     const copied = compile<typeof form>('apps/web/src/public/BookingForm.tsx', text, {
       react,
       '../components/forms.tsx': formComponents,
+      '../components/UserContent.tsx': userContent,
       '../i18n/runtime.tsx': runtime,
       '../i18n/translate.ts': translate,
       './BookingDetails.tsx': details,
+      './BookingFormActions.tsx': formActions,
       './validation.ts': validation,
     })
     expect(

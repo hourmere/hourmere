@@ -22,7 +22,8 @@ Indexes cover organization plus time, actor, or action, with ID tie breakers.
 
 Actors form a database-checked closed set: `user`, `api_key`, `oauth_client`,
 `system` (job/service name as ID), `scim_token` (a SCIM provisioning token's ID, always with
-credential `none`, because the token is the credential), `external_api_key`,
+credential `none`, because the token is the credential), `scim_connection` (a team's SCIM
+connection ID with credential `none`), `external_api_key`,
 `external_oauth_client`, `external_user` and `anonymous` (the last four without IDs). Credentials are
 `session` (optional session ID), `api_key` (ID and actual scope), `oauth` (client
 and grant IDs), or `none`. Legacy internal calls without an authenticated
@@ -58,10 +59,10 @@ transaction and may drop failures past its bound (see [SSO actions](#sso-actions
 The application and database reject extra detail keys. Role changes allow only
 `oldRole` and `newRole`; API key creation and the reserved rotation action allow
 only `scope`; all webhook and Slack destination actions allow only `events` (the
-subscribed event list), which the database checks is an array of distinct event names
-from that destination's catalogue, at least one and at most the catalogue size (Slack's
-leaves out the attendee no-show change); OAuth token revocation allows only `familySize`
-(see below).
+subscribed event list). When present, the database checks that `events` is an array of
+distinct event names from that destination's catalogue, at least one and at most the catalogue
+size (Slack's leaves out the attendee no-show change). OAuth token revocation allows only
+`familySize` (see below).
 Branding updates allow only `logo` (`uploaded`, `selected` or `removed`) and
 `primaryColor` (`set` or `cleared`), at least one of them; the database also checks
 these values. Attendee no-show changes require exactly `attendeeId` (the attendee's
@@ -73,13 +74,18 @@ recorded. New detail keys require deliberate schema and documentation review. Th
 [SSO actions](#sso-actions) and [workflow actions](#workflow-actions) have their own
 allow-lists and value checks.
 
+`organization.updated` records `oldSlug` and `newSlug` together when the address changes.
+`oldSlug` preserves the previous spelling for well-formed legacy slugs and is null for
+legacy addresses outside the allowed format. `nameChanged: true` records a display-name
+change without retaining either name. Previous events can have empty details.
+
 | Area | Actions |
 | --- | --- |
 | Membership | `membership.invited`, `membership.accepted`, `membership.invitation_rejected`, `membership.removed`, `membership.left`, `membership.role_changed`, `membership.invitation_cancelled` |
 | Organization | `organization.created`, `organization.updated`, `organization.branding_updated` |
 | API keys | `api_key.created`, `api_key.updated`, `api_key.revoked`, `api_key.reenabled` |
 | SCIM provisioning tokens | `scim_token.created`, `scim_token.rotated`, `scim_token.revoked` |
-| SCIM Users | `scim_user.created`, `scim_user.claimed`, `scim_user.updated`, `scim_user.deactivated`, `scim_user.credentials_revoked`, `scim_user.reactivated`, `scim_user.retired` |
+| SCIM Users | `scim_user.created`, `scim_user.claimed`, `scim_user.claim_renewed`, `scim_user.updated`, `scim_user.deactivated`, `scim_user.credentials_revoked`, `scim_user.reactivated`, `scim_user.retired` |
 | SCIM Groups | `scim_group.created`, `scim_group.updated`, `scim_group.deleted` |
 | SCIM managed child memberships | `scim_membership.added`, `scim_membership.removed`, `scim_membership.suspended`, `scim_membership.reactivated`, `scim_membership.credentials_revoked` |
 | SCIM team mappings | `scim_mapping.linked`, `scim_mapping.unlinked`, `scim_mapping.suspended` |
@@ -87,16 +93,35 @@ allow-lists and value checks.
 | Slack destinations | `slack_destination.created`, `slack_destination.updated`, `slack_destination.paused`, `slack_destination.resumed`, `slack_destination.tested`, `slack_destination.deleted` |
 | OAuth | `oauth.client_registered`, `oauth.consent_granted`, `oauth.token_revoked` |
 | Account | `session.revoked`, `sign_in_method.added`, `sign_in_method.removed` |
-| Bookings | `booking.created`, `booking.rescheduled`, `booking.cancelled`, `booking.reschedule_requested`, `booking.attendee_no_show_changed` |
+| Bookings | `booking.created`, `booking.rescheduled`, `booking.cancelled`, `booking.reschedule_requested`, `booking.attendee_no_show_changed`, `booking.bulk_cancellation_admitted`, `booking.bulk_cancellation_completed` |
+| Departure handoff runs | `booking.handoff_run_started`, `booking.handoff_run_paused`, `booking.handoff_run_resumed`, `booking.handoff_run_stopped`, `booking.handoff_run_completed`, `booking.handoff_run_failed` |
 | Event types | `event_type.created`, `event_type.updated`, `event_type.deleted`, `event_type.notifications_updated`, `event_type.waitlist_updated`, `event_type.round_robin_activated` |
 | Workflow definitions | `workflow.created`, `workflow.updated`, `workflow.enabled`, `workflow.disabled`, `workflow.deleted`, `workflow.previewed` |
 | Workflow execution | `workflow.run_scheduled`, `workflow.run_cancelled`, `workflow.run_skipped`, `workflow.email_attempted`, `workflow.email_sent`, `workflow.email_rejected`, `workflow.email_delivery_unknown`, `workflow.webhook_queued`, `workflow.webhook_completed`, `workflow.webhook_failed` |
 | Audit log | `audit_log.retention_updated` |
 
-`organization.ownership_transferred` and `api_key.rotated` are reserved action
-names, not currently emitted. Ownership transfer is blocked by the existing
-role policy. Key rotation uses replacement-key creation followed by revocation,
-recorded as `api_key.created` and `api_key.revoked`.
+Team booking bulk cancellation stays disabled pending release acceptance. Admission records
+`selectedCount` and identifies the submitting administrator and session. Completion records
+bounded `counts` by outcome and identifies the worker. The two entries and each ordinary
+`booking.cancelled` event committed by the batch share the batch UUID as `request_id`.
+
+The departure handoff queue records the administrator's start, pause, resume and stop actions
+and the worker's completion or failure against the run ID. These journal entries carry empty
+details. Item outcomes are available in the team-scoped run receipt.
+Handoff admission and processing default to off. See [operator rollout](member-departure-handoff.md#operator-rollout-and-retention).
+
+`organization.ownership_transfer_offered` requires exactly `targetMembershipId`,
+the recipient's stored membership ID (a lowercase UUID). It is available to
+existing readers of that team's journal. `organization.ownership_transfer_revoked`,
+`organization.ownership_transfer_expired`, `organization.ownership_transfer_invalidated`
+and `organization.ownership_transferred` require empty details. A confirmed transfer
+also records two `membership.role_changed` events, targeted by membership ID and correlated
+with the confirmation through the same request ID. Expiry and invalidation use a system
+actor. The [ownership transfer service](team-ownership-transfer.md) remains unavailable
+through product interfaces.
+
+`api_key.rotated` is also reserved. Key rotation uses replacement-key creation
+followed by revocation, recorded as `api_key.created` and `api_key.revoked`.
 
 Session revocation and sign-out belong to the user's personal organization. Bulk
 revocation records each affected session in the same transaction, including more
@@ -185,11 +210,12 @@ SCIM User creation (`POST /Users`) records
 `scim_user.created` on the new resource ID, attributed to the provisioning token that made the
 request (actor `scim_token`, credential `none`), with empty details: no `userName`, address,
 name or other attribute value is recorded. The invitation it issues records
-`membership.invited` with the same attribution; a create whose claim records no invitation
-(a member's address, or one another pending invitation holds) records only
-`scim_user.created`. Both are written in the transaction that
-creates the entry, its claim and the invitation, so a create that fails or is refused records
-nothing.
+`membership.invited` with actor `scim_connection`, the SCIM connection ID and credential
+`none`. Cancellation of such an invitation when SCIM retires its claim records
+`membership.invitation_cancelled` with the same connection attribution. A create whose claim
+records no invitation (a member's address, or one another pending invitation holds) records
+only `scim_user.created`. Creation writes its events in the transaction that creates the entry,
+its claim and the invitation, so a create that fails or is refused records nothing.
 
 While SCIM provisioning is enabled, accepting the invitation of a pending SCIM User claim
 completes the claim and records `scim_user.claimed` on the resource ID, beside the usual
@@ -197,6 +223,11 @@ completes the claim and records `scim_user.claimed` on the resource ID, beside t
 They are written in the acceptance transaction, with the new membership and the link, so a
 refused or failed acceptance records neither. An acceptance that admits without completing a
 claim (an expired claim, or a claim without an invitation) records only `membership.accepted`.
+
+In explicit OIDC enrollment fixtures, renewing an expired, invitation-free claim records
+`scim_user.claim_renewed` on the same resource ID, attributed to the team owner's browser
+session, with empty details. The event commits with the fresh claim and the consumption
+of the owner's proof.
 
 SCIM active state changes record `scim_user.deactivated` or `scim_user.reactivated` with
 the provisioning token as actor. Suspension of a linked account also records
@@ -252,6 +283,28 @@ details, bodies, answers, URLs and secrets.
 
 Workflow events use the space's existing audit permissions and retention. Workflows remain
 hard-off.
+
+## Custom-role actions
+
+The [custom-role storage](custom-roles.md#storage-migration-and-credential-versions)
+migration reserves the following actions. The browser management routes are hard-off.
+The membership lifecycle can emit a clearance when a fixed-role update removes an
+assignment. The journal uses its existing team, actor, target and time columns. Each action requires `outcome: succeeded` and `masterEpoch` and omits the
+credential's session ID. A clearance can also record a trusted user, SCIM token or system
+actor when the membership lifecycle removes the assignment.
+
+| Action | Additional details |
+| --- | --- |
+| `custom_role.created` | `roleId`, `newRevision`, `policyEpoch` |
+| `custom_role.revised` | `roleId`, `oldRevision`, `newRevision`, `policyEpoch` |
+| `custom_role.archived` | `roleId`, `oldRevision`, `policyEpoch` |
+| `membership.custom_role_assigned` | `roleId`, `newRevision`, `policyEpoch`, plus `oldRoleId` and `oldRevision` if replacing an assignment |
+| `membership.custom_role_cleared` | `roleId`, `oldRevision`, `policyEpoch` |
+| `team.custom_roles_enabled`, `team.custom_roles_disabled` | `oldPolicyEpoch`, `newPolicyEpoch` |
+
+Assignment and clearance also record `personalDataPermissionIds` when the role includes
+such grants. The database accepts only a distinct list of the catalogue's personal-data
+permission IDs. Role labels, proof identifiers and member personal data are excluded.
 
 ## SSO actions
 
@@ -313,15 +366,16 @@ Security failures (`sso_authentication.failed`, `sso_authentication.replay_rejec
 `sso_jit.refused` and `sso_link.conflicted`) have no business transaction, so
 `writeSsoSecurityFailure` writes each in a short transaction of its own, with the provider as
 target, once the request's own transaction has settled, never inside it; the request's
-rollback does not remove it, and the change writer refuses these actions. The actor is
+rollback does not remove it, and the change writer refuses these actions. The failure writer
+checks that the provider still exists and belongs to the team in the transaction that writes
+the audit event. The actor is
 anonymous, an external user or the signed-in user, with no credential or that user's session.
 Their details are redacted: a reason that is not on the list, such as a provider error, is
 recorded as `unclassified`, and a revision or correlation ID that is not a valid value is left
 out. At most 20 failures are recorded per provider and source (the failure action) in any 3,600
 seconds ([Audit limits](sso.md#audit-limits)); later failures in that window are dropped, so
-failed attempts cannot flood the journal. The tradeoff is that junk failures can fill a window
-and hide later failures of the same source until it slides; the writer reports each drop to
-its caller. When later steps emit them, SSO sign-ins and these bounded failures are the
+failed attempts cannot flood the journal. Each process reports a count of dropped failures
+by source in its logs without recording individual attempts. SSO sign-ins and these bounded failures are the
 exception to the access-log exclusion under [Not recorded](#not-recorded).
 
 ## Privacy, append-only behavior, and exclusions

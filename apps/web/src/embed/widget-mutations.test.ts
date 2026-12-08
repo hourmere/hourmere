@@ -2,9 +2,11 @@ import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { embedOrigin, publicBookingPath } from '@hourmere/core/embed'
 import { explicitLanguage } from '@hourmere/core/language'
+import { spacing } from '@hourmere/design-tokens'
 import { describe, expect, it, vi } from 'vitest'
 import { randomHex } from '../random.ts'
-import { widgetLanguage, widgetMessages } from './language.ts'
+import { widgetLanguage, widgetMessages, withWidgetMessages } from './language.ts'
+import { applyWidgetTheme } from './theme.ts'
 import type * as Widget from './widget.ts'
 
 function sourceCopy(mutate: (source: string) => string): typeof Widget {
@@ -20,11 +22,24 @@ function sourceCopy(mutate: (source: string) => string): typeof Widget {
     'embedOrigin',
     'publicBookingPath',
     'explicitLanguage',
+    'spacing',
     'randomHex',
     'widgetLanguage',
     'widgetMessages',
+    'withWidgetMessages',
+    'applyWidgetTheme',
     `${source}\nreturn { initInline }`,
-  )(embedOrigin, publicBookingPath, explicitLanguage, randomHex, widgetLanguage, widgetMessages)
+  )(
+    embedOrigin,
+    publicBookingPath,
+    explicitLanguage,
+    spacing,
+    randomHex,
+    widgetLanguage,
+    widgetMessages,
+    withWidgetMessages,
+    applyWidgetTheme,
+  )
 }
 
 function sandbox(module: typeof Widget, flag?: unknown, extra: Record<string, unknown> = {}) {

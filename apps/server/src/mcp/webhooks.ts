@@ -2,11 +2,13 @@ import { z } from '@hono/zod-openapi'
 import {
   createWebhook,
   deleteWebhook,
+  endWebhookSecretGrace,
   listWebhookDeliveries,
   listWebhooks,
   rotateWebhookSecret,
   updateWebhook,
   WebhookCreateInput,
+  WebhookRotateInput,
   type WebhookSettings,
   WebhookUpdateInput,
 } from '@hourmere/webhooks'
@@ -16,7 +18,7 @@ import {
   WebhookCreated,
   WebhookDeliveryCursor,
   WebhookDeliveryPage,
-  WebhookSecret,
+  WebhookRotated,
 } from '../routes/webhooks.ts'
 import { defineTool, type Tool } from './tools.ts'
 
@@ -101,9 +103,9 @@ export function webhookTools(deps: ServiceDeps & WebhookSettings): Tool[] {
       name: 'rotate_webhook_secret',
       title: 'Rotate a booking webhook signing secret',
       description:
-        'Replace the signing secret for a webhook in the organization bound to this credential. Requires a current organization owner or admin and full API key scope. Store the new signing secret from this response securely; later reads never return it. Each successful call replaces the previous secret.',
-      input: z.strictObject({ id: z.string() }),
-      output: WebhookSecret,
+        'Rotate the signing secret for a webhook in the organization bound to this credential. Requires a current organization owner or admin and full API key scope. Optional gracePeriodHours is an integer from 0 to 168 and defaults to 0, an immediate switch to a single signature. With a positive duration, both the new and immediately preceding secrets sign deliveries until graceEndsAt. Store the new secret securely from this response.',
+      input: WebhookRotateInput.extend({ id: z.string() }),
+      output: WebhookRotated,
       privateDiagnostics: true,
       annotations: {
         readOnlyHint: false,
@@ -111,8 +113,27 @@ export function webhookTools(deps: ServiceDeps & WebhookSettings): Tool[] {
         idempotentHint: false,
         openWorldHint: false,
       },
+      async run({ id, ...args }, call) {
+        return rotateWebhookSecret(serviceContext(deps, call.caller), deps, id, args)
+      },
+    }),
+    defineTool({
+      name: 'end_webhook_secret_grace',
+      title: 'End booking webhook signing secret grace',
+      description:
+        'Delete the previous signing secret for a webhook in the organization bound to this credential. Requires a current organization owner or admin and full API key scope. Subsequent deliveries use only the current secret. Succeeds when grace has already ended.',
+      input: z.strictObject({ id: z.string() }),
+      output: z.object({ ended: z.literal(true) }),
+      privateDiagnostics: true,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
       async run({ id }, call) {
-        return rotateWebhookSecret(serviceContext(deps, call.caller), deps, id)
+        await endWebhookSecretGrace(serviceContext(deps, call.caller), id)
+        return { ended: true as const }
       },
     }),
     defineTool({

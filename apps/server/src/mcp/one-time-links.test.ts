@@ -1,7 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
-import { inspect } from 'node:util'
 import { z } from '@hono/zod-openapi'
 import * as auth from '@hourmere/auth'
 import { createDb, type Db } from '@hourmere/db'
@@ -139,7 +138,6 @@ function framework<T>(name: string, change?: Change): T {
       MeetingPollRateLimitError: scheduling.MeetingPollRateLimitError,
       RoutingAdmissionError: scheduling.RoutingAdmissionError,
       MeetingPollKeyMismatchError: scheduling.MeetingPollKeyMismatchError,
-      inspect,
       hasUnsafeJsonText,
       redactOneTimeLogDetails,
       ProtocolError,
@@ -472,7 +470,7 @@ describe('one-time link MCP adapters and security mutations', () => {
     [
       'discovery',
       // biome-ignore lint/suspicious/noTemplateCurlyInString: exact source-copy mutation
-      ['|| !apiKeyAllows(caller, `mcp:${tool.name}`)) continue', '|| false) continue'],
+      ['!apiKeyAllows(caller, `mcp:${tool.name}`)', 'false'],
     ],
     ['hidden known dispatch', ['if (known && !visible.has(known.tool.name))', 'if (false)']],
   ] as const)('kills bypassing scope %s filtering', async (_name, change) => {

@@ -37,6 +37,11 @@ const STORAGE_LAYER =
 const ERROR_RECOGNISER = 'apps/server/src/sso-storage-errors.ts'
 // The modules that own SSO data access, each with the only tables it may name.
 const DATA_OWNERS: Readonly<Record<string, readonly string[]>> = {
+  'apps/server/src/ownership-transfer.ts': [
+    'sso_policies',
+    'sso_recovery_nominations',
+    'sso_recovery_owners',
+  ],
   'apps/server/src/sso-domains.ts': ['sso_domains'],
   'apps/server/src/sso-domain-recheck.ts': ['sso_domains'],
   'apps/server/src/sso-domain-retirement.ts': [
@@ -50,6 +55,9 @@ const DATA_OWNERS: Readonly<Record<string, readonly string[]>> = {
     'sso_domains',
     'sso_policies',
   ],
+  // Connection binding validates the selected provider and its verified domain.
+  'apps/server/src/scim-sso-binding.ts': ['sso_providers', 'sso_provider_domains', 'sso_domains'],
+  'apps/server/src/scim-claim-renewal.ts': ['sso_providers'],
   'apps/server/src/sso-policy.ts': [
     'sso_policies',
     'sso_providers',
@@ -109,6 +117,8 @@ const DATA_OWNERS: Readonly<Record<string, readonly string[]>> = {
     'sso_browser_proofs',
   ],
   'apps/server/src/sso-oidc-sign-in.ts': ['sso_providers'],
+  // Explicit SCIM claim enrollment checks the session, trust generation and reusable link.
+  'apps/server/src/sso-scim-claim.ts': ['sso_browser_proofs', 'sso_policies', 'sso_identity_links'],
   'apps/server/src/sso-saml-replay.ts': ['sso_replay_cache'],
   'apps/server/src/sso-saml-sign-in.ts': ['sso_attempts', 'sso_identity_links', 'sso_providers'],
   'apps/server/src/sso-saml-start.ts': ['sso_attempts'],
@@ -159,7 +169,10 @@ const DATA_OWNERS: Readonly<Record<string, readonly string[]>> = {
     'sso_policies',
     'sso_providers',
   ],
+  // The migration fixture exercises the provider-to-connection SET NULL cascade.
+  'packages/db/src/scim-identity-protections.ts': ['sso_providers'],
   'packages/db/src/scim-suspension.ts': ['sso_browser_proofs'],
+  'packages/db/src/audit.ts': ['sso_providers'],
 }
 // A table name as a whole identifier in any case (PostgreSQL folds unquoted identifiers),
 // its generated row type, or the storage test support. `sso_providers_guard` or

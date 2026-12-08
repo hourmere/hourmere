@@ -1,13 +1,35 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { embedQueryLanguage } from '../embed/language.ts'
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
+import { useLocation } from 'react-router'
+import { embedQueryLanguage } from '../embed/query-language.ts'
 import { EmbedLanguage } from '../i18n/runtime.tsx'
 import { BookingPage } from './BookingPage.tsx'
 import { EmbeddedContext, embedMessageContext } from './embed-context.ts'
+import { EmbedPaletteContext, readEmbedTheme } from './embed-theme.ts'
 import './embed.css'
 
 function EmbedFrame({ children }: { children: ReactNode }) {
   const [language] = useState(() => embedQueryLanguage(window.location.search))
+  const { search } = useLocation()
+  const [theme] = useState(() => readEmbedTheme(search))
   const root = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!theme.scheme) return
+    const html = document.documentElement
+    html.dataset.embedColorScheme = theme.scheme
+    return () => {
+      delete html.dataset.embedColorScheme
+    }
+  }, [theme.scheme])
+  useEffect(() => {
+    for (const warning of theme.warnings) console.warn(warning)
+  }, [theme.warnings])
   useEffect(() => {
     const target = embedMessageContext(),
       element = root.current
@@ -40,11 +62,20 @@ function EmbedFrame({ children }: { children: ReactNode }) {
   }, [])
   return (
     <EmbeddedContext.Provider value={true}>
-      <EmbedLanguage language={language}>
-        <div ref={root} className="embed-content">
-          {children}
-        </div>
-      </EmbedLanguage>
+      <EmbedPaletteContext.Provider value={theme}>
+        <EmbedLanguage language={language}>
+          <div
+            ref={root}
+            className="embed-content"
+            data-embed-radius={theme.radius}
+            style={
+              theme.hostFont ? ({ '--embed-font': theme.hostFont } as CSSProperties) : undefined
+            }
+          >
+            {children}
+          </div>
+        </EmbedLanguage>
+      </EmbedPaletteContext.Provider>
     </EmbeddedContext.Provider>
   )
 }

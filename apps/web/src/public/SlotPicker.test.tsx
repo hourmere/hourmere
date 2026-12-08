@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { darkTokens, tokens } from '@hourmere/design-tokens'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { type ComponentProps, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -9,7 +10,6 @@ import { SlotPicker, type SlotPickerPosition } from './SlotPicker.tsx'
 import type { WaitlistWindow } from './waitlist-window.ts'
 
 const styles = readFileSync('apps/web/src/public/SlotPicker.css', 'utf8')
-const tokens = readFileSync('apps/web/src/styles.css', 'utf8')
 const originalScroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView')
 afterEach(() => {
   if (originalScroll) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', originalScroll)
@@ -70,6 +70,51 @@ function positionProps(overrides: Partial<ComponentProps<typeof SlotPicker>> = {
     ...overrides,
   }
 }
+
+describe('slot picker time preferences', () => {
+  it.each([
+    ['auto', 'Sunday', 'Sunday, November 8', 'Saturday, November 14'],
+    ['monday', 'Monday', 'Monday, November 9', 'Sunday, November 15'],
+    ['sunday', 'Sunday', 'Sunday, November 8', 'Saturday, November 14'],
+    ['saturday', 'Saturday', 'Saturday, November 7', 'Friday, November 13'],
+  ] as const)(
+    'uses %s consistently for column order, Home and End',
+    async (weekStart, first, home, end) => {
+      const user = userEvent.setup()
+      render(
+        <SlotPicker
+          {...positionProps({ load: answerWith('2026-11-11T14:00:00Z') })}
+          timePreferences={{ clock: 'auto', weekStart }}
+        />,
+      )
+      const grid = within(screen.getByRole('grid'))
+      expect(grid.getAllByRole('columnheader')[0]?.getAttribute('abbr')).toBe(first)
+      const date = await grid.findByRole('button', { name: 'Wednesday, November 11, available' })
+      act(() => date.focus())
+      await user.keyboard('{Home}')
+      expect(document.activeElement?.getAttribute('aria-label')).toContain(home)
+      await user.keyboard('{End}')
+      expect(document.activeElement?.getAttribute('aria-label')).toContain(end)
+      await user.keyboard('{Home}')
+      expect(document.activeElement?.getAttribute('aria-label')).toContain(home)
+    },
+  )
+
+  it('relabels the selected day without reloading slots or changing the chosen instant', async () => {
+    const user = userEvent.setup()
+    const start = '2026-11-02T14:00:00.000Z'
+    const props = positionProps({ load: answerWith(start) })
+    const { rerender } = render(<SlotPicker {...props} />)
+    await user.click(await screen.findByRole('button', { name: 'Monday, November 2, available' }))
+    expect(screen.getByRole('button', { name: /^2:00\s*PM$/ })).toBeDefined()
+    const loads = vi.mocked(props.load).mock.calls.length
+
+    rerender(<SlotPicker {...props} timePreferences={{ clock: '24h', weekStart: 'saturday' }} />)
+    await user.click(screen.getByRole('button', { name: '14:00' }))
+    expect(props.onSelect).toHaveBeenCalledWith(slot(start))
+    expect(props.load).toHaveBeenCalledTimes(loads)
+  })
+})
 
 function expectPositionFallback() {
   const message = screen.getByText(positionFallback)
@@ -737,14 +782,9 @@ describe('slot picker CSS contracts', () => {
     expect(declaration(css, ':is(.public, .picker) .tz-toggle', 'border')).toBe(
       '1px solid var(--border-strong)',
     )
-    const themes = rules(tokens).filter((rule) => rule.selectorText === ':root')
-    expect(themes).toHaveLength(2)
-    for (const theme of themes) {
+    for (const theme of [tokens, darkTokens]) {
       expect(
-        contrast(
-          theme.style.getPropertyValue('--border-strong'),
-          theme.style.getPropertyValue('--surface'),
-        ),
+        contrast(theme['--hm-color-border-strong'], theme['--hm-color-surface']),
       ).toBeGreaterThanOrEqual(3)
     }
   })
@@ -767,9 +807,12 @@ describe('slot picker CSS contracts', () => {
       expect(rule.style.getPropertyValue('justify-self')).toBe('')
     }
     expect(declaration(css, '.picker .picker-calendar', 'width')).toBe('100%')
-    // Day labels follow the column width instead, so bold 22日 fits a 36px cell on one line.
+    // The calendar track selects a smaller type token inside narrow cards.
     expect(styles).toMatch(/\.picker \.picker-calendar \{[^}]*container-type: inline-size;/)
-    expect(styles).toMatch(/\.picker \.day \{[^}]*font-size: min\(1rem, 5\.3cqw\);/)
+    expect(declaration(css, '.picker .day', 'font-size')).toBe('var(--text-sm)')
+    expect(styles).toMatch(
+      /@container \(max-width: 264px\) \{\s*\.picker \.day \{\s*font-size: var\(--text-xs\);/,
+    )
   })
 
   it('adds a noninteractive fade above remaining slots', () => {

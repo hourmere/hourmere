@@ -7,6 +7,7 @@ import { requireSsoRetained } from '../sso.ts'
 import {
   REMOVE_SSO_IDENTITY_LINK,
   RemoveSsoIdentityLinkInput,
+  refuseHardOffSamlLinkRemoval,
   retireSsoIdentityLink,
   type SsoIdentityRecoveryDeps,
   UNLINK_SSO_ACCOUNT,
@@ -27,6 +28,18 @@ export function ssoIdentityRecoveryRoutes(deps: SsoIdentityRecoveryDeps): RouteM
       description: 'Required for writes and must match the current team.',
     }),
   })
+  const removalParams = z.object({ providerId: z.uuid(), linkId: z.uuid() })
+  const removalProtocolGuard: MiddlewareHandler<CallerEnv> = async (c, next) => {
+    const params = removalParams.safeParse(c.req.param())
+    if (params.success)
+      await refuseHardOffSamlLinkRemoval(
+        deps,
+        c.var.principal,
+        c.req.raw.headers,
+        params.data.providerId,
+      )
+    await next()
+  }
   const responses = {
     ...errorResponses({
       400: 'invalid_request',
@@ -50,7 +63,7 @@ export function ssoIdentityRecoveryRoutes(deps: SsoIdentityRecoveryDeps): RouteM
         tags: ['SSO'],
         summary: 'Retire the caller’s exact SSO identity link',
         description:
-          'Current team member browser session with independent mailbox proof and the link ID and generation from /me. Stays available while SSO_OIDC_ENABLED is off.',
+          'Current team member browser session with independent mailbox proof and the link ID and generation from /me. Stays available while the protocol setting is off.',
         security: [{ session: [] }],
         middleware: [...middleware] as const,
         request: {
@@ -84,12 +97,12 @@ export function ssoIdentityRecoveryRoutes(deps: SsoIdentityRecoveryDeps): RouteM
         tags: ['SSO'],
         summary: 'Retire another member’s exact SSO identity link',
         description:
-          'Team owner/admin browser session with fresh administration proof and the link generation from the provider inventory. Another owner must retire an owner’s link. Stays available while SSO_OIDC_ENABLED is off.',
+          'Team owner/admin browser session with fresh administration proof and the link generation from the provider inventory. Another owner must retire an owner’s link. Stays available while the protocol setting is off.',
         security: [{ session: [] }],
-        middleware: [...middleware] as const,
+        middleware: [...middleware, removalProtocolGuard] as const,
         request: {
           headers,
-          params: z.object({ providerId: z.uuid(), linkId: z.uuid() }),
+          params: removalParams,
           body: { required: true, content: json(RemoveSsoIdentityLinkInput) },
         },
         responses: {

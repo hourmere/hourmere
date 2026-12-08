@@ -50,9 +50,9 @@ unknown tools remain protocol errors. The table below comes from the shared auth
 registry, including each tool's modes and CLI equivalents. Regenerate it with
 `node scripts/generate-api-key-scope-docs.ts`.
 
-Routing operations return `routing_forms_disabled` until an operator enables routing.
-Routing forms are off by default. To enable them on a self-hosted instance, set
-`ROUTING_FORMS_ENABLED=true` and restart Hourmere. While routing is off, `tools/list`
+Routing operations return `routing_forms_disabled` while routing is off.
+Routing forms are on by default. To turn them off on a self-hosted instance, set
+`ROUTING_FORMS_ENABLED=false` and restart Hourmere. While routing is off, `tools/list`
 omits the eleven routing tools and direct calls return `routing_forms_disabled`.
 When enabled, discovery still follows the caller's key scope. See the
 [routing API guide](https://hourmere.com/docs/routing-forms-api) for examples and how
@@ -82,6 +82,8 @@ to pass a private continuation to the invitee.
 | `submit_meeting_poll_vote` | — | `polls vote` | `full, bookings` |
 | `withdraw_meeting_poll_vote` | — | `polls withdraw` | `full, bookings` |
 | `opt_out_meeting_poll_reminder` | — | `polls reminder-opt-out` | `full, bookings` |
+| `read_booking_handoff_offer` | — | `booking-handoff offer` | `full, read, bookings` |
+| `answer_booking_handoff_offer` | — | `booking-handoff answer` | `full, bookings` |
 | `list_routing_forms` | — | `routing-forms list` | `full, read` |
 | `get_routing_form` | — | `routing-forms get` | `full, read` |
 | `create_routing_form` | — | `routing-forms create` | `full` |
@@ -90,6 +92,7 @@ to pass a private continuation to the invitee.
 | `publish_routing_form` | — | `routing-forms publish` | `full` |
 | `preview_routing_form` | — | `routing-forms preview` | `full` |
 | `get_public_routing_form` | — | `routing-forms public` | `full, read, bookings` |
+| `get_public_team` | — | `team-home` | `full, read, bookings` |
 | `route_lead` | — | `routing-forms route` | `full, bookings` |
 | `resolve_routing_continuation` | — | `routing-forms resolve` | `full, bookings` |
 | `find_routed_slots` | — | `routing-forms slots` | `full, bookings` |
@@ -108,6 +111,7 @@ to pass a private continuation to the invitee.
 | `update_webhook` | — | `webhooks update` | `full` |
 | `delete_webhook` | — | `webhooks delete` | `full` |
 | `rotate_webhook_secret` | — | `webhooks rotate-secret` | `full` |
+| `end_webhook_secret_grace` | — | `webhooks end-secret-grace` | `full` |
 | `list_webhook_deliveries` | — | `webhooks deliveries` | `full, read` |
 | `whoami` | — | `whoami` | `full, read, bookings` |
 | `find_available_slots` | — | `slots` | `full, read, bookings` |
@@ -136,6 +140,7 @@ to pass a private continuation to the invitee.
 | `retry_conference` | — | `retry-meeting` | `full, bookings` |
 | `retry_calendar_copy` | — | `retry-calendar-copy` | `full, bookings` |
 | `get_profile` | — | `profile` | `full, read, bookings` |
+| `update_profile` | — | `update-profile` | `full` |
 | `list_event_types` | — | `catalog` | `full, read, bookings` |
 | `get_event_type` | — | `event` | `full, read, bookings` |
 | `set_event_type_notifications` | — | `set-event-notifications` | `full` |
@@ -175,20 +180,28 @@ to pass a private continuation to the invitee.
 
 <!-- api-key-scope-table:end -->
 
-OIDC single sign-on is off unless the operator sets `SSO_OIDC_ENABLED=true`; SAML is
-being built and no setting enables it. While OIDC is off, the SSO operations in these
-tables that add trust (sign-in, linking, provider and domain setup, enabling enforcement,
-delegation binding) return `404 sso_disabled`. The reads `list_sso_providers` and
-`get_sso_policy` (CLI `sso providers list` / `sso policy`), recovery and trust-reducing
-operations stay available to a team's owners and administrators, so stored configuration
-can still be inspected and removed.
+OIDC and SAML single sign-on are on by default. The operator can turn either protocol
+off with `SSO_OIDC_ENABLED=false` or `SSO_SAML_ENABLED=false`. Requests that add trust
+through a disabled protocol return `404 sso_disabled`, including sign-in, linking, provider
+setup and delegation binding. Domain setup, just-in-time admission and recovery enrollment
+require at least one enabled protocol. A team needs a usable provider on an enabled
+protocol to start requiring SSO. The reads `list_sso_providers` and `get_sso_policy`
+(CLI `sso providers list` / `sso policy`) remain available to team owners and administrators.
+Stored enforcement still applies. Turning a protocol off suspends its existing proofs and
+delegations. Re-enabling it restores their use before the original deadline if they still
+meet the other validity checks. Machine reads without a usable delegation on an enforced
+team return `sso_required`. Enrolled owners can use browser recovery, and trust-reducing
+operations retain their usual authorization and proof requirements.
 
-除非运营者设置 `SSO_OIDC_ENABLED=true`，否则 OIDC 单点登录保持关闭；SAML 仍在开发中，
-没有可启用它的设置。OIDC 关闭时，表中增加信任的 SSO 操作（登录、关联、身份提供方和域名
-配置、开启强制、委托绑定）返回 `404 sso_disabled`；上述两个读取操作、恢复操作和降低信任的
-操作对团队所有者和管理员保持可用，已保存的配置仍可查看和移除。
+OIDC 和 SAML 单点登录默认开启。运营者可设置 `SSO_OIDC_ENABLED=false` 或
+`SSO_SAML_ENABLED=false` 来关闭对应协议。通过已关闭协议增加信任的请求（如登录、关联、配置身份提供方和绑定
+委托）返回 `404 sso_disabled`。设置域名、即时入组和恢复登记需要至少启用一种协议；开启强制单点
+登录需要该协议上有可用的身份提供方。上述两个读取操作对团队所有者和管理员保持可用。已保存的
+强制要求继续生效。关闭协议会暂停其证明和委托，在原到期时间前重新启用且证明或委托仍有效时
+可以恢复使用。通过机器客户端读取已强制 SSO 的团队时仍需有效委托，否则返回 `sso_required`。
+已登记的所有者可通过浏览器恢复，降低信任的操作仍需通过原有的权限和证明验证。
 
-The operator can enable booking workflows with `WORKFLOWS_ENABLED=true`. While off,
+Booking workflows are enabled by default. When the operator sets `WORKFLOWS_ENABLED=false`,
 `tools/list` omits workflow tools. Direct calls can still read workflows and run
 history, disable a workflow, or delete it with the required scope and role. Creation,
 preview, enabling and other edits return `isError: true` with `workflows_disabled`
@@ -233,6 +246,35 @@ apply migrations and restart every role with the new code before allowing scoped
 Do not run old and new servers side by side once scoped keys exist: old servers treat
 scoped keys as full access. Use the supported backup/restore procedure for rollback.
 
+## Inspect team single sign-on
+
+Call `list_sso_providers` and `get_sso_policy` in the team bound to your connection.
+You must be a current team owner or administrator with a verified Hourmere email.
+Use a `read` or `full` API key or an authorized MCP OAuth connection with `mcp:tools`.
+Both tools remain available with both protocol settings off, subject to scope, role
+and team enforcement.
+
+Send either of these as the `params` object in a `tools/call` request.
+
+- `{"name":"list_sso_providers","arguments":{"limit":10}}`
+- `{"name":"get_sso_policy","arguments":{}}`
+
+The provider list returns `data` and `nextCursor`. Pass a non-null `nextCursor` as
+`cursor` in the next call for the same team. `limit` defaults to 50 and accepts 1–100.
+The policy reports `requireSso`, `admission`, `policyRevision` and `trustGeneration`.
+The tools return safe summaries without credentials, raw metadata or identity claims.
+
+An enforced team requires a usable SSO delegation on the calling key or OAuth grant.
+A missing, expired or suspended delegation yields an MCP result with `isError: true`
+and `sso_required`. In the browser, the credential owner can bind a delegation after
+fresh SSO verification. Its lease lasts up to 30 days and OAuth token refresh cannot
+extend it. Manage SSO configuration and recovery in the browser.
+See [delegated clients](sso.md#delegated-clients) and [single sign-on](https://hourmere.com/docs/sso).
+
+中文：当前团队所有者或管理员可用 `read` 或 `full` 密钥、或具有 `mcp:tools` 权限的
+OAuth 连接读取提供方和策略。两种协议关闭时仍可读取。已强制 SSO 的团队要求调用凭证具有
+有效委托，否则工具返回 `sso_required`。请在浏览器绑定委托、修改配置或执行恢复。
+
 ## Manage booking webhooks
 
 `list_webhooks` takes `{}` and returns `{ data: [...] }` with up to ten endpoint records
@@ -250,21 +292,27 @@ API key. IDs that are missing or belong to another organization return `webhook_
 
 `create_webhook` and `update_webhook` accept `booking.created`, `booking.rescheduled`,
 `booking.cancelled`, `booking.reschedule_requested`, `booking.reschedule_request_expired`,
-`booking.attendee_no_show_changed` and `workflow.executed` in `events`. Adding
-`workflow.executed` requires `WORKFLOWS_ENABLED=true`. While workflows are off, adding it
-returns `workflows_disabled` (REST 404). On create, it takes precedence over
+`booking.attendee_no_show_changed` and `workflow.executed` in `events`. With
+`WORKFLOWS_ENABLED=false`, adding `workflow.executed` returns `workflows_disabled`
+(REST 404). On create, it takes precedence over
 `webhooks_disabled` (REST 409).
 
-`rotate_webhook_secret` takes `{ id }` and requires a `full` API key. Each successful
-call replaces the signing secret and returns the new `{ secret }` once. Save it directly
-to the receiver's secret store and keep the result out of logs. Coordinate one rotation
-at a time so the receiver uses the most recent secret.
+`rotate_webhook_secret` takes `{ id, gracePeriodHours? }` and requires a `full` API key.
+Supply a whole number of hours from 0 through 168. Omitting `gracePeriodHours` or passing
+`0` switches immediately to the new secret and keeps deliveries single-signed.
+The result `{ secret, graceEndsAt }` contains the one-time new signing secret and UTC
+deadline, which is the rotation time for an immediate switch. Save the secret directly
+to the receiver's secret store and keep the result out of logs. With a positive grace
+duration, deliveries carry both signatures until the deadline.
+Call `end_webhook_secret_grace` with `{ id }` and a `full` key to remove the previous
+secret early. The tool returns `{ "ended": true }` and succeeds if grace already ended.
+See the [rotation protocol](webhook-rotation.md) for receiver migration.
 
 `list_webhook_deliveries` takes `{ id, after? }` and accepts a `read` or `full` API key.
 It returns `{ data, nextAfter }` with up to fifty delivery metadata rows from the last
 thirty days, newest first. Omit `after` for the first page, then pass `nextAfter` as
-`after` until it is null. Payloads, headers and secrets are omitted. Rotation and
-history both return `webhook_not_found` for missing or out-of-organization endpoints.
+`after` until it is null. Payloads, headers and secrets are omitted. Rotation, end of
+grace and history return `webhook_not_found` for missing or out-of-organization endpoints.
 Treat `Webhook.events` and `WebhookDelivery.eventType` as open enums and ignore unknown
 event types. Every delivery record has a required UUID `bookingId`.
 
@@ -278,7 +326,10 @@ for supported events, URL policy and configuration.
 所有操作均检查凭证所属组织及当前角色。创建仅返回一次签名密钥，请保存到接收端的密钥存储。
 `update_webhook` 和 `delete_webhook` 均需要 `full` 密钥。更新可修改订阅事件和启用状态，
 目标 URL 固定。删除会清除保留的投递记录。不存在或属于其他组织的端点均返回 `webhook_not_found`。
-`rotate_webhook_secret` 需要 `full` 密钥，每次成功轮换仅在本次响应中返回新签名密钥。
+`rotate_webhook_secret` 需要 `full` 密钥，仅在本次响应中返回新签名密钥及宽限期截止时间
+`graceEndsAt`。`gracePeriodHours` 可指定 0 至 168 的整数小时数。省略或传入 `0` 会立即切换到
+新密钥，投递继续使用单个签名。
+`end_webhook_secret_grace` 也需要 `full` 密钥，可提前结束宽限期并移除旧密钥。
 `list_webhook_deliveries` 接受 `read` 或 `full` 密钥，每页最多返回最近 30 天的 50 条元数据。
 下一页将 `nextAfter` 作为 `after` 传入，直至其为 null。投递历史不包含正文、请求头或密钥。
 工作流关闭时，新增 `workflow.executed` 订阅会返回 `workflows_disabled`
@@ -413,6 +464,15 @@ Creation requires `slug`, `title` and `durationMinutes`; omitting the list creat
 See [multiple meeting lengths](https://hourmere.com/docs/multiple-durations) for examples,
 update compatibility, invitee selection, rescheduling and shared-rule limits.
 
+## Configure paid bookings
+
+`create_event_type` and `update_event_type` accept `payment`, with a lower-case currency and
+one price in integer minor units for each offered duration. Omit the field to keep prices
+on update, or send `null` to make future bookings free. `get_event_type` shows the saved
+price and availability. The same full-key and ownership checks apply as for other event
+type edits. `find_available_slots` can list paid event slots. Invitees pay through hosted
+Checkout on the public booking page. See [Paid bookings](https://hourmere.com/docs/payments).
+
 ## Store organization branding
 
 `get_branding` reads the current organization's saved logo reference, primary color and
@@ -437,6 +497,10 @@ Configure an ordered `locations` list through the event-type create/update opera
 and choose `locationOptionId` for slot availability and booking. An invitee-phone option additionally requires
 `inviteePhone`, normalized to E.164 after removing common phone separators.
 CLI `slots` and `book` accept `locationOptionId` in their JSON input files.
+For a single-host event with a Microsoft writeback destination, the host enables
+`kind: "microsoft_teams"` in their own signed-in session. MCP and CLI can book configured
+Teams events. Configuration changes that require a host session return
+`microsoft_teams_host_session_required` through both clients.
 Rescheduling keeps the original choice. See [meeting location choices](https://hourmere.com/docs/location-choices)
 for configuration examples, public discovery, compatibility and conference rules.
 
@@ -474,6 +538,10 @@ saving changes: `1440` means exactly 24 hours. With `cancelCutoffMinutes: 1440` 
 The exact deadline instant is closed; 1 millisecond before it remains eligible, subject
 to the other booking rules. Host actions still require the caller to host the booking;
 team-admin status alone grants no extra MCP/CLI or API-key access.
+
+Cancellation of a confirmed, Checkout-bound paid booking requests a full refund.
+Rescheduling keeps its original duration and payment. These actions keep the existing
+booking permissions and invitee deadlines. [Paid booking changes](https://hourmere.com/docs/payments#cancel-or-reschedule-a-paid-booking).
 
 ## Export bookings without filling agent context
 
@@ -731,6 +799,26 @@ are available without a flag.
 投票需完整选项、`consent: true` 和 `expectedBallotRevision`；过期版本返回
 `poll_changed`，应重新读取并核对，不要自动重试。退订使用专用邮件令牌。
 浏览器投票页面和主持人管理工具已提供，无功能开关。
+
+## Private booking handoff offers
+
+The tools `read_booking_handoff_offer` and `answer_booking_handoff_offer`
+require the recipient's private `token` from the offer email. API keys authorize the
+connection and tool access only. Reading allows `read`, `bookings` or `full` scope.
+Answering requires `bookings` or `full` scope and the exact reviewed `version`.
+Submit `decision` as `accept` or
+`decline` after the recipient chooses. Declining closes the offer version.
+A decision by itself leaves the original booking confirmed. A successful answer
+consumes the token. Repeating the request returns `handoff_offer_unavailable`.
+
+Use `booking-handoff offer --input -` and `booking-handoff answer --input -` in
+the CLI. Both take JSON on standard input. Keep the token out of command arguments,
+shell history and logs. These operations require `DEPARTURE_HANDOFFS_ENABLED=true`, which
+defaults to off. See [the participant flow](member-departure-handoff.md#staged-participant-flow).
+
+中文：交接工具要求邮件中该收件人的私密令牌。密钥只用于连接和工具访问。
+查看允许 `read`、`bookings` 或 `full`，答复允许 `bookings` 或 `full`，并需要刚核对的版本。
+CLI 通过 `--input -` 从标准输入接收 JSON。这两个操作需要实例启用交接功能，默认关闭。
 
 ## Duplicate an event type
 

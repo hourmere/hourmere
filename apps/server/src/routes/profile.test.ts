@@ -7,6 +7,7 @@ import {
   openApiDocument,
   PUBLIC_URL,
   productApp,
+  resolve,
   responseAndRequestStrictness,
   type TestApp,
 } from './test-app.ts'
@@ -19,6 +20,34 @@ describe('profile routes in the OpenAPI document', () => {
     expect(responseAndRequestStrictness(doc, ['/api/v1/profile', '/api/v1/profile/name'])).toEqual({
       closedResponses: [],
       openRequests: [],
+    })
+  })
+
+  it('keeps legacy profile writes valid and the original read fields available', async () => {
+    const doc = await openApiDocument(productApp({} as Db))
+    const route = doc.paths['/api/v1/profile']
+    const request = route?.put?.requestBody?.content?.['application/json']?.schema
+    const response = route?.get?.responses['200']?.content?.['application/json']?.schema
+    if (!request || !response) throw new Error('Missing profile PUT or GET schema')
+
+    const input = resolve(doc, request)
+    expect(input.required).toHaveLength(3)
+    expect(input.required).toEqual(expect.arrayContaining(['handle', 'timeZone', 'locale']))
+    expect(input.properties).toMatchObject({
+      clock: { type: 'string' },
+      weekStart: { type: 'string' },
+    })
+
+    const output = resolve(doc, response)
+    expect(output.required).toEqual(
+      expect.arrayContaining(['handle', 'timeZone', 'locale', 'createdAt', 'updatedAt']),
+    )
+    expect(output.properties).toMatchObject({
+      handle: { type: 'string' },
+      timeZone: { type: 'string' },
+      locale: { type: 'string' },
+      createdAt: { type: 'string', format: 'date-time' },
+      updatedAt: { type: 'string', format: 'date-time' },
     })
   })
 
@@ -150,6 +179,8 @@ describe.skipIf(!serverUrl)('profile routes', () => {
       handle: 'ada',
       timeZone: 'Europe/Berlin',
       locale: 'en-GB',
+      clock: 'auto',
+      weekStart: 'auto',
       createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/),
       updatedAt: expect.stringMatching(/Z$/),
     })
@@ -158,6 +189,54 @@ describe.skipIf(!serverUrl)('profile routes', () => {
     const replaced = await api.put('/api/v1/profile', { ...valid, handle: 'ada-l' })
     expect(replaced.status).toBe(200)
     expect(replaced.body).toMatchObject({ handle: 'ada-l' })
+  })
+
+  it('persists preferences across old-client saves and keeps them private to their owner', async () => {
+    const owner = await createTestUser(t.db)
+    const visitor = await createTestUser(t.db)
+    const api = t.as(owner.principal)
+    const input = { ...valid, handle: 'time-preference-owner' }
+    expect(
+      await api.put('/api/v1/profile', { ...input, clock: '24h', weekStart: 'saturday' }),
+    ).toMatchObject({ status: 201, body: { clock: '24h', weekStart: 'saturday' } })
+    const visitorApi = t.as(visitor.principal)
+    const visitorInput = { ...valid, handle: 'time-preference-visitor' }
+    expect((await visitorApi.put('/api/v1/profile', visitorInput)).status).toBe(201)
+    expect(
+      await visitorApi.put('/api/v1/profile', { ...visitorInput, userId: owner.id, clock: '12h' }),
+    ).toMatchObject({ status: 400, body: { error: 'invalid_request' } })
+    expect(await visitorApi.get('/api/v1/profile')).toMatchObject({
+      status: 200,
+      body: { handle: visitorInput.handle, clock: 'auto', weekStart: 'auto' },
+    })
+    const legacySave = await api.put('/api/v1/profile', { ...input, locale: 'de' })
+    expect(legacySave).toMatchObject({
+      status: 200,
+      body: {
+        handle: input.handle,
+        timeZone: 'Europe/Berlin',
+        locale: 'de',
+        clock: '24h',
+        weekStart: 'saturday',
+      },
+    })
+    expect(await api.get('/api/v1/profile')).toEqual(legacySave)
+
+    const f = createFixtures(t.db)
+    await f.schedule(owner.id, { timeZone: 'Europe/Berlin' })
+    await f.eventType(owner.principal.organization.id, owner.id, { slug: 'intro' })
+    const publicEvent = await t.anonymous.get(`/api/v1/public/${input.handle}/intro`)
+    expect(publicEvent.status).toBe(200)
+    expect(JSON.stringify(publicEvent.body)).not.toMatch(/"(?:clock|weekStart)"/)
+
+    expect(await api.put('/api/v1/profile', { ...input, clock: 'auto' })).toMatchObject({
+      status: 200,
+      body: { clock: 'auto', weekStart: 'saturday' },
+    })
+    expect(await api.get('/api/v1/profile')).toMatchObject({
+      status: 200,
+      body: { clock: 'auto', weekStart: 'saturday' },
+    })
   })
 
   it.each<[string, Record<string, unknown>, number, string]>([
@@ -172,6 +251,9 @@ describe.skipIf(!serverUrl)('profile routes', () => {
     ['a missing field', { locale: undefined }, 400, 'invalid_request'],
     ['a field of the wrong type', { handle: 42 }, 400, 'invalid_request'],
     ['an unknown field', { nickname: 'x' }, 400, 'invalid_request'],
+    ['an unknown clock preference', { clock: 'h24' }, 400, 'invalid_request'],
+    ['an unknown week start', { weekStart: 'friday' }, 400, 'invalid_request'],
+    ['a null preference', { clock: null }, 400, 'invalid_request'],
   ])('refuses %s', async (_, change, status, error) => {
     const user = await createTestUser(t.db)
     const res = await t

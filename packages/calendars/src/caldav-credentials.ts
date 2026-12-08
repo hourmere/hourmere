@@ -2,14 +2,20 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { CalendarConnections } from '@hourmere/db'
 import type { Insertable } from 'kysely'
 import { z } from 'zod'
+import { ICLOUD_CALDAV_BOOTSTRAP, icloudShardOriginPattern } from './caldav-icloud.ts'
 import { redactCalDavField } from './caldav-redaction.ts'
 import { decryptCredential, encryptCredential } from './credentials.ts'
 
-/** Server-only input. Never include this object in logs or public responses. */
+/**
+ * Server-only input. Pass decrypted credentials directly; spreading them drops
+ * the non-enumerable username and password. Keep them out of logs and responses.
+ */
 export interface CalDavCredentials {
   serverUrl: string
-  username: string
-  password: string
+  readonly username: string
+  readonly password: string
+  /** Present only for an explicit iCloud preset at the Apple bootstrap URL. */
+  readonly icloud?: { readonly shardOrigin?: string | undefined } | undefined
 }
 
 export type CalDavCredentialRecord = Pick<
@@ -33,6 +39,9 @@ const payload = z.object({
     .max(1024)
     .refine((value) => noControls(value) && !value.includes(':')),
   password: z.string().min(1).max(8192).refine(noControls),
+  icloud: z
+    .object({ shardOrigin: z.string().regex(icloudShardOriginPattern).optional() })
+    .optional(),
 })
 
 function canonicalServerUrl(value: string): string {
@@ -64,6 +73,7 @@ export function createCalDavCredentialRecord(
   userId: string,
   input: CalDavCredentials,
   connectionId?: string,
+  icloud = input.icloud,
 ): Insertable<CalendarConnections> & CalDavCredentialRecord {
   try {
     if (!userId) throw new Error()
@@ -72,10 +82,12 @@ export function createCalDavCredentialRecord(
       serverUrl: input.serverUrl,
       username: input.username,
       password: input.password,
+      icloud,
       version: 1,
     })
     if (!parsed.success) throw new Error()
     const value = { ...parsed.data, serverUrl: canonicalServerUrl(parsed.data.serverUrl) }
+    if (value.icloud && value.serverUrl !== ICLOUD_CALDAV_BOOTSTRAP) throw new Error()
     const record = {
       id: connectionId ?? randomUUID(),
       user_id: userId,
@@ -96,7 +108,7 @@ export function createCalDavCredentialRecord(
   }
 }
 
-/** Internal transport use only; never return decrypted credentials from a service/API. */
+/** Pass the returned object directly to internal callers; spread omits both secrets. */
 export function readCalDavCredentials(
   key: Buffer,
   record: CalDavCredentialRecord,
@@ -107,15 +119,19 @@ export function readCalDavCredentials(
       JSON.parse(decryptCredential(key, aad(record), record.credentials)),
     )
     if (!parsed.success) throw new Error()
-    const { serverUrl, username, password } = parsed.data
+    const { serverUrl, username, password, icloud } = parsed.data
     if (
       canonicalServerUrl(serverUrl) !== serverUrl ||
-      identity(serverUrl, username) !== record.external_account_id
+      identity(serverUrl, username) !== record.external_account_id ||
+      (icloud && serverUrl !== ICLOUD_CALDAV_BOOTSTRAP)
     ) {
       throw new Error()
     }
     return redactCalDavField(
-      redactCalDavField({ serverUrl, username, password }, 'password'),
+      redactCalDavField(
+        { serverUrl, username, password, ...(icloud ? { icloud } : {}) },
+        'password',
+      ),
       'username',
     )
   } catch {

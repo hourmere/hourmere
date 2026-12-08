@@ -96,6 +96,23 @@ including stale receipts; no new manage link or ICS can be issued. The local imp
 is documented in the [repository operator guide](https://github.com/hourmere/hourmere/blob/main/docs/calcom-import.md);
 it adds no network import endpoint.
 
+### Paid booking additions
+
+Authenticated event-type settings add optional write field `payment`, containing one
+lower-case `currency` and a `prices` array of `{durationMinutes, amountMinor}`, or `null`
+to clear prices. Omission keeps saved prices on update. The response adds `payment` and
+`paymentAvailability`. Public instance discovery exposes `eventTypePaymentAvailability`.
+Clients must tolerate absent fields from older servers and display unknown availability
+values neutrally. MCP and CLI accept the same payment settings. Existing ownership, team
+and key-scope rules apply. Valid pricing requires an eligible personal event and verified
+Stripe test-mode configuration with the operator switch on.
+
+Public Checkout starts with a random idempotency key and the invitee's displayed price.
+Status and release use the private capability from checkout creation. Payment and refund
+states can gain new values. Booking details read by a host or by invitee manage token add
+optional `payment`, with the original amount, currency and refund state. Only a host read
+includes the Stripe Dashboard link. [Paid bookings](/docs/payments).
+
 ### Booking source compatibility
 
 `Booking.source` adds `"import"` to the response values `"web"`, `"embed"`, `"api"`
@@ -272,7 +289,8 @@ an invalid-input error when enforcing the same schema validation as the transpor
 
 An optional `field` string identifies a stable validation field name. Known values are
 `successRedirect`, `successRedirect.url`, `successRedirect.parameters`,
-`successRedirect.includeInviteePersonalData` and `successRedirect.allowEmbedParent`.
+`successRedirect.includeInviteePersonalData`, `successRedirect.allowEmbedParent` and
+`responses.<questionId>` for a rejected routed booking answer.
 New values may appear within `/api/v1`; clients must ignore unknown values and fall back
 to the error code and optional message. The published schema is an open string, not a
 closed enum. The field may be absent, including when talking to older servers.
@@ -441,6 +459,35 @@ then restart all roles with the new code before using scoped keys. Never run old
 servers side by side once scoped keys exist: old code treats them as full access. Use the
 supported backup/restore procedure for rollback.
 
+### Team single sign-on
+
+Read provider summaries at `GET /api/v1/team/sso/providers` and the team policy at
+`GET /api/v1/team/sso/policy` as a current, verified team owner or administrator.
+REST accepts a browser session or a `read` or `full` API key for the team. On an
+enforced team use a session with live SSO proof or a key with a usable delegation.
+A machine request missing that delegation gets `403 sso_required`. An enrolled
+owner can also read these two resources from the browser with a live recovery grant.
+When recovering from another space, send the grant's team ID in `X-Expected-Organization-Id`.
+
+SSO writes under `/api/v1/team/sso` require a browser session, its exact same-origin
+`Origin` and `X-Expected-Organization-Id` for the intended team. Omit the
+`Authorization` header. Follow the operation's proof and revision requirements.
+When a write returns `403 sso_reauthentication_required`, complete its returned
+`proofMethods` in the same browser and retry the same input with the returned
+`attemptId` as `proofAttemptId`. Use a fresh recovery verification for each
+recovery-authorized write.
+
+Both protocol settings default to on. The two reads remain available to authorized
+callers in every settings combination. Trust-adding requests through an off protocol
+return `404 sso_disabled` and stored team enforcement continues.
+See the [REST quickstart](/docs/rest#read-team-single-sign-on-configuration)
+and [operation contracts](https://github.com/hourmere/hourmere/blob/main/docs/sso.md#proposed-rest-mcp-and-cli-contracts).
+
+中文：读取提供方与策略需要当前团队所有者或管理员权限。强制 SSO 的团队还要求浏览器证明，
+或密钥的有效委托。SSO 写入仅接受同源浏览器会话，须提供目标团队的
+`X-Expected-Organization-Id` 并省略 `Authorization`。如需新鲜证明，在同一浏览器完成后
+用原输入及 `proofAttemptId` 重试。两种协议默认开启，关闭协议时已有强制策略继续生效。
+
 ### Browser organization context
 
 Better Auth's `/api/auth/organization/*` endpoints require browser sessions. Any
@@ -532,6 +579,7 @@ The existing covered endpoints are:
 | Change subscriptions or pause a webhook | `PATCH /api/v1/webhooks/{id}` |
 | Delete a webhook | `DELETE /api/v1/webhooks/{id}` |
 | Rotate a webhook signing secret | `POST /api/v1/webhooks/{id}/rotate-secret` |
+| End a webhook's secret rotation grace | `POST /api/v1/webhooks/{id}/end-secret-grace` |
 | Cancel a current-team booking as an administrator | `POST /api/v1/team/bookings/{id}/cancel` |
 | Invite or resend an invitation | `POST /api/auth/organization/invite-member` |
 | Revoke an invitation | `POST /api/auth/organization/cancel-invitation` |
@@ -555,6 +603,22 @@ without context from becoming a personal creation after switching or losing team
 and prevents a switch into a team from retargeting an unsaved personal draft.
 Organization writes and context transitions in the same browser session are ordered across
 server processes, so a switch cannot overtake an already checked organization write.
+
+**Team details.** The settings form sends the exact name and slug it opened with, encoded
+with `encodeURIComponent`, as `X-Expected-Team-Name` and `X-Expected-Team-Slug`.
+`POST /api/auth/organization/update` compares both under the organization write lock.
+A failed comparison returns HTTP 409 `TEAM_SETTINGS_CHANGED`, with guidance to reload
+the details. Send both headers together. Omitting both preserves the existing protocol
+for callers that supply only the expected organization. Creating or changing an address
+requires 1–64 ASCII letters, digits or inner hyphens, starting and ending with a letter
+or digit. Invalid addresses return HTTP 400 `ORGANIZATION_SLUG_INVALID` and reserved
+names return HTTP 400 `ORGANIZATION_SLUG_RESERVED`. New and edited slugs are saved in lowercase.
+An update to an address claimed or held by another team returns HTTP 400
+`ORGANIZATION_SLUG_ALREADY_TAKEN`, including concurrent claims. The previous address is
+held for the same team to reclaim for 90 days. Public links move to the new address
+immediately. Old links, including booking links in sent waitlist emails, do not redirect.
+Team settings use the browser-session organization endpoint. MCP and CLI credentials
+cannot change team details.
 
 Session webhook writes require the same header, including personal-organization writes,
 and recheck the live session context inside the locked mutation transaction. Missing or
@@ -604,6 +668,39 @@ to be a host.
 
 ### Team roles
 
+Custom roles are unavailable. The [proposed custom roles design](https://github.com/hourmere/hourmere/blob/main/docs/custom-roles.md)
+covers the planned catalogue and compatibility with existing credentials.
+
+The browser paths under `/api/v1/teams/{teamId}` return `404 custom_roles_disabled`
+while the feature is hard-off. The existing invitation, team role and booking
+permissions continue to apply.
+
+When enabled, `GET /permissions` lists supported team-level fixed decisions and
+current custom grants for the session. Individual actions still check objects and
+fields. Only a fixed Owner can manage definitions or assignments. Writes require
+same-origin browser requests, `X-Expected-Organization-Id` and fresh verification
+bound to the input and target. Role edits carry an expected revision, and member
+edits carry the expected authorization generation and role revision. Stale edits
+return `409 role_revision_conflict`. Role archival requires all assignments to be
+cleared first.
+
+The event types, routing forms and workflows pages still show controls based on fixed
+roles. Server authorization governs every action. Align these pages with effective
+permissions before rollout. After an instance has used custom roles, turning off
+the instance runtime switch makes `POST /api/v1/teams/{teamId}/permissions/renew`
+return `404 custom_roles_disabled`. Members with an authorization generation greater
+than 1 can renew once the operator turns the switch back on.
+
+中文：自定义角色尚未开放，相关接口统一返回 `404 custom_roles_disabled`。现有邀请、
+成员角色及预约权限继续适用。开放后，仅固定所有者可通过同源浏览器会话管理角色和分配，
+写入须提供预期团队和版本，并重新验证身份。保存时版本不一致会返回
+`409 role_revision_conflict`。
+
+活动类型、路由表单和工作流页面仍按固定角色显示控件，每次操作均以服务端授权为准。
+正式启用前须对齐这些页面的权限显示。实例使用过自定义角色后，关闭实例运行时开关会使
+权限续签接口返回 `404 custom_roles_disabled`。授权代际大于 1 的成员须等到开关恢复后
+才能续签。
+
 Team invitations default to `member`; owners and admins may invite only that role,
 including when resending. Historical invitations with an elevated or custom stored role
 cannot be resent or accepted. Revoke them and issue a new member invitation instead.
@@ -626,9 +723,9 @@ an otherwise ineligible address.
 
 Only a current verified team owner may assign the fixed `admin` or `member` role.
 Owner targets cannot be demoted, including by themselves; only their own safe departure
-is allowed. Admins cannot change roles, including their own. Assigning `owner` and custom roles is
-unavailable; full ownership transfer is not offered at launch. Stored comma-separated
-roles are checked as exact role tokens.
+is allowed. Admins cannot change roles, including their own. Ordinary role management
+blocks assignment of `owner` and custom roles. Stored comma-separated roles are checked
+as exact role tokens.
 
 Role changes, removal and departure retain the same organization row `FOR UPDATE` lock
 and defensive current-owner check inside the membership write transaction. Owner-target
@@ -646,14 +743,35 @@ denial instead.
 Team deletion at `/api/auth/organization/delete` returns
 `403 TEAM_OPERATION_NOT_SUPPORTED`, including trusted server-side calls, before any
 cascade can delete booking history. Owner assignments through `update-member-role`
-return `403 TEAM_MANAGEMENT_ACCESS_DENIED`; this instance exposes no separate ownership
-transfer endpoint. Personal-organization protections remain unchanged.
+return `403 TEAM_MANAGEMENT_ACCESS_DENIED`. Personal-organization protections remain unchanged.
 
 These rules apply to direct Better Auth requests as well as the web app. Policy denials
 use HTTP 403 `TEAM_MANAGEMENT_ACCESS_DENIED` in Better Auth's error shape; missing and
 inaccessible role targets receive the same denial. Browser context mismatches use the
 409 or uniform 403 rules above. The server-only Better Auth add-member operation is not an HTTP
 onboarding path; joining a team requires accepting a member invitation.
+
+### Team ownership transfer
+
+Instances can enable a dedicated transfer in **Settings → Members** with
+`TEAM_OWNERSHIP_TRANSFER_ENABLED=true`. A verified current owner offers ownership to a
+verified, manually managed member or admin. For 24 hours the named recipient can accept
+or decline the offer. Acceptance promotes the recipient to owner and makes the initiator
+an admin in the same transaction. The current roles stay in effect while the offer is
+pending and after a decline, revocation, expiry or invalidation. Personal calendars,
+provider authorizations and existing agent credentials retain their original bindings.
+
+The dashboard uses `GET` and `POST` on `/api/v1/teams/{teamId}/ownership-transfer` and
+`POST` on its `/{transferId}/confirm`, `/{transferId}/decline` and `/{transferId}/revoke`
+subpaths. Each request needs a verified browser session and `X-Expected-Organization-Id`.
+Writes also need the exact instance `Origin`. Requests carrying `Authorization` are
+refused. The offer and acceptance require fresh mailbox verification or enforced SSO
+step-up. Revocation is available to current verified owners, while only the original
+recipient can decline. These operations have no MCP or CLI equivalent.
+
+中文：实例开启功能后，所有者可在「设置 → 成员」向已验证的普通成员或管理员发起转移。
+接收人可在 24 小时内接受或拒绝。接受后，接收人成为所有者，发起人成为管理员。
+发起和接受需要在各自的浏览器会话重新验证。个人日历、第三方授权和现有代理凭证仍绑定原身份。
 
 ### Team invitation delivery summaries
 
@@ -848,9 +966,10 @@ See the [full safe departure contract](https://github.com/hourmere/hourmere/blob
 
 ### Integration settings
 
-The user's own `full` API keys have the same non-credential settings access as browser sessions:
-list calendar connections/status, refresh their calendar list, choose conflict calendars,
-set/clear the writeback destination and sync a selected calendar now. They may also list
+The user's own `full` API keys can list Google and Microsoft calendar connections and status,
+refresh their calendar list, choose conflict calendars, set or clear the writeback destination
+and sync a selected calendar. CalDAV connection metadata and settings require the owner's
+browser session. API key listings omit any CalDAV writeback destination. API keys may also list
 their Zoom connections and select their own meeting-mode connection for automatic Zoom
 on personal or single-host team event types they actually host. Connections belong to the
 user across organizations; event-type writes still require the acting organization's
@@ -1322,6 +1441,25 @@ uses. Its owner keeps the profile, and must pick a new handle the next time they
 Existing bookings stay reachable through their manage links, which do not involve the handle.
 
 
+### Microsoft Teams locations
+
+Event-type `location` and `locations` accept the additive kind `microsoft_teams`.
+Use `{"kind":"microsoft_teams"}` for `location` and add an `id` for each option in
+`locations`. Only a single assigned host with an active Microsoft writeback destination
+can use it. Enabling it, changing the assigned host, reactivating it, or duplicating the
+event type requires the assigned host's signed-in session and existing edit permission.
+REST returns `403 microsoft_teams_host_session_required` if that session is missing.
+MCP and CLI return the same error code. With Microsoft Calendar disabled on the instance,
+Teams slot and booking requests return `409 location_unavailable` in REST and the same
+domain error in MCP and CLI.
+
+Public event metadata exposes the kind and normal option metadata. Authorized booking
+responses may add `location.status` and `location.url` for Teams. Known statuses are
+`join_url_pending`, `ready`, `teams_unavailable` and `writeback_failed`. Clients must tolerate additional
+statuses and the absence of either field. A Teams join URL requires host access or the
+invitee’s booking capability. A team-administration detail may expose the kind alone.
+See [Microsoft Teams setup and availability](/docs/microsoft-calendar#add-microsoft-teams-to-an-event-type).
+
 ### Legacy event location updates
 
 Protected event-type `location` remains a read/write compatibility projection of the
@@ -1379,9 +1517,9 @@ after a lost response before deciding to move the successor.
 Individual, collective and explicitly activated round-robin team event types have a public page at `/team/{teamSlug}/{slug}`. The matching
 API is `GET /api/v1/public/teams/{handle}/{slug}`, with `/slots` and `POST /bookings` suffixes
 as on personal pages; `handle` here is the organization slug in its exact stored case.
-Organization slug uniqueness is case-sensitive, so these routes preserve case and never
-choose a different team by lowercasing it. Event type slugs remain lowercase. Team slugs
-are 1–64 ASCII letters/digits/inner hyphens and may not be reserved names.
+Organization slug uniqueness is case-insensitive. New and edited team slugs are lowercase,
+and links to legacy slugs still use the stored case. Event type slugs remain lowercase.
+Team slugs are 1–64 ASCII letters, digits or inner hyphens and may not be reserved names.
 
 The event response includes `team: { name, slug }` in addition to its host and the usual
 public fields. Personal organizations and personal event types cannot be reached through

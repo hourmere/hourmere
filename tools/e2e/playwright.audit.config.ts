@@ -1,9 +1,10 @@
-import { defineConfig, devices } from '@playwright/test'
+import { defineConfig } from '@playwright/test'
+import { desktopAndMobileAuditProjects } from './audit-projects.ts'
 import type { FixtureOptions } from './fixtures.ts'
 import functional from './playwright.config.ts'
 
 const suite = process.env.HOURMERE_UI_SUITE ?? 'layout'
-if (!['layout', 'a11y', 'visual', 'cross-engine'].includes(suite)) {
+if (!['layout', 'a11y', 'visual', 'cross-engine', 'pseudo-layout'].includes(suite)) {
   throw new Error('Unknown UI measurement suite')
 }
 // Playwright ignores undefined project overrides when merging use options.
@@ -20,15 +21,30 @@ export default defineConfig<FixtureOptions>({
     navigationTimeout: 15_000,
   },
   testIgnore: [],
+  grep: suite === 'cross-engine' ? /(?:^|\s)@cross-engine(?:\s|$)/ : undefined,
   // The host-copy regression checks paste from the system clipboard across engines.
   // Serialize this lane so another browser cannot replace its clipboard mid-assertion.
   workers: suite === 'cross-engine' ? 1 : functional.workers,
+  // Test titles are static. Keep individual durations in CI logs for shard tuning.
+  reporter: ['layout', 'a11y', 'pseudo-layout'].includes(suite) ? 'list' : functional.reporter,
   testMatch:
     suite === 'cross-engine'
-      ? ['**/cross-engine.spec.ts', '**/host-slot-picker.spec.ts']
-      : `**/${suite}.spec.ts`,
-  // Each viewport and locale scans the shared registry in one browser session; a full
-  // en-US or zh-CN a11y scan of the routing and workflow states takes about six minutes.
+      ? [
+          '**/booking.spec.ts',
+          '**/cross-engine.spec.ts',
+          '**/host-slot-picker.spec.ts',
+          '**/keycloak-oidc.spec.ts',
+          '**/languages.spec.ts',
+          '**/personal-setup.spec.ts',
+          '**/round-robin.spec.ts',
+          '**/routing-forms.spec.ts',
+          '**/team-settings.spec.ts',
+        ]
+      : suite === 'pseudo-layout'
+        ? ['**/pseudo-layout.spec.ts', '**/pseudo-layout-*.spec.ts']
+        : `**/${suite}.spec.ts`,
+  // Layout groups the booking-only locale with US English. Axe batches registry
+  // states so they have time to finish within the same deadline.
   timeout: ['layout', 'a11y'].includes(suite) ? 480_000 : 120_000,
   // Preserve only masked visual comparisons, never traces, video or failure DOM.
   preserveOutput: suite === 'visual' ? 'failures-only' : 'never',
@@ -49,10 +65,6 @@ export default defineConfig<FixtureOptions>({
             },
           },
           {
-            name: 'webkit-iphone',
-            use: { ...devices['iPhone 13'], browserName: 'webkit' },
-          },
-          {
             name: 'firefox-desktop',
             use: {
               browserName: 'firefox',
@@ -60,13 +72,7 @@ export default defineConfig<FixtureOptions>({
             },
           },
         ]
-      : suite === 'layout'
-        ? [{ name: 'layout', use: { viewport: { width: 1280, height: 720 } } }]
-        : [
-            { name: 'desktop', use: { viewport: { width: 1280, height: 720 } } },
-            {
-              name: 'mobile',
-              use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
-            },
-          ],
+      : suite === 'layout' || suite === 'pseudo-layout'
+        ? [{ name: suite, use: { viewport: { width: 1280, height: 720 } } }]
+        : desktopAndMobileAuditProjects,
 })

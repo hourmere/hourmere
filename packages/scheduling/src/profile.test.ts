@@ -126,6 +126,8 @@ describe.skipIf(!serverUrl)('profile service', () => {
       handle: 'grace',
       timeZone: 'Europe/Berlin',
       locale: 'en',
+      clock: 'auto',
+      weekStart: 'auto',
       createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/),
       updatedAt: expect.stringMatching(/Z$/),
     })

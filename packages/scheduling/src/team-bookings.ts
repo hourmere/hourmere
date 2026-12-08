@@ -2,7 +2,7 @@ import { type Database, type Db, importedBookingIds } from '@hourmere/db'
 import { sql, type Transaction } from 'kysely'
 import { findPublicEventType, findPublicTeamEventType } from './availability.ts'
 import { bookingPageQuery, encodeBookingCursor, type ListBookingsInput } from './booking-page.ts'
-import { cancelTeamBookingInTransaction } from './bookings.ts'
+import { cancelTeamBookingInTransaction, unavailablePaidManagementIds } from './bookings.ts'
 import type { BookingNotifier, ServiceContext } from './context.ts'
 import { DomainError } from './errors.ts'
 import { resolvedBookingHosts } from './hosts.ts'
@@ -13,6 +13,7 @@ import {
   type TeamAdminBookingRecord,
   toTeamAdminBooking,
 } from './team-admin-booking.ts'
+import { allowsManagedTeamOperations } from './team-permission.ts'
 
 const denied = () => new DomainError('forbidden', 'team_management_access_denied')
 
@@ -85,7 +86,8 @@ async function teamManager(ctx: ServiceContext): Promise<string> {
     .innerJoin('auth.user as user', 'user.id', 'session.userId')
     .innerJoin('auth.member as member', 'member.userId', 'user.id')
     .innerJoin('auth.organization as organization', 'organization.id', 'member.organizationId')
-    .select(['organization.id', 'member.role'])
+    .leftJoin('team_member_authorizations as authorization', 'authorization.member_id', 'member.id')
+    .select(['organization.id', 'member.role', 'authorization.generation'])
     .where('session.id', '=', principal.sessionId)
     .where('session.userId', '=', principal.user.id)
     .where('session.expiresAt', '>', sql<Date>`clock_timestamp()`)
@@ -103,7 +105,17 @@ async function teamManager(ctx: ServiceContext): Promise<string> {
     )
     .executeTakeFirst()
   const roles = membership?.role.split(',').map((role) => role.trim()) ?? []
-  if (!membership || (!roles.includes('owner') && !roles.includes('admin'))) throw denied()
+  if (
+    !membership ||
+    !(await allowsManagedTeamOperations(
+      db,
+      principal,
+      ['team_bookings.read'],
+      roles.includes('owner') || roles.includes('admin'),
+      membership.generation,
+    ))
+  )
+    throw denied()
   return membership.id
 }
 
@@ -166,12 +178,22 @@ export async function listTeamAdminBookings(
 export async function getTeamAdminBooking(
   ctx: ServiceContext,
   id: string,
-): Promise<TeamAdminBookingListPage['data'][number]> {
+): Promise<TeamAdminBookingListPage['data'][number] & { location?: { kind: 'microsoft_teams' } }> {
   const teamId = await teamManager(ctx)
   const page = await readTeamBookingPage(ctx, teamId, { limit: 1 }, undefined, false, id)
   if (!page.data.length) throw new DomainError('not_found', 'booking_not_found')
   const result = await enrichTeamBookings(ctx, teamId, page)
-  return result.data[0] as TeamAdminBookingListPage['data'][number]
+  const teams = await ctx.db
+    .selectFrom('bookings')
+    .select('id')
+    .where('id', '=', id)
+    .where('organization_id', '=', teamId)
+    .where(sql<boolean>`location->>'kind' = 'microsoft_teams'`)
+    .executeTakeFirst()
+  return {
+    ...(result.data[0] as TeamAdminBookingListPage['data'][number]),
+    ...(teams && { location: { kind: 'microsoft_teams' } }),
+  }
 }
 
 async function enrichTeamBookings(
@@ -222,7 +244,15 @@ async function enrichTeamBookings(
       .execute(),
     ctx.db
       .selectFrom('bookings as booking')
-      .select(['booking.id', 'booking.payment_hold_expires_at'])
+      .leftJoin('payment_checkout_attempts as moved', 'moved.current_booking_id', 'booking.id')
+      .leftJoin('payment_checkout_attempts as original', 'original.booking_id', 'booking.id')
+      .select([
+        'booking.id',
+        'booking.status',
+        'booking.payment_hold_expires_at',
+        'moved.current_booking_id',
+        'original.booking_id as paid_root_id',
+      ])
       .select((eb) =>
         eb
           .exists(
@@ -244,7 +274,16 @@ async function enrichTeamBookings(
   )
   const paidIds = new Set(
     replacements
-      .filter((booking) => booking.payment_hold_expires_at !== null)
+      .filter((booking) => booking.payment_hold_expires_at !== null || booking.current_booking_id)
+      .map((booking) => booking.id),
+  )
+  const unavailablePaidManagement = await unavailablePaidManagementIds(
+    ctx.db,
+    replacements
+      .filter(
+        (booking) =>
+          booking.status === 'confirmed' && (booking.paid_root_id || paidIds.has(booking.id)),
+      )
       .map((booking) => booking.id),
   )
   // Reuse public resolution, including current configured hosts and round-robin activation.
@@ -280,6 +319,9 @@ async function enrichTeamBookings(
         !paidIds.has(booking.id) &&
         !imported.has(booking.id) &&
         Temporal.Instant.compare(ctx.now(), Temporal.Instant.from(booking.start)) > 0,
+      ...(booking.status === 'confirmed' && unavailablePaidManagement.has(booking.id)
+        ? { paidManagementUnavailable: true }
+        : {}),
       attendees: (attendanceByBooking.get(booking.id) ?? []).map((attendee) => ({
         id: attendee.id,
         name: attendee.name,

@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { useAdminTimePreferences } from '../admin-time-preferences.ts'
 import { api, type Schemas, unwrap } from '../api/client.ts'
 import { RequestError } from '../api/errors.ts'
 import { EmptyState } from '../components/EmptyState.tsx'
@@ -11,6 +12,8 @@ import type { MessageKey } from '../i18n/translate.ts'
 import { PATHS } from '../paths.ts'
 import { useMe } from '../session.tsx'
 import { useTeamManagementAccess } from '../team-management.tsx'
+import { useTeamPagePermissions } from '../team-page-permissions.ts'
+import { dateTimeFormatter } from '../time-preferences.ts'
 
 type Run = Schemas['WorkflowRunHistoryEntry']
 
@@ -44,30 +47,34 @@ export default function WorkflowRunHistoryPage() {
   const { t } = useI18n()
   const me = useMe()
   const access = useTeamManagementAccess()
+  const permissions = useTeamPagePermissions()
   const { id } = useParams()
   const { id: organizationId, personal } = me.organization
   const inSession = me.principal.kind === 'session'
-  const manage = inSession && (personal || (access.status === 'ready' && access.role !== null))
+  const canRead =
+    permissions.status === 'ready'
+      ? permissions.allows('workflows.read_runs')
+      : inSession && (personal || (access.status === 'ready' && access.role !== null))
   const heading = useRef<HTMLHeadingElement>(null)
   usePageTitle('Run history')
 
   return (
     <>
-      {manage && (
+      {canRead && (
         <p className="breadcrumb">
           <Link to={PATHS.workflows}>{t('Workflows')}</Link>
         </p>
       )}
       <PageHeader title={t('Run history')} headingRef={heading} />
-      {manage && id ? (
+      {canRead && id ? (
         <History
           key={JSON.stringify([me.user.id, organizationId, personal, id])}
           id={id}
           focusHeading={() => heading.current?.focus()}
         />
-      ) : inSession && access.status === 'loading' ? (
+      ) : permissions.status === 'fixed' && inSession && access.status === 'loading' ? (
         <PageSkeleton label="Loading run history…" />
-      ) : inSession && access.status === 'error' ? (
+      ) : permissions.status === 'fixed' && inSession && access.status === 'error' ? (
         <LoadError retry={access.reload} />
       ) : (
         <Unavailable />
@@ -141,6 +148,7 @@ function HistoryPage({
   retry: () => void
 }) {
   const { t, formatLocale } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const load = useCallback(
     async (signal: AbortSignal) => {
       try {
@@ -167,7 +175,7 @@ function HistoryPage({
   if (!page.data) return <Unavailable />
 
   const { data, nextCursor } = page.data
-  const date = new Intl.DateTimeFormat(formatLocale, { dateStyle: 'medium', timeStyle: 'short' })
+  const date = dateTimeFormatter(formatLocale, { dateStyle: 'medium', timeStyle: 'short' }, clock)
   const number = new Intl.NumberFormat(formatLocale)
   return (
     <>

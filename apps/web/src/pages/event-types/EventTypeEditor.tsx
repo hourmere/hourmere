@@ -1,7 +1,7 @@
 import { isPublicTeamSlug } from '@hourmere/core/reserved'
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { api, unwrap } from '../../api/client.ts'
+import { api, type Schemas, unwrap } from '../../api/client.ts'
 import { errorMessage, isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
 import {
   type EventType,
@@ -16,6 +16,7 @@ import { ErrorSummary, Field, type FieldErrors, parseWhole } from '../../compone
 import { PageHeader } from '../../components/PageHeader.tsx'
 import { PageSkeleton } from '../../components/PageSkeleton.tsx'
 import { StickyFormActions } from '../../components/StickyFormActions.tsx'
+import { UserContentMessage } from '../../components/UserContent.tsx'
 import { flash, useFlash } from '../../flash.ts'
 import { useLoad, useMounted, usePageTitle } from '../../hooks.ts'
 import { formatMinutes } from '../../i18n/duration.ts'
@@ -32,6 +33,7 @@ import {
 import { randomHex } from '../../random.ts'
 import { type Me, useMe, useSession } from '../../session.tsx'
 import { useTeamManagementAccess } from '../../team-management.tsx'
+import { teamPageAllows } from '../../team-page-permissions.ts'
 import { useUnsavedChanges } from '../../unsaved-changes.tsx'
 import { MissingRecord } from '../NotFound.tsx'
 import { ConfigurationChecks } from './ConfigurationChecks.tsx'
@@ -40,7 +42,7 @@ import { EventTypeEditorLayout } from './EventTypeEditorLayout.tsx'
 import { useEditorReadiness } from './editor-readiness.ts'
 import { teamReadinessBlocksSharing } from './event-readiness.ts'
 import './event-settings-summaries.css'
-import { eventSettingsSummaries } from './event-settings-summaries.ts'
+import { type EventSettingsSummary, eventSettingsSummaries } from './event-settings-summaries.tsx'
 import {
   changeLocationKind,
   comparable,
@@ -52,6 +54,7 @@ import {
   LOCATION_KINDS,
   type LocationKind,
   orderedLocations,
+  paidDraftSupported,
   serverErrors,
   slugify,
   suggestedBookingSlug,
@@ -59,11 +62,13 @@ import {
   toPatchInput,
   validateDraft,
 } from './event-type-form.ts'
-import { HostAssignment } from './HostAssignment.tsx'
+import { HostAssignment, type TeamsHostReadiness } from './HostAssignment.tsx'
 import { NotificationsEditor } from './NotificationsEditor.tsx'
 import { pruneNotificationErrors } from './notifications-form.ts'
 import { OneTimeLinks } from './OneTimeLinks.tsx'
 import { OrderedLocationsEditor } from './OrderedLocationsEditor.tsx'
+import { PaymentSettings } from './PaymentSettings.tsx'
+import { paymentInput, unsupportedPayment, validatePayment } from './payment-form.ts'
 import { QuestionsEditor } from './QuestionsEditor.tsx'
 import { ReadOnlyHosts } from './ReadOnlyHosts.tsx'
 import { SavedEventShare } from './SavedEventShare.tsx'
@@ -79,19 +84,51 @@ interface Loaded {
   profile: Profile | null
   automaticGoogleMeet: boolean
   automaticZoom: boolean
+  microsoftTeamsCalendarIssue: MessageKey | undefined
   smsRemindersAvailable: boolean | undefined
   followUpHostNotesEnabled: boolean
+  paymentAvailability: Schemas['Instance']['eventTypePaymentAvailability']
+}
+
+function paymentAvailabilityReason(availability: Loaded['paymentAvailability']): MessageKey | null {
+  switch (availability) {
+    case 'available':
+      return null
+    case 'stripe_not_configured':
+      return 'Ask your instance operator to configure Stripe for paid bookings.'
+    case 'stripe_unverified':
+      return 'This instance could not verify its Stripe configuration. Contact your instance operator.'
+    case 'disabled':
+      return 'Paid bookings are turned off on this instance.'
+    case 'live_mode_unavailable':
+      return 'Paid bookings are currently available in Stripe test mode only.'
+    default:
+      return 'Paid booking settings are unavailable on this instance.'
+  }
 }
 
 /** Creates an event type (/app/event-types/new) or edits one (/app/event-types/:id). */
 export function EventTypeEditorPage() {
   const { id } = useParams()
+  const me = useMe()
+  const { t } = useI18n()
+  if (!teamPageAllows(me, id === undefined ? 'event_types.create' : 'event_types.read', true)) {
+    return (
+      <>
+        <PageHeader title={t(id === undefined ? 'New event type' : 'Edit event type')} />
+        <p role="status">{t("You don't have permission to do that.")}</p>
+        <Link to={PATHS.eventTypes}>{t('Back to event types')}</Link>
+      </>
+    )
+  }
   // Starts over for another event type, rather than showing the previous one while loading.
   return <EventTypeEditor key={id ?? 'new'} id={id} />
 }
 
 function EventTypeEditor({ id }: { id: string | undefined }) {
   const { t, ui } = useI18n()
+  const { organization, teamManagementPermissions } = useMe()
+  const usesEffective = teamManagementPermissions !== undefined
 
   const load = useCallback(
     async (signal: AbortSignal): Promise<Loaded | 'missing'> => {
@@ -108,7 +145,7 @@ function EventTypeEditor({ id }: { id: string | undefined }) {
           loadSchedules(signal),
           loadProfile(signal),
           unwrap(api.GET('/api/v1/instance', { signal })),
-          id === undefined
+          id === undefined || organization.personal || usesEffective
             ? unwrap(api.GET('/api/v1/calendar-connections', { signal })).catch(() => null)
             : null,
           id === undefined
@@ -118,31 +155,35 @@ function EventTypeEditor({ id }: { id: string | undefined }) {
       )
       if (eventType === 'missing') return 'missing'
       return {
-        defaultLocation: connections?.data.some(
-          (connection) =>
-            connection.provider === 'google' &&
-            connection.status === 'active' &&
-            connection.syncAuthorized,
-        )
-          ? 'google_meet'
-          : conferences?.data.some(
-                (connection) =>
-                  connection.provider === 'zoom' &&
-                  connection.status === 'active' &&
-                  connection.mode === 'meetings',
-              )
-            ? 'zoom'
-            : '',
+        defaultLocation:
+          id === undefined &&
+          connections?.data.some(
+            (connection) =>
+              connection.provider === 'google' &&
+              connection.status === 'active' &&
+              connection.syncAuthorized,
+          )
+            ? 'google_meet'
+            : conferences?.data.some(
+                  (connection) =>
+                    connection.provider === 'zoom' &&
+                    connection.status === 'active' &&
+                    connection.mode === 'meetings',
+                )
+              ? 'zoom'
+              : '',
         eventType,
         schedules,
         profile,
         automaticGoogleMeet: instance.automaticGoogleMeet === true,
         automaticZoom: instance.automaticZoom === true,
+        microsoftTeamsCalendarIssue: teamsCalendarIssue(connections),
         smsRemindersAvailable: instance.smsRemindersAvailable,
         followUpHostNotesEnabled: instance.followUpHostNotesEnabled === true,
+        paymentAvailability: instance.eventTypePaymentAvailability,
       }
     },
-    [id],
+    [id, organization.personal, usesEffective],
   )
   const [state, reload] = useLoad(load)
   usePageTitle(id === undefined ? 'New event type' : 'Edit event type')
@@ -182,8 +223,10 @@ function EventTypeForm({
   profile,
   automaticGoogleMeet,
   automaticZoom,
+  microsoftTeamsCalendarIssue,
   smsRemindersAvailable,
   followUpHostNotesEnabled,
+  paymentAvailability,
 }: Loaded) {
   const { t, text, ui, uiText, locale: displayLocale } = useI18n()
   const noScheduleHint = t('You have no schedule yet, so no times are offered. {0}.').split('{0}')
@@ -191,8 +234,30 @@ function EventTypeForm({
 
   const me = useMe()
   const access = useTeamManagementAccess()
-  const canAssignHosts =
+  const fixedCanAssignHosts =
     me.principal.kind !== 'session' || (access.status === 'ready' && access.role !== null)
+  const usesEffective =
+    me.teamManagementPermissions !== undefined && eventType?.ownerUserId !== me.user.id
+  const can = (operation: string, fixedAllowed = true) =>
+    usesEffective ? teamPageAllows(me, operation, false) : fixedAllowed
+  const canEditDetails = can(eventType ? 'event_types.update' : 'event_types.create')
+  const canChangeHostSettings = can('event_types.assign_hosts', fixedCanAssignHosts)
+  const canListCandidates = can('event_types.list_host_candidates', fixedCanAssignHosts)
+  const showHostPicker = canChangeHostSettings || canListCandidates
+  const canActivateRoundRobin = can('event_types.activate_round_robin', fixedCanAssignHosts)
+  const canEditNotifications = can('event_notifications.update')
+  const canEditRedirect = can('event_types.update_success_redirect')
+  const canEditWaitlist = can('waitlists.update_settings')
+  const canSave =
+    canEditDetails ||
+    canChangeHostSettings ||
+    canEditNotifications ||
+    canEditRedirect ||
+    canEditWaitlist
+  const BasicsSection = canEditDetails ? 'section' : 'fieldset'
+  const TimingFields = canEditDetails ? 'div' : 'fieldset'
+  const canReadTeamReadiness = teamPageAllows(me, 'readiness.read_team', fixedCanAssignHosts)
+  const teamRoleUnresolved = !usesEffective && !showHostPicker && access.status !== 'ready'
   const role = access.status === 'ready' ? (access.roles?.join(',') ?? null) : null
   // A form keeps the organization it started in; submitting never adopts another tab's
   // active organization. RequireSession remounts it after a confirmed context reload.
@@ -204,6 +269,14 @@ function EventTypeForm({
   const message = useFlash()
   const [shareFocusVersion, setShareFocusVersion] = useState(message ? 1 : 0)
   const [saved, setSaved] = useState<EventType | null>(eventType)
+  const knownHosts = canListCandidates
+    ? undefined
+    : [...new Set([me.user.id, ...(saved?.hosts ?? []).map((host) => host.userId)])].map((id) => ({
+        id,
+        name: id === me.user.id ? me.user.name : '',
+      }))
+  const showHosts =
+    !me.organization.personal && (!teamRoleUnresolved || saved?.schedulingType === 'round_robin')
   const [baseline, setBaseline] = useState(() =>
     eventType
       ? draftFromEventType(eventType)
@@ -214,6 +287,40 @@ function EventTypeForm({
         },
   )
   const [draft, setDraft] = useState(baseline)
+  const savedPaymentUnsupported =
+    saved?.paymentAvailability === 'unsupported_event' &&
+    paidDraftSupported(baseline, me.organization.personal)
+  const paymentSupported =
+    !savedPaymentUnsupported && paidDraftSupported(draft, me.organization.personal)
+  const paymentReason = paymentSupported
+    ? paymentAvailabilityReason(paymentAvailability)
+    : unsupportedPayment
+  const [teamsHost, setTeamsHost] = useState<TeamsHostReadiness>()
+  const teamsHostStatus =
+    teamsHost && teamsHost.userId === draft.hostUserIds[0] ? teamsHost.status : 'checking'
+  let teamsIssue: MessageKey | undefined
+  if (
+    draft.schedulingType !== 'individual' ||
+    (!me.organization.personal && draft.hostUserIds.length !== 1)
+  ) {
+    teamsIssue = 'Microsoft Teams requires individual scheduling with one host.'
+  } else if (me.organization.personal) {
+    teamsIssue = microsoftTeamsCalendarIssue
+  } else if (draft.hostUserIds[0] !== me.user.id) {
+    teamsIssue = 'The assigned host must configure Microsoft Teams in their own signed-in session.'
+  } else if (usesEffective) {
+    teamsIssue = microsoftTeamsCalendarIssue
+  } else if (!showHostPicker) {
+    teamsIssue = 'Could not verify Microsoft Teams availability for the host.'
+  } else if (teamsHostStatus === 'unavailable') {
+    teamsIssue =
+      'The host needs a Microsoft 365 work or school calendar selected for booking write-back.'
+  } else if (teamsHostStatus !== 'ready') {
+    teamsIssue =
+      teamsHostStatus === 'checking'
+        ? 'Checking Microsoft Teams availability…'
+        : 'Could not verify Microsoft Teams availability for the host.'
+  }
   const ownSchedule =
     me.organization.personal ||
     (draft.hostUserIds.length === 1 && draft.hostUserIds[0] === me.user.id)
@@ -245,8 +352,6 @@ function EventTypeForm({
       }
     }
     if (hiddenField) hiddenField.focus()
-    else if (Object.keys(errors).length === 1 && errors.durationMinutes)
-      document.getElementById('durationMinutes')?.focus()
   }, [attempt, errors])
   const mounted = useMounted()
   const [readiness, retryReadiness, invalidateReadiness, shareReadiness] = useEditorReadiness(
@@ -264,7 +369,6 @@ function EventTypeForm({
     [...draft.hostUserIds].sort().join() === [...baseline.hostUserIds].sort().join()
 
   const editing = saved !== null
-  const title = editing ? msg('Edit “{0}”', { '0': saved.title }) : 'New event type'
 
   function set<K extends keyof EventTypeDraft>(name: K, value: EventTypeDraft[K]) {
     invalidateReadiness()
@@ -307,6 +411,7 @@ function EventTypeForm({
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (!canSave) return
     // Display-unit choices are local presentation, not a reason to write stale settings.
     if (saved && !dirty) {
       setStatus('No changes to save.')
@@ -325,6 +430,12 @@ function EventTypeForm({
       draft.hostUserIds.length !== 1
     )
       problems.hosts = 'Choose exactly one required host.'
+    if (draft.payment.enabled) {
+      if (!paymentSupported) problems.payment = unsupportedPayment
+      else if (!paymentReason)
+        Object.assign(problems, validatePayment(draft.payment, draft.allowedDurationsMinutes))
+      else if (toPatchInput(draft, baseline).payment !== undefined) problems.payment = paymentReason
+    }
     setErrors(problems)
     if (Object.keys(problems).length > 0) return
     // The fields are locked until the answer comes, so it cannot overwrite later edits.
@@ -333,8 +444,23 @@ function EventTypeForm({
     invalidateReadiness()
     statusRef.current?.focus()
     setSaving(true)
-    const body = saved ? toPatchInput(draft, baseline) : toInput(draft)
+    const body = saved ? toPatchInput(draft, baseline, usesEffective) : toInput(draft)
     try {
+      if (usesEffective) {
+        if (!saved && !canChangeHostSettings) {
+          // The server supplies the caller as the individual event's host.
+          delete body.hosts
+          delete body.schedulingType
+          delete body.conferenceOrganizer
+          delete body.scheduleId
+          delete body.zoomConnectionId
+        }
+        if (saved && Object.keys(body).some((field) => !can(patchPermission(field)))) {
+          setStatus("You don't have permission to do that.")
+          setSaving(false)
+          return
+        }
+      }
       if (saved) {
         const updated = await unwrap(
           api.PATCH('/api/v1/event-types/{id}', {
@@ -393,7 +519,13 @@ function EventTypeForm({
   }
 
   async function roundRobinAction(action: 'activate' | 'defaults') {
-    if (!saved || dirty || saving) return
+    if (
+      !saved ||
+      dirty ||
+      saving ||
+      (action === 'activate' ? !canActivateRoundRobin : !canChangeHostSettings)
+    )
+      return
     const poolProblem = validateDraft(draft).hosts
     if (poolProblem) {
       setErrors({ hosts: poolProblem })
@@ -442,7 +574,7 @@ function EventTypeForm({
   }
 
   async function remove() {
-    if (!saved) return
+    if (!saved || !can('event_types.delete')) return
     try {
       await unwrap(
         api.DELETE('/api/v1/event-types/{id}', { params: { path: { id: saved.id } }, headers }),
@@ -565,13 +697,11 @@ function EventTypeForm({
             ) : readiness.status === 'unavailable' ? (
               <>
                 <p>{t('Readiness checks are unavailable for this account.')}</p>
-                {me.principal.kind === 'session' &&
-                  access.status === 'ready' &&
-                  access.role !== null && (
-                    <button type="button" className="button button-small" onClick={retryReadiness}>
-                      {t('Retry checks')}
-                    </button>
-                  )}
+                {me.principal.kind === 'session' && canReadTeamReadiness && (
+                  <button type="button" className="button button-small" onClick={retryReadiness}>
+                    {t('Retry checks')}
+                  </button>
+                )}
               </>
             ) : (
               <>
@@ -593,10 +723,14 @@ function EventTypeForm({
         )}
 
         <fieldset className="form-fieldset" disabled={saving} role="presentation">
-          <section className="panel" aria-labelledby="basics-heading">
+          <BasicsSection
+            className="panel"
+            aria-labelledby="basics-heading"
+            disabled={!canEditDetails || undefined}
+          >
             <h2 id="basics-heading">{t('Basics')}</h2>
-            <p className="event-settings-summary" title={summaries.basics}>
-              {summaries.basics}
+            <p className="event-settings-summary" title={summaryText(summaries.basics)}>
+              {summaryContent(summaries.basics)}
             </p>
             <div className="stack">
               <Field
@@ -608,6 +742,7 @@ function EventTypeForm({
                 {(props) => (
                   <input
                     {...props}
+                    dir="auto"
                     value={draft.title}
                     autoComplete="off"
                     onChange={(e) => {
@@ -760,9 +895,9 @@ function EventTypeForm({
                   )
                 }
               </Field>
-              <LocationFields draft={draft} errors={errors} set={set} />
+              <LocationFields draft={draft} errors={errors} set={set} teamsIssue={teamsIssue} />
             </div>
-          </section>
+          </BasicsSection>
           {!editing &&
             draft.schedulingType === 'individual' &&
             ownSchedule &&
@@ -773,9 +908,22 @@ function EventTypeForm({
                 {noScheduleHint[1]}
               </p>
             )}
+          {!me.organization.personal &&
+            teamRoleUnresolved &&
+            (access.status === 'loading' ? (
+              <p role="status">{t('Loading your team role…')}</p>
+            ) : (
+              <div role="alert">
+                <p>{t('Could not load your team role.')}</p>
+                <button type="button" onClick={access.reload}>
+                  {t('Try again')}
+                </button>
+              </div>
+            ))}
           <SettingsGroup
             label="Description and visibility"
             summary={summaries.visibility}
+            disabled={!canEditDetails}
             initiallyOpen={changed('description', 'position', 'isActive', 'isHidden')}
           >
             <div className="stack">
@@ -790,6 +938,7 @@ function EventTypeForm({
                   <textarea
                     {...props}
                     rows={4}
+                    dir="auto"
                     value={draft.description}
                     onChange={(e) => set('description', e.target.value)}
                   />
@@ -873,6 +1022,7 @@ function EventTypeForm({
           <SettingsGroup
             label="Group events"
             summary={summaries.group}
+            disabled={!canEditDetails}
             initiallyOpen={draft.bookingMode === 'group'}
           >
             <Field id="bookingMode" label={t('Booking mode')} error={errors.bookingMode}>
@@ -914,6 +1064,7 @@ function EventTypeForm({
           <SettingsGroup
             label="Additional durations"
             summary={summaries.durations}
+            disabled={!canEditDetails}
             initiallyOpen={editing && baseline.allowedDurationsMinutes.length > 1}
           >
             <DurationsEditor
@@ -928,41 +1079,59 @@ function EventTypeForm({
               onDefaultChange={(value) => set('durationMinutes', value)}
             />
           </SettingsGroup>
-          {!me.organization.personal && !canAssignHosts && access.status !== 'ready' && (
-            <section className="panel" aria-labelledby="hosts-heading">
-              <h2 id="hosts-heading">{t('Hosts')}</h2>
-              {access.status === 'loading' ? (
-                <p role="status">{t('Loading your team role…')}</p>
-              ) : (
-                <div role="alert">
-                  <p>{t('Could not load your team role.')}</p>
-                  <button type="button" onClick={access.reload}>
-                    {t('Try again')}
-                  </button>
-                </div>
-              )}
-            </section>
-          )}
-          {!me.organization.personal && (
+          <SettingsGroup
+            label="Payments"
+            disabled={!canEditDetails}
+            summary={t(
+              draft.payment.enabled
+                ? 'Payment required'
+                : paymentReason
+                  ? 'Unavailable'
+                  : 'Free booking',
+            )}
+            initiallyOpen={draft.payment.enabled}
+          >
+            <PaymentSettings
+              payment={draft.payment}
+              durations={draft.allowedDurationsMinutes}
+              reason={paymentReason}
+              errors={errors}
+              onChange={(payment) => set('payment', payment)}
+            />
+          </SettingsGroup>
+          {showHosts && (
             <SettingsGroup label="Hosts" summary={summaries.hosts} initiallyOpen={editing}>
-              {!me.organization.personal && canAssignHosts && (
+              {!me.organization.personal && showHostPicker && (
                 <HostAssignment
                   organizationId={me.organization.id}
                   currentUserId={me.user.id}
-                  role={role}
+                  role={usesEffective ? (canReadTeamReadiness ? role : null) : role}
+                  effectiveReadiness={usesEffective ? canReadTeamReadiness : undefined}
+                  canListCandidates={canListCandidates}
+                  canAssign={canChangeHostSettings}
+                  knownHosts={knownHosts}
                   draft={draft}
                   error={errors.hosts}
                   organizerError={errors.conferenceOrganizer}
                   set={set}
+                  onTeamsReadiness={setTeamsHost}
                 />
               )}
-              {!me.organization.personal && !canAssignHosts && access.status === 'ready' && (
-                <ReadOnlyHosts draft={draft} me={me} role={role} onReload={confirmReload} />
-              )}
+              {!me.organization.personal &&
+                !showHostPicker &&
+                (usesEffective || access.status === 'ready') && (
+                  <ReadOnlyHosts
+                    draft={draft}
+                    me={me}
+                    role={role}
+                    onReload={confirmReload}
+                    usesEffective={usesEffective}
+                  />
+                )}
 
               {!me.organization.personal &&
                 (saved?.schedulingType === 'round_robin' ||
-                  (canAssignHosts && draft.schedulingType === 'round_robin')) && (
+                  (canChangeHostSettings && draft.schedulingType === 'round_robin')) && (
                   <section className="panel" aria-labelledby="round-robin-heading">
                     <h2 id="round-robin-heading">{t('Round-robin activation')}</h2>
                     <p>
@@ -977,33 +1146,39 @@ function EventTypeForm({
                         'Save the pool first, then activate it here. Saving changes never activates a dormant pool.',
                       )}
                     </p>
-                    {access.status === 'ready' && !canAssignHosts && (
+                    {!usesEffective && access.status === 'ready' && !showHostPicker && (
                       <p>{t('Only team owners and admins can change host assignments.')}</p>
                     )}
-                    {canAssignHosts &&
+                    {(canChangeHostSettings || canActivateRoundRobin) &&
                       saved?.schedulingType === 'round_robin' &&
                       !saved.roundRobinActive && (
                         <>
-                          <p>
-                            {t(
-                              'This uses each selected host’s current default availability. Activation is a separate action.',
-                            )}
-                          </p>
-                          <button
-                            type="button"
-                            disabled={dirty || saving}
-                            onClick={() => roundRobinAction('defaults')}
-                          >
-                            {t('Use hosts’ default availability')}
-                          </button>
-                          <button
-                            type="button"
-                            className="button button-primary"
-                            disabled={dirty || saving}
-                            onClick={() => roundRobinAction('activate')}
-                          >
-                            {t('Activate round robin')}
-                          </button>
+                          {canChangeHostSettings && (
+                            <>
+                              <p>
+                                {t(
+                                  'This uses each selected host’s current default availability. Activation is a separate action.',
+                                )}
+                              </p>
+                              <button
+                                type="button"
+                                disabled={dirty || saving}
+                                onClick={() => roundRobinAction('defaults')}
+                              >
+                                {t('Use hosts’ default availability')}
+                              </button>
+                            </>
+                          )}
+                          {canActivateRoundRobin && (
+                            <button
+                              type="button"
+                              className="button button-primary"
+                              disabled={dirty || saving}
+                              onClick={() => roundRobinAction('activate')}
+                            >
+                              {t('Activate round robin')}
+                            </button>
+                          )}
                           {dirty && <p>{t('Save your changes before using these actions.')}</p>}
                         </>
                       )}
@@ -1014,10 +1189,12 @@ function EventTypeForm({
           <SettingsGroup
             label="Location options and conferencing"
             summary={summaries.locations}
+            disabled={!canEditDetails && !canChangeHostSettings}
             initiallyOpen={
               editing &&
               ((saved?.locations?.length ?? 0) > 1 ||
                 saved?.locations?.some((option) => Boolean(option.label)) ||
+                orderedLocations(baseline).some((option) => option.kind === 'microsoft_teams') ||
                 baseline.autoCreateZoom ||
                 baseline.autoCreateMeet)
             }
@@ -1025,7 +1202,14 @@ function EventTypeForm({
             <h2 id="location-heading" tabIndex={-1}>
               {t('Location')}
             </h2>
-            <OrderedLocationsEditor draft={draft} errors={errors} set={set} />
+            <ReadOnlyFields disabled={!canEditDetails && canChangeHostSettings}>
+              <OrderedLocationsEditor
+                draft={draft}
+                errors={errors}
+                set={set}
+                teamsIssue={teamsIssue}
+              />
+            </ReadOnlyFields>
             {orderedLocations(draft).some((option) => option.kind === 'zoom') && (
               <ZoomMeetingFields
                 draft={{ ...draft, autoCreateZoom: hasAutomaticLocation(draft, 'zoom') }}
@@ -1035,6 +1219,8 @@ function EventTypeForm({
                 userId={me.user.id}
                 personal={me.organization.personal}
                 session={me.principal.kind === 'session'}
+                canEditLocation={canEditDetails}
+                canChangeAccount={canChangeHostSettings || !usesEffective}
               />
             )}
             {orderedLocations(draft).some((option) => option.kind === 'google_meet') && (
@@ -1043,7 +1229,10 @@ function EventTypeForm({
                   <input
                     type="checkbox"
                     checked={hasAutomaticLocation(draft, 'google_meet')}
-                    disabled={!automaticGoogleMeet && !hasAutomaticLocation(draft, 'google_meet')}
+                    disabled={
+                      !canEditDetails ||
+                      (!automaticGoogleMeet && !hasAutomaticLocation(draft, 'google_meet'))
+                    }
                     onChange={(e) => set('autoCreateMeet', e.target.checked)}
                   />
                   {t('Create a unique Google Meet link for each booking')}
@@ -1082,6 +1271,7 @@ function EventTypeForm({
           <SettingsGroup
             label="Reminders and follow-ups"
             summary={summaries.notifications}
+            disabled={!canEditNotifications}
             initiallyOpen={changed('notifications')}
           >
             <label className="checkbox">
@@ -1114,6 +1304,7 @@ function EventTypeForm({
           <SettingsGroup
             label="Booking form"
             summary={summaries.bookingForm}
+            disabled={!canEditDetails}
             initiallyOpen={changed('questions', 'allowGuests')}
           >
             <section className="panel" aria-labelledby="questions-heading">
@@ -1142,6 +1333,7 @@ function EventTypeForm({
           <SettingsGroup
             label="After booking"
             summary={summaries.afterBooking}
+            disabled={!canEditRedirect}
             initiallyOpen={changed(
               'successRedirectUrl',
               'successRedirectParameters',
@@ -1217,6 +1409,7 @@ function EventTypeForm({
                     {(props) => (
                       <select
                         {...props}
+                        disabled={usesEffective && !canChangeHostSettings}
                         value={draft.scheduleId}
                         onChange={(e) => set('scheduleId', e.target.value)}
                       >
@@ -1227,7 +1420,7 @@ function EventTypeForm({
                             : ''}
                         </option>
                         {schedules.map((s) => (
-                          <option key={s.id} value={s.id}>
+                          <option key={s.id} value={s.id} dir="auto">
                             {s.name}
                           </option>
                         ))}
@@ -1240,7 +1433,10 @@ function EventTypeForm({
                     )}
                   </Field>
                 )}
-                <div className="field-grid">
+                <TimingFields
+                  className={canEditDetails ? 'field-grid' : 'form-fieldset field-grid'}
+                  disabled={!canEditDetails || undefined}
+                >
                   <MinutesField
                     id="slotStepMinutes"
                     label={t('Start times every')}
@@ -1377,30 +1573,43 @@ function EventTypeForm({
                   <p className="field-hint">
                     {t('Rescheduling also closes when the cancellation deadline passes.')}
                   </p>
-                </div>
+                </TimingFields>
               </div>
             </section>
           </SettingsGroup>
         </fieldset>
 
-        <div className="form-actions">
-          <Link to={PATHS.eventTypes} className="button">
-            {editing ? t('Back to event types') : t('Cancel')}
-          </Link>
-        </div>
-        <StickyFormActions>
-          <button type="submit" className="button button-primary" disabled={saving}>
-            {saving ? t('Saving…') : editing ? t('Save changes') : t('Create event type')}
-          </button>
-          <p className="form-status" role="status" tabIndex={-1} ref={statusRef}>
-            {uiText(status || (dirty && editing ? 'Unsaved changes' : ''))}
-          </p>
-        </StickyFormActions>
+        {!editing && (
+          <div className="form-actions">
+            <Link to={PATHS.eventTypes} className="button">
+              {t('Cancel')}
+            </Link>
+          </div>
+        )}
+        {canSave && (
+          <StickyFormActions>
+            <button type="submit" className="button button-primary" disabled={saving}>
+              {saving ? t('Saving…') : editing ? t('Save changes') : t('Create event type')}
+            </button>
+            <p className="form-status" role="status" tabIndex={-1} ref={statusRef}>
+              {uiText(status || (dirty && editing ? 'Unsaved changes' : ''))}
+            </p>
+          </StickyFormActions>
+        )}
+        {editing && (
+          <div className="form-actions">
+            <Link to={PATHS.eventTypes} className="button">
+              {t('Back to event types')}
+            </Link>
+          </div>
+        )}
       </form>
 
-      {saved && <OneTimeLinks event={saved} disabled={contextChanged} />}
+      {saved && can('one_time_links.read') && (
+        <OneTimeLinks event={saved} disabled={contextChanged} />
+      )}
 
-      {saved && (
+      {saved && can('event_types.delete') && (
         <section className="panel panel-danger" aria-labelledby="delete-heading">
           <h2 id="delete-heading">{t('Delete this event type')}</h2>
           <p>
@@ -1410,7 +1619,12 @@ function EventTypeForm({
           </p>
           <ConfirmAction
             label={t('Delete event type')}
-            prompt={t('Delete “{0}”? This cannot be undone.', { '0': saved.title })}
+            prompt={
+              <UserContentMessage
+                message="Delete “{0}”? This cannot be undone."
+                values={{ '0': saved.title }}
+              />
+            }
             confirmLabel={t('Delete event type')}
             busyLabel={t('Deleting…')}
             failure={t('Could not delete the event type.')}
@@ -1427,7 +1641,13 @@ function EventTypeForm({
         <Link to={PATHS.eventTypes}>{t('Event types')}</Link>
       </p>
       <PageHeader
-        title={uiText(title)}
+        title={
+          saved ? (
+            <UserContentMessage message="Edit “{0}”" values={{ '0': saved.title }} />
+          ) : (
+            t('New event type')
+          )
+        }
         lede={t('Set the booking details, questions and availability for this event type.')}
       />
       <EventTypeEditorLayout
@@ -1435,12 +1655,22 @@ function EventTypeForm({
         me={me}
         profile={profile}
         smsRemindersAvailable={smsRemindersAvailable}
+        payment={
+          !paymentReason &&
+          Object.keys(validatePayment(draft.payment, draft.allowedDurationsMinutes)).length === 0
+            ? paymentInput(draft.payment, draft.allowedDurationsMinutes)
+            : null
+        }
         canReadBranding={
           me.principal.kind === 'session' &&
-          (me.organization.personal ||
-            (access.status === 'ready' &&
-              access.roles?.some((teamRole) => teamRole === 'owner' || teamRole === 'admin') ===
-                true))
+          teamPageAllows(
+            me,
+            'branding.read',
+            me.organization.personal ||
+              (access.status === 'ready' &&
+                access.roles?.some((teamRole) => teamRole === 'owner' || teamRole === 'admin') ===
+                  true),
+          )
         }
       >
         {settings}
@@ -1551,12 +1781,19 @@ function LocationFields({
   draft,
   errors,
   set,
+  teamsIssue,
 }: {
   draft: EventTypeDraft
   errors: FieldErrors
   set: <K extends keyof EventTypeDraft>(name: K, value: EventTypeDraft[K]) => void
+  teamsIssue: MessageKey | undefined
 }) {
   const { t, ui } = useI18n()
+  const teamsHint =
+    teamsIssue ??
+    (draft.locationKind === 'microsoft_teams'
+      ? 'Microsoft Teams creates a meeting link for each booking on the host’s Microsoft 365 work or school calendar.'
+      : undefined)
 
   return (
     <div className="stack">
@@ -1564,6 +1801,7 @@ function LocationFields({
         id="location-kind"
         label={t('Where the meeting happens')}
         error={errors['location-kind']}
+        hint={teamsHint && t(teamsHint)}
       >
         {(props) => (
           <select
@@ -1572,7 +1810,11 @@ function LocationFields({
             onChange={(e) => set('locationKind', e.target.value as LocationKind | '')}
           >
             {LOCATION_KINDS.map((k) => (
-              <option key={k.value} value={k.value}>
+              <option
+                key={k.value}
+                value={k.value}
+                disabled={k.value === 'microsoft_teams' && Boolean(teamsIssue)}
+              >
                 {ui(k.label)}
               </option>
             ))}
@@ -1611,6 +1853,7 @@ function LocationFields({
             <input
               {...props}
               autoComplete="street-address"
+              dir="auto"
               value={draft.address}
               onChange={(e) => set('address', e.target.value)}
             />
@@ -1639,16 +1882,52 @@ function LocationFields({
   )
 }
 
+function teamsCalendarIssue(
+  connections: {
+    data: Schemas['CalendarConnection'][]
+    destinationCalendarId: string | null
+    microsoftEnabled: boolean
+  } | null,
+): MessageKey | undefined {
+  if (!connections) return 'Could not verify Microsoft Teams availability for the host.'
+  if (connections.microsoftEnabled === false)
+    return 'Microsoft Calendar is unavailable on this instance.'
+  const microsoft = connections.data.filter((connection) => connection.provider === 'microsoft')
+  if (!microsoft.length)
+    return 'Connect a Microsoft 365 work or school calendar and select it for booking write-back.'
+  const active = microsoft.filter((connection) => connection.status === 'active')
+  const destination = active.find((connection) =>
+    connection.calendars.some(
+      (calendar) =>
+        calendar.id === connections.destinationCalendarId &&
+        calendar.accessRole === 'owner' &&
+        calendar.available,
+    ),
+  )
+  if (destination?.writeAuthorized) return undefined
+  if (
+    destination
+      ? destination.writeAuthorized === undefined
+      : active.some((conn) => conn.writeAuthorized === undefined)
+  )
+    return 'Could not verify Microsoft Teams availability for the host.'
+  if (destination || !active.some((connection) => connection.writeAuthorized))
+    return 'Reconnect Microsoft Calendar and allow calendar event writes to use Teams.'
+  return 'The host needs a Microsoft 365 work or school calendar selected for booking write-back.'
+}
+
 /** Native disclosure: keyboard activation and expanded state are provided by the browser. */
 function SettingsGroup({
   label,
   summary,
   initiallyOpen,
+  disabled,
   children,
 }: {
   label: MessageKey
-  summary: string
+  summary: EventSettingsSummary
   initiallyOpen: boolean
+  disabled?: boolean
   children: ReactNode
 }) {
   const { t } = useI18n()
@@ -1657,11 +1936,57 @@ function SettingsGroup({
     <details className="panel event-settings-group" open={open}>
       <summary>
         {t(label)}
-        <span className="event-settings-summary" title={summary}>
-          {summary}
+        <span className="event-settings-summary" title={summaryText(summary)}>
+          {summaryContent(summary)}
         </span>
       </summary>
-      <div className="stack">{children}</div>
+      <div className="stack">
+        <ReadOnlyFields disabled={disabled}>{children}</ReadOnlyFields>
+      </div>
     </details>
   )
+}
+
+function ReadOnlyFields({
+  disabled,
+  children,
+}: {
+  disabled?: boolean | undefined
+  children: ReactNode
+}) {
+  return disabled ? (
+    <fieldset className="form-fieldset" disabled role="presentation">
+      {children}
+    </fieldset>
+  ) : (
+    children
+  )
+}
+
+function patchPermission(field: string) {
+  switch (field) {
+    case 'hosts':
+    case 'schedulingType':
+    case 'scheduleId':
+    case 'conferenceOrganizer':
+    case 'zoomConnectionId':
+      return 'event_types.assign_hosts'
+    case 'notifications':
+    case 'smsRemindersEnabled':
+      return 'event_notifications.update'
+    case 'successRedirect':
+      return 'event_types.update_success_redirect'
+    case 'waitlist':
+      return 'waitlists.update_settings'
+    default:
+      return 'event_types.update'
+  }
+}
+
+function summaryText(summary: EventSettingsSummary) {
+  return typeof summary === 'string' ? summary : summary.text
+}
+
+function summaryContent(summary: EventSettingsSummary) {
+  return typeof summary === 'string' ? summary : summary.content
 }

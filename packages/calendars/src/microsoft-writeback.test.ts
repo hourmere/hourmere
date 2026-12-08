@@ -5,13 +5,25 @@ import {
   cancelManagedBooking,
   createPublicBooking,
   createPublicTeamBooking,
+  getHostBooking,
   getManagedBooking,
+  getPublicEventType,
   type PublicContext,
   rescheduleManagedBooking,
 } from '@hourmere/scheduling'
+import {
+  applyDepartureHandoff,
+  readDepartureHandoffAdminPreview,
+} from '@hourmere/scheduling/departure-handoff-admin'
+import { readTeamsMeetingLocations } from '@hourmere/scheduling/teams-meeting-locations'
 import { createFixtures } from '@hourmere/scheduling/testing'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  createHandoffTestFixture,
+  HANDOFF_NOW,
+  handoffTestRecords,
+} from '../../scheduling/src/departure-handoff-apply-test-fixture.ts'
 import { calendarBookingNotifier, redispatchBookingCalendar } from './booking-events.ts'
 import { calendarEncryptionKey, encryptCredential } from './credentials.ts'
 import {
@@ -26,6 +38,7 @@ import { createMicrosoftCalendarClient } from './microsoft.ts'
 import {
   type CalendarWritePayload,
   readMicrosoftWritebackSummary,
+  recordMicrosoftBookingDestinations,
   writeMicrosoftCalendar,
 } from './microsoft-writeback.ts'
 import { TEST_CALENDAR_KEY } from './testing.ts'
@@ -62,6 +75,7 @@ type GraphEvent = EventTimes & {
 type Call = {
   calendar: string
   method: 'GET' | 'POST' | 'PATCH' | 'DELETE'
+  authorization: string | null
   transactionId?: string
   id?: string
   ifMatch?: string | null
@@ -104,6 +118,7 @@ function graph(now: () => number) {
     beforeDelete?: () => Response | undefined
     afterPatch?: () => Response | undefined | Promise<Response | undefined>
     omitTeamsJoinUrl?: boolean
+    joinUrl?: string
     omitTeamsInPatchResponse?: boolean
     reconnect?: { account: string; calendars: string[]; sharedCalendars?: string[] }
   } = { allowedOnlineMeetingProviders: ['teamsForBusiness'] }
@@ -147,6 +162,7 @@ function graph(now: () => number) {
       if (url.origin !== 'https://graph.microsoft.com' || !segment)
         throw new Error('Unexpected synthetic Graph endpoint')
       const calendar = decodeURIComponent(segment)
+      const authorization = new Headers(init?.headers).get('authorization')
       if (eventSegment) {
         const id = decodeURIComponent(eventSegment)
         const saved = [...events].find(
@@ -159,7 +175,15 @@ function graph(now: () => number) {
           throw new Error('Unexpected synthetic Graph event method')
         const ifMatch = new Headers(init?.headers).get('If-Match')
         const body = init?.body ? (JSON.parse(String(init.body)) as EventTimes) : undefined
-        calls.push({ calendar, method, id, transactionId: event?.transactionId, ifMatch, body })
+        calls.push({
+          calendar,
+          method,
+          authorization,
+          id,
+          transactionId: event?.transactionId,
+          ifMatch,
+          body,
+        })
         const failure =
           method === 'PATCH'
             ? controls.beforePatch?.()
@@ -183,7 +207,7 @@ function graph(now: () => number) {
       if (init?.method === 'POST') {
         const body = JSON.parse(String(init.body))
         const transactionId = String(body.transactionId)
-        calls.push({ calendar, method: 'POST', transactionId, body })
+        calls.push({ calendar, method: 'POST', authorization, transactionId, body })
         const failure = controls.beforeCreate?.()
         if (failure) return failure
         const key = JSON.stringify([calendar, transactionId])
@@ -202,7 +226,9 @@ function graph(now: () => number) {
             body.onlineMeetingProvider === 'teamsForBusiness' && {
               isOnlineMeeting: true,
               onlineMeetingProvider: 'teamsForBusiness',
-              ...(!controls.omitTeamsJoinUrl && { onlineMeeting: { joinUrl: teamsJoinUrl } }),
+              ...(!controls.omitTeamsJoinUrl && {
+                onlineMeeting: { joinUrl: controls.joinUrl ?? teamsJoinUrl },
+              }),
             }),
         }
         events.set(key, event)
@@ -215,7 +241,7 @@ function graph(now: () => number) {
         url.searchParams.get('$filter') ?? '',
       )?.[1]
       if (!transactionId) throw new Error('Missing synthetic Graph recovery filter')
-      calls.push({ calendar, method: 'GET', transactionId })
+      calls.push({ calendar, method: 'GET', authorization, transactionId })
       const failure = await controls.beforeLookup?.(calendar)
       if (failure) return failure
       const event = events.get(JSON.stringify([calendar, transactionId]))
@@ -263,7 +289,6 @@ describe.skipIf(!process.env.DATABASE_URL)(
     let connectionId: string
     let selected: string
     let eventTypeId: string
-    let microsoftTeamsForTest: CalendarDeps['microsoftTeamsForTest']
     let queued: CalendarWritePayload[]
 
     beforeAll(async () => {
@@ -275,14 +300,14 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await database?.drop()
     })
 
-    function credentials(userId: string, expiresAt: number) {
+    function credentials(userId: string, expiresAt: number, accessToken = 'fake-access') {
       return encryptCredential(
         calendarEncryptionKey(TEST_CALENDAR_KEY),
         tokenAad(userId, `graph-account-${userId}`, 'microsoft'),
-        JSON.stringify({ accessToken: 'fake-access', refreshToken: 'fake-refresh', expiresAt }),
+        JSON.stringify({ accessToken, refreshToken: 'fake-refresh', expiresAt }),
       )
     }
-    async function connect(userId: string) {
+    async function connect(userId: string, accessToken?: string) {
       const connection = await db
         .insertInto('calendar_connections')
         .values({
@@ -290,7 +315,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
           provider: 'microsoft',
           external_account_id: `graph-account-${userId}`,
           scopes: [scope],
-          credentials: credentials(userId, now + 86_400_000),
+          credentials: credentials(userId, now + 86_400_000, accessToken),
         })
         .returning('id')
         .executeTakeFirstOrThrow()
@@ -324,7 +349,6 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await f.schedule(host.userId, { timeZone: 'UTC' })
       now = NOW.epochMilliseconds
       queued = []
-      microsoftTeamsForTest = undefined
       provider = graph(() => now)
       deps = {
         db,
@@ -351,11 +375,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
             return null
           },
         },
-        { google: false, now: () => now, microsoftTeamsForTest },
+        { google: false, now: () => now },
       )
       return {
         db,
         now: () => Temporal.Instant.fromEpochMilliseconds(now),
+        microsoftCalendarEnabled: true,
         notify: async (trx, event) => {
           if (!('requestId' in event)) await notify(trx, event)
         },
@@ -374,6 +399,14 @@ describe.skipIf(!process.env.DATABASE_URL)(
 
     async function book(person = invitee, idempotencyKey?: string) {
       return (await create(person, idempotencyKey)).booking.id
+    }
+
+    function chooseTeams() {
+      return db
+        .updateTable('event_types')
+        .set({ location: JSON.stringify({ kind: 'microsoft_teams' }) })
+        .where('id', '=', eventTypeId)
+        .execute()
     }
 
     function setGroupType() {
@@ -480,10 +513,472 @@ describe.skipIf(!process.env.DATABASE_URL)(
       })
     }
 
+    describe('departure handoff', () => {
+      const oldCalendarName = 'outlook-departing'
+      const newCalendarName = 'outlook-successor'
+      const oldAccess = 'fake-departing-graph-access'
+      const newAccess = 'fake-successor-graph-access'
+      const newJoinUrl = 'https://teams.microsoft.com/l/meetup-join/synthetic-successor/0'
+
+      async function setup(teams = true) {
+        now = HANDOFF_NOW.epochMilliseconds
+        const configureDestination = async (userId: string, name: string, access: string) => {
+          const connectionId = await connect(userId, access)
+          const calendarId = await calendar(connectionId, name)
+          await db
+            .insertInto('profiles')
+            .values({
+              user_id: userId,
+              handle: `handoff-${userId.slice(-12)}`,
+              time_zone: 'America/Los_Angeles',
+              destination_calendar_id: calendarId,
+            })
+            .execute()
+          return { connectionId, calendarId, userId }
+        }
+        const changeDefault = (userId: string, calendarId: string) =>
+          db
+            .updateTable('profiles')
+            .set({ destination_calendar_id: calendarId })
+            .where('user_id', '=', userId)
+            .execute()
+        let source: Awaited<ReturnType<typeof configureDestination>> | undefined
+        let target: Awaited<ReturnType<typeof configureDestination>> | undefined
+        const fixture = await createHandoffTestFixture(db, {
+          now: context().now,
+          sourceContext: context(),
+          applyContext: context(),
+          configureSource: async ({ departing, eventTypeId }) => {
+            source = await configureDestination(departing.id, oldCalendarName, oldAccess)
+            await db
+              .updateTable('event_types')
+              .set({
+                location: JSON.stringify(
+                  teams
+                    ? { kind: 'microsoft_teams' }
+                    : { kind: 'in_person', address: 'Private office address' },
+                ),
+              })
+              .where('id', '=', eventTypeId)
+              .execute()
+          },
+          configureTarget: async ({ candidate }) => {
+            target = await configureDestination(candidate.id, newCalendarName, newAccess)
+          },
+        })
+        if (!source || !target) throw new Error('Missing handoff destinations')
+        const records = handoffTestRecords(db)
+        const apply = async () => {
+          await db
+            .deleteFrom('auth.member')
+            .where('organizationId', '=', fixture.team.id)
+            .where('userId', '=', fixture.departing.id)
+            .execute()
+          await records.offer(fixture.ctx, fixture.input, { departingUserId: fixture.departing.id })
+          return replay()
+        }
+        const replay = () => applyDepartureHandoff(fixture.ctx, fixture.input, records.store)
+        const receipt = async () =>
+          (await readDepartureHandoffAdminPreview(fixture.ctx, fixture.input, records.store))
+            .receipt
+        return { ...fixture, source, target, apply, replay, receipt, changeDefault }
+      }
+
+      const pinned = (bookingId: string) =>
+        db
+          .selectFrom('booking_calendar_targets')
+          .select(['user_id', 'calendar_id', 'microsoft_writeback'])
+          .where('root_booking_id', '=', bookingId)
+          .executeTakeFirstOrThrow()
+
+      it.each([false, true])(
+        'cleans its original destination and writes a fresh successor copy (Teams: %s)',
+        async (teams) => {
+          const handoff = await setup(teams)
+          const sourceId = handoff.booking.id
+          await work({ bookingId: sourceId })
+          const oldEvent = provider.posts()[0]
+          expect(oldEvent).toMatchObject({
+            calendar: oldCalendarName,
+            authorization: `Bearer ${oldAccess}`,
+            body: { isOnlineMeeting: teams },
+          })
+          await handoff.changeDefault(
+            handoff.departing.id,
+            await calendar(handoff.source.connectionId, 'outlook-departing-other'),
+          )
+          const callCount = provider.calls.length
+          const applied = await handoff.apply()
+          const replacementId = applied.replacementBookingId
+          expect(provider.calls).toHaveLength(callCount)
+          expect(queued).toEqual([
+            { bookingId: sourceId },
+            { bookingId: sourceId },
+            { bookingId: replacementId },
+          ])
+          expect(await handoff.replay()).toEqual(applied)
+          expect(queued).toHaveLength(3)
+          expect(await pinned(sourceId)).toMatchObject({
+            calendar_id: handoff.source.calendarId,
+            user_id: handoff.departing.id,
+          })
+          const fresh = await pinned(replacementId)
+          expect(fresh).toMatchObject({
+            calendar_id: handoff.target.calendarId,
+            user_id: handoff.candidate.id,
+            microsoft_writeback: { status: 'pending', ...(teams && { teamsStatus: 'pending' }) },
+          })
+          expect(fresh.microsoft_writeback).not.toHaveProperty('teamsJoinUrl')
+          expect(await handoff.receipt()).toEqual({
+            sourceBookingId: sourceId,
+            replacementBookingId: replacementId,
+            oldConferenceCleanup: 'pending',
+            conference: teams ? 'pending' : 'not_required',
+            mail: { cancellation: 'pending', confirmation: 'pending' },
+          })
+
+          await handoff.changeDefault(
+            handoff.candidate.id,
+            await calendar(handoff.target.connectionId, 'outlook-successor-other'),
+          )
+          provider.controls.joinUrl = newJoinUrl
+          await work({ bookingId: replacementId })
+          await work({ bookingId: sourceId })
+          await work({ bookingId: sourceId })
+          expect(provider.posts()).toHaveLength(2)
+          expect(provider.posts()[1]).toMatchObject({
+            calendar: newCalendarName,
+            authorization: `Bearer ${newAccess}`,
+            body: { isOnlineMeeting: teams },
+          })
+          expect(provider.posts()[1]?.transactionId).not.toBe(oldEvent?.transactionId)
+          expect(provider.capabilityReads).toEqual(teams ? [oldCalendarName, newCalendarName] : [])
+          expect(deletes()).toEqual([
+            expect.objectContaining({
+              calendar: oldCalendarName,
+              authorization: `Bearer ${oldAccess}`,
+              id: eventId,
+              transactionId: oldEvent?.transactionId,
+              ifMatch: etag,
+            }),
+          ])
+          expect(provider.events.size).toBe(1)
+          expect(await mappings(sourceId)).toEqual([])
+          expect(await mappings(replacementId)).toMatchObject([
+            { calendar_id: handoff.target.calendarId },
+          ])
+          expect(await handoff.receipt()).toEqual({
+            sourceBookingId: sourceId,
+            replacementBookingId: replacementId,
+            oldConferenceCleanup: 'complete',
+            conference: teams ? 'ready' : 'not_required',
+            mail: { cancellation: 'pending', confirmation: 'pending' },
+          })
+          if (teams) {
+            const location = { kind: 'microsoft_teams' }
+            const bookings = [
+              { id: sourceId, location },
+              { id: replacementId, location },
+            ]
+            const meetingLocations = await readTeamsMeetingLocations(db, bookings)
+            expect(meetingLocations.get(sourceId)).toMatchObject({
+              status: 'ready',
+              url: teamsJoinUrl,
+            })
+            expect(meetingLocations.get(replacementId)).toMatchObject({
+              status: 'ready',
+              url: newJoinUrl,
+            })
+            expect(
+              (await readTeamsMeetingLocations(db, bookings, { activeOnly: true })).get(sourceId),
+            ).toEqual({ kind: 'microsoft_teams', status: 'join_url_pending' })
+          }
+        },
+      )
+
+      it('looks up and deletes a previously written Outlook copy whose mapping was lost', async () => {
+        const handoff = await setup(false)
+        const sourceId = handoff.booking.id
+        await work({ bookingId: sourceId })
+        expect(await pinned(sourceId)).toMatchObject({
+          microsoft_writeback: { status: 'succeeded' },
+        })
+        expect(await mappings(sourceId)).toMatchObject([{ external_event_id: eventId }])
+        const transactionId = provider.posts()[0]?.transactionId
+        expect(transactionId).toBeDefined()
+
+        await handoff.apply()
+        await db
+          .deleteFrom('booking_calendar_events')
+          .where('booking_id', '=', sourceId)
+          .where('calendar_id', '=', handoff.source.calendarId)
+          .execute()
+        expect(await handoff.receipt()).toMatchObject({ oldConferenceCleanup: 'pending' })
+
+        const callCount = provider.calls.length
+        await work({ bookingId: sourceId })
+
+        const destination = { calendar: oldCalendarName, authorization: `Bearer ${oldAccess}` }
+        expect(provider.calls.slice(callCount)).toEqual([
+          { ...destination, method: 'GET', transactionId },
+          expect.objectContaining({ ...destination, method: 'GET', id: eventId, transactionId }),
+          expect.objectContaining({ ...destination, method: 'DELETE', id: eventId, ifMatch: etag }),
+        ])
+        expect(provider.events.size).toBe(0)
+        expect(await handoff.receipt()).toMatchObject({ oldConferenceCleanup: 'complete' })
+      })
+
+      it('keeps cleanup unresolved after revocation and retries only with the original account', async () => {
+        const handoff = await setup()
+        const sourceId = handoff.booking.id
+        await work({ bookingId: sourceId })
+        const { replacementBookingId } = await handoff.apply()
+        await db
+          .updateTable('calendar_connections')
+          .set({ status: 'needs_reauth' })
+          .where('id', '=', handoff.source.connectionId)
+          .execute()
+        const calls = provider.calls.length
+        await work({ bookingId: sourceId })
+        expect(provider.calls).toHaveLength(calls)
+        expect(await pinned(sourceId)).toMatchObject({
+          microsoft_writeback: { status: 'failed', reason: 'needs_reauth' },
+        })
+        expect(await mappings(sourceId)).toMatchObject([{ external_event_id: eventId }])
+        expect(provider.events.size).toBe(1)
+        provider.controls.joinUrl = newJoinUrl
+        await work({ bookingId: replacementBookingId })
+        expect(await handoff.receipt()).toEqual({
+          sourceBookingId: sourceId,
+          replacementBookingId,
+          oldConferenceCleanup: 'unresolved',
+          conference: 'ready',
+          mail: { cancellation: 'pending', confirmation: 'pending' },
+        })
+        expect(provider.posts()).toHaveLength(2)
+        expect(provider.events.size).toBe(2)
+        await db
+          .updateTable('calendar_connections')
+          .set({ status: 'active' })
+          .where('id', '=', handoff.source.connectionId)
+          .execute()
+        await bookingCalendarRecoveryJob(
+          deps,
+          async () => {},
+          async () => {},
+        ).handler(
+          { connectionId: handoff.source.connectionId },
+          { id: 'synthetic-recovery', signal: signal(), attempt: 1 },
+        )
+        await work({ bookingId: sourceId })
+        expect(deletes()).toEqual([
+          expect.objectContaining({
+            calendar: oldCalendarName,
+            authorization: `Bearer ${oldAccess}`,
+          }),
+        ])
+        expect(provider.posts()).toHaveLength(2)
+        expect(provider.events.size).toBe(1)
+        expect(await handoff.receipt()).toMatchObject({ oldConferenceCleanup: 'complete' })
+      })
+
+      it.each([false, true])(
+        'keeps the old Outlook cleanup outcome after the pinned connection is removed (completed: %s)',
+        async (completed) => {
+          const handoff = await setup(false)
+          const sourceId = handoff.booking.id
+          await work({ bookingId: sourceId })
+          const { replacementBookingId } = await handoff.apply()
+          if (completed) await work({ bookingId: sourceId })
+          await db
+            .deleteFrom('calendar_connections')
+            .where('id', '=', handoff.source.connectionId)
+            .execute()
+          const calls = provider.calls.length
+          await work({ bookingId: sourceId })
+          expect(provider.calls).toHaveLength(calls)
+          expect(await handoff.receipt()).toEqual({
+            sourceBookingId: sourceId,
+            replacementBookingId,
+            oldConferenceCleanup: completed ? 'complete' : 'unresolved',
+            conference: 'not_required',
+            mail: { cancellation: 'pending', confirmation: 'pending' },
+          })
+        },
+      )
+
+      it('reconciles ambiguous creates on each root and polls the same Teams meeting for its link', async () => {
+        const handoff = await setup()
+        const sourceId = handoff.booking.id
+        provider.controls.afterCreate = async () => graphError(503, 'ServiceUnavailable')
+        await work({ bookingId: sourceId })
+        expect(await mappings(sourceId)).toEqual([])
+        expect(await pinned(sourceId)).toMatchObject({
+          microsoft_writeback: { status: 'retrying', lookupOnly: true },
+        })
+        const { replacementBookingId } = await handoff.apply()
+        const oldPost = provider.posts()[0]
+        provider.controls.omitTeamsJoinUrl = true
+        let bookingLocks: (boolean | undefined)[] = []
+        let committedReplacement: string | undefined
+        provider.controls.afterCreate = async () => {
+          bookingLocks = await db.transaction().execute(async (trx) => {
+            const result: (boolean | undefined)[] = []
+            for (const hostId of [handoff.departing.id, handoff.candidate.id].sort()) {
+              const lock = await sql<{ acquired: boolean }>`SELECT pg_try_advisory_xact_lock(
+                hashtextextended(${`booking-host:${hostId}`}, 0)) AS acquired`.execute(trx)
+              result.push(lock.rows[0]?.acquired)
+            }
+            return result
+          })
+          committedReplacement = (await handoff.receipt())?.replacementBookingId
+          return graphError(503, 'ServiceUnavailable')
+        }
+        await work({ bookingId: replacementBookingId })
+        expect(bookingLocks).toEqual([true, true])
+        expect(committedReplacement).toBe(replacementBookingId)
+        expect(await mappings(replacementBookingId)).toEqual([])
+        expect(await handoff.receipt()).toMatchObject({
+          oldConferenceCleanup: 'pending',
+          conference: 'pending',
+        })
+
+        now += 30_000
+        await work({ bookingId: sourceId })
+        expect(deletes()).toEqual([
+          expect.objectContaining({
+            calendar: oldCalendarName,
+            authorization: `Bearer ${oldAccess}`,
+            transactionId: oldPost?.transactionId,
+          }),
+        ])
+        await work({ bookingId: replacementBookingId })
+        expect(await pinned(replacementBookingId)).toMatchObject({
+          microsoft_writeback: { status: 'retrying', teamsStatus: 'join_url_pending' },
+        })
+        expect((await pinned(replacementBookingId)).microsoft_writeback).not.toHaveProperty(
+          'teamsJoinUrl',
+        )
+        expect(await handoff.receipt()).toMatchObject({
+          oldConferenceCleanup: 'complete',
+          conference: 'pending',
+        })
+        const [stored] = [...provider.events]
+        if (!stored) throw new Error('Missing successor Graph event')
+        const [marker, event] = stored
+        expect(event.transactionId).toBe(provider.posts()[1]?.transactionId)
+        expect(event.transactionId).not.toBe(oldPost?.transactionId)
+        provider.events.set(marker, { ...event, onlineMeeting: { joinUrl: newJoinUrl } })
+        now += 60_000
+        await work({ bookingId: replacementBookingId })
+        expect(provider.posts()).toHaveLength(2)
+        expect(await mappings(replacementBookingId)).toMatchObject([
+          { external_event_id: event.id },
+        ])
+        expect(await handoff.receipt()).toMatchObject({ conference: 'ready' })
+      })
+
+      it.each(['permissions_missing', 'teams_unavailable'] as const)(
+        'rechecks the pinned successor destination at write time (%s)',
+        async (outcome) => {
+          const handoff = await setup()
+          const sourceId = handoff.booking.id
+          const { replacementBookingId } = await handoff.apply()
+          if (outcome === 'permissions_missing') {
+            await db
+              .updateTable('calendar_connections')
+              .set({ scopes: ['Calendars.ReadBasic'] })
+              .where('id', '=', handoff.target.connectionId)
+              .execute()
+          } else provider.controls.allowedOnlineMeetingProviders = []
+
+          await work({ bookingId: sourceId })
+          expect(provider.calls).toEqual([])
+          expect(await handoff.receipt()).toMatchObject({ oldConferenceCleanup: 'complete' })
+          await work({ bookingId: replacementBookingId })
+          if (outcome === 'permissions_missing') {
+            expect(provider.capabilityReads).toEqual([])
+            expect(provider.posts()).toEqual([])
+            expect(await pinned(replacementBookingId)).toMatchObject({
+              microsoft_writeback: {
+                status: 'failed',
+                reason: 'permissions_missing',
+                teamsStatus: 'pending',
+              },
+            })
+          } else {
+            expect(provider.capabilityReads).toEqual([newCalendarName])
+            expect(provider.posts()).toEqual([
+              expect.objectContaining({
+                calendar: newCalendarName,
+                authorization: `Bearer ${newAccess}`,
+                body: expect.objectContaining({ isOnlineMeeting: false }),
+              }),
+            ])
+            expect(await pinned(replacementBookingId)).toMatchObject({
+              microsoft_writeback: { status: 'succeeded', teamsStatus: 'teams_unavailable' },
+            })
+          }
+          expect(await handoff.receipt()).toEqual({
+            sourceBookingId: sourceId,
+            replacementBookingId,
+            oldConferenceCleanup: 'complete',
+            conference: 'failed',
+            mail: { cancellation: 'pending', confirmation: 'pending' },
+          })
+        },
+      )
+
+      it.each([false, true])(
+        'blocks successor Teams creation after the host leaves (during Graph lookup: %s)',
+        async (duringLookup) => {
+          const handoff = await setup()
+          const { replacementBookingId } = await handoff.apply()
+          const removeSuccessor = async () => {
+            await db
+              .deleteFrom('auth.member')
+              .where('organizationId', '=', handoff.team.id)
+              .where('userId', '=', handoff.candidate.id)
+              .execute()
+          }
+          if (duringLookup) {
+            provider.controls.beforeLookup = async () => {
+              await removeSuccessor()
+              return undefined
+            }
+          } else await removeSuccessor()
+          await work({ bookingId: replacementBookingId })
+          expect(provider.capabilityReads).toEqual(duringLookup ? [newCalendarName] : [])
+          expect(provider.calls.map(({ method }) => method)).toEqual(duringLookup ? ['GET'] : [])
+          expect(provider.events.size).toBe(0)
+          expect(await mappings(replacementBookingId)).toEqual([])
+          expect(await pinned(replacementBookingId)).toMatchObject({
+            microsoft_writeback: { status: 'failed', reason: 'calendar_unavailable' },
+          })
+          expect(await handoff.receipt()).toMatchObject({ conference: 'failed' })
+        },
+      )
+
+      it('blocks successor Teams creation after a managed membership is suspended', async () => {
+        const handoff = await setup()
+        const { replacementBookingId } = await handoff.apply()
+        await f.suspendManagedChildMembership(handoff.team.id, handoff.candidate.id)
+
+        await work({ bookingId: replacementBookingId })
+
+        expect(provider.capabilityReads).toEqual([])
+        expect(provider.calls).toEqual([])
+        expect(await pinned(replacementBookingId)).toMatchObject({
+          microsoft_writeback: { status: 'failed', reason: 'calendar_unavailable' },
+        })
+        expect(await handoff.receipt()).toMatchObject({ conference: 'failed' })
+      })
+    })
+
     it.each([false, true])(
       'updates the pinned copy across DST and deletes it on cancellation (Teams: %s)',
       async (teams) => {
-        if (teams) microsoftTeamsForTest = (id) => id === eventTypeId
+        if (teams) await chooseTeams()
         // The same Los Angeles wall time becomes an hour earlier in UTC after the DST change.
         await db
           .updateTable('schedules')
@@ -494,7 +989,6 @@ describe.skipIf(!process.env.DATABASE_URL)(
         const afterDst = beforeDst.add({ days: 3 })
         const created = await create(invitee, undefined, beforeDst.toInstant())
         const bookingId = created.booking.id
-        microsoftTeamsForTest = undefined
         await work({ bookingId })
         expect(provider.posts()[0]?.body).toMatchObject({
           start: { dateTime: '2030-03-08T17:00:00.000', timeZone: 'UTC' },
@@ -512,7 +1006,20 @@ describe.skipIf(!process.env.DATABASE_URL)(
           expect(JSON.stringify(body)).not.toContain(invitee.email)
           expect(await state(bookingId)).toMatchObject({ teamsStatus: 'ready', teamsJoinUrl })
           const managed = await getManagedBooking(context(), requireToken(created.manageToken))
-          expect(JSON.stringify(managed)).not.toContain(teamsJoinUrl)
+          expect(managed.location).toEqual({
+            kind: 'microsoft_teams',
+            status: 'ready',
+            url: teamsJoinUrl,
+          })
+          expect(
+            (await getHostBooking({ ...context(), principal: await hostSession() }, bookingId))
+              .location,
+          ).toEqual(managed.location)
+          expect(
+            JSON.stringify(
+              await getPublicEventType(context(), { handle: host.handle, slug: 'outlook-booking' }),
+            ),
+          ).not.toContain(teamsJoinUrl)
           expect(
             JSON.stringify([...(await readMicrosoftWritebackSummary(db, [selected], now))]),
           ).not.toContain(teamsJoinUrl)
@@ -562,8 +1069,15 @@ describe.skipIf(!process.env.DATABASE_URL)(
           { calendar_id: selected, external_event_id: eventId, etag: updatedEtag },
         ])
         expect(await busy()).toEqual([{ start: new Date(afterDst.epochMilliseconds) }])
-        if (teams)
+        if (teams) {
           expect(await state(bookingId)).toMatchObject({ teamsStatus: 'ready', teamsJoinUrl })
+          expect(
+            (await getManagedBooking(context(), requireToken(moved.manageToken))).location,
+          ).toEqual({ kind: 'microsoft_teams', status: 'ready', url: teamsJoinUrl })
+          expect(
+            (await getManagedBooking(context(), requireToken(created.manageToken))).location,
+          ).toEqual({ kind: 'microsoft_teams' })
+        }
         expect(
           await db
             .selectFrom('calendar_microsoft_changes')
@@ -596,6 +1110,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
         const cancelled = await state(bookingId)
         expect(cancelled).toMatchObject({ status: 'succeeded' })
         expect(cancelled).not.toHaveProperty('teamsJoinUrl')
+        if (teams) {
+          expect(
+            (await getManagedBooking(context(), requireToken(moved.manageToken))).location,
+          ).toEqual({ kind: 'microsoft_teams' })
+        }
       },
     )
 
@@ -635,34 +1154,41 @@ describe.skipIf(!process.env.DATABASE_URL)(
       },
     )
 
-    it('reconciles at most three Teams write rounds before yielding to the queued revision', async () => {
-      microsoftTeamsForTest = (id) => id === eventTypeId
-      const created = await create()
-      const bookingId = created.booking.id
-      provider.controls.afterCreate = async () => {
-        const moved = await rescheduleManagedBooking(context(), requireToken(created.manageToken), {
-          start: NEXT,
-        })
-        provider.controls.afterPatch = async () => {
-          await cancelManagedBooking(context(), requireToken(moved.manageToken))
+    it.each([false, true])(
+      'reconciles at most two writes before yielding to the queued revision (Teams: %s)',
+      async (teams) => {
+        if (teams) await chooseTeams()
+        const created = await create()
+        const bookingId = created.booking.id
+        provider.controls.afterCreate = async () => {
+          const moved = await rescheduleManagedBooking(
+            context(),
+            requireToken(created.manageToken),
+            {
+              start: NEXT,
+            },
+          )
+          provider.controls.afterPatch = async () => {
+            await cancelManagedBooking(context(), requireToken(moved.manageToken))
+            return undefined
+          }
           return undefined
         }
-        return undefined
-      }
 
-      await work({ bookingId })
+        await work({ bookingId })
 
-      expect(provider.capabilityReads).toEqual(['outlook-selected'])
-      expect(provider.posts()).toHaveLength(1)
-      expect(patches()).toHaveLength(1)
-      expect(deletes()).toHaveLength(0)
-      expect(await state(bookingId)).toMatchObject({ status: 'pending' })
-      expect(queued).toEqual([{ bookingId }, { bookingId }, { bookingId }])
+        expect(provider.capabilityReads).toEqual(teams ? ['outlook-selected'] : [])
+        expect(provider.posts()).toHaveLength(1)
+        expect(patches()).toHaveLength(1)
+        expect(deletes()).toHaveLength(0)
+        expect(await state(bookingId)).toMatchObject({ status: 'pending' })
+        expect(queued).toEqual([{ bookingId }, { bookingId }, { bookingId }])
 
-      await work({ bookingId })
-      expect(deletes()).toHaveLength(1)
-      expect(await state(bookingId)).toMatchObject({ status: 'succeeded' })
-    })
+        await work({ bookingId })
+        expect(deletes()).toHaveLength(1)
+        expect(await state(bookingId)).toMatchObject({ status: 'succeeded' })
+      },
+    )
 
     it.each([
       { teams: false, lostResponse: false },
@@ -672,7 +1198,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     ])(
       'moves a copy rescheduled before the in-flight create finishes (Teams: $teams, lost response: $lostResponse)',
       async ({ teams, lostResponse }) => {
-        if (teams) microsoftTeamsForTest = (id) => id === eventTypeId
+        if (teams) await chooseTeams()
         const created = await create()
         const bookingId = created.booking.id
         const sent = Promise.withResolvers<void>()
@@ -958,7 +1484,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     it.each([false, true])(
       'keeps the POST payload stable through ambiguous create replay and successive moves (Teams: %s)',
       async (teams) => {
-        if (teams) microsoftTeamsForTest = (id) => id === eventTypeId
+        if (teams) await chooseTeams()
         const created = await create()
         const bookingId = created.booking.id
         provider.controls.beforeCreate = () => graphError(503, 'ServiceUnavailable')
@@ -1202,7 +1728,6 @@ describe.skipIf(!process.env.DATABASE_URL)(
     })
 
     it('ignores even a persisted destination owned by someone outside the booking', async () => {
-      microsoftTeamsForTest = (id) => id === eventTypeId
       const other = await f.host()
       const foreign = await calendar(await connect(other.userId), 'foreign-calendar')
       await select(foreign)
@@ -1215,7 +1740,6 @@ describe.skipIf(!process.env.DATABASE_URL)(
     })
 
     it('updates one private group copy until the last seat is cancelled', async () => {
-      microsoftTeamsForTest = (id) => id === eventTypeId
       await setGroupType()
       const first = await create()
       const groupSlotId = await slotFor(first.booking.id)
@@ -1268,6 +1792,90 @@ describe.skipIf(!process.env.DATABASE_URL)(
           .execute(),
       ).toEqual([])
       expect(provider.posts()).toHaveLength(1)
+    })
+
+    it('keeps a single group Teams meeting without rewriting its Outlook body', async () => {
+      await setGroupType()
+      await chooseTeams()
+      const first = await create()
+      const groupSlotId = await slotFor(first.booking.id)
+      await work({ groupSlotId })
+      const second = await create({ ...invitee, email: 'second@example.test' })
+      await work({ groupSlotId })
+
+      const ready = { kind: 'microsoft_teams', status: 'ready', url: teamsJoinUrl }
+      expect(second.booking.location).toEqual(ready)
+      expect(
+        (await getManagedBooking(context(), requireToken(first.manageToken))).location,
+      ).toEqual(ready)
+      expect(provider.posts()).toHaveLength(1)
+      expect(provider.posts()[0]?.body).toMatchObject({ isOnlineMeeting: true })
+      expect(provider.posts()[0]?.body).not.toHaveProperty('body')
+      expect(patches()).toHaveLength(0)
+
+      await cancelManagedBooking(context(), requireToken(first.manageToken))
+      await work({ groupSlotId })
+      expect(deletes()).toHaveLength(0)
+      expect(
+        (await getManagedBooking(context(), requireToken(second.manageToken))).location,
+      ).toEqual(ready)
+      await cancelManagedBooking(context(), requireToken(second.manageToken))
+      await work({ groupSlotId })
+      expect(deletes()).toHaveLength(1)
+      const slot = await db
+        .selectFrom('group_slots')
+        .select('microsoft_writeback')
+        .where('id', '=', groupSlotId)
+        .executeTakeFirstOrThrow()
+      expect(slot.microsoft_writeback).toMatchObject({ status: 'succeeded' })
+      expect(slot.microsoft_writeback).not.toHaveProperty('teamsJoinUrl')
+    })
+
+    it('keeps the Teams URL behind host and invitee authorization', async () => {
+      await chooseTeams()
+      const key = 'teams-confirmation-replay'
+      const created = await create(invitee, key)
+      const bookingId = created.booking.id
+      expect(created.booking.location).toEqual({
+        kind: 'microsoft_teams',
+        status: 'join_url_pending',
+      })
+      await work({ bookingId })
+      expect((await create(invitee, key)).booking.location).toEqual({ kind: 'microsoft_teams' })
+
+      const another = await create({ ...invitee, email: 'other@example.test' }, undefined, NEXT)
+      expect(
+        JSON.stringify(await getManagedBooking(context(), requireToken(another.manageToken))),
+      ).not.toContain(teamsJoinUrl)
+      const principal = await hostSession()
+      const other = await f.host()
+      await expect(
+        getHostBooking(
+          {
+            ...context(),
+            principal: {
+              ...principal,
+              organization: { ...principal.organization, id: other.organizationId },
+            },
+          },
+          bookingId,
+        ),
+      ).rejects.toMatchObject({ code: 'booking_not_found' })
+      await expect(
+        getHostBooking(
+          {
+            ...context(),
+            principal: {
+              ...principal,
+              user: { ...principal.user, id: other.userId },
+            },
+          },
+          bookingId,
+        ),
+      ).rejects.toMatchObject({ code: 'booking_not_found' })
+      expect(
+        (await getManagedBooking(context(), requireToken(created.manageToken))).location,
+      ).toEqual({ kind: 'microsoft_teams', status: 'ready', url: teamsJoinUrl })
     })
 
     it('preserves an Outlook edit to a group copy’s seat count', async () => {
@@ -1384,7 +1992,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     it.each([false, true])(
       'defers a throttled POST until Retry-After and uses the same transactionId (Teams: %s)',
       async (teams) => {
-        if (teams) microsoftTeamsForTest = (id) => id === eventTypeId
+        if (teams) await chooseTeams()
         const bookingId = await book()
         provider.controls.beforeCreate = () =>
           graphError(429, 'TooManyRequests', { 'Retry-After': '120' })
@@ -1422,7 +2030,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       // https://learn.microsoft.com/en-us/graph/api/resources/calendar?view=graph-rest-1.0#properties
       { mailbox: 'personal Outlook', allowed: ['skypeForConsumer'] },
     ])('keeps the booking and tracks Teams unavailability for $mailbox', async ({ allowed }) => {
-      microsoftTeamsForTest = (id) => id === eventTypeId
+      await chooseTeams()
       provider.controls.allowedOnlineMeetingProviders = allowed
       const created = await create()
       const bookingId = created.booking.id
@@ -1439,6 +2047,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
       })
       expect(await state(bookingId)).not.toHaveProperty('teamsJoinUrl')
       expect(await mappings(bookingId)).toMatchObject([{ external_event_id: eventId }])
+      expect(
+        (await getManagedBooking(context(), requireToken(created.manageToken))).location,
+      ).toEqual({ kind: 'microsoft_teams', status: 'teams_unavailable' })
 
       const moved = await rescheduleManagedBooking(context(), requireToken(created.manageToken), {
         start: NEXT,
@@ -1449,7 +2060,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(provider.capabilityReads).toEqual(['outlook-selected'])
       await cancelManagedBooking(context(), requireToken(moved.manageToken))
       await work({ bookingId })
-      expect(await state(bookingId)).not.toHaveProperty('teamsStatus')
+      expect(await state(bookingId)).toMatchObject({ teamsStatus: 'teams_unavailable' })
       expect(provider.events.size).toBe(0)
     })
 
@@ -1475,7 +2086,6 @@ describe.skipIf(!process.env.DATABASE_URL)(
         .set({ scheduling_type: 'collective' })
         .where('id', '=', collective)
         .execute()
-      microsoftTeamsForTest = (id) => id === collective
 
       const created = await createPublicTeamBooking(context(), {
         handle: teamHandle,
@@ -1484,6 +2094,17 @@ describe.skipIf(!process.env.DATABASE_URL)(
         invitee,
       })
       const bookingId = created.booking.id
+      // Exercise the worker's host-count check even if an invalid booking bypassed configuration.
+      await db
+        .deleteFrom('booking_calendar_targets')
+        .where('root_booking_id', '=', bookingId)
+        .execute()
+      await db
+        .updateTable('bookings')
+        .set({ location: JSON.stringify({ kind: 'microsoft_teams' }) })
+        .where('id', '=', bookingId)
+        .execute()
+      await recordMicrosoftBookingDestinations(db, bookingId, now)
       await work({ bookingId })
 
       const targets = await db
@@ -1507,7 +2128,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     })
 
     it('retries a confirmed Teams event without a join URL and can recover the same event', async () => {
-      microsoftTeamsForTest = (id) => id === eventTypeId
+      await chooseTeams()
       provider.controls.omitTeamsJoinUrl = true
       const bookingId = await book()
 
@@ -1553,7 +2174,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     })
 
     it('does not mark a possible create before the Teams capability check finishes', async () => {
-      microsoftTeamsForTest = (id) => id === eventTypeId
+      await chooseTeams()
       const created = await create()
       const bookingId = created.booking.id
       const probing = Promise.withResolvers<void>()
@@ -1577,7 +2198,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     })
 
     it('records a Graph 403 during Teams capability discovery as a permission failure', async () => {
-      microsoftTeamsForTest = (id) => id === eventTypeId
+      await chooseTeams()
       provider.controls.beforeCapabilities = () => graphError(403, 'ErrorAccessDenied')
       const bookingId = await book()
       await work({ bookingId })
@@ -1683,7 +2304,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     })
 
     it('replays an ambiguous Teams create through the booking marker and records the join URL', async () => {
-      microsoftTeamsForTest = (id) => id === eventTypeId
+      await chooseTeams()
       const bookingId = await book()
       provider.controls.afterCreate = async () => graphError(503, 'ServiceUnavailable')
       await work({ bookingId })

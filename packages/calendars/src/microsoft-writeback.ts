@@ -3,6 +3,7 @@ import type { Db } from '@hourmere/db'
 import { latestBookingId } from '@hourmere/scheduling/booking-chain'
 import { sql } from 'kysely'
 import { z } from 'zod'
+import { canWriteHandoffReplacement } from './departure-handoff-provider-access.ts'
 import { type CalendarDeps, getMicrosoftCalendarToken } from './index.ts'
 import {
   hasMicrosoftCalendarWriteAccess,
@@ -66,12 +67,7 @@ const pending = (now: number): WriteState => ({
 })
 
 /** Save the host's selected destination in the booking transaction, even if access was lost. */
-export async function recordMicrosoftBookingDestinations(
-  db: Db,
-  bookingId: string,
-  now: number,
-  microsoftTeamsForTest?: CalendarDeps['microsoftTeamsForTest'],
-) {
+export async function recordMicrosoftBookingDestinations(db: Db, bookingId: string, now: number) {
   const destinations = await db
     .selectFrom('booking_hosts as bh')
     .innerJoin('bookings as b', 'b.id', 'bh.booking_id')
@@ -86,19 +82,11 @@ export async function recordMicrosoftBookingDestinations(
       join.onRef('cc.id', '=', 'c.connection_id').onRef('cc.user_id', '=', 'bh.user_id'),
     )
     .select(['bh.user_id', 'c.id'])
-    .$if(microsoftTeamsForTest !== undefined, (query) =>
-      query
-        .select(['b.event_type_id'])
-        .select(({ not, exists, selectFrom }) =>
-          not(
-            exists(
-              selectFrom('booking_hosts as other')
-                .select('other.user_id')
-                .whereRef('other.booking_id', '=', 'b.id')
-                .whereRef('other.user_id', '!=', 'bh.user_id'),
-            ),
-          ).as('singleHost'),
-        ),
+    .select(
+      sql<boolean>`b.location->>'kind' = 'microsoft_teams' AND NOT EXISTS (
+      SELECT 1 FROM booking_hosts other
+      WHERE other.booking_id = b.id AND other.user_id <> bh.user_id
+    )`.as('teams'),
     )
     .where('bh.booking_id', '=', bookingId)
     .where('cc.provider', '=', 'microsoft')
@@ -115,10 +103,7 @@ export async function recordMicrosoftBookingDestinations(
         calendar_id: destination.id,
         microsoft_writeback: JSON.stringify({
           ...pending(now),
-          // Production does not pass a selector until event types can choose Teams.
-          ...(destination.singleHost &&
-            destination.event_type_id &&
-            microsoftTeamsForTest?.(destination.event_type_id) && { teamsStatus: 'pending' }),
+          ...(destination.teams && { teamsStatus: 'pending' }),
         } satisfies WriteState),
       })),
     )
@@ -129,7 +114,9 @@ export async function recordMicrosoftBookingDestinations(
 
 export async function recordMicrosoftGroupDestination(db: Db, groupSlotId: string, now: number) {
   const { numAffectedRows } = await sql`
-    UPDATE group_slots s SET microsoft_writeback=${JSON.stringify(pending(now))}::jsonb
+    UPDATE group_slots s SET microsoft_writeback=${JSON.stringify(pending(now))}::jsonb ||
+      CASE WHEN s.location->>'kind'='microsoft_teams' THEN '{"teamsStatus":"pending"}'::jsonb
+        ELSE '{}'::jsonb END
     FROM calendars c JOIN calendar_connections cc ON cc.id=c.connection_id
     WHERE s.id=${groupSlotId} AND s.destination_calendar_id=c.id AND cc.user_id=s.host_user_id
       AND cc.provider='microsoft' AND s.microsoft_writeback IS NULL
@@ -267,16 +254,24 @@ async function desiredEvent(
     return booking && { ...booking, revision: bookingRevision(booking.bookingId, booking.active) }
   }
   const slot = await groupIntent(db, payload.groupSlotId, target)
-    .select([
-      'title',
-      'start_at as start',
-      'end_at as end',
-      'active_seats as seatCount',
-      'count_revision as countRevision',
-    ])
+    .select(['title', 'start_at as start', 'end_at as end', 'count_revision as countRevision'])
+    // Graph owns the body of an online meeting. Only plain appointments can
+    // use it to mirror the seat count.
+    .select(
+      sql<number | null>`CASE WHEN microsoft_writeback->>'teamsStatus' IS NULL
+      OR microsoft_writeback->>'teamsStatus' = 'teams_unavailable' THEN active_seats END`.as(
+        'seatCount',
+      ),
+    )
     .select(sql<boolean>`state='open' AND active_seats>0`.as('active'))
     .executeTakeFirst()
-  return slot && { ...slot, revision: groupRevision(slot.countRevision, slot.active) }
+  return (
+    slot && {
+      ...slot,
+      seatCount: slot.seatCount ?? undefined,
+      revision: groupRevision(slot.countRevision, slot.active),
+    }
+  )
 }
 
 const bookingMappings = (db: Db, bookingId: string, calendarId: string) =>
@@ -332,6 +327,37 @@ const projectionOf = (value: { start: Date; end: Date; seatCount?: number }): Ev
 const sameProjection = (a: EventProjection, b: EventProjection) =>
   a.start === b.start && a.end === b.end && a.seatCount === b.seatCount
 
+async function isCancelledHandoffSource(db: Db, desired: DesiredEvent) {
+  return (
+    !desired.active &&
+    desired.bookingId !== undefined &&
+    Boolean(
+      await db
+        .selectFrom('departure_booking_handoffs')
+        .select('source_booking_id')
+        .where('source_booking_id', '=', desired.bookingId)
+        .executeTakeFirst(),
+    )
+  )
+}
+
+async function recordHandoffCleanup(
+  db: Db,
+  sourceBookingId: string | undefined,
+  target: Destination,
+  status: 'pending' | 'complete' | 'unresolved',
+) {
+  if (!sourceBookingId || !target.connectionId) return
+  await db
+    .updateTable('departure_handoff_calendar_cleanup')
+    .set({ status })
+    .where('source_booking_id', '=', sourceBookingId)
+    .where('calendar_id', '=', target.calendarId)
+    .where('connection_id', '=', target.connectionId)
+    .where('provider', '=', 'microsoft')
+    .execute()
+}
+
 async function claim(
   db: Db,
   payload: CalendarWritePayload,
@@ -357,6 +383,7 @@ async function claim(
     const changed = priorRevision !== undefined && priorRevision !== desired.revision
     if (!state.nextAttemptAt && !changed) return
     const attempts = changed ? 0 : state.attempts
+    const handoffSource = await isCancelledHandoffSource(trx, desired)
     if (attempts >= maxAttempts) {
       await setState(
         trx,
@@ -368,11 +395,18 @@ async function claim(
           state.lookupOnly ? 'outcome_unknown' : (state.reason ?? 'provider_unavailable'),
         ),
       )
+      if (handoffSource) await recordHandoffCleanup(trx, desired.bookingId, target, 'unresolved')
       return
     }
-    const possiblyCreated = state.lookupOnly === true
+    // A formerly mapped handoff copy can still exist after losing its local mapping.
+    const possiblyCreated =
+      state.lookupOnly === true ||
+      (handoffSource &&
+        !mapping &&
+        (Boolean(state.mappedBookingId) || state.status === 'succeeded'))
     if (!desired.active && !mapping && !possiblyCreated) {
       await setState(trx, payload, target, null)
+      if (handoffSource) await recordHandoffCleanup(trx, desired.bookingId, target, 'complete')
       return
     }
     const mayCreate = !mapping && desired.active && state.teamsStatus !== 'pending'
@@ -421,7 +455,7 @@ async function claim(
       patchProjections,
     } satisfies WriteState
     await setState(trx, payload, target, lease)
-    return { lease, possiblyCreated, desired, mapping, priorPatches }
+    return { lease, possiblyCreated, desired, mapping, priorPatches, handoffSource }
   })
 }
 
@@ -700,7 +734,7 @@ async function writeDestination(
   const clock = deps.now ?? Date.now
   const attempt = await claim(deps.db, payload, target, clock)
   if (!attempt) return
-  const { lease, possiblyCreated, desired, mapping, priorPatches } = attempt
+  const { lease, possiblyCreated, desired, mapping, priorPatches, handoffSource } = attempt
   const { connectionId } = target
   if (!connectionId) {
     // A group slot retains its pinned destination after explicit disconnection.
@@ -775,6 +809,15 @@ async function writeDestination(
             }
           : state,
       )
+      if (handoffSource) {
+        const cleanupStatus =
+          state.status === 'succeeded'
+            ? 'complete'
+            : state.status === 'failed'
+              ? 'unresolved'
+              : 'pending'
+        await recordHandoffCleanup(trx, desired.bookingId, target, cleanupStatus)
+      }
       return changed
     }
     let patchSent = false
@@ -807,6 +850,12 @@ async function writeDestination(
       return finish('calendar_unavailable')
     if (connection.status !== 'active') return finish('needs_reauth')
     if (!hasMicrosoftCalendarWriteAccess(connection.scopes)) return finish('permissions_missing')
+    if (
+      desired.active &&
+      'bookingId' in payload &&
+      !(await canWriteHandoffReplacement(trx, payload.bookingId, target.userId))
+    )
+      return finish('calendar_unavailable')
 
     const resource =
       'bookingId' in payload ? ['booking', payload.bookingId] : ['group', payload.groupSlotId]
@@ -878,6 +927,11 @@ async function writeDestination(
           if (possiblyCreated && (await findRelocatedEvent(scope)).relocated) throw eventConflict()
           if (!(await desiredEvent(trx, payload, target))?.active) {
             if (possiblyCreated) return finish('provider_unavailable', backoff)
+          } else if (
+            'bookingId' in payload &&
+            !(await canWriteHandoffReplacement(trx, payload.bookingId, target.userId))
+          ) {
+            return finish('calendar_unavailable')
           } else {
             const original = lease.createProjection
             // A replay keeps the original POST projection and transaction ID.
@@ -911,7 +965,7 @@ async function writeDestination(
             onPatch,
           )
       }
-      if (event && includeTeams && !event.teamsJoinUrl) {
+      if (event && includeTeams && !event.teamsJoinUrl && !lease.teamsJoinUrl) {
         // Graph confirmed the copy. Retry its meeting details using the saved event ID.
         return complete(
           writeFailure(
@@ -961,7 +1015,9 @@ async function writeDestination(
         return finish('calendar_unavailable')
       return finish('provider_unavailable', backoff, posted || possiblyCreated)
     }
-    const joinUrl = includeTeams ? event?.teamsJoinUrl : undefined
+    // A handoff cancellation notice may still need the old root's last validated URL.
+    const keepJoinUrl = includeTeams && (desired.active || handoffSource)
+    const joinUrl = keepJoinUrl ? (event?.teamsJoinUrl ?? lease.teamsJoinUrl) : undefined
     return complete(
       {
         status: 'succeeded',
@@ -972,8 +1028,8 @@ async function writeDestination(
         seatCount: event ? desired.seatCount : undefined,
         teamsStatus: joinUrl
           ? 'ready'
-          : event && lease.teamsStatus === 'teams_unavailable'
-            ? 'teams_unavailable'
+          : lease.teamsStatus === 'teams_unavailable' || lease.teamsStatus === 'join_url_pending'
+            ? lease.teamsStatus
             : undefined,
         teamsJoinUrl: joinUrl,
       },

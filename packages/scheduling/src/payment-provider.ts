@@ -2,10 +2,19 @@ import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 
 export type PaymentMode = 'test' | 'live'
+export const PAYMENT_HOLD_MINUTES = 30
 
 /** The Stripe deadline includes rounding and creation grace. Capacity uses the DB deadline. */
 export function checkoutSessionExpiry(expiresAt: string): number {
   return Math.ceil(Date.parse(expiresAt) / 1000) + 15
+}
+
+/** Bound discovery of a Checkout Session whose create response was lost. */
+export function checkoutReconciliationWindow(input: { startedAt: string; expiresAt: string }) {
+  return {
+    gte: Math.floor(Date.parse(input.startedAt) / 1000) - 5,
+    lte: checkoutSessionExpiry(input.expiresAt) - 30 * 60,
+  }
 }
 
 /** Durable operation fields only. No attendee contact details or provider credentials. */
@@ -19,6 +28,8 @@ export interface CheckoutOperation {
   expiresAt: string
   idempotencyKey: string
   startedAt: string
+  /** Browser Checkout uses a fixed first-party return, without any booking capabilities. */
+  publicReturn?: true
 }
 
 export interface CheckoutSession {

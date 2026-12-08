@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
+import { useAdminTimePreferences } from '../admin-time-preferences.ts'
 import { api, type Schemas, unwrap } from '../api/client.ts'
 import { errorMessage } from '../api/errors.ts'
 import { goTo } from '../browser.ts'
@@ -11,6 +12,7 @@ import { PageSkeleton } from '../components/PageSkeleton.tsx'
 import { useLoad, useMounted, usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import { msg, type UiText } from '../i18n/translate.ts'
+import { dateTimeFormatter } from '../time-preferences.ts'
 import { leavesPage } from '../unsaved-changes.tsx'
 
 type Connection = Schemas['ConferenceConnection']
@@ -49,6 +51,7 @@ function outcome(search: URLSearchParams): UiText | null {
 
 export function ConferencesPage() {
   const { t, text, ui, formatLocale } = useI18n()
+  const { clock } = useAdminTimePreferences()
   usePageTitle('Conference accounts')
   const [state, reload] = useLoad(load),
     [search, setSearch] = useSearchParams()
@@ -169,11 +172,15 @@ export function ConferencesPage() {
     }
   }
   const date = (value: string) =>
-    new Intl.DateTimeFormat(formatLocale, {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-      calendar: 'gregory',
-    }).format(new Date(value))
+    dateTimeFormatter(
+      formatLocale,
+      {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        calendar: 'gregory',
+      },
+      clock,
+    ).format(new Date(value))
   const connectActions =
     state.status === 'ready' && state.data.zoomEnabled ? (
       <div className="form-actions">

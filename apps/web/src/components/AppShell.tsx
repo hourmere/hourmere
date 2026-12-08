@@ -1,40 +1,60 @@
-import { type MouseEvent, Suspense, useEffect, useRef, useState } from 'react'
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  Suspense,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { Link, matchPath, NavLink, Outlet, useLocation, useOutletContext } from 'react-router'
 import { errorMessage } from '../api/errors.ts'
-import { LanguageSwitcher, useI18n } from '../i18n/runtime.tsx'
+import { useI18n } from '../i18n/runtime.tsx'
 import { msg, type UiText } from '../i18n/translate.ts'
 import { AppNotFoundPage } from '../pages/NotFound.tsx'
 import { PATHS } from '../paths.ts'
 import { useMe, useSession } from '../session.tsx'
 import { TeamManagementProvider, useTeamManagementAccess } from '../team-management.tsx'
+import { routingFormPermissions, teamPageAllows } from '../team-page-permissions.ts'
 import { leavesPage, useConfirmLeave } from '../unsaved-changes.tsx'
+import { AccountMenu } from './AccountMenu.tsx'
 import { JoinedTeamNotice } from './JoinedTeamNotice.tsx'
 import { LegalLinks, useInstance } from './LegalLinks.tsx'
 import { Logo } from './Logo.tsx'
 import { PageSkeleton } from './PageSkeleton.tsx'
+import { ShellIcon, type ShellIconName } from './ShellIcon.tsx'
 import { SpaceSwitcher } from './SpaceSwitcher.tsx'
+import { useShellDisclosure } from './use-shell-disclosure.ts'
 
-export const NAV_ITEMS = [
-  { to: PATHS.eventTypes, label: 'Event types' },
-  { to: PATHS.availability, label: 'Availability' },
-  { to: PATHS.bookings, label: 'Bookings' },
-  { to: PATHS.meetingPolls, label: 'Meeting polls' },
-  { to: PATHS.workflows, label: 'Workflows' },
-  { to: PATHS.teamBookings, label: 'Team bookings' },
-  { to: PATHS.analytics, label: 'Booking activity' },
-  { to: PATHS.conferences, label: 'Conference accounts' },
-  { to: PATHS.calendars, label: 'Calendars' },
-  { to: PATHS.apiKeys, label: 'API keys' },
-  { to: PATHS.connectedApps, label: 'Connected apps' },
-  { to: PATHS.auditLog, label: 'Audit log' },
-  { to: PATHS.settings, label: 'Settings' },
+const PRIMARY_NAV = [
+  { to: PATHS.eventTypes, label: 'Event types', icon: 'event' },
+  { to: PATHS.availability, label: 'Availability', icon: 'clock' },
+  { to: PATHS.bookings, label: 'Bookings', icon: 'booking' },
+  { to: PATHS.meetingPolls, label: 'Meeting polls', icon: 'poll' },
+  { to: PATHS.workflows, label: 'Workflows', icon: 'workflow' },
+  { to: PATHS.teamBookings, label: 'Team bookings', icon: 'team' },
+  { to: PATHS.analytics, label: 'Booking activity', icon: 'activity' },
+  { to: PATHS.auditLog, label: 'Audit log', icon: 'audit' },
+  { to: PATHS.settings, label: 'Settings', icon: 'settings' },
 ] as const
 
-const ROUTING_FORM_NAV = { to: PATHS.routingForms, label: 'Routing forms' } as const
+const INTEGRATION_NAV = [
+  { to: PATHS.conferences, label: 'Conference accounts', icon: 'camera' },
+  { to: PATHS.calendars, label: 'Calendars', icon: 'calendar' },
+  { to: PATHS.apiKeys, label: 'API keys', icon: 'key' },
+  { to: PATHS.connectedApps, label: 'Connected apps', icon: 'plug' },
+] as const
 
-const WIDE_PAGES: readonly string[] = NAV_ITEMS.map(({ to }) => to).filter(
-  (to) => to !== PATHS.settings && to !== PATHS.workflows,
-)
+const ROUTING_FORM_NAV = {
+  to: PATHS.routingForms,
+  label: 'Routing forms',
+  icon: 'routing',
+} as const
+
+const WIDE_PAGES: readonly string[] = [...PRIMARY_NAV, ...INTEGRATION_NAV]
+  .map(({ to }) => to)
+  .filter((to) => to !== PATHS.settings && to !== PATHS.workflows)
 
 export type AppShellContext = {
   workflowsEnabled: boolean | undefined
@@ -49,18 +69,68 @@ export type AppShellContext = {
   ssoStored: boolean | undefined
   showSsoSettings: boolean
   scimResourcesEnabled: boolean
+  customRolesAvailable?: boolean
+  customRoleRenewalAvailable?: boolean
+  teamOwnershipTransferEnabled: boolean
 }
 
-function keepActiveVisible(list: HTMLUListElement) {
-  const selected = list.querySelector('[aria-current="page"]')
-  if (!selected) return
-  const style = getComputedStyle(list)
-  const edge = list.getBoundingClientRect().left + list.clientLeft
-  const left = edge + (Number.parseFloat(style.scrollPaddingInlineStart) || 0)
-  const right = edge + list.clientWidth - (Number.parseFloat(style.scrollPaddingInlineEnd) || 0)
-  const item = selected.getBoundingClientRect()
-  if (item.left < left) list.scrollLeft += item.left - left
-  else if (item.right > right) list.scrollLeft += item.right - right
+const DESKTOP_NAVIGATION = '(min-width: 960px)'
+
+function ShellNavLink({
+  to,
+  label,
+  icon,
+  onClick,
+}: {
+  to: string
+  label: string
+  icon: ShellIconName
+  onClick?: () => void
+}) {
+  return (
+    <li>
+      <NavLink to={to} onClick={onClick}>
+        <ShellIcon name={icon} />
+        <span>{label}</span>
+      </NavLink>
+    </li>
+  )
+}
+
+function IntegrationNav({ pathname }: { pathname: string }) {
+  const { t } = useI18n()
+  const menu = useShellDisclosure()
+  const current = INTEGRATION_NAV.some(({ to }) => matchPath(to, pathname))
+
+  return (
+    <section className="integration-nav" aria-label={t('Integrations')}>
+      <p className="integration-heading" aria-hidden="true">
+        {t('Integrations')}
+      </p>
+      <div {...menu.containerProps}>
+        <button
+          type="button"
+          className="integration-toggle"
+          aria-current={current && !menu.open ? 'location' : undefined}
+          {...menu.triggerProps}
+        >
+          <ShellIcon name="plug" />
+          {t('Integrations')}
+          <ShellIcon name="chevron" />
+        </button>
+        <ul id={menu.panelId} className="integration-links">
+          {INTEGRATION_NAV.map((item) => (
+            <ShellNavLink
+              key={item.to}
+              {...item}
+              label={t(item.label)}
+              onClick={menu.open ? menu.closeAndRestoreFocus : undefined}
+            />
+          ))}
+        </ul>
+      </div>
+    </section>
+  )
 }
 
 /** The frame around signed-in pages: header, navigation and the page itself. */
@@ -81,7 +151,7 @@ export function RequireRoutingForms() {
 }
 
 function Shell() {
-  const { locale, t, ui } = useI18n()
+  const { t, ui } = useI18n()
   const teamAccess = useTeamManagementAccess()
 
   const me = useMe()
@@ -112,65 +182,106 @@ function Shell() {
         !ssoSamlEnabled &&
         (me.sso !== undefined || Boolean(me.ssoRecoveryTeams?.length))
   const managesSpace = me.principal.kind === 'session' && (me.organization.personal || managesTeam)
-  const showWorkflows = workflowsEnabled === true && managesSpace
-  const showRoutingForms = routingFormsEnabled === true && managesSpace
+  const showWorkflows =
+    workflowsEnabled === true &&
+    (teamPageAllows(me, 'workflows.read', managesSpace) ||
+      teamPageAllows(me, 'workflows.create', false) ||
+      teamPageAllows(me, 'workflows.preview', false))
+  const showRoutingForms =
+    routingFormsEnabled === true &&
+    (teamPageAllows(me, routingFormPermissions.read, managesSpace) ||
+      teamPageAllows(me, routingFormPermissions.create, false))
+  const showMeetingPolls = me.organization.personal || managesTeam
+  const showAuditLog =
+    teamAccess.status === 'ready' &&
+    teamAccess.roles?.some((role) => role === 'owner' || role === 'admin') === true
   const { signOut, notice, setNotice } = useSession()
   const [signOutError, setSignOutError] = useState<UiText | null>(null)
   const [spaceError, setSpaceError] = useState<UiText | null>(null)
-  const [navEdges, setNavEdges] = useState({ start: true, end: true })
+  const [compact, setCompact] = useState(
+    () => window.matchMedia?.(DESKTOP_NAVIGATION).matches === false,
+  )
+  const [navigationOpen, setNavigationOpen] = useState(false)
+  const navigationId = useId()
+  const navigationToggle = useRef<HTMLButtonElement>(null)
+  const navigationPanel = useRef<HTMLDivElement>(null)
+  const resizeFocus = useRef<'toggle' | 'link' | null>(null)
+  const focusMainAfterClose = useRef(false)
   const main = useRef<HTMLElement>(null)
-  const nav = useRef<HTMLElement>(null)
   const location = useLocation()
   const { pathname } = location
+  const canRenewHere =
+    me.teamPermissionRenewalRequired === true &&
+    [PATHS.eventTypes, PATHS.routingForms, PATHS.workflows].some((path) =>
+      matchPath({ path, end: false }, pathname),
+    )
   const widePage = WIDE_PAGES.includes(pathname) || matchPath(`${PATHS.eventTypes}/:id`, pathname)
-  const shownPath = useRef(pathname)
+  const previousLocation = useRef(location)
   const confirmLeave = useConfirmLeave()
 
-  // After navigating, start keyboard and screen reader users at the new page's content,
-  // as a full page load would. Not on the first page: focus starts at the top then.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: translated navigation widths change with locale
   useEffect(() => {
-    // On narrow screens the navigation scrolls sideways; keep the current page's link in view.
-    // scrollIntoView also changes the browser's sequential focus starting point, which
-    // skips the skip link on the first Tab. Scroll only the navigation list horizontally.
-    const list = nav.current?.querySelector('ul')
-    if (list) keepActiveVisible(list)
-    if (shownPath.current === pathname) return
-    shownPath.current = pathname
-    setSpaceError(null)
-    main.current?.focus()
-  }, [pathname, locale])
+    const desktop = window.matchMedia?.(DESKTOP_NAVIGATION)
+    if (!desktop) return
 
-  // Fade only the edges that hide more navigation, including after zoom or a locale change.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: instance discovery can add navigation items after mount
-  useEffect(() => {
-    const list = nav.current?.querySelector('ul')
-    if (!list) return
-    function updateEdges() {
-      if (!list) return
-      const start = list.scrollLeft <= 1
-      const end = list.scrollLeft + list.clientWidth >= list.scrollWidth - 1
-      setNavEdges((previous) =>
-        previous.start === start && previous.end === end ? previous : { start, end },
-      )
+    function resize({ matches }: MediaQueryListEvent) {
+      const focused = document.activeElement
+      if (
+        matches &&
+        (focused === navigationToggle.current || focused?.matches('.integration-toggle'))
+      ) {
+        resizeFocus.current = 'link'
+      } else if (!matches && navigationPanel.current?.contains(focused)) {
+        resizeFocus.current = 'toggle'
+      }
+      setNavigationOpen(false)
+      setCompact(!matches)
     }
-    function updateLayout() {
-      if (list) keepActiveVisible(list)
-      updateEdges()
+
+    desktop.addEventListener('change', resize)
+    return () => desktop.removeEventListener('change', resize)
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!navigationOpen && focusMainAfterClose.current) {
+      focusMainAfterClose.current = false
+      main.current?.focus()
+    } else if (compact && resizeFocus.current === 'toggle') {
+      navigationToggle.current?.focus()
     }
-    updateLayout()
-    list.addEventListener('scroll', updateEdges, { passive: true })
-    window.addEventListener('resize', updateLayout)
-    const observer =
-      typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(updateLayout)
-    observer?.observe(list)
-    for (const item of list.children) observer?.observe(item)
-    return () => {
-      list.removeEventListener('scroll', updateEdges)
-      window.removeEventListener('resize', updateLayout)
-      observer?.disconnect()
+    if (resizeFocus.current === 'link' || navigationOpen) {
+      navigationPanel.current?.querySelector<HTMLAnchorElement>('nav a')?.focus()
     }
-  }, [showWorkflows, showRoutingForms])
+    resizeFocus.current = null
+  }, [compact, navigationOpen])
+
+  // Move focus to the content on a new page, as a full page load would.
+  useLayoutEffect(() => {
+    const previous = previousLocation.current
+    if (previous === location) return
+    previousLocation.current = location
+    if (previous.pathname !== pathname) {
+      setSpaceError(null)
+      // The inline panel changes the content's scroll position when it collapses.
+      if (navigationOpen) focusMainAfterClose.current = true
+      else main.current?.focus()
+    } else if (navigationOpen && navigationPanel.current?.contains(document.activeElement)) {
+      navigationToggle.current?.focus()
+    }
+    setNavigationOpen(false)
+  }, [location, navigationOpen, pathname])
+
+  function closeNavigation() {
+    setNavigationOpen(false)
+    navigationToggle.current?.focus()
+  }
+
+  function handleNavigationKeys(event: KeyboardEvent<HTMLDivElement>) {
+    if (navigationOpen && event.key === 'Escape' && !event.defaultPrevented) {
+      event.preventDefault()
+      event.stopPropagation()
+      closeNavigation()
+    }
+  }
 
   // A notice belongs to one page: drop it once the person is elsewhere, also when it arrives
   // after they left. (Not on the page starting over in place, which is what it explains.)
@@ -194,7 +305,6 @@ function Shell() {
   }
 
   async function handleSignOut() {
-    if (!confirmLeave()) return
     setSignOutError(null)
     try {
       await signOut()
@@ -213,16 +323,11 @@ function Shell() {
           <Link to={PATHS.home} className="brand" aria-label={t('Hourmere home')}>
             <Logo />
           </Link>
-          <div className="account">
-            <LanguageSwitcher compact />
-            <span className="account-email" title={me.user.email}>
-              {me.user.email}
-            </span>
-            <button type="button" className="button button-small" onClick={handleSignOut}>
-              {t('Sign out')}
-            </button>
-            {me.principal.kind === 'session' && <SpaceSwitcher onError={setSpaceError} />}
-          </div>
+          {me.principal.kind === 'session' && (
+            <div className="topbar-space">
+              <SpaceSwitcher onError={setSpaceError} />
+            </div>
+          )}
         </div>
       </header>
       {signOutError && (
@@ -239,33 +344,53 @@ function Shell() {
         </div>
       )}
       <div className="layout">
-        <nav
-          className="sidenav"
-          aria-label={t('Main')}
-          ref={nav}
-          data-scroll-start={navEdges.start}
-          data-scroll-end={navEdges.end}
-        >
-          <ul data-layout-scroll="horizontal">
-            {(showRoutingForms ? [...NAV_ITEMS, ROUTING_FORM_NAV] : NAV_ITEMS)
-              .filter(({ to }) => {
-                if (to === PATHS.teamBookings) return managesTeam
-                if (to === PATHS.meetingPolls) return me.organization.personal || managesTeam
-                if (to === PATHS.workflows) return showWorkflows
-                if (to === PATHS.auditLog)
-                  return (
-                    teamAccess.status === 'ready' &&
-                    teamAccess.roles?.some((role) => role === 'owner' || role === 'admin') === true
-                  )
-                return true
-              })
-              .map((item) => (
-                <li key={item.to}>
-                  <NavLink to={item.to}>{ui(item.label)}</NavLink>
-                </li>
-              ))}
-          </ul>
-        </nav>
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: Escape is handled for the focused disclosure controls. */}
+        <div className="sidebar" data-compact={compact} onKeyDown={handleNavigationKeys}>
+          <button
+            type="button"
+            className="navigation-toggle"
+            ref={navigationToggle}
+            hidden={!compact}
+            aria-expanded={navigationOpen}
+            aria-controls={navigationId}
+            onClick={() => {
+              if (navigationOpen) closeNavigation()
+              else setNavigationOpen(true)
+            }}
+          >
+            <ShellIcon name={navigationOpen ? 'close' : 'menu'} />
+            {t('Navigation menu')}
+          </button>
+          <div
+            id={navigationId}
+            className="sidebar-inner"
+            ref={navigationPanel}
+            hidden={compact && !navigationOpen}
+          >
+            <nav className="sidenav" aria-label={t('Main')}>
+              <ul className="sidenav-primary">
+                {(showRoutingForms ? [...PRIMARY_NAV, ROUTING_FORM_NAV] : PRIMARY_NAV)
+                  .filter(({ to }) => {
+                    if (to === PATHS.teamBookings) return managesTeam
+                    if (to === PATHS.meetingPolls) return showMeetingPolls
+                    if (to === PATHS.workflows) return showWorkflows
+                    if (to === PATHS.auditLog) return showAuditLog
+                    return true
+                  })
+                  .map((item) => (
+                    <ShellNavLink key={item.to} {...item} label={t(item.label)} />
+                  ))}
+              </ul>
+              <IntegrationNav pathname={pathname} />
+            </nav>
+            <AccountMenu
+              user={me.user}
+              compact={compact}
+              confirmLeave={confirmLeave}
+              onSignOut={handleSignOut}
+            />
+          </div>
+        </div>
         <main
           id="main"
           className={widePage ? 'main-content-wide' : 'main-content'}
@@ -273,6 +398,18 @@ function Shell() {
           tabIndex={-1}
         >
           <JoinedTeamNotice />
+          {canRenewHere && (
+            <div className="alert alert-info">
+              <p>
+                {t(
+                  'Your team permissions changed. Verify your identity to use your current access in this browser.',
+                )}
+              </p>
+              <Link to={`${PATHS.settings}#team-access-renewal-heading`}>
+                {t('Renew team access')}
+              </Link>
+            </div>
+          )}
           {shownNotice && (
             <div className="alert alert-info notice">
               <p role={notice?.path === null ? 'status' : 'alert'}>{ui(shownNotice)}</p>
@@ -292,8 +429,16 @@ function Shell() {
                   ssoOidcEnabled,
                   ssoSamlEnabled,
                   ssoStored,
+                  customRolesAvailable:
+                    instance.status === 'ready' && instance.data?.customRolesAvailable === true,
+                  customRoleRenewalAvailable:
+                    instance.status === 'ready' &&
+                    instance.data?.customRoleRenewalAvailable === true,
                   scimResourcesEnabled:
                     instance.status === 'ready' && instance.data?.scimResourcesEnabled === true,
+                  teamOwnershipTransferEnabled:
+                    instance.status === 'ready' &&
+                    instance.data?.teamOwnershipTransferEnabled === true,
                   showSsoSettings:
                     (ssoOidcEnabled === true ||
                       ssoSamlEnabled === true ||

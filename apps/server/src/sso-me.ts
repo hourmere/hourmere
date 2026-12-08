@@ -2,7 +2,7 @@ import { z } from '@hono/zod-openapi'
 import type { Principal } from '@hourmere/auth'
 import { parse } from 'hono/utils/cookie'
 import { sql } from 'kysely'
-import { ssoRetained } from './sso.ts'
+import { samlLinkRecoveryAvailable, ssoRetained } from './sso.ts'
 import { bindingCookieName, browserBindingDigest } from './sso-mailbox-proof.ts'
 import { LINK_SSO_ACCOUNT, OIDC_COMPLETE_LINK } from './sso-oidc-link.ts'
 import { samlCompleteLinkOperation, samlLinkOperation } from './sso-saml-state.ts'
@@ -12,7 +12,12 @@ export const MeSso = z
   .object({
     requireSso: z.boolean(),
     providers: z.array(
-      z.object({ id: z.uuid(), revision: z.int().positive(), displayName: z.string() }),
+      z.object({
+        id: z.uuid(),
+        revision: z.int().positive(),
+        displayName: z.string(),
+        protocol: z.literal('saml').optional(),
+      }),
     ),
     attempts: z.array(
       z.object({
@@ -77,7 +82,10 @@ export async function readSsoMe(
     )
     SELECT ${policy?.require_sso ?? false}::boolean AS "requireSso",
       to_json(ARRAY(
-        SELECT json_build_object('id', p.id, 'revision', p.revision, 'displayName', p.display_name)
+        SELECT json_strip_nulls(json_build_object(
+          'id', p.id, 'revision', p.revision, 'displayName', p.display_name,
+          'protocol', CASE WHEN p.protocol = 'saml' THEN 'saml' END
+        ))
         FROM sso_providers p
         WHERE p.organization_id = c.organization_id
           AND p.enabled AND p.retired_at IS NULL
@@ -124,7 +132,7 @@ export async function readSsoMe(
         JOIN sso_providers p ON p.id = l.provider_id AND p.organization_id = l.organization_id
         WHERE l.user_id = c.user_id AND l.organization_id = c.organization_id
           AND l.retired_at IS NULL AND p.retired_at IS NULL
-          AND (p.protocol = 'oidc' OR (p.protocol = 'saml' AND ${capabilities.ssoSamlEnabled}::boolean))
+          AND (p.protocol = 'oidc' OR (p.protocol = 'saml' AND ${samlLinkRecoveryAvailable(capabilities)}::boolean))
         ORDER BY l.id
       )) AS links,
       to_json(ARRAY(

@@ -1,6 +1,7 @@
 import { explicitLanguage, interfaceLanguage, registeredLocales } from '@hourmere/core/language'
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext } from 'react-router'
+import { useAdminTimePreferences } from '../admin-time-preferences.ts'
 import { getActiveOrganizationMember, type OrganizationMember } from '../api/auth.ts'
 import { api, unwrap } from '../api/client.ts'
 import { errorMessage, RequestError } from '../api/errors.ts'
@@ -14,12 +15,15 @@ import { TimeZonePicker } from '../components/TimeZonePicker.tsx'
 import { browserTimeZone, isKnownTimeZone } from '../format.ts'
 import { type Loaded, useLoad, useMounted, usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
-import { msg, type UiText } from '../i18n/translate.ts'
+import { type MessageKey, msg, type UiText } from '../i18n/translate.ts'
 import { ACCOUNT, PROFILE } from '../limits.ts'
 import { PATHS } from '../paths.ts'
 import { type Me, useMe, useSession } from '../session.tsx'
+import type { ClockPreference, TimePreferences, WeekStartPreference } from '../time-preferences.ts'
 import { useUnsavedChanges } from '../unsaved-changes.tsx'
 import { BrandSettings } from './BrandSettings.tsx'
+import { CustomRoleRenewal, useCustomRolePermissions } from './custom-roles/CustomRoleRenewal.tsx'
+import { CustomRolesSettings, useCustomRolesSettings } from './custom-roles/CustomRolesSettings.tsx'
 import { ProvisioningTokens } from './ProvisioningTokens.tsx'
 import { ScimTeamMappings } from './ScimTeamMappings.tsx'
 import { SlackIntegrations } from './SlackIntegrations.tsx'
@@ -31,8 +35,10 @@ import {
 } from './sso/recovery-nomination.ts'
 import { SsoMemberSettings } from './sso/SsoMemberSettings.tsx'
 import { SsoRecoveryAcceptance } from './sso/SsoRecoveryEnrollment.tsx'
-import { oidcStepUpProviders } from './sso/setup.ts'
+import { ssoStepUpProviders } from './sso/setup.ts'
+import { TeamDetailsSettings } from './TeamDetailsSettings.tsx'
 import { TeamMembers } from './TeamMembers.tsx'
+import { WebhookIntegration } from './webhooks/WebhookIntegration.tsx'
 
 export function SettingsPage() {
   const { t, ui } = useI18n()
@@ -119,6 +125,10 @@ export function SettingsPage() {
     [organizationId, userId, personal],
   )
   const [membership, reloadRole] = useLoad(loadRole)
+  const refreshTransferRoles = useCallback(() => {
+    reloadRole()
+    void refresh({ fresh: true })
+  }, [reloadRole, refresh])
   const role: Loaded<string | null> =
     membership.status === 'ready'
       ? typeof membership.data === 'object' && membership.data !== null
@@ -127,8 +137,32 @@ export function SettingsPage() {
       : membership
   const roles =
     role.status === 'ready' ? (role.data?.split(',').map((value) => value.trim()) ?? []) : []
-  const currentOwner =
-    roles.includes('owner') && roles.every((value) => ['owner', 'admin', 'member'].includes(value))
+  const knownRoles = roles.every((value) => ['owner', 'admin', 'member'].includes(value))
+  const currentOwner = knownRoles && roles.includes('owner')
+  const teamBrowser = !personal && me.principal.kind === 'session'
+  const customRolesAvailable = teamBrowser && shell?.customRolesAvailable === true
+  const customRoleRenewalAvailable =
+    customRolesAvailable || (teamBrowser && shell?.customRoleRenewalAvailable === true)
+  const showCustomRoles = customRolesAvailable && roles.includes('owner')
+  const customRoles = useCustomRolesSettings(organizationId, showCustomRoles)
+  const customPermissions = useCustomRolePermissions(organizationId, customRoleRenewalAvailable)
+  const customRoleProof = {
+    organizationId,
+    stepUpProviders: ssoStepUpProviders(me.sso, shell),
+    reloadContext: confirmReload,
+  }
+  const assignedRoles =
+    showCustomRoles && customRoles.view.status === 'ready' && customRoles.view.data?.mode.enabled
+      ? customRoles.view.data.roles
+      : null
+  const brandingPermissions =
+    customRoleRenewalAvailable && customPermissions.status.status === 'ready'
+      ? customPermissions.status.data?.decisions
+      : undefined
+  const canBrand = (operation: string) =>
+    brandingPermissions?.some((decision) => decision.operation === operation && decision.allowed) ??
+    false
+  const canEditTeamDetails = currentOwner || (knownRoles && roles.includes('admin'))
   const canStartRecovery = recoveryEnabled && (currentOwner || Boolean(me.ssoRecoveryTeams?.length))
   const blockedBySso =
     membership.status === 'ready' && typeof membership.data === 'object' && membership.data !== null
@@ -192,12 +226,14 @@ export function SettingsPage() {
         <DisplayNameForm name={me.user.name} />
         <dl className="details">
           <dt>{t('Email')}</dt>
-          <dd className="user-content">
+          <dd className="user-content" dir="ltr" data-l10n-value="identifier">
             <BreakableText>{me.user.email}</BreakableText>
           </dd>
           <dt>{t('Organization')}</dt>
           <dd className="user-content">
-            <BreakableText>{me.organization.name}</BreakableText>
+            <bdi>
+              <BreakableText>{me.organization.name}</BreakableText>
+            </bdi>
             {me.organization.personal && <span className="muted">{t(' (personal)')}</span>}
           </dd>
           {!personal && <TeamRole role={role} reload={reloadRole} createdMember={createdMember} />}
@@ -209,9 +245,22 @@ export function SettingsPage() {
         </p>
         <p className="hint">{t('Your email comes from how you sign in.')}</p>
       </section>
+      {!personal && me.principal.kind === 'session' && canEditTeamDetails && (
+        <TeamDetailsSettings
+          key={`team-details-${organizationId}`}
+          organization={me.organization}
+        />
+      )}
       <BrandSettings
         key={organizationId}
         organizationId={organizationId}
+        {...(brandingPermissions?.some(({ operation }) => operation === 'branding.read') && {
+          permissionView: {
+            read: canBrand('branding.read'),
+            update: canBrand('branding.update'),
+            upload: canBrand('branding.upload_logo'),
+          },
+        })}
         canManage={
           personal
             ? me.personalOrganizationId === organizationId
@@ -220,7 +269,13 @@ export function SettingsPage() {
               : null
         }
       />
-      <SlackIntegrations key={`slack-${organizationId}`} organizationId={organizationId} />
+      <section className="panel slack-integrations" aria-labelledby="integrations-heading">
+        <h2 id="integrations-heading">{t('Integrations')}</h2>
+        <div className="stack">
+          <SlackIntegrations key={organizationId} organizationId={organizationId} />
+          <WebhookIntegration key={`${userId}:${organizationId}:${location.key}`} />
+        </div>
+      </section>
       {!personal && me.principal.kind === 'session' && (
         <ProvisioningTokens
           organizationId={organizationId}
@@ -233,7 +288,7 @@ export function SettingsPage() {
           key={`${organizationId}:${location.key}`}
           organizationId={organizationId}
           role={role.status === 'ready' ? role.data : null}
-          stepUpProviders={oidcStepUpProviders(me.sso)}
+          stepUpProviders={ssoStepUpProviders(me.sso, shell)}
         />
       )}
       {!personal &&
@@ -242,6 +297,8 @@ export function SettingsPage() {
           shell?.ssoSamlEnabled === true ||
           (shell?.ssoStored === true && Boolean(me.sso?.links.length))) && (
           <SsoMemberSettings
+            key={String(shell?.ssoSamlEnabled === true)}
+            samlEnabled={shell?.ssoSamlEnabled === true}
             callbackAttemptId={isLinkCallback ? undefined : linkCallback}
             onDismissCallback={dismissLinkCallback}
           />
@@ -250,7 +307,7 @@ export function SettingsPage() {
         <section className="panel" aria-labelledby="sso-settings-heading">
           <h2 id="sso-settings-heading">{t('Single sign-on')}</h2>
           <div className="form-actions">
-            {shell?.showSsoSettings && (shell.ssoOidcEnabled || shell.ssoStored) && (
+            {shell?.showSsoSettings && (
               <Link className="button" to={PATHS.sso}>
                 {t('Identity providers')}
               </Link>
@@ -268,6 +325,24 @@ export function SettingsPage() {
           </div>
         </section>
       )}
+      {customRoleRenewalAvailable && (
+        <CustomRoleRenewal
+          key={`custom-role-renewal-${organizationId}`}
+          context={customRoleProof}
+          view={customPermissions}
+          onRenewed={() => {
+            customRoles.reload()
+            void refresh({ fresh: true })
+          }}
+        />
+      )}
+      {showCustomRoles && (
+        <CustomRolesSettings
+          key={`custom-roles-${organizationId}`}
+          settings={customRoles}
+          context={customRoleProof}
+        />
+      )}
       {!personal && (
         <TeamMembers
           key={`team-members-${organizationId}`}
@@ -277,6 +352,18 @@ export function SettingsPage() {
           onLeft={() => void refresh({ fresh: true })}
           onReload={confirmReload}
           canNominateRecoveryOwner={recoveryEnabled && currentOwner && shell?.ssoStored !== true}
+          customRoleAssignments={
+            assignedRoles && {
+              roles: assignedRoles,
+              context: customRoleProof,
+              reload: customRoles.reload,
+            }
+          }
+          ownershipTransferEnabled={
+            me.principal.kind === 'session' && shell?.teamOwnershipTransferEnabled === true
+          }
+          stepUpProviders={ssoStepUpProviders(me.sso, shell)}
+          onTransferRolesChanged={refreshTransferRoles}
         />
       )}
     </>
@@ -412,6 +499,7 @@ function DisplayNameForm({ name }: { name: string }) {
             <input
               {...props}
               value={draft}
+              dir="auto"
               autoComplete="name"
               maxLength={ACCOUNT.nameMaxLength}
               onChange={(e) => {
@@ -434,7 +522,7 @@ function DisplayNameForm({ name }: { name: string }) {
   )
 }
 
-interface ProfileDraft {
+interface ProfileDraft extends TimePreferences {
   handle: string
   timeZone: string
   locale: string
@@ -494,23 +582,31 @@ function profileServerErrors(err: unknown): FieldErrors | null {
 
 const LABELS = { handle: 'Handle', timeZone: 'Time zone', locale: 'Notification language' }
 
+const CLOCK_LABELS: Record<ClockPreference, MessageKey> = {
+  auto: 'Automatic (by language)',
+  '12h': '12-hour clock',
+  '24h': '24-hour clock',
+}
+
+const WEEK_START_LABELS: Record<WeekStartPreference, MessageKey> = {
+  auto: 'Automatic (by language)',
+  monday: 'Monday',
+  sunday: 'Sunday',
+  saturday: 'Saturday',
+}
+
 function ProfileForm({ profile, me }: { profile: Profile | null; me: Me }) {
-  const { t, ui, locale } = useI18n()
+  const { t, ui, locale, requested } = useI18n()
+  const { update: updateTimePreferences } = useAdminTimePreferences()
 
   const [saved, setSaved] = useState(profile)
-  const [baseline, setBaseline] = useState<ProfileDraft>(() =>
-    profile
-      ? {
-          handle: profile.handle,
-          timeZone: profile.timeZone,
-          locale: interfaceLanguage(profile.locale) ?? 'en',
-        }
-      : {
-          handle: suggestHandle(me.user.email),
-          timeZone: browserTimeZone(),
-          locale,
-        },
-  )
+  const [baseline, setBaseline] = useState<ProfileDraft>(() => ({
+    handle: profile?.handle ?? suggestHandle(me.user.email),
+    timeZone: profile?.timeZone ?? browserTimeZone(),
+    locale: profile ? (interfaceLanguage(profile.locale) ?? 'en') : requested,
+    clock: profile?.clock ?? 'auto',
+    weekStart: profile?.weekStart ?? 'auto',
+  }))
   const [draft, setDraft] = useState(baseline)
   const [errors, setErrors] = useState<FieldErrors>({})
   const [formError, setFormError] = useState<UiText | null>(null)
@@ -524,10 +620,12 @@ function ProfileForm({ profile, me }: { profile: Profile | null; me: Me }) {
   const dirty =
     draft.handle !== baseline.handle ||
     draft.timeZone !== baseline.timeZone ||
-    draft.locale !== baseline.locale
+    draft.locale !== baseline.locale ||
+    draft.clock !== baseline.clock ||
+    draft.weekStart !== baseline.weekStart
   useUnsavedChanges(dirty)
 
-  const set = (name: keyof ProfileDraft, value: string) => {
+  const set = <Field extends keyof ProfileDraft>(name: Field, value: ProfileDraft[Field]) => {
     setDraft((d) => ({ ...d, [name]: value }))
     setStatus('')
   }
@@ -551,6 +649,8 @@ function ProfileForm({ profile, me }: { profile: Profile | null; me: Me }) {
             handle: draft.handle.trim(),
             timeZone: draft.timeZone.trim(),
             locale: draft.locale,
+            ...(draft.clock !== baseline.clock && { clock: draft.clock }),
+            ...(draft.weekStart !== baseline.weekStart && { weekStart: draft.weekStart }),
           },
         }),
       )
@@ -559,11 +659,14 @@ function ProfileForm({ profile, me }: { profile: Profile | null; me: Me }) {
         handle: result.handle,
         timeZone: result.timeZone,
         locale: interfaceLanguage(result.locale) ?? 'en',
+        clock: result.clock ?? 'auto',
+        weekStart: result.weekStart ?? 'auto',
       }
       setStatus(saved ? 'Saved.' : 'Profile created. Your booking links are ready.')
       setSaved(result)
       setBaseline(next)
       setDraft(next)
+      updateTimePreferences({ clock: next.clock, weekStart: next.weekStart })
       statusRef.current?.focus()
     } catch (err) {
       if (!mounted.current) return
@@ -599,7 +702,7 @@ function ProfileForm({ profile, me }: { profile: Profile | null; me: Me }) {
             <>
               {handleHint[0]}
               {locale === 'zh-CN' ? ' ' : ''}
-              <span className="mono preview">
+              <span className="mono preview" data-l10n-value={handle ? 'identifier' : undefined}>
                 <BreakableText>{`/${handle || t('your-handle')}/`}</BreakableText>
               </span>
               {locale === 'zh-CN' ? ' ' : ''}
@@ -648,7 +751,7 @@ function ProfileForm({ profile, me }: { profile: Profile | null; me: Me }) {
           label={t('Notification language')}
           error={errors.locale}
           hint={t(
-            'Language of your own notification emails and calendar invitations. Booking pages and invitee emails use the visitor’s language. The admin interface also uses this language until you choose an interface language in the top bar. After that, the two languages are independent.',
+            'Language of your own notification emails and calendar invitations. Booking pages and invitee emails use the visitor’s language. The admin interface also uses this language until you choose an interface language in the account menu. After that, the two languages are independent.',
           )}
         >
           {(props) => (
@@ -661,6 +764,38 @@ function ProfileForm({ profile, me }: { profile: Profile | null; me: Me }) {
             </select>
           )}
         </Field>
+        <div className="field-grid">
+          <Field id="clock" label={t('Time format')}>
+            {(props) => (
+              <select
+                {...props}
+                value={draft.clock}
+                onChange={(e) => set('clock', e.target.value as ClockPreference)}
+              >
+                {Object.entries(CLOCK_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {t(label)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <Field id="weekStart" label={t('First day of the week')}>
+            {(props) => (
+              <select
+                {...props}
+                value={draft.weekStart}
+                onChange={(e) => set('weekStart', e.target.value as WeekStartPreference)}
+              >
+                {Object.entries(WEEK_START_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {t(label)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        </div>
       </fieldset>
       <div className="form-actions">
         <button type="submit" className="button button-primary" disabled={saving}>

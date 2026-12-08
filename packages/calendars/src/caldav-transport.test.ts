@@ -7,6 +7,7 @@ vi.mock('node:dns/promises', () => ({ lookup: network.lookup }))
 vi.mock('node:https', () => ({ request: network.request }))
 
 import { parseWebhookPrivateTargets } from '@hourmere/webhooks/private-targets'
+import { createCalDavDiscovery } from './caldav-discovery.ts'
 import { redactCalDavRequest, sendCalDav } from './caldav-transport.ts'
 
 const input = () => ({
@@ -78,12 +79,58 @@ describe('CalDAV pinned transport', () => {
     await expect(sendCalDav(input())).rejects.toMatchObject({ code: 'destination_refused' })
     expect(network.request).not.toHaveBeenCalled()
   })
+  it('rejects a special-use hostname before DNS or HTTPS', async () => {
+    network.lookup.mockResolvedValue([{ address: '8.8.8.8', family: 4 }])
+    reply()
+    await expect(sendCalDav({ ...input(), url: 'https://dav.alt/' })).rejects.toMatchObject({
+      code: 'destination_refused',
+    })
+    expect(network.lookup).not.toHaveBeenCalled()
+    expect(network.request).not.toHaveBeenCalled()
+  })
   it('rejects mixed public/private DNS rather than choosing a safe answer', async () => {
     network.lookup.mockResolvedValue([
       { address: '8.8.8.8', family: 4 },
       { address: '10.0.0.1', family: 4 },
     ])
     await expect(sendCalDav(input())).rejects.toMatchObject({ code: 'destination_refused' })
+  })
+  it.each([
+    { address: '10.0.0.2', family: 4 },
+    { address: '127.0.0.1', family: 4 },
+    { address: 'fe80::1', family: 6 },
+  ])('keeps preset shard requests public-only when DNS returns $address', async (answer) => {
+    const shard = 'p01-caldav.icloud.com'
+    network.lookup
+      .mockResolvedValueOnce([{ address: '8.8.8.8', family: 4 }])
+      .mockResolvedValueOnce([answer])
+    network.request.mockImplementationOnce((_url, _options, callback) => {
+      const req = new EventEmitter() as EventEmitter & { end: () => void }
+      req.end = () => {
+        const res = new EventEmitter()
+        callback(
+          Object.assign(res, {
+            statusCode: 301,
+            headers: { location: `https://${shard}/dav/` },
+          }),
+        )
+        res.emit('end')
+      }
+      return req
+    })
+    const discovery = createCalDavDiscovery(undefined, {
+      privateTargets: parseWebhookPrivateTargets(`${shard}:443`),
+    })
+    await expect(
+      discovery.discover({
+        serverUrl: 'https://caldav.icloud.com/',
+        icloud: {},
+        username: 'fixture-user',
+        password: 'fixture-password',
+      }),
+    ).rejects.toMatchObject({ code: 'destination_refused' })
+    expect(network.lookup).toHaveBeenNthCalledWith(2, shard, { all: true, verbatim: true })
+    expect(network.request).toHaveBeenCalledTimes(1)
   })
   it('pins approved DNS with TLS checks and no pooled/proxy request', async () => {
     network.lookup.mockResolvedValue([{ address: '8.8.8.8', family: 4 }])

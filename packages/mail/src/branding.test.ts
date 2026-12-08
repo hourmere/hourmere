@@ -24,6 +24,21 @@ const message = {
 }
 
 describe('transactional email branding', () => {
+  it('keeps the light palette and Outlook button styles inline in default mail', () => {
+    expect(message.html).toContain('<meta name="color-scheme" content="light">')
+    expect(message.html).toContain('<meta name="supported-color-schemes" content="light">')
+    expect(message.html).toContain(
+      '<body bgcolor="#ffffff" style="margin: 0; padding: 0; background-color: #ffffff; color: #111;',
+    )
+    expect(message.html).toContain(
+      'bgcolor="#1f4fd8" style="padding: 0; mso-padding-alt: 12px 18px; background-color: #1f4fd8; border: 1px solid #1f4fd8; border-radius: 6px;',
+    )
+    expect(message.html).toContain(
+      'bgcolor="#ffffff" style="padding: 0; mso-padding-alt: 12px 18px; background-color: #ffffff; border: 1px solid #1f4fd8; border-radius: 6px;',
+    )
+    expect(message.html).not.toMatch(/var\(--|prefers-color-scheme/)
+  })
+
   it.each(['#FFFFFF', '#000000', '#008855'])(
     'uses readable button and link colors for %s',
     (primaryColor) => {
@@ -35,9 +50,21 @@ describe('transactional email branding', () => {
       const result = brandEmail(message, brand)
       const palette = brandPalette(primaryColor)?.light
       expect(palette).toBeTruthy()
-      expect(result.html).toContain(`background-color: ${palette?.accent};`)
-      expect(result.html).toContain(`color: ${palette?.accentText}; text-decoration: none;`)
-      expect(result.html).toContain(`color: ${palette?.link};`)
+      expect(result.html).toContain(
+        `bgcolor="${palette?.accent}" style="padding: 0; mso-padding-alt: 12px 18px; background-color: ${palette?.accent}; border: 1px solid ${palette?.focus}; border-radius: 6px;`,
+      )
+      expect(result.html).toContain(
+        `bgcolor="#ffffff" style="padding: 0; mso-padding-alt: 12px 18px; background-color: #ffffff; border: 1px solid ${palette?.focus}; border-radius: 6px;`,
+      )
+      expect(result.html).toContain(
+        `color: ${palette?.accentText}; text-decoration: none; overflow-wrap: anywhere; word-break: break-word;">Manage</a>`,
+      )
+      expect(result.html).toContain(
+        `color: ${palette?.link}; text-decoration: none; overflow-wrap: anywhere; word-break: break-word;">Cancel</a>`,
+      )
+      expect(result.html).toContain(
+        `<a style="color: ${palette?.link}; overflow-wrap: anywhere; word-break: break-word;" href="https://example.com">Meeting</a>`,
+      )
       expect(
         brandColorContrast(palette?.accent as string, palette?.accentText as string),
       ).toBeGreaterThanOrEqual(4.5)

@@ -52,6 +52,35 @@ For `hourmere one-time-links create|list|revoke`, see
 stdout and refuses `--output`; list/revoke use metadata IDs without the booking token.
 Create/revoke require `bookings` or `full` API key scope, while listing allows `read` or `full`.
 
+## Read team single sign-on configuration
+
+Use a `read` or `full` API key created for the team by a current, verified owner or
+administrator. These commands use the key's organization.
+
+```sh
+printf '%s\n' '{"limit":10}' | hourmere sso providers list --input -
+hourmere sso policy
+```
+
+The provider list returns `data` and `nextCursor`. Pass a non-null `nextCursor` as
+`cursor` in a later JSON input for the same team. The optional `limit` accepts 1–100
+and defaults to 50. The policy command uses an empty input object. Results omit
+provider secrets, raw metadata and identity claims.
+
+OIDC and SAML are on by default. The server operator can turn either protocol off with
+`SSO_OIDC_ENABLED=false` or `SSO_SAML_ENABLED=false`. Both commands remain available with either
+or both protocol settings off. Stored enforcement still applies. If the team requires SSO,
+bind an SSO delegation to the key in the credential's team space under **API keys**,
+using fresh SSO verification. A missing, expired or suspended delegation causes the
+CLI to report `sso_required` on stderr and exit **1**. A delegation lasts up to 30 days.
+Use the browser for all SSO setup and recovery.
+See [single sign-on](/docs/sso) for the instance settings and their effects.
+
+中文：当前团队所有者或管理员可用团队的 `read` 或 `full` 密钥读取提供方和策略。
+两种协议默认开启，关闭后仍可用这两个命令读取。已强制 SSO 的团队要求密钥具有有效委托，
+否则 CLI 会向标准错误输出 `sso_required` 并以状态码 **1** 退出。请在浏览器绑定委托、
+配置 SSO 或恢复访问。
+
 ## Commands and JSON arguments
 
 Arguments are the corresponding [MCP tool's](/docs/mcp#tools) JSON object. Supply them with
@@ -81,8 +110,13 @@ for the MCP envelope. The server enforces the tool's full schema and domain rule
 | `polls cancel` | `cancel_meeting_poll` | [See inputs](#manage-meeting-polls) |
 | `polls delete` | `delete_meeting_poll` | [See inputs](#manage-meeting-polls) |
 | `polls finalize` | `finalize_meeting_poll` | `id`, `slotId`, `bookerVoterId`, `attendeeVoterIds`, `expectedResultsRevision`, `expectedBallotRevisions`, `acknowledgeConditional`, `idempotencyKey` and optional `locationOptionId` |
+| `booking-handoff offer` | `read_booking_handoff_offer` | Requires [handoff to be enabled](/docs/booking-handoffs). Private recipient `token` via `--input -`. Allows `read`, `bookings` or `full`. |
+| `booking-handoff answer` | `answer_booking_handoff_offer` | Requires [handoff to be enabled](/docs/booking-handoffs). Private recipient `token`, reviewed `version` and `decision` (`accept` or `decline`) via `--input -`. Requires `bookings` or `full`. |
 | `whoami` | `whoami` | `{}` |
+| `sso providers list` | `list_sso_providers` | optional `limit` and `cursor`; [team SSO access](#read-team-single-sign-on-configuration) |
+| `sso policy` | `get_sso_policy` | `{}`; [team SSO access](#read-team-single-sign-on-configuration) |
 | `profile` | `get_profile` | `{}` |
+| `update-profile` | `update_profile` | `{"handle":"ada","timeZone":"Asia/Shanghai","locale":"en","clock":"24h","weekStart":"monday"}` |
 | `catalog` | `list_event_types` | optional `limit`, `after` |
 | `event` | `get_event_type` | `id` from `catalog` |
 | `create-event` | `create_event_type` | `slug`, `title`, `durationMinutes`; optional `allowedDurationsMinutes` and other event-type fields |
@@ -109,23 +143,24 @@ for the MCP envelope. The server enforces the tool's full schema and domain rule
 | `webhooks create` | `create_webhook` | `url`, `events` and optional `isActive`. Requires `full` and either `--output FILE` or `--json`. |
 | `webhooks update` | `update_webhook` | `id` and at least one of `events` and `isActive`. Requires `full`. |
 | `webhooks delete` | `delete_webhook` | `id`. Requires `full` and `--yes`. |
-| `webhooks rotate-secret` | `rotate_webhook_secret` | `id`. Requires `full` and either `--output FILE` or `--json`. |
+| `webhooks rotate-secret` | `rotate_webhook_secret` | `id` and optional `gracePeriodHours`. Requires `full` and either `--output FILE` or `--json`. |
+| `webhooks end-secret-grace` | `end_webhook_secret_grace` | `id`. Requires `full`. |
 | `webhooks deliveries` | `list_webhook_deliveries` | `id` and optional `after`. Requires `read` or `full`. |
-| `workflows create` | `create_workflow` | `owner`, retained `idempotencyKey`, `name`, `scope`, `trigger`, `actions`; optional `enabled`, `conditions`; requires `full`; hard-off (`workflows_disabled`) |
-| `workflows update` | `update_workflow` | `id`, `expectedRevision`, changed definition fields; requires `full`; hard-off (`workflows_disabled`) |
-| `workflows delete` | `delete_workflow` | `id`, `expectedRevision`; requires `full`; hard-off (`workflows_disabled`) |
-| `workflows preview` | `preview_workflow` | `owner`, `name`, `scope`, `trigger`, `actions`; optional `enabled`, `conditions`, synthetic `example`. Requires `full`. Returns `workflows_disabled` while hard-off. |
-| `workflows list` | `list_workflows` | `owner` (`{"kind":"personal","id":USER_ID}` or `{"kind":"team","id":TEAM_ID}`); optional `limit`, `cursor`; requires `read` or `full`; hard-off (`workflows_disabled`) |
-| `workflows get` | `get_workflow` | `id`; requires `read` or `full`; hard-off (`workflows_disabled`) |
-| `workflows runs` | `list_workflow_runs` | `id`; optional `limit` (1–100, default 50) and `cursor`; requires `read` or `full`; returns `workflows_disabled` while hard-off. |
+| `workflows create` | `create_workflow` | `owner`, retained `idempotencyKey`, `name`, `scope`, `trigger`, `actions`; optional `enabled`, `conditions`; requires `full` |
+| `workflows update` | `update_workflow` | `id`, `expectedRevision`, changed definition fields; requires `full` |
+| `workflows delete` | `delete_workflow` | `id`, `expectedRevision`; requires `full` |
+| `workflows preview` | `preview_workflow` | `owner`, `name`, `scope`, `trigger`, `actions`; optional `enabled`, `conditions`, synthetic `example`. Requires `full`. |
+| `workflows list` | `list_workflows` | `owner` (`{"kind":"personal","id":USER_ID}` or `{"kind":"team","id":TEAM_ID}`); optional `limit`, `cursor`; requires `read` or `full` |
+| `workflows get` | `get_workflow` | `id`; requires `read` or `full` |
+| `workflows runs` | `list_workflow_runs` | `id`; optional `limit` (1–100, default 50) and `cursor`; requires `read` or `full`. |
 
 `workflows list`, `workflows get` and `workflows runs` read booking workflows. See the
 [workflow operating guide](https://github.com/hourmere/hourmere/blob/main/docs/workflows.md#operating-guide)
-for the shared preview example and lifecycle rules. While the feature is hard-off, these
-commands exit `1` with `workflows_disabled` on stderr
-(a `bookings` key gets `insufficient_scope` first). Once enabled they read only the owner the
-key acts as: your personal workflows from a personal key, or a team's from a team key held by a
-current owner or admin.
+for the shared preview example and lifecycle rules. Workflows are enabled by default.
+A personal key reads your personal workflows. A team key held by a current owner or admin
+reads that team's workflows. With `WORKFLOWS_ENABLED=false`, reads, disable-only updates and deletion
+remain available. Create, preview, enable and other edits exit `1` with `workflows_disabled`
+on stderr.
 
 `hourmere workflows runs --input history.json` reads one page of run history, newest first.
 Pass `nextCursor` as `cursor` with the same workflow ID for the next page. Rows contain
@@ -134,15 +169,15 @@ names, emails, answers and URLs are omitted from the history.
 
 中文：`workflows runs` 接收工作流 `id` 和可选的 `limit`、`cursor`，按完成时间从新到旧返回历史。
 使用同一工作流 ID，将 `nextCursor` 作为 `cursor` 读取下一页。结果包含元数据、汇总结果和
-`workflow_disabled` 等跳过原因，不含预约 ID、姓名、邮箱、答案或链接。功能仍硬关闭，命令
-退出码为 `1`，并在标准错误输出 `workflows_disabled`。
+`workflow_disabled` 等跳过原因，不含预约 ID、姓名、邮箱、答案或链接。工作流默认启用。设置 `WORKFLOWS_ENABLED=false` 后，
+仍可读取、仅停用或删除工作流，其他操作以状态码 `1` 退出，并在标准错误输出 `workflows_disabled`。
 
 `hourmere workflows preview --input candidate.json` reads the preview request from a file.
 Use `--input -` or pipe JSON on stdin to preview the same candidate. The response
 contains synthetic match reasons, email samples and static limits.
 
 中文：`workflows preview` 从 `--input FILE` 指定的文件或标准输入读取候选定义。
-结果仅包含合成示例的匹配状态、邮件样本和静态额度。功能仍硬关闭。
+结果仅包含合成示例的匹配状态、邮件样本和静态额度。工作流暂停时无法预览。
 
 `catalog` includes the key's visible team and personal configurations. Booking and slot
 commands accept exactly one of `handle` (personal link) or `teamSlug` (team link). Team
@@ -250,13 +285,14 @@ hourmere webhooks list --json
 hourmere webhooks create --input webhook.json --output webhook-result.json
 printf '%s\n' '{"id":"WEBHOOK_UUID","isActive":false}' | hourmere webhooks update --input - --json
 printf '%s\n' '{"id":"WEBHOOK_UUID"}' | hourmere webhooks delete --input - --yes --json
-printf '%s\n' '{"id":"WEBHOOK_UUID"}' | hourmere webhooks rotate-secret --input - --output rotated-secret.json
+printf '%s\n' '{"id":"WEBHOOK_UUID","gracePeriodHours":12}' | hourmere webhooks rotate-secret --input - --output rotated-secret.json
+printf '%s\n' '{"id":"WEBHOOK_UUID"}' | hourmere webhooks end-secret-grace --input - --json
 printf '%s\n' '{"id":"WEBHOOK_UUID"}' | hourmere webhooks deliveries --input - --json
 hourmere --help
 ```
 
 The list command accepts a `read` or `full` API key and returns `{ data: [...] }` with
-endpoint metadata only. Creation, update, deletion and rotation require a `full` key. Use a key
+endpoint metadata only. Creation, update, deletion, rotation and grace termination require a `full` key. Use a key
 from the organization you want to manage, held by its verified personal owner or a
 current team owner/admin. Denials retain REST codes such as `insufficient_scope` and
 `insufficient_role`.
@@ -268,7 +304,7 @@ destination URL contains a credential.
 The `events` values for `webhooks create` and `webhooks update` are `booking.created`,
 `booking.rescheduled`, `booking.cancelled`, `booking.reschedule_requested`,
 `booking.reschedule_request_expired`, `booking.attendee_no_show_changed` and
-`workflow.executed`. Adding `workflow.executed` requires `WORKFLOWS_ENABLED=true`.
+`workflow.executed`. Adding `workflow.executed` requires enabled workflows.
 While workflows are off, adding it exits with status `1` and `workflows_disabled`
 on stderr (REST 404). On create, this takes precedence over `webhooks_disabled` (REST 409).
 
@@ -280,7 +316,10 @@ on stderr (REST 404). On create, this takes precedence over `webhooks_disabled` 
 ```
 
 The server defaults `isActive` to `true`. Creation returns `{ webhook, secret }` once.
-Rotation takes `{ id }` and returns `{ secret }` once. On either command, `--output FILE`
+Rotation takes `{ id, gracePeriodHours? }` and returns `{ secret, graceEndsAt }`. The new
+secret is shown once. `gracePeriodHours` accepts whole hours from 0 to 168. Omitting it or
+passing `0` switches immediately to the new secret and keeps deliveries single-signed.
+A positive duration enables both signatures until `graceEndsAt`. On either command, `--output FILE`
 saves the response to a new file with permissions `0600`, refuses existing paths and
 symlinks, and prints only
 `{"outputWritten":true}`. Use this mode in environments that capture terminal output.
@@ -290,6 +329,9 @@ logs, and install the secret in the receiver's secret store. For a lost response
 use the list to check whether the endpoint was created, then rotate its secret if needed.
 See [Booking webhooks](/docs/webhooks) for receiver rotation, event kinds, destination
 policy and configuration.
+
+`webhooks end-secret-grace` takes `{ id }` and immediately removes the previous signing
+secret. It returns `{ "ended": true }` even if grace has already ended.
 
 Update returns the changed endpoint metadata. Pass the fields you want to change, using
 `id` from the list. The endpoint URL is immutable. To pause after a destination's
@@ -301,7 +343,7 @@ IDs return `webhook_not_found` for both commands.
 Delivery history accepts `read` or `full` and returns `{ data, nextAfter }` with up to
 fifty metadata rows from the last thirty days, newest first. Pass `nextAfter` as `after`
 in the next JSON input until it is null. Payloads, headers and secrets are omitted.
-History and rotation also return `webhook_not_found` for missing and foreign endpoints.
+History, rotation and grace termination also return `webhook_not_found` for missing and foreign endpoints.
 Treat `Webhook.events` and `WebhookDelivery.eventType` as open enums and ignore unknown
 event types. Every delivery record has a required UUID `bookingId`.
 
@@ -310,7 +352,10 @@ event types. Every delivery record has a required UUID `bookingId`.
 一次性签名密钥写入新建的私有文件，标准输出仅确认文件已写入。
 `webhooks update` 和 `webhooks delete` 均使用 `full` 密钥。更新可修改订阅事件和启用状态，
 目标 URL 固定。删除必须加 `--yes`，成功时会清除保留的投递记录。
-`webhooks rotate-secret` 使用 `full` 密钥，需指定 `--output` 或 `--json`，仅在本次响应中返回新密钥。
+`webhooks rotate-secret` 使用 `full` 密钥，需指定 `--output` 或 `--json`，
+仅在本次响应中返回新密钥和宽限结束时间。`gracePeriodHours` 可设为 0 至 168 的整数。
+省略或传入 `0` 会立即切换到新密钥，投递继续使用单个签名。
+`webhooks end-secret-grace` 使用 `full` 密钥，可提前结束宽限并删除旧密钥。
 `webhooks deliveries` 使用 `read` 或 `full` 密钥，每页最多返回 50 条投递元数据。
 将 `nextAfter` 作为 `after` 请求下一页，直至其为 null。
 目标 URL 含凭证时，用 `--input -` 从标准输入传入 JSON。
@@ -437,10 +482,10 @@ field errors and the current limitations.
 
 ## Use routing forms
 
-The `routing-forms` commands are in CLI help even while routing is off. On a
-self-hosted instance, routing is off by default and the operator can enable it with
-`ROUTING_FORMS_ENABLED=true` and a server restart. Calls to routing commands while
-off report `routing_forms_disabled` on stderr and exit with status 1.
+Routing forms are on by default. A self-hosted operator can turn them off with
+`ROUTING_FORMS_ENABLED=false` and a server restart. The `routing-forms` commands
+stay in CLI help while off, but calls report `routing_forms_disabled` on stderr
+and exit with status 1.
 Submit answers with `routing-forms route` and save a continuation to a private file with
 `--output`. Use `routing-forms resolve` and `routing-forms slots` to choose a time,
 then pass `routeToken` as the only event selector to `book --input FILE`.

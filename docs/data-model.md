@@ -52,14 +52,19 @@ attempts to bring the Outlook copy into line with the current booking or group o
 worker commits a checkpoint before calling Graph and uses the stable booking marker to recover an
 ambiguous create. Acknowledged writes retain the provider event ID and any ETag Graph supplies.
 The ID uses the same format as the busy snapshot.
-For a test-enabled Teams booking, the pinned destination also records `teamsStatus`.
+When a single-host booking chooses `microsoft_teams`, the pinned destination also records
+`teamsStatus`. Single-host group seats use the shared occurrence's destination and meeting.
 The worker checks the selected calendar's `allowedOnlineMeetingProviders` and persists the
 result before creating the event so job replays keep the same payload and `transactionId`.
 `ready` stores `teamsJoinUrl` in the private writeback record. `join_url_pending` records a
 confirmed event without a valid Teams link. The event mapping is saved so bounded retries can
 read the same event by ID. `teams_unavailable` records a calendar without Teams support, with
-an ordinary Outlook event still written. The link is
-cleared when cancellation reconciles; calendar connection summaries exclude it.
+an ordinary Outlook event still written. Successful cancellation writeback clears the stored
+join URL. Cancelled booking views, cancellation emails and calendar attachments, and calendar
+connection summaries exclude the link. Public event-type metadata exposes only the location
+option kind and label.
+The booking and notification views project `writeback_failed` when the writeback has failed
+and has no validated join URL.
 See [Microsoft Calendar](https://hourmere.com/docs/microsoft-calendar).
 
 `calendar_busy` stores each event ID with exactly one representation: a nonempty
@@ -96,6 +101,12 @@ organization and separate `scim_token_connections` bindings. Existing credential
 including revoked history, are bound without rewriting their fields. New token inserts
 receive the same organization connection; rotation retains that binding.
 
+Migration `0208_scim_sso_binding.sql` adds the optional same-team `sso_provider_id`
+and `sso_binding_revision` to the connection. Existing connections start unbound at
+revision 1. The organization lock serializes the owner's writes with provider lifecycle
+changes. Changes to the selected provider advance the revision, including clearing the
+selection on provider retirement. Token rotation preserves both fields.
+
 `scim_users` stores organization-local mapped attributes, desired active state and
 nullable account/membership links. Its generated trimmed, lowercase user name and
 case-sensitive external ID are unique within a connection while the resource is live,
@@ -121,12 +132,34 @@ names the invitation it issued or reused. That reference is null when the addres
 already belongs to a member or another pending invitation holds it. The new resource
 starts without an account or membership link. While provisioning is enabled, accepting
 the attached invitation sets both links and the claim's `completed_at`, subject to
-the live account and mailbox blockers. Re-admission confirmation can complete a claim
+the entry and claim lifecycle and the live account and mailbox blockers. A retired entry
+or invalid claim refuses admission through an invitation still authorized by SCIM.
+Re-admission confirmation can complete a claim
 without an invitation for a retained ordinary member and clear that account's matching
 retired SCIM suspension in the same organization transaction. User replacement updates
 the mapped profile and timestamp in the existing row. If the normalized work address
 changes, the same transaction sets the unfinished claim's `invalidated_at` and keeps its
 mailbox and invitation reference.
+
+Migration `0207_scim_claim_purpose.sql` records the immutable purpose of newly issued
+claims in `scim_user_claims.purpose`. Prior rows keep a null purpose and retain their
+existing invitation and re-admission checks. An invitation deletion clears only the
+foreign key. The User's `admission_revision` starts at 1 and advances once when an
+update changes its active state, normalized work mailbox or retirement state.
+Migration `0208_scim_sso_binding.sql` requires a purpose for new claims and limits
+updates to clearing the existing `invitation_id`.
+Migration `0209_scim_claim_mailbox_index.sql` indexes the normalized work address of
+unfinished claims by organization and connection. A successful enrollment renewal closes
+the expired predecessor and inserts a new pending claim in the same organization transaction.
+
+With either SSO protocol enabled, a member removal writes a team-local admission block
+in `scim_membership_blocks` for the removed member's normalized account email, even if
+that team has never configured an identity provider. Distinct verified emails on active
+SSO links in that team each get their own block. The records identify a local removal
+(`source = 'local'`, `kind = 'removal'`). Active blocks prevent automatic readmission
+through SSO or SCIM, including after the team adopts either feature. The mailbox records
+have no expiration and are kept until that team is deleted, even after the account is
+deleted or the block is cleared.
 
 Migration `0181_scim_team_hierarchy.sql` adds storage for the
 [SCIM Groups-to-teams hierarchy](scim.md#groups-to-teams-hierarchy-authorization).
@@ -158,8 +191,50 @@ suspension even when SCIM provisioning is disabled. The provenance rows are inde
 source User and, for suspended rows, by child team and account.
 
 The [paid-booking design](payments.md) describes pending-payment holds, bounded slot
-occupancy, terminal transitions and the Stripe webhook receiver. Public Checkout and
-automatic refunds remain outside this foundation release.
+occupancy, the Stripe webhook receiver, leased refund obligations and operator reconciliation.
+Public Checkout remains disabled.
+
+## Custom role storage
+
+Migration `0197_custom_role_storage.sql` creates storage for [team custom roles](custom-roles.md).
+The instance master switch and team opt-ins start off. New teams receive a disabled policy at commit. A missing policy confers no
+custom authority. The master and team epochs form the policy version for custom authority.
+Changing the master epoch leaves the team opt-in intact and invalidates the old version
+for every opted-in team. Fixed-role traffic continues through the existing predicates.
+
+Each role has an organization-scoped identity and a pointer to one immutable revision.
+The revision records a catalogue version and explicit permission IDs. The database
+rejects unknown versions, wildcards, fixed-only actions and duplicate IDs in role
+revisions. The v1 catalogue includes the deferred phase-two IDs. Rollout controls
+which permissions can be granted. An assignment binds a fixed Member incarnation
+to a role in the same team and records the assigning user. Assigning a role to
+oneself fails. Role definitions and assignments are restricted to team spaces, and
+an organization with role history cannot be marked as personal. Publishing a revision
+or changing an assignment advances the affected members' authorization generations in
+the same transaction.
+
+The migration snapshots exact, trimmed role tokens and sets the initial generation to
+one on existing memberships. A single recognized token maps to the corresponding
+fixed policy. Other token sets remain ambiguous for the future activation preflight.
+The snapshot conveys no authorization. Existing members, invitations, sessions, keys
+and OAuth grants remain intact. Credential ceiling rows start empty because the
+current role cannot prove a credential's original ceiling. SCIM token associations
+record their separate directory protocol version.
+
+Migration `0200_custom_role_membership_lifecycle.sql` fills missing team and member
+rows and refreshes stale role tokens without rewriting native memberships. New
+teams receive a disabled policy after personal-space creation has marked its organization.
+Native membership inserts and role updates maintain the authorization snapshot.
+A role change out of fixed Member clears the assignment in the same transaction, even
+with both switches off. The existing assignment trigger increments its generation.
+The journal records the automatic clearance with the system actor. The native role
+change or transfer records the acting user in its own event.
+
+The product routes and resolver stay hard-off for custom access. An absent policy or
+authorization inherits the existing fixed-role path. To downgrade, use the supported
+database backup and restore procedure. After a future activation, follow the credential revocation and reissue
+steps in the [disable and recover design](custom-roles.md#storage-migration-and-credential-versions)
+before returning traffic to the restored database.
 
 ## Principles
 
@@ -332,6 +407,17 @@ With `AUTO_MIGRATE=false`, run `npm run db:migrate` before starting the upgraded
 If a running server has already cached a mismatch, restart it after applying Hourmere's
 SQL migrations so the new instance checks the repaired schema. [Better Auth 1.7.22 release](https://github.com/better-auth/better-auth/releases/tag/v1.7.22).
 
+Migration 0194 preserves existing organization slugs and adds a unique index on
+`lower(slug)`. It stops before changing the schema if existing rows collide, reporting
+their organization IDs so the operator can resolve the conflict before retrying.
+The organization trigger serializes slug inserts and changes using transaction advisory
+locks on the folded slugs, acquired in lock-key order for a rename. It records each
+released address in `public.team_slug_reservations` with the releasing organization ID
+and an expiry 90 elapsed days later. A claim consumes an expired hold or the same
+organization's hold in the claim transaction. Deleting the releasing organization
+clears its ID from the hold and leaves the expiration intact. Public lookup uses only
+the stored organization slug.
+
 Google and Microsoft sign-in ID tokens are used during authentication and are not stored:
 `account."idToken"` remains NULL on account creation and every update, including linking,
 repeat sign-in and token refresh. Migration 0031 clears existing values without changing
@@ -383,7 +469,7 @@ sync. Reconnect a read-only account before selecting it for booking writes.
 
 | Table | Owner | Purpose |
 |---|---|---|
-| `profiles` | user | Public handle (`hourmere.example.com/{handle}/{event}`), time zone, locale, default destination calendar |
+| `profiles` | user | Public handle (`hourmere.example.com/{handle}/{event}`), time zone, locale, private [time preferences](time-preferences.md), default destination calendar |
 | `personal_organizations` | user | Marks the organization created for each user; deleting the user deletes it, and it cannot be deleted on its own |
 | `schedules` | user | Named working hours: time zone + weekly intervals (JSON); one default per user |
 | `schedule_overrides` | user | Per-date exceptions: unavailable, or replacement intervals |
@@ -811,6 +897,7 @@ booking flow without showing a choice.
 | Kind | Settings |
 |---|---|
 | `google_meet`, `zoom` | Optional `autoCreate: true`, preserving today's explicit conference opt-in. Without it, retain today's passive kind-only behavior. Generated URLs are never event-type settings. |
+| `microsoft_teams` | No kind-specific settings. Selecting it requests a Teams meeting through the single host's Microsoft writeback calendar. |
 | `phone` | Exactly one of `number` (the host's E.164 number, `+` and 7–15 digits, first digit nonzero) or `askInvitee: true` (collect the invitee's E.164 number at booking). |
 | `in_person` | Required single-line `address`, 1–500 characters. |
 | `link` | Required absolute HTTP(S) `url`, at most 2000 characters before and after normalization. |
@@ -819,6 +906,7 @@ Unknown keys, false default/opt-in flags, malformed Unicode and control characte
 in text are rejected. Labels and addresses are trimmed; link URLs are normalized
 using the URL parser. Validation belongs to the shared scheduling service; database
 constraints also enforce the list envelope, identities, kinds and default count.
+Migration 0188 adds `microsoft_teams` to the allowed kinds without rewriting existing rows.
 Option IDs survive settings edits within the same kind and reordering. A kind change
 replaces the option identity. Removing and recreating an option must allocate a new ID
 so a stale page cannot accidentally select a different option under the old ID.
@@ -927,7 +1015,7 @@ Validated by the application (zod), not by the database:
 - `event_types.locations`: ordered nullable option list, as specified above;
   `event_types.location` is its default/only compatibility projection.
 - `bookings.location_option`: chosen option snapshot; `bookings.location` is the
-  resolved `{ "kind": "google_meet" | "zoom" | "phone" | "in_person" | "link", ... }`.
+  resolved `{ "kind": "google_meet" | "zoom" | "microsoft_teams" | "phone" | "in_person" | "link", ... }`.
 - `event_types.questions`: booking-form fields beyond name and email, at most 20:
   `[{ "id": "company", "label": "Company", "type": "short_text", "required": true }]`.
   `id` is 1–64 letters, digits, `_` or `-`, unique within the event type, and not
@@ -1032,8 +1120,8 @@ restrictive sandbox, replacing the iframe first if a permission upgrade was in p
 so the retiring document cannot retain navigation permission.
 Later readiness cannot trigger a reload after input becomes available. An embed instance
 ID without the permission marker identifies a legacy widget and keeps Continue in a new
-tab. The widget script is served with `Cache-Control: no-cache` and ETag validation so
-protocol upgrades reach returning visitors.
+tab. The widget and its translation scripts use `Cache-Control: no-cache` and ETag
+validation so upgrades reach returning visitors. Missing translation scripts return 404.
 The ready message carries only that
 capability; no redirect URL or personal data is added to the embed completion message.
 Canceling from the confirmation removes the continuation link.
@@ -1088,6 +1176,9 @@ evidence and the consumed receipt on the original booking. The snapshot insert m
 booking and refuses payment holds. Ordinary bookings use the default marker and need no
 snapshot lookup.
 
+Migration 0193 repairs inconsistent markers and guards writes against the snapshot in
+the same organization. Removing a snapshot clears the marker if its booking survives.
+
 Migration 0083 adds `routing_form_operations`, the idempotency records of form creation and
 publication requests that carry a client `requestId`. A record holds the organization, the
 operation (`create` or `publish`), the acting credential by kind (`session`, `api_key` or
@@ -1124,9 +1215,8 @@ Browser-only policy writes share the organization write lock. Enabling enforceme
 the latest general and owner test receipts for the current provider revision after taking the
 organization lock. An eligible OIDC provider must have passing results from both receipts and a
 verified domain, and the team must have an accepted current recovery owner. The policy and its audit
-event commit together.
-OIDC and SAML stay hard-off. A test restricts table references to
-the storage layer and each explicitly named data owner.
+event commit together. A test restricts table references to the storage layer and each
+explicitly named data owner.
 
 All six belong to a team: a personal organization's rows are refused, and deleting the
 organization deletes them. Policies, providers and domain claims are deleted only with
@@ -1201,8 +1291,8 @@ step): `sso_identity_links`, `sso_attempts`, `sso_mailbox_tokens`, `sso_replay_c
 `sso_browser_proofs` and `sso_delegation_bindings`. The Mailbox proof step's module
 (`apps/server/src/sso-mailbox-proof.ts`) uses them: its endpoints and delivery job write
 attempts' mailbox proofs and their tokens, and its cleanup job deletes consumed and expired
-attempts, at most 1000 a minute, with their tokens. Its endpoints answer `404 sso_disabled`
-while OIDC and SAML stay hard-off, so nothing writes attempts in production yet. The test
+attempts, at most 1000 a minute, with their tokens. Mailbox proof remains available
+for recovery and supported trust-reducing operations when both protocols are off. The test
 that keeps production modules from naming the configuration tables covers these too, and
 lets that module name only attempts, tokens and providers. The shared fresh-proof gate
 (`apps/server/src/sso-fresh-proof.ts`) creates and consumes operation-bound attempts and
@@ -1376,8 +1466,8 @@ run IDs and never recreates identities or intents. The internal email attempt se
 commits the reservation and shared ledger charge with the recipient marker, then calls
 SMTP outside the transaction. Only the matching marker token can schedule a known-not-sent
 retry. Retry admission restamps both rows under the same organization and mail-budget locks.
-Expired marker leases resolve to `delivery_unknown`. `WORKFLOWS_ENABLED` opts the instance
-into capture and delivery. The worker installs workflow repair and retention when enabled
+Expired marker leases resolve to `delivery_unknown`. `WORKFLOWS_ENABLED` defaults to true
+and controls capture and delivery. The worker installs workflow repair and retention when enabled
 or when startup finds unfinished work or an interrupted attempt to recover.
 
 - **Enrollments** record a booking's capture of one workflow revision at one lifecycle
@@ -1430,23 +1520,28 @@ that share their locks:
 - **Organization first.** Every workflow writer takes the organization lock first, before the
   mail-budget lock and before any definition or run row. First means first among the workflow
   locks: identity locks that the existing order puts before the organization, such as the
-  personal owner's user row that `lockOrganization` share-locks, still come before it. A mail
-  admission, including a
-  retry's re-admission, locks the owner organization (`FOR KEY SHARE`) before
-  `lockNotificationEmailBudget`. Invitation creation holds its team `FOR UPDATE` and then
-  takes the budget lock, so an admission that reached the organization only through its
-  reservation's foreign key, after the budget lock, would deadlock with it.
+  personal owner's user row that `lockOrganization` share-locks, still come before it.
+  A mail admission, including a retry's re-admission, locks the owner organization
+  (`FOR KEY SHARE`) before `lockNotificationEmailBudget`. Invitation creation holds its team
+  `FOR UPDATE` and then takes the budget lock, so an admission that reached the organization
+  only through its reservation's foreign key, after the budget lock, would deadlock with it.
+  The dispatcher's due scan can read candidates across organizations. Each claim uses its own
+  transaction and locks that run's organization before the definition and run.
 - **Definition before runs.** Writers that touch both definitions and runs lock the definition
   before its runs. A deletion tombstones the definition and then retires its pending runs; if
-  it retired first, it would miss a pending run that a concurrent capture commits. A
-  reschedule or cancellation share-locks the live definitions it may capture, after the
-  organization and in ID order, before it retires or writes any run. A reschedule that retired
+  it retired first, it would miss a pending run that a concurrent capture commits. The
+  retirement uses a separate statement under READ COMMITTED so it sees a capture that
+  committed while the deletion was waiting for the definition lock. A reschedule or
+  cancellation share-locks the live definitions it may capture, after the organization and in
+  ID order, before it retires or writes any run. A reschedule that retired
   the predecessor's run and then carried its timer would wait for the definition in the
   enrollment guard while the deletion, holding the tombstone, waits for that run.
 
 `workflow-storage-lock-order.test.ts` races each reversed order on two connections into a
 deadlock (40P01) and each documented order to completion, with the lock statements of
-`workflow-storage-lock-order.ts` that later steps reuse.
+`workflow-storage-lock-order.ts`. To check the order inside a writer, take the competitor's
+first lock, run the workflow writer as one step, then request the competitor's second lock.
+Both transactions commit when the writer waits before taking its second lock.
 
 Execution identity outlives a definition's content. Enrollments name their workflow and
 revision without a foreign key to the definition and retain the unique capture identity until
@@ -1535,21 +1630,12 @@ or renamed, and the test fails until the check accepts exactly those kinds.
 
 ## Planned additions (each a new migration)
 
-The [booking workflows design](workflows.md) specifies proposed triggers, conditions,
-email and webhook actions, durable execution records and workflow sub-caps within the shared mail budget.
-Only its definition, execution and creation key storage exist ([workflow definition
-storage](#workflow-definition-storage), [workflow execution storage](#workflow-execution-storage),
-[workflow creation key storage](#workflow-creation-key-storage)),
-with definition read, creation, update and deletion operations that answer `workflows_disabled` while hard-off;
-no worker or runtime enablement exists yet.
-
 | When | Change |
 |---|---|
 | Cloud billing | `subscriptions` (organization ↔ Stripe customer/subscription, plan, seats) |
 | Weeks 5–8 | Better Auth teams (sub-groups for round-robin pools) |
 | With Google/Microsoft sign-in | Already configured: Better Auth encrypts sign-in OAuth tokens (`encryptOAuthTokens`) |
 | After launch | Better Auth `two-factor` |
-| Planned, all instances | Organization SSO (OIDC/SAML): [evaluation and design](sso.md); audit integration |
 
 Background jobs (notification emails, reminders, calendar synchronization and webhook
 delivery/retries) use pg-boss (`@hourmere/jobs`), which keeps its queue in its own `pgboss` schema and
@@ -1612,10 +1698,10 @@ row ID and public origin are authenticated associated data.
 ## Invitation delivery storage
 
 Migration 0045 adds nullable `invitation_deliveries.authorized_by_user_id` without rewriting
-existing generations. Each new generation pins the acting administrator for sender authority
-checks and the invitation mail's name. Null legacy rows fall back to the invitation's original
-inviter. The recorded UUID has no user foreign key: deleting the actor keeps its identity,
-so the sender refuses it rather than falling back to a different administrator. The original
+existing generations. Each new generation pins an administrator for sender authority checks.
+App invitations also use that administrator's name in the mail. Null legacy rows fall back
+to the invitation's original inviter. The recorded UUID has no user foreign key. If the
+actor is deleted, the retained UUID lets the sender refuse the generation. The original
 `auth.invitation.inviterId` stays unchanged for non-transitive signup eligibility.
 Its current team membership also determines invitation validity independently of the
 generation's authorizing administrator. If the original inviter no longer belongs to the
@@ -1684,6 +1770,13 @@ new version. The migration itself installs storage and queries; management and q
 integration are application code. Explicit resend extends expiry under the approved
 protocol, independently of these storage queries.
 
+Migration 0192 adds `invitation_deliveries.scim_issued` for the current generation.
+The worker uses it to render mail from the identity provider on behalf of the team. The
+recorded owner's locale still selects the language. An administrator's resend records
+the new generation as an app invitation. The upgrade identifies current unexpired initial SCIM deliveries from the
+issuance audit journal. Stop old writers and senders before upgrading and restart all roles
+with the same version, so all generations carry their sender identity.
+
 Invitation admission now writes the invitation and its queued delivery intent in one
 transaction. The explicit resend cooldown uses the later of `generation_started_at`
 and `updated_at`. The sender updates `updated_at` on every delivery attempt
@@ -1693,11 +1786,14 @@ and seeds the known legacy 48-hour validity policy. Historic native resends chan
 without changing invitation creation time, so their difference cannot recover original
 validity. Invitation status, expiry, attempts and delivery outcomes remain unchanged.
 
-`invitation_email_requests` retains actor/team UUIDs, an invitation-domain recipient HMAC
-and request time for rolling inviter/team/recipient limits. It has no foreign keys, so
-deleting an invitation, account or team cannot reset the budget. Admission holds the
-existing global mail-budget lock without debiting the shared sending allowance in
-`notification_email_sends`. The sender checks and debits ordinary, non-reserved
+`invitation_email_requests` retains the team UUID, an invitation-domain recipient HMAC
+and request time for rolling limits. App admissions include the inviter's user UUID.
+Migration 0192 allows a null user UUID for SCIM admissions, which count toward their own
+organization and recipient limits as described in [the SCIM guide](scim.md#invitation-delivery-and-limits).
+Existing request records keep their original attribution and age out of the rolling windows.
+The ledger has no foreign keys, so deleting an invitation, account or team cannot reset
+the budget. Admission holds the existing global mail-budget lock without debiting the
+shared sending allowance in `notification_email_sends`. The sender checks and debits ordinary, non-reserved
 shared capacity at send time. Both ledgers retain two days. Every admission record
 requires its recipient hash; migration 0043 creates this ledger without changing earlier
 shared mail accounting.
@@ -1861,6 +1957,11 @@ The phases within that organization boundary are:
   order, then share-locks their member rows in sorted user-ID order. Round-robin bookings
   next lock their assignment state. A changed host set is refused; do not append newly
   discovered advisory locks out of order.
+- Internal departure handoff takes the actor's user share lock, the organization share lock,
+  and the actor's member and session share locks before checking SSO proof. It locks the
+  source booking and then the offer before taking the source and candidate host advisory locks
+  in sorted user-ID order. The organization share lock fences membership changes while allowing
+  other team booking writers to take their organization locks.
 - Routing form creation takes the organization share lock, then the transaction advisory
   lock `hashtextextended('hourmere.routing-form-quota:' || organizationId, 0)` before
   inserting the form. It never upgrades or writes the organization row. Any transaction
@@ -1895,8 +1996,10 @@ The phases within that organization boundary are:
   replay reading that record, say) is left for a later sweep.
 - SCIM User creation takes the organization update lock first, like membership management,
   then a key share lock on its provisioning token row (revocation and rotation take the
-  organization lock before their token update lock), then the shared invitation service's
-  locks: the address's pending invitation rows, their delivery rows and the mail-budget
+  organization lock before their token update lock). Under the organization lock it checks
+  for an unexpired, unfinished claim for the work address in the same connection. If the
+  address is free of competing claims it can take the shared invitation service's locks:
+  the address's pending invitation rows, their delivery rows and the mail-budget
   lock, inside a savepoint that is rolled back, releasing them, when the claim records no
   invitation. It locks no member row: the organization lock excludes membership changes while it
   reads the earliest owner who invites. When the address's pending invitation expires during
@@ -2239,6 +2342,16 @@ identities and payloads. Stop all old web and worker processes before migration 
 the old conflict target requires the old key. The runner holds an `ACCESS EXCLUSIVE` lock
 on `webhook_deliveries` while it builds the new key and validates the checks.
 
+Migration 0206 adds `webhook_secret_graces`, keyed by endpoint with a cascading foreign
+key. It stores the immediately previous signing secret as AES-256-GCM ciphertext, with
+the same encryption key and endpoint/organization binding as the current secret. Slack
+destinations do not use this table. The expiry index supports bounded worker cleanup even
+for inactive endpoints. A sender locks the endpoint and any still-eligible grace row
+through transport. Rotation and explicit grace end take the endpoint's exclusive lock.
+An attempt at or after expiry deletes the grace row and signs with the current key.
+The every-minute worker also removes expired rows without traffic and skips endpoints
+locked by in-flight sends. See the [webhook rotation guide](webhook-rotation.md).
+
 ## Independent conference identities
 
 `conference_connections` stores Zoom identities separately from `auth.account` and
@@ -2438,6 +2551,12 @@ reason even when the retry supplies a different reason. A replaced or expired re
 a different picked time or the opposite action fails with `reschedule_request_changed`. Keep the
 existing private email link when replay returns `manageToken: null`.
 
+After the managed read identifies the booking, it hydrates the booking lifecycle, pending
+request and linked request state in one read-only, repeatable-read transaction. Only a
+request email's token includes that email's `rescheduleRequest`. A link that resolves to a
+cancelled predecessor with a successor in the same organization returns
+`wasRescheduled: true` without the successor's ID or token.
+
 Notes follow follow-up host-note write sanitization: CRLF becomes LF, bidi embedding/isolate
 controls are removed, other controls (including tabs) are rejected, and the result must be
 well-formed Unicode of at most 2000 UTF-16 code units. The sender defensively normalizes
@@ -2464,8 +2583,8 @@ An immutable 30-minute deadline bounds the hold. Expiry releases host occupancy 
 confirmation after the deadline records refund intent without reviving the booking.
 The transition guard prevents changing retained deadlines/references or resurrecting terminal
 holds. Group seats and imported bookings cannot carry payment holds. See the
-[paid-booking design](payments.md) for the internal-only rollout boundary, future refund
-ledger/retention and operator responsibilities. Stop old app and worker processes before
+[paid-booking design](payments.md) for the test-mode rollout boundary, refund
+ledger, retention and operator responsibilities. Stop old app and worker processes before
 migration and restart all roles together.
 
 Paid hold confirmation records an immutable `payment_confirmed_at` timestamp through a database
@@ -2488,6 +2607,19 @@ Migration `0189_stripe_webhook_event_receipts.sql` stores only the verified Stri
 as the receipt's primary key. The receiver inserts the receipt in the transaction that
 applies any hold transition. Rolling back the transition also rolls back the receipt, so a
 delivery can retry.
+
+Migration `0190_payment_refund_obligations.sql` retains one obligation per attempt and
+PaymentIntent. It backfills historically bound late payments and preserves all existing
+records. The obligation stores the immutable account, mode, amount and currency alongside
+the leased operation and its provider refund ID. Booking changes atomically update the
+attempt's current booking association while keeping the original PaymentIntent reference
+on the root. The receiver retains the receipt, account, mode and provider IDs of a signed
+paid Session with a binding mismatch for operator reconciliation.
+
+Migration `0191_event_type_payment.sql` adds optional `event_types.payment` configuration
+with one currency and one integer minor-unit price per offered duration. Existing event
+types stay free. Service writes normalize the duration order and preserve it in the price
+list. The setting affects future holds only. Checkout attempts keep their own price snapshot.
 
 ## Private attendee no-show markers
 
@@ -2700,6 +2832,101 @@ which cancellation or opt-out cannot recall an already-dispatched SMS.
 
 The ordinary SMS delivery ledger and rolling budgets remain in force. Job payloads carry
 booking/rule identity and scheduling instants, never phone numbers or message bodies.
+
+## Team booking bulk cancellation receipts
+
+The preview receipt is keyed by a database-generated UUID in
+`team_booking_bulk_cancellations`. It stores the team, actor account, issuing session and
+expiry inherited from the page proof. Its lifetime is at most ten minutes. The page proof,
+filters and session bearer are never written to the receipt.
+
+`team_booking_bulk_cancellation_items` records the ordered booking UUIDs and preview codes.
+The primary key limits positions to one per ordinal, and the ordinal check and unique booking
+key enforce at most 25 distinct items. Deleting the team cascades to its receipts and items.
+Actor, session and booking IDs are retained when their corresponding rows are deleted.
+A preview writes these two tables in one transaction. The issuing session can admit the
+unexpired receipt using its UUID. Admission freezes preview skips, marks eligible items
+pending and commits the queue wake and journal entry together. Confirmation replay and
+status are scoped to the same team and account, including after the actor signs in again.
+
+One active receipt per team and a database-wide budget of 100 bound admission. The
+rolling request ledger stores team and actor IDs, operation kind and database time.
+Each worker wake carries only the batch ID. An item has at most three attempts and
+can start within five minutes of admission. A committed claim has a short lease so an
+interrupted worker can be replaced. The booking update, ordinary cancellation effects
+and terminal item result share one transaction. Recovery requeues due batches and leaves
+live claims in place. Bounded cleanup removes completed results after seven days and
+unused receipts one day after expiry. Production admission and processing remain off
+pending browser and release acceptance.
+
+## Departure booking handoff storage
+
+`departure_handoff_offers` stores one immutable row per source booking version. The
+source and team are linked by a composite foreign key. A source has at most one live
+version. Its saved terms may be closed, and different terms require a new version.
+`departure_handoff_recipients` stores one normalized mailbox per exact version and a
+pending, approved or declined decision. Each recipient has a globally unique record ID.
+
+`departure_booking_handoffs` is both the internal link and the immutable receipt. It
+uniquely binds a source to a distinct same-team replacement and records the exact offer
+version, applying actor, time and opaque approval IDs. Apply writes it and closes the
+offer in the transaction that cancels the source and creates the replacement. Booking
+chain traversal continues to use `rescheduled_from_id`.
+
+Team deletion cascades through its bookings. Deleting the source removes its offers,
+recipients and receipt. Deleting the replacement also removes the receipt. Team member
+removal preserves the proposal and receipt's historical actor IDs. A committed receipt
+retains the offer version it references and survives pruning of the recipient mailbox
+rows. Admission defaults to off. See [operator rollout and retention](member-departure-handoff.md#operator-rollout-and-retention).
+
+Proposal writes, link delivery and participant decisions use the organization → source booking →
+offer version → recipient lock order. A version records a withdrawal, supersession or expiry
+reason when closed for those reasons.
+Each recipient can hold one purpose-bound capability digest. Recording a decision must clear
+that digest in the same update. Withdrawal and supersession clear the affected version's
+digests in their transaction. A decline closes its version, clears the other digests and marks
+outstanding delivery attempts as revoked. The declined recipient row records why it closed.
+
+`departure_handoff_deliveries` links the durable intent to its transactional mail job ID.
+The job payload carries only the recipient ID. Delivery derives its authority from the
+committed, still-live proposal version created or resent by an authorized administrator.
+The worker commits the send claim, digest
+rotation and mailbox count before SMTP. Its pending outcome is `unknown` until the worker
+has a definitive result. A duplicate job cannot reclaim an intent. A resend uses a request
+key scoped to the version's recipient row.
+
+`departure_handoff_send_budgets` retains the count and a source-specific mailbox hash until
+the source booking is deleted. The hourly cleanup closes expired versions and removes
+their mailbox and delivery rows 48 hours after the offer deadline. Each run walks eligible
+versions in expiry order, processing up to 10 batches of 100 and deferring locked rows and
+any remaining backlog to later runs. Offer version identifiers and committed consent
+receipts keep their existing retention rules.
+
+`departure_handoff_runs` keys an explicit start by team and caller-supplied run UUID.
+The run keeps the departing host ID, current authorizing actor and session IDs, state,
+next due time and deadline. The active-run index permits one running or paused run per
+team. Admission takes the team share lock, then a transaction advisory lock scoped to
+the team before checking for an existing run and enforcing the one-minute cooldown.
+Ordinary team booking writes can take their team share lock while admission runs.
+`departure_handoff_run_items` caps each run at ten ordered source bookings through its
+ordinal and unique source constraints. The item stores the exact offer version, safe result
+code and any replacement booking ID. Team deletion removes runs and items. Source and
+offer deletion can leave opaque historical IDs in the result for its seven-day retention.
+
+The item worker locks the current authority and team, then the run, then the source and
+offer using the single-booking apply path. The run lock fences pause, stop and duplicate
+workers. Apply, ordinary booking outbox writes and the item receipt commit together.
+A failed transaction leaves the item pending for a due-run recovery wake. If the worker can
+roll back only the failed apply, the same transaction can record a terminal item result.
+The run marks remaining items stopped on operator stop, expiry, lost authority or detection
+that the former host is again a member. The run-level audit carries no mailbox or session ID.
+See [automatic run operations](member-departure-handoff.md#staged-automatic-handoff-runs).
+
+`departure_handoff_calendar_cleanup` records each source chain's pinned ordinary Google
+Calendar or Microsoft destination during apply. Calendar and connection IDs are historical
+snapshots. They survive disconnection so the receipt can report unresolved cleanup or retain
+a verified completion. The rows are deleted with the source booking. Existing automatic
+conference intents retain their own lifecycle state. Admin receipts project only the outcome.
 
 ## Audit events
 

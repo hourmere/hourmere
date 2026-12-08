@@ -684,6 +684,124 @@ export interface ConferenceTokenOperations {
   user_id: string;
 }
 
+export interface CustomRoleAssignments {
+  assigned_by_user_id: string;
+  member_id: string;
+  organization_id: string;
+  role_id: string;
+  user_id: string;
+}
+
+export interface CustomRoleMasterPolicy {
+  enabled: Generated<boolean>;
+  policy_epoch: Generated<number>;
+  singleton: Generated<boolean>;
+}
+
+export interface CustomRoleRevisions {
+  catalogue_version: Generated<number>;
+  name: string;
+  organization_id: string;
+  permission_ids: string[];
+  revision: number;
+  role_id: string;
+}
+
+export interface CustomRoles {
+  active_revision: number;
+  archived_at: Timestamp | null;
+  id: Generated<string>;
+  organization_id: string;
+}
+
+export interface DepartureBookingHandoffs {
+  applied_at: Timestamp;
+  applying_user_id: string;
+  offer_id: string;
+  offer_version: number;
+  organization_id: string;
+  recipient_ids: string[];
+  replacement_booking_id: string;
+  source_booking_id: string;
+}
+
+export interface DepartureHandoffCalendarCleanup {
+  calendar_id: string;
+  connection_id: string;
+  provider: string;
+  source_booking_id: string;
+  status: Generated<string>;
+}
+
+export interface DepartureHandoffDeliveries {
+  created_at: Generated<Timestamp>;
+  job_id: string;
+  recipient_id: string;
+  request_key: string | null;
+  state: Generated<string>;
+}
+
+export interface DepartureHandoffOffers {
+  close_reason: string | null;
+  departing_user_id: string;
+  duration_minutes: number;
+  expires_at: Timestamp;
+  id: Generated<string>;
+  issued_at: Timestamp;
+  location_option_id: string | null;
+  organization_id: string;
+  proposer_user_id: string;
+  source_booking_id: string;
+  state: Generated<string>;
+  target_start_at: Timestamp;
+  terms_digest: string;
+  version: number;
+}
+
+export interface DepartureHandoffRecipients {
+  decided_at: Timestamp | null;
+  decision: string | null;
+  id: Generated<string>;
+  offer_id: string;
+  offer_version: number;
+  organization_id: string;
+  recipient_key: string;
+  source_booking_id: string;
+  token_digest: string | null;
+}
+
+export interface DepartureHandoffRunItems {
+  offer_id: string;
+  offer_version: number;
+  ordinal: number;
+  organization_id: string;
+  outcome: Generated<string>;
+  replacement_booking_id: string | null;
+  run_id: string;
+  source_booking_id: string;
+}
+
+export interface DepartureHandoffRuns {
+  actor_user_id: string;
+  created_at: Generated<Timestamp>;
+  departing_user_id: string;
+  expires_at: Timestamp;
+  failure_code: string | null;
+  finished_at: Timestamp | null;
+  id: string;
+  next_item_at: Generated<Timestamp>;
+  organization_id: string;
+  session_id: string;
+  state: Generated<string>;
+}
+
+export interface DepartureHandoffSendBudgets {
+  counted_sends: number;
+  organization_id: string;
+  recipient_hash: string;
+  source_booking_id: string;
+}
+
 export interface EventTypeHosts {
   destination_calendar_id: string | null;
   event_type_id: string;
@@ -719,6 +837,7 @@ export interface EventTypes {
   notifications: Generated<Json>;
   organization_id: string;
   owner_user_id: string | null;
+  payment: Json | null;
   position: Generated<number>;
   questions: Generated<Json>;
   recurrence: Json | null;
@@ -893,6 +1012,7 @@ export interface InvitationDeliveries {
   lease_id: string | null;
   lease_until: Timestamp | null;
   resend_request_id: string | null;
+  scim_issued: Generated<boolean>;
   smtp_accepted_at: Timestamp | null;
   state: string;
   updated_at: Generated<Timestamp>;
@@ -902,7 +1022,7 @@ export interface InvitationEmailRequests {
   organization_id: string;
   recipient_hash: Buffer;
   requested_at: Timestamp;
-  user_id: string;
+  user_id: string | null;
 }
 
 export interface McpOauthClientActivity {
@@ -1138,11 +1258,32 @@ export interface OrganizationOperations {
   target_user_id: string | null;
 }
 
+export interface OrganizationOwnershipTransferBudgets {
+  operation: string;
+  organization_id: string;
+  request_count: number;
+  window_start: Timestamp;
+}
+
+export interface OrganizationOwnershipTransfers {
+  created_at: Timestamp;
+  expires_at: Timestamp;
+  id: Generated<string>;
+  initiator_membership_id: string;
+  initiator_user_id: string;
+  organization_id: string;
+  state: Generated<string>;
+  target_membership_id: string;
+  target_user_id: string;
+  terminal_at: Timestamp | null;
+}
+
 export interface PaymentCheckoutAttempts {
   account_id: string;
   amount_minor: number;
   booking_id: string;
   currency: string;
+  current_booking_id: string | null;
   id: string;
   idempotency_key: string;
   mode: string;
@@ -1150,8 +1291,32 @@ export interface PaymentCheckoutAttempts {
   started_at: Timestamp | null;
 }
 
+export interface PaymentRefundObligations {
+  account_id: string;
+  amount_minor: number;
+  attempt_id: string;
+  attempts: Generated<number>;
+  created_at: Generated<Timestamp>;
+  currency: string;
+  first_attempted_at: Timestamp | null;
+  id: Generated<string>;
+  last_error: string | null;
+  lease_expires_at: Timestamp | null;
+  lease_token: string | null;
+  mode: string;
+  next_attempt_at: Generated<Timestamp>;
+  payment_reference: string;
+  state: Generated<string>;
+  stripe_refund_id: string | null;
+}
+
 export interface PaymentStripeEvents {
+  account_id: string | null;
   event_id: string;
+  finding: string | null;
+  mode: string | null;
+  payment_reference: string | null;
+  session_id: string | null;
 }
 
 export interface PersonalOrganizations {
@@ -1160,6 +1325,7 @@ export interface PersonalOrganizations {
 }
 
 export interface Profiles {
+  clock: Generated<string>;
   created_at: Generated<Timestamp>;
   destination_calendar_id: string | null;
   handle: string;
@@ -1167,6 +1333,7 @@ export interface Profiles {
   time_zone: string;
   updated_at: Generated<Timestamp>;
   user_id: string;
+  week_start: Generated<string>;
 }
 
 export interface RoundRobinState {
@@ -1260,6 +1427,8 @@ export interface ScimConnections {
   created_at: Generated<Timestamp>;
   id: Generated<string>;
   organization_id: string;
+  sso_binding_revision: Generated<number>;
+  sso_provider_id: string | null;
 }
 
 export interface ScimGroups {
@@ -1363,6 +1532,11 @@ export interface ScimTokenConnections {
   token_id: string;
 }
 
+export interface ScimTokenProtocolVersions {
+  protocol_version: Generated<number>;
+  token_id: string;
+}
+
 export interface ScimUserClaims {
   completed_at: Timestamp | null;
   connection_id: string;
@@ -1372,12 +1546,14 @@ export interface ScimUserClaims {
   invalidated_at: Timestamp | null;
   invitation_id: string | null;
   organization_id: string;
+  purpose: string | null;
   scim_user_id: string;
   work_email: string;
 }
 
 export interface ScimUsers {
   active: Generated<boolean>;
+  admission_revision: Generated<number>;
   connection_id: string;
   cost_center: string | null;
   created_at: Generated<Timestamp>;
@@ -1611,6 +1787,76 @@ export interface SsoReplayCache {
   retain_until: Timestamp;
 }
 
+export interface TeamBookingBulkCancellationItems {
+  attempt_count: Generated<number>;
+  batch_id: string;
+  booking_id: string;
+  claim_expires_at: Timestamp | null;
+  claim_token: string | null;
+  next_attempt_at: Timestamp | null;
+  ordinal: number;
+  outcome: string | null;
+  preview_outcome: string;
+}
+
+export interface TeamBookingBulkCancellations {
+  actor_user_id: string;
+  admitted_at: Timestamp | null;
+  completed_at: Timestamp | null;
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp;
+  id: Generated<string>;
+  organization_id: string;
+  session_id: string;
+  state: Generated<string>;
+}
+
+export interface TeamBookingBulkRequestLimits {
+  actor_user_id: string;
+  created_at: Generated<Timestamp>;
+  id: Generated<Int8>;
+  kind: string;
+  organization_id: string;
+}
+
+export interface TeamCredentialAuthorizations {
+  api_key_id: string | null;
+  catalogue_version: Generated<number>;
+  credential_generation: Generated<number>;
+  id: Generated<string>;
+  master_epoch: number;
+  member_generation: number;
+  member_id: string;
+  oauth_grant_id: string | null;
+  organization_id: string;
+  permission_ids: string[];
+  policy_epoch: number;
+  session_id: string | null;
+  user_id: string;
+}
+
+export interface TeamCustomRolePolicies {
+  enabled: Generated<boolean>;
+  organization_id: string;
+  policy_epoch: Generated<number>;
+}
+
+export interface TeamMemberAuthorizations {
+  fixed_policy_version: Generated<number>;
+  fixed_role: string | null;
+  generation: Generated<number>;
+  legacy_role_tokens: string[] | null;
+  member_id: string;
+  organization_id: string;
+  user_id: string;
+}
+
+export interface TeamSlugReservations {
+  expires_at: Timestamp;
+  organization_id: string | null;
+  slug: string;
+}
+
 export interface WaitlistCandidates {
   accepted_at: Timestamp | null;
   attempts: Generated<number>;
@@ -1776,6 +2022,12 @@ export interface Webhooks {
   url_ciphertext: Buffer | null;
 }
 
+export interface WebhookSecretGraces {
+  expires_at: Timestamp;
+  previous_secret_ciphertext: Buffer;
+  webhook_id: string;
+}
+
 export interface WorkflowCreationKeys {
   actor_user_id: string;
   created_at: Generated<Timestamp>;
@@ -1921,6 +2173,18 @@ export interface DB {
   conference_connections: ConferenceConnections;
   conference_oauth_states: ConferenceOauthStates;
   conference_token_operations: ConferenceTokenOperations;
+  custom_role_assignments: CustomRoleAssignments;
+  custom_role_master_policy: CustomRoleMasterPolicy;
+  custom_role_revisions: CustomRoleRevisions;
+  custom_roles: CustomRoles;
+  departure_booking_handoffs: DepartureBookingHandoffs;
+  departure_handoff_calendar_cleanup: DepartureHandoffCalendarCleanup;
+  departure_handoff_deliveries: DepartureHandoffDeliveries;
+  departure_handoff_offers: DepartureHandoffOffers;
+  departure_handoff_recipients: DepartureHandoffRecipients;
+  departure_handoff_run_items: DepartureHandoffRunItems;
+  departure_handoff_runs: DepartureHandoffRuns;
+  departure_handoff_send_budgets: DepartureHandoffSendBudgets;
   event_type_hosts: EventTypeHosts;
   event_types: EventTypes;
   group_booking_move_receipts: GroupBookingMoveReceipts;
@@ -1952,7 +2216,10 @@ export interface DB {
   organization_brand_logos: OrganizationBrandLogos;
   organization_branding: OrganizationBranding;
   organization_operations: OrganizationOperations;
+  organization_ownership_transfer_budgets: OrganizationOwnershipTransferBudgets;
+  organization_ownership_transfers: OrganizationOwnershipTransfers;
   payment_checkout_attempts: PaymentCheckoutAttempts;
+  payment_refund_obligations: PaymentRefundObligations;
   payment_stripe_events: PaymentStripeEvents;
   personal_organizations: PersonalOrganizations;
   profiles: Profiles;
@@ -1975,6 +2242,7 @@ export interface DB {
   scim_team_mapping_intents: ScimTeamMappingIntents;
   scim_team_mappings: ScimTeamMappings;
   scim_token_connections: ScimTokenConnections;
+  scim_token_protocol_versions: ScimTokenProtocolVersions;
   scim_user_claims: ScimUserClaims;
   scim_users: ScimUsers;
   sign_in_emails: SignInEmails;
@@ -1995,6 +2263,13 @@ export interface DB {
   sso_recovery_nominations: SsoRecoveryNominations;
   sso_recovery_owners: SsoRecoveryOwners;
   sso_replay_cache: SsoReplayCache;
+  team_booking_bulk_cancellation_items: TeamBookingBulkCancellationItems;
+  team_booking_bulk_cancellations: TeamBookingBulkCancellations;
+  team_booking_bulk_request_limits: TeamBookingBulkRequestLimits;
+  team_credential_authorizations: TeamCredentialAuthorizations;
+  team_custom_role_policies: TeamCustomRolePolicies;
+  team_member_authorizations: TeamMemberAuthorizations;
+  team_slug_reservations: TeamSlugReservations;
   waitlist_candidates: WaitlistCandidates;
   waitlist_capabilities: WaitlistCapabilities;
   waitlist_cohorts: WaitlistCohorts;
@@ -2007,6 +2282,7 @@ export interface DB {
   waitlist_verification_outbox: WaitlistVerificationOutbox;
   waitlist_verification_requests: WaitlistVerificationRequests;
   webhook_deliveries: WebhookDeliveries;
+  webhook_secret_graces: WebhookSecretGraces;
   webhooks: Webhooks;
   workflow_creation_keys: WorkflowCreationKeys;
   workflow_definitions: WorkflowDefinitions;

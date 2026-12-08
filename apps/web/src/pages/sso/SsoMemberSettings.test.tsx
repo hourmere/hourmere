@@ -2,10 +2,18 @@ import { BroadcastChannel } from 'node:worker_threads'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { App } from '../../App.tsx'
 import type { Schemas } from '../../api/client.ts'
+import {
+  AppShell,
+  MailboxProofPage,
+  RequireSession,
+  SessionLayout,
+  SettingsPage,
+} from '../../lazy-pages.tsx'
 import { PATHS } from '../../paths.ts'
+import { selectAdminLanguage } from '../../test/account-menu.ts'
 import {
   type Call,
   emptyTeamLists,
@@ -19,7 +27,12 @@ import {
   renderApp,
   signedInAs,
 } from '../../test/fake-api.tsx'
+import { resolveLazy } from '../../test/resolve-lazy.ts'
 import { openMailboxProofChannel } from './member-protocol.ts'
+
+beforeAll(() =>
+  resolveLazy(SessionLayout, RequireSession, AppShell, SettingsPage, MailboxProofPage),
+)
 
 const team = {
   id: '00000000-0000-7000-8000-000000000041',
@@ -32,11 +45,13 @@ const provider = {
   displayName: 'Company identity',
   revision: 3,
 }
+const samlProvider = { ...provider, protocol: 'saml' as const }
 const linked = {
   id: '00000000-0000-7000-8000-000000000043',
   providerId: provider.id,
   generation: 7,
 }
+const samlLink = { ...linked, protocol: 'saml' as const }
 const proofAttemptId = '00000000-0000-7000-8000-000000000044'
 const callbackId = '00000000-0000-7000-8000-000000000045'
 const anotherAttemptId = '00000000-0000-7000-8000-000000000046'
@@ -71,11 +86,13 @@ function CurrentHash() {
 function showSettings({
   viewer = teamMe,
   enabled = true,
+  samlEnabled = false,
   hash = '',
   routes = {},
 }: {
   viewer?: Schemas['Me']
   enabled?: boolean
+  samlEnabled?: boolean
   hash?: string
   routes?: Routes
 } = {}) {
@@ -83,7 +100,8 @@ function showSettings({
     ...signedInAs(viewer),
     ...emptyTeamLists,
     ...profile(),
-    'GET /api/v1/instance': () => json(200, { ssoOidcEnabled: enabled, ssoSamlEnabled: true }),
+    'GET /api/v1/instance': () =>
+      json(200, { ssoOidcEnabled: enabled, ssoSamlEnabled: samlEnabled }),
     'GET /api/auth/organization/get-active-member': () =>
       json(200, { organizationId: team.id, userId: viewer.user.id, role: 'member' }),
     ...routes,
@@ -134,18 +152,17 @@ const mailRoutes: Routes = {
 
 type User = ReturnType<typeof userEvent.setup>
 
-async function openConsent(user: User, action: 'Link' | 'Unlink') {
-  await user.click(
-    await screen.findByRole('button', { name: `${action} account (${provider.displayName})` }),
-  )
+async function openConsent(user: User, action: 'Link' | 'Unlink', name = provider.displayName) {
+  await user.click(await screen.findByRole('button', { name: `${action} account (${name})` }))
   const group = within(screen.getByRole('group', { name: `${action} this sign-in method?` }))
-  expect(document.activeElement).toBe(group.getByRole('button', { name: 'Cancel' }))
+  const cancel = group.getByRole('button', { name: 'Cancel' })
+  await waitFor(() => expect(document.activeElement).toBe(cancel))
   return group
 }
 
 async function openMailbox(user: User) {
   const heading = await screen.findByRole('heading', { name: proofHeading })
-  expect(document.activeElement).toBe(heading)
+  await waitFor(() => expect(document.activeElement).toBe(heading))
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Continue' }).disabled).toBe(true)
   await user.click(screen.getByRole('button', { name: 'Send verification email' }))
   return screen.findByLabelText('Email verification link')
@@ -166,8 +183,12 @@ function expectTeamWrites(calls: Call[], bodies: unknown[]) {
 }
 
 describe('Member SSO settings', () => {
-  it('asks for consent and a matching mailbox proof before handing off to the provider', async () => {
+  it.each(['OIDC', 'SAML'])('proves the mailbox before %s linking', async (protocol) => {
+    const samlEnabled = protocol === 'SAML'
     const { requests, user } = showSettings({
+      enabled: !samlEnabled,
+      samlEnabled,
+      viewer: samlEnabled ? { ...teamMe, sso: { ...empty, providers: [samlProvider] } } : teamMe,
       routes: {
         ...mailRoutes,
         [startLink]: ({ body }) =>
@@ -207,10 +228,20 @@ describe('Member SSO settings', () => {
     expect(requests.to(complete)).toHaveLength(0)
   })
 
-  it('unlinks the exact owned generation only on the explicitly approved mailbox retry', async () => {
-    let active = { ...teamMe, sso: { ...empty, providers: [provider], links: [linked] } }
+  it.each(['OIDC', 'SAML'])('unlinks the exact %s generation', async (protocol) => {
+    const samlEnabled = protocol === 'SAML'
+    let active = {
+      ...teamMe,
+      sso: {
+        ...empty,
+        providers: [samlEnabled ? samlProvider : provider],
+        links: [samlEnabled ? samlLink : linked],
+      },
+    }
     const { requests, user } = showSettings({
       viewer: active,
+      enabled: !samlEnabled,
+      samlEnabled,
       routes: {
         ...mailRoutes,
         'GET /api/v1/me': () => json(200, active),
@@ -293,7 +324,7 @@ describe('Member SSO settings', () => {
     })
 
     const heading = await screen.findByRole('heading', { name: finishHeading })
-    expect(document.activeElement).toBe(heading)
+    await waitFor(() => expect(document.activeElement).toBe(heading))
     expect(screen.getByTestId('current-hash').textContent).toBe('')
     expect(requests.to(complete)).toHaveLength(0)
     await user.click(screen.getByRole('button', { name: 'Confirm link' }))
@@ -362,6 +393,11 @@ describe('Member SSO settings', () => {
   it.each([
     // Off, the server sends no summary for a team without stored SSO state.
     { viewer: { ...ME, organization: team }, enabled: false },
+    {
+      // A hard-off protocol does not project a provider choice or stored SAML links.
+      viewer: { ...teamMe, sso: empty },
+      enabled: false,
+    },
     { viewer: { ...ME, sso: teamMe.sso }, enabled: true },
   ])(
     'keeps ordinary account settings and omits member SSO outside enabled team sessions',
@@ -382,21 +418,58 @@ describe('Member SSO settings', () => {
     },
   )
 
-  it('shows the self-link action on a SAML-only team', async () => {
-    showSettings({ enabled: false })
-    await screen.findByRole('button', { name: `Link account (${provider.displayName})` })
-  })
-
-  it('shows a SAML link without offering identity recovery', async () => {
-    showSettings({
-      enabled: false,
-      viewer: {
+  it.each([false, true])(
+    'can unlink a saved SAML link while SAML is off (OIDC %s)',
+    async (enabled) => {
+      const oidc = { ...provider, id: anotherAttemptId, displayName: 'OIDC identity' }
+      let active = {
         ...teamMe,
-        sso: { ...empty, providers: [provider], links: [{ ...linked, protocol: 'saml' }] },
-      },
+        sso: { ...empty, providers: enabled ? [oidc] : [], links: [samlLink] },
+      }
+      const { requests, user } = showSettings({
+        enabled,
+        viewer: active,
+        routes: {
+          ...mailRoutes,
+          'GET /api/v1/me': () => json(200, active),
+          [unlink]: ({ body }) => {
+            if (!(body as { proofAttemptId?: string }).proofAttemptId) return mailboxChallenge()
+            active = { ...active, sso: { ...active.sso, links: [] } }
+            return new Response(null, { status: 204 })
+          },
+        },
+      })
+      const consent = await openConsent(user, 'Unlink', `Identity provider (${samlProvider.id})`)
+      expect(screen.getByText(samlLink.id)).toBeDefined()
+      expect(
+        screen
+          .queryAllByRole('button', { name: /^Link account/ })
+          .map((button) => button.getAttribute('aria-label')),
+      ).toEqual(enabled ? [`Link account (${oidc.displayName})`] : [])
+      await user.click(consent.getByRole('button', { name: 'Unlink account' }))
+      await pasteMailboxLink(user, await openMailbox(user))
+      await screen.findByText('Email verification complete.')
+      await user.click(screen.getByRole('button', { name: 'Continue' }))
+      await waitFor(() => expect(screen.queryByText(samlLink.id)).toBeNull())
+
+      const target = { linkId: samlLink.id, expectedLinkGeneration: samlLink.generation }
+      expectTeamWrites(requests.to(unlink), [target, { ...target, proofAttemptId }])
+      expect(requests.to(startLink)).toHaveLength(0)
+    },
+  )
+
+  it('uses only native completion consent for an enabled SAML link', async () => {
+    const viewer = callbackViewer()
+    if (!viewer.sso) throw new Error('Missing test SSO projection')
+    const { requests } = showSettings({
+      enabled: false,
+      samlEnabled: true,
+      viewer: { ...viewer, sso: { ...viewer.sso, providers: [samlProvider] } },
+      hash: `#sso-link=${callbackId}`,
     })
-    await screen.findByText(linked.id)
-    expect(screen.queryByRole('button', { name: /^(Link|Unlink) account/ })).toBeNull()
+    await screen.findByText('This SSO link request is unavailable. Start again.')
+    expect(screen.queryByRole('button', { name: 'Confirm link' })).toBeNull()
+    expect(requests.to(complete)).toEqual([])
   })
 
   it('uses neutral unavailable and loading states when the SSO projection cannot be loaded', async () => {
@@ -432,7 +505,7 @@ describe('Member SSO settings', () => {
     expect(settings.queryByText('Internal details')).toBeNull()
     expect(settings.queryByRole('button', { name: 'Send verification email' })).toBeNull()
     expectTeamWrites(requests.to(startLink), [{}])
-    await user.selectOptions(screen.getByLabelText('Interface language'), 'zh-CN')
+    await selectAdminLanguage(user, 'zh-CN')
     expect(settings.getByRole('status').textContent).toBe('当前无法查看你的团队登录设置。')
   })
 

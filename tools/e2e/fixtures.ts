@@ -1,10 +1,11 @@
 // Initialize schema extensions before service fixtures construct shared Zod schemas.
 import '@hono/zod-openapi'
-import { createHash, createHmac, randomBytes } from 'node:crypto'
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { createServer as createHttpServer, type Server } from 'node:http'
 import { createServer as createTcpServer } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { test as base, expect, type FrameLocator, type Locator, type Page } from '@playwright/test'
+import { sql } from 'kysely'
 import type { RunningServer } from '../../apps/server/src/server.ts'
 import { createAuth, createAuthPool } from '../../packages/auth/src/index.ts'
 import { writeBookingCalendar } from '../../packages/calendars/src/booking-events.ts'
@@ -18,21 +19,28 @@ import { createDb, createPool } from '../../packages/db/src/index.ts'
 import { createTestDatabase } from '../../packages/db/src/testing.ts'
 import { icsHasLocation, textHasUrl } from '../../packages/mail/src/booking-link-testing.ts'
 import type { MailMessage } from '../../packages/mail/src/index.ts'
+import { fakeSmtpServer } from '../../packages/mail/src/smtp-testing.ts'
 import {
   dispatchConferenceNotifications,
   sendBookingNotification,
 } from '../../packages/notifications/src/index.ts'
 import { deliverMeetingPollEmail } from '../../packages/notifications/src/meeting-polls.ts'
 import { deliverWaitlistEmail } from '../../packages/notifications/src/waitlist.ts'
+import type { LocationOption } from '../../packages/scheduling/src/location-options.ts'
+import { createOneTimeBookingLink } from '../../packages/scheduling/src/one-time-links.ts'
+import {
+  createRoutingForm,
+  publishRoutingForm,
+  updateRoutingForm,
+} from '../../packages/scheduling/src/routing-form-service.ts'
 import { validateSuccessRedirect } from '../../packages/scheduling/src/success-redirect.ts'
-import { createFixtures } from '../../packages/scheduling/src/testing.ts'
+import { createFixtures, testContext } from '../../packages/scheduling/src/testing.ts'
 import { scanWaitlists } from '../../packages/scheduling/src/waitlist-discovery.ts'
+import { seedAnalyticsHistory } from './analytics-data.ts'
 import {
   AUDIT_BOOKING_END,
   AUDIT_BOOKING_START,
   AUDIT_DESCRIPTION,
-  AUDIT_EMAIL,
-  AUDIT_GUEST_NAME,
   AUDIT_HOST_NOTE,
   AUDIT_HOST_TIME_ZONE,
   AUDIT_NOW,
@@ -41,17 +49,37 @@ import {
   AUDIT_TEAM_NAME,
   AUDIT_TITLE,
   type AuditFixtureState,
+  auditText,
 } from './audit-data.ts'
 import { startFixtureServer } from './fixture-server.ts'
 import { listenOwned, type OwnedListener } from './listeners.ts'
 import { type PollAuditState, seedPollAuditData } from './meeting-poll-audit-data.ts'
 import { type ScreenshotFixtureState, seedScreenshotData } from './screenshot-data.ts'
+import { stripeFixture } from './stripe-fixture.ts'
+import { teamBookingBulkFixture } from './team-booking-bulk-fixtures.ts'
+import { seedWebhookDeliveryHistory } from './webhook-delivery-fixtures.ts'
 
 export interface FixtureApp {
   url: string
   parentUrl: string
   personalPath: string
-  setEmbedSnippet: (snippet: string) => void
+  teamDirectory: {
+    privateValues: readonly string[]
+    rename: (slug: string) => Promise<void>
+    reusePreviousSlug: () => Promise<void>
+    expirePreviousSlugReservation: () => Promise<void>
+    enforceSso: () => Promise<void>
+  } | null
+  stripe?: ReturnType<typeof stripeFixture>
+  setEmbedSnippet: (snippet: string, contentSecurityPolicy?: string) => void
+  configureMixedDirection: (content: {
+    title: string
+    description: string
+    hostName: string
+    question: { id: string; label: string; options: readonly string[] }
+    notesQuestion: { id: string; label: string }
+    locations: readonly LocationOption[]
+  }) => Promise<string>
   configureGroupSeats: () => Promise<void>
   configureDurations: () => Promise<void>
   configureSuccessRedirect: (allowEmbedParent: boolean) => Promise<void>
@@ -64,6 +92,10 @@ export interface FixtureApp {
   waitlistState: () => Promise<{ states: string[]; acceptedEmails: number; messages: number }>
   auditState: () => Promise<AuditFixtureState>
   auditPollState: (state: PollAuditState) => ReturnType<typeof seedPollAuditData>
+  seedWebhookHistory: (
+    fixture: AuditFixtureState,
+    space?: 'team',
+  ) => ReturnType<typeof seedWebhookDeliveryHistory>
   meetingPollVerificationLink: (email: string) => Promise<URL>
   screenshotState: () => Promise<ScreenshotFixtureState>
   auditSignIn: (signedIn: boolean, locale?: string, space?: 'team') => Promise<void>
@@ -100,8 +132,13 @@ export interface FixtureApp {
   roundRobinState: (slug?: string) => Promise<{ sequence: string; assignedNames: string[] }>
   hostCounts: () => Promise<number[]>
   rows: () => Promise<{ source: string; status: string }[]>
+  seedAnalyticsHistory: () => Promise<void>
   authorizeHost: (teamRole?: 'owner' | 'member') => Promise<void>
-  authorizeTeamSession: () => Promise<{ teamId: string; personalId: string }>
+  authorizeTeamSession: (
+    actor?: 'owner' | 'member' | 'other-team',
+  ) => Promise<{ teamId: string; personalId: string; expire: () => Promise<void> }>
+  teamBookingBulk: ReturnType<typeof teamBookingBulkFixture>
+  restartWithDefaultSso: () => Promise<void>
   eventTypeTitles: () => Promise<string[]>
   bookingState: () => Promise<{
     total: number
@@ -111,29 +148,55 @@ export interface FixtureApp {
     fingerprints: number
     originalFingerprintPreserved: boolean
   }>
+  createReadApiKey: () => Promise<string>
 }
 export interface FixtureOptions {
   uiAudit: boolean
+  pseudoAudit: boolean
   notificationEditor: boolean
   slotSnippets: boolean
   waitlistSmtp: boolean
 }
+
+export const TEAM_DIRECTORY_SLUG = `Public${'Directory'.repeat(6)}`
+export const EMPTY_TEAM_DIRECTORY_SLUG = 'EmptyDirectory'
+export const DISABLED_TEAM_DIRECTORY_SLUG = 'DisabledDirectory'
+
 export const test = base.extend<{
   app: FixtureApp
   suppressFailureDom: undefined
   automaticMeet: boolean
   multiHostMeet: boolean
   uiAudit: boolean
+  pseudoAudit: boolean
   notificationEditor: boolean
   slotSnippets: boolean
+  ssoOptOut: boolean
   waitlistSmtp: boolean
+  paidStripe: boolean
+  teamPublicHome: boolean
+  teamBookingBulkEnabled: boolean
+  teamBookingBulkSmtp: OwnedListener | undefined
 }>({
   automaticMeet: [false, { option: true }],
   multiHostMeet: [false, { option: true }],
   uiAudit: [false, { option: true }],
+  pseudoAudit: [false, { option: true }],
   notificationEditor: [false, { option: true }],
   slotSnippets: [false, { option: true }],
+  ssoOptOut: [false, { option: true }],
   waitlistSmtp: [false, { option: true }],
+  paidStripe: [false, { option: true }],
+  teamPublicHome: [false, { option: true }],
+  teamBookingBulkEnabled: [false, { option: true }],
+  teamBookingBulkSmtp: async ({ teamBookingBulkEnabled }, use) => {
+    const smtp = teamBookingBulkEnabled ? await listenOwned(fakeSmtpServer().server) : undefined
+    try {
+      await use(smtp)
+    } finally {
+      await smtp?.close()
+    }
+  },
   suppressFailureDom: [
     async ({ context }, use, testInfo) => {
       // Depending on context runs this teardown before its artifact finalization.
@@ -154,9 +217,14 @@ export const test = base.extend<{
       automaticMeet,
       multiHostMeet,
       uiAudit,
+      pseudoAudit,
       notificationEditor,
       slotSnippets,
+      ssoOptOut,
       waitlistSmtp,
+      paidStripe,
+      teamPublicHome,
+      teamBookingBulkSmtp,
     },
     use,
   ) => {
@@ -176,6 +244,7 @@ export const test = base.extend<{
         f = createFixtures(db),
         host = await f.host({ handle: 'fixture-host', name: 'Fixture Host', timeZone: 'UTC' })
       await f.schedule(host.userId, { timeZone: 'UTC' })
+      const stripe = paidStripe ? stripeFixture(url, db) : undefined
       const provider = fakeGoogle(),
         sent: MailMessage[] = []
       let meetResponse: 'pending' | 'success' | 'failure' | 'lost' = 'pending'
@@ -311,12 +380,21 @@ export const test = base.extend<{
           minimumNoticeMinutes: 30,
         })
       }
-      await f.eventType(host.organizationId, host.userId, {
+      const personalEvent = await f.eventType(host.organizationId, host.userId, {
         title: 'Fixture call',
         slug: 'call',
         allowGuests: false,
         minimumNoticeMinutes: 30,
+        ...(stripe && { location: { kind: 'link', url: 'https://video.example.test/fixture' } }),
       })
+      if (stripe)
+        await db
+          .updateTable('event_types')
+          .set({
+            payment: { currency: 'usd', prices: [{ durationMinutes: 30, amountMinor: 4242 }] },
+          })
+          .where('id', '=', personalEvent)
+          .execute()
       const team = await f.organization('FixtureTeam')
       await f.member(host.userId, team, 'owner')
       await f.eventType(team, null, {
@@ -419,11 +497,164 @@ export const test = base.extend<{
         .insertInto('round_robin_state')
         .values({ event_type_id: roundId, enabled: true })
         .execute()
+      const directoryIds: string[] = []
+      let teamDirectory: FixtureApp['teamDirectory'] = null
+      if (teamPublicHome) {
+        const directory = await f.organization(TEAM_DIRECTORY_SLUG)
+        const emptyDirectory = await f.organization(EMPTY_TEAM_DIRECTORY_SLUG)
+        const disabledDirectory = await f.organization(DISABLED_TEAM_DIRECTORY_SLUG)
+        directoryIds.push(directory, emptyDirectory)
+        await db
+          .updateTable('auth.organization')
+          .set({ name: AUDIT_TEAM_NAME })
+          .where('id', '=', directory)
+          .execute()
+        await f.member(host.userId, directory, 'owner')
+        const publicEvent = await f.eventType(directory, null, {
+          slug: 'public-event',
+          title: AUDIT_TITLE,
+          description: AUDIT_DESCRIPTION,
+          hosts: [{ userId: host.userId }],
+        })
+        const roundRobin = await f.eventType(directory, null, {
+          slug: 'public-round-robin',
+          title: 'Public round-robin fixture event',
+          hosts: [{ userId: host.userId }],
+        })
+        await db
+          .updateTable('event_types')
+          .set({ position: 1, scheduling_type: 'round_robin' })
+          .where('id', '=', roundRobin)
+          .execute()
+        await db
+          .insertInto('round_robin_state')
+          .values({ event_type_id: roundRobin, enabled: true })
+          .execute()
+        const hiddenEvent = (slug: string, title: string) =>
+          f.eventType(directory, null, { slug, title, hosts: [{ userId: host.userId }] })
+        const [unlisted, linkEvent, routeTarget] = await Promise.all([
+          hiddenEvent('unlisted-event', 'Unlisted fixture event'),
+          hiddenEvent('one-time-event', 'One-time fixture event'),
+          hiddenEvent('route-target', 'Hidden routing fixture event'),
+        ])
+        await db
+          .updateTable('event_types')
+          .set({ is_hidden: true })
+          .where('id', 'in', [unlisted, linkEvent, routeTarget])
+          .execute()
+        const inactive = await f.eventType(directory, null, {
+          slug: 'inactive-event',
+          title: 'Inactive fixture event',
+          isActive: false,
+          hosts: [{ userId: host.userId }],
+        })
+        const deleted = await f.eventType(directory, null, {
+          slug: 'deleted-event',
+          title: 'Deleted fixture event',
+          deletedAt: new Date().toISOString(),
+          hosts: [{ userId: host.userId }],
+        })
+        const user = await db
+          .selectFrom('auth.user')
+          .select(['id', 'name', 'email'])
+          .where('id', '=', host.userId)
+          .executeTakeFirstOrThrow()
+        const membership = await db
+          .selectFrom('auth.member')
+          .select('id')
+          .where('organizationId', '=', directory)
+          .where('userId', '=', user.id)
+          .executeTakeFirstOrThrow()
+        const ctx = testContext(db, {
+          kind: 'session',
+          sessionId: randomUUID(),
+          organization: {
+            id: directory,
+            name: AUDIT_TEAM_NAME,
+            slug: TEAM_DIRECTORY_SLUG,
+            personal: false,
+          },
+          user,
+        })
+        const prefillEmail = 'team-one-time-prefill@hourmere.invalid'
+        const oneTime = await createOneTimeBookingLink(ctx, {
+          eventTypeId: linkEvent,
+          prefill: { email: prefillEmail },
+        })
+        const form = await createRoutingForm(ctx, {
+          slug: 'private-target-form',
+          title: 'Routing fixture form',
+          fallback: { kind: 'event', eventTypeId: routeTarget, mappings: [] },
+        })
+        const publication = await publishRoutingForm(ctx, form.id, { expectedRevision: 1 })
+        await updateRoutingForm(ctx, form.id, {
+          expectedRevision: publication.form.draftRevision,
+          enabled: true,
+        })
+        teamDirectory = {
+          privateValues: [
+            directory,
+            user.id,
+            user.email,
+            membership.id,
+            publicEvent,
+            roundRobin,
+            unlisted,
+            linkEvent,
+            routeTarget,
+            inactive,
+            deleted,
+            oneTime.id,
+            oneTime.token,
+            prefillEmail,
+            form.id,
+            publication.version.id,
+          ],
+          rename: async (slug) => {
+            await db
+              .updateTable('auth.organization')
+              .set({ slug })
+              .where('id', '=', directory)
+              .execute()
+          },
+          reusePreviousSlug: async () => {
+            await db
+              .updateTable('auth.organization')
+              .set({ slug: TEAM_DIRECTORY_SLUG.toLowerCase() })
+              .where('id', '=', disabledDirectory)
+              .execute()
+          },
+          expirePreviousSlugReservation: async () => {
+            await db
+              .updateTable('team_slug_reservations')
+              .set({ expires_at: sql<Date>`clock_timestamp() - interval '1 second'` })
+              .where('slug', '=', TEAM_DIRECTORY_SLUG.toLowerCase())
+              .where('organization_id', '=', directory)
+              .returning('slug')
+              .executeTakeFirstOrThrow()
+          },
+          enforceSso: async () => {
+            await db
+              .insertInto('sso_policies')
+              .values({ organization_id: directory, require_sso: true })
+              .execute()
+          },
+        }
+        await f.member(host.userId, disabledDirectory, 'owner')
+        await f.eventType(disabledDirectory, null, {
+          slug: 'direct-event',
+          title: 'Direct fixture event',
+          hosts: [{ userId: host.userId }],
+        })
+      }
       let embedSnippet = ''
+      let embedContentSecurityPolicy: string | undefined
       parent = createHttpServer((request, response) => {
         if (request.url === '/generated-embed') {
           response.setHeader('Content-Type', 'text/html; charset=utf-8')
           response.setHeader('Cache-Control', 'no-store')
+          if (embedContentSecurityPolicy)
+            response.setHeader('Content-Security-Policy', embedContentSecurityPolicy)
           response.end(
             `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Generated embed acceptance</title><body>${embedSnippet}</body></html>`,
           )
@@ -468,21 +699,44 @@ export const test = base.extend<{
       parentListener = await listenOwned(parent)
       const parentUrl = parentListener.url
       const authSecret = randomBytes(32).toString('base64')
-      app = await startFixtureServer(appListener, {
+      const fixtureAuth = () => {
+        const signup = { mode: 'closed', allowedDomains: [] } as const
+        authPool ??= createAuthPool(owned.url, signup)
+        return createAuth({
+          pool: authPool,
+          db,
+          baseURL: url,
+          secret: authSecret,
+          signup,
+          mailer: {
+            send: async () => {
+              throw new Error('No mail delivery in browser fixtures')
+            },
+          },
+        })
+      }
+      const serverEnvironment = {
         DATABASE_URL: owned.url,
         BETTER_AUTH_SECRET: authSecret,
         SIGNUP: 'closed',
-        HOURMERE_ROLE: 'web',
+        HOURMERE_ROLE: teamBookingBulkSmtp ? 'all' : 'web',
+        ...stripe?.env,
         // SMTP availability enables waitlist admission. This web-only fixture never
         // runs delivery workers; explicit waitlist delivery uses the in-memory sink.
         ...(waitlistSmtp && {
           SMTP_URL: 'smtp://127.0.0.1:1',
           MAIL_FROM: 'Hourmere Fixture <fixture@hourmere.invalid>',
         }),
+        ...(teamBookingBulkSmtp && {
+          TEAM_BOOKING_BULK_CANCELLATION_ENABLED: 'true',
+          SMTP_URL: `smtp://127.0.0.1:${teamBookingBulkSmtp.port}`,
+          MAIL_FROM: 'Hourmere Fixture <fixture@hourmere.invalid>',
+        }),
         EMBED_ALLOWED_ORIGINS: parentUrl,
         ...(uiAudit && { MCP_OAUTH_ENABLED: 'true' }),
         ...(notificationEditor && { FOLLOW_UP_HOST_NOTES_ENABLED: 'true' }),
         ...(slotSnippets && { SLOT_SNIPPETS_ENABLED: 'true' }),
+        ...(teamPublicHome && { TEAM_PUBLIC_HOME_ORGANIZATION_IDS: directoryIds.join(',') }),
         ...(automaticMeet && {
           GOOGLE_MEET_ENABLED: 'true',
           GOOGLE_CALENDAR_CLIENT_ID: 'synthetic-client',
@@ -492,7 +746,22 @@ export const test = base.extend<{
         WEB_DIST:
           process.env.HOURMERE_E2E_WEB_DIST ??
           fileURLToPath(new URL('../../apps/web/dist', import.meta.url)),
-      })
+      }
+      const startApp = (listener: OwnedListener, optOut: boolean) =>
+        startFixtureServer(
+          listener,
+          {
+            ...serverEnvironment,
+            ...(optOut && { SSO_OIDC_ENABLED: 'false', SSO_SAML_ENABLED: 'false' }),
+          },
+          undefined,
+          {
+            ...(stripe && { stripeTransport: stripe.transport }),
+            // Repeated page mounts share one loopback bucket across all apps in a worker.
+            ...(uiAudit && { organizationListRateLimitMaxForTests: 20_000 }),
+          },
+        )
+      app = await startApp(appListener, ssoOptOut)
       let externalRequests = 0
       let authorization: string | undefined
       await context.route('**/*', async (route) => {
@@ -524,6 +793,49 @@ export const test = base.extend<{
         url,
         parentUrl,
         personalPath: '/fixture-host/call',
+        teamBookingBulk: teamBookingBulkFixture(db, f, team, host.userId, secondHost.userId),
+        teamDirectory,
+        createReadApiKey: async () => {
+          const key = await fixtureAuth().api.createApiKey({
+            body: {
+              userId: secondHost.userId,
+              metadata: { scope: 'read', organizationId: secondHost.organizationId },
+            },
+          })
+          return key.key
+        },
+        ...(stripe && { stripe }),
+        configureMixedDirection: async ({
+          title,
+          description,
+          hostName,
+          question,
+          notesQuestion,
+          locations,
+        }) => {
+          await db
+            .updateTable('auth.user')
+            .set({ name: hostName })
+            .where('id', '=', host.userId)
+            .execute()
+          const event = await db
+            .updateTable('event_types')
+            .set({
+              title,
+              description,
+              questions: JSON.stringify([
+                { ...question, type: 'select', required: true },
+                { ...notesQuestion, type: 'long_text', required: true },
+              ]),
+              locations: JSON.stringify(locations),
+            })
+            .where('organization_id', '=', host.organizationId)
+            .where('slug', '=', 'call')
+            .returning('id')
+            .executeTakeFirstOrThrow()
+          return event.id
+        },
+        seedWebhookHistory: (fixture, space) => seedWebhookDeliveryHistory(db, fixture, space),
         auditPollState: async (state) => {
           // Poll backing events must not change the existing host/list audit states.
           const pollHost = await f.host()
@@ -559,8 +871,9 @@ export const test = base.extend<{
           if (!link) throw new Error('Expected a poll verification link in the fixture mail sink')
           return new URL(link)
         },
-        setEmbedSnippet: (snippet) => {
+        setEmbedSnippet: (snippet, contentSecurityPolicy) => {
           embedSnippet = snippet
+          embedContentSecurityPolicy = contentSecurityPolicy
         },
         configureGroupSeats: async () => {
           await db
@@ -807,6 +1120,10 @@ export const test = base.extend<{
         },
         auditState: async () => {
           if (auditState) return auditState
+          const text = auditText(pseudoAudit)
+          const location = text.meetingUrl
+            ? { kind: 'link', url: text.meetingUrl }
+            : { kind: 'in_person', address: 'Synthetic meeting room' }
           // Every public audit state exercises a real scoped logo and theme palette.
           // The registry runs these fixtures in both light and dark modes.
           const auditLogo = Buffer.from(
@@ -834,9 +1151,10 @@ export const test = base.extend<{
           }
           const eventTypeId = await f.eventType(host.organizationId, host.userId, {
             slug: 'layout-audit',
-            title: AUDIT_TITLE,
-            description: AUDIT_DESCRIPTION,
+            title: text.title,
+            description: text.description,
             minimumNoticeMinutes: 30,
+            location,
           })
           // Opt in only for editor measurements; other audit pages keep their
           // existing notification data and operator settings.
@@ -866,9 +1184,10 @@ export const test = base.extend<{
               .execute()
           await f.eventType(team, null, {
             slug: 'layout-audit',
-            title: AUDIT_TITLE,
-            description: AUDIT_DESCRIPTION,
+            title: text.title,
+            description: text.description,
             minimumNoticeMinutes: 30,
+            location,
             hosts: [{ userId: host.userId }],
           })
           const schedule = await db
@@ -884,7 +1203,7 @@ export const test = base.extend<{
             .execute()
           await db
             .updateTable('auth.user')
-            .set({ email: 'synthetic-host@hourmere.invalid' })
+            .set({ email: text.hostEmail, ...(pseudoAudit && { name: text.hostName }) })
             .where('id', '=', host.userId)
             .execute()
           await db
@@ -894,7 +1213,7 @@ export const test = base.extend<{
             .execute()
           await db
             .updateTable('auth.organization')
-            .set({ name: AUDIT_TEAM_NAME })
+            .set({ name: text.teamName })
             .where('id', '=', team)
             .execute()
           await db
@@ -940,16 +1259,17 @@ export const test = base.extend<{
             AUDIT_BOOKING_END,
             {
               eventTypeId,
-              attendee: { name: 'Synthetic long-email invitee', email: AUDIT_EMAIL },
+              attendee: { name: text.attendeeName, email: text.attendeeEmail },
             },
           )
           const manageToken = randomBytes(32).toString('base64url')
           await db
             .updateTable('bookings')
             .set({
-              title: AUDIT_TITLE,
+              title: text.title,
               created_at: AUDIT_NOW,
               manage_token_hash: createHash('sha256').update(manageToken).digest(),
+              ...(text.meetingUrl && { location: JSON.stringify(location) }),
             })
             .where('id', '=', bookingId)
             .execute()
@@ -968,12 +1288,12 @@ export const test = base.extend<{
           )
           await db
             .updateTable('bookings')
-            .set({ title: AUDIT_TITLE, created_at: AUDIT_NOW })
+            .set({ title: text.title, created_at: AUDIT_NOW })
             .where('id', '=', overnightBookingId)
             .execute()
           const teamEventTypeId = await f.eventType(team, null, {
             slug: 'admin-layout-audit',
-            title: AUDIT_TITLE,
+            title: text.title,
             hosts: [{ userId: secondHost.userId }],
           })
           const teamBookingId = await f.booking(
@@ -983,20 +1303,22 @@ export const test = base.extend<{
             AUDIT_BOOKING_END,
             {
               eventTypeId: teamEventTypeId,
-              attendee: { name: 'Synthetic team invitee', email: AUDIT_EMAIL },
+              attendee: { name: text.teamAttendeeName, email: text.attendeeEmail },
             },
           )
           await db
             .insertInto('booking_attendees')
             .values({
               booking_id: teamBookingId,
-              name: AUDIT_GUEST_NAME,
+              name: text.guestName,
               email: 'synthetic.team.guest@hourmere.invalid',
               time_zone: 'America/Argentina/Buenos_Aires',
               is_booker: false,
             })
             .execute()
           auditState = {
+            longText: pseudoAudit,
+            text,
             userId: host.userId,
             organizationId: host.organizationId,
             teamOrganizationId: team,
@@ -1335,19 +1657,28 @@ export const test = base.extend<{
             ),
           )
         },
-        authorizeTeamSession: async () => {
+        authorizeTeamSession: async (actor = 'owner') => {
           authorization = undefined
+          const account =
+            actor === 'other-team'
+              ? await f.host({ name: 'Other team owner' })
+              : actor === 'member'
+                ? secondHost
+                : host
+          const teamId = actor === 'other-team' ? await f.organization('other-fixture-team') : team
+          if (actor === 'other-team') await f.member(account.userId, teamId, 'owner')
           const token = randomBytes(24).toString('base64url')
-          await db
+          const session = await db
             .insertInto('auth.session')
             .values({
-              userId: host.userId,
-              activeOrganizationId: team,
+              userId: account.userId,
+              activeOrganizationId: teamId,
               token,
               updatedAt: new Date(),
               expiresAt: new Date(Date.now() + 86_400_000),
             })
-            .execute()
+            .returning('id')
+            .executeTakeFirstOrThrow()
           await context.addCookies([
             {
               name: 'better-auth.session_token',
@@ -1359,15 +1690,29 @@ export const test = base.extend<{
               sameSite: 'Lax',
             },
           ])
-          return { teamId: team, personalId: host.organizationId }
+          return {
+            teamId,
+            personalId: account.organizationId,
+            expire: async () => {
+              await db
+                .updateTable('auth.session')
+                .set({ expiresAt: new Date(0) })
+                .where('id', '=', session.id)
+                .execute()
+            },
+          }
+        },
+        restartWithDefaultSso: async () => {
+          if (!appListener || !app) throw new Error('The fixture server has not started')
+          await app.close()
+          app = await startApp(appListener, false)
         },
         eventTypeTitles: async () =>
           (await db.selectFrom('event_types').select('title').orderBy('title').execute()).map(
             (row) => row.title,
           ),
+        seedAnalyticsHistory: () => seedAnalyticsHistory(db, host, personalEvent),
         authorizeHost: async (teamRole) => {
-          const signup = { mode: 'closed', allowedDomains: [] } as const
-          authPool ??= createAuthPool(owned.url, signup)
           if (teamRole)
             await db
               .updateTable('auth.member')
@@ -1375,19 +1720,7 @@ export const test = base.extend<{
               .where('organizationId', '=', team)
               .where('userId', '=', host.userId)
               .execute()
-          const auth = createAuth({
-            pool: authPool,
-            db,
-            baseURL: url,
-            secret: authSecret,
-            signup,
-            mailer: {
-              send: async () => {
-                throw new Error('No mail delivery in browser fixtures')
-              },
-            },
-          })
-          const key = await auth.api.createApiKey({
+          const key = await fixtureAuth().api.createApiKey({
             body: {
               userId: host.userId,
               name: 'synthetic-browser-fixture',
@@ -1466,34 +1799,40 @@ export const test = base.extend<{
 export { expect }
 
 /**
- * Waits until `target` keeps the same position in the top-level viewport across consecutive
- * animation frames. Playwright's own stability check measures an element inside its frame,
+ * Waits until `target` keeps a stable bounding box in the top-level viewport. Playwright's
+ * own stability check measures an element inside its frame,
  * so it cannot see an embedded booking page's iframe move within the host page. On narrow
  * screens, choosing a day smoothly scrolls its times into view, which scrolls the host page
  * (or the popup's scrollable content) when the booking page is embedded. A click during that
  * scroll can press one element and release over another: no click reaches the time, yet
  * Playwright reports success. Call it between choosing a day and clicking a time.
  */
-export async function waitUntilAtRest(target: Locator, page: Page) {
+export async function waitUntilAtRest(target: Locator) {
   await target.waitFor()
-  let previous: string | undefined
+  let reference: Awaited<ReturnType<Locator['boundingBox']>> = null
   let unchanged = 0
   await expect
     .poll(
       async () => {
-        // Two frames per sample, so a scroll that starts on the next frame is seen.
-        await page.evaluate(
-          () =>
-            new Promise<void>((resolve) =>
-              requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-            ),
-        )
-        const box = JSON.stringify(await target.boundingBox())
-        unchanged = box === previous ? unchanged + 1 : 0
-        previous = box
+        const box = await target.boundingBox()
+        // Compare to the start of the quiet period so small movements cannot accumulate.
+        if (
+          box &&
+          reference &&
+          Math.abs(box.x - reference.x) < 0.5 &&
+          Math.abs(box.y - reference.y) < 0.5 &&
+          Math.abs(box.width - reference.width) < 0.5 &&
+          Math.abs(box.height - reference.height) < 0.5
+        ) {
+          unchanged += 1
+        } else {
+          reference = box
+          unchanged = 0
+        }
         return unchanged
       },
-      { message: 'The time should be at rest in the top-level viewport', intervals: [0] },
+      // Three samples span at least 100 ms without waiting for page animation callbacks.
+      { message: 'The target should be at rest in the top-level viewport', intervals: [50] },
     )
     .toBeGreaterThanOrEqual(2)
 }
@@ -1509,7 +1848,7 @@ export async function pickSlot(scope: Page | Locator | FrameLocator, page: Page)
       if (date && date >= cutoff) {
         await day.click()
         const slot = scope.locator('.slots button').first()
-        await waitUntilAtRest(slot, page)
+        await waitUntilAtRest(slot)
         await slot.click()
         return
       }

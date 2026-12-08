@@ -1,17 +1,71 @@
+import { analytics } from './admin/analytics.ts'
+import { apiKeys } from './admin/api-keys.ts'
+import { auditLog } from './admin/audit-log.ts'
+import { availability } from './admin/availability.ts'
+import { bookingHandoff } from './admin/booking-handoff.ts'
+import { bookingLinks } from './admin/booking-links.ts'
+import { bookingNotifications } from './admin/booking-notifications.ts'
+import { bookings } from './admin/bookings.ts'
+import { branding } from './admin/branding.ts'
+import { calendars } from './admin/calendars.ts'
+import { conferenceAccounts } from './admin/conference-accounts.ts'
+import { customRoles } from './admin/custom-roles.ts'
+import { eventTypeLocations } from './admin/event-type-locations.ts'
+import { eventTypeQuestions } from './admin/event-type-questions.ts'
+import { eventTypeTiming } from './admin/event-type-timing.ts'
+import { eventTypes } from './admin/event-types.ts'
+import { meetingPolls } from './admin/meeting-polls.ts'
+import { routingForms } from './admin/routing-forms.ts'
+import { scim } from './admin/scim.ts'
+import { settings } from './admin/settings.ts'
+import { setupGuide } from './admin/setup-guide.ts'
+import { shared } from './admin/shared.ts'
+import { signIn } from './admin/sign-in.ts'
+import { slack } from './admin/slack.ts'
+import { ssoAccess } from './admin/sso-access.ts'
+import { ssoAdmin } from './admin/sso-admin.ts'
+import { team } from './admin/team.ts'
+import { teamBookings } from './admin/team-bookings.ts'
+import { teamInvitations } from './admin/team-invitations.ts'
+import { teamMembers } from './admin/team-members.ts'
+import { teamReadiness } from './admin/team-readiness.ts'
+import { waitlist } from './admin/waitlist.ts'
+import { webhooks } from './admin/webhooks.ts'
+import { workflows } from './admin/workflows.ts'
+
 export const admin = {
-  '{0} location options are configured. Manage them through REST, MCP or CLI. Saving other fields keeps these options.':
-    '{0} Ortsoptionen sind eingerichtet. Verwalten Sie diese über REST, MCP oder CLI. Beim Speichern anderer Felder bleiben sie erhalten.',
-  // Team member single sign-on
-  'Send verification email': 'Bestätigungs-E-Mail senden',
-  'Email verification link': 'E-Mail-Bestätigungslink',
-  'Verify email link': 'E-Mail-Link bestätigen',
-  'Email verification complete.': 'E-Mail-Adresse bestätigt.',
-  'Check your Hourmere email. Copy the verification link and paste it here.':
-    'Prüfen Sie Ihr Postfach für Hourmere. Kopieren Sie den Bestätigungslink und fügen Sie ihn hier ein.',
-  'Identity verification is unavailable.': 'Die Identitätsprüfung ist nicht verfügbar.',
-  'Could not verify that link. Check the link or request a new email.':
-    'Der Link konnte nicht bestätigt werden. Prüfen Sie den Link oder fordern Sie eine neue E-Mail an.',
-  'Could not start identity verification. Try again.':
-    'Die Identitätsprüfung konnte nicht gestartet werden. Versuchen Sie es erneut.',
-  'Working…': 'Wird verarbeitet…',
-}
+  ...analytics,
+  ...apiKeys,
+  ...auditLog,
+  ...availability,
+  ...bookingHandoff,
+  ...bookingLinks,
+  ...bookingNotifications,
+  ...bookings,
+  ...branding,
+  ...calendars,
+  ...conferenceAccounts,
+  ...customRoles,
+  ...eventTypeLocations,
+  ...eventTypeQuestions,
+  ...eventTypeTiming,
+  ...eventTypes,
+  ...meetingPolls,
+  ...routingForms,
+  ...scim,
+  ...settings,
+  ...setupGuide,
+  ...shared,
+  ...signIn,
+  ...slack,
+  ...ssoAccess,
+  ...ssoAdmin,
+  ...team,
+  ...teamBookings,
+  ...teamInvitations,
+  ...teamMembers,
+  ...teamReadiness,
+  ...waitlist,
+  ...webhooks,
+  ...workflows,
+} as const

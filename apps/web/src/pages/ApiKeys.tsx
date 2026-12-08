@@ -1,4 +1,6 @@
 import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router'
+import { useAdminTimePreferences } from '../admin-time-preferences.ts'
 import {
   API_KEY_NAME_MAX_LENGTH,
   type ApiKey,
@@ -11,17 +13,22 @@ import {
   listOrganizations,
 } from '../api/auth.ts'
 import { api, unwrap } from '../api/client.ts'
+import { loadTeamPermissions } from '../api/custom-roles.ts'
 import { errorMessage, RequestError } from '../api/errors.ts'
 import { CopyButton } from '../components/CopyButton.tsx'
 import { EmptyState } from '../components/EmptyState.tsx'
 import { OrganizationContextConflict } from '../components/OrganizationContextConflict.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { PageSkeleton } from '../components/PageSkeleton.tsx'
-import { useLoad, usePageTitle } from '../hooks.ts'
+import { useLoad, useMounted, usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import { msg, type UiText } from '../i18n/translate.ts'
+import { PATHS } from '../paths.ts'
 import { type Me, useMe } from '../session.tsx'
+import { type ClockPreference, dateTimeFormatter } from '../time-preferences.ts'
 import { useConfirmLeave, useUnsavedChanges } from '../unsaved-changes.tsx'
+import { PermissionList } from './custom-roles/PermissionList.tsx'
+import { fixedRoleLabel, keyPermissions } from './custom-roles/permissions.ts'
 import { SsoDelegation } from './sso/SsoDelegation.tsx'
 
 const DAY = 24 * 60 * 60
@@ -100,20 +107,20 @@ function clipKeyName(name: string, limit: number) {
   return (clipped.isWellFormed() ? clipped : clipped.slice(0, -1)).trimEnd()
 }
 
-function formatDate(iso: string, locale: string | undefined) {
+function formatDate(iso: string, locale: string | undefined, clock: ClockPreference) {
   const date = new Date(iso)
-  const full = new Intl.DateTimeFormat(locale, {
-    calendar: 'gregory',
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  })
+  const full = dateTimeFormatter(
+    locale,
+    { calendar: 'gregory', dateStyle: 'medium', timeStyle: 'short' },
+    clock,
+  )
   return (
     <time className="date-time" dateTime={iso} title={full.format(date)}>
       <span>
-        {new Intl.DateTimeFormat(locale, { calendar: 'gregory', dateStyle: 'medium' }).format(date)}
+        {dateTimeFormatter(locale, { calendar: 'gregory', dateStyle: 'medium' }).format(date)}
       </span>{' '}
       <span>
-        {new Intl.DateTimeFormat(locale, { calendar: 'gregory', timeStyle: 'short' }).format(date)}
+        {dateTimeFormatter(locale, { calendar: 'gregory', timeStyle: 'short' }, clock).format(date)}
       </span>
     </time>
   )
@@ -225,6 +232,12 @@ export function ApiKeysPage() {
         <CreateKeyForm
           key={replacement?.id ?? 'new'}
           organization={me.organization}
+          checkTeamAuthorization={
+            instance.status === 'ready' &&
+            (instance.data.customRolesAvailable === true ||
+              instance.data.customRoleRenewalAvailable === true) &&
+            !me.organization.personal
+          }
           replacement={replacement}
           onCancelReplacement={() => {
             if (confirmLeave()) setReplacement(null)
@@ -325,7 +338,7 @@ export function ApiKeysPage() {
             role="region"
             aria-label={t('API key usage command')}
           >
-            <code>{curlExample('hm_…', publicUrl)}</code>
+            <code data-l10n-value="content">{curlExample('hm_…', publicUrl)}</code>
           </pre>
           <CopyButton text={curlExample('hm_…', publicUrl)} label={t('Copy command')} />
         </div>
@@ -341,6 +354,7 @@ export function ApiKeysPage() {
 
 function CreateKeyForm({
   organization: openedOrganization,
+  checkTeamAuthorization,
   replacement,
   onCancelReplacement,
   onCreatingChange,
@@ -348,6 +362,7 @@ function CreateKeyForm({
 }: {
   /** The organization the person is working in (GET /api/v1/me); new keys act in it. */
   organization: Me['organization']
+  checkTeamAuthorization: boolean
   replacement: Replacement | null
   onCancelReplacement: () => void
   onCreatingChange: (creating: boolean) => void
@@ -371,29 +386,69 @@ function CreateKeyForm({
   const nameHint = useId()
   const scopeHint = useId()
   const nameInput = useRef<HTMLInputElement>(null)
+  const reviewHeading = useRef<HTMLHeadingElement>(null)
+  const request = useRef<AbortController | null>(null)
+  const mounted = useMounted()
+  useEffect(() => () => request.current?.abort(), [])
+  const [review, setReview] = useState<{
+    authorizationId: string
+    permissionIds: string[]
+    fixedRole?: string
+  } | null>(null)
+  const [renewalNeeded, setRenewalNeeded] = useState(false)
+  useEffect(() => {
+    if (review) reviewHeading.current?.focus()
+  }, [review])
   useUnsavedChanges(Boolean(name || expiresIn || scope !== 'bookings'))
 
   useEffect(() => {
     if (replacement) nameInput.current?.focus()
   }, [replacement])
 
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    if (creating) return
+  async function issue(approved: boolean) {
+    if (request.current || (approved && !review) || (!approved && review)) return
+    const controller = new AbortController()
+    request.current = controller
     setCreating(true)
     onCreatingChange(true)
     setError(null)
     setContextError(null)
+    setRenewalNeeded(false)
     try {
+      if (checkTeamAuthorization && !approved) {
+        const permissions = await loadTeamPermissions(organization.id, controller.signal).catch(
+          (error) => {
+            if (error instanceof RequestError && error.code === 'custom_roles_disabled') return null
+            throw error
+          },
+        )
+        if (!mounted.current || controller.signal.aborted) return
+        if (permissions?.renewalRequired) {
+          setRenewalNeeded(true)
+          return
+        }
+        if (permissions?.credentialAuthorizationId) {
+          setReview({
+            authorizationId: permissions.credentialAuthorizationId,
+            permissionIds: keyPermissions(permissions.permissionIds, scope),
+            ...(permissions.fixedRole && { fixedRole: permissions.fixedRole }),
+          })
+          return
+        }
+      }
       const key = await createApiKey(
         name.trim(),
         expiresIn ? Number(expiresIn) : null,
         organization.id,
         scope,
+        approved ? review?.authorizationId : undefined,
       )
-      onCreated(key)
+      if (mounted.current) onCreated(key)
     } catch (err) {
-      if (
+      if (!mounted.current || controller.signal.aborted) return
+      if (err instanceof RequestError && err.code === 'TEAM_AUTHORIZATION_REVIEW_REQUIRED') {
+        setError('Team access changed. Review it again before creating the key.')
+      } else if (
         err instanceof RequestError &&
         err.status === 403 &&
         (err.code === 'USER_IS_NOT_A_MEMBER_OF_THE_ORGANIZATION' ||
@@ -411,11 +466,22 @@ function CreateKeyForm({
         setError(msg('Could not create the key. {0}', { '0': errorMessage(err) }))
         setContextError(err)
       }
-      setCreating(false)
-      onCreatingChange(false)
+      setReview(null)
+    } finally {
+      request.current = null
+      if (mounted.current) {
+        setCreating(false)
+        onCreatingChange(false)
+      }
     }
   }
 
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    void issue(false)
+  }
+
+  const reviewedRole = fixedRoleLabel(review?.fixedRole)
   return (
     <section aria-labelledby="create-heading" className="panel">
       <h2 id="create-heading">{t('Create a key')}</h2>
@@ -442,11 +508,11 @@ function CreateKeyForm({
         </div>
       )}
       <p>
-        {t('The key will act in')} <strong>{organization.name}</strong>
+        {t('The key will act in')} <strong data-l10n-value="name">{organization.name}</strong>
         {organization.personal && t(', your personal organization')}
         {t('.')}
       </p>
-      <form className="form-row" onSubmit={submit}>
+      <form className="form-row" onSubmit={submit} inert={review !== null}>
         <fieldset className="api-key-scopes" aria-describedby={scopeHint} disabled={creating}>
           <legend>{t('Scope')}</legend>
           <p id={scopeHint} className="hint">
@@ -504,6 +570,52 @@ function CreateKeyForm({
           {creating ? t('Creating…') : t('Create key')}
         </button>
       </form>
+      {review && (
+        <div className="alert stack">
+          <h3 ref={reviewHeading} tabIndex={-1}>
+            {t('Review team access for this key')}
+          </h3>
+          <p>
+            <strong dir="auto" data-l10n-value="name">
+              {organization.name}
+            </strong>
+            {' · '}
+            {t(SCOPE_OPTIONS.find(({ value }) => value === scope)?.name ?? 'Read only')}
+          </p>
+          {reviewedRole && <p>{t('Base team role: {role}', { role: t(reviewedRole) })}</p>}
+          <p>{t('Additional team actions available within this scope')}</p>
+          <PermissionList ids={review.permissionIds} />
+          <div className="form-actions">
+            <button
+              type="button"
+              className="button"
+              disabled={creating}
+              onClick={() => {
+                setReview(null)
+                requestAnimationFrame(() => nameInput.current?.focus())
+              }}
+            >
+              {t('Cancel')}
+            </button>
+            <button
+              type="button"
+              className="button button-primary"
+              disabled={creating}
+              onClick={() => void issue(true)}
+            >
+              {creating ? t('Creating…') : t('Confirm and create key')}
+            </button>
+          </div>
+        </div>
+      )}
+      {renewalNeeded && (
+        <div className="alert" role="alert">
+          <p>
+            {t('Renew your browser’s team access in Settings before issuing a new credential.')}
+          </p>
+          <Link to={PATHS.settings}>{t('Settings')}</Link>
+        </div>
+      )}
       {error && (
         <p className="alert alert-error" role="alert">
           {ui(error)}
@@ -590,7 +702,7 @@ function NewKey({
           role="region"
           aria-label={t('New API key test command')}
         >
-          <code>{curlExample(apiKey.key, publicUrl)}</code>
+          <code data-l10n-value="content">{curlExample(apiKey.key, publicUrl)}</code>
         </pre>
         <CopyButton text={curlExample(apiKey.key, publicUrl)} label={t('Copy command')} />
       </div>
@@ -647,7 +759,7 @@ function McpConfig({ apiKey, publicUrl }: { apiKey: string; publicUrl: string })
             role="region"
             aria-label={t(snippet.label)}
           >
-            <code>{snippet.value}</code>
+            <code data-l10n-value="content">{snippet.value}</code>
           </pre>
           <CopyButton text={snippet.value} label={t(snippet.copy)} />
         </div>
@@ -701,6 +813,7 @@ function KeyTable({
   onRevoked: (key: ApiKey) => void
 }) {
   const { t, formatLocale: displayLocale } = useI18n()
+  const { clock } = useAdminTimePreferences()
 
   const now = Date.now()
   return (
@@ -732,7 +845,11 @@ function KeyTable({
           {keys.map((key) => (
             <tr key={key.id} id={`api-key-${key.id}`}>
               <th scope="row" data-label={t('Name')} className="user-content">
-                {key.name || <span className="muted">{t('Unnamed')}</span>}
+                {key.name ? (
+                  <span data-l10n-value="name">{key.name}</span>
+                ) : (
+                  <span className="muted">{t('Unnamed')}</span>
+                )}
                 {!key.enabled && <span className="badge">{t('Disabled')}</span>}
                 {replacedKeyIds.includes(key.id) && (
                   <p className="hint" role="status">
@@ -742,7 +859,7 @@ function KeyTable({
               </th>
               <td data-label={t('Key')} className="fit nowrap">
                 <div className="table-value">
-                  <code>{key.start ? `${key.start}…` : '…'}</code>
+                  <code data-l10n-value="identifier">{key.start ? `${key.start}…` : '…'}</code>
                 </div>
               </td>
               <td data-label={t('Organization')} className="user-content">
@@ -752,12 +869,12 @@ function KeyTable({
                 <div className="table-value">{t(scopeOf(key)?.name ?? 'Unknown scope')}</div>
               </td>
               <td data-label={t('Created')} className="fit">
-                <div className="table-value">{formatDate(key.createdAt, displayLocale)}</div>
+                <div className="table-value">{formatDate(key.createdAt, displayLocale, clock)}</div>
               </td>
               <td data-label={t('Last used')} className="fit">
                 <div className="table-value">
                   {key.lastRequest ? (
-                    formatDate(key.lastRequest, displayLocale)
+                    formatDate(key.lastRequest, displayLocale, clock)
                   ) : (
                     <span className="muted">{t('Never used')}</span>
                   )}
@@ -772,7 +889,7 @@ function KeyTable({
                       {new Date(key.expiresAt).getTime() <= now && (
                         <span className="badge badge-danger">{t('Expired')}</span>
                       )}
-                      {formatDate(key.expiresAt, displayLocale)}
+                      {formatDate(key.expiresAt, displayLocale, clock)}
                     </>
                   )}
                 </div>
@@ -829,7 +946,7 @@ function ReplacementButton({
     <div className="api-key-replacement">
       <button
         type="button"
-        className="button button-small"
+        className="button button-small button-wrap"
         disabled={hint !== null}
         aria-label={t('Create a replacement for {0}', {
           '0': apiKey.name || apiKey.start || t('Unnamed'),

@@ -87,6 +87,7 @@ it('drops stickiness above a quarter of the viewport and restores it after eithe
 
 it('scrolls the whole focused field clear after native focus scrolling, and leaves visible fields alone', () => {
   let height = 90
+  let barBottom = 568
   let frame: FrameRequestCallback = () => {}
   const cancel = vi.fn()
   vi.stubGlobal('innerHeight', 568)
@@ -98,11 +99,11 @@ it('scrolls the whole focused field clear after native focus scrolling, and leav
   const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     if (this.classList.contains('sticky-form-actions')) {
-      return { top: 568 - height, bottom: 568, height } as DOMRect
+      return { top: barBottom - height, bottom: barBottom, height } as DOMRect
     }
-    return this.id === 'description'
-      ? ({ top: 414, bottom: 525, height: 111 } as DOMRect)
-      : ({ top: 100, bottom: 211, height: 111 } as DOMRect)
+    if (this.id === 'description') return { top: 414, bottom: 525, height: 111 } as DOMRect
+    if (this.id === 'back') return { top: 504, bottom: 544, height: 40 } as DOMRect
+    return { top: 100, bottom: 211, height: 111 } as DOMRect
   })
   const { unmount } = render(
     <form>
@@ -112,6 +113,9 @@ it('scrolls the whole focused field clear after native focus scrolling, and leav
         <button type="submit">Save changes</button>
         <p role="status">Unsaved changes</p>
       </StickyFormActions>
+      <a id="back" href="/app/event-types">
+        Back to event types
+      </a>
     </form>,
   )
   act(() => screen.getByLabelText('Description').focus())
@@ -123,6 +127,11 @@ it('scrolls the whole focused field clear after native focus scrolling, and leav
   act(() => frame(0))
   expect(scroll).not.toHaveBeenCalled()
   act(() => screen.getByRole('button').focus())
+  act(() => frame(0))
+  expect(scroll).not.toHaveBeenCalled()
+  // Near the form's end, the sticky bar sits entirely above the footer link.
+  barBottom = 488
+  act(() => screen.getByRole('link', { name: 'Back to event types' }).focus())
   act(() => frame(0))
   expect(scroll).not.toHaveBeenCalled()
   height = 163

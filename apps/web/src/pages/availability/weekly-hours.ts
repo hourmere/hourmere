@@ -20,6 +20,14 @@ import {
 } from '../../i18n/translate.ts'
 import { SCHEDULE } from '../../limits.ts'
 import { singleLineProblem } from '../../text.ts'
+import {
+  AUTO_TIME_PREFERENCES,
+  type ClockPreference,
+  dateTimeFormatter,
+  firstDayOfWeek,
+  type TimePreferences,
+  type WeekStartPreference,
+} from '../../time-preferences.ts'
 
 export type Weekday = keyof Schemas['WeeklyHours']
 export type Interval = Schemas['WallClockInterval']
@@ -33,6 +41,13 @@ export const WEEKDAYS: { day: Weekday; label: string; short: string }[] = [
   { day: 'saturday', label: 'Saturday', short: 'Sat' },
   { day: 'sunday', label: 'Sunday', short: 'Sun' },
 ]
+
+/** Weekly hours traditionally start on Monday when there is no override. */
+export function displayWeekdays(locale: string, weekStart: WeekStartPreference) {
+  if (weekStart === 'auto') return WEEKDAYS
+  const start = (firstDayOfWeek(locale, weekStart) + 6) % WEEKDAYS.length
+  return [...WEEKDAYS.slice(start), ...WEEKDAYS.slice(0, start)]
+}
 
 export interface IntervalDraft {
   /** Stable while editing, for React and field ids. */
@@ -236,6 +251,13 @@ export function scheduleServerErrors(err: unknown): {
         fields: { timeZone: 'This is not a time zone the server knows. Choose one from the list.' },
         message: null,
       }
+    case 'too_many_overrides':
+      return {
+        fields: {},
+        message: msg(
+          'A schedule can have at most 10,000 date overrides, including past dates. Remove some overrides before saving.',
+        ),
+      }
     case 'invalid_weekly_hours': {
       // "weeklyHours.monday has overlapping intervals 09:00–12:00 and 11:00–13:00", …
       const day = /^weeklyHours\.(\w+)/.exec(detail)?.[1] as Weekday | undefined
@@ -260,13 +282,17 @@ export function scheduleServerErrors(err: unknown): {
 export function summarize(
   weeklyHours: Schemas['WeeklyHours'],
   locale: InterfaceLanguage = 'en',
+  preferences: TimePreferences = AUTO_TIME_PREFERENCES,
+  formatLocale: string = locale,
 ): string {
   const groups: { from: string; to: string; hours: string }[] = []
-  for (const { day, short } of WEEKDAYS) {
-    const hours = (weeklyHours[day] ?? []).map((i) => `${i.start}–${i.end}`).join(', ')
+  let previousShort: string | undefined
+  for (const { day, short } of displayWeekdays(formatLocale, preferences.weekStart)) {
+    const hours = intervalLabels(weeklyHours[day] ?? [], formatLocale, preferences.clock)
     const last = groups.at(-1)
-    if (hours && last && last.hours === hours && last.to === previousShort(short)) last.to = short
+    if (hours && last && last.hours === hours && last.to === previousShort) last.to = short
     else if (hours) groups.push({ from: short, to: short, hours })
+    previousShort = short
   }
   if (!groups.length) return translateMessage(locale, 'No hours set')
   return groups
@@ -277,9 +303,30 @@ export function summarize(
     .join(' · ')
 }
 
-function previousShort(short: string): string | undefined {
-  const index = WEEKDAYS.findIndex((w) => w.short === short)
-  return index > 0 ? WEEKDAYS[index - 1]?.short : undefined
+export function intervalLabels(
+  intervals: readonly Pick<Interval, 'start' | 'end'>[],
+  locale: string,
+  clock: ClockPreference,
+): string {
+  if (clock === 'auto') return intervals.map(({ start, end }) => `${start}–${end}`).join(', ')
+  const clockFormat = dateTimeFormatter(
+    locale,
+    { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' },
+    clock,
+  )
+  const format = (time: string) => clockFormat.format(new Date(`2000-01-01T${time}:00Z`))
+  return intervals.map(({ start, end }) => `${format(start)}–${format(end)}`).join(', ')
+}
+
+/** A time-zone name in the interface language, with a fallback for unknown saved zones. */
+export function scheduleTimeZoneLabel(timeZone: string, locale: InterfaceLanguage): string {
+  const fallback = timeZone.replaceAll('_', ' ')
+  if (!isKnownTimeZone(timeZone)) return fallback
+  return (
+    dateTimeFormatter(locale, { timeZone, timeZoneName: 'longGeneric' })
+      .formatToParts()
+      .find((part) => part.type === 'timeZoneName')?.value ?? fallback
+  )
 }
 
 /** Today's date ("YYYY-MM-DD") in `timeZone`. */

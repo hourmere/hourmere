@@ -1,13 +1,20 @@
 import type { Page } from '@playwright/test'
+import { accountMenuButton, accountMenuPanel } from '../account-menu.ts'
 import {
+  acceptFixtureInvitation,
   button,
   clickPrivate,
   describeStrandedPage,
   emailLinkLabel,
   expectSession,
   expectSignedOut,
+  genericOutcome,
   isAuthorization,
+  mailboxPromptText,
+  mailboxProofPath,
   mailboxSendLabel,
+  noAccount,
+  openMemberSettings,
   openPrivateLink,
   proveMailbox,
   returnPath,
@@ -16,17 +23,31 @@ import {
   signInWithEmail,
   signOut,
   ssoLabel,
+  startMemberLink,
   submitKeycloakLogin,
 } from '../keycloak/browser.ts'
-import { expect, type KeycloakFixture, test } from '../keycloak/fixture.ts'
+import {
+  expect,
+  type KeycloakFixture,
+  MAILBOX_PROOF_CONSUME_PATH,
+  MAILBOX_PROOF_SEND_PATH,
+  test,
+} from '../keycloak/fixture.ts'
 
 const callbackRoute = '/api/auth/sso/callback/'
-const mailboxProofPath = '/app/mailbox-proof'
 const completePath = '/api/auth/sso/oidc/complete'
-const invitationPath = '/api/auth/organization/accept-invitation'
-const genericOutcome =
-  'To continue, sign in with your usual method or use a current team invitation.'
 const personalSignInLabels = ['Continue with Google', 'Sign in with Microsoft']
+
+async function signInToCallback(page: Page, app: KeycloakFixture, username?: string) {
+  const [callback] = await Promise.all([
+    page.waitForResponse((response) => {
+      const url = new URL(response.url())
+      return url.origin === app.url && url.pathname === `${callbackRoute}${app.providerId}`
+    }),
+    signInAtKeycloak(page, app, username),
+  ])
+  return callback
+}
 
 async function expectRefusal(page: Page, app: KeycloakFixture) {
   try {
@@ -41,10 +62,9 @@ async function expectRefusal(page: Page, app: KeycloakFixture) {
   await expectSignedOut(page, app)
 }
 
-test('linked Keycloak sign-in coexists with personal email, Google and Microsoft sign-in', async ({
-  page,
-  keycloak: app,
-}) => {
+test('linked Keycloak sign-in coexists with personal email, Google and Microsoft sign-in', {
+  tag: '@cross-engine',
+}, async ({ page, keycloak: app }) => {
   await page.goto(signInUrl(app))
   await expect(button(page, emailLinkLabel)).toBeVisible()
   for (const label of personalSignInLabels) await expect(button(page, label)).toBeVisible()
@@ -76,10 +96,14 @@ for (const field of ['state', 'nonce'] as const) {
     `Keycloak sign-in refuses a tampered ${field}`,
     async ({ page, keycloak: app }) => {
       await page.goto(signInUrl(app))
-      await signInAtKeycloak(page, app)
-      await expectRefusal(page, app)
+      const callback = await signInToCallback(page, app)
+      expect(callback.status()).toBe(302)
+      expect(
+        (await callback.headerValue('location')) === '/sign-in?error=unable_to_create_session',
+      ).toBe(true)
       // State fails before the exchange. Nonce fails after a successful real exchange.
       expect(app.tokenExchanges()).toEqual(field === 'state' ? [] : ['issued'])
+      await expectRefusal(page, app)
     },
   )
 }
@@ -129,32 +153,9 @@ test('Keycloak sign-in refuses a used authorization code with consumed or fresh 
   expect(app.tokenExchanges()).toEqual(['issued', 'invalid_code'])
 })
 
-async function openMemberSettings(page: Page, app: KeycloakFixture) {
-  await page.goto(`${app.url}/sign-in`)
-  await signInWithEmail(page, app, app.idp.linkable.email)
-  await expectSession(page, app, app.linkableUserId, true)
-  const space = page.getByRole('button', { name: /^Switch space/ })
-  await space.click()
-  await page.getByRole('menuitemradio', { name: app.teamName, exact: true }).click()
-  await expect(space).toContainText(app.teamName)
-  await page.goto(`${app.url}/app/settings`)
-  await expect(page.getByRole('heading', { name: 'Account', exact: true })).toBeVisible()
-  // Read the capabilities directly: the page's own response body is discarded on navigation.
-  const instance = await page.request.get(`${app.url}/api/v1/instance`)
-  expect(instance.status()).toBe(200)
-  const capabilities = await instance.json()
-  return capabilities
-}
-
 async function beginAdmission(page: Page, app: KeycloakFixture, username: string) {
   await page.goto(signInUrl(app))
-  const [callback] = await Promise.all([
-    page.waitForResponse((response) => {
-      const url = new URL(response.url())
-      return url.origin === app.url && url.pathname === `${callbackRoute}${app.providerId}`
-    }),
-    signInAtKeycloak(page, app, username),
-  ])
+  const callback = await signInToCallback(page, app, username)
   expect(callback.status()).toBe(302)
   const location = await callback.headerValue('location')
   const target = location && URL.canParse(location, app.url) ? new URL(location, app.url) : null
@@ -170,27 +171,23 @@ async function beginAdmission(page: Page, app: KeycloakFixture, username: string
   await expectSignedOut(page, app)
 }
 
-async function continueAdmission(page: Page, app: KeycloakFixture, status: number) {
+async function submitAdmission(page: Page, app: KeycloakFixture) {
   const [completion] = await Promise.all([
-    page.waitForResponse((response) => response.url() === `${app.url}${completePath}`),
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' && response.url() === `${app.url}${completePath}`,
+    ),
     button(page, 'Continue').click(),
   ])
+  return completion
+}
+
+async function continueAdmission(page: Page, app: KeycloakFixture, status: number) {
+  const completion = await submitAdmission(page, app)
   expect(completion.status()).toBe(status)
   await expect(page.getByText(genericOutcome, { exact: true })).toBeVisible()
   await expectSignedOut(page, app)
   return completion
-}
-
-async function mailboxPromptText(page: Page) {
-  return ((await page.getByRole('main').textContent()) ?? '').replace(/\s+/g, ' ').trim()
-}
-
-const noAccount = {
-  userId: null,
-  teamRole: null,
-  linkedSubjects: [],
-  sessionCount: 0,
-  personalSpace: false,
 }
 
 test('a team member proves their Hourmere mailbox and explicitly links Keycloak', async ({
@@ -209,15 +206,8 @@ test('a team member proves their Hourmere mailbox and explicitly links Keycloak'
     personalSpace: true,
   })
 
-  await button(page, 'Link account (Fixture Keycloak)').click()
-  await button(page, 'Link account').click()
-  const authorize = page.getByRole('link', { name: 'Continue to identity provider', exact: true })
-  await expect(button(page, 'Continue')).toBeDisabled()
-  await expect(authorize).toHaveCount(0)
+  await startMemberLink(page, app, email)
   expect(app.tokenExchanges()).toEqual([])
-  await proveMailbox(page, app, email)
-  await button(page, 'Continue').click()
-  await clickPrivate(authorize)
   await submitKeycloakLogin(page, app, username)
   await expect(page.getByRole('heading', { name: 'Confirm your SSO link' })).toBeVisible()
   expect(await app.account(email)).toEqual(before)
@@ -226,12 +216,162 @@ test('a team member proves their Hourmere mailbox and explicitly links Keycloak'
   expect(await app.account(email)).toEqual({ ...before, linkedSubjects: [subject] })
   expect(app.tokenExchanges()).toEqual(['issued'])
 
+  // Finishing the linking callback returns focus to the settings heading.
+  await expect(page.getByRole('heading', { name: 'Your team sign-in', exact: true })).toBeFocused()
   await signOut(page, app)
   await context.clearCookies()
   await page.goto(signInUrl(app))
   await signInAtKeycloak(page, app, username)
   await expectSession(page, app, app.linkableUserId, false)
   expect(app.tokenExchanges()).toEqual(['issued', 'issued'])
+})
+
+async function browserPost(
+  page: Page,
+  path: string,
+  organizationId: string,
+  body: Record<string, string>,
+) {
+  try {
+    return await page.evaluate(
+      async ({ path, organizationId, body }) => {
+        const response = await fetch(path, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Expected-Organization-Id': organizationId,
+          },
+          body: JSON.stringify(body),
+        })
+        return {
+          status: response.status,
+          redirected: response.redirected,
+          pathname: new URL(response.url).pathname,
+          value: response.headers.get('content-type')?.includes('application/json')
+            ? await response.json()
+            : undefined,
+        }
+      },
+      { path, organizationId, body },
+    )
+  } catch {
+    throw new Error('The browser could not submit the fixture enrollment step')
+  }
+}
+
+test.describe('with the fixture-only SCIM claim flow enabled', () => {
+  test.use({ explicitScimClaims: true })
+
+  test('a proved member confirms a SCIM attachment after the real Keycloak callback', async ({
+    page,
+    keycloak: app,
+  }) => {
+    const { email, subject, username } = app.idp.linkable
+    const scimUserId = await app.provisionLinkableUser()
+    const state = () =>
+      app.db
+        .selectFrom('scim_users as u')
+        .innerJoin('scim_user_claims as c', 'c.scim_user_id', 'u.id')
+        .select([
+          'u.linked_user_id',
+          'u.linked_member_id',
+          'c.purpose',
+          'c.invitation_id',
+          'c.completed_at',
+        ])
+        .where('u.id', '=', scimUserId)
+        .executeTakeFirstOrThrow()
+    const pending = await state()
+    expect(pending).toEqual({
+      linked_user_id: null,
+      linked_member_id: null,
+      purpose: 'sso_enrollment',
+      invitation_id: null,
+      completed_at: null,
+    })
+    const member = await app.db
+      .selectFrom('auth.member')
+      .select('id')
+      .where('userId', '=', app.linkableUserId)
+      .where('organizationId', '=', app.teamId)
+      .executeTakeFirstOrThrow()
+
+    await openMemberSettings(page, app)
+    const before = await app.account(email)
+    const path = `/api/v1/team/sso/providers/${app.providerId}/link`
+    const intent = { claimIntent: 'scim_enrollment' }
+    const challenge = await browserPost(page, path, app.teamId, intent)
+    expect(challenge.status).toBe(403)
+    expect(challenge.value).toMatchObject({
+      error: 'sso_reauthentication_required',
+      proofMethods: ['mailbox'],
+    })
+    const attemptId = challenge.value?.attemptId
+    if (typeof attemptId !== 'string') throw new Error('Missing fixture mailbox attempt')
+    expect(
+      (await browserPost(page, MAILBOX_PROOF_SEND_PATH, app.teamId, { attemptId })).status,
+    ).toBe(202)
+    const proofLink = await app.mailboxLink(email)
+    const token = new URLSearchParams(proofLink.hash.slice(1)).get('token')
+    if (!token) throw new Error('Missing fixture mailbox token')
+    expect(
+      (await browserPost(page, MAILBOX_PROOF_CONSUME_PATH, app.teamId, { attemptId, token }))
+        .status,
+    ).toBe(200)
+
+    const authorized = await browserPost(page, path, app.teamId, {
+      ...intent,
+      proofAttemptId: attemptId,
+    })
+    expect(authorized.status).toBe(200)
+    const authorization =
+      typeof authorized.value?.url === 'string' ? URL.parse(authorized.value.url) : null
+    if (!authorization || !isAuthorization(authorization, app))
+      throw new Error('The fixture did not return a Keycloak authorization URL')
+    await openPrivateLink(page, authorization)
+    const [callback] = await Promise.all([
+      page.waitForResponse((response) =>
+        response.url().startsWith(`${app.url}${callbackRoute}${app.providerId}?`),
+      ),
+      submitKeycloakLogin(page, app, username),
+    ])
+    expect(callback.status()).toBe(302)
+    expect(app.tokenExchanges()).toEqual(['issued'])
+    const location = await callback.headerValue('location')
+    const staged = location ? URL.parse(location, app.url) : null
+    if (staged?.origin !== app.url || staged.pathname !== '/app/settings')
+      throw new Error('The Keycloak callback did not stage a fixture link')
+    const completionId = new URLSearchParams(staged.hash.slice(1)).get('sso-link')
+    if (!completionId) throw new Error('Missing fixture completion attempt')
+    await expect
+      .poll(() => {
+        const url = new URL(page.url())
+        return url.origin === app.url && url.pathname === '/app/settings'
+      })
+      .toBe(true)
+    expect(await state()).toEqual(pending)
+    expect(await app.account(email)).toEqual(before)
+
+    // The fixture calls the completion API directly until the enrollment UI ships.
+    const complete = await browserPost(page, completePath, app.teamId, { attemptId: completionId })
+    expect(complete).toMatchObject({ status: 200, redirected: true, pathname: '/app/settings' })
+    expect(await state()).toEqual({
+      ...pending,
+      linked_user_id: app.linkableUserId,
+      linked_member_id: member.id,
+      completed_at: expect.any(Date),
+    })
+    expect(await app.account(email)).toEqual({ ...before, linkedSubjects: [subject] })
+    expect(
+      await app.db
+        .selectFrom('audit_events')
+        .select(['actor_id', 'credential_type', 'details'])
+        .where('organization_id', '=', app.teamId)
+        .where('target_id', '=', scimUserId)
+        .where('action', '=', 'scim_user.claimed')
+        .execute(),
+    ).toEqual([{ actor_id: app.linkableUserId, credential_type: 'session', details: {} }])
+  })
 })
 
 test('unlinked subjects get the same prompt and a matching verified IdP email grants no account', async ({
@@ -280,23 +420,7 @@ test('a proved Keycloak recipient explicitly accepts a pending invitation on clo
   expect(await app.invitationStatus()).toBe('pending')
   expect(await app.account(email)).toEqual(noAccount)
 
-  if (!attemptId) throw new Error('The fixture mailbox link had no admission attempt')
-  // Exercise the existing explicit acceptance endpoint in the browser that holds the proof.
-  const status = await page.evaluate(
-    async ({ invitationId, attemptId, path }) => {
-      const response = await fetch(path, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Hourmere-Sso-Attempt': attemptId,
-        },
-        body: JSON.stringify({ invitationId }),
-      })
-      return response.status
-    },
-    { invitationId: app.invitationId, attemptId, path: invitationPath },
-  )
-  expect(status).toBe(200)
+  expect(await acceptFixtureInvitation(page, app, attemptId)).toBe(200)
   expect(await app.invitationStatus()).toBe('accepted')
   const admitted = await app.account(email)
   expect(admitted).toMatchObject({
@@ -326,8 +450,11 @@ test.describe('JIT team admission', () => {
       expect(await app.account(email)).toEqual(noAccount)
       await proveMailbox(page, app, email)
       expect(await app.account(email)).toEqual(noAccount)
-      await button(page, 'Continue').click()
-      await expect(button(page, 'Sign out')).toBeVisible()
+      const completion = await submitAdmission(page, app)
+      expect(completion.status()).toBe(302)
+      expect((await completion.headerValue('location')) === returnPath).toBe(true)
+      // The completion response follows the admission transaction. Read its committed state
+      // before waiting for the separate browser navigation to the signed-in shell.
       const admitted = await app.account(email)
       expect(admitted).toMatchObject({
         teamRole: 'member',
@@ -337,6 +464,8 @@ test.describe('JIT team admission', () => {
       })
       if (!admitted.userId) throw new Error('JIT admission did not create a fixture account')
       await expectSession(page, app, admitted.userId, false)
+      await accountMenuButton(page).click()
+      await expect(accountMenuPanel(page).getByRole('button', { name: 'Sign out' })).toBeVisible()
       expect(app.tokenExchanges()).toEqual(['issued'])
     })
   })
@@ -356,7 +485,7 @@ test.describe('JIT team admission', () => {
 })
 
 test.describe('with the OIDC setting off', () => {
-  test.use({ oidcEnabled: false })
+  test.use({ oidcEnabled: false, samlEnabled: false })
 
   test('the same seeded fixture offers no SSO sign-in, link, or admission entry', async ({
     page,

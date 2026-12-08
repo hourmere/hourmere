@@ -1,4 +1,9 @@
+import {
+  ONE_TIME_LINK_PREFILL_EMAIL_MAX,
+  ONE_TIME_LINK_PREFILL_NAME_MAX,
+} from '@hourmere/core/one-time-links'
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { api, type Schemas, unwrap } from '../../api/client.ts'
 import { isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
 import type { EventType } from '../../api/resources.ts'
@@ -10,6 +15,7 @@ import { useI18n } from '../../i18n/runtime.tsx'
 import type { MessageKey } from '../../i18n/translate.ts'
 import { randomHex } from '../../random.ts'
 import { useMe, useSession } from '../../session.tsx'
+import { dateTimeFormatter } from '../../time-preferences.ts'
 import { ONE_TIME_LINK_EXPIRIES } from './one-time-link-options.ts'
 
 type Link = Schemas['OneTimeBookingLink']
@@ -104,6 +110,7 @@ export function OneTimeLinks({ event, disabled }: { event: EventType; disabled: 
 
 function OneTimeLinkManager({ event }: { event: EventType }) {
   const { t, locale } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const me = useMe()
   const { confirmReload } = useSession()
   const [organizationId] = useState(me.organization.id)
@@ -267,7 +274,7 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
   }
 
   const formatDate = (value: string) =>
-    new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
+    dateTimeFormatter(locale, { dateStyle: 'medium', timeStyle: 'short' }, clock).format(
       new Date(value),
     )
 
@@ -303,7 +310,7 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
                 <input
                   {...props}
                   value={name}
-                  maxLength={200}
+                  maxLength={ONE_TIME_LINK_PREFILL_NAME_MAX}
                   autoComplete="off"
                   onChange={(e) => setName(e.target.value)}
                 />
@@ -315,7 +322,7 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
                   {...props}
                   type="email"
                   value={email}
-                  maxLength={254}
+                  maxLength={ONE_TIME_LINK_PREFILL_EMAIL_MAX}
                   autoComplete="off"
                   onChange={(e) => setEmail(e.target.value)}
                 />

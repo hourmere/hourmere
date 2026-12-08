@@ -118,12 +118,14 @@ is listed explicitly. CLI `--help`, no arguments and `--version` are local and r
 New operations require explicit classification; `read` and `bookings` do not gain access
 because an endpoint uses GET or a tool advertises itself as read-only.
 
-Routing operations return `routing_forms_disabled` until an operator enables routing.
-Routing is off by default. Self-hosted operators can set `ROUTING_FORMS_ENABLED=true`
-and restart the server. The tables still list routing operations while off, but MCP
-discovery omits the dedicated routing tools. After enablement, form management requires
+Routing operations return `routing_forms_disabled` while routing is off.
+Routing is on by default. Self-hosted operators can turn it off by setting
+`ROUTING_FORMS_ENABLED=false` and restarting the server. While off, the tables still
+list routing operations and MCP discovery omits the dedicated routing tools. Form management requires
 the personal owner or a current team owner or admin in addition to the listed key scope.
 See [routing credentials and examples](/docs/routing-forms-api#availability-and-credentials).
+
+Team booking bulk cancellation preview, confirmation and status return 404 until release.
 
 <!-- api-key-scope-table:start -->
 
@@ -164,6 +166,8 @@ See [routing credentials and examples](/docs/routing-forms-api#availability-and-
 | `POST /api/v1/public/meeting-polls/vote` | Public or manage token; check a supplied key | `full, bookings` |
 | `POST /api/v1/public/meeting-polls/withdraw` | Public or manage token; check a supplied key | `full, bookings` |
 | `POST /api/v1/public/meeting-polls/reminder-opt-out` | Public or manage token; check a supplied key | `full, bookings` |
+| `POST /api/v1/booking-handoffs/offer` | Private recipient token required. Validate any supplied key. | `full, read, bookings` |
+| `POST /api/v1/booking-handoffs/answer` | Private recipient token required. Validate any supplied key. | `full, bookings` |
 | `GET /api/v1/analytics/bookings` | Session or API key | `full, read` |
 | `GET /api/v1/routing-forms` | Session or API key | `full, read` |
 | `GET /api/v1/routing-forms/{id}` | Session or API key | `full, read` |
@@ -176,6 +180,20 @@ See [routing credentials and examples](/docs/routing-forms-api#availability-and-
 | `POST /api/v1/organizations/{organizationId}/provisioning-tokens` | Browser session only | — |
 | `POST /api/v1/organizations/{organizationId}/provisioning-tokens/{id}/rotate` | Browser session only | — |
 | `DELETE /api/v1/organizations/{organizationId}/provisioning-tokens/{id}` | Browser session only | — |
+| `GET /api/v1/organizations/{organizationId}/provisioning/sso-binding` | Browser session only | — |
+| `PUT /api/v1/organizations/{organizationId}/provisioning/sso-binding` | Browser session only | — |
+| `POST /api/v1/organizations/{organizationId}/provisioning/users/{scimUserId}/renew-claim` | Browser session only | — |
+| `GET /api/v1/teams/{teamId}/permissions-mode` | Browser session only | — |
+| `PUT /api/v1/teams/{teamId}/permissions-mode` | Browser session only | — |
+| `POST /api/v1/teams/{teamId}/permissions/renew` | Browser session only | — |
+| `GET /api/v1/teams/{teamId}/members/{memberId}/custom-role` | Browser session only | — |
+| `GET /api/v1/teams/{teamId}/permissions` | Browser session only | — |
+| `GET /api/v1/teams/{teamId}/roles` | Browser session only | — |
+| `POST /api/v1/teams/{teamId}/roles` | Browser session only | — |
+| `GET /api/v1/teams/{teamId}/roles/{roleId}` | Browser session only | — |
+| `PATCH /api/v1/teams/{teamId}/roles/{roleId}` | Browser session only | — |
+| `DELETE /api/v1/teams/{teamId}/roles/{roleId}` | Browser session only | — |
+| `PUT /api/v1/teams/{teamId}/members/{memberId}/custom-role` | Browser session only | — |
 | `GET /api/v1/audit-events` | Session or API key | `full` |
 | `GET /api/v1/audit-log/settings` | Session or API key | `full` |
 | `PUT /api/v1/audit-log/settings` | Session or API key | `full` |
@@ -262,8 +280,12 @@ See [routing credentials and examples](/docs/routing-forms-api#availability-and-
 | `POST /api/v1/routing-continuations/slots` | Public or manage token; check a supplied key | `full, bookings` |
 | `POST /api/v1/routing-continuations/bookings` | Public or manage token; check a supplied key | `full, bookings` |
 | `POST /api/v1/public/{handle}/{slug}/bookings` | Public or manage token; check a supplied key | `full, bookings` |
+| `POST /api/v1/public/{handle}/{slug}/checkout` | Public or manage token; check a supplied key | `full, bookings` |
+| `POST /api/v1/public/checkout/status` | Public or manage token; check a supplied key | `full, read, bookings` |
+| `POST /api/v1/public/checkout/cancel` | Public or manage token; check a supplied key | `full, bookings` |
 | `GET /api/v1/public/{handle}/{slug}/slots` | Public or manage token; check a supplied key | `full, read, bookings` |
 | `GET /api/v1/public/teams/{handle}/{slug}` | Public or manage token; check a supplied key | `full, read, bookings` |
+| `GET /api/v1/public/teams/{handle}` | Public or manage token; check a supplied key | `full, read, bookings` |
 | `POST /api/v1/public/teams/{handle}/{slug}/bookings` | Public or manage token; check a supplied key | `full, bookings` |
 | `GET /api/v1/public/teams/{handle}/{slug}/slots` | Public or manage token; check a supplied key | `full, read, bookings` |
 | `POST /api/v1/public/{handle}/{slug}/waitlist` | Public or manage token; check a supplied key | `full, bookings` |
@@ -285,6 +307,18 @@ See [routing credentials and examples](/docs/routing-forms-api#availability-and-
 | `GET /api/v1/team/bookings` | Browser session only | — |
 | `GET /api/v1/team/bookings/{id}` | Browser session only | — |
 | `POST /api/v1/team/bookings/{id}/cancel` | Browser session only | — |
+| `GET /api/v1/team/bookings/{id}/handoff-preview` | Browser session only | — |
+| `POST /api/v1/team/bookings/{id}/handoff-offers` | Browser session only | — |
+| `GET /api/v1/team/bookings/{id}/handoff-offers/{offerId}` | Browser session only | — |
+| `POST /api/v1/team/bookings/{id}/handoff-offers/{offerId}/withdraw` | Browser session only | — |
+| `POST /api/v1/team/bookings/{id}/handoff-offers/{offerId}/resend` | Browser session only | — |
+| `POST /api/v1/team/bookings/{id}/handoff-offers/{offerId}/apply` | Browser session only | — |
+| `POST /api/v1/team/bookings/handoff-runs` | Browser session only | — |
+| `GET /api/v1/team/bookings/handoff-runs/{runId}` | Browser session only | — |
+| `POST /api/v1/team/bookings/handoff-runs/{runId}/control` | Browser session only | — |
+| `POST /api/v1/team/bookings/bulk-cancellations/preview` | Browser session only | — |
+| `POST /api/v1/team/bookings/bulk-cancellations/{id}/confirm` | Browser session only | — |
+| `GET /api/v1/team/bookings/bulk-cancellations/{id}` | Browser session only | — |
 | `GET /api/v1/team/invitations` | Browser session only | — |
 | `GET /api/v1/team/invitations/{invitationId}` | Browser session only | — |
 | `POST /api/v1/team/invitations/{invitationId}/cancel` | Browser session only | — |
@@ -293,6 +327,11 @@ See [routing credentials and examples](/docs/routing-forms-api#availability-and-
 | `POST /api/v1/team/members/{memberUserId}/removal` | Browser session only | — |
 | `GET /api/v1/team/members/{memberUserId}/removal-handling` | Browser session only | — |
 | `POST /api/v1/teams/{teamId}/leave` | Browser session only | — |
+| `GET /api/v1/teams/{teamId}/ownership-transfer` | Browser session only | — |
+| `POST /api/v1/teams/{teamId}/ownership-transfer` | Browser session only | — |
+| `POST /api/v1/teams/{teamId}/ownership-transfer/{transferId}/confirm` | Browser session only | — |
+| `POST /api/v1/teams/{teamId}/ownership-transfer/{transferId}/revoke` | Browser session only | — |
+| `POST /api/v1/teams/{teamId}/ownership-transfer/{transferId}/decline` | Browser session only | — |
 | `GET /api/v1/teams/{teamId}/member-readiness` | Browser session only | — |
 | `GET /api/v1/teams/{teamId}/readiness` | Browser session only | — |
 | `GET /api/v1/slack-destinations` | Session or API key | `full, read` |
@@ -306,6 +345,7 @@ See [routing credentials and examples](/docs/routing-forms-api#availability-and-
 | `PATCH /api/v1/webhooks/{id}` | Session or API key | `full` |
 | `GET /api/v1/webhooks/{id}/deliveries` | Session or API key | `full, read` |
 | `POST /api/v1/webhooks/{id}/rotate-secret` | Session or API key | `full` |
+| `POST /api/v1/webhooks/{id}/end-secret-grace` | Session or API key | `full` |
 | `DELETE /api/v1/workflows/{id}` | Session or API key | `full` |
 | `PATCH /api/v1/workflows/{id}` | Session or API key | `full` |
 | `POST /api/v1/workflows` | Session or API key | `full` |
@@ -358,6 +398,8 @@ See [routing credentials and examples](/docs/routing-forms-api#availability-and-
 | `submit_meeting_poll_vote` | — | `polls vote` | `full, bookings` |
 | `withdraw_meeting_poll_vote` | — | `polls withdraw` | `full, bookings` |
 | `opt_out_meeting_poll_reminder` | — | `polls reminder-opt-out` | `full, bookings` |
+| `read_booking_handoff_offer` | — | `booking-handoff offer` | `full, read, bookings` |
+| `answer_booking_handoff_offer` | — | `booking-handoff answer` | `full, bookings` |
 | `list_routing_forms` | — | `routing-forms list` | `full, read` |
 | `get_routing_form` | — | `routing-forms get` | `full, read` |
 | `create_routing_form` | — | `routing-forms create` | `full` |
@@ -366,6 +408,7 @@ See [routing credentials and examples](/docs/routing-forms-api#availability-and-
 | `publish_routing_form` | — | `routing-forms publish` | `full` |
 | `preview_routing_form` | — | `routing-forms preview` | `full` |
 | `get_public_routing_form` | — | `routing-forms public` | `full, read, bookings` |
+| `get_public_team` | — | `team-home` | `full, read, bookings` |
 | `route_lead` | — | `routing-forms route` | `full, bookings` |
 | `resolve_routing_continuation` | — | `routing-forms resolve` | `full, bookings` |
 | `find_routed_slots` | — | `routing-forms slots` | `full, bookings` |
@@ -384,6 +427,7 @@ See [routing credentials and examples](/docs/routing-forms-api#availability-and-
 | `update_webhook` | — | `webhooks update` | `full` |
 | `delete_webhook` | — | `webhooks delete` | `full` |
 | `rotate_webhook_secret` | — | `webhooks rotate-secret` | `full` |
+| `end_webhook_secret_grace` | — | `webhooks end-secret-grace` | `full` |
 | `list_webhook_deliveries` | — | `webhooks deliveries` | `full, read` |
 | `whoami` | — | `whoami` | `full, read, bookings` |
 | `find_available_slots` | — | `slots` | `full, read, bookings` |
@@ -412,6 +456,7 @@ See [routing credentials and examples](/docs/routing-forms-api#availability-and-
 | `retry_conference` | — | `retry-meeting` | `full, bookings` |
 | `retry_calendar_copy` | — | `retry-calendar-copy` | `full, bookings` |
 | `get_profile` | — | `profile` | `full, read, bookings` |
+| `update_profile` | — | `update-profile` | `full` |
 | `list_event_types` | — | `catalog` | `full, read, bookings` |
 | `get_event_type` | — | `event` | `full, read, bookings` |
 | `set_event_type_notifications` | — | `set-event-notifications` | `full` |
@@ -463,18 +508,26 @@ These routes keep their own authentication; API key scopes do not authorize them
 
 <!-- api-key-scope-table:end -->
 
-OIDC single sign-on is off unless the operator sets `SSO_OIDC_ENABLED=true`; SAML is
-being built and no setting enables it. While OIDC is off, the SSO operations in these
-tables that add trust (sign-in, linking, provider and domain setup, enabling enforcement,
-delegation binding) return `404 sso_disabled`. The reads `list_sso_providers` and
-`get_sso_policy` (CLI `sso providers list` / `sso policy`), recovery and trust-reducing
-operations stay available to a team's owners and administrators, so stored configuration
-can still be inspected and removed.
+OIDC and SAML single sign-on are on by default. The operator can turn either protocol
+off with `SSO_OIDC_ENABLED=false` or `SSO_SAML_ENABLED=false`. Requests that add trust
+through a disabled protocol return `404 sso_disabled`, including sign-in, linking, provider
+setup and delegation binding. Domain setup, just-in-time admission and recovery enrollment
+require at least one enabled protocol. A team needs a usable provider on an enabled
+protocol to start requiring SSO. The reads `list_sso_providers` and `get_sso_policy`
+(CLI `sso providers list` / `sso policy`) remain available to team owners and administrators.
+Stored enforcement still applies. Turning a protocol off suspends its existing proofs and
+delegations. Re-enabling it restores their use before the original deadline if they still
+meet the other validity checks. Machine reads without a usable delegation on an enforced
+team return `sso_required`. Enrolled owners can use browser recovery, and trust-reducing
+operations retain their usual authorization and proof requirements.
 
-除非运营者设置 `SSO_OIDC_ENABLED=true`，否则 OIDC 单点登录保持关闭；SAML 仍在开发中，
-没有可启用它的设置。OIDC 关闭时，表中增加信任的 SSO 操作（登录、关联、身份提供方和域名
-配置、开启强制、委托绑定）返回 `404 sso_disabled`；上述两个读取操作、恢复操作和降低信任的
-操作对团队所有者和管理员保持可用，已保存的配置仍可查看和移除。
+OIDC 和 SAML 单点登录默认开启。运营者可设置 `SSO_OIDC_ENABLED=false` 或
+`SSO_SAML_ENABLED=false` 来关闭对应协议。通过已关闭协议增加信任的请求（如登录、关联、配置身份提供方和绑定
+委托）返回 `404 sso_disabled`。设置域名、即时入组和恢复登记需要至少启用一种协议；开启强制单点
+登录需要该协议上有可用的身份提供方。上述两个读取操作对团队所有者和管理员保持可用。已保存的
+强制要求继续生效。关闭协议会暂停其证明和委托，在原到期时间前重新启用且证明或委托仍有效时
+可以恢复使用。通过机器客户端读取已强制 SSO 的团队时仍需有效委托，否则返回 `sso_required`。
+已登记的所有者可通过浏览器恢复，降低信任的操作仍需通过原有的权限和证明验证。
 
 Booking workflow reads (`GET /api/v1/workflows`, `GET /api/v1/workflows/{id}` and
 `GET /api/v1/workflows/{id}/runs`) require a `read` or `full` key and remain available

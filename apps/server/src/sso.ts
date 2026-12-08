@@ -2,6 +2,25 @@ import { DomainError } from '@hourmere/scheduling'
 
 export const USE_SSO_RECOVERY = 'useSsoRecovery'
 export const SCIM_MAPPING_CONSENT = 'approveScimTeamMapping'
+export const CREATE_OWNERSHIP_TRANSFER = 'createOwnershipTransfer'
+export const CONFIRM_OWNERSHIP_TRANSFER = 'confirmOwnershipTransfer'
+
+export function isOwnershipTransferProofOperation(operation: string | null) {
+  return operation === CREATE_OWNERSHIP_TRANSFER || operation === CONFIRM_OWNERSHIP_TRANSFER
+}
+
+const customRoleProofOperations = new Set([
+  'customRoles_create',
+  'customRoles_publish',
+  'customRoles_archive',
+  'customRoles_assign',
+  'customRoles_permissionsMode',
+  'customRoles_renew',
+])
+
+export function isCustomRoleProofOperation(operation: string | null) {
+  return operation !== null && customRoleProofOperations.has(operation)
+}
 
 export interface SsoCapabilities {
   readonly ssoOidcEnabled: boolean
@@ -9,12 +28,26 @@ export interface SsoCapabilities {
   /** The effective provisioning capability, or absent if this service was built without it. */
   readonly scimResourcesEnabled?: boolean | undefined
   /**
-   * True once a protocol follows an operator setting, as the running server always passes it.
+   * True when protocols follow operator settings, as the running server always passes it.
    * A protocol that is off is then in Setting-off behaviour (docs/sso.md): reads, recovery,
    * trust-reducing operations and their mailbox proof stay available for stored state.
    * Absent, both protocols are hard-off, which only in-process tests assemble.
    */
   readonly ssoOperatorSetting?: boolean | undefined
+}
+
+export function ssoProtocolEnabled(capabilities: SsoCapabilities, protocol?: string): boolean {
+  return protocol === 'oidc'
+    ? capabilities.ssoOidcEnabled
+    : protocol === 'saml'
+      ? capabilities.ssoSamlEnabled
+      : protocol === undefined && (capabilities.ssoOidcEnabled || capabilities.ssoSamlEnabled)
+}
+
+export function enabledSsoProtocols(capabilities: SsoCapabilities): ('oidc' | 'saml')[] {
+  return (['oidc', 'saml'] as const).filter((protocol) =>
+    ssoProtocolEnabled(capabilities, protocol),
+  )
 }
 
 /**
@@ -24,13 +57,8 @@ export interface SsoCapabilities {
  * Omitting the protocol checks a protocol-neutral SSO operation; other values fail closed.
  */
 export function requireSsoEnabled(capabilities: SsoCapabilities, protocol?: 'oidc' | 'saml'): void {
-  const enabled =
-    protocol === 'oidc'
-      ? capabilities.ssoOidcEnabled
-      : protocol === 'saml'
-        ? capabilities.ssoSamlEnabled
-        : protocol === undefined && (capabilities.ssoOidcEnabled || capabilities.ssoSamlEnabled)
-  if (!enabled) throw new DomainError('not_found', 'sso_disabled')
+  if (!ssoProtocolEnabled(capabilities, protocol))
+    throw new DomainError('not_found', 'sso_disabled')
 }
 
 /** True unless every protocol is hard-off: stored SSO state can be read, recovered and reduced. */
@@ -40,6 +68,11 @@ export function ssoRetained(capabilities: SsoCapabilities): boolean {
     capabilities.ssoSamlEnabled ||
     capabilities.ssoOperatorSetting === true
   )
+}
+
+/** Stored SAML identity links are available for recovery while its operator setting is off. */
+export function samlLinkRecoveryAvailable(capabilities: SsoCapabilities): boolean {
+  return capabilities.ssoSamlEnabled || capabilities.ssoOperatorSetting === true
 }
 
 /**

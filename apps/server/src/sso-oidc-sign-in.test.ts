@@ -17,11 +17,11 @@ import { createDb, type Db } from '@hourmere/db'
 import { suspendScimMembership } from '@hourmere/db/scim-suspension'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import type { Mailer, MailMessage } from '@hourmere/mail'
-import type { SsoRequest, SsoResponse } from '@hourmere/outbound/sso'
-import { createFixtures } from '@hourmere/scheduling/testing'
+import { type SsoRequest, type SsoResponse, sendSsoRequest } from '@hourmere/outbound/sso'
+import { createFixtures, createTestTeam, createTestUser } from '@hourmere/scheduling/testing'
 import { exportJWK, generateKeyPair, type JWTPayload, SignJWT } from 'jose'
 import { sql } from 'kysely'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   prepareScimSuspension,
   suspendScimMember,
@@ -36,8 +36,11 @@ import {
   ssoFixture,
 } from '../../../packages/db/src/sso-storage-fixtures.ts'
 import { createApp } from './app.ts'
+import { loadConfig } from './config.ts'
 import { nativeTeamLeave } from './native-team-leave.ts'
+import { seedPendingOwnershipTransfer } from './ownership-transfer-fixtures.ts'
 import { eventTypeRoutes } from './routes/event-types.ts'
+import { scimClaimRenewalRoutes } from './routes/scim-claim-renewal.ts'
 import { ssoRoutes } from './routes/sso.ts'
 import { ssoDelegationRoutes } from './routes/sso-delegation.ts'
 import { ssoDomainRoutes } from './routes/sso-domains.ts'
@@ -45,6 +48,11 @@ import { ssoDraftRoutes } from './routes/sso-drafts.ts'
 import { ssoIdentityRecoveryRoutes } from './routes/sso-link-recovery.ts'
 import { ssoPolicyRoutes } from './routes/sso-policy.ts'
 import { ssoRecoveryEnrollmentRoutes } from './routes/sso-recovery-enrollment.ts'
+import { insertHistoricalScimClaim } from './scim-claims-fixture.ts'
+import { scimGroups } from './scim-groups.ts'
+import { scimUserReplacement } from './scim-user-replace.ts'
+import { scimUsers } from './scim-users.ts'
+import { productionAppOptions, productionAuthOptions } from './server.ts'
 import { sealSsoProviderConfiguration, ssoProviderConfigurationAad } from './sso-configuration.ts'
 import { ssoLinkRemovalEmailJob } from './sso-link-recovery.ts'
 import {
@@ -53,10 +61,17 @@ import {
   MAILBOX_PROOF_CONSUME_PATH,
   MAILBOX_PROOF_SEND_PATH,
   MailboxProofEmailPayload,
+  type MailboxProofQueue,
   mailboxProofRoutes,
 } from './sso-mailbox-proof.ts'
-import { oidcSignInRoutes } from './sso-oidc-sign-in.ts'
+import * as oidcSignIn from './sso-oidc-sign-in.ts'
 import { samlSigningIdentity } from './sso-saml-fixtures.ts'
+import { configuredSsoCapabilities } from './sso-setting-fixtures.ts'
+
+vi.mock('@hourmere/outbound/sso', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@hourmere/outbound/sso')>()),
+  sendSsoRequest: vi.fn<typeof sendSsoRequest>(),
+}))
 
 const databaseUrl = process.env.DATABASE_URL
 const publicUrl = 'https://hourmere.example.test'
@@ -209,6 +224,12 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
   let app: ReturnType<typeof createApp>
   let mailboxJobs: MailboxProofEmailPayload[]
   let recoveryJobs: { name: string; payload: unknown }[]
+  const mailboxProofQueue: MailboxProofQueue = {
+    async enqueue(_name, payload) {
+      mailboxJobs.push(MailboxProofEmailPayload.parse(payload))
+      return 'job'
+    },
+  }
 
   beforeAll(async () => {
     owned = await createTestDatabase(databaseUrl as string, undefined, { tag: 'oidc_sign_in' })
@@ -229,6 +250,7 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     auth = createAuth(nativeTeamOptions)
     oidcAuth = createAuth({
       ...nativeTeamOptions,
+      recordAdmissionRemoval: recordSsoAdmissionRemoval,
       ssoCapabilities: { ssoOidcEnabled: true, ssoSamlEnabled: false },
     })
     scimAuth = createAuth({
@@ -242,6 +264,9 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
   afterAll(async () => {
     await authPool?.end()
     await owned?.drop()
+  })
+  afterEach(() => {
+    vi.mocked(sendSsoRequest).mockReset()
   })
 
   beforeEach(async () => {
@@ -270,9 +295,11 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     expiresIn,
     signupPolicy = signup,
     scimClaims = false,
+    explicitScimClaims = false,
+    scimResourcesEnabled = explicitScimClaims,
     failRecoveryNotification = false,
     nativeAuth,
-    operatorSetting,
+    operatorSetting = false,
   }: {
     enabled?: boolean
     samlEnabled?: boolean
@@ -282,15 +309,19 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     expiresIn?: number
     signupPolicy?: SignupPolicy
     scimClaims?: boolean
+    explicitScimClaims?: boolean
+    scimResourcesEnabled?: boolean
     failRecoveryNotification?: boolean
     nativeAuth?: typeof auth
   } = {}) {
-    const capabilities = {
-      ssoOidcEnabled: enabled,
-      ssoSamlEnabled: samlEnabled,
-      ssoOperatorSetting: operatorSetting,
-    }
+    const protocolCapabilities = operatorSetting
+      ? configuredSsoCapabilities(enabled ? 'true' : 'false', samlEnabled ? 'true' : 'false')
+      : { ssoOidcEnabled: enabled, ssoSamlEnabled: samlEnabled }
+    const capabilities = { ...protocolCapabilities, scimResourcesEnabled }
     const authentication = nativeAuth ?? (scimClaims ? scimAuth : auth)
+    const groups = scimGroups(db)
+    const users = scimUsers(db)
+    const replaceUser = scimUserReplacement(db)
     return createApp({
       checkDb: async () => {},
       authHandler: authentication.handler,
@@ -298,6 +329,13 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
       publicUrl,
       routes: [
         eventTypeRoutes({ db }),
+        scimClaimRenewalRoutes({
+          db,
+          publicUrl,
+          capabilities,
+          explicitScimClaims,
+          signup: signupPolicy,
+        }),
         ssoRoutes({ db, capabilities }),
         ssoPolicyRoutes({ db, publicUrl, capabilities }),
         ssoRecoveryEnrollmentRoutes({
@@ -333,26 +371,23 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
           configurationKey,
           privateTargets: [],
           send: idp.send,
+          explicitScimClaims,
         }),
       ],
       ssoTeamReads: enforceTeamSso ? { db, capabilities } : undefined,
       ssoMailboxProof: mailboxProofRoutes({
         db,
         capabilities,
-        queue: {
-          async enqueue(_name, payload) {
-            mailboxJobs.push(MailboxProofEmailPayload.parse(payload))
-            return 'job'
-          },
-        },
+        queue: mailboxProofQueue,
       }),
-      ssoOidcSignIn: oidcSignInRoutes({
+      ssoOidcSignIn: oidcSignIn.oidcSignInRoutes({
         db,
         capabilities,
         configurationKey,
         privateTargets: [],
         send: idp.send,
         signup: signupPolicy,
+        explicitScimClaims,
         ...(scimClaims && { scimClaims: scimClaimCompletion }),
         readSession: async (headers) =>
           (
@@ -363,7 +398,70 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
           )?.session,
         session: { secret, ...(expiresIn !== undefined && { expiresIn }) },
       }),
+      ...(scimResourcesEnabled && {
+        scim: {
+          db,
+          enabled: true,
+          resources: (request) => groups(request) ?? users(request) ?? replaceUser(request),
+        },
+      }),
     })
+  }
+
+  function productionInstance() {
+    const config = loadConfig({
+      DATABASE_URL: owned.url,
+      BETTER_AUTH_SECRET: secret,
+      PUBLIC_URL: publicUrl,
+      SSO_ENCRYPTION_KEY: configurationKey.toString('base64'),
+      SIGNUP: 'open',
+    })
+    const unavailable = async (): Promise<never> => {
+      throw new Error('Unexpected collaborator in production OIDC flow')
+    }
+    const invitationMailLimits = { secret }
+    const authOptions = productionAuthOptions({
+      config,
+      pool: authPool,
+      db,
+      mailer: { send: unavailable },
+      invitationDelivery: {
+        db,
+        queue: {
+          enqueue: unavailable,
+          retireExpiredInvitationEmailJobs: unavailable,
+          hasLiveInvitationEmailJob: unavailable,
+        },
+      },
+      invitationMailLimits,
+      jobs: { enqueue: unavailable },
+    })
+    const authentication = createAuth(authOptions)
+    const productionApp = createApp(
+      productionAppOptions({
+        config,
+        db,
+        auth: authentication,
+        resolveCaller: createCallerResolver({ auth: authentication, db }),
+        resolveMcpOAuth: unavailable,
+        checkDb: unavailable,
+        waitlist: { verify: unavailable, remove: unavailable },
+        invitationMailLimits,
+        webhookSettings: { enabled: false },
+        webhookQueue: { enqueue: unavailable },
+        notify: unavailable,
+        notifyAttendeeNoShow: unavailable,
+        googleCalendar: undefined,
+        microsoftCalendar: undefined,
+        zoomConference: undefined,
+        enqueueCalendarSync: unavailable,
+        enqueueCalendarWritebackRecovery: unavailable,
+        mailboxProofQueue,
+        scimMappingNotices: { enqueue: unavailable },
+        enqueueScimInvitation: unavailable,
+      }),
+    )
+    return { app: productionApp, authOptions }
   }
 
   function configuration(
@@ -755,12 +853,15 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
       attemptId: expect.any(String),
       proofMethods,
     })
-    const binding = response.headers
-      .getSetCookie()
-      .find((value) => value.startsWith(`${bindingCookie}=`))
+    const jar = new Map<string, string>()
+    for (const cookie of [...cookies.split('; '), ...response.headers.getSetCookie()]) {
+      const pair = cookie.split(';')[0] ?? ''
+      const separator = pair.indexOf('=')
+      if (separator > 0) jar.set(pair.slice(0, separator), pair)
+    }
     return {
       id: challenge.attemptId,
-      cookie: binding ? `${cookies}; ${binding.split(';')[0]}` : cookies,
+      cookie: [...jar.values()].join('; '),
     }
   }
 
@@ -920,8 +1021,13 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     return { issued, delegated }
   }
 
-  async function startLink(providerId: string, challenge: MailboxAttempt): Promise<Attempt> {
+  async function startLink(
+    providerId: string,
+    challenge: MailboxAttempt,
+    body: Record<string, unknown> = {},
+  ): Promise<Attempt> {
     const response = await linkRequest(providerId, challenge.cookie, {
+      ...body,
       proofAttemptId: challenge.id,
     })
     expect(response.status).toBe(200)
@@ -1744,17 +1850,17 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     expect(recoveryJobs).toEqual([])
   })
 
-  it('refuses administrative link retirement without OIDC step-up on an enforced team', async () => {
+  it('refuses administrative link retirement when step-up is off on an enforced team', async () => {
     const f = await stepUpFixture()
     const target = await recoveryTarget(f, fixture.member)
     await enforceSso()
     // Exercise the route's fresh-proof gate independently of the outer team gate.
-    const samlOnly = instance({ enabled: false, samlEnabled: true, enforceTeamSso: false })
+    const settingOff = instance({ enabled: false, operatorSetting: true, enforceTeamSso: false })
     const response = await recoveryRequest(
       removeLinkPath(f.providerId, target.link.id),
       f.owner.cookie,
       {},
-      { request: samlOnly },
+      { request: settingOff },
     )
     expect(response.status).toBe(403)
     expect(await response.json()).toEqual({ error: 'sso_required' })
@@ -2892,6 +2998,31 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     expect((await audit()).map(({ action }) => action)).toEqual([failureAction])
   })
 
+  it('does not audit a callback failure for a provider deleted during token exchange', async () => {
+    const f = await provider()
+    const attempt = await start(f.providerId)
+    const code = idp.issue(
+      attempt,
+      { sub: 'synthetic-subject', nonce: 'wrong-nonce' },
+      async () => {
+        // The provider is retained until its owning team is deleted.
+        await db.deleteFrom('auth.organization').where('id', '=', fixture.team).execute()
+      },
+    )
+
+    await refusal(await callback(attempt, code))
+
+    expect(idp.exchange).toHaveBeenCalledOnce()
+    expect(
+      await db
+        .selectFrom('sso_providers')
+        .select('id')
+        .where('id', '=', f.providerId)
+        .executeTakeFirst(),
+    ).toBeUndefined()
+    expect(await audit()).toEqual([])
+  })
+
   it('rolls back the session and proof when the success event cannot commit', async () => {
     const f = await linked()
     const attempt = await start(f.providerId)
@@ -3565,12 +3696,74 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
         connection_id: connection.id,
         scim_user_id: entry.id,
         invitation_id: invitation.id,
+        purpose: 'invitation',
         work_email: email,
         expires_at: at(300),
       })
       .execute()
     return { invitationId: invitation.id, entryId: entry.id }
   }
+
+  it('wires invitation-only SCIM claims into OIDC and Better Auth with production defaults', () => {
+    const oidcRoutes = vi.spyOn(oidcSignIn, 'oidcSignInRoutes')
+    try {
+      const { authOptions } = productionInstance()
+      const invitationOnly = { invitation: scimClaimCompletion.invitation }
+      expect(oidcRoutes).toHaveBeenCalledTimes(1)
+      const oidcOptions = oidcRoutes.mock.lastCall?.[0]
+      expect(oidcOptions?.capabilities).toMatchObject({
+        ssoOidcEnabled: true,
+        ssoSamlEnabled: true,
+        scimResourcesEnabled: true,
+      })
+      expect(authOptions.scimResourcesEnabled).toBe(true)
+      expect(oidcOptions?.scimClaims).toStrictEqual(invitationOnly)
+      expect(oidcOptions?.explicitScimClaims).toBeUndefined()
+      expect(authOptions.scimClaims).toStrictEqual(invitationOnly)
+    } finally {
+      oidcRoutes.mockRestore()
+    }
+  })
+
+  it('completes the SCIM claim through production OIDC invitation acceptance', async () => {
+    vi.mocked(sendSsoRequest).mockImplementation(idp.send)
+    app = productionInstance().app
+    const f = await provider()
+    const invitation = await issueInvitation(f.email, true)
+    const { pending } = await pendingAdmission(f, { email_verified: true })
+    await expectCompletionRefused(await acceptInvitation(pending, invitation.invitationId))
+    await proveMailbox(pending)
+
+    const accepted = await acceptInvitation(pending, invitation.invitationId)
+    expect(accepted.status).toBe(200)
+    const result = (await accepted.json()) as { member: { id: string; userId: string } }
+    expect(result).toMatchObject({
+      invitation: { id: invitation.invitationId, status: 'accepted' },
+      member: { id: expect.any(String), userId: expect.any(String), organizationId: fixture.team },
+    })
+    const claim = await db
+      .selectFrom('scim_user_claims as claim')
+      .innerJoin('scim_users as entry', 'entry.id', 'claim.scim_user_id')
+      .select([
+        'entry.id',
+        'entry.linked_user_id',
+        'entry.linked_member_id',
+        'claim.completed_at',
+        'claim.invalidated_at',
+      ])
+      .where('claim.invitation_id', '=', invitation.invitationId)
+      .executeTakeFirstOrThrow()
+    expect(claim).toEqual({
+      id: invitation.entryId,
+      linked_user_id: result.member.userId,
+      linked_member_id: result.member.id,
+      completed_at: expect.any(Date),
+      invalidated_at: null,
+    })
+    expect((await audit()).filter(({ action }) => action === 'scim_user.claimed')).toEqual([
+      expect.objectContaining({ target_id: claim.id, actor_id: result.member.userId }),
+    ])
+  })
 
   async function claimLinked(entryId: string | undefined) {
     if (!entryId) return null
@@ -4218,102 +4411,1264 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     expect(await effects()).toEqual(before)
   })
 
-  it.each(['live', 'expired', 'ambiguous', 'blocked', 'paused'] as const)(
-    'binds only a single eligible uninvited User claim through OIDC self-link (%s)',
-    async (state) => {
-      const f = await enrollment()
-      const pending = await prepareLink(f)
-      const connection = await db
-        .insertInto('scim_connections')
-        .values({ organization_id: fixture.team })
-        .returning('id')
-        .executeTakeFirstOrThrow()
-      for (let index = 0; index < (state === 'ambiguous' ? 2 : 1); index++) {
-        const entry = await db
-          .insertInto('scim_users')
-          .values({
-            organization_id: fixture.team,
-            connection_id: connection.id,
-            user_name: `pending-${index}`,
-            work_email: f.email,
-          })
-          .returning('id')
-          .executeTakeFirstOrThrow()
-        await db
-          .insertInto('scim_user_claims')
-          .values({
-            organization_id: fixture.team,
-            connection_id: connection.id,
-            scim_user_id: entry.id,
-            work_email: f.email,
-            ...(state === 'expired' && { created_at: at(-49 * 3_600) }),
-            expires_at: state === 'expired' ? at(-3_600) : at(300),
-          })
-          .execute()
-      }
-      if (state === 'blocked')
-        await db
-          .insertInto('scim_membership_blocks')
-          .values({
-            organization_id: fixture.team,
-            identity_email: f.email,
-            source: 'local',
-            kind: 'removal',
-          })
-          .execute()
+  const scimLinkIntent = { claimIntent: 'scim_enrollment' }
 
-      const oidcApp = instance({ scimClaims: state !== 'paused' })
-      const response = await complete(pending, {}, oidcApp)
-      if (state === 'blocked') await expectCompletionRefused(response)
-      else {
-        expect(response.status).toBe(302)
-        expect(response.headers.get('location')).toBe('/app/settings')
-        await expectCompletionRefused(await complete(pending, {}, oidcApp))
-      }
-      const claims = await db
-        .selectFrom('scim_user_claims as claim')
-        .innerJoin('scim_users as entry', 'entry.id', 'claim.scim_user_id')
-        .select([
-          'entry.id',
-          'entry.linked_user_id',
-          'entry.linked_member_id',
-          'claim.completed_at',
-        ])
-        .where('claim.connection_id', '=', connection.id)
-        .execute()
-      const events = await audit()
-      expect(events.filter(({ action }) => action === 'sso_link.linked')).toHaveLength(
-        state === 'blocked' ? 0 : 1,
+  async function claimConnection(providerId?: string, organizationId = fixture.team) {
+    return db
+      .insertInto('scim_connections')
+      .values({ organization_id: organizationId, sso_provider_id: providerId })
+      .returning(['id', 'organization_id'])
+      .executeTakeFirstOrThrow()
+  }
+
+  async function pendingScimClaim(
+    connection: Awaited<ReturnType<typeof claimConnection>>,
+    mailbox: string,
+    purpose:
+      | 'sso_enrollment'
+      | 'invitation'
+      | 'retained_member_readmission'
+      | null = 'sso_enrollment',
+    {
+      trx = db,
+      active = true,
+      invitationId,
+    }: { trx?: Db; active?: boolean; invitationId?: string } = {},
+  ) {
+    const scope = { organization_id: connection.organization_id, connection_id: connection.id }
+    const entry = await trx
+      .insertInto('scim_users')
+      .values({ ...scope, user_name: randomUUID(), work_email: mailbox, active })
+      .returning(['id'])
+      .executeTakeFirstOrThrow()
+    const values = {
+      ...scope,
+      scim_user_id: entry.id,
+      invitation_id: invitationId ?? null,
+      work_email: mailbox,
+      expires_at: (
+        await trx
+          .selectNoFrom(sql<string>`(clock_timestamp() + interval '48 hours')::text`.as('deadline'))
+          .executeTakeFirstOrThrow()
+      ).deadline,
+    }
+    const claim =
+      purpose === null
+        ? await db.transaction().execute((trx) => insertHistoricalScimClaim(trx, values))
+        : await trx
+            .insertInto('scim_user_claims')
+            .values({ ...values, purpose })
+            .returningAll()
+            .executeTakeFirstOrThrow()
+    return { entry, directoryClaim: claim, values }
+  }
+
+  async function competingInvitationClaim(
+    {
+      connection,
+      email,
+    }: Pick<Awaited<ReturnType<typeof scimClaimFixture>>, 'connection' | 'email'>,
+    trx = db,
+  ) {
+    const invitation = await trx
+      .insertInto('auth.invitation')
+      .values({
+        inviterId: fixture.admin,
+        organizationId: fixture.team,
+        role: 'member',
+        status: 'pending',
+        email,
+        expiresAt: at(300),
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    return pendingScimClaim(connection, email, 'invitation', {
+      trx,
+      active: false,
+      invitationId: invitation.id,
+    })
+  }
+
+  const claimAttachment = (claimId: string) =>
+    db
+      .selectFrom('scim_user_claims as claim')
+      .innerJoin('scim_users as entry', 'entry.id', 'claim.scim_user_id')
+      .select([
+        'entry.linked_user_id',
+        'entry.linked_member_id',
+        'claim.completed_at',
+        'claim.invalidated_at',
+      ])
+      .where('claim.id', '=', claimId)
+      .executeTakeFirstOrThrow()
+
+  const unattached = {
+    linked_user_id: null,
+    linked_member_id: null,
+    completed_at: null,
+    invalidated_at: null,
+  }
+
+  async function scimClaimFixture() {
+    app = instance({ explicitScimClaims: true })
+    const f = await enrollment()
+    const connection = await claimConnection(f.providerId)
+    return { ...f, connection, ...(await pendingScimClaim(connection, f.email)) }
+  }
+
+  async function scimDirectory() {
+    const token = `scim_${randomBytes(32).toString('base64url')}`
+    await db
+      .insertInto('scim_provisioning_tokens')
+      .values({
+        name: 'Synthetic directory',
+        organization_id: fixture.team,
+        token_hash: createHash('sha256').update(token).digest('base64url'),
+      })
+      .execute()
+    return (path: string, method = 'GET', body?: object) =>
+      app.request(new URL(`/scim/v2/${fixture.team}/${path}`, publicUrl), {
+        method,
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/scim+json' },
+        ...(body && { body: JSON.stringify(body) }),
+      })
+  }
+
+  const patchUser = (path: string, value: unknown) => ({
+    schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'],
+    Operations: [{ op: 'replace', path, value }],
+  })
+
+  async function claimMailEffects() {
+    const { requests, deliveries, sends } = await db
+      .selectNoFrom([
+        sql<string>`(select count(*) from invitation_email_requests)`.as('requests'),
+        sql<string>`(select count(*) from invitation_deliveries)`.as('deliveries'),
+        sql<string>`(select count(*) from notification_email_sends)`.as('sends'),
+      ])
+      .executeTakeFirstOrThrow()
+    return {
+      requests,
+      deliveries,
+      sends,
+      mailboxJobs: [...mailboxJobs],
+      recoveryJobs: [...recoveryJobs],
+    }
+  }
+
+  const claimLifecycleAudit = async () =>
+    (await audit()).filter(
+      ({ action }) => action.startsWith('scim_') || action === 'sso_link.linked',
+    )
+
+  async function claimProof(
+    providerId: string,
+    input: Record<string, unknown> = scimLinkIntent,
+    actorCookie?: string,
+  ) {
+    const cookie = actorCookie ?? (await browserSession(fixture.member)).cookie
+    return freshProofChallenge(await linkRequest(providerId, cookie, input), cookie)
+  }
+
+  async function prepareClaim(
+    f: Awaited<ReturnType<typeof enrollment>>,
+    input: Record<string, unknown> = scimLinkIntent,
+  ) {
+    const challenge = await claimProof(f.providerId, input)
+    await proveMailbox(challenge)
+    const attempt = await startLink(f.providerId, challenge, input)
+    return pendingLink(attempt, idp.issue(attempt, f.claims))
+  }
+
+  it('keeps ordinary OIDC self-link ordinary even with a matching live SCIM claim', async () => {
+    const f = await scimClaimFixture()
+    const pending = await prepareLink(f)
+    expect((await complete(pending)).status).toBe(302)
+    expect((await audit()).map(({ action }) => action)).toContain('sso_link.linked')
+    expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
+    expect((await audit()).map(({ action }) => action)).not.toContain('scim_user.claimed')
+  })
+
+  it('requires a fresh member proof and OIDC attempt to attach a renewed claim', async () => {
+    const f = await scimClaimFixture()
+    const input = { ...scimLinkIntent, scimUserId: f.entry.id }
+    const pending = await prepareClaim(f, input)
+    const oldProof = await claimProof(f.providerId, input)
+    await proveMailbox(oldProof)
+    // Maintain the original 48-hour duration while moving the predecessor past expiry.
+    await sql`
+      UPDATE scim_user_claims
+      SET created_at = clock_timestamp() - interval '49 hours',
+        expires_at = clock_timestamp() - interval '1 hour'
+      WHERE id = ${f.directoryClaim.id}::uuid`.execute(db)
+    const renewalPath = `/api/v1/organizations/${fixture.team}/provisioning/users/${f.entry.id}/renew-claim`
+    const renewalInput = {
+      predecessorClaimId: f.directoryClaim.id,
+      expectedAdmissionRevision: 1,
+      expectedBindingRevision: 1,
+    }
+    const owner = await browserSession(fixture.owner)
+    const renew = (cookie: string, proofAttemptId?: string) =>
+      post(
+        { ...renewalInput, proofAttemptId },
+        app,
+        { cookie, 'X-Expected-Organization-Id': fixture.team },
+        renewalPath,
       )
-      const activity = events.filter(({ action }) => action === 'scim_user.claimed')
-      if (state === 'live') {
-        expect(claims).toEqual([
-          {
-            id: expect.any(String),
-            linked_user_id: fixture.member,
-            linked_member_id: fixture.memberMember,
-            completed_at: expect.any(Date),
-          },
-        ])
-        expect(activity).toEqual([
-          expect.objectContaining({
-            target_id: claims[0]?.id,
-            actor_id: fixture.member,
-            credential_type: 'session',
-          }),
-        ])
-      } else {
-        expect(claims.length).toBe(state === 'ambiguous' ? 2 : 1)
-        for (const claim of claims)
-          expect(claim).toMatchObject({
-            linked_user_id: null,
-            linked_member_id: null,
-            completed_at: null,
-          })
-        expect(activity).toEqual([])
-      }
+    const ownerProof = await freshProofChallenge(await renew(owner.cookie), owner.cookie)
+    await proveMailbox(ownerProof)
+    expect((await renew(ownerProof.cookie, ownerProof.id)).status).toBe(204)
+    const successor = await db
+      .selectFrom('scim_user_claims')
+      .select('id')
+      .where('scim_user_id', '=', f.entry.id)
+      .where('invalidated_at', 'is', null)
+      .executeTakeFirstOrThrow()
+    expect(successor.id).not.toBe(f.directoryClaim.id)
+
+    const before = await effects()
+    const events = await claimLifecycleAudit()
+    const mail = await claimMailEffects()
+    await expectCompletionRefused(
+      await linkRequest(f.providerId, oldProof.cookie, { ...input, proofAttemptId: oldProof.id }),
+    )
+    await expectCompletionRefused(await complete(pending))
+    expect((await attemptRow(oldProof)).consumed_at).toBeNull()
+    expect((await attemptRow(pending)).consumed_at).toBeNull()
+    expect(await claimAttachment(successor.id)).toEqual(unattached)
+    expect(await effects()).toEqual(before)
+    expect(await claimLifecycleAudit()).toEqual(events)
+    expect(await claimMailEffects()).toEqual(mail)
+
+    expect((await complete(await prepareClaim(f, input))).status).toBe(302)
+    expect(await claimAttachment(successor.id)).toEqual({
+      ...unattached,
+      linked_user_id: fixture.member,
+      linked_member_id: fixture.memberMember,
+      completed_at: expect.any(Date),
+    })
+    expect(await claimAttachment(f.directoryClaim.id)).toMatchObject({
+      completed_at: null,
+      invalidated_at: expect.any(Date),
+    })
+    expect((await claimLifecycleAudit()).map(({ action }) => action)).toEqual([
+      'scim_user.claim_renewed',
+      'sso_link.linked',
+      'scim_user.claimed',
+    ])
+  })
+
+  it('attaches a same-mailbox personal account only after its exact ordinary invitation and independent proof', async () => {
+    const f = await scimClaimFixture()
+    app = instance({ scimClaims: true, explicitScimClaims: true })
+    const directory = await scimDirectory()
+    const userPath = `Users/${f.entry.id}`
+    const provisioned = await directory(userPath)
+    expect(provisioned.status).toBe(200)
+    const projection = await provisioned.json()
+    const { invitationId } = await issueInvitation(f.email, false)
+    await db.deleteFrom('auth.member').where('id', '=', fixture.memberMember).execute()
+    const personal = await ensurePersonalOrganization(db, fixture.member)
+    const actor = await browserSession(fixture.member, personal)
+    const before = await effects()
+    const mail = await claimMailEffects()
+
+    const ordinary = await pendingAdmission(f, { ...f.claims, email_verified: true })
+    await expectCompletionRefused(await complete(ordinary.pending))
+    expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
+    expect(await effects()).toEqual(before)
+    expect((await linkRequest(f.providerId, actor.cookie, scimLinkIntent)).status).toBe(403)
+
+    const admitted = await post(
+      { invitationId },
+      app,
+      { cookie: actor.cookie },
+      acceptInvitationPath,
+    )
+    expect(admitted.status).toBe(200)
+    const { member } = (await admitted.json()) as {
+      member: { id: string; userId: string; role: string }
+    }
+    expect(member).toMatchObject({ id: expect.any(String), userId: fixture.member, role: 'member' })
+    expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
+    expect((await audit()).map(({ action }) => action)).toContain('membership.accepted')
+    expect(await claimLifecycleAudit()).toEqual([])
+    expect(await claimMailEffects()).toEqual(mail)
+
+    const challenge = await claimProof(f.providerId, scimLinkIntent, actor.cookie)
+    await proveMailbox(challenge)
+    const attempt = await startLink(f.providerId, challenge, scimLinkIntent)
+    const pending = await pendingLink(attempt, idp.issue(attempt, f.claims))
+    const beforeConfirmation = await effects()
+    const afterProofMail = await claimMailEffects()
+    expect((await complete(pending)).status).toBe(302)
+    expect(await effects()).toEqual({
+      ...beforeConfirmation,
+      links: String(Number(beforeConfirmation.links) + 1),
+    })
+    expect(await claimAttachment(f.directoryClaim.id)).toEqual({
+      ...unattached,
+      linked_user_id: fixture.member,
+      linked_member_id: member.id,
+      completed_at: expect.any(Date),
+    })
+    expect(await (await directory(userPath)).json()).toEqual(projection)
+    expect(await claimMailEffects()).toEqual(afterProofMail)
+    expect((await claimLifecycleAudit()).map(({ action }) => action)).toEqual([
+      'sso_link.linked',
+      'scim_user.claimed',
+    ])
+  })
+
+  it.each(['production', 'SCIM off', 'OIDC off'] as const)(
+    'refuses explicit OIDC claim intent with %s',
+    async (mode) => {
+      const f = await scimClaimFixture()
+      vi.mocked(sendSsoRequest).mockImplementation(idp.send)
+      app =
+        mode === 'production'
+          ? productionInstance().app
+          : instance({
+              explicitScimClaims: true,
+              scimResourcesEnabled: mode !== 'SCIM off',
+              enabled: mode !== 'OIDC off',
+              samlEnabled: true,
+              operatorSetting: true,
+            })
+      const actor = await browserSession(fixture.member)
+      const response = await linkRequest(f.providerId, actor.cookie, scimLinkIntent)
+      expect(response.status).toBe(404)
+      expect(await response.json()).toMatchObject({
+        error: mode === 'OIDC off' ? 'sso_disabled' : 'scim_resources_disabled',
+      })
+      expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
+      expect(idp.send).not.toHaveBeenCalled()
     },
   )
+
+  it('attaches the unique proven mailbox without an ID and waits for an authorized Group write', async () => {
+    const f = await scimClaimFixture()
+    const child = await createTestTeam(db, [
+      { user: await createTestUser(db, 'Child team owner'), role: 'owner' },
+    ])
+    const externalId = randomUUID()
+    const directory = await scimDirectory()
+    await db
+      .insertInto('scim_team_mappings')
+      .values({
+        parent_organization_id: fixture.team,
+        child_organization_id: child.id,
+        connection_id: f.connection.id,
+        external_id: externalId,
+      })
+      .execute()
+    const group = await directory('Groups', 'POST', {
+      schemas: ['urn:ietf:params:scim:schemas:core:2.0:Group'],
+      externalId,
+      displayName: 'Mapped team',
+    })
+    expect(group.status).toBe(201)
+    const groupProjection = (await group.json()) as { id: string }
+    const { id: groupId } = groupProjection
+    const groupPath = `Groups/${groupId}`
+    const userPath = `Users/${f.entry.id}`
+    const readUser = await directory(userPath)
+    expect(readUser.status).toBe(200)
+    const projection = await readUser.json()
+    const addDirectoryMember = () =>
+      directory(groupPath, 'PATCH', {
+        schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'],
+        Operations: [{ op: 'add', path: 'members', value: [{ value: f.entry.id }] }],
+      })
+    const childMember = () =>
+      db
+        .selectFrom('auth.member')
+        .select(['id', 'role'])
+        .where('organizationId', '=', child.id)
+        .where('userId', '=', fixture.member)
+        .executeTakeFirst()
+    const childJournal = () =>
+      db.selectFrom('audit_events').selectAll().where('organization_id', '=', child.id).execute()
+
+    expect((await addDirectoryMember()).status).toBe(400)
+    const childEvents = await childJournal()
+    const pending = await prepareClaim(f)
+    const before = await effects()
+    const response = await complete(pending)
+    expect(response.status).toBe(302)
+    expect(response.headers.get('location')).toBe('/app/settings')
+    expect(await effects()).toEqual({ ...before, links: String(Number(before.links) + 1) })
+    expect(await claimAttachment(f.directoryClaim.id)).toEqual({
+      ...unattached,
+      linked_user_id: fixture.member,
+      linked_member_id: fixture.memberMember,
+      completed_at: expect.any(Date),
+    })
+    expect(
+      (await audit()).filter(
+        ({ action }) => action === 'sso_link.linked' || action === 'scim_user.claimed',
+      ),
+    ).toMatchObject([
+      { action: 'sso_link.linked', actor_id: fixture.member, credential_type: 'session' },
+      {
+        action: 'scim_user.claimed',
+        actor_id: fixture.member,
+        credential_type: 'session',
+        target_id: f.entry.id,
+        details: {},
+      },
+    ])
+    expect(await (await directory(userPath)).json()).toEqual(projection)
+    expect(await childMember()).toBeUndefined()
+    expect(await childJournal()).toEqual(childEvents)
+    const mail = await claimMailEffects()
+    await sql`ALTER TABLE audit_events ADD CONSTRAINT fixture_no_child_roster_addition
+      CHECK (action <> 'scim_membership.added') NOT VALID`.execute(db)
+    try {
+      expect((await addDirectoryMember()).status).toBe(500)
+      expect(await childMember()).toBeUndefined()
+      expect(await childJournal()).toEqual(childEvents)
+      expect(await (await directory(groupPath)).json()).toEqual(groupProjection)
+    } finally {
+      await sql`ALTER TABLE audit_events DROP CONSTRAINT fixture_no_child_roster_addition`.execute(
+        db,
+      )
+    }
+    expect((await addDirectoryMember()).status).toBe(200)
+    const rostered = await childMember()
+    expect(rostered).toMatchObject({ id: expect.any(String), role: 'member' })
+    expect(
+      (await childJournal()).filter(({ action }) => action === 'scim_membership.added'),
+    ).toMatchObject([
+      { actor_type: 'system', actor_id: 'scim', target_id: rostered?.id, details: {} },
+    ])
+    expect(await claimMailEffects()).toEqual(mail)
+  })
+
+  it.each([
+    'wrong ID',
+    'other connection',
+    'other mailbox',
+    'wrong provider',
+    'historical',
+    'invitation',
+    'retained member',
+    'active competing claim',
+    'inactive competing claim',
+    'invitation-bound competing claim',
+  ] as const)(
+    'gives the same mailbox challenge and refuses attachment after proof for %s',
+    async (scenario) => {
+      const f = await enrollment()
+      const otherProvider = scenario === 'wrong provider' ? await provider() : null
+      const connection = await claimConnection(otherProvider?.providerId ?? f.providerId)
+      app = instance({ explicitScimClaims: true })
+      const purpose =
+        scenario === 'historical'
+          ? null
+          : scenario === 'invitation'
+            ? 'invitation'
+            : scenario === 'retained member'
+              ? 'retained_member_readmission'
+              : 'sso_enrollment'
+      const pending = await pendingScimClaim(
+        connection,
+        scenario === 'other mailbox' ? `other@${f.claim.name}` : f.email,
+        purpose,
+      )
+      let input: Record<string, unknown> = scimLinkIntent
+      if (scenario === 'wrong ID') input = { ...scimLinkIntent, scimUserId: randomUUID() }
+      if (scenario === 'other connection') {
+        const foreign = await claimConnection(undefined, fixture.otherTeam)
+        const other = await pendingScimClaim(foreign, f.email)
+        input = { ...scimLinkIntent, scimUserId: other.entry.id }
+      }
+      const competitor =
+        scenario === 'invitation-bound competing claim'
+          ? await competingInvitationClaim({ connection, email: f.email })
+          : scenario === 'active competing claim' || scenario === 'inactive competing claim'
+            ? await pendingScimClaim(connection, f.email, 'sso_enrollment', {
+                active: scenario === 'active competing claim',
+              })
+            : undefined
+      if (competitor) {
+        input = { ...scimLinkIntent, scimUserId: pending.entry.id }
+      }
+      const challenge = await claimProof(f.providerId, input)
+      await proveMailbox(challenge)
+      const before = await effects()
+      const journal = await claimLifecycleAudit()
+      const mail = await claimMailEffects()
+      await expectCompletionRefused(
+        await linkRequest(f.providerId, challenge.cookie, {
+          ...input,
+          proofAttemptId: challenge.id,
+        }),
+      )
+      expect(await claimAttachment(pending.directoryClaim.id)).toEqual(unattached)
+      if (competitor)
+        expect(await claimAttachment(competitor.directoryClaim.id)).toEqual(unattached)
+      expect(await effects()).toEqual(before)
+      expect(await claimLifecycleAudit()).toEqual(journal)
+      expect(await claimMailEffects()).toEqual(mail)
+      expect(idp.send).not.toHaveBeenCalled()
+    },
+  )
+
+  it('requires explicit intent with an entry ID and freezes an absent candidate across mailbox proof', async () => {
+    const f = await enrollment()
+    const connection = await claimConnection(f.providerId)
+    app = instance({ explicitScimClaims: true })
+    const actor = await browserSession(fixture.member)
+    const response = await linkRequest(f.providerId, actor.cookie, { scimUserId: randomUUID() })
+    expect(response.status).toBe(400)
+    const challenge = await claimProof(f.providerId, scimLinkIntent, actor.cookie)
+    const { directoryClaim } = await pendingScimClaim(connection, f.email)
+    await proveMailbox(challenge)
+    await expectCompletionRefused(
+      await linkRequest(f.providerId, challenge.cookie, {
+        ...scimLinkIntent,
+        proofAttemptId: challenge.id,
+      }),
+    )
+    expect(await claimAttachment(directoryClaim.id)).toEqual(unattached)
+  })
+
+  it.each(['initial proof', 'OIDC staging', 'confirmation'] as const)(
+    'refuses a competitor change at %s and requires a fresh ceremony after directory correction',
+    async (phase) => {
+      const f = await scimClaimFixture()
+      const directory = await scimDirectory()
+      const input = { ...scimLinkIntent, scimUserId: f.entry.id }
+      const correct = async (competitor: Awaited<ReturnType<typeof competingInvitationClaim>>) => {
+        const response = await directory(
+          `Users/${competitor.entry.id}`,
+          'PATCH',
+          patchUser('emails[type eq "work"].value', `corrected@${f.claim.name}`),
+        )
+        expect(response.status).toBe(200)
+        expect(await response.json()).toMatchObject({
+          id: competitor.entry.id,
+          active: false,
+          emails: [{ value: `corrected@${f.claim.name}`, type: 'work', primary: true }],
+        })
+        expect(await claimAttachment(competitor.directoryClaim.id)).toEqual({
+          ...unattached,
+          invalidated_at: expect.any(Date),
+        })
+      }
+      const attemptBeforeCorrection =
+        phase === 'initial proof' ? await competingInvitationClaim(f) : undefined
+      const challenge = await claimProof(f.providerId, input)
+      await proveMailbox(challenge)
+      if (attemptBeforeCorrection) {
+        await correct(attemptBeforeCorrection)
+        const journal = await claimLifecycleAudit()
+        const mail = await claimMailEffects()
+        await expectCompletionRefused(
+          await linkRequest(f.providerId, challenge.cookie, {
+            ...input,
+            proofAttemptId: challenge.id,
+          }),
+        )
+        expect(await claimLifecycleAudit()).toEqual(journal)
+        expect(await claimMailEffects()).toEqual(mail)
+      } else {
+        const attempt = await startLink(f.providerId, challenge, input)
+        const code = idp.issue(attempt, f.claims)
+        const pending = phase === 'confirmation' ? await pendingLink(attempt, code) : undefined
+        const competitor = await competingInvitationClaim(f)
+        const journal = await claimLifecycleAudit()
+        const mail = await claimMailEffects()
+        if (pending) {
+          await expectCompletionRefused(await complete(pending))
+          expect((await attemptRow(pending)).consumed_at).toBeNull()
+        } else await refusal(await callback(attempt, code))
+        expect(await claimAttachment(competitor.directoryClaim.id)).toEqual(unattached)
+        expect(await claimLifecycleAudit()).toEqual(journal)
+        expect(await claimMailEffects()).toEqual(mail)
+        await correct(competitor)
+      }
+      expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
+      const pending = await prepareClaim(f, input)
+      const mail = await claimMailEffects()
+      expect((await complete(pending)).status).toBe(302)
+      expect(await claimAttachment(f.directoryClaim.id)).toEqual({
+        ...unattached,
+        linked_user_id: fixture.member,
+        linked_member_id: fixture.memberMember,
+        completed_at: expect.any(Date),
+      })
+      expect(await claimMailEffects()).toEqual(mail)
+      expect((await claimLifecycleAudit()).map(({ action }) => action)).toEqual([
+        'scim_user.updated',
+        'sso_link.linked',
+        'scim_user.claimed',
+      ])
+    },
+  )
+
+  it('allows enrollment when the only other claims are expired or in another organization', async () => {
+    const f = await scimClaimFixture()
+    const expired = await competingInvitationClaim(f)
+    await db
+      .updateTable('scim_user_claims')
+      .set({
+        created_at: sql`clock_timestamp() - interval '49 hours'`,
+        expires_at: sql`clock_timestamp() - interval '1 hour'`,
+      })
+      .where('id', '=', expired.directoryClaim.id)
+      .execute()
+    const foreign = await pendingScimClaim(
+      await claimConnection(undefined, fixture.otherTeam),
+      f.email,
+    )
+    const pending = await prepareClaim(f)
+    const mail = await claimMailEffects()
+    expect((await complete(pending)).status).toBe(302)
+    expect(await claimAttachment(f.directoryClaim.id)).toMatchObject({
+      linked_user_id: fixture.member,
+      linked_member_id: fixture.memberMember,
+      completed_at: expect.any(Date),
+    })
+    for (const stale of [expired, foreign])
+      expect(await claimAttachment(stale.directoryClaim.id)).toEqual(unattached)
+    expect(await claimMailEffects()).toEqual(mail)
+    expect((await claimLifecycleAudit()).map(({ action }) => action)).toEqual([
+      'sso_link.linked',
+      'scim_user.claimed',
+    ])
+  })
+
+  it('refuses explicit claim attachment from an OIDC sign-in session after fresh mailbox proof', async () => {
+    const f = await linked()
+    app = instance({ explicitScimClaims: true })
+    const connection = await claimConnection(f.providerId)
+    const { entry, directoryClaim } = await pendingScimClaim(connection, f.email)
+    const signIn = await start(f.providerId)
+    const signedIn = await callback(signIn, idp.issue(signIn, f.claims))
+    expect(signedIn.status).toBe(302)
+    expect(signedIn.headers.get('location')).toBe('/app/bookings?tab=next#recent')
+    const browserProof = await proof(f.providerId)
+    expect(browserProof).toMatchObject({
+      user_id: fixture.member,
+      link_id: f.link.id,
+      session_id: expect.any(String),
+    })
+
+    const input = { ...scimLinkIntent, scimUserId: entry.id }
+    const challenge = await claimProof(f.providerId, input, sessionCookie(signedIn))
+    await proveMailbox(challenge)
+    const attempt = await attemptRow(challenge)
+    expect(attempt.session_id).toBe(browserProof.session_id)
+    const before = await effects()
+    const events = await audit()
+    await expectCompletionRefused(
+      await linkRequest(f.providerId, challenge.cookie, { ...input, proofAttemptId: challenge.id }),
+    )
+    expect(await claimAttachment(directoryClaim.id)).toEqual(unattached)
+    expect(await effects()).toEqual(before)
+    expect(await audit()).toEqual(events)
+    expect((await attemptRow(challenge)).consumed_at).toBeNull()
+  })
+
+  it('refuses confirmation when the account is already attached to another live SCIM User', async () => {
+    const f = await scimClaimFixture()
+    const pending = await prepareClaim(f, { ...scimLinkIntent, scimUserId: f.entry.id })
+    const existing = await db
+      .insertInto('scim_users')
+      .values({
+        organization_id: fixture.team,
+        connection_id: f.connection.id,
+        user_name: randomUUID(),
+        active: true,
+        linked_user_id: fixture.member,
+        linked_member_id: fixture.memberMember,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow()
+    const before = await effects()
+    const events = await audit()
+
+    await expectCompletionRefused(await complete(pending))
+    expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
+    expect(
+      await db
+        .selectFrom('scim_users')
+        .selectAll()
+        .where('id', '=', existing.id)
+        .executeTakeFirst(),
+    ).toEqual(existing)
+    expect(await effects()).toEqual(before)
+    expect(await audit()).toEqual(events)
+    expect((await attemptRow(pending)).consumed_at).toBeNull()
+  })
+
+  it.each(['owner', 'admin', 'member,admin'] as const)(
+    'refuses an explicit claim with protected role %s',
+    async (role) => {
+      const f = await scimClaimFixture()
+      await db
+        .updateTable('auth.member')
+        .set({ role })
+        .where('id', '=', fixture.memberMember)
+        .execute()
+      const actor = await browserSession(fixture.member)
+      const response = await linkRequest(f.providerId, actor.cookie, scimLinkIntent)
+      expect(response.status).toBe(403)
+      expect(await response.json()).toMatchObject({ error: 'team_management_access_denied' })
+      expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
+    },
+  )
+
+  it.each(['admin', 'member,admin', 'owner'] as const)(
+    'refuses explicit claim confirmation after promotion to %s',
+    async (role) => {
+      const f = await scimClaimFixture()
+      const pending = await prepareClaim(f)
+      await db
+        .updateTable('auth.member')
+        .set({ role })
+        .where('id', '=', fixture.memberMember)
+        .execute()
+      const before = await effects()
+      const journal = await audit()
+      const attempt = await attemptRow(pending)
+      expect(attempt.consumed_at).toBeNull()
+
+      await expectCompletionRefused(await complete(pending))
+
+      expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
+      expect(await effects()).toEqual(before)
+      expect(await audit()).toEqual(journal)
+      expect(await attemptRow(pending)).toEqual(attempt)
+    },
+  )
+
+  it('refuses copied attempt IDs and wrong browser, account, session or provider in the explicit claim flow', async () => {
+    const f = await scimClaimFixture()
+    const otherProvider = await provider()
+    const original = await browserSession(fixture.member)
+    const otherAccount = await browserSession(fixture.admin)
+    const otherSession = await browserSession(fixture.member)
+    const input = { ...scimLinkIntent, scimUserId: f.entry.id }
+    const challenge = await claimProof(f.providerId, input, original.cookie)
+    await proveMailbox(challenge)
+    const attempt = await startLink(f.providerId, challenge, input)
+    const code = idp.issue(attempt, f.claims)
+    const authorization = await attemptRow(attempt)
+    const before = await effects()
+    const journal = await claimLifecycleAudit()
+    const mail = await claimMailEffects()
+    await refusal(await callback(attempt, code, { providerId: otherProvider.providerId }))
+    expect(idp.exchange).not.toHaveBeenCalled()
+    expect(await attemptRow(attempt)).toEqual(authorization)
+    const pending = await pendingLink(attempt, code)
+    const binding = pending.cookie
+      .split('; ')
+      .find((cookie) => cookie.startsWith(`${bindingCookie}=`))
+    expect(binding).toBeDefined()
+    const otherBrowser = `${bindingCookie}=${randomBytes(32).toString('base64url')}`
+    const pendingRow = await attemptRow(pending)
+    for (const cookie of [
+      pending.cookie,
+      `${original.cookie}; ${otherBrowser}; ${pending.completionCookie}`,
+      `${otherAccount.cookie}; ${binding}; ${pending.completionCookie}`,
+      `${otherSession.cookie}; ${binding}; ${pending.completionCookie}`,
+    ]) {
+      await expectCompletionRefused(await complete(pending, {}, app, { cookie }))
+      expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
+      expect(await attemptRow(pending)).toEqual(pendingRow)
+      expect(await effects()).toEqual(before)
+      expect(await claimLifecycleAudit()).toEqual(journal)
+      expect(await claimMailEffects()).toEqual(mail)
+    }
+    expect((await complete(pending)).status).toBe(302)
+    expect(await claimAttachment(f.directoryClaim.id)).toMatchObject({
+      linked_user_id: fixture.member,
+      linked_member_id: fixture.memberMember,
+      completed_at: expect.any(Date),
+    })
+    await expectCompletionRefused(await complete(pending))
+    expect(await claimMailEffects()).toEqual(mail)
+    expect((await claimLifecycleAudit()).map(({ action }) => action)).toEqual([
+      'sso_link.linked',
+      'scim_user.claimed',
+    ])
+  })
+
+  it.each(['binding revision', 'User admission revision'] as const)(
+    'refuses an explicit claim after the %s changes and its state is restored',
+    async (fence) => {
+      const f = await scimClaimFixture()
+      const pending = await prepareClaim(f)
+      await db.transaction().execute(async (trx) => {
+        if (fence === 'binding revision') {
+          for (const providerId of [null, f.providerId])
+            await trx
+              .updateTable('scim_connections')
+              .set({ sso_provider_id: providerId })
+              .where('id', '=', f.connection.id)
+              .execute()
+        } else {
+          for (const active of [false, true])
+            await trx
+              .updateTable('scim_users')
+              .set({ active })
+              .where('id', '=', f.entry.id)
+              .execute()
+        }
+      })
+      await expectCompletionRefused(await complete(pending))
+      expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
+    },
+  )
+
+  it('refuses completion while a deleted-account mailbox tombstone is live', async () => {
+    const f = await scimClaimFixture()
+    const pending = await prepareClaim(f)
+    const oldAccount = await createTestUser(db, 'Former owner of this mailbox')
+    const blocker = await db
+      .insertInto('scim_membership_blocks')
+      .values({
+        organization_id: fixture.team,
+        user_id: oldAccount.id,
+        identity_email: f.email,
+        source: 'local',
+        kind: 'removal',
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    await db.deleteFrom('auth.user').where('id', '=', oldAccount.id).execute()
+    expect(
+      await db
+        .selectFrom('scim_membership_blocks')
+        .select(['user_id', 'identity_email', 'cleared_at'])
+        .where('id', '=', blocker.id)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({
+      user_id: null,
+      identity_email: f.email,
+      cleared_at: null,
+    })
+    const before = await effects()
+    const events = await claimLifecycleAudit()
+    const mail = await claimMailEffects()
+    await expectCompletionRefused(await complete(pending))
+    expect(await effects()).toEqual(before)
+    expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
+    expect((await attemptRow(pending)).consumed_at).toBeNull()
+    expect(await claimLifecycleAudit()).toEqual(events)
+    expect(await claimMailEffects()).toEqual(mail)
+  })
+
+  it.each([
+    ['local', 'removal'],
+    ['local', 'suspension'],
+    ['scim', 'suspension'],
+  ] as const)(
+    'refuses an explicit claim at confirmation while %s %s blocks the live account',
+    async (source, kind) => {
+      const f = await scimClaimFixture()
+      const pending = await prepareClaim(f)
+      const block = await db
+        .insertInto('scim_membership_blocks')
+        .values({
+          organization_id: fixture.team,
+          user_id: fixture.member,
+          // Keep the current account and its membership while simulating a blocker from its old mailbox.
+          identity_email: `previous@${f.claim.name}`,
+          source,
+          kind,
+          ...(source === 'scim' && { connection_id: f.connection.id, scim_user_id: f.entry.id }),
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow()
+      const before = await effects()
+      const events = await claimLifecycleAudit()
+      const mail = await claimMailEffects()
+      const attempt = await attemptRow(pending)
+      await expectCompletionRefused(await complete(pending))
+      expect(await effects()).toEqual(before)
+      expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
+      expect(await attemptRow(pending)).toEqual(attempt)
+      expect(await claimLifecycleAudit()).toEqual(events)
+      expect(await claimMailEffects()).toEqual(mail)
+      expect(
+        await db
+          .selectFrom('scim_membership_blocks')
+          .selectAll()
+          .where('id', '=', block.id)
+          .executeTakeFirst(),
+      ).toEqual(block)
+    },
+  )
+
+  it('refuses explicit confirmation for a subject bound to another account', async () => {
+    const f = await scimClaimFixture()
+    const pending = await prepareClaim(f)
+    const other = await db
+      .insertInto('sso_identity_links')
+      .values({
+        organization_id: fixture.team,
+        provider_id: f.providerId,
+        user_id: fixture.coOwner,
+        issuer,
+        subject: f.claims.sub,
+        proven_email: `other@${f.claim.name}`,
+        email_proven_at: at(-60),
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow()
+    const before = await effects()
+    const events = await claimLifecycleAudit()
+    const mail = await claimMailEffects()
+    await expectCompletionRefused(await complete(pending))
+    expect(await effects()).toEqual(before)
+    expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
+    expect((await attemptRow(pending)).consumed_at).toBeNull()
+    expect(await storedLink(other.id)).toEqual(other)
+    expect(await claimLifecycleAudit()).toEqual(events)
+    expect(await claimMailEffects()).toEqual(mail)
+  })
+
+  it('refuses replay of the staged attempt against a replacement claim for the same User', async () => {
+    const f = await scimClaimFixture()
+    const pending = await prepareClaim(f)
+    const successor = await db.transaction().execute(async (trx) => {
+      await trx
+        .updateTable('scim_user_claims')
+        .set({ invalidated_at: sql`clock_timestamp()` })
+        .where('id', '=', f.directoryClaim.id)
+        .execute()
+      return trx
+        .insertInto('scim_user_claims')
+        .values({ ...f.values, purpose: 'sso_enrollment' })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    })
+    const before = await effects()
+    await expectCompletionRefused(await complete(pending))
+    expect(await effects()).toEqual(before)
+    expect(await claimAttachment(successor.id)).toEqual(unattached)
+    expect((await attemptRow(pending)).consumed_at).toBeNull()
+    const fresh = await prepareClaim(f)
+    expect((await complete(fresh)).status).toBe(302)
+    await expectCompletionRefused(await complete(pending))
+  })
+
+  async function behindClaimTeamLock<T>(read: (pid: number) => Promise<T>): Promise<T> {
+    const blocker = await owned.pool.connect()
+    try {
+      await blocker.query('BEGIN')
+      const {
+        rows: [backend],
+      } = await blocker.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')
+      await blocker.query('SELECT id FROM auth.organization WHERE id = $1 FOR UPDATE', [
+        fixture.team,
+      ])
+      expect(backend?.pid).toEqual(expect.any(Number))
+      const pending = await read(backend?.pid as number)
+      await blocker.query('COMMIT')
+      return pending
+    } finally {
+      await blocker.query('ROLLBACK')
+      blocker.release()
+    }
+  }
+
+  async function orderClaimRequests(
+    first: () => Response | Promise<Response>,
+    second: typeof first,
+  ) {
+    const { responses } = await behindClaimTeamLock(async (pid) => {
+      const firstResponse = first()
+      await waitForBlocked(pid)
+      const secondResponse = second()
+      await waitForBlocked(pid, 2)
+      return { responses: [firstResponse, secondResponse] as const }
+    })
+    return Promise.all(responses)
+  }
+
+  it.each(['staging', 'confirmation'] as const)(
+    'refuses %s after reading the changed User admission revision under the User row lock',
+    async (phase) => {
+      const f = await scimClaimFixture()
+      const input = { ...scimLinkIntent, scimUserId: f.entry.id }
+      const challenge = await claimProof(f.providerId, input)
+      await proveMailbox(challenge)
+      const attempt = await startLink(f.providerId, challenge, input)
+      const code = idp.issue(attempt, f.claims)
+      const pending = phase === 'confirmation' ? await pendingLink(attempt, code) : undefined
+      const committedEntry = () =>
+        db
+          .selectFrom('scim_users')
+          .selectAll()
+          .where('id', '=', f.entry.id)
+          .executeTakeFirstOrThrow()
+      const entry = await committedEntry()
+      const before = await effects()
+      const journal = await claimLifecycleAudit()
+      const mail = await claimMailEffects()
+      const { response } = await db.transaction().execute(async (trx) => {
+        // Hold only the User row so a missing FOR UPDATE cannot hide behind the organization lock.
+        for (const active of [false, true])
+          await trx.updateTable('scim_users').set({ active }).where('id', '=', f.entry.id).execute()
+        const { pid } = await trx
+          .selectNoFrom(sql<number>`pg_backend_pid()`.as('pid'))
+          .executeTakeFirstOrThrow()
+        const response = Promise.resolve(pending ? complete(pending) : callback(attempt, code))
+        await waitForBlocked(pid)
+        return { response }
+      })
+      if (pending) {
+        await expectCompletionRefused(await response)
+        expect((await attemptRow(pending)).consumed_at).toBeNull()
+      } else await refusal(await response)
+      expect(await committedEntry()).toEqual({
+        ...entry,
+        admission_revision: entry.admission_revision + 2,
+      })
+      expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
+      expect(await effects()).toEqual(before)
+      expect(await claimLifecycleAudit()).toEqual(journal)
+      expect(await claimMailEffects()).toEqual(mail)
+    },
+  )
+
+  it('spends a pending OIDC claim once when two confirmations queue on the team lock', async () => {
+    const f = await scimClaimFixture()
+    const pending = await prepareClaim(f)
+    const before = await effects()
+    const mail = await claimMailEffects()
+    const { completions } = await behindClaimTeamLock(async (pid) => {
+      const completions = Promise.all([complete(pending), complete(pending)])
+      await waitForBlocked(pid, 2)
+      return { completions }
+    })
+    const results = await completions
+    expect(results.map(({ status }) => status).sort()).toEqual([302, 400])
+    expect(await effects()).toEqual({ ...before, links: String(Number(before.links) + 1) })
+    expect(await claimAttachment(f.directoryClaim.id)).toEqual({
+      ...unattached,
+      linked_user_id: fixture.member,
+      linked_member_id: fixture.memberMember,
+      completed_at: expect.any(Date),
+    })
+    expect((await attemptRow(pending)).consumed_at).toBeInstanceOf(Date)
+    expect((await audit()).filter(({ action }) => action === 'scim_user.claimed')).toHaveLength(1)
+    expect((await audit()).filter(({ action }) => action === 'sso_link.linked')).toHaveLength(1)
+    await expectCompletionRefused(await complete(pending))
+    expect(await claimMailEffects()).toEqual(mail)
+  })
+
+  it.each(['removal', 'confirmation'] as const)(
+    'serializes native member removal and explicit claim confirmation with %s first',
+    async (first) => {
+      const f = await scimClaimFixture()
+      app = instance({ explicitScimClaims: true, nativeAuth: oidcAuth })
+      const owner = await browserSession(fixture.owner)
+      const pending = await prepareClaim(f)
+      const before = await effects()
+      const mail = await claimMailEffects()
+      const remove = () =>
+        post(
+          { organizationId: fixture.team, memberIdOrEmail: fixture.memberMember },
+          app,
+          { cookie: owner.cookie, 'x-expected-organization-id': fixture.team },
+          '/api/auth/organization/remove-member',
+        )
+      const confirm = () => complete(pending)
+      const [leading, trailing] =
+        first === 'removal'
+          ? await orderClaimRequests(remove, confirm)
+          : await orderClaimRequests(confirm, remove)
+      const [removal, confirmation] =
+        first === 'removal' ? [leading, trailing] : [trailing, leading]
+      expect(removal.status).toBe(200)
+      if (first === 'removal') {
+        await expectCompletionRefused(confirmation)
+        expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
+      } else {
+        expect(confirmation.status).toBe(302)
+        expect(await claimAttachment(f.directoryClaim.id)).toEqual({
+          ...unattached,
+          linked_user_id: fixture.member,
+          completed_at: expect.any(Date),
+        })
+      }
+      expect(await effects()).toMatchObject({
+        memberships: String(Number(before.memberships) - 1),
+        links: first === 'removal' ? before.links : String(Number(before.links) + 1),
+      })
+      expect(
+        await db
+          .selectFrom('scim_membership_blocks')
+          .select(['source', 'kind', 'cleared_at'])
+          .where('organization_id', '=', fixture.team)
+          .where('identity_email', '=', f.email)
+          .execute(),
+      ).toEqual([{ source: 'local', kind: 'removal', cleared_at: null }])
+      expect(
+        (await audit())
+          .map(({ action }) => action)
+          .filter((action) =>
+            ['scim_user.claimed', 'sso_link.linked', 'membership.removed'].includes(action),
+          ),
+      ).toEqual(
+        first === 'removal'
+          ? ['membership.removed']
+          : ['sso_link.linked', 'scim_user.claimed', 'membership.removed'],
+      )
+      expect(await claimMailEffects()).toEqual(mail)
+    },
+  )
+
+  it('checks claim expiry against the database clock after waiting for the team lock', async () => {
+    const f = await scimClaimFixture()
+    const pending = await prepareClaim(f)
+    await db
+      .updateTable('scim_user_claims')
+      .set({ expires_at: sql`clock_timestamp() + interval '1600 milliseconds'` })
+      .where('id', '=', f.directoryClaim.id)
+      .execute()
+    const { completion } = await behindClaimTeamLock(async (pid) => {
+      const completion = Promise.resolve(complete(pending))
+      await waitForBlocked(pid)
+      await vi.waitFor(
+        async () => {
+          const { expired } = await db
+            .selectFrom('scim_user_claims')
+            .select(sql<boolean>`clock_timestamp() >= expires_at`.as('expired'))
+            .where('id', '=', f.directoryClaim.id)
+            .executeTakeFirstOrThrow()
+          expect(expired).toBe(true)
+        },
+        { timeout: 2500, interval: 25 },
+      )
+      return { completion }
+    })
+    await expectCompletionRefused(await completion)
+    expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
+  })
+
+  it('reuses the exact pre-existing OIDC link without changing its generation or repeating its audit', async () => {
+    const f = await linked()
+    app = instance({ explicitScimClaims: true })
+    const connection = await claimConnection(f.providerId)
+    const { directoryClaim } = await pendingScimClaim(connection, f.email)
+    const pending = await prepareClaim(f)
+    const before = await effects()
+    expect((await complete(pending)).status).toBe(302)
+    expect(await effects()).toEqual(before)
+    expect(await storedLink(f.link.id)).toEqual(f.link)
+    expect(await claimAttachment(directoryClaim.id)).toMatchObject({
+      completed_at: expect.any(Date),
+    })
+    expect((await audit()).filter(({ action }) => action === 'sso_link.linked')).toEqual([])
+    expect((await audit()).filter(({ action }) => action === 'scim_user.claimed')).toHaveLength(1)
+  })
+
+  it.each(['unlink', 'confirmation'] as const)(
+    'serializes unlink and confirmation of an existing SSO link with %s first',
+    async (first) => {
+      const f = await linked()
+      app = instance({ explicitScimClaims: true })
+      const connection = await claimConnection(f.providerId)
+      const { directoryClaim } = await pendingScimClaim(connection, f.email)
+      const pending = await prepareClaim(f)
+      const path = linkPath(f.providerId)
+      const input = { linkId: f.link.id }
+      const actor = await browserSession(fixture.member)
+      const proof = await recoveryProof(path, actor.cookie, input)
+      const before = await effects()
+      const mail = await claimMailEffects()
+      const unlink = () =>
+        recoveryRequest(path, proof.cookie, { ...input, proofAttemptId: proof.id })
+      const confirm = () => complete(pending)
+      const [leading, trailing] =
+        first === 'unlink'
+          ? await orderClaimRequests(unlink, confirm)
+          : await orderClaimRequests(confirm, unlink)
+      const [unlinked, confirmation] =
+        first === 'unlink' ? [leading, trailing] : [trailing, leading]
+      expect(unlinked.status).toBe(204)
+      expect(await storedLink(f.link.id)).toMatchObject({
+        generation: f.link.generation + 1,
+        retired_at: expect.any(Date),
+      })
+      expect(await effects()).toEqual(before)
+      expect(await claimMailEffects()).toEqual({
+        ...mail,
+        recoveryJobs: [
+          ...mail.recoveryJobs,
+          {
+            name: 'sso-link-removal-email',
+            payload: { userId: fixture.member, language: expect.any(String) },
+          },
+        ],
+      })
+
+      const attachment = {
+        ...unattached,
+        linked_user_id: fixture.member,
+        linked_member_id: fixture.memberMember,
+        completed_at: expect.any(Date),
+      }
+      const actions = (await audit())
+        .map(({ action }) => action)
+        .filter((action) =>
+          ['scim_user.claimed', 'sso_link.linked', 'sso_link.unlinked'].includes(action),
+        )
+      if (first === 'confirmation') {
+        expect(confirmation.status).toBe(302)
+        expect(actions).toEqual(['scim_user.claimed', 'sso_link.unlinked'])
+        expect(await claimAttachment(directoryClaim.id)).toEqual(attachment)
+        return
+      }
+
+      await expectCompletionRefused(confirmation)
+      expect(actions).toEqual(['sso_link.unlinked'])
+      expect(await claimAttachment(directoryClaim.id)).toEqual(unattached)
+      const fresh = await prepareClaim(f)
+      expect((await complete(fresh)).status).toBe(302)
+      expect(await claimAttachment(directoryClaim.id)).toEqual(attachment)
+      const link = await db
+        .selectFrom('sso_identity_links')
+        .select(['id', 'user_id', 'subject', 'proven_email'])
+        .where('provider_id', '=', f.providerId)
+        .where('retired_at', 'is', null)
+        .executeTakeFirstOrThrow()
+      expect(link).toMatchObject({
+        user_id: fixture.member,
+        subject: f.link.subject,
+        proven_email: f.email,
+      })
+      expect(link.id).not.toBe(f.link.id)
+    },
+  )
+
+  it('rolls back the link, attachment, claim, audit and consumption when the final audit fails', async () => {
+    const f = await scimClaimFixture()
+    const pending = await prepareClaim(f)
+    const before = await effects()
+    const eventsBefore = await audit()
+    await sql`ALTER TABLE audit_events ADD CONSTRAINT fixture_no_scim_attachment
+      CHECK (action <> 'scim_user.claimed') NOT VALID`.execute(db)
+    try {
+      const response = await complete(pending)
+      expect(response.status).toBe(500)
+      expect(await response.json()).toEqual({ error: 'internal_error' })
+    } finally {
+      await sql`ALTER TABLE audit_events DROP CONSTRAINT fixture_no_scim_attachment`.execute(db)
+    }
+    expect(await effects()).toEqual(before)
+    expect(await audit()).toEqual(eventsBefore)
+    expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
+    expect((await attemptRow(pending)).consumed_at).toBeNull()
+    expect((await complete(pending)).status).toBe(302)
+  })
 
   it.each(['its frozen mailbox changes', 'its team membership is suspended by SCIM'] as const)(
     'refuses link completion after %s',
@@ -4363,6 +5718,12 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
 
   it('requires independent mailbox proof from the exact browser and session to unlink only the caller', async () => {
     const f = await linked()
+    const offer = await seedPendingOwnershipTransfer(
+      db,
+      fixture.team,
+      fixture.owner,
+      fixture.member,
+    )
     const other = await recoveryTarget(f, fixture.admin)
     const actor = await browserSession(fixture.member)
     const otherSession = await browserSession(fixture.member)
@@ -4417,6 +5778,7 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
         (await freshProofChallenge(await recoveryRequest(path, cookie, retry), cookie)).id,
       ).not.toBe(challenge.id)
     expect(await storedLink(f.link.id)).toEqual(f.link)
+    expect(await offer()).toEqual({ state: 'pending', terminal_at: null })
     expect(recoveryJobs).toEqual([])
     expect((await attemptRow(challenge)).consumed_at).toBeNull()
 
@@ -4430,6 +5792,7 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
       retired_at: expect.any(Date),
     })
     expect(await storedLink(other.link.id)).toEqual(other.link)
+    expect(await offer()).toEqual({ state: 'invalidated', terminal_at: expect.any(Date) })
     expect((await attemptRow(challenge)).consumed_at).toBeInstanceOf(Date)
     expect(recoveryJobs).toEqual([
       {
@@ -4441,6 +5804,13 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
       },
     ])
     expect(await audit()).toEqual([
+      expect.objectContaining({
+        action: 'organization.ownership_transfer_invalidated',
+        actor_type: 'system',
+        credential_type: 'none',
+        target_id: fixture.team,
+        details: {},
+      }),
       expect.objectContaining({
         action: 'sso_link.unlinked',
         actor_id: fixture.member,

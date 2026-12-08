@@ -22,6 +22,10 @@ const calendar = response(
   '/calendars/host/work/',
   '<d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>Work &amp; home</d:displayname><c:supported-calendar-component-set><c:comp name="VEVENT"/></c:supported-calendar-component-set><d:current-user-privilege-set><d:privilege><d:write/></d:privilege></d:current-user-privilege-set>',
 )
+const icloud = { ...credentials, serverUrl: 'https://caldav.icloud.com/', icloud: {} }
+const shardHome = (origin: string) =>
+  principal.replace('<d:href>/calendars/host/', `<d:href>${origin}/calendars/host/`)
+
 function mock(bodies = [entry, principal, calendar]) {
   return vi
     .fn<CalDavTransport>()
@@ -188,6 +192,78 @@ describe('CalDAV discovery mock server', () => {
       expect(transport).toHaveBeenCalledTimes(1)
     },
   )
+  it.each([
+    ['https://p01-caldav.icloud.com', 'https://p01-caldav.icloud.com'],
+    ['https://p123-caldav.icloud.com', 'https://p123-caldav.icloud.com'],
+    ['https://P01-CalDAV.iCloud.com:443', 'https://p01-caldav.icloud.com'],
+  ])('discovers and records the preset calendar home on %s', async (href, origin) => {
+    const transport = mock([entry, shardHome(href), calendar])
+    await expect(createCalDavDiscovery(transport).discover(icloud)).resolves.toMatchObject({
+      icloudShardOrigin: origin,
+      calendarHomeUrl: `${origin}/calendars/host/`,
+      calendars: [{ url: `${origin}/calendars/host/work/` }],
+    })
+    expect(transport.mock.calls[2]?.[0].authorization).toBe(
+      transport.mock.calls[0]?.[0].authorization,
+    )
+  })
+  it.each([
+    'https://p1234-caldav.icloud.com',
+    'https://p01-caldav.icloud.com.evil.com',
+    'https://xp01-caldav.icloud.com',
+    'https://p01-caldav-icloud.com',
+    'https://caldav.icloud.com.evil',
+    'https://P01-CALDAV.ICLOUD.COM.',
+    'http://p01-caldav.icloud.com',
+    'https://p01-caldav.icloud.com:8443',
+  ])('refuses an unsupported shard home %s before transport', async (origin) => {
+    const transport = mock([entry, shardHome(origin)])
+    await expect(createCalDavDiscovery(transport).discover(icloud)).rejects.toMatchObject({
+      code: 'destination_refused',
+    })
+    expect(transport).toHaveBeenCalledTimes(2)
+  })
+  it.each([
+    credentials,
+    { ...credentials, serverUrl: icloud.serverUrl },
+    { ...icloud, serverUrl: 'https://dav.example.com/' },
+  ])('requires both the exact bootstrap and the explicit preset ($serverUrl)', async (input) => {
+    const transport = mock([entry, shardHome('https://p01-caldav.icloud.com')])
+    await expect(createCalDavDiscovery(transport).discover(input)).rejects.toMatchObject({
+      code: 'destination_refused',
+    })
+    expect(transport).toHaveBeenCalledTimes(2)
+  })
+  it.each(['https://unrelated.example.com', 'https://p123-caldav.icloud.com'])(
+    'refuses a redirect from the chosen shard to %s',
+    async (origin) => {
+      const transport = mock()
+        .mockResolvedValueOnce({
+          status: 301,
+          body: '',
+          location: 'https://p01-caldav.icloud.com/.well-known/caldav',
+        })
+        .mockResolvedValueOnce({ status: 302, body: '', location: `${origin}/` })
+      await expect(createCalDavDiscovery(transport).discover(icloud)).rejects.toMatchObject({
+        code: 'destination_refused',
+      })
+      expect(transport.mock.calls.map(([request]) => request.url)).toEqual([
+        'https://caldav.icloud.com/.well-known/caldav',
+        'https://p01-caldav.icloud.com/.well-known/caldav',
+      ])
+    },
+  )
+  it('does not authorize a shard solely from a collection href', async () => {
+    const transport = mock([
+      entry,
+      principal,
+      calendar.replace('<d:href>/', '<d:href>https://p01-caldav.icloud.com/'),
+    ])
+    await expect(createCalDavDiscovery(transport).discover(icloud)).rejects.toMatchObject({
+      code: 'destination_refused',
+    })
+    expect(transport).toHaveBeenCalledTimes(3)
+  })
   it.each(['red', '#123', '#123456789', 'url(https://example.com)', ''])(
     'ignores unsupported calendar color %s',
     async (color) => {
@@ -348,7 +424,7 @@ describe('CalDAV discovery mock server', () => {
     })
     expect(transport).toHaveBeenCalledTimes(3)
   })
-  it('uses the final request URI after redirects for relative properties', async () => {
+  it('uses the final request URI after redirects for relative properties and collections', async () => {
     const transport = vi
       .fn<CalDavTransport>()
       .mockResolvedValueOnce({ status: 302, body: '', location: '/redirected/bootstrap' })
@@ -367,16 +443,26 @@ describe('CalDAV discovery mock server', () => {
           '<c:calendar-home-set><d:href>../calendars/x/</d:href></c:calendar-home-set>',
         ),
       })
-      .mockResolvedValueOnce({ status: 207, body: calendar })
+      .mockResolvedValueOnce({ status: 308, body: '', location: 'inventory/' })
+      .mockResolvedValueOnce({
+        status: 207,
+        body: calendar.replace('/calendars/host/work/', 'work/'),
+      })
     const result = await createCalDavDiscovery(transport).discover(credentials)
     expect(result.principalUrl).toBe('https://dav.example.com/redirected/x/')
     expect(result.calendarHomeUrl).toBe('https://dav.example.com/another/principals/calendars/x/')
-    expect(transport.mock.calls.map(([request]) => new URL(request.url).pathname)).toEqual([
-      '/.well-known/caldav',
-      '/redirected/bootstrap',
-      '/redirected/x/',
-      '/another/principals/host/',
-      '/another/principals/calendars/x/',
+    expect(result.calendars.map(({ url }) => url)).toEqual([
+      'https://dav.example.com/another/principals/calendars/x/inventory/work/',
+    ])
+    expect(
+      transport.mock.calls.map(([request]) => [request.depth, new URL(request.url).pathname]),
+    ).toEqual([
+      ['0', '/.well-known/caldav'],
+      ['0', '/redirected/bootstrap'],
+      ['0', '/redirected/x/'],
+      ['0', '/another/principals/host/'],
+      ['1', '/another/principals/calendars/x/'],
+      ['1', '/another/principals/calendars/x/inventory/'],
     ])
   })
   it('selects a trailing-slash match among multiple responses', async () => {
@@ -535,6 +621,30 @@ describe('CalDAV discovery mock server', () => {
         createCalDavDiscovery(transport).discover({ ...credentials, serverUrl }),
       ).rejects.toMatchObject({ code: 'destination_refused' })
       expect(transport).not.toHaveBeenCalled()
+    },
+  )
+  it.each(['work/?view=events', 'work/?', 'work/#details', 'work/#'])(
+    'refuses query or fragment in discovery href %s',
+    async (href) => {
+      const withPrincipalHref = mock([
+        entry.replace('/principals/host/', href),
+        principal,
+        calendar,
+      ])
+      await expect(
+        createCalDavDiscovery(withPrincipalHref).discover(credentials),
+      ).rejects.toMatchObject({ code: 'destination_refused' })
+      expect(withPrincipalHref).toHaveBeenCalledTimes(1)
+
+      const withCollectionHref = mock([
+        entry,
+        principal,
+        calendar.replace('/calendars/host/work/', href),
+      ])
+      await expect(
+        createCalDavDiscovery(withCollectionHref).discover(credentials),
+      ).rejects.toMatchObject({ code: 'destination_refused' })
+      expect(withCollectionHref).toHaveBeenCalledTimes(3)
     },
   )
   it('rejects raw href controls and immutable origin configuration changes', async () => {

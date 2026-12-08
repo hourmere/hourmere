@@ -24,7 +24,11 @@ import {
 } from '../../../packages/db/src/sso-identity-fixtures.ts'
 import { insert, sealed } from '../../../packages/db/src/sso-storage-fixtures.ts'
 import { createApp } from './app.ts'
+import type { RouteModule } from './openapi.ts'
 import { openApiRouteInventory } from './openapi-document.ts'
+import { customRoleRoutes } from './routes/custom-roles.ts'
+import { scimClaimRenewalRoutes } from './routes/scim-claim-renewal.ts'
+import { teamBookingBulkPreviewRoutes } from './routes/team-booking-bulk-preview.ts'
 import { productRoutes } from './server.ts'
 import { databaseClock } from './sso-mailbox-proof.ts'
 import { teamReadAccess } from './sso-team-reads.ts'
@@ -124,27 +128,39 @@ describe.skipIf(!serverUrl)('SSO proof on team writes', () => {
     }
   }
 
-  function instance({ enabled = true, enforce = true, routeDb = db } = {}) {
+  function instance({
+    enabled = true,
+    enforce = true,
+    routeDb = db,
+    routes,
+  }: {
+    enabled?: boolean
+    enforce?: boolean
+    routeDb?: Db
+    routes?: RouteModule[]
+  } = {}) {
     const capabilities = { ssoOidcEnabled: enabled, ssoSamlEnabled: false }
     return createApp({
       checkDb: async () => {},
       authHandler: auth.handler,
       resolveCaller: createCallerResolver({ auth, db, ssoCapabilities: capabilities }),
       publicUrl,
-      routes: productRoutes({
-        db: routeDb,
-        publicUrl,
-        socialProviders: {},
-        invitationMailLimits: { secret },
-        meetingPollSecret: secret,
-        routingFormsEnabled: true,
-        routingSecret: secret,
-        workflowsEnabled: true,
-        scimProvisioningEnabled: true,
-        ssoOidcEnabled: enabled,
-        ssoConfigurationKey: Buffer.alloc(32),
-        webhooks: { enabled: true },
-      }),
+      routes:
+        routes ??
+        productRoutes({
+          db: routeDb,
+          publicUrl,
+          socialProviders: {},
+          invitationMailLimits: { secret },
+          meetingPollSecret: secret,
+          routingFormsEnabled: true,
+          routingSecret: secret,
+          workflowsEnabled: true,
+          scimProvisioningEnabled: true,
+          ssoOidcEnabled: enabled,
+          ssoConfigurationKey: Buffer.alloc(32),
+          webhooks: { enabled: true },
+        }),
       ...(enforce && {
         ssoTeamReads: { db, capabilities },
       }),
@@ -255,6 +271,46 @@ describe.skipIf(!serverUrl)('SSO proof on team writes', () => {
   it('checks every registered team write with operational features enabled', async () => {
     await requireSso()
     const app = instance()
+    // Bulk cancellation routes are injected here until the production release gate.
+    const bulk = instance({
+      routes: [
+        teamBookingBulkPreviewRoutes({
+          db,
+          bulkSelectionSecret: secret,
+          enqueueBulkCancellation: async () => {
+            throw new Error('SSO-denied confirmation must not enqueue a job')
+          },
+        }),
+      ],
+    })
+    await db
+      .updateTable('custom_role_master_policy')
+      .set({ enabled: true, policy_epoch: 1 })
+      .execute()
+    const customRoles = instance({
+      routes: [
+        customRoleRoutes({ db, publicUrl, capabilities: enabledCapabilities, enabled: true }),
+      ],
+    })
+    const renewal = instance({
+      routes: [
+        scimClaimRenewalRoutes({
+          db,
+          publicUrl,
+          capabilities: { ...enabledCapabilities, scimResourcesEnabled: true },
+          explicitScimClaims: true,
+          signup,
+        }),
+      ],
+    })
+    const customRoleWrites = new Set([
+      'PUT /api/v1/teams/:teamId/permissions-mode',
+      'POST /api/v1/teams/:teamId/permissions/renew',
+      'POST /api/v1/teams/:teamId/roles',
+      'PATCH /api/v1/teams/:teamId/roles/:roleId',
+      'DELETE /api/v1/teams/:teamId/roles/:roleId',
+      'PUT /api/v1/teams/:teamId/members/:memberId/custom-role',
+    ])
     const { teamWriteRoutes } = await openApiRouteInventory()
     for (const operation of teamWriteRoutes) {
       const [method, pattern] = operation.split(' ') as [string, string]
@@ -264,8 +320,18 @@ describe.skipIf(!serverUrl)('SSO proof on team writes', () => {
         if (key === 'domainId') return String(fixture.domain.id)
         return eventId
       })
-      await expectRefused(await send(app, method, path, {}), operation)
+      let target = app
+      if (path.startsWith('/api/v1/team/bookings/bulk-cancellations/')) target = bulk
+      if (customRoleWrites.has(operation)) target = customRoles
+      if (
+        operation ===
+        'POST /api/v1/organizations/:organizationId/provisioning/users/:scimUserId/renew-claim'
+      )
+        target = renewal
+      await expectRefused(await send(target, method, path, {}), operation)
     }
+    const statusPath = `/api/v1/team/bookings/bulk-cancellations/${eventId}`
+    await expectRefused(await send(bulk, 'GET', statusPath, undefined), `GET ${statusPath}`)
     expect(await currentTitle()).toBe('Before writing')
   })
 

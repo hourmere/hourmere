@@ -1,6 +1,7 @@
 // The event type form's state, its checks (the API's documented limits) and the mapping of
 // the server's error codes back to fields. Inputs hold text; toInput turns a checked draft
 // into the API's body.
+import { isPaidEventSupported } from '@hourmere/core/payment'
 import type { Schemas } from '../../api/client.ts'
 import { RequestError } from '../../api/errors.ts'
 import type { EventType } from '../../api/resources.ts'
@@ -18,6 +19,14 @@ import {
   notificationsInput,
   validateNotificationsDraft,
 } from './notifications-form.ts'
+import {
+  type PaymentDraft,
+  paymentAmountField,
+  paymentAmountLabel,
+  paymentFromSettings,
+  paymentInput,
+  unsupportedPayment,
+} from './payment-form.ts'
 
 export type QuestionType = Schemas['Question']['type']
 export type LocationKind = NonNullable<EventType['location']>['kind']
@@ -47,6 +56,7 @@ export const LOCATION_KINDS: { value: LocationKind | ''; label: string }[] = [
   { value: '', label: 'Not set' },
   { value: 'google_meet', label: 'Google Meet (provider label only)' },
   { value: 'zoom', label: 'Zoom (provider label only)' },
+  { value: 'microsoft_teams', label: 'Microsoft Teams' },
   { value: 'phone', label: 'Phone call' },
   { value: 'in_person', label: 'In person' },
   { value: 'link', label: 'Other video or meeting link' },
@@ -114,6 +124,7 @@ export interface EventTypeDraft {
   allowGuests: boolean
   smsRemindersEnabled: boolean
   waitlistEnabled: boolean
+  payment: PaymentDraft
   successRedirectUrl: string
   successRedirectParameters: SuccessRedirectParameter[]
   includeInviteePersonalData: boolean
@@ -176,6 +187,7 @@ export function emptyDraft(): EventTypeDraft {
     allowGuests: false,
     smsRemindersEnabled: false,
     waitlistEnabled: false,
+    payment: paymentFromSettings(),
     successRedirectUrl: '',
     successRedirectParameters: [],
     includeInviteePersonalData: false,
@@ -235,6 +247,7 @@ export function draftFromEventType(e: EventType): EventTypeDraft {
     allowGuests: e.allowGuests,
     smsRemindersEnabled: e.smsRemindersEnabled,
     waitlistEnabled: e.waitlist?.enabled ?? false,
+    payment: paymentFromSettings(e.payment),
     successRedirectUrl: e.successRedirect?.url ?? '',
     successRedirectParameters: [...(e.successRedirect?.parameters ?? [])],
     includeInviteePersonalData: e.successRedirect?.includeInviteePersonalData ?? false,
@@ -247,6 +260,15 @@ export function draftFromEventType(e: EventType): EventTypeDraft {
 export function comparable(draft: EventTypeDraft): string {
   return JSON.stringify({
     ...draft,
+    locationOptions: comparableLocations(draft),
+    payment: draft.payment.enabled
+      ? {
+          currency: draft.payment.currency,
+          amounts: draft.allowedDurationsMinutes.map(
+            (duration) => draft.payment.amounts[duration] ?? '',
+          ),
+        }
+      : null,
     notifications: comparableNotifications(draft.notifications),
     questions: draft.questions.map(({ key: _key, options, ...q }) => ({
       ...q,
@@ -360,7 +382,7 @@ export function validateDraft(draft: EventTypeDraft, baseline?: EventTypeDraft):
     if (
       locations.length > 1 &&
       (baseline?.bookingMode !== 'group' ||
-        JSON.stringify(orderedLocations(baseline)) !== JSON.stringify(locations))
+        comparableLocations(baseline) !== comparableLocations(draft))
     )
       errors['location-kind'] =
         'Group events use one shared location for every seat. Remove the other location options.'
@@ -612,11 +634,33 @@ export function orderedLocations(draft: EventTypeDraft): LocationOption[] {
   return result
 }
 
+/** The first option is the default whether its marker is explicit or implicit. */
+function comparableLocations(draft: EventTypeDraft): string {
+  return JSON.stringify(
+    orderedLocations(draft).map(({ isDefault, ...option }, index) => ({
+      ...option,
+      ...(index > 0 && isDefault && { isDefault }),
+    })),
+  )
+}
+
 /** Conference controls apply to every offered provider, including a non-default choice. */
 export function hasAutomaticLocation(draft: EventTypeDraft, kind: 'google_meet' | 'zoom'): boolean {
   return orderedLocations(draft).some(
     (option) => option.kind === kind && option.autoCreate === true,
   )
+}
+
+export function paidDraftSupported(draft: EventTypeDraft, personal: boolean): boolean {
+  return isPaidEventSupported({
+    personal,
+    schedulingType: draft.schedulingType,
+    bookingMode: draft.bookingMode,
+    hostCount: draft.hostUserIds.length || (personal ? 1 : 0),
+    allowGuests: draft.allowGuests,
+    waitlistEnabled: draft.waitlistEnabled,
+    locationKinds: orderedLocations(draft).map((option) => option.kind),
+  })
 }
 
 export function draftQuestions(questions: readonly QuestionDraft[]): Schemas['Question'][] {
@@ -676,6 +720,9 @@ export function toInput(draft: EventTypeDraft): EventTypeBody {
     allowGuests: draft.allowGuests,
     smsRemindersEnabled: draft.smsRemindersEnabled,
     ...(draft.waitlistEnabled && { waitlist: { enabled: true } }),
+    ...(draft.payment.enabled && {
+      payment: paymentInput(draft.payment, draft.allowedDurationsMinutes),
+    }),
     ...(draft.successRedirectUrl !== '' && { successRedirect: redirectInput(draft) }),
     ...(comparableNotifications(draft.notifications) !==
       comparableNotifications(defaultNotificationsDraft()) && {
@@ -685,7 +732,11 @@ export function toInput(draft: EventTypeDraft): EventTypeBody {
 }
 
 /** Preserve saved authorization and dormant pools during ordinary metadata edits. */
-export function toPatchInput(draft: EventTypeDraft, baseline: EventTypeDraft): EventTypeBody {
+export function toPatchInput(
+  draft: EventTypeDraft,
+  baseline: EventTypeDraft,
+  changedFieldsOnly = false,
+): EventTypeBody {
   const body = toInput(draft)
   if (draft.bookingMode === baseline.bookingMode) delete body.bookingMode
   else {
@@ -715,11 +766,17 @@ export function toPatchInput(draft: EventTypeDraft, baseline: EventTypeDraft): E
   // untouched, so metadata saves also preserve options configured by a newer client.
   if (JSON.stringify(body.location) === JSON.stringify(toInput(baseline).location))
     delete body.location
-  if (JSON.stringify(orderedLocations(draft)) === JSON.stringify(orderedLocations(baseline)))
-    delete body.locations
+  if (comparableLocations(draft) === comparableLocations(baseline)) delete body.locations
   // A metadata save must preserve waitlist changes made outside this editor session.
   if (draft.waitlistEnabled === baseline.waitlistEnabled) delete body.waitlist
   else body.waitlist = { enabled: draft.waitlistEnabled }
+  const payment = paymentInput(draft.payment, draft.allowedDurationsMinutes)
+  if (
+    JSON.stringify(payment) ===
+    JSON.stringify(paymentInput(baseline.payment, baseline.allowedDurationsMinutes))
+  )
+    delete body.payment
+  else body.payment = payment
   // Saved targets can stop meeting instance policy. Do not re-submit an untouched target,
   // or overwrite another client's redirect edit with this editor session's older copy.
   if (JSON.stringify(redirectInput(draft)) === JSON.stringify(redirectInput(baseline)))
@@ -759,6 +816,25 @@ export function toPatchInput(draft: EventTypeDraft, baseline: EventTypeDraft): E
     if (draft.scheduleId === baseline.scheduleId) delete body.scheduleId
   }
   if (draft.schedulingType !== 'individual' && sameHosts) delete body.scheduleId
+  if (changedFieldsOnly) {
+    const previous = toInput(baseline)
+    // A grant for one setting need not carry authority to rewrite unrelated fields.
+    for (const field of [
+      'title',
+      'slug',
+      'description',
+      'slotStepMinutes',
+      'questions',
+      'position',
+      'isActive',
+      'isHidden',
+      'allowGuests',
+      'smsRemindersEnabled',
+    ] as const) {
+      if (JSON.stringify(body[field]) === JSON.stringify(previous[field])) delete body[field]
+    }
+    if (sameHosts && draft.scheduleId === baseline.scheduleId) delete body.scheduleId
+  }
   return body
 }
 
@@ -793,6 +869,7 @@ export function fieldLabels(draft: EventTypeDraft): Record<string, UiText> {
     cancelCutoffMinutes: 'Invitee cancellation deadline',
     position: 'Position',
     waitlist: 'Booking waitlist',
+    payment: 'Payments',
     successRedirect: 'After booking',
     'successRedirect.url': 'Continue to URL',
     'successRedirect.parameters': 'URL parameters',
@@ -802,6 +879,8 @@ export function fieldLabels(draft: EventTypeDraft): Record<string, UiText> {
     'notifications.reminders': 'Pre-meeting reminders',
     'notifications.followUps': 'Post-meeting follow-ups',
   }
+  for (const duration of draft.allowedDurationsMinutes)
+    labels[paymentAmountField(duration)] = paymentAmountLabel(duration)
   for (const option of orderedLocations(draft)) {
     labels[`location-option-${option.id}-label`] = 'Location label'
     labels[`location-option-${option.id}-value`] = 'Location'
@@ -868,6 +947,12 @@ export function serverErrors(
     if (message) return field(err.field, message)
   }
   switch (err.code) {
+    case 'payment_settings_unavailable':
+      return field('payment', 'Paid booking settings are unavailable on this instance.')
+    case 'payment_flow_unsupported':
+      return field('payment', unsupportedPayment)
+    case 'invalid_payment_price':
+      return field('payment', 'Check the price for every duration and try again.')
     case 'invalid_group_configuration':
       return field(
         'bookingMode',
@@ -907,6 +992,18 @@ export function serverErrors(
       return field(
         'zoomConnectionId',
         'The assigned host must configure Zoom in their own signed-in session.',
+      )
+    case 'microsoft_teams_host_policy':
+      return field('location-kind', 'Microsoft Teams requires individual scheduling with one host.')
+    case 'microsoft_teams_host_session_required':
+      return field(
+        'location-kind',
+        'The assigned host must configure Microsoft Teams in their own signed-in session.',
+      )
+    case 'microsoft_teams_calendar_unavailable':
+      return field(
+        'location-kind',
+        'The host needs a Microsoft 365 work or school calendar selected for booking write-back.',
       )
     case 'invalid_conference_organizer':
       return field('conferenceOrganizer', 'Choose the meeting organizer from the required hosts.')

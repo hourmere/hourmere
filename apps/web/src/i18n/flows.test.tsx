@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { BrowserRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../App.tsx'
+import { selectAdminLanguage } from '../test/account-menu.ts'
 import {
   fakeApi,
   instance,
@@ -34,6 +35,10 @@ beforeEach(() => window.history.replaceState(null, '', '/'))
 const setLanguage = async (user: ReturnType<typeof userEvent.setup>, language: 'en' | 'zh-CN') => {
   if (screen.queryByRole('button', { name: /^(Language:|语言：)/ })) {
     await selectPublicLanguage(user, language)
+    return
+  }
+  if (screen.queryByRole('button', { name: /^(Account menu|账户菜单)$/ })) {
+    await selectAdminLanguage(user, language)
     return
   }
   await user.selectOptions(
@@ -330,6 +335,8 @@ describe('changing interface language through booking and account flows', () => 
         handle: 'ada',
         timeZone: 'Europe/Berlin',
         locale: 'zh-Hans-CN',
+        clock: 'auto',
+        weekStart: 'auto',
         createdAt: '2026-10-01T00:00:00Z',
         updatedAt: '2026-10-01T00:00:00Z',
       }),

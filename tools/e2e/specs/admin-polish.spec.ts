@@ -1,0 +1,144 @@
+import { openAuditPage } from '../audit-pages.ts'
+import { expect, test } from '../fixtures.ts'
+
+const widths = [320, 768, 1280]
+
+function luminance(color: string) {
+  const channels = color.match(/\d+/g)?.map((part) => {
+    const value = Number(part) / 255
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  })
+  if (channels?.length !== 3) throw new Error('Expected an opaque RGB color')
+  const [red = 0, green = 0, blue = 0] = channels
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+}
+
+function contrast(a: string, b: string) {
+  const first = luminance(a) + 0.05
+  const second = luminance(b) + 0.05
+  return Math.max(first, second) / Math.min(first, second)
+}
+
+test.use({ uiAudit: true })
+
+test('loading navigation pills stay visible and contained at narrow and wide widths', async ({
+  app,
+  page,
+}) => {
+  await app.auditSignIn(true, 'en-US')
+  const session = Promise.withResolvers<void>()
+  await page.route('**/api/v1/me', async (route) => {
+    await session.promise
+    await route.continue()
+  })
+  try {
+    await page.goto(`${app.url}/app/event-types`)
+    const nav = page.locator('.skeleton-nav')
+    await expect(nav.locator('.skeleton').first()).toBeVisible()
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme })
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 700 })
+        const geometry = await nav.evaluate((node) => {
+          const sidebar = node.closest('.sidebar')
+          const pill = node.firstElementChild
+          if (!sidebar || !pill) throw new Error('Navigation skeleton missing')
+          const rect = node.getBoundingClientRect()
+          const visible = [...node.children].filter((child) => {
+            const box = child.getBoundingClientRect()
+            return (
+              box.width > 0 &&
+              box.height > 0 &&
+              box.left >= rect.left &&
+              box.right <= rect.right &&
+              box.top >= rect.top &&
+              box.bottom <= rect.bottom
+            )
+          })
+          const style = getComputedStyle(pill)
+          return {
+            direction: getComputedStyle(node).flexDirection,
+            visible: visible.length,
+            borderWidth: Number.parseFloat(style.borderLeftWidth),
+            outline: style.borderLeftColor,
+            background: getComputedStyle(sidebar).backgroundColor,
+            overflows: document.documentElement.scrollWidth > window.innerWidth,
+          }
+        })
+        const context = `${colorScheme} at ${width}px`
+        expect(geometry.direction, context).toBe(width < 960 ? 'row' : 'column')
+        expect(geometry.visible, context).toBeGreaterThanOrEqual(2)
+        expect(geometry.overflows, context).toBe(false)
+        expect(geometry.borderWidth, context).toBeGreaterThan(0)
+        expect(contrast(geometry.outline, geometry.background), context).toBeGreaterThanOrEqual(1.3)
+      }
+    }
+  } finally {
+    session.resolve()
+  }
+  await expect(page.getByRole('heading', { name: 'Event types', exact: true })).toBeVisible()
+})
+
+test('dark success badge borders contrast with both surfaces at 1280px', async ({ app, page }) => {
+  await page.setViewportSize({ width: 1280, height: 700 })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await openAuditPage(page, app, 'event-types')
+  const badge = page.locator('.badge-success').first()
+  await expect(badge).toBeVisible()
+  const colors = await badge.evaluate((node) => {
+    const style = getComputedStyle(node)
+    let adjacent = node.parentElement
+    while (adjacent && getComputedStyle(adjacent).backgroundColor === 'rgba(0, 0, 0, 0)')
+      adjacent = adjacent.parentElement
+    if (!adjacent) throw new Error('Expected a surface beside the badge')
+    return {
+      border: style.borderLeftColor,
+      fill: style.backgroundColor,
+      beside: getComputedStyle(adjacent).backgroundColor,
+    }
+  })
+  expect(contrast(colors.border, colors.fill)).toBeGreaterThanOrEqual(3)
+  expect(contrast(colors.border, colors.beside)).toBeGreaterThanOrEqual(3)
+})
+
+test('bottom scroll padding follows the save bar across sizes and static states', async ({
+  app,
+  page,
+}) => {
+  await openAuditPage(page, app, 'event-type-editor')
+  const bar = page.locator('.sticky-form-actions')
+  const root = page.locator('html')
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 700 })
+    await expect(bar).toHaveCSS('position', 'sticky')
+    await expect
+      .poll(() =>
+        bar.evaluate((element) => {
+          const root = getComputedStyle(document.documentElement)
+          return (
+            Number.parseFloat(root.scrollPaddingBottom) -
+            element.getBoundingClientRect().height -
+            Number.parseFloat(root.getPropertyValue('--space-3'))
+          )
+        }),
+      )
+      .toBeCloseTo(0)
+
+    // A short viewport and an oversized bar independently disable stickiness.
+    await page.setViewportSize({ width, height: 500 })
+    await expect(bar).toHaveCSS('position', 'static')
+    await expect(root).toHaveCSS('scroll-padding-bottom', '0px')
+
+    await page.setViewportSize({ width, height: 700 })
+    await expect(bar).toHaveCSS('position', 'sticky')
+    await bar.evaluate((element) => {
+      element.style.minHeight = '190px'
+    })
+    await expect(bar).toHaveCSS('position', 'static')
+    await expect(root).toHaveCSS('scroll-padding-bottom', '0px')
+    await bar.evaluate((element) => {
+      element.style.removeProperty('min-height')
+    })
+    await expect(bar).toHaveCSS('position', 'sticky')
+  }
+})

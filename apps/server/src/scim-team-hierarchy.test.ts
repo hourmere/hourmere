@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
+import { readFile, unlink, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import {
@@ -33,7 +34,7 @@ import {
   scimMappingNoticeJob,
   scimMappingNoticeQueue,
 } from './scim-team-mapping-notices.ts'
-import { recoverScimTeamMapping } from './scim-team-mapping-recovery.ts'
+import { recoverScimTeamMapping, ScimMappingRecovery } from './scim-team-mapping-recovery.ts'
 import {
   bindingCookieName,
   consumeMailboxProof,
@@ -306,7 +307,48 @@ describe.skipIf(!databaseUrl)('SCIM team hierarchy transactions', () => {
     }
   })
 
-  it('suspends and detaches offline with exact scope, guarded departure, and transactional notices', async () => {
+  it('requires current Owner authority to approve or submit, without replacing the other approval', async () => {
+    const parent = await team()
+    const child = await team()
+    const input = link(parent, child)
+    const owner = parent.owner.principal
+    const issued = await app.request(`${publicUrl}/api/auth/api-key/create`, {
+      method: 'POST',
+      headers: parent.owner.headers,
+      body: JSON.stringify({ metadata: { organizationId: parent.id, scope: 'full' } }),
+    })
+    expect(issued.status).toBe(200)
+    const { id: apiKeyId } = (await issued.json()) as { id: string }
+    const key: Principal = {
+      kind: 'api_key',
+      apiKeyId,
+      apiKeyScope: 'full',
+      user: owner.user,
+      organization: owner.organization,
+    }
+    await both(parent, child, input)
+    const denied = { code: 'scim_mapping_access_denied' }
+    // Advance the credential boundary without replacing either recorded consent.
+    await db
+      .updateTable('team_member_authorizations')
+      .set({ generation: 2 })
+      .where('organization_id', '=', parent.id)
+      .where('user_id', '=', owner.user.id)
+      .execute()
+    await expect(approve(parent.owner, link(parent, child))).rejects.toMatchObject(denied)
+    for (const principal of [owner, key]) {
+      await expect(listScimTeamMappings(deps(), principal)).rejects.toMatchObject(denied)
+      await expect(commitScimTeamMapping(deps(), principal, input.intentId)).rejects.toMatchObject(
+        denied,
+      )
+    }
+    await expect(commit(child.owner, input)).resolves.toMatchObject({
+      mappingId: expect.any(String),
+    })
+  })
+
+  // This case installs the pg-boss schema and waits for three sequential CLI processes to exit.
+  it('suspends and detaches offline while provisioning is off, retaining scope and departure guards', async () => {
     const parent = await team()
     const child = await team()
     const input = link(parent, child)
@@ -347,10 +389,7 @@ describe.skipIf(!databaseUrl)('SCIM team hierarchy transactions', () => {
       })
 
       await expect(
-        recoverScimTeamMapping(db, jobs, false, { ...target, action: 'detach' }),
-      ).rejects.toMatchObject({ code: 'scim_resources_disabled' })
-      await expect(
-        recoverScimTeamMapping(db, jobs, true, {
+        recoverScimTeamMapping(db, jobs, {
           ...target,
           childOrganizationId: randomUUID(),
           action: 'suspend',
@@ -361,33 +400,61 @@ describe.skipIf(!databaseUrl)('SCIM team hierarchy transactions', () => {
         enqueue: async (...args) => (++enqueued === 1 ? jobs.enqueue(...args) : null),
       }
       await expect(
-        recoverScimTeamMapping(db, failQueue, true, { ...target, action: 'suspend' }),
+        recoverScimTeamMapping(db, failQueue, { ...target, action: 'suspend' }),
       ).rejects.toThrow('could not be queued')
       expect((await mapping(mappingId)).suspended_at).toBeNull()
-      const suspendOffline = (setting: string) =>
-        execute(process.execPath, [recoveryCommand, 'suspend', mappingId, parent.id, child.id], {
+      expect(ScimMappingRecovery.safeParse({ ...target, action: 'resume' }).success).toBe(false)
+      const recoverOffline = (action: 'suspend' | 'detach', command = recoveryCommand) =>
+        execute(process.execPath, [command, action, mappingId, parent.id, child.id], {
           env: {
             DATABASE_URL: owned.url,
             HOURMERE_SERVER_CONTAINER: '1',
-            SCIM_PROVISIONING_ENABLED: setting,
+            SCIM_PROVISIONING_ENABLED: 'off',
           },
         })
-      await expect(suspendOffline('off')).rejects.toMatchObject({
-        code: 1,
-        stderr: expect.stringContaining('SCIM provisioning is disabled'),
-      })
+      const assertSuspendsOffline = (attempt: ReturnType<typeof recoverOffline>) =>
+        expect(attempt).resolves.toMatchObject({
+          stdout: 'Mapping suspended. Owner notices queued.\n',
+        })
+      const source = await readFile(recoveryCommand, 'utf8')
+      const call = '    process.exitCode = await runScimTeamMappingRecovery(url, target.data)'
+      expect(source).toContain(call)
+      const mutant = fileURLToPath(new URL(`./.scim-recovery-${randomUUID()}.ts`, import.meta.url))
+      await writeFile(
+        mutant,
+        source.replace(
+          call,
+          `    if (!scim.data) {
+      console.error('SCIM provisioning is disabled')
+      process.exitCode = 1
+    } else {
+  ${call}
+    }`,
+        ),
+        { flag: 'wx' },
+      )
+      try {
+        const attempt = recoverOffline('suspend', mutant)
+        await expect(attempt).rejects.toMatchObject({
+          code: 1,
+          stderr: 'SCIM provisioning is disabled\n',
+        })
+        await expect(assertSuspendsOffline(attempt)).rejects.toMatchObject({
+          name: 'AssertionError',
+        })
+      } finally {
+        await unlink(mutant)
+      }
       expect((await mapping(mappingId)).suspended_at).toBeNull()
-      await expect(suspendOffline('')).resolves.toMatchObject({
-        stdout: expect.stringContaining('Mapping suspended. Owner notices queued.'),
-      })
+      await assertSuspendsOffline(recoverOffline('suspend'))
       await expect(
-        recoverScimTeamMapping(db, jobs, true, { ...target, action: 'suspend' }),
+        recoverScimTeamMapping(db, jobs, { ...target, action: 'suspend' }),
       ).resolves.toBe('unchanged')
       await expect(listScimTeamMappings(deps(), child.owner.principal)).resolves.toMatchObject({
         mappings: [{ state: 'suspended' }],
       })
       await expect(
-        recoverScimTeamMapping(db, jobs, true, { ...target, action: 'detach' }),
+        recoverScimTeamMapping(db, jobs, { ...target, action: 'detach' }),
       ).rejects.toMatchObject({ code: 'scim_mapping_roster_requires_departure' })
       expect(
         await db
@@ -402,12 +469,12 @@ describe.skipIf(!databaseUrl)('SCIM team hierarchy transactions', () => {
         .set({ deleted_at: new Date(), is_active: false })
         .where('id', '=', eventId)
         .execute()
-      await expect(
-        recoverScimTeamMapping(db, jobs, true, { ...target, action: 'detach' }),
-      ).resolves.toBe('detached')
-      await expect(
-        recoverScimTeamMapping(db, jobs, true, { ...target, action: 'detach' }),
-      ).resolves.toBe('unchanged')
+      await expect(recoverOffline('detach')).resolves.toMatchObject({
+        stdout: 'Mapping detached. Owner notices queued.\n',
+      })
+      await expect(recoverScimTeamMapping(db, jobs, { ...target, action: 'detach' })).resolves.toBe(
+        'unchanged',
+      )
       expect(
         await db
           .selectFrom('auth.member')
@@ -512,7 +579,7 @@ describe.skipIf(!databaseUrl)('SCIM team hierarchy transactions', () => {
     } finally {
       await jobs.stop()
     }
-  })
+  }, 10_000)
 
   it('requires separate bound proof from both current owners and commits each intent once', async () => {
     const sameOwner = await createTestUser(db)

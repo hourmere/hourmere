@@ -7,9 +7,9 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 import { languageChoice, resetLanguagePreference } from '../apps/web/src/i18n/store.ts'
-import { firstDayOfWeek } from '../apps/web/src/public/calendar.ts'
 import { preferredLocale } from '../apps/web/src/public/env.ts'
 import { formatTime } from '../apps/web/src/public/time.ts'
+import { firstDayOfWeek } from '../apps/web/src/time-preferences.ts'
 import {
   AUDIT_DESCRIPTION,
   AUDIT_EMAIL,
@@ -274,6 +274,15 @@ it('covers every requested real page and limits en-GB to the booking page', () =
     'scim-mapping-approval',
     'scim-mapping-denial',
     'scim-mapping-applied',
+    'webhooks-list',
+    'webhooks-create',
+    'webhooks-edit',
+    'webhooks-rotate-confirm',
+    'webhooks-delete-confirm',
+    'webhooks-secret',
+    'webhook-delivery-history',
+    'webhook-delivery-history-empty',
+    'webhook-delivery-history-invalid-cursor',
     'host',
     'booking',
     'booking-form',
@@ -287,6 +296,7 @@ it('covers every requested real page and limits en-GB to the booking page', () =
     'sign-in',
     'oauth-consent',
     'event-types',
+    'admin-account-menu',
     'event-type-editor',
     'event-type-editor-expanded',
     'availability-editor',
@@ -300,6 +310,7 @@ it('covers every requested real page and limits en-GB to the booking page', () =
     'calendars',
     'conferences',
     'api-keys',
+    'admin-integrations',
     'connected-apps',
     'settings',
     'not-found',
@@ -399,6 +410,8 @@ it('masks private DOM values and links, including values absent from HTML attrib
 
 const dataSource = readFileSync('tools/e2e/audit-data.ts', 'utf8')
 const pagesSource = readFileSync('tools/e2e/audit-pages.ts', 'utf8')
+const accountMenuUrl = pathToFileURL(resolve('tools/e2e/account-menu.ts')).href
+const adminMenuUrl = pathToFileURL(resolve('tools/e2e/admin-menu.ts')).href
 const routingAuditUrl = pathToFileURL(resolve('tools/e2e/routing-form-audit.ts')).href
 const routingManagerAuditUrl = pathToFileURL(
   resolve('tools/e2e/routing-form-manager-audit.ts'),
@@ -414,9 +427,9 @@ const ssoDelegationAuditUrl = pathToFileURL(resolve('tools/e2e/sso-delegation-au
 const ssoMemberAuditUrl = pathToFileURL(resolve('tools/e2e/sso-member-audit.ts')).href
 const ssoRecoveryAuditUrl = pathToFileURL(resolve('tools/e2e/sso-recovery-audit.ts')).href
 const scimMappingAuditUrl = pathToFileURL(resolve('tools/e2e/scim-mapping-audit.ts')).href
+const webhookAuditUrl = pathToFileURL(resolve('tools/e2e/webhook-audit.ts')).href
 const visualSource = readFileSync('tools/e2e/specs/visual.spec.ts', 'utf8')
 const fixtureSource = readFileSync('tools/e2e/fixtures.ts', 'utf8')
-const shellSource = readFileSync('apps/web/src/components/AppShell.tsx', 'utf8')
 const apiKeysSource = readFileSync('apps/web/src/pages/ApiKeys.tsx', 'utf8')
 const requiredMasks = [
   'input[readonly]',
@@ -482,6 +495,8 @@ function sourceCopyResult(
   writeFileSync(
     join(directory, 'audit-pages.ts'),
     pages
+      .replace("'./account-menu.ts'", JSON.stringify(accountMenuUrl))
+      .replace("'./admin-menu.ts'", JSON.stringify(adminMenuUrl))
       .replace("'./routing-form-audit.ts'", JSON.stringify(routingAuditUrl))
       .replace("'./routing-form-manager-audit.ts'", JSON.stringify(routingManagerAuditUrl))
       .replace("'./host-meeting-poll-audit.ts'", JSON.stringify(hostPollAuditUrl))
@@ -492,7 +507,8 @@ function sourceCopyResult(
       .replace("'./sso-delegation-audit.ts'", JSON.stringify(ssoDelegationAuditUrl))
       .replace("'./sso-member-audit.ts'", JSON.stringify(ssoMemberAuditUrl))
       .replace("'./sso-recovery-audit.ts'", JSON.stringify(ssoRecoveryAuditUrl))
-      .replace("'./scim-mapping-audit.ts'", JSON.stringify(scimMappingAuditUrl)),
+      .replace("'./scim-mapping-audit.ts'", JSON.stringify(scimMappingAuditUrl))
+      .replace("'./webhook-audit.ts'", JSON.stringify(webhookAuditUrl)),
   )
   writeFileSync(join(directory, 'visual.spec.ts'), visual)
   writeFileSync(join(directory, 'fixtures.ts'), fixture)
@@ -783,6 +799,8 @@ const expected={
   'oauth-consent':{path:'/oauth/consent',public:false,wait:'Synthetic audit connector'},
   'manage-reschedule':{path:'/booking',public:true,wait:'.reschedule-summary .event-title'},
   'event-type-editor-expanded':{path:'/app/event-types/synthetic-event',public:false,wait:'h1'},
+  'admin-account-menu':{path:'/app/event-types',public:false,wait:'combobox:/^(Interface language|界面语言)$/'},
+  'admin-integrations':{path:'/app/api-keys',public:false,wait:'.sidenav a[href="/app/api-keys"][aria-current="page"]'},
   'bookings-routing-export':{path:'/app/bookings',public:false,wait:'Include routing form answers'},
   'team-bookings':{path:'/app/team/bookings',public:false,space:'team',wait:'.team-bookings-list'},
   'team-booking-detail':{path:'/app/bookings/synthetic-team-booking',public:false,space:'team',wait:'.team-booking-detail'},
@@ -795,7 +813,10 @@ for(const [id,state] of Object.entries(expected)) {
   globalThis.document={querySelectorAll:()=>groups}
   const locator=(selector)=>({
     waitFor:async()=>calls.push(['wait',selector]),
+    isVisible:async()=>true,
     first:()=>locator(selector),
+    or:()=>locator(selector),
+    getAttribute:async(name)=>name==='aria-expanded'&&selector.includes('Navigation menu')?'false':null,
     locator:(child)=>locator(selector+' '+child),
     filter:({hasText}={})=>locator(hasText?selector+' '+hasText:selector),
     getByText:(text)=>locator(selector+' '+text),
@@ -804,7 +825,7 @@ for(const [id,state] of Object.entries(expected)) {
     getByLabel:(label)=>locator(selector+' label:'+label),
     click:async()=>{if(['button.day-available','.slots button'].includes(selector))throw new Error('Synthetic clipped pointer target');calls.push(['click',selector]);if(selector.includes('Continue'))path='/oauth/consent';if(selector==='.team-bookings-list button')path='/app/bookings/synthetic-team-booking'},
     press:async(key)=>{calls.push(['press',selector,key]);if(path.startsWith('/oauth/')&&selector.includes('Continue'))path='/oauth/consent';if(selector==='.team-bookings-list button')path='/app/bookings/synthetic-team-booking'},
-    fill:async()=>calls.push(['fill',selector]),
+    fill:async(value)=>calls.push(['fill',selector,value]),
     selectOption:async(value)=>calls.push(['select',selector,value]),
   })
   const page={
@@ -816,7 +837,24 @@ for(const [id,state] of Object.entries(expected)) {
     getByLabel:(label)=>locator('label:'+label),getByText:(text)=>locator(text),
     waitForFunction:async()=>{},evaluate:async(callback,value)=>{calls.push(['evaluate',callback.name]);if(callback.name==='expandEventSettings')callback();if(value?.path==='/route/continue')path=value.path},url:()=> 'http://127.0.0.1:42421'+path,
   }
-  const app={url:'http://127.0.0.1:42421',parentUrl:'http://127.0.0.1:42422',auditPollState:async()=>({publicToken:'synthetic-public',voterToken:'synthetic-voter',optOutToken:'synthetic-opt-out'}),auditState:async()=>({organizationId:'synthetic-org',teamOrganizationId:'synthetic-team-org',eventTypeId:'synthetic-event',teamBookingId:'synthetic-team-booking',bookingPath:'/fixture-host/layout-audit',teamBookingPath:'/team/FixtureTeam/layout-audit'}),auditSignIn:async(value,locale,selectedSpace)=>{signedIn=value;space=selectedSpace},auditOAuthQuery:async()=>'?signed=fixture'}
+  const text=data.auditText(false)
+  const app={
+    url:'http://127.0.0.1:42421',
+    parentUrl:'http://127.0.0.1:42422',
+    auditPollState:async()=>({publicToken:'synthetic-public',voterToken:'synthetic-voter',optOutToken:'synthetic-opt-out'}),
+    auditState:async()=>({
+      text,
+      longText:false,
+      organizationId:'synthetic-org',
+      teamOrganizationId:'synthetic-team-org',
+      eventTypeId:'synthetic-event',
+      teamBookingId:'synthetic-team-booking',
+      bookingPath:'/fixture-host/layout-audit',
+      teamBookingPath:'/team/FixtureTeam/layout-audit',
+    }),
+    auditSignIn:async(value,locale,selectedSpace)=>{signedIn=value;space=selectedSpace},
+    auditOAuthQuery:async()=>'?signed=fixture',
+  }
   await assert.doesNotReject(()=>openAuditPage(page,app,id),'Could not prepare coverage state: '+id)
   assert.deepEqual(calls[0],['clock',data.AUDIT_NOW],'Audit browser clock must be fixed before navigation: '+id)
   assert.deepEqual(calls.at(-1),['evaluate','settleAuditLayout'],'Audit layout must settle after content verification: '+id)
@@ -825,7 +863,7 @@ for(const [id,state] of Object.entries(expected)) {
   if(id==='manage-reschedule')assert.ok(calls.some(call=>call[0]==='wait'&&call[1]==='.reschedule-summary'),'Missing current booking summary readiness')
   assert.equal(signedIn,!state.public,'Wrong authentication state: '+id)
   assert.equal(space,state.space,'Wrong organization space: '+id)
-  assert.ok(calls.some(call=>call[0]==='wait'&&call[1].includes(state.wait)),'Missing content verification: '+id)
+  assert.ok(calls.some(call=>call[0]==='wait'&&String(call[1]).includes(state.wait)),'Missing content verification: '+id)
   if(id.startsWith('routing-manager-rules')||id.startsWith('routing-manager-publication'))
     assert.equal(new URLSearchParams(query).get('organizationId'),'synthetic-team-org','Editor must be pinned to the team space')
   if(state.preview) {
@@ -837,7 +875,11 @@ for(const [id,state] of Object.entries(expected)) {
     assert.ok(calls.some(call=>call[0]==='press'&&call[1]==='.slots button'&&call[2]==='Enter'),'Booking state must choose a time')
   }
   if(id==='booking-confirmation') {
-    assert.equal(calls.filter(call=>call[0]==='fill').length,2,'Confirmation must fill invitee fields')
+    assert.deepEqual(
+      calls.filter(call=>call[0]==='fill').map(call=>call[2]),
+      [text.confirmationName,text.confirmationEmail],
+      'Confirmation must fill invitee fields',
+    )
     assert.ok(calls.some(call=>call[0]==='press'&&call[1].includes('Confirm booking')&&call[2]==='Enter'),'Confirmation must submit booking')
   }
   if(id==='booking-time-zone')
@@ -848,6 +890,10 @@ for(const [id,state] of Object.entries(expected)) {
   }
   if(id==='team-booking-detail')
     assert.ok(calls.some(call=>call[0]==='press'&&call[1]==='.team-bookings-list button'&&call[2]==='Enter'),'Team booking detail must open with the keyboard')
+  if(id==='admin-account-menu'||id==='admin-integrations') {
+    const disclosure=id==='admin-account-menu'?'Account menu':'Integrations'
+    assert.ok(calls.some(call=>call[0]==='press'&&call[1].includes(disclosure)&&call[2]==='Enter'),'Admin disclosure must open with the keyboard: '+id)
+  }
   if(id==='embedded-booking') {
     assert.equal(new URLSearchParams(query).get('parentOrigin'),app.parentUrl,'Embed must use the owned allowed parent')
     assert.match(new URLSearchParams(query).get('embedId') ?? '',/^[a-zA-Z0-9_-]{16,64}$/,'Embed must provide a valid correlation ID')
@@ -940,11 +986,7 @@ describe('source-copy coverage mutations', () => {
       "await page.locator('.slots button').first().click()",
       'Could not prepare coverage state: booking-form',
     ],
-    [
-      'await page.getByLabel(/^(Email|邮箱)$/, { exact: true }).fill(AUDIT_CONFIRMATION_EMAIL)',
-      '',
-      'Confirmation must fill invitee fields',
-    ],
+    ['.fill(fixture.text.confirmationEmail)', '', 'Confirmation must fill invitee fields'],
     [
       "await page.getByRole('button', { name: /^(Confirm booking|确认预约)$/ }).press('Enter')",
       '',
@@ -1036,21 +1078,17 @@ describe('source-copy coverage mutations', () => {
   })
 })
 
-function assertIntentionalScrollers(shell: string, keys: string) {
-  expect(shell).toMatch(/<nav\s+className="sidenav"[^>]*>\s*<ul data-layout-scroll="horizontal">/)
+function assertIntentionalCodeScrollers(keys: string) {
   const examples = keys.match(/<pre\b[^>]*>/g) ?? []
   expect(examples.length).toBeGreaterThanOrEqual(2)
   for (const example of examples) expect(example).toMatch(/\bdata-layout-scroll="horizontal"/)
 }
 
-it('marks the mobile navigation and code examples as intentional horizontal scrollers', () => {
-  assertIntentionalScrollers(shellSource, apiKeysSource)
+it('marks API key code examples as intentional horizontal scrollers', () => {
+  assertIntentionalCodeScrollers(apiKeysSource)
 })
 
-it('detects removal of either intentional horizontal-scroller markup protection', () => {
-  for (const [shell, keys] of [
-    [shellSource.replace(' data-layout-scroll="horizontal"', ''), apiKeysSource],
-    [shellSource, apiKeysSource.replace(' data-layout-scroll="horizontal"', '')],
-  ])
-    expect(() => assertIntentionalScrollers(shell as string, keys as string)).toThrow()
+it('detects removal of the API key horizontal-scroller markup protection', () => {
+  const mutant = apiKeysSource.replace(' data-layout-scroll="horizontal"', '')
+  expect(() => assertIntentionalCodeScrollers(mutant)).toThrow()
 })

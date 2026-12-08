@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EventType, Profile, Schedule } from '../../api/resources.ts'
+import { holdTestCatalogue } from '../../i18n/catalogues.fixture.ts'
 import { chooseLanguage } from '../../i18n/store.ts'
 import {
   fakeApi,
@@ -118,6 +119,22 @@ describe('personal booking page setup', () => {
       expect(api.to('POST /api/v1/schedules/default')[0]?.body).toEqual({ language })
     },
   )
+
+  it('requests a Chinese starter schedule while the admin catalogue is downloading', async () => {
+    chooseLanguage('zh-CN')
+    const download = holdTestCatalogue('zh-CN', 'admin')
+    const api = account({
+      schedules: [],
+      events: [],
+      routes: { 'POST /api/v1/schedules/default': () => json(201, schedule()) },
+    })
+    const guide = await openGuide()
+    await userEvent.click(within(guide).getByRole('button', { name: USE_DEFAULT }))
+    await waitFor(() =>
+      expect(api.to('POST /api/v1/schedules/default')[0]?.body).toEqual({ language: 'zh-CN' }),
+    )
+    expect(download).toHaveBeenCalledOnce()
+  })
 
   it('explains the starter hours naturally in Chinese with the saved profile time zone', async () => {
     chooseLanguage('zh-CN')
@@ -577,7 +594,7 @@ describe('personal booking page setup', () => {
 
   it('keeps the loaded guide and list after an offline refresh and retries inline', async () => {
     let online = true
-    account({
+    const api = account({
       schedules: [],
       routes: {
         'GET /api/v1/schedules': () => {
@@ -592,22 +609,25 @@ describe('personal booking page setup', () => {
     const guide = await openGuide()
     await userEvent.click(within(guide).getByRole('button', { name: USE_DEFAULT }))
     const confirmationError = await within(guide).findByRole('alert')
+    const retry = within(confirmationError).getByRole('button', { name: 'Refresh setup status' })
     online = false
-    await userEvent.click(
-      within(confirmationError).getByRole('button', { name: 'Refresh setup status' }),
-    )
+    await userEvent.click(retry)
     const failure = await screen.findByText(/Could not refresh setup status\./)
     expect(screen.getByRole('region', { name: GUIDE })).toBe(guide)
     expect(screen.getByRole('rowheader', { name: 'Intro call' })).toBeDefined()
     expect(screen.queryByText(/Could not load your event types\./)).toBeNull()
-    const refreshError = failure.closest('[role="alert"]') as HTMLElement
+    expect(confirmationError.textContent).toContain('Could not confirm your default availability.')
+    expect(failure.closest('[role="alert"]')).toBe(confirmationError)
+    expect(screen.getAllByRole('button', { name: 'Refresh setup status' })).toEqual([retry])
+    expect(document.activeElement).toBe(retry)
     online = true
-    await userEvent.click(
-      within(refreshError).getByRole('button', { name: 'Refresh setup status' }),
-    )
+    await userEvent.click(retry)
     await waitFor(() => expect(screen.queryByText(/Could not refresh setup status\./)).toBeNull())
     expect(screen.getByRole('region', { name: GUIDE })).toBe(guide)
     expect(screen.getByRole('rowheader', { name: 'Intro call' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Refresh setup status' })).toBe(retry)
+    expect(document.activeElement).toBe(retry)
+    expect(api.to('POST /api/v1/schedules/default')).toHaveLength(1)
   })
 
   it('lets the host skip the optional calendar step while keeping the required missing step visible', async () => {

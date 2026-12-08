@@ -1,5 +1,6 @@
 import { interfaceLanguage } from '@hourmere/core/language'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ConferenceNotice } from '../components/ConferenceNotice.tsx'
 import { EmailDeliveryHint } from '../components/EmailDeliveryHint.tsx'
 import { usePageTitle } from '../hooks.ts'
 import { formatDuration } from '../i18n/duration.ts'
@@ -27,6 +28,7 @@ import { FocusHeading, HostAvatar, PublicLayout, PublicStatus } from './PublicLa
 import { useRequest } from './paths.ts'
 import { SlotPicker, type SlotPickerPosition } from './SlotPicker.tsx'
 import { zoneName } from './time.ts'
+import { VisitorTimePreferencesProvider } from './VisitorTimePreferences.tsx'
 import {
   type Answer,
   bookingErrors,
@@ -136,7 +138,13 @@ function Unavailable() {
 export function RoutingContinuationPage({ routeToken }: { routeToken: string | null }) {
   return (
     <MemoryLanguage>
-      {routeToken ? <ResolvedPage key={routeToken} routeToken={routeToken} /> : <Unavailable />}
+      {routeToken ? (
+        <VisitorTimePreferencesProvider key={routeToken} memoryOnly>
+          <ResolvedPage routeToken={routeToken} />
+        </VisitorTimePreferencesProvider>
+      ) : (
+        <Unavailable />
+      )}
     </MemoryLanguage>
   )
 }
@@ -185,7 +193,7 @@ function ContinuationBooking({
   routeToken: string
   initial: RoutingContinuation
 }) {
-  const { t, ui, locale: language, explicit, formatLocale } = useI18n()
+  const { t, ui, locale: language, requested, explicit, formatLocale } = useI18n()
   const browserLocale = useMemo(preferredLocale, [])
   const locale = formatLocale ?? browserLocale
   const [timeZone, setTimeZone] = useState(detectTimeZone)
@@ -219,7 +227,7 @@ function ContinuationBooking({
   usePageTitle(literal(event.title))
 
   const refresh = useCallback(
-    async (code: StaleConfiguration, signal: AbortSignal) => {
+    async (code: StaleConfiguration, signal: AbortSignal, bookingError?: PublicRequestError) => {
       let updated: RoutingContinuation
       try {
         updated = await resolveRoutingContinuation(routeToken, signal)
@@ -232,6 +240,15 @@ function ContinuationBooking({
       if (signal.aborted) return
       attempt.current = null
       setDraft((draft) => refreshDraft(draft, updated.eventType, code))
+      if (code === 'invalid_responses' && bookingError) {
+        const { fields } = bookingErrors(bookingError, updated.eventType.questions)
+        if (Object.keys(fields).length > 0) {
+          setServerErrors(fields)
+          setFormError('Check the highlighted fields.')
+          setNotice(null)
+          return
+        }
+      }
       setNotice(refreshNotice[code])
     },
     [routeToken],
@@ -258,6 +275,8 @@ function ContinuationBooking({
   function changeTime(message: UiText | null = null) {
     setDraft((draft) => ({ ...draft, slot: null }))
     setNotice(message)
+    setFormError(null)
+    setServerErrors({})
     setNow(currentTime())
   }
 
@@ -302,7 +321,7 @@ function ContinuationBooking({
     const details = JSON.stringify(body)
     if (attempt.current?.details !== details) {
       const inviteeLocale = bookingLocale(
-        explicit ?? (interfaceLanguage(browserLocale) === language ? browserLocale : language),
+        explicit ?? (interfaceLanguage(browserLocale) === requested ? browserLocale : requested),
       )
       if (inviteeLocale) body.invitee.locale = inviteeLocale
       attempt.current = { key: randomKey(), details, body }
@@ -334,7 +353,11 @@ function ContinuationBooking({
         setGone(true)
       } else if (staleConfiguration(code)) {
         try {
-          await refresh(code, active.signal)
+          await refresh(
+            code,
+            active.signal,
+            error instanceof PublicRequestError ? error : undefined,
+          )
         } catch (refreshError) {
           if (!active.signal.aborted) setFormError(failureMessage(refreshError))
         }
@@ -383,20 +406,30 @@ function ContinuationBooking({
   if (confirmed) return <ContinuationConfirmation result={confirmed} locale={locale} />
 
   return (
-    <PublicLayout wide>
+    <PublicLayout wide timeDisplay>
       <div className="booking-layout">
         <aside className="event-info" aria-label={t('About this event')}>
-          <h1 className="event-title">{event.title}</h1>
+          <h1 className="event-title" dir="auto">
+            {event.title}
+          </h1>
           {event.host && (
             <div className="host-identity">
               <HostAvatar name={event.host.name} image={event.host.image} />
-              <p className="event-host">{event.host.name}</p>
+              <p className="event-host">
+                <bdi>{event.host.name}</bdi>
+              </p>
             </div>
           )}
           <ul className="event-facts">
             <li>{formatDuration(durationMinutes, language)}</li>
             {chosenLocation ? (
-              <li>{chosenLocation.label ?? ui(locationLabel(chosenLocation.kind))}</li>
+              <li>
+                {chosenLocation.label != null ? (
+                  <bdi>{chosenLocation.label}</bdi>
+                ) : (
+                  ui(locationLabel(chosenLocation.kind))
+                )}
+              </li>
             ) : event.location ? (
               <li>{ui(locationLabel(event.location.kind))}</li>
             ) : null}
@@ -462,8 +495,6 @@ function ContinuationBooking({
                   attempt.current = null
                 setDraft((draft) => ({ ...draft, slot: next }))
                 setNotice(null)
-                setFormError(null)
-                setServerErrors({})
               }}
               version={revision}
               focusTitle
@@ -489,7 +520,13 @@ function ContinuationBooking({
                                 })
                               }
                             />
-                            <span>{option.label ?? ui(locationLabel(option.kind))}</span>
+                            <span>
+                              {option.label != null ? (
+                                <bdi>{option.label}</bdi>
+                              ) : (
+                                ui(locationLabel(option.kind))
+                              )}
+                            </span>
                           </label>
                         ))}
                       </div>
@@ -529,19 +566,20 @@ function ContinuationBooking({
 }
 
 function ContinuationConfirmation({
-  result: { booking, manageToken, replayed, timeZone },
+  result: { booking: initialBooking, manageToken, replayed, timeZone },
   locale,
 }: {
   result: RoutedBookingResult & { replayed: boolean; timeZone: string }
   locale: string
 }) {
   const { t } = useI18n()
+  const [booking, setBooking] = useState(initialBooking)
   const cancelled = booking.status === 'cancelled'
   const ended = Date.parse(booking.end) <= currentTime()
   const conference = booking.conference?.status
   usePageTitle(cancelled ? 'Cancelled booking' : ended ? 'Ended' : 'Booking confirmed')
   return (
-    <PublicLayout>
+    <PublicLayout timeDisplay>
       <div className="card public-card confirmation">
         {!cancelled && !ended && conference !== 'failed' && (
           <span className="confirmation-indicator" aria-hidden="true">
@@ -563,7 +601,7 @@ function ContinuationConfirmation({
         </FocusHeading>
         <DetailList
           items={[
-            ['What', booking.title],
+            ['What', <bdi key="event">{booking.title}</bdi>],
             [
               'When',
               <When
@@ -574,12 +612,23 @@ function ContinuationConfirmation({
                 locale={locale}
               />,
             ],
-            ['Where', <LocationDetails key="where" location={booking.location} />],
+            [
+              'Where',
+              <LocationDetails key="where" location={booking.location} cancelled={cancelled} />,
+            ],
             ...(booking.assignedHost
-              ? [['Host', booking.assignedHost.name] as [string, string]]
+              ? [['Host', <bdi key="host">{booking.assignedHost.name}</bdi>] as const]
               : []),
           ]}
         />
+        {booking.location?.kind === 'microsoft_teams' && (
+          <ConferenceNotice
+            key={booking.id}
+            booking={booking}
+            manageToken={manageToken}
+            onChange={setBooking}
+          />
+        )}
         <div className="confirmation-secondary stack">
           {manageToken && (
             <ManageLink

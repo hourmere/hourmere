@@ -8,6 +8,8 @@ import { sql } from 'kysely'
 import { createApp } from '../../../apps/server/src/app.ts'
 import { loadConfig } from '../../../apps/server/src/config.ts'
 import { mcpEndpoint } from '../../../apps/server/src/mcp/endpoint.ts'
+import { SCIM_URN } from '../../../apps/server/src/scim-discovery.ts'
+import { scimResourceHandlers } from '../../../apps/server/src/scim-resources.ts'
 import {
   productionSsoCapabilities,
   productRoutes,
@@ -25,10 +27,14 @@ import {
   OIDC_SIGN_IN_PATH,
   oidcSignInRoutes,
 } from '../../../apps/server/src/sso-oidc-sign-in.ts'
+import { samlSignInRoutes } from '../../../apps/server/src/sso-saml-sign-in.ts'
+import { samlServiceProviderUrls } from '../../../apps/server/src/sso-saml-state.ts'
 import {
   createAuth,
   createAuthPool,
+  createBrowserSession,
   createCallerResolver,
+  createScimToken,
   type SignupPolicy,
 } from '../../../packages/auth/src/index.ts'
 import { createDb, type Db } from '../../../packages/db/src/index.ts'
@@ -39,6 +45,13 @@ import { createFixtures } from '../../../packages/scheduling/src/testing.ts'
 import { test as base, expect } from '../fixtures.ts'
 import { listenOwned, type OwnedListener } from '../listeners.ts'
 import { startKeycloak } from './keycloak.ts'
+import { startSamlPeer } from './saml-peer.ts'
+
+export {
+  MAILBOX_PROOF_CONSUME_PATH,
+  MAILBOX_PROOF_SEND_PATH,
+} from '../../../apps/server/src/sso-mailbox-proof.ts'
+export { OIDC_CALLBACK_PATH }
 
 type KeycloakContainer = Awaited<ReturnType<typeof startKeycloak>>
 type KeycloakRealm = Awaited<ReturnType<KeycloakContainer['createRealm']>>
@@ -71,9 +84,69 @@ export interface KeycloakFixture {
   invitationStatus: () => Promise<string>
   magicLink: (email: string) => Promise<URL>
   mailboxLink: (email: string) => Promise<URL>
+  provisionLinkableUser: () => Promise<string>
   tokenExchanges: () => readonly TokenExchange[]
   signingKeyIds: () => readonly string[]
   jwksRequests: () => number
+  postSamlToPeer: (fields: URLSearchParams) => Promise<{ status: number; location: string | null }>
+}
+
+/** Provision the existing team member through the same SCIM endpoint used by a directory. */
+async function provisionLinkableUser(
+  db: Db,
+  { publicUrl, secret }: { publicUrl: string; secret: string },
+  {
+    organizationId,
+    userId,
+    providerId,
+    email,
+  }: {
+    organizationId: string
+    userId: string
+    providerId: string
+    email: string
+  },
+) {
+  const session = await db.transaction().execute((trx) =>
+    createBrowserSession(
+      trx,
+      { publicUrl, secret },
+      {
+        userId,
+        organizationId,
+        now: new Date().toISOString(),
+        headers: new Headers(),
+      },
+    ),
+  )
+  const issued = await createScimToken(db, {
+    userId,
+    organizationId,
+    sessionId: session.id,
+    name: 'Keycloak enrollment fixture',
+  })
+  await db
+    .updateTable('scim_connections')
+    .set({ sso_provider_id: providerId })
+    .where('organization_id', '=', organizationId)
+    .execute()
+  const response = await fetch(`${publicUrl}/scim/v2/${organizationId}/Users`, {
+    method: 'POST',
+    redirect: 'error',
+    headers: { authorization: `Bearer ${issued.secret}`, 'Content-Type': 'application/scim+json' },
+    body: JSON.stringify({
+      schemas: [SCIM_URN.user],
+      userName: email,
+      emails: [{ type: 'work', value: email }],
+      active: true,
+    }),
+  }).catch(() => {
+    throw new Error('Could not provision the Keycloak fixture member')
+  })
+  expect(response.status).toBe(201)
+  const { id } = await response.json()
+  if (typeof id !== 'string') throw new Error('SCIM did not return the fixture User ID')
+  return id
 }
 
 function tokenExchange(response: SsoResponse): TokenExchange {
@@ -180,25 +253,34 @@ async function seedSignIn(
       .values({ organization_id: organizationId, admission, require_sso: enforced })
       .execute()
 
-  const { issuer, clientId, clientSecret } = idp
+  const { saml, clientId, clientSecret } = idp
+  const issuer = saml?.entityId ?? idp.issuer
+  const configuration = saml
+    ? {
+        ssoEndpoint: saml.ssoEndpoint,
+        // The fixture's HTTPS certificate is a valid RSA certificate with an unrelated key.
+        signingCertificates: brokenProvider ? [idp.certificate] : saml.signingCertificates,
+        subjectAttribute: saml.subjectAttribute,
+      }
+    : {
+        issuer,
+        clientId,
+        clientSecret: brokenProvider ? randomBytes(32).toString('base64url') : clientSecret,
+      }
   const revision = 1
   await db
     .insertInto('sso_providers')
     .values({
       id: providerId,
       organization_id: organizationId,
-      protocol: 'oidc',
+      protocol: saml ? 'saml' : 'oidc',
       display_name: 'Fixture Keycloak',
       issuer,
-      client_id: clientId,
+      client_id: saml ? null : clientId,
       configuration: sealSsoProviderConfiguration(
         configurationKey,
         { providerId, organizationId, revision },
-        JSON.stringify({
-          issuer,
-          clientId,
-          clientSecret: brokenProvider ? randomBytes(32).toString('base64url') : clientSecret,
-        }),
+        JSON.stringify(configuration),
       ),
       enabled: true,
     })
@@ -347,6 +429,23 @@ async function guardBrowser(
   { url, idpOrigin, personalCode }: { url: string; idpOrigin: string; personalCode: string },
 ) {
   let externalRequests = 0
+  const failedNavigations = new Set<string>()
+  context.on('requestfailed', (request) => {
+    if (!request.isNavigationRequest()) return
+    const target = new URL(request.url())
+    const code = request.failure()?.errorText
+    if (!code || !/^net::ERR_[A-Z0-9_]+$/.test(code) || code === 'net::ERR_ABORTED') return
+    if (target.origin === idpOrigin) {
+      failedNavigations.add(
+        `Keycloak ${request.method() === 'POST' ? 'form submit' : 'navigation'}: ${code}`,
+      )
+    } else if (target.origin === url) {
+      const step = target.pathname.startsWith('/api/auth/sso/callback/')
+        ? 'OIDC callback'
+        : 'navigation'
+      failedNavigations.add(`Hourmere ${step}: ${code}`)
+    }
+  })
   await context.route('**/*', async (route) => {
     const request = route.request()
     const target = new URL(request.url())
@@ -375,8 +474,11 @@ async function guardBrowser(
     externalRequests++
     return route.abort('blockedbyclient')
   })
-  return () => {
-    expect(externalRequests, 'Browser traffic must stay on fixture origins').toBe(0)
+  return {
+    assertNoExternalRequests() {
+      expect(externalRequests, 'Browser traffic must stay on fixture origins').toBe(0)
+    },
+    failedNavigations,
   }
 }
 
@@ -421,22 +523,28 @@ export async function describeStrandedPage(page: Page, app: { url: string }) {
 export const test = base.extend<
   {
     keycloak: KeycloakFixture
-    oidcEnabled: boolean
+    protocol: 'oidc' | 'saml'
+    oidcEnabled: boolean | undefined
+    samlEnabled: boolean | undefined
     admission: Admission
     signupMode: SignupPolicy['mode']
     enforced: boolean
     brokenProvider: boolean
+    explicitScimClaims: boolean
     keyRotation: boolean
     dedicatedKeycloak: boolean
     tamperedAuthorizationField: AuthorizationField | undefined
   },
   { getWorkerKeycloak: () => Promise<KeycloakContainer> }
 >({
-  oidcEnabled: [true, { option: true }],
+  protocol: ['oidc', { option: true }],
+  oidcEnabled: [undefined, { option: true }],
+  samlEnabled: [undefined, { option: true }],
   admission: ['invitation_only', { option: true }],
   signupMode: ['closed', { option: true }],
   enforced: [false, { option: true }],
   brokenProvider: [false, { option: true }],
+  explicitScimClaims: [false, { option: true }],
   keyRotation: [false, { option: true }],
   dedicatedKeycloak: [false, { option: true }],
   tamperedAuthorizationField: [undefined, { option: true }],
@@ -462,11 +570,14 @@ export const test = base.extend<
       {
         context,
         page,
+        protocol,
         oidcEnabled,
+        samlEnabled,
         admission,
         signupMode,
         enforced,
         brokenProvider,
+        explicitScimClaims,
         keyRotation,
         dedicatedKeycloak,
         tamperedAuthorizationField,
@@ -482,6 +593,7 @@ export const test = base.extend<
       let dedicated: KeycloakContainer | undefined
       let closeRealm: (() => Promise<void>) | undefined
       let authPool: ReturnType<typeof createAuthPool> | undefined
+      let samlPeer: ReturnType<typeof startSamlPeer> | undefined
       const previousCAs = getCACertificates('default')
       try {
         listener = await listenOwned(createServer())
@@ -492,8 +604,10 @@ export const test = base.extend<
           .executeTakeFirstOrThrow()
         if (dedicatedKeycloak || keyRotation) dedicated = await startKeycloak()
         const container = dedicated ?? (await getWorkerKeycloak())
+        const samlSp = protocol === 'saml' ? samlServiceProviderUrls(url, providerId) : undefined
         const { close, rotateSigningKey, ...realm } = await container.createRealm(
           new URL(OIDC_CALLBACK_PATH.replace(':providerId', providerId), url).href,
+          samlSp,
         )
         closeRealm = close
         const idp: Keycloak = {
@@ -515,7 +629,12 @@ export const test = base.extend<
           brokenProvider,
         })
         const { personal, teamId, invitationId } = seeded
-        const signup: SignupPolicy = { mode: signupMode, allowedDomains: [] }
+        const signup: SignupPolicy = {
+          mode: signupMode,
+          allowedDomains: explicitScimClaims
+            ? [idp.linkable.email.slice(idp.linkable.email.indexOf('@') + 1)]
+            : [],
+        }
         const secret = randomBytes(32).toString('base64')
         const personalCode = randomBytes(24).toString('base64url')
         const client = {
@@ -534,12 +653,13 @@ export const test = base.extend<
           }),
         }
         const mail = new Map<string, string>()
-        // The operator setting, parsed and derived exactly as the running server does it;
-        // nothing is injected. Empty is what a new install's .env and Compose pass.
+        // Positive cases inherit the production defaults. Off cases explicitly opt out.
         const config = loadConfig({
           DATABASE_URL: owned.url,
           BETTER_AUTH_SECRET: secret,
-          SSO_OIDC_ENABLED: oidcEnabled ? 'true' : '',
+          ...(oidcEnabled !== undefined && { SSO_OIDC_ENABLED: String(oidcEnabled) }),
+          ...(samlEnabled !== undefined && { SSO_SAML_ENABLED: String(samlEnabled) }),
+          ...(explicitScimClaims && { SCIM_PROVISIONING_ENABLED: 'true' }),
           SSO_ENCRYPTION_KEY: configurationKey.toString('base64'),
         })
         const capabilities = productionSsoCapabilities(config)
@@ -555,6 +675,7 @@ export const test = base.extend<
           socialProviders,
           socialProviderOptions: { google: vouching, microsoft: vouching },
           ssoCapabilities: capabilities,
+          scimResourcesEnabled: explicitScimClaims,
           mailer: {
             async send() {
               throw new Error('Keycloak fixture sign-in mail must use the in-memory queue')
@@ -580,16 +701,43 @@ export const test = base.extend<
         const exchanges: TokenExchange[] = []
         const signingKeyIds: string[] = []
         let jwksRequests = 0
+        const readSession = async (headers: Headers) =>
+          (
+            await auth.api.getSession({
+              headers,
+              query: { disableRefresh: true, disableCookieCache: true },
+            })
+          )?.session
         const app = createApp({
           publicUrl: url,
           checkDb: async () => {},
           authHandler: auth.handler,
-          resolveCaller: createCallerResolver({ auth, db, ssoCapabilities: capabilities }),
+          resolveCaller: createCallerResolver({
+            auth,
+            db,
+            ssoCapabilities: capabilities,
+            scimResourcesEnabled: explicitScimClaims,
+          }),
           webDist:
             process.env.HOURMERE_E2E_WEB_DIST ??
             fileURLToPath(new URL('../../../apps/web/dist', import.meta.url)),
           ssoTeamReads: { db, capabilities },
           ssoMailboxProof: mailbox.routes,
+          ...(explicitScimClaims && {
+            scim: {
+              db,
+              enabled: true,
+              resources: scimResourceHandlers(
+                db,
+                { signup },
+                {
+                  async enqueue() {
+                    throw new Error('Unexpected SCIM group notice')
+                  },
+                },
+              ),
+            },
+          }),
           mcp: mcpEndpoint({
             tools: productTools({ db, publicUrl: url, ssoCapabilities: capabilities }),
           }),
@@ -600,13 +748,8 @@ export const test = base.extend<
             privateTargets,
             signup,
             session: { secret },
-            readSession: async (headers) =>
-              (
-                await auth.api.getSession({
-                  headers,
-                  query: { disableRefresh: true, disableCookieCache: true },
-                })
-              )?.session,
+            readSession,
+            explicitScimClaims,
             send: async (request) => {
               if (new URL(request.url).origin !== issuer.origin)
                 throw new Error('Keycloak fixture transport refused an unowned origin')
@@ -621,12 +764,22 @@ export const test = base.extend<
               return response
             },
           }),
+          ssoSamlSignIn: samlSignInRoutes({
+            db,
+            capabilities,
+            configurationKey: ssoConfigurationKey,
+            signup,
+            session: { secret },
+            readSession,
+          }),
           routes: productRoutes({
             db,
             invitationMailLimits: { secret },
             publicUrl: url,
             socialProviders,
             ...capabilities,
+            scimProvisioningEnabled: config.SCIM_PROVISIONING_ENABLED,
+            ssoExplicitScimClaims: explicitScimClaims,
             ssoConfigurationKey,
             ssoPrivateTargets: privateTargets,
             ssoRecoveryEnrollmentQueue: {
@@ -655,7 +808,7 @@ export const test = base.extend<
             }
           : app.fetch
         server.on('request', getRequestListener(handleRequest, { hostname: '127.0.0.1' }))
-        const checkBrowser = await guardBrowser(context, {
+        const { assertNoExternalRequests, failedNavigations } = await guardBrowser(context, {
           url,
           idpOrigin: issuer.origin,
           personalCode,
@@ -683,17 +836,52 @@ export const test = base.extend<
             return new URL(link)
           },
           mailboxLink: mailbox.link,
+          provisionLinkableUser: () => {
+            if (!explicitScimClaims) throw new Error('The SCIM enrollment fixture is disabled')
+            return provisionLinkableUser(
+              db,
+              { publicUrl: url, secret },
+              {
+                organizationId: teamId,
+                userId: seeded.linkedUserId,
+                providerId,
+                email: idp.linkable.email,
+              },
+            )
+          },
           tokenExchanges: () => [...exchanges],
           signingKeyIds: () => [...signingKeyIds],
           jwksRequests: () => jwksRequests,
+          postSamlToPeer: async (fields) => {
+            if (!samlSp || !capabilities.ssoSamlEnabled)
+              throw new Error('The Keycloak SAML fixture is disabled')
+            samlPeer ??= startSamlPeer({
+              databaseUrl: owned.url,
+              publicUrl: url,
+              capabilities,
+              configurationKey: ssoConfigurationKey,
+              signup,
+              secret,
+            })
+            const peer = await samlPeer
+            return peer.post(new URL(samlSp.acsUrl).pathname, fields)
+          },
         })
         // A failed sign-in round trip otherwise reports only a timeout. Name where it stopped.
-        if (testInfo.status !== testInfo.expectedStatus)
+        if (testInfo.status !== testInfo.expectedStatus) {
           console.log(`Keycloak test stopped at: ${await describeStrandedPage(page, { url })}`)
-        checkBrowser()
+          if (failedNavigations.size)
+            console.log(`Keycloak browser failures: ${[...failedNavigations].join(', ')}`)
+        }
+        assertNoExternalRequests()
       } finally {
         try {
-          await listener?.close()
+          try {
+            await listener?.close()
+          } finally {
+            const peer = await samlPeer?.catch(() => undefined)
+            await peer?.close()
+          }
         } finally {
           setDefaultCACertificates(previousCAs)
           // An outage test may have stopped its IdP. Removing its dedicated container also

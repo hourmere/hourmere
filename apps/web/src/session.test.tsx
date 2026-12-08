@@ -1,9 +1,13 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
+import { useAdminTimePreferences } from './admin-time-preferences.ts'
 import type { Schemas } from './api/client.ts'
+import { INITIAL_LOCALE_WAIT_MS } from './i18n/catalogue-loader.ts'
 import { chooseLanguage } from './i18n/store.ts'
-import { SessionProvider, useSession } from './session.tsx'
+import { RequireSession, SessionProvider, useSession } from './session.tsx'
+import { openAccountMenu } from './test/account-menu.ts'
 import {
   emptyAccount,
   emptyTeamLists,
@@ -13,6 +17,7 @@ import {
   later,
   ME,
   organizations,
+  PROFILE,
   profile,
   renderApp,
   signedIn,
@@ -23,6 +28,18 @@ import { useUnsavedChanges } from './unsaved-changes.tsx'
 const location = () => screen.getByTestId('location').textContent
 const EXPIRED = 'Your session ended. Please sign in again.'
 const TEAM_ID = '00000000-0000-7000-8000-0000000000c3'
+
+function ProfileStatus() {
+  const { state, profilePending } = useSession()
+  const { clock, weekStart } = useAdminTimePreferences()
+  if (state.status !== 'signed-in') return null
+  return <output>{profilePending ? 'Profile pending' : `${clock} ${weekStart}`}</output>
+}
+
+function SignedInPreferences() {
+  const { clock, weekStart } = useAdminTimePreferences()
+  return <h1>{`${clock} ${weekStart}`}</h1>
+}
 
 describe('the session gate', () => {
   it('sends visitors who are not signed in to sign-in, remembering the page', async () => {
@@ -64,12 +81,12 @@ describe('the session gate', () => {
       'Bookings',
       'Meeting polls',
       'Booking activity',
+      'Audit log',
+      'Settings',
       'Conference accounts',
       'Calendars',
       'API keys',
       'Connected apps',
-      'Audit log',
-      'Settings',
     ])
     expect(
       within(nav)
@@ -81,17 +98,20 @@ describe('the session gate', () => {
       '/app/bookings',
       '/app/meeting-polls',
       '/app/analytics',
+      '/app/audit-log',
+      '/app/settings',
       '/app/conferences',
       '/app/calendars',
       '/app/api-keys',
       '/app/connected-apps',
-      '/app/audit-log',
-      '/app/settings',
     ])
     expect(screen.getByRole('link', { name: 'Event types' }).getAttribute('aria-current')).toBe(
       'page',
     )
-    expect(screen.getByText(ME.user.email)).toBeDefined()
+    await openAccountMenu(userEvent)
+    expect(
+      within(screen.getByRole('region', { name: 'Account menu' })).getByText(ME.user.email),
+    ).toBeDefined()
   })
 
   it('starts keyboard navigation at the skip link on the first page', async () => {
@@ -100,47 +120,6 @@ describe('the session gate', () => {
     await screen.findByRole('heading', { name: 'Event types', level: 1 })
     await userEvent.tab()
     expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Skip to content' }))
-  })
-
-  it.each([
-    ['beyond the right edge', 350, 450, 150],
-    ['beyond the left edge', 50, 150, -50],
-    ['already visible', 150, 250, 0],
-  ])('keeps the active navigation link visible when it is %s', async (_, start, end, expected) => {
-    // Simulate a narrow, horizontally scrolling list. Rectangles move as it scrolls,
-    // so repeated effects cannot move a link which is already visible.
-    const rect = (left: number, right: number) => ({
-      left,
-      right,
-      top: 10,
-      bottom: 50,
-      width: right - left,
-      height: 40,
-      x: left,
-      y: 10,
-      toJSON: () => ({}),
-    })
-    const original = Element.prototype.getBoundingClientRect
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
-      this: Element,
-    ) {
-      if (this.matches('nav ul')) return rect(100, 300)
-      if (this.matches('nav a[aria-current="page"]')) {
-        const offset = this.closest('ul')?.scrollLeft ?? 0
-        return rect(start - offset, end - offset)
-      }
-      return original.call(this)
-    })
-    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function (this: Element) {
-      return this.matches('nav ul') ? 200 : 0
-    })
-    fakeApi({ ...signedIn, ...emptyAccount })
-    renderApp('/app/event-types')
-    await screen.findByRole('heading', { name: 'Event types', level: 1 })
-    const list = within(screen.getByRole('navigation', { name: 'Main' })).getByRole('list')
-    // The heading can appear before AppShell's passive navigation effect runs.
-    await waitFor(() => expect(list.scrollLeft).toBe(expected))
-    expect(document.activeElement).toBe(document.body)
   })
 
   it('moves between pages with the navigation', async () => {
@@ -170,6 +149,62 @@ describe('the session gate', () => {
     expect(await screen.findByRole('heading', { name: 'Settings', level: 1 })).toBeDefined()
   })
 
+  it.each([
+    ['loads the saved preferences', '24h sunday'],
+    ['uses automatic preferences on a network error', 'auto auto'],
+  ])('settles the account profile and %s', async (_, expected) => {
+    const pending = Promise.withResolvers<Response>()
+    fakeApi({ ...signedIn, 'GET /api/v1/profile': () => pending.promise })
+
+    render(
+      <SessionProvider>
+        <ProfileStatus />
+      </SessionProvider>,
+    )
+    await screen.findByText('Profile pending')
+    await act(async () => {
+      if (expected === 'auto auto') pending.reject(new TypeError('Failed to fetch'))
+      else pending.resolve(json(200, { ...PROFILE, clock: '24h', weekStart: 'sunday' }))
+    })
+    expect(screen.getByRole('status').textContent).toBe(expected)
+  })
+
+  it.each([
+    { label: 'automatic', english: false },
+    { label: 'explicit', english: true },
+  ])('waits for saved time preferences with an $label interface language', async ({ english }) => {
+    const pending = Promise.withResolvers<Response>()
+    const api = fakeApi({ ...signedIn, 'GET /api/v1/profile': () => pending.promise })
+    if (english) chooseLanguage('en')
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        render(
+          <MemoryRouter>
+            <SessionProvider>
+              <Routes>
+                <Route element={<RequireSession />}>
+                  <Route index element={<SignedInPreferences />} />
+                </Route>
+              </Routes>
+            </SessionProvider>
+          </MemoryRouter>,
+        )
+      })
+      expect(api.to('GET /api/v1/profile')).toHaveLength(1)
+      expect(screen.queryByRole('heading')).toBeNull()
+      await act(() => vi.advanceTimersByTimeAsync(INITIAL_LOCALE_WAIT_MS))
+      expect(screen.queryByRole('heading')).toBeNull()
+
+      await act(async () => {
+        pending.resolve(json(200, { ...PROFILE, clock: '24h', weekStart: 'saturday' }))
+      })
+      expect(screen.getByRole('heading').textContent).toBe('24h saturday')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('goes to sign-in, without a page to return to, after signing out', async () => {
     const api = fakeApi({
       ...signedIn,
@@ -178,11 +213,41 @@ describe('the session gate', () => {
       'POST /api/auth/sign-out': () => json(200, { success: true }),
     })
     renderApp('/app/settings')
-    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+    await openAccountMenu(userEvent)
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(await screen.findByRole('heading', { name: 'Sign in to Hourmere' })).toBeDefined()
     expect(location()).toBe('/sign-in')
     expect(api.to('POST /api/auth/sign-out')).toHaveLength(1)
     expect(screen.queryByText(EXPIRED)).toBeNull()
+  })
+
+  it('announces a failed sign-out and lets the account retry it', async () => {
+    const user = userEvent.setup()
+    let attempts = 0
+    const api = fakeApi({
+      ...signedIn,
+      ...instance(),
+      ...profile(),
+      'POST /api/auth/sign-out': () =>
+        ++attempts === 1
+          ? json(500, { message: 'Database unavailable' })
+          : json(200, { success: true }),
+    })
+    renderApp('/app/settings')
+    await openAccountMenu(user)
+    await user.click(screen.getByRole('button', { name: 'Sign out' }))
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Could not sign out. Something went wrong on our side. Try again in a moment.',
+    )
+    const trigger = screen.getByRole('button', { name: 'Account menu' })
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(trigger)
+    expect(location()).toBe('/app/settings')
+
+    await openAccountMenu(user)
+    await user.click(screen.getByRole('button', { name: 'Sign out' }))
+    expect(await screen.findByRole('heading', { name: 'Sign in to Hourmere' })).toBeDefined()
+    expect(api.to('POST /api/auth/sign-out')).toHaveLength(2)
   })
 
   it('returns to sign-in, remembering the page, when the session lapses', async () => {
@@ -290,6 +355,7 @@ describe('the session gate', () => {
     })
     await vi.waitFor(() => expect(api.to('GET /api/v1/me')).toHaveLength(2))
 
+    await openAccountMenu(userEvent)
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     await screen.findByRole('heading', { name: 'Sign in to Hourmere' })
     await act(async () => {

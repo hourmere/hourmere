@@ -7,12 +7,45 @@ Webhooks are optional outbound signed notifications for booking creation, resche
 cancellation, plus private attendee no-show changes. They use the same booking services
 for public pages, REST and MCP, independently of Google, Microsoft, mail and billing.
 REST, MCP and the CLI can all list, create, update and delete endpoints, rotate signing
-secrets, and read delivery history.
+secrets, end a rotation grace period, and read delivery history.
 The private [Zapier app](/docs/zapier) and the trigger
 in the [n8n community node](/docs/n8n) use these endpoints to subscribe and unsubscribe
 automatically. [Make recipes](/docs/make) give manual module settings for
 `booking.created` and `booking.cancelled`. [Slack notifications](/docs/slack) provide a
 separate incoming-webhook destination in Settings → Integrations, reusing this delivery machinery.
+
+## Manage endpoints in Settings
+
+Select the personal or team space you want to manage, then open **Settings → Integrations →
+Webhooks**. The list shows each endpoint's destination origin, ID, events and enabled or
+paused configuration. A space can have up to ten endpoints, including paused endpoints.
+To change a destination URL, create a replacement and update any workflow that references
+the old endpoint ID before deleting it.
+
+Copy the signing secret to your receiver's secret store when you create an endpoint or rotate
+its secret. The dashboard displays it once, until you dismiss it or leave the view. The
+rotation dialog defaults to a 24-hour grace period and offers **Switch immediately (0 hours)**.
+Before deleting, check the endpoint ID and confirm that you can lose its retained delivery
+history. If a write
+cannot be confirmed, refresh the list and verify the endpoint ID before taking another action.
+
+Open **Delivery history** on an endpoint to inspect its records from the last 30 days,
+newest first. The history shows whether each delivery is pending, delivered, failed or
+skipped, along with attempt counts, timestamps, HTTP status and a safe error label when
+available. A pending delivery may already show a failed attempt. Use **Load older
+deliveries** to continue, or **Refresh history** to start again at the newest records
+when the page is unavailable. History contains delivery metadata only.
+
+中文：选择个人或团队空间，然后打开 **设置 → 集成 → Webhook**。列表显示目标站点、端点 ID、
+订阅事件及启用或暂停状态。每个空间最多有十个端点，包含暂停的端点。更换目标 URL 时，请先
+新建端点，再更新引用旧端点 ID 的工作流，最后删除旧端点。创建或轮换后，请立即将仅展示一次的
+签名密钥复制到接收端的密钥存储。控制台默认提供 24 小时宽限期，也可以立即切换。删除会永久清除保留的投递
+记录。若无法确认操作结果，请刷新列表并核对端点 ID，再采取下一步操作。
+
+选择端点的 **投递历史**，按从新到旧的顺序查看最近 30 天的记录。记录显示待投递、已投递、
+投递失败或已跳过，以及尝试次数、时间、HTTP 状态码和可用的错误标签。待投递记录可能已有失败的
+尝试。选择 **加载更早的投递记录** 可以继续浏览。若当前页无法访问，请选择 **刷新投递历史**，
+从最新的记录重新开始。投递历史仅显示元数据。
 
 ## Enable and configure
 
@@ -31,7 +64,7 @@ grant. The service takes the acting organization from the caller's credentials a
 current verified membership and role before granting access.
 
 API keys need `read` or `full` scope to inspect webhook metadata and deliveries, and `full`
-to configure webhooks or rotate a signing secret. Disallowed scopes get `insufficient_scope`
+to configure webhooks, rotate a signing secret or end its grace period. Disallowed scopes get `insufficient_scope`
 (HTTP 403 in REST). An authorized `mcp:tools` OAuth grant can call the webhook MCP tools with
 the same organization and role checks. See [API key scopes](/docs/api-keys) for the generated
 operation table.
@@ -55,7 +88,8 @@ stored organization. See [browser organization context](/docs/api-conventions#br
 | `POST /webhooks` | `create_webhook` | `webhooks create` | Create from `{ url, events, isActive? }` and receive `{ webhook, secret }` once |
 | `GET /webhooks` | `list_webhooks` | `webhooks list` | List up to ten endpoints with metadata only |
 | `PATCH /webhooks/{id}` | `update_webhook` | `webhooks update` | Change `events` and/or `isActive` and return endpoint metadata |
-| `POST /webhooks/{id}/rotate-secret` | `rotate_webhook_secret` | `webhooks rotate-secret` | Replace the signing secret and receive `{ secret }` once |
+| `POST /webhooks/{id}/rotate-secret` | `rotate_webhook_secret` | `webhooks rotate-secret` | Switch immediately or choose a grace period and receive `{ secret, graceEndsAt }` once |
+| `POST /webhooks/{id}/end-secret-grace` | `end_webhook_secret_grace` | `webhooks end-secret-grace` | Remove the previous secret and resume single-signature delivery immediately |
 | `DELETE /webhooks/{id}` | `delete_webhook` | `webhooks delete` | Delete the endpoint and all retained deliveries |
 | `GET /webhooks/{id}/deliveries?after=…` | `list_webhook_deliveries` | `webhooks deliveries` | At most fifty delivery metadata rows, newest first, each with a required UUID `bookingId` |
 
@@ -70,34 +104,37 @@ Use `--output FILE` to save the response to a new private file or explicit
 
 MCP and CLI update take the endpoint `id` and at least one of `events` or `isActive`.
 Deletion takes `{ id }` and returns `{ "deleted": true }`; REST returns `204 No Content`.
-The CLI requires `--yes` to delete. Rotation takes `{ id }` in MCP and CLI. The CLI
-requires the same private output options as creation and saves only `{ secret }` on
-rotation. Update, delete, rotation and history return `webhook_not_found` for a missing
+The CLI requires `--yes` to delete. Rotation takes `{ id, gracePeriodHours? }` in MCP and
+CLI. The CLI requires the same private output options as creation. Ending grace takes
+`{ id }` in MCP and CLI and returns `{ "ended": true }`. REST returns `204 No Content`.
+Update, delete, rotation, end of grace and history return `webhook_not_found` for a missing
 endpoint or one outside the credential's organization. See
 [CLI webhook examples](/docs/cli#manage-booking-webhooks).
 
-中文：Webhook 列表和投递历史支持 `read` 或 `full` 密钥，创建、更新、删除和轮换签名密钥需要 `full` 密钥。操作仅针对凭证所属的
+中文：Webhook 列表和投递历史支持 `read` 或 `full` 密钥，创建、更新、删除、轮换签名密钥和提前结束宽限期需要 `full` 密钥。操作仅针对凭证所属的
 个人或团队组织，调用者须为个人所有者或当前团队所有者／管理员。创建仅返回一次签名密钥，
 轮换也只在本次响应中返回签名密钥。CLI 可用 `--output` 将创建或轮换结果写入新建的私有文件。
 更新可修改订阅事件和启用状态，目标 URL 固定。移除目标白名单条目后，仍可仅传
 `isActive: false` 暂停。删除会一并清除保留的投递记录，CLI 需加 `--yes` 确认；
 不存在或属于其他组织的端点均返回 `webhook_not_found`。
 没有单独的端点详情或测试投递操作。请从列表查找端点 ID，并通过触发已订阅事件的预约验证接收端。
-工作流默认关闭。关闭时创建或更新端点并新增 `workflow.executed` 订阅会返回
-`404 workflows_disabled`，创建时优先于 `409 webhooks_disabled`。
+工作流默认开启。设置 `WORKFLOWS_ENABLED=false` 后，创建或更新端点并新增
+`workflow.executed` 订阅会返回 `404 workflows_disabled`，创建时优先于 `409 webhooks_disabled`。
 
 `events` must be a nonempty, duplicate-free subset of `booking.created`,
 `booking.rescheduled`, `booking.cancelled`, `booking.reschedule_requested`,
 `booking.reschedule_request_expired`, `booking.attendee_no_show_changed` and `workflow.executed`.
-Adding `workflow.executed` requires `WORKFLOWS_ENABLED=true`. While workflows are off,
-adding it on creation or update returns `404 workflows_disabled`. On create, that takes
-precedence over `409 webhooks_disabled`. An existing subscription can be kept or removed.
+Workflows are enabled by default. With `WORKFLOWS_ENABLED=false`, adding
+`workflow.executed` on creation or update returns `404 workflows_disabled`. On create,
+that takes precedence over `409 webhooks_disabled`. An existing subscription can be kept or removed.
 
 Request events add `data.requestId`, keep `data.status` as `confirmed`, and omit notes and management links.
 Each replacement request has its own delivery identity. There are at most ten endpoints per organization.
 The URL is immutable: create a replacement endpoint to change the destination. By default,
 URLs require HTTPS on port 443, a fully qualified public DNS hostname, no user information
-or fragment, and at most 2048 characters. Private, loopback and special-purpose destinations
+or fragment, and at most 2048 characters. The public hostname policy excludes single labels
+and names under `.local`, `.internal`, `.localhost`, `.home.arpa`, `.service.arpa`, `.alt`,
+`.test`, `.example`, `.invalid` or `.onion`. Private, loopback and special-purpose destinations
 are refused unless the operator explicitly allows an eligible private destination below.
 Syntax and the current operator policy are checked when creating an endpoint and updating
 its subscription/active settings. An update containing only `isActive: false` (plus the ID
@@ -113,8 +150,11 @@ includes it in delivery errors or logs.
 The signing secret is `whsec_` followed by 32 random bytes in base64url. Copy it directly
 into the receiver's secret store when creating or rotating. List and delivery history omit it.
 Only authenticated AES-256-GCM ciphertext is stored, bound to the endpoint and
-organization. Changing the environment encryption key makes existing secrets unreadable;
-restore it or rotate every endpoint's signing secret using the new environment key.
+organization. Changing the environment encryption key makes existing secrets unreadable.
+Restore the original encryption key if possible. If it is lost, choose an immediate switch
+for each endpoint under the replacement encryption key, then install the new signing secret
+at the receiver. If you already started a grace period with an unreadable previous secret,
+end grace immediately so delivery can resume with the current secret.
 
 ### Operator-trusted private destinations
 
@@ -219,15 +259,112 @@ exists: receivers must reconcile by event time/booking chain rather than arrival
 | `Webhook-Id` | Stable delivery UUID; deduplicate using this ID |
 | `Webhook-Event-Id` | Stable event UUID shared by subscribed endpoints for this change |
 | `Webhook-Timestamp` | Unix seconds at this actual delivery attempt |
-| `Webhook-Signature` | `v1=` plus lowercase hex HMAC-SHA256 |
+| `Webhook-Signature` | One or more comma-separated `v1=` entries with lowercase hex HMAC-SHA256 digests |
 
-Compute the HMAC using the entire UTF-8 signing secret (including `whsec_`) as the key and
-`<Webhook-Timestamp>.<exact raw request body>` as the message. Compare the decoded digest in
-constant time before parsing or acting on the body. Check the timestamp against a short
-window, for example five minutes, with synchronized clocks. Do not reserialize JSON before
-verification. The timestamp/signature is refreshed on each retry, while both IDs and the
-body stay unchanged. Store successful delivery IDs durably for at least the thirty-day
-delivery lifetime and return a 2xx acknowledgement for an already processed ID.
+Each retry refreshes the timestamp and signatures while keeping the IDs and body unchanged.
+Store successful delivery IDs durably for at least the thirty-day delivery lifetime and
+return a 2xx acknowledgement for an already processed ID.
+
+### Upgrade a single-signature receiver
+
+If your verifier compares the whole `Webhook-Signature` header to one expected `v1=`
+value, deploy a verifier that accepts a list before choosing a grace period.
+
+1. Split the header on commas and trim each entry. Reject headers with more than eight
+   entries, counting empty or malformed ones. Keep `v1=` entries with exactly 64 lowercase
+   hex digits and reject the entire header if any such digest repeats.
+2. Check `Webhook-Timestamp` against the receiver's established tolerance using a
+   synchronized clock. Five minutes is the recommended window for direct receivers.
+   Compute the HMAC-SHA256 using the entire UTF-8 signing secret (including `whsec_`)
+   as the key and `<Webhook-Timestamp>.<exact raw request body>` as the message.
+3. Compare decoded digests in constant time. Accept if any eligible entry matches a
+   configured secret, regardless of position. Verify before parsing or acting on the
+   body. Test the current single-signature header and a two-entry header where your
+   configured secret matches the second entry.
+
+**中文**
+
+如果现有接收端将整个 `Webhook-Signature` 标头与单个 `v1=` 值比较，请在启用宽限期前改为支持签名列表。
+
+1. 按逗号拆分并去除每项首尾的空白。最多允许 8 项，空项和格式错误的项也计入。只保留 `v1=` 后紧跟
+   64 位小写十六进制字符的项。如果其中有重复摘要，拒绝整个标头。
+2. 使用同步的时钟检查 `Webhook-Timestamp`，沿用接收端的现有容差。直连接收端建议使用 5 分钟。
+   用完整的 UTF-8 签名密钥（含 `whsec_`），对时间戳、英文句点和原始请求体计算 HMAC-SHA256。
+3. 以恒定时间比较解码后的摘要。任一项与配置密钥计算出的摘要匹配即可通过，无需依赖签名的位置。
+   请在解析或处理请求体之前完成验签。测试当前的单签名标头，以及配置密钥匹配第二项的双签名标头。
+
+### Node.js verification example
+
+Pass the raw request body as a `Buffer`, the two raw header values, and your configured signing secret.
+
+```js
+const { createHmac, timingSafeEqual } = require('node:crypto')
+
+function verifyWebhookSignature(rawBody, timestamp, signatureHeader, secret, now = Date.now()) {
+  if (
+    typeof timestamp !== 'string' ||
+    !/^\d{1,12}$/.test(timestamp) ||
+    Math.abs(now / 1000 - Number(timestamp)) > 300 ||
+    typeof signatureHeader !== 'string'
+  ) return false
+
+  const entries = signatureHeader.split(',', 9)
+  if (entries.length > 8) return false
+  const candidates = entries
+    .map((entry) => entry.trim())
+    .filter((entry) => /^v1=[0-9a-f]{64}$/.test(entry))
+  if (new Set(candidates).size !== candidates.length) return false
+
+  const expected = createHmac('sha256', secret).update(`${timestamp}.`).update(rawBody).digest()
+  return candidates.some((entry) =>
+    timingSafeEqual(expected, Buffer.from(entry.slice(3), 'hex')),
+  )
+}
+```
+
+## Rotate a signing secret
+
+REST, MCP and CLI accept `gracePeriodHours` as an integer from 0 through 168 in the optional
+REST JSON body or MCP/CLI input. Omit it or pass `0` to switch immediately and send only
+one signature. For receivers that still require a single signature, use that setting or
+choose **Switch immediately (0 hours)** in Settings. Install the new secret at the receiver promptly.
+REST, MCP and CLI return the one-time new `secret` and `graceEndsAt` in UTC. For an immediate
+switch, `graceEndsAt` is the time of rotation.
+
+1. Before choosing a grace period, [upgrade the verifier](#upgrade-a-single-signature-receiver)
+   on every receiver that requires a single signature, including older n8n and Zapier integrations.
+2. Choose the 24-hour grace option in Settings or pass a positive `gracePeriodHours`
+   through REST, MCP or the CLI. `graceEndsAt` gives the expiry.
+3. Store the new secret privately and switch the receiver to it before `graceEndsAt`.
+   During grace the header is `v1=<new-digest>,v1=<previous-digest>`, so a receiver that
+   still has the previous secret can continue verifying until it switches. Keep the result
+   out of logs. If the rotate response is lost, prepare the receiver for another rotation.
+4. Confirm every receiver can verify a delivery with the new key alone, then remove the
+   previous key from the receivers. To end grace early, call
+   `POST /api/v1/webhooks/{id}/end-secret-grace`, the MCP tool `end_webhook_secret_grace` with
+   `{ id }`, or `hourmere webhooks end-secret-grace --input FILE` with `{ "id": "WEBHOOK_UUID" }`
+   in the file. The call waits for any in-flight attempt on the endpoint, then deletes the
+   previous secret. Subsequent attempts use only the current secret. Repeating the end
+   action on the same endpoint succeeds.
+
+At the exact grace expiry, newly started attempts sign only with the current secret.
+That applies to retries of deliveries created earlier. An in-flight attempt admitted
+before expiry may finish with both signatures. The worker removes the previous encrypted
+secret on an expired delivery or in its every-minute cleanup. Rotating again during grace
+keeps only the secret that was current immediately before the latest rotation. Coordinate
+rotations one at a time to avoid dropping a key that a receiver still uses. Slack destinations
+continue to send without signatures.
+
+**中文**
+
+选择宽限期前，请先[升级所有接收端](#upgrade-a-single-signature-receiver)。控制台默认提供 24 小时宽限期，
+也可立即切换。REST、MCP 和 CLI 接受 0 至 168 的整数小时数。省略或指定 0 均立即切换并保持单签名。
+轮换仅在本次响应中返回新密钥及 `graceEndsAt`。宽限期内，标头为 `v1=<新摘要>,v1=<旧摘要>`，
+仍使用旧密钥的接收端可以继续验签。请在截止前切换到新密钥，并确认所有接收端仅使用新密钥即可验签。
+之后可从接收端移除旧密钥。如需提前结束宽限期，可调用 `POST /api/v1/webhooks/{id}/end-secret-grace`、
+向 MCP 工具 `end_webhook_secret_grace` 传入 `{ id }`，或运行 `hourmere webhooks end-secret-grace --input FILE`
+并在文件中提供 `{ "id": "WEBHOOK_UUID" }`。操作会等待该端点正在进行的投递尝试完成，然后删除旧密钥。
+宽限期结束或届满后，新开始的投递及重试仅使用当前密钥。
 
 ## Delivery and operational limits
 
@@ -296,24 +433,11 @@ switches cannot overtake an authorized write; a changed or expired session canno
 using stale resolver context.
 
 An already-started attempt holds the endpoint's share lock until it acknowledges or fails.
-Pause, subscription changes, rotation and deletion wait for that attempt to finish before
-they return. Subsequent queued attempts use the current subscription/state and current
-signing secret. Paused, unsubscribed or globally disabled deliveries are permanently
+Pause, subscription changes, rotation, ending grace and deletion wait for that attempt to
+finish before they return. Subsequent queued attempts use the current subscription, endpoint
+state and eligible signing secrets. Paused, unsubscribed or globally disabled deliveries are permanently
 skipped; enabling again does not revive them. Deletion removes all delivery rows, and old
 ID-only jobs safely skip.
-
-Secret rotation is a **hard switch**, with one signature per attempt and no grace period
-or dual signing. The new secret exists only in the rotation response, so it cannot be
-installed beforehand. Prepare the receiver to accept both old and new secrets during a
-transition, call rotate, then immediately install the returned new secret alongside the
-old one. All attempts starting after rotation use only the new secret, including retries
-of older snapshots. Attempts rejected while the receiver is being updated consume the
-same retry budget and retry with backoff (about seven hours total for the full budget).
-Previously started requests may already have reached the receiver signed with the old
-secret; retain old verification temporarily for those in-flight requests, then remove it.
-There is no zero-interruption guarantee. Grace-period dual signing is a follow-up.
-Coordinate one rotation at a time. If calls overlap, the last committed rotation
-determines the signing secret. A lost response requires another rotation to obtain a usable secret.
 
 Delivery history returns `{ data, nextAfter }`. Each page contains up to fifty rows
 from the last thirty days, newest first. Start without `after`, then pass `nextAfter`

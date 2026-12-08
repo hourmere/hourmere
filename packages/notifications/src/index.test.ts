@@ -90,6 +90,7 @@ function invitation(message: MailMessage | undefined) {
     sequence: event?.getFirstPropertyValue('sequence'),
     summary: event?.getFirstPropertyValue('summary'),
     location: event?.getFirstPropertyValue('location'),
+    description: event?.getFirstPropertyValue('description'),
     organizerName: event?.getFirstProperty('organizer')?.getParameter('cn'),
   }
 }
@@ -114,20 +115,57 @@ describe.skipIf(!serverUrl)('booking notifications', () => {
     await db.deleteFrom('notification_email_sends').execute()
   })
 
-  /** A Berlin-scheduled host in New York with one event type, booked by Ada from Tokyo. */
+  const mixedOptions = ['الخطة (Pro)', '中文', 'עברית (Team)']
+  const mixedBooking = {
+    host: 'נועה (Noa) [42]',
+    invitee: 'ليلى (Layla)',
+    guest: 'יעל (Yael)',
+    event: '📅 12 مراجعة (Review) & צוות',
+    location: 'شارع النور (Oak St), Room 12',
+    question: 'מה הנושא? (Topic)',
+    answer: 'راسلني <ada@example.com>\nراجع https://docs.example.test/brief?tab=2&mode=review',
+  }
+
+  /** A Berlin-scheduled host in New York with one event type, booked from Tokyo. */
   async function booked(
-    options: { guests?: boolean; now?: Temporal.Instant; start?: Temporal.Instant } = {},
+    options: {
+      guests?: boolean
+      now?: Temporal.Instant
+      start?: Temporal.Instant
+      mixedContent?: boolean
+    } = {},
   ) {
-    const host = await f.host({ name: 'Grace Hopper', timeZone: 'America/New_York' })
+    const host = await f.host({
+      name: options.mixedContent ? mixedBooking.host : 'Grace Hopper',
+      timeZone: 'America/New_York',
+    })
     await f.schedule(host.userId)
     await f.eventType(host.organizationId, host.userId, {
       slug: 'intro',
       // These scenarios exercise a host that explicitly enabled guests.
       allowGuests: true,
-      title: 'Intro call',
-      location: { kind: 'link', url: 'https://meet.example.com/abc' },
+      title: options.mixedContent ? mixedBooking.event : 'Intro call',
+      location: options.mixedContent
+        ? { kind: 'in_person', address: mixedBooking.location }
+        : { kind: 'link', url: 'https://meet.example.com/abc' },
       questions: [
-        { id: 'topic', label: 'What should we talk about?', type: 'long_text', required: false },
+        {
+          id: 'topic',
+          label: options.mixedContent ? mixedBooking.question : 'What should we talk about?',
+          type: 'long_text',
+          required: false,
+        },
+        ...(options.mixedContent
+          ? [
+              {
+                id: 'plans',
+                label: 'Plans',
+                type: 'multi_select',
+                required: false,
+                options: mixedOptions,
+              },
+            ]
+          : []),
       ],
     })
     const result = await createPublicBooking(
@@ -136,9 +174,23 @@ describe.skipIf(!serverUrl)('booking notifications', () => {
         handle: host.handle,
         slug: 'intro',
         start: options.start ?? instant(START),
-        invitee: { name: 'Ada Lovelace', email: 'ada@example.com', timeZone: 'Asia/Tokyo' },
-        guests: options.guests ? [{ name: 'Charles Babbage', email: 'charles@example.com' }] : [],
-        responses: { topic: 'Engines,\nanalytical ones.' },
+        invitee: {
+          name: options.mixedContent ? mixedBooking.invitee : 'Ada Lovelace',
+          email: 'ada@example.com',
+          timeZone: 'Asia/Tokyo',
+        },
+        guests: options.guests
+          ? [
+              {
+                name: options.mixedContent ? mixedBooking.guest : 'Charles Babbage',
+                email: 'charles@example.com',
+              },
+            ]
+          : [],
+        responses: {
+          topic: options.mixedContent ? mixedBooking.answer : 'Engines,\nanalytical ones.',
+          ...(options.mixedContent && { plans: mixedOptions }),
+        },
       },
     )
     const hostEmail = (
@@ -173,6 +225,175 @@ describe.skipIf(!serverUrl)('booking notifications', () => {
       .where('booking_id', '=', bookingId)
       .orderBy('recipient')
       .execute()
+
+  it('keeps pending and ready Teams notices private through reschedule and cancellation', async () => {
+    const { bookingId, apiToken, hostId, hostEmail } = await booked({ guests: true })
+    const url = 'https://teams.microsoft.com/l/meetup-join/synthetic-booking/0?context=abc'
+    await db
+      .updateTable('bookings')
+      .set({ location: JSON.stringify({ kind: 'microsoft_teams' }) })
+      .where('id', '=', bookingId)
+      .execute()
+    const { calendarId } = await f.calendarBusy(hostId, [], { checkConflicts: false, now: NOW })
+    await db
+      .insertInto('booking_calendar_targets')
+      .values({
+        root_booking_id: bookingId,
+        user_id: hostId,
+        calendar_id: calendarId,
+        microsoft_writeback: JSON.stringify({
+          status: 'retrying',
+          attempts: 1,
+          updatedAt: NOW.toString(),
+          teamsStatus: 'join_url_pending',
+        }),
+      })
+      .execute()
+
+    const { mailer, sent } = testMailer()
+    const config = deps(mailer)
+    await sendBookingNotification(config, bookingId, 'confirmed')
+    expect(sent.map((message) => message.to)).toEqual([
+      hostEmail,
+      'ada@example.com',
+      'charles@example.com',
+    ])
+    const pending = 'The Teams link will appear in the booking details when it’s ready.'
+    const bookerEmail = sent.find(to('ada@example.com'))
+    const token = tokenIn(bookerEmail)
+    expect(token).toBeTruthy()
+    expect(bookerEmail?.html).toContain(`href="${PUBLIC_URL}/booking#token=${token}"`)
+    expect(sent.find(to('charles@example.com'))?.html).not.toContain('/booking#token=')
+    for (const message of sent.filter((m) => m.to !== 'charles@example.com')) {
+      expect(message.text).toContain(pending)
+      expect(message.html).toContain(pending)
+      expect(invitation(message)).toMatchObject({
+        method: 'REQUEST',
+        uid: `${bookingId}@hourmere`,
+        sequence: 0,
+        location: 'Microsoft Teams',
+        description: expect.stringContaining(pending),
+      })
+    }
+    expect(JSON.stringify(sent)).not.toContain(url)
+    sent.length = 0
+
+    await db
+      .updateTable('booking_calendar_targets')
+      .set({
+        microsoft_writeback: JSON.stringify({
+          status: 'succeeded',
+          attempts: 2,
+          updatedAt: NOW.toString(),
+          teamsStatus: 'ready',
+          teamsJoinUrl: url,
+        }),
+      })
+      .where('root_booking_id', '=', bookingId)
+      .execute()
+    const moved = await rescheduleManagedBooking(ctx, apiToken, {
+      start: instant('2026-11-03T13:00:00Z'),
+    })
+    const assertLocation = (method: 'REQUEST' | 'CANCEL', sequence: number) => {
+      expect(sent.map((message) => message.to)).toEqual([
+        hostEmail,
+        'ada@example.com',
+        'charles@example.com',
+      ])
+      for (const message of sent) {
+        expect(message.sensitive).toBe(true)
+        expect(message.text).toContain('Microsoft Teams')
+        const calendar = invitation(message)
+        expect(calendar).toMatchObject({ method, uid: `${bookingId}@hourmere`, sequence })
+        if (method === 'CANCEL' || message.to === 'charles@example.com') {
+          expect(message.text).not.toContain(url)
+          expect(message.html).not.toContain(url)
+          expect(calendar?.location).toBe('Microsoft Teams')
+          expect(calendar?.description ?? '').not.toContain(url)
+          continue
+        }
+        expect(message.text).toContain(url)
+        expect(message.html).toContain(url)
+        expect(calendar).toMatchObject({
+          location: url,
+          description: expect.stringContaining(url),
+        })
+      }
+      sent.length = 0
+    }
+    await sendBookingNotification(config, moved.booking.id, 'rescheduled')
+    assertLocation('REQUEST', 1)
+    await sendBookingNotification(config, moved.booking.id, 'rescheduled')
+    expect(sent).toHaveLength(0)
+
+    await cancelManagedBooking(ctx, moved.manageToken as string, {})
+    await sendBookingNotification(config, moved.booking.id, 'cancelled')
+    assertLocation('CANCEL', 2)
+    await sendBookingNotification(config, moved.booking.id, 'cancelled')
+    expect(sent).toHaveLength(0)
+  })
+
+  it('ignores a ready Teams writeback target whose owner is not a booking host', async () => {
+    const { bookingId, apiToken, hostId } = await booked()
+    const { userId: otherId } = await f.host()
+    await db
+      .updateTable('bookings')
+      .set({ location: JSON.stringify({ kind: 'microsoft_teams' }) })
+      .where('id', '=', bookingId)
+      .execute()
+    const target = async (userId: string, url: string) => {
+      const { calendarId } = await f.calendarBusy(userId, [], { checkConflicts: false, now: NOW })
+      await db
+        .insertInto('booking_calendar_targets')
+        .values({
+          root_booking_id: bookingId,
+          user_id: userId,
+          calendar_id: calendarId,
+          microsoft_writeback: JSON.stringify({
+            status: 'succeeded',
+            teamsStatus: 'ready',
+            teamsJoinUrl: url,
+            attempts: 1,
+          }),
+        })
+        .execute()
+    }
+    await target(otherId, 'https://teams.microsoft.com/l/meetup-join/stale-target/0')
+    const stale = await getManagedBooking(ctx, apiToken)
+    expect(stale.location).toEqual({ kind: 'microsoft_teams', status: 'join_url_pending' })
+
+    const url = 'https://teams.microsoft.com/l/meetup-join/current-host/0'
+    await target(hostId, url)
+    const current = await getManagedBooking(ctx, apiToken)
+    expect(current.location).toEqual({ kind: 'microsoft_teams', status: 'ready', url })
+  })
+
+  it.each([
+    ['retrying', 'teams_unavailable', 'join_url_pending'],
+    ['succeeded', 'teams_unavailable', 'teams_unavailable'],
+    ['failed', 'teams_unavailable', 'writeback_failed'],
+    ['failed', 'join_url_pending', 'writeback_failed'],
+  ])('projects Teams writeback %s with %s as %s', async (status, teamsStatus, expected) => {
+    const { bookingId, apiToken, hostId } = await booked()
+    await db
+      .updateTable('bookings')
+      .set({ location: JSON.stringify({ kind: 'microsoft_teams' }) })
+      .where('id', '=', bookingId)
+      .execute()
+    const { calendarId } = await f.calendarBusy(hostId, [], { checkConflicts: false, now: NOW })
+    await db
+      .insertInto('booking_calendar_targets')
+      .values({
+        root_booking_id: bookingId,
+        user_id: hostId,
+        calendar_id: calendarId,
+        microsoft_writeback: JSON.stringify({ status, teamsStatus, attempts: 1 }),
+      })
+      .execute()
+
+    const booking = await getManagedBooking(ctx, apiToken)
+    expect(booking.location).toEqual({ kind: 'microsoft_teams', status: expected })
+  })
 
   it.each([
     {
@@ -444,8 +665,8 @@ describe.skipIf(!serverUrl)('booking notifications', () => {
     }
   })
 
-  it('confirms to the host, the invitee and guests, each in their own time zone', async () => {
-    const { bookingId, hostEmail } = await booked({ guests: true })
+  it('renders mixed booking content per recipient in their own time zone', async () => {
+    const { bookingId, hostEmail } = await booked({ guests: true, mixedContent: true })
     const { mailer, sent } = testMailer()
     await sendBookingNotification(deps(mailer), bookingId, 'confirmed')
 
@@ -453,35 +674,58 @@ describe.skipIf(!serverUrl)('booking notifications', () => {
     expect(sent.map((m) => m.to)).toEqual([hostEmail, 'ada@example.com', 'charles@example.com'])
     const [toHost, toInvitee, toGuest] = sent
     expect(toInvitee?.subject).toBe(
-      'Confirmed: Intro call with Grace Hopper on Tue, Nov 3, 6:00 PM (Asia/Tokyo, GMT+09:00)',
+      `Confirmed: ${mixedBooking.event} with ${mixedBooking.host} on Tue, Nov 3, 6:00 PM (Asia/Tokyo, GMT+09:00)`,
     )
-    expect(toInvitee?.text.includes('Where: Online meeting')).toBe(true)
-    expect(toInvitee?.text.includes('Join meeting\nhttps://meet.example.com/abc')).toBe(true)
+    expect(toInvitee?.html).toContain(`<bdi>${mixedBooking.host}</bdi>`)
+    expect(toInvitee?.text).toContain(`Where: ${mixedBooking.location}`)
     expect(toInvitee?.text).toMatch(
       /Reschedule: https:\/\/cal\.example\.com\/booking#token=[A-Za-z0-9_-]{43}&action=reschedule/,
     )
     expect(toGuest?.subject).toContain('(Asia/Tokyo, GMT+09:00)')
-    expect(toGuest?.text).not.toContain('token=')
+    expect(toGuest?.text.includes('token=')).toBe(false)
     expect(toHost?.subject).toBe(
-      'New booking: Intro call with Ada Lovelace on Tue, Nov 3, 4:00 AM (America/New York, GMT-05:00)',
+      `New booking: ${mixedBooking.event} with ${mixedBooking.invitee} on Tue, Nov 3, 4:00 AM (America/New York, GMT-05:00)`,
     )
-    expect(toHost?.text).toContain('Invitee: Ada Lovelace <ada@example.com>')
-    expect(toHost?.text).toContain('Guests: Charles Babbage <charles@example.com>')
-    expect(toHost?.text).toContain('What should we talk about?\n  Engines,\n  analytical ones.')
+    expect(toHost?.text).toContain(`Invitee: ${mixedBooking.invitee} <ada@example.com>`)
+    expect(toHost?.html).toContain(
+      `<bdi>${mixedBooking.invitee}</bdi> &lt;<bdi dir="ltr">ada@example.com</bdi>&gt;`,
+    )
+    expect(toHost?.text).toContain(`Guests: ${mixedBooking.guest} <charles@example.com>`)
+    expect(toHost?.html).toContain(
+      `<bdi>${mixedBooking.guest}</bdi> &lt;<bdi dir="ltr">charles@example.com</bdi>&gt;`,
+    )
+    expect(toHost?.text).toContain(
+      `${mixedBooking.question}\n  ${mixedBooking.answer.replaceAll('\n', '\n  ')}`,
+    )
+    expect(toHost?.html).toContain(`<bdi>${mixedBooking.question}</bdi>`)
+    expect(toHost?.html).toContain(
+      '<bdi>راسلني &lt;ada@example.com&gt;</bdi><br><bdi>راجع https://docs.example.test/brief?tab=2&amp;mode=review</bdi>',
+    )
+    expect(toHost?.text).toContain(`Plans\n  ${mixedOptions.join(', ')}`)
+    expect(toHost?.html).toContain(mixedOptions.map((option) => `<bdi>${option}</bdi>`).join(', '))
     expect(toHost?.text).not.toContain('token=')
 
+    for (const message of [toInvitee, toGuest]) {
+      for (const body of [message?.html, message?.text]) {
+        expect(body).not.toContain(mixedBooking.question)
+        expect(body).not.toContain('docs.example.test')
+        expect(body).not.toContain(mixedOptions[0])
+      }
+    }
     for (const m of sent) {
+      expect(m.html).toContain('<bdi>📅 12 مراجعة (Review) &amp; צוות</bdi>')
+      expect(m.html).toContain(`<bdi>${mixedBooking.location}</bdi>`)
       expect(invitation(m)).toMatchObject({
         method: 'REQUEST',
         // Not tied to PUBLIC_URL, so a domain change does not orphan calendar entries.
         uid: `${bookingId}@hourmere`,
         sequence: 0,
-        location: 'https://meet.example.com/abc',
+        location: mixedBooking.location,
       })
+      expect(m.attachments?.[0]?.content).not.toMatch(/token=|docs\.example\.test/)
     }
-    expect(invitation(toInvitee)?.summary).toBe('Intro call with Grace Hopper')
-    expect(invitation(toHost)?.summary).toBe('Intro call with Ada Lovelace')
-    expect(toInvitee?.attachments?.[0]?.content).not.toContain('token')
+    expect(invitation(toInvitee)?.summary).toBe(`${mixedBooking.event} with ${mixedBooking.host}`)
+    expect(invitation(toHost)?.summary).toBe(`${mixedBooking.event} with ${mixedBooking.invitee}`)
   })
 
   it.each([
@@ -574,7 +818,11 @@ describe.skipIf(!serverUrl)('booking notifications', () => {
     const { bookingId, apiToken } = await booked()
     const { mailer, sent } = testMailer()
     await sendBookingNotification(deps(mailer), bookingId, 'confirmed')
-    const token = tokenIn(sent.find(to('ada@example.com')))
+    const invitee = sent.find(to('ada@example.com'))
+    expect(invitee?.text).toContain('Where: Online meeting')
+    expect(invitee?.text).toContain('Join meeting\nhttps://meet.example.com/abc')
+    expect(invitation(invitee)?.location).toBe('https://meet.example.com/abc')
+    const token = tokenIn(invitee)
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/)
     expect(token).not.toBe(apiToken)
     const rows = await records(bookingId)
@@ -1048,6 +1296,33 @@ describe.skipIf(!serverUrl)('booking notifications', () => {
       }
     }
     const bookingId = '0199f0c4-7a2b-7000-8000-000000000001'
+
+    it('gives Teams confirmation a short writeback grace period for future starts', async () => {
+      const { bookingId } = await booked()
+      const queue = fakeQueue()
+      await db.transaction().execute(async (trx) => {
+        for (const seconds of [10, 21, 3600]) {
+          await enqueueBookingNotifications(
+            queue,
+            trx,
+            { type: 'created', bookingId, teamsMeeting: true, start: NOW.add({ seconds }) },
+            NOW,
+          )
+        }
+        await enqueueBookingNotifications(
+          queue,
+          trx,
+          { type: 'created', bookingId, start: NOW.add({ hours: 1 }) },
+          NOW,
+        )
+      })
+      expect(queue.queued).toEqual([
+        { kind: 'confirmed', startAfter: undefined },
+        { kind: 'confirmed', startAfter: undefined },
+        { kind: 'confirmed', startAfter: NOW.add({ seconds: 20 }) },
+        { kind: 'confirmed', startAfter: undefined },
+      ])
+    })
 
     it('skips a reminder less than a day away, or due within an hour of the booking', async () => {
       const queue = fakeQueue()

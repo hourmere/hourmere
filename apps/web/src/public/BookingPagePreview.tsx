@@ -1,5 +1,6 @@
 import { useCallback, useId, useState } from 'react'
 import { PreviewLanguage, useI18n } from '../i18n/runtime.tsx'
+import type { TimePreferences } from '../time-preferences.ts'
 import type { PublicEventType, Slot, SlotLoader } from './api.ts'
 import { BookingForm, type BookingFormValues, selectedLocation } from './BookingForm.tsx'
 import {
@@ -43,6 +44,7 @@ function sampleSlots(start: number, end: number, duration: number): Slot[] {
 interface BookingPagePreviewProps {
   event: PublicEventType
   logoSrc?: string | undefined
+  timePreferences?: TimePreferences | undefined
 }
 
 /** An isolated booking flow with a local slot source and no submission capability. */
@@ -54,7 +56,7 @@ export function BookingPagePreview(props: BookingPagePreviewProps) {
   )
 }
 
-function PreviewBookingFlow({ event, logoSrc }: BookingPagePreviewProps) {
+function PreviewBookingFlow({ event, logoSrc, timePreferences }: BookingPagePreviewProps) {
   const { t, formatLocale } = useI18n()
   const locale = formatLocale ?? preferredLocale()
   const noticeId = useId()
@@ -125,6 +127,7 @@ function PreviewBookingFlow({ event, logoSrc }: BookingPagePreviewProps) {
               hostTimeZone={bookingHostTimeZone(event)}
               timeZone={timeZone}
               locale={locale}
+              clock={timePreferences?.clock}
               onChangeTime={changeTime}
             />
           )}
@@ -156,8 +159,10 @@ function PreviewBookingFlow({ event, logoSrc }: BookingPagePreviewProps) {
               load={load}
               durationMinutes={duration}
               timeZone={timeZone}
+              showTimeZoneIcon
               onTimeZoneChange={setTimeZone}
               locale={locale}
+              timePreferences={timePreferences}
               now={now}
               selected={null}
               initialPosition={position}

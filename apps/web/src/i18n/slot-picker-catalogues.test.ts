@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest'
 import './admin.ts'
 import { admin as english } from './catalogues/en/admin.ts'
 import { admin as chinese } from './catalogues/zh-CN/admin.ts'
+import { commonCatalogues } from './catalogues.fixture.ts'
 import type { Catalog } from './catalogues.ts'
-import { commonCatalogues } from './common.ts'
 import { type MessageKey, translate } from './translate.ts'
 
 const reviewed = {
@@ -68,7 +68,7 @@ function assertReviewed(catalogue: Catalog, locale: 'en' | 'zh-CN') {
 
 function catalogueFromSource(source: string): Catalog {
   return new Function(
-    `${source.replace('export const admin', 'const admin').replace(/ as const\s*$/, '')}; return admin;`,
+    `${source.replace('export const bookingLinks', 'const bookingLinks').replace(/ as const\s*$/, '')}; return bookingLinks;`,
   )()
 }
 
@@ -105,7 +105,10 @@ describe('reviewed slot picker catalogue copy', () => {
   it.each(['en', 'zh-CN'] as const)(
     'detects a changed copy in each reviewed %s production-source entry',
     (locale) => {
-      const source = readFileSync(`apps/web/src/i18n/catalogues/${locale}/admin.ts`, 'utf8')
+      const source = readFileSync(
+        `apps/web/src/i18n/catalogues/${locale}/admin/booking-links.ts`,
+        'utf8',
+      )
       assertReviewed(catalogueFromSource(source), locale)
       for (const [key, chineseText] of Object.entries(reviewed)) {
         const value = locale === 'en' ? key : chineseText

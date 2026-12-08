@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { type ListedOrganizationMember, listOrganizationMembers } from '../api/auth.ts'
-import { errorMessage, RequestError } from '../api/errors.ts'
+import type { CustomTeamRole } from '../api/custom-roles.ts'
+import { errorMessage, isOrganizationContextChanged, RequestError } from '../api/errors.ts'
 import { BreakableText } from '../components/BreakableText.tsx'
+import {
+  DepartureHandoffRunForBooking,
+  handoffBookingParam,
+} from '../components/team-members/DepartureHandoffRun.tsx'
 import { MemberReadiness } from '../components/team-members/MemberReadiness.tsx'
 import {
   type ManagedMembership,
@@ -16,9 +21,16 @@ import {
   RoleManagementNotice,
   TeamMemberRoleButton,
 } from '../components/team-members/TeamMemberRole.tsx'
+import {
+  TeamOwnershipTransfer,
+  useTeamOwnershipTransfer,
+} from '../components/team-members/TeamOwnershipTransfer.tsx'
+import { UserContentMessage } from '../components/UserContent.tsx'
 import { useI18n } from '../i18n/runtime.tsx'
 import type { MessageKey, UiText } from '../i18n/translate.ts'
 import { PATHS } from '../paths.ts'
+import { CustomRoleAssignmentButton } from './custom-roles/CustomRoleAssignment.tsx'
+import type { RoleProofContext } from './custom-roles/role-write.tsx'
 import { SsoRecoveryNomination } from './sso/SsoRecoveryEnrollment.tsx'
 import { TeamInvitations } from './TeamInvitations.tsx'
 
@@ -60,10 +72,10 @@ function useTeamPage<T>(load: (signal: AbortSignal) => Promise<T>) {
     return () => controller.abort()
   }, [load, version])
   const state: PageState<T> = result?.load === load ? result.state : { status: 'loading' }
-  const retry = () => {
+  const retry = useCallback(() => {
     setResult(undefined)
     setVersion((value) => value + 1)
-  }
+  }, [])
   const update = (transform: (data: T) => T) => {
     setResult((previous) =>
       previous?.load === load && previous.state.status === 'ready'
@@ -108,6 +120,10 @@ export function TeamMembers({
   onLeft = () => {},
   onReload = () => {},
   canNominateRecoveryOwner = false,
+  customRoleAssignments,
+  ownershipTransferEnabled = false,
+  stepUpProviders,
+  onTransferRolesChanged,
 }: {
   organizationId: string
   role: string | null
@@ -115,9 +131,18 @@ export function TeamMembers({
   onLeft?: () => void
   onReload?: () => void
   canNominateRecoveryOwner?: boolean
+  customRoleAssignments?: {
+    roles: CustomTeamRole[]
+    context: RoleProofContext
+    reload: () => void
+  } | null
+  ownershipTransferEnabled?: boolean
+  stepUpProviders?: { id: string; displayName: string }[]
+  onTransferRolesChanged?: () => void
 }) {
   const { t } = useI18n()
-  const { hash, key } = useLocation()
+  const { hash, key, search } = useLocation()
+  const handoffBooking = new URLSearchParams(search).get(handoffBookingParam)
   const section = useRef<HTMLElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   // biome-ignore lint/correctness/useExhaustiveDependencies: repeat navigation to the same anchor requests focus again
@@ -134,6 +159,7 @@ export function TeamMembers({
   const [selectedMember, setSelectedMember] = useState<ListedOrganizationMember | null>(null)
   const [reviewOpen, setReviewOpen] = useState(false)
   const [roleReviewOpen, setRoleReviewOpen] = useState(false)
+  const [customRoleReviewOpen, setCustomRoleReviewOpen] = useState(false)
   const [nomineeId, setNomineeId] = useState<string | null>(null)
   const removalOpener = useRef<HTMLButtonElement | null>(null)
   const nominationOpener = useRef<HTMLButtonElement | null>(null)
@@ -149,6 +175,15 @@ export function TeamMembers({
     [organizationId, offset],
   )
   const [state, retry, update] = useTeamPage(load)
+  const refreshTransferRoles = useCallback(() => {
+    retry()
+    onTransferRolesChanged?.()
+  }, [onTransferRolesChanged, retry])
+  const transfer = useTeamOwnershipTransfer(
+    ownershipTransferEnabled,
+    organizationId,
+    refreshTransferRoles,
+  )
   const [readiness, retryReadiness] = useMemberReadiness(
     organizationId,
     currentUserId,
@@ -156,9 +191,21 @@ export function TeamMembers({
     state.status === 'ready' ? state.data.members : [],
   )
   const roles = role?.split(',').map((value) => value.trim()) ?? []
+  const isOwner = roles.includes('owner')
   const canManage =
     roles.every((value) => ['owner', 'admin', 'member'].includes(value)) &&
     (roles.includes('owner') || roles.includes('admin'))
+  const reviewingMember =
+    reviewOpen || selectedMember !== null || roleReviewOpen || customRoleReviewOpen || nominating
+  const reviewingTransfer =
+    transfer.busy ||
+    (transfer.snapshot.status === 'ready' && (transfer.target !== null || transfer.proof !== null))
+  const canOfferTransfer =
+    ownershipTransferEnabled &&
+    isOwner &&
+    transfer.snapshot.status === 'ready' &&
+    transfer.offer?.state !== 'pending' &&
+    !isOrganizationContextChanged(transfer.issue)
   const labels: Record<string, string> = {
     owner: t('Owner'),
     admin: t('Admin'),
@@ -184,13 +231,31 @@ export function TeamMembers({
           {t('A missing default schedule is a configuration gap, not a report of no free time.')}{' '}
           {t('An external calendar is optional for basic bookings.')}
         </p>
-        <RoleManagementNotice />
+        <RoleManagementNotice ownershipTransferEnabled={ownershipTransferEnabled} />
+        {ownershipTransferEnabled && (
+          <TeamOwnershipTransfer
+            organizationId={organizationId}
+            owner={isOwner}
+            stepUpProviders={stepUpProviders ?? []}
+            transfer={transfer}
+            onReload={onReload}
+          />
+        )}
         {canManage && (
           <p>
             <Link className="button" to={PATHS.eventTypes}>
               {t('Manage team events')}
             </Link>
           </p>
+        )}
+        {canManage && currentUserId && handoffBooking && !selectedMember && (
+          <DepartureHandoffRunForBooking
+            key={`${organizationId}:${currentUserId}:${handoffBooking}`}
+            organizationId={organizationId}
+            viewerUserId={currentUserId}
+            bookingId={handoffBooking}
+            onReload={onReload}
+          />
         )}
         <PageFeedback
           state={state}
@@ -243,6 +308,8 @@ export function TeamMembers({
             <ul className="stack">
               {state.data.members.map((member) => {
                 const own = member.userId === currentUserId
+                const memberName = member.user.name.trim()
+                const memberRoles = member.role.split(',').map((value) => value.trim())
                 const managedMembership =
                   (own || canManage) && readiness.status === 'ready'
                     ? readiness.managedMemberships.get(member.id)
@@ -254,10 +321,12 @@ export function TeamMembers({
                 return (
                   <li key={member.id}>
                     <div>
-                      <span className="user-content">
-                        <BreakableText>
-                          {member.user.name.trim() || t('Unnamed team member')}
-                        </BreakableText>
+                      <span
+                        className="user-content"
+                        dir="auto"
+                        data-l10n-value={memberName ? 'name' : undefined}
+                      >
+                        <BreakableText>{memberName || t('Unnamed team member')}</BreakableText>
                       </span>
                       {own && (
                         <>
@@ -285,7 +354,7 @@ export function TeamMembers({
                       )}
                     </div>
                     {canManage && member.user.email && (
-                      <div className="hint user-content">
+                      <div className="hint user-content" dir="ltr" data-l10n-value="identifier">
                         <BreakableText>{member.user.email}</BreakableText>
                       </div>
                     )}
@@ -302,9 +371,7 @@ export function TeamMembers({
                       member={member}
                       role={role}
                       currentUserId={currentUserId}
-                      disabled={
-                        reviewOpen || selectedMember !== null || roleReviewOpen || nominating
-                      }
+                      disabled={reviewingMember || reviewingTransfer}
                       scimSuspended={blockers.includes('scim_suspension')}
                       onReviewChange={setRoleReviewOpen}
                       onChanged={(updated) =>
@@ -317,35 +384,67 @@ export function TeamMembers({
                       }
                       onReload={onReload}
                     />
+                    {role?.trim() === 'owner' &&
+                      customRoleAssignments &&
+                      !own &&
+                      member.role.trim() === 'member' &&
+                      blockers.length === 0 && (
+                        <CustomRoleAssignmentButton
+                          context={customRoleAssignments.context}
+                          roles={customRoleAssignments.roles}
+                          member={member}
+                          disabled={reviewingMember || reviewingTransfer}
+                          onReviewChange={setCustomRoleReviewOpen}
+                          onReload={customRoleAssignments.reload}
+                        />
+                      )}
                     <RemoveMemberButton
                       member={member}
                       role={role}
                       currentUserId={currentUserId}
-                      disabled={
-                        reviewOpen || selectedMember !== null || roleReviewOpen || nominating
-                      }
+                      disabled={reviewingMember || reviewingTransfer}
                       onSelect={(target, opener) => {
                         removalOpener.current = opener
                         setSelectedMember(target)
                       }}
                     />
+                    {canOfferTransfer &&
+                      currentUserId &&
+                      !own &&
+                      member.organizationId === organizationId &&
+                      !memberRoles.includes('owner') &&
+                      memberRoles.some((value) => value === 'admin' || value === 'member') &&
+                      !managedMembership && (
+                        <div className="form-actions">
+                          <button
+                            type="button"
+                            className="button button-small button-wrap team-ownership-transfer-action"
+                            disabled={reviewingMember || transfer.proof !== null || transfer.busy}
+                            onClick={(event) => transfer.select(member, event.currentTarget)}
+                          >
+                            <UserContentMessage
+                              message="Offer ownership to {name}"
+                              values={{ name: member.user.name.trim() || t('Unnamed team member') }}
+                            />
+                          </button>
+                        </div>
+                      )}
                     {canNominateRecoveryOwner &&
                       member.role.split(',').some((value) => value.trim() === 'owner') && (
                         <div className="form-actions">
                           <button
                             type="button"
                             className="button button-small button-wrap user-content"
-                            disabled={
-                              reviewOpen || selectedMember !== null || roleReviewOpen || nominating
-                            }
+                            disabled={reviewingMember || reviewingTransfer}
                             onClick={(event) => {
                               nominationOpener.current = event.currentTarget
                               setNomineeId(member.userId)
                             }}
                           >
-                            {t('Nominate {name} for SSO recovery', {
-                              name: member.user.name.trim() || t('Unnamed team member'),
-                            })}
+                            <UserContentMessage
+                              message="Nominate {name} for SSO recovery"
+                              values={{ name: member.user.name.trim() || t('Unnamed team member') }}
+                            />
                           </button>
                         </div>
                       )}
@@ -384,7 +483,9 @@ export function TeamMembers({
             <button
               type="button"
               className="button button-small"
-              disabled={state.status === 'loading' || roleReviewOpen || nominating}
+              disabled={
+                state.status === 'loading' || roleReviewOpen || nominating || reviewingTransfer
+              }
               onClick={() => setOffset((value) => Math.max(0, value - PAGE_SIZE))}
             >
               {t('Previous members page')}
@@ -394,7 +495,7 @@ export function TeamMembers({
             <button
               type="button"
               className="button button-small"
-              disabled={roleReviewOpen || nominating}
+              disabled={roleReviewOpen || nominating || reviewingTransfer}
               onClick={() => setOffset((value) => value + PAGE_SIZE)}
             >
               {t('Next members page')}
@@ -406,7 +507,7 @@ export function TeamMembers({
           organizationId={organizationId}
           currentUserId={currentUserId}
           role={role}
-          disabled={roleReviewOpen}
+          disabled={roleReviewOpen || reviewingTransfer}
           selectedMember={selectedMember?.organizationId === organizationId ? selectedMember : null}
           onClose={() => {
             setSelectedMember(null)

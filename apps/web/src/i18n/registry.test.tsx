@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { widgetMessages } from '../embed/language.ts'
+import { selectAdminLanguage } from '../test/account-menu.ts'
 import {
   fakeApi,
   json,
@@ -15,7 +16,9 @@ import {
 } from '../test/fake-api.tsx'
 import { booking, EVENT, eventRoutes } from '../test/public-fixtures.ts'
 import { selectPublicLanguage } from '../test/public-language.ts'
+import { primeTestCatalogues } from './catalogues.fixture.ts'
 import { registerCatalogues } from './catalogues.ts'
+import { commonCatalogue } from './common.ts'
 import { formatDuration, formatMinutes } from './duration.ts'
 import { AccountLanguage, LanguageSwitcher, useI18n } from './runtime.tsx'
 import { resetLanguagePreference } from './store.ts'
@@ -39,19 +42,6 @@ vi.mock('@hourmere/core/locales', async (importOriginal) => {
     },
   }
 })
-vi.mock('./common.ts', async (importOriginal) => {
-  const original = await importOriginal<typeof import('./common.ts')>()
-  return {
-    ...original,
-    commonCatalogues: {
-      ...original.commonCatalogues,
-      './catalogues/qaa/common.ts': {
-        'Your details': 'Fixture details',
-        '{count} min': 'Fixture {count}m',
-      },
-    },
-  }
-})
 vi.mock('../public/env.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../public/env.ts')>()),
   detectTimeZone: () => 'America/New_York',
@@ -60,6 +50,11 @@ vi.mock('../public/env.ts', async (importOriginal) => ({
 }))
 
 const fixture = 'qaa' as InterfaceLanguage
+primeTestCatalogues()
+commonCatalogue.prime(fixture, {
+  'Your details': 'Fixture details',
+  '{count} min': 'Fixture {count}m',
+})
 beforeEach(() => resetLanguagePreference())
 
 function Notice() {
@@ -105,7 +100,7 @@ describe('a locale registered only by metadata and catalogue files', () => {
 
   it('resolves each missing key and nested message from English source values', () => {
     registerCatalogues({
-      './catalogues/en/common.ts': { 'fixture.only': 'English fallback {name}' },
+      './catalogues/en/common/booking.ts': { 'fixture.only': 'English fallback {name}' },
     })
     const key = 'fixture.only' as MessageKey
     expect(translate(fixture, key, { name: 'Ada' })).toBe('English fallback Ada')
@@ -170,7 +165,7 @@ describe('a locale registered only by metadata and catalogue files', () => {
     renderApp('/app/settings')
     const account = await screen.findByRole('region', { name: 'Account' })
     await waitFor(() => expect(within(account).queryByText('Admin')).not.toBeNull())
-    await user.selectOptions(screen.getByLabelText('Interface language'), fixture)
+    await selectAdminLanguage(user, fixture)
     expect(within(account).getByText('Your role')).toBeDefined()
     expect(within(account).getByText('Admin')).toBeDefined()
     expect(within(account).queryByRole('link', { name: 'Create team' })?.getAttribute('href')).toBe(

@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { zoned } from '../../format.ts'
 import { useLoad } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
@@ -30,7 +31,8 @@ export function PollCandidateTimes({
   onSelect: (slot: Slot) => void
 }) {
   const { t, formatLocale } = useI18n()
-  const format = zoned(timeZone, formatLocale)
+  const { clock } = useAdminTimePreferences()
+  const format = zoned(timeZone, formatLocale, clock)
   const load = useCallback(
     (signal: AbortSignal) =>
       loadHostDaySlots(

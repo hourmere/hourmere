@@ -77,10 +77,35 @@
   margin-top: 0.75rem;
 }
 
-.team-booking-cancel {
+.team-booking-cancel,
+.team-booking-handoff {
   margin-top: 1.5rem;
   border-top: 1px solid var(--border);
   padding-top: 1rem;
+}
+
+.team-booking-handoff .button[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.team-handoff-proposal-draft,
+.team-handoff-proposal-status {
+  margin-top: var(--space-5);
+}
+
+.team-handoff-proposal-draft input {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.team-handoff-proposal-status article {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-3);
+}
+
+.team-handoff-proposal-status :is(h5, article p) {
+  margin-block: 0 var(--space-2);
 }
 
 .team-bookings-page .details {
@@ -145,4 +170,56 @@
   min-height: 24px;
   min-width: 24px;
   padding-block: 0.125rem;
+}
+
+.team-bulk-toolbar {
+  margin-block: var(--space-4);
+}
+
+.team-bulk-toolbar .form-actions,
+.team-bulk-dialog .form-actions {
+  flex-wrap: wrap;
+}
+
+.team-bulk-toolbar .button,
+.team-bulk-dialog .button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.team-bulk-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+  margin-inline-end: var(--space-2);
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.team-bulk-check input {
+  margin: 0;
+}
+
+.team-bulk-dialog {
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+.team-bulk-dialog .details {
+  margin-block: var(--space-3);
+}
+
+.team-bulk-items {
+  display: grid;
+  gap: var(--space-3);
+  padding-inline-start: var(--space-5);
+  margin-block: var(--space-4);
+}
+
+.team-bulk-item {
+  padding-block-end: var(--space-2);
+  border-block-end: 1px solid var(--border);
 }

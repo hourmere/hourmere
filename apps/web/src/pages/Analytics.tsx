@@ -1,3 +1,4 @@
+import { formattingLocale, interfaceLanguage } from '@hourmere/core/language'
 import { type FormEvent, useCallback, useId, useState } from 'react'
 import { api, type Schemas, unwrap } from '../api/client.ts'
 import { RequestError } from '../api/errors.ts'
@@ -8,7 +9,8 @@ import { PageSkeleton } from '../components/PageSkeleton.tsx'
 import { TimeZonePicker } from '../components/TimeZonePicker.tsx'
 import { isKnownTimeZone } from '../format.ts'
 import { useLoad, usePageTitle } from '../hooks.ts'
-import { useI18n } from '../i18n/runtime.tsx'
+import { InterfaceScope, LanguageSwitcher, useI18n } from '../i18n/runtime.tsx'
+import { BookingActionCharts } from './BookingActionCharts.tsx'
 
 interface Filters {
   startDate: string
@@ -38,19 +40,42 @@ function validDate(value: string): boolean {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
 }
 
+/** Keep each endpoint together while retaining the locale's shared range punctuation. */
+function reportDateRange(format: Intl.DateTimeFormat, start: string, end: string) {
+  const groups: Pick<Intl.DateTimeRangeFormatPart, 'source' | 'value'>[] = []
+  if (start === end)
+    return [{ source: 'startRange' as const, value: format.format(new Date(start)) }]
+  for (const { source, value } of format.formatRangeToParts(new Date(start), new Date(end))) {
+    const previous = groups.at(-1)
+    if (previous?.source === source) previous.value += value
+    else groups.push({ source, value })
+  }
+  return groups
+}
+
 export function AnalyticsPage() {
-  const { t, ui } = useI18n()
+  return (
+    <InterfaceScope surface="public">
+      <AnalyticsContent />
+    </InterfaceScope>
+  )
+}
+
+function AnalyticsContent() {
+  const { locale, t, ui } = useI18n()
 
   usePageTitle('Booking activity')
   const [profile, reload] = useLoad(loadProfile)
   return (
-    <>
+    <div className="analytics-page" lang={locale}>
       <PageHeader
         title={t('Booking activity')}
         lede={t(
           'Booking actions by the day they were recorded, rather than the meeting date. These counts describe currently retained bookings; deleting data can change history.',
         )}
-      />
+      >
+        <LanguageSwitcher documentLanguage={false} />
+      </PageHeader>
       {profile.status === 'loading' && <PageSkeleton label="Loading reporting preferences…" />}
       {profile.status === 'error' && (
         <div className="alert alert-error" role="alert">
@@ -63,7 +88,7 @@ export function AnalyticsPage() {
         </div>
       )}
       {profile.status === 'ready' && <ActivityForm timeZone={profile.data?.timeZone ?? 'UTC'} />}
-    </>
+    </div>
   )
 }
 
@@ -148,7 +173,8 @@ function ActivityForm({ timeZone }: { timeZone: string }) {
 }
 
 function ActivityReport({ filters }: { filters: Filters }) {
-  const { t, ui, locale: displayLocale } = useI18n()
+  const { t, ui, locale, formatLocale } = useI18n()
+  const tableId = useId()
 
   const load = useCallback(
     async (signal: AbortSignal): Promise<Schemas['BookingActivity'] | null> => {
@@ -185,11 +211,34 @@ function ActivityReport({ filters }: { filters: Filters }) {
       </p>
     )
   const data = report.data
+  // Implicit English may use regional English conventions from the browser.
+  const displayLocale =
+    formatLocale ??
+    (interfaceLanguage(navigator.language) === locale
+      ? navigator.language
+      : formattingLocale(locale))
+  const number = new Intl.NumberFormat(displayLocale)
+  // The API has already assigned these calendar dates in the reporting time zone.
+  const date = new Intl.DateTimeFormat(displayLocale, { dateStyle: 'medium', timeZone: 'UTC' })
+  const formatDate = (label: string) => date.format(new Date(label))
+  const rangeParts = reportDateRange(date, data.startDate, data.endDate)
+  const range = rangeParts.map(({ value }) => value).join('')
   return (
     <section className="panel stack analytics-summary" aria-labelledby="activity-summary">
       <h2 id="activity-summary">
-        <span className="nowrap">{data.startDate}</span> {t('to')}{' '}
-        <span className="nowrap">{data.endDate}</span>
+        {rangeParts.map(({ source, value }) =>
+          source === 'shared' ? (
+            value
+          ) : (
+            <time
+              key={`${source}-${value}`}
+              className="nowrap"
+              dateTime={source === 'startRange' ? data.startDate : data.endDate}
+            >
+              {value}
+            </time>
+          ),
+        )}
       </h2>
       <p>
         {t('Reporting time zone: {0}. Days can have 23 or 25 hours when the clocks change.', {
@@ -199,23 +248,19 @@ function ActivityReport({ filters }: { filters: Filters }) {
       <dl className="metric-cards">
         <div>
           <dt>{t('Bookings created')}</dt>
-          <dd>{new Intl.NumberFormat(displayLocale).format(data.totals.created)}</dd>
+          <dd>{number.format(data.totals.created)}</dd>
         </div>
         <div>
           <dt>{t('Reschedules')}</dt>
-          <dd>{new Intl.NumberFormat(displayLocale).format(data.totals.rescheduled)}</dd>
+          <dd>{number.format(data.totals.rescheduled)}</dd>
         </div>
         <div>
           <dt>{t('Cancellations')}</dt>
-          <dd>{new Intl.NumberFormat(displayLocale).format(data.totals.cancelled)}</dd>
+          <dd>{number.format(data.totals.cancelled)}</dd>
         </div>
         <div>
           <dt>{t('No-shows')}</dt>
-          <dd>
-            {data.totals.noShows == null
-              ? '—'
-              : new Intl.NumberFormat(displayLocale).format(data.totals.noShows)}
-          </dd>
+          <dd>{data.totals.noShows == null ? '—' : number.format(data.totals.noShows)}</dd>
         </div>
       </dl>
       <p className="hint">
@@ -226,14 +271,14 @@ function ActivityReport({ filters }: { filters: Filters }) {
           'No-shows count each attendee currently marked as a no-show, by the meeting date, on bookings that are still confirmed.',
         )}
       </p>
-      {data.totals.noShows != null &&
-        data.totals.created +
-          data.totals.rescheduled +
-          data.totals.cancelled +
-          (data.totals.noShows ?? 0) ===
-          0 && <p>{t('No booking activity was recorded in this range.')}</p>}
+      <BookingActionCharts
+        report={data}
+        tableId={tableId}
+        displayLocale={displayLocale}
+        range={range}
+      />
       <div className="table-container">
-        <table className="table table-analytics">
+        <table className="table table-analytics" id={tableId} tabIndex={-1}>
           <caption className="analytics-caption">{t('Daily booking activity')}</caption>
           <thead>
             <tr>
@@ -248,28 +293,20 @@ function ActivityReport({ filters }: { filters: Filters }) {
             {data.data.map((day) => (
               <tr key={day.date}>
                 <th scope="row" data-label={t('Date')} className="nowrap">
-                  {day.date}
+                  <time dateTime={day.date}>{formatDate(day.date)}</time>
                 </th>
                 <td data-label={t('Bookings created')} className="nowrap">
-                  <div className="table-value">
-                    {new Intl.NumberFormat(displayLocale).format(day.created)}
-                  </div>
+                  <div className="table-value">{number.format(day.created)}</div>
                 </td>
                 <td data-label={t('Reschedules')} className="nowrap">
-                  <div className="table-value">
-                    {new Intl.NumberFormat(displayLocale).format(day.rescheduled)}
-                  </div>
+                  <div className="table-value">{number.format(day.rescheduled)}</div>
                 </td>
                 <td data-label={t('Cancellations')} className="nowrap">
-                  <div className="table-value">
-                    {new Intl.NumberFormat(displayLocale).format(day.cancelled)}
-                  </div>
+                  <div className="table-value">{number.format(day.cancelled)}</div>
                 </td>
                 <td data-label={t('No-shows')} className="nowrap">
                   <div className="table-value">
-                    {day.noShows == null
-                      ? '—'
-                      : new Intl.NumberFormat(displayLocale).format(day.noShows)}
+                    {day.noShows == null ? '—' : number.format(day.noShows)}
                   </div>
                 </td>
               </tr>

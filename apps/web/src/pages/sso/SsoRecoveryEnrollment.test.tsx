@@ -1,8 +1,9 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { App } from '../../App.tsx'
+import { AppShell, RequireSession, SessionLayout, SettingsPage } from '../../lazy-pages.tsx'
 import { PATHS } from '../../paths.ts'
 import {
   emptyTeamLists,
@@ -14,6 +15,9 @@ import {
   type Routes,
   signedInAs,
 } from '../../test/fake-api.tsx'
+import { resolveLazy } from '../../test/resolve-lazy.ts'
+
+beforeAll(() => resolveLazy(SessionLayout, RequireSession, AppShell, SettingsPage))
 
 const team = {
   id: '00000000-0000-7000-8000-000000000071',
@@ -110,7 +114,7 @@ function challenge() {
 
 async function finishProof(user: ReturnType<typeof userEvent.setup>) {
   const heading = await screen.findByRole('heading', { name: proofHeading })
-  expect(document.activeElement).toBe(heading)
+  await waitFor(() => expect(document.activeElement).toBe(heading))
   const next = screen.getByRole<HTMLButtonElement>('button', { name: 'Continue' })
   expect(next.disabled).toBe(true)
   await user.click(screen.getByRole('button', { name: 'Send verification email' }))
@@ -185,7 +189,7 @@ describe('SSO recovery enrollment in team settings', () => {
     ])
     expect(requests.to(acceptPath)).toHaveLength(0)
     await user.click(form.getByRole('button', { name: 'Close' }))
-    expect(document.activeElement).toBe(nominate)
+    await waitFor(() => expect(document.activeElement).toBe(nominate))
   })
 
   it('accepts a nomination in the enforced team only after the nominee consents and verifies their own mailbox', async () => {

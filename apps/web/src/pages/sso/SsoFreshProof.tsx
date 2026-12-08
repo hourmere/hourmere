@@ -11,6 +11,7 @@ import { type SsoProofChallenge, ssoAuthorizationUrl } from './setup.ts'
 const unavailable: MessageKey = 'Identity verification is unavailable.'
 const startError: MessageKey = 'Could not start identity verification. Try again.'
 const linkError: MessageKey = 'Could not verify that link. Check the link or request a new email.'
+const mailboxVerified = 'Email verification complete.'
 
 export function SsoFreshProof({
   organizationId,
@@ -19,7 +20,9 @@ export function SsoFreshProof({
   busy,
   onRetry,
   onCancel,
+  onMailboxStatusChange,
   title = 'Confirm your identity before changing SSO settings.',
+  headingLevel = 2,
 }: {
   organizationId: string
   challenge: SsoProofChallenge
@@ -27,7 +30,9 @@ export function SsoFreshProof({
   busy: boolean
   onRetry: () => void
   onCancel: () => void
+  onMailboxStatusChange?: (status: typeof mailboxVerified | null) => void
   title?: MessageKey
+  headingLevel?: 2 | 4
 }) {
   const { locale, t } = useI18n()
   const id = useId()
@@ -41,7 +46,9 @@ export function SsoFreshProof({
   const [error, setError] = useState<MessageKey | null>(null)
   const [mailbox, setMailbox] = useState<'start' | 'queued' | 'proven'>('start')
   const [selectedProvider, setSelectedProvider] = useState('')
-  const [stepUpUrl, setStepUpUrl] = useState<string | null>(null)
+  const [authorization, setAuthorization] = useState<{ providerId: string; url: string } | null>(
+    null,
+  )
   const [expired, setExpired] = useState(false)
   const [submittedChallenge, setSubmittedChallenge] = useState<SsoProofChallenge | null>(null)
   const mailboxRequired = challenge.proofMethods.includes('mailbox')
@@ -50,14 +57,19 @@ export function SsoFreshProof({
   const disabled = busy || working
   const providerId =
     stepUpProviders.find(({ id }) => id === selectedProvider)?.id ?? stepUpProviders[0]?.id
+  const stepUpUrl =
+    authorization && authorization.providerId === providerId ? authorization.url : null
   const canVerify =
     challenge.proofMethods.length > 0 &&
     challenge.proofMethods.every((method) => method === 'mailbox' || method === 'sso') &&
     (!stepUpRequired || !!providerId)
   const canRetry =
     canVerify && (!mailboxRequired || mailbox === 'proven') && (!stepUpRequired || !!stepUpUrl)
+  const mailboxStatus =
+    !expired && canVerify && mailboxRequired && mailbox === 'proven' ? mailboxVerified : null
   const stepUpPending = stepUpRequired && submittedChallenge && submittedChallenge !== challenge
   const { attemptId } = challenge
+  const Heading = headingLevel === 4 ? 'h4' : 'h2'
 
   useEffect(() => heading.current?.focus(), [])
   useEffect(() => {
@@ -77,6 +89,11 @@ export function SsoFreshProof({
     if (stepUpUrl) authorizationLink.current?.focus()
   }, [stepUpUrl])
   useLayoutEffect(() => () => activeRequest.current?.abort(), [])
+  useLayoutEffect(() => {
+    if (!onMailboxStatusChange || !mailboxStatus) return
+    onMailboxStatusChange(mailboxStatus)
+    return () => onMailboxStatusChange(null)
+  }, [mailboxStatus, onMailboxStatusChange])
   useEffect(() => {
     if (!mailboxRequired || expired) return
     const channel = openMailboxProofChannel(attemptId)
@@ -149,7 +166,7 @@ export function SsoFreshProof({
 
   function startStepUp() {
     if (!providerId) return
-    setStepUpUrl(null)
+    setAuthorization(null)
     setSubmittedChallenge(null)
     void request(async (signal) => {
       const { url } = await unwrap(
@@ -160,15 +177,15 @@ export function SsoFreshProof({
         }),
       )
       if (signal.aborted) return
-      setStepUpUrl(ssoAuthorizationUrl(url))
+      setAuthorization({ providerId, url: ssoAuthorizationUrl(url) })
     }, startError)
   }
 
   return (
     <section className="panel stack sso-fresh-proof" aria-labelledby={`${id}-heading`}>
-      <h2 id={`${id}-heading`} ref={heading} tabIndex={-1}>
+      <Heading id={`${id}-heading`} ref={heading} tabIndex={-1}>
         {t(title)}
-      </h2>
+      </Heading>
       {expired ? (
         <p className="alert alert-error" role="alert">
           {t('This verification request expired. Start again.')}
@@ -201,7 +218,7 @@ export function SsoFreshProof({
                     value={providerId}
                     onChange={(event) => {
                       setSelectedProvider(event.currentTarget.value)
-                      setStepUpUrl(null)
+                      setAuthorization(null)
                     }}
                   >
                     {stepUpProviders.map((provider) => (
@@ -239,12 +256,12 @@ export function SsoFreshProof({
               )}
             </fieldset>
           )}
-          {mailboxRequired && (
+          {mailboxRequired && (!mailboxStatus || !onMailboxStatusChange) && (
             <form onSubmit={verifyEmail}>
               <fieldset className="form-fieldset stack" disabled={disabled}>
                 <legend>{t('Verify by email')}</legend>
-                {mailbox === 'proven' ? (
-                  <p role="status">{t('Email verification complete.')}</p>
+                {mailboxStatus ? (
+                  <p role="status">{t(mailboxStatus)}</p>
                 ) : (
                   <>
                     <div>

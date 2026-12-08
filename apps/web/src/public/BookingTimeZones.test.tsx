@@ -148,13 +148,15 @@ describe('cross-zone public booking details', () => {
 
   it('lists collective host display names without inventing a single host’s zone or time', async () => {
     const user = userEvent.setup()
+    const first = 'آدا (Ada)'
+    const second = 'גרייס (Grace)'
     fakeApi(
       eventRoutes(
         {
           ...EVENT_IN_LA,
           hosts: [
-            { name: 'Ada', timeZone: 'America/Los_Angeles' },
-            { name: 'Grace', timeZone: 'America/New_York' },
+            { name: first, timeZone: 'America/Los_Angeles' },
+            { name: second, timeZone: 'America/New_York' },
           ],
         },
         [START],
@@ -163,15 +165,19 @@ describe('cross-zone public booking details', () => {
     renderApp('/ada/intro')
     const required = await screen.findByText(/^Required hosts:/)
     expect(required.textContent).toMatchInlineSnapshot(
-      '"Required hosts: Ada (America/Los Angeles), Grace (America/New York)"',
+      '"Required hosts: آدا (Ada) (America/Los Angeles), גרייס (Grace) (America/New York)"',
     )
+    expect(Array.from(required.querySelectorAll('bdi'), (host) => host.textContent)).toEqual([
+      first,
+      second,
+    ])
     expect(screen.queryByText(/^Host's time zone:/)).toBeNull()
     await chooseDay(user, '2026-11-11')
     await user.click(screen.getByRole('button', { name: '8:00 AM' }))
     expect(document.querySelector('.host-local-time')).toBeNull()
     await selectPublicLanguage(user, 'zh-CN')
     expect(required.textContent).toMatchInlineSnapshot(
-      '"必选主持人：Ada（America/Los Angeles）、Grace（America/New York）"',
+      '"必选主持人：آدا (Ada)（America/Los Angeles）、גרייס (Grace)（America/New York）"',
     )
   })
 
@@ -195,13 +201,11 @@ describe('cross-zone public booking details', () => {
     await user.type(screen.getByLabelText('Email'), 'invitee@example.invalid')
     await user.click(screen.getByRole('button', { name: 'Confirm booking' }))
     await screen.findByRole('heading', { name: 'You’re booked' })
-    expect(screen.getByText('Grace (America/New York)').textContent).toMatchInlineSnapshot(
-      '"Grace (America/New York)"',
-    )
+    const host = screen.getByText('Host', { selector: 'dt' }).nextElementSibling
+    expect(host?.querySelector('bdi')?.textContent).toBe('Grace')
+    expect(host?.textContent).toMatchInlineSnapshot('"Grace (America/New York)"')
     await selectPublicLanguage(user, 'zh-CN')
-    expect(screen.getByText('Grace（America/New York）').textContent).toMatchInlineSnapshot(
-      '"Grace（America/New York）"',
-    )
+    expect(host?.textContent).toMatchInlineSnapshot('"Grace（America/New York）"')
   })
 })
 

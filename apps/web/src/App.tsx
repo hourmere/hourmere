@@ -25,9 +25,8 @@ import { AdminLoading } from './components/AdminLoading.tsx'
 import type { AppShellContext } from './components/AppShell.tsx'
 import { PageSkeleton } from './components/PageSkeleton.tsx'
 import { RouteErrorBoundary } from './components/RouteErrorBoundary.tsx'
-import { embedQueryLanguage } from './embed/language.ts'
+import { embedQueryLanguage } from './embed/query-language.ts'
 import { InterfaceScope, MemoryLanguage, useI18n } from './i18n/runtime.tsx'
-import { translate } from './i18n/translate.ts'
 import {
   AcceptInvitationPage,
   AnalyticsPage,
@@ -39,9 +38,11 @@ import {
   BookingPage,
   BookingsPage,
   CalendarsPage,
+  CheckoutReturnPage,
   ConferencesPage,
   ConnectedAppsPage,
   CreateTeamPage,
+  DepartureHandoffOfferPage,
   EditRoutingFormPage,
   EmbeddedBookingPage,
   EmbeddedTeamBookingPage,
@@ -70,6 +71,7 @@ import {
   SsoSetupPage,
   TeamBookingPage,
   TeamBookingsPage,
+  TeamHomePage,
   TroubleshootPage,
   WorkflowEditorPage,
   WorkflowRunHistoryPage,
@@ -78,6 +80,7 @@ import {
 import { BookingPanelContext } from './pages/bookings/BookingPanel.tsx'
 import { AppNotFoundPage, NotFoundPage } from './pages/NotFound.tsx'
 import { bookingPath, PATHS } from './paths.ts'
+import { CHECKOUT_RETURN_PATH } from './public/checkout-return.ts'
 import { useAdminPwa } from './pwa.ts'
 
 export const appRoutes = createRoutesFromElements(
@@ -150,7 +153,9 @@ export const appRoutes = createRoutesFromElements(
     <Route path="/poll/voter" element={<MeetingPollPage entry="voter" />} />
     <Route path="/poll/recover" element={<MeetingPollPage entry="recover" />} />
     <Route path="/poll/reminder-opt-out" element={<MeetingPollPage entry="optOut" />} />
+    <Route path="/booking/handoff" element={<DepartureHandoffOfferPage />} />
     <Route path="/booking" element={<ManageBookingPage />} />
+    <Route path={CHECKOUT_RETURN_PATH} element={<CheckoutReturnPage />} />
     <Route
       path="/team/:teamSlug/:slug/waitlist/:waitlistToken/:suggestedStart/:previewExpiresAt"
       element={<TeamBookingPage />}
@@ -159,6 +164,7 @@ export const appRoutes = createRoutesFromElements(
       path="/:handle/:slug/waitlist/:waitlistToken/:suggestedStart/:previewExpiresAt"
       element={<BookingPage />}
     />
+    <Route path="/team/:teamSlug" element={<TeamHomePage />} />
     <Route path="/team/:teamSlug/:slug" element={<TeamBookingPage />} />
     <Route path="/:handle" element={<HostPage />} />
     <Route path="/:handle/:slug" element={<BookingPage />} />
@@ -169,11 +175,10 @@ export const appRoutes = createRoutesFromElements(
 function SsoSetupRoute() {
   const { ssoOidcEnabled, ssoSamlEnabled, ssoStored, showSsoSettings } =
     useOutletContext<AppShellContext>()
-  const isDomains = useMatch(PATHS.ssoDomainSettings) !== null
   if (ssoOidcEnabled === undefined || ssoSamlEnabled === undefined) return <PageSkeleton />
   // With the setting off, a team that still has SSO state keeps its settings pages.
   const stored = ssoStored === true && showSsoSettings
-  if (!ssoOidcEnabled && !(isDomains && ssoSamlEnabled) && !stored) return <AppNotFoundPage />
+  if (!ssoOidcEnabled && !ssoSamlEnabled && !stored) return <AppNotFoundPage />
   return <SsoSetupPage />
 }
 
@@ -277,12 +282,12 @@ function RouteLoadingStatus({ memoryOnly = false }: { memoryOnly?: boolean }) {
 }
 
 function LoadingStatus() {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const { pathname, search } = useLocation()
-  const language = pathname.startsWith('/embed/') ? embedQueryLanguage(search) : undefined
+  const embedLanguage = pathname.startsWith('/embed/') && embedQueryLanguage(search)
   return (
-    <div className="page-status" role="status" lang={language}>
-      {language ? translate(language, 'Loading…') : t('Loading…')}
+    <div className="page-status" role="status" lang={embedLanguage ? locale : undefined}>
+      {t('Loading…')}
     </div>
   )
 }
@@ -307,14 +312,22 @@ function PageDescription() {
  * kept: they are free for public pages.
  */
 export function App({ continuation }: { continuation?: RoutingContinuation | undefined }) {
-  const { pathname } = useLocation()
+  const { pathname, search, hash } = useLocation()
   const mailboxProof = useMatch(PATHS.mailboxProof)
   useAdminPwa(mailboxProof ? '/' : pathname)
   const admin = matchRoutes(appRoutes, pathname)?.some(
     ({ route }) => route.handle?.surface === 'admin',
   )
   return (
-    <InterfaceScope surface={admin ? 'admin' : 'public'}>
+    <InterfaceScope
+      surface={admin ? 'admin' : 'public'}
+      fallback={admin ? undefined : <PageSkeleton />}
+      initialLanguage={pathname.startsWith('/embed/') ? embedQueryLanguage(search) : undefined}
+      memoryOnly={
+        !!continuationParams(pathname, hash) ||
+        (!!continuation && isRoutingContinuationPath(pathname))
+      }
+    >
       <AppRoutes initialContinuation={continuation} publicMailbox={mailboxProof !== null} />
     </InterfaceScope>
   )

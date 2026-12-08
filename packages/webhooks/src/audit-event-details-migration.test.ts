@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { copyFile, mkdtemp, readdir, rm } from 'node:fs/promises'
+import { copyFile, mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -21,21 +21,15 @@ import { assertAuditEventListProtections } from '../../db/src/audit-event-detail
 import { seedEarly } from '../../db/src/upgrade-path-seed-early.ts'
 import { seedLater } from '../../db/src/upgrade-path-seed-later.ts'
 import { snapshotSchema } from '../../db/src/upgrade-schema-snapshot.ts'
+import { encryptWebhookSecret, newWebhookSecret } from './crypto.ts'
 import { deliverWebhook } from './delivery.ts'
-import {
-  createWebhook,
-  deleteWebhook,
-  rotateWebhookSecret,
-  updateWebhook,
-  WEBHOOK_EVENTS,
-} from './service.ts'
+import { createWebhook, updateWebhook } from './service.ts'
 import {
   createSlackDestination,
   deleteSlackDestination,
   testSlackDestination,
   updateSlackDestination,
 } from './slack.ts'
-import { SLACK_EVENTS } from './slack-format.ts'
 
 const serverUrl = process.env.DATABASE_URL
 const migration = '0080_audit_event_details.sql'
@@ -43,31 +37,100 @@ const migrations = fileURLToPath(new URL('../../db/migrations/', import.meta.url
 const settings = { enabled: true, encryptionKey: Buffer.alloc(32, 5).toString('base64') }
 const now = Temporal.Instant.from('2026-11-01T12:00Z')
 const queue = { enqueue: async () => null }
-const bookingEvents = WEBHOOK_EVENTS.filter((event) => event !== 'workflow.executed')
+// Pin both journal inputs and protection assertions to the check installed by 0080.
+const slackEventsAt0080 = [
+  'booking.created',
+  'booking.rescheduled',
+  'booking.cancelled',
+  'booking.reschedule_requested',
+  'booking.reschedule_request_expired',
+] as const
+const cataloguesAt0080 = {
+  webhook: [...slackEventsAt0080, 'booking.attendee_no_show_changed'],
+  slack: slackEventsAt0080,
+} as const
 const slackUrl = (team: string) =>
   `https://hooks.slack.com/services/T${team}/BUPGRADE/private-upgrade-secret`
 
 /** Bridge current authorization reads only while invoking services against the old schema. */
-async function withCurrentScimReads<T>(db: Db, write: () => Promise<T>): Promise<T> {
-  // The empty fixture has the columns used by the current suspension predicate. Remove it
-  // before running 0080 or comparing predecessor and fresh-install snapshots.
-  await db.schema
-    .createTable('scim_team_managed_memberships')
-    .addColumn('child_organization_id', 'uuid')
-    .addColumn('user_id', 'uuid')
-    .addColumn('suspended_at', 'timestamptz')
-    .execute()
+async function withCurrentAuthorizationStorage<T>(db: Db, write: () => Promise<T>): Promise<T> {
+  // The current services read later authorization storage and pin a SCIM token's
+  // original directory protocol. Drop the fixture tables before applying or comparing 0080.
+  await sql`
+    CREATE TABLE scim_team_managed_memberships (
+      child_organization_id uuid,
+      user_id uuid,
+      suspended_at timestamptz
+    );
+    CREATE TABLE team_member_authorizations (
+      member_id uuid PRIMARY KEY,
+      organization_id uuid,
+      user_id uuid,
+      generation integer
+    );
+    CREATE TABLE scim_token_protocol_versions (
+      token_id uuid PRIMARY KEY REFERENCES scim_token_connections(token_id) ON DELETE CASCADE,
+      protocol_version integer NOT NULL CHECK (protocol_version = 1)
+    );
+  `.execute(db)
   try {
     return await write()
   } finally {
-    await db.schema.dropTable('scim_team_managed_memberships').execute()
+    await sql`DROP TABLE scim_token_protocol_versions, team_member_authorizations,
+      scim_team_managed_memberships`.execute(db)
   }
+}
+
+/** Reproduce the 0080-era mutation and audit shapes before secret-grace storage existed. */
+async function writeLegacyWebhookChange(
+  ctx: ReturnType<typeof testContext>,
+  id: string,
+  action: 'webhook.secret_rotated' | 'webhook.deleted',
+) {
+  const organizationId = ctx.principal.organization.id
+  await ctx.db.transaction().execute(async (trx) => {
+    const row = await trx
+      .selectFrom('webhooks')
+      .select('events')
+      .where('id', '=', id)
+      .where('organization_id', '=', organizationId)
+      .forUpdate()
+      .executeTakeFirstOrThrow()
+    if (action === 'webhook.deleted') {
+      await trx.deleteFrom('webhooks').where('id', '=', id).execute()
+    } else {
+      await trx
+        .updateTable('webhooks')
+        .set({
+          secret_ciphertext: encryptWebhookSecret(
+            newWebhookSecret(),
+            settings.encryptionKey,
+            id,
+            organizationId,
+          ),
+          updated_at: new Date(now.epochMilliseconds),
+        })
+        .where('id', '=', id)
+        .execute()
+    }
+    await writeAuditEvent(trx, {
+      ...auditActor(ctx.principal),
+      action,
+      organizationId,
+      targetType: 'webhook',
+      targetId: id,
+      details: { events: row.events },
+      requestId: ctx.requestId,
+    })
+  })
 }
 
 /**
  * A journal as the application writes it today: webhook, Slack destination (including the
  * delivery worker's automatic pause), no-show, SCIM token and event-type rows come from their
  * services; the other detail shapes go through writeAuditEvent as their services call it.
+ * If a service starts requiring later tables or columns, capture its 0080-era rows as SQL
+ * fixtures so the test still runs on the predecessor schema.
  */
 async function writeJournal(db: Db) {
   // Webhooks: every action, with API-key and session attribution.
@@ -79,7 +142,7 @@ async function writeJournal(db: Db) {
   }
   const all = await createWebhook(ctx, settings, {
     url: 'https://hooks.example.com/all-events?token=private-query',
-    events: bookingEvents.toReversed(),
+    events: cataloguesAt0080.webhook.toReversed(),
   })
   const one = await createWebhook(session, settings, {
     url: 'https://hooks.example.com/one-event',
@@ -90,15 +153,15 @@ async function writeJournal(db: Db) {
   })
   await updateWebhook(session, one.webhook.id, { isActive: false })
   await updateWebhook(ctx, one.webhook.id, { isActive: true, events: ['booking.rescheduled'] })
-  await rotateWebhookSecret(ctx, settings, one.webhook.id)
-  await deleteWebhook(session, all.webhook.id)
+  await writeLegacyWebhookChange(ctx, one.webhook.id, 'webhook.secret_rotated')
+  await writeLegacyWebhookChange(session, all.webhook.id, 'webhook.deleted')
 
   // Slack destinations: every management action, then the delivery worker's automatic pause.
   const slackOwner = await createTestUser(db, 'Slack Owner')
   const slack = { ...testContext(db, slackOwner.principal, () => now), requestId: randomUUID() }
   const destination = await createSlackDestination(slack, settings, {
     url: slackUrl('ALL'),
-    events: [...SLACK_EVENTS],
+    events: [...cataloguesAt0080.slack],
   })
   await updateSlackDestination(
     slack,
@@ -137,8 +200,18 @@ async function writeJournal(db: Db) {
     .where('booking_id', '=', bookingId)
     .executeTakeFirstOrThrow()
   const marking = { ...testContext(db, team.as(host), () => now), requestId: randomUUID() }
-  await setAttendeeNoShow(marking, bookingId, attendee.id, true)
-  await setAttendeeNoShow(marking, bookingId, attendee.id, false)
+  // The current no-show writer checks the later Checkout association. Give it the empty
+  // table for the journal writes and restore the exact predecessor before applying 0080.
+  await sql
+    .raw(await readFile(join(migrations, '0124_payment_checkout_attempts.sql'), 'utf8'))
+    .execute(db)
+  try {
+    await sql`ALTER TABLE payment_checkout_attempts ADD COLUMN current_booking_id uuid`.execute(db)
+    await setAttendeeNoShow(marking, bookingId, attendee.id, true)
+    await setAttendeeNoShow(marking, bookingId, attendee.id, false)
+  } finally {
+    await sql`DROP TABLE payment_checkout_attempts`.execute(db)
+  }
 
   // A SCIM provisioning token created, rotated and revoked by the team owner's session.
   const scimOwner = await createTestUser(db, 'SCIM Owner')
@@ -289,7 +362,7 @@ it.skipIf(!serverUrl)(
       await runMigrations(pool, directory)
       await seedLater(pool)
       const db = createDb(pool)
-      const { ctx, oneWebhook } = await withCurrentScimReads(db, () => writeJournal(db))
+      const { ctx, oneWebhook } = await withCurrentAuthorizationStorage(db, () => writeJournal(db))
       // One row per change above: all six webhook and all six Slack destination actions.
       expect(
         (
@@ -398,12 +471,12 @@ it.skipIf(!serverUrl)(
       expect(await records()).toEqual(before)
 
       // The application keeps writing after the upgrade, and the new check holds on both.
-      await withCurrentScimReads(db, async () => {
+      await withCurrentAuthorizationStorage(db, async () => {
         await updateWebhook(ctx, oneWebhook, { isActive: false })
-        await deleteWebhook(ctx, oneWebhook)
+        await writeLegacyWebhookChange(ctx, oneWebhook, 'webhook.deleted')
       })
-      await assertAuditEventListProtections(pool)
-      await assertAuditEventListProtections(fresh.pool)
+      await assertAuditEventListProtections(pool, cataloguesAt0080)
+      await assertAuditEventListProtections(fresh.pool, cataloguesAt0080)
     } finally {
       try {
         await fresh?.drop()

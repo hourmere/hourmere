@@ -1,3 +1,4 @@
+import { tokens } from '@hourmere/design-tokens'
 import { describe, expect, it } from 'vitest'
 import styles from './styles.css?raw'
 
@@ -23,7 +24,7 @@ describe('admin polish CSS protections', () => {
   })
 
   it('uses one six-step type scale throughout the shared stylesheet', () => {
-    const tokens = rule(':root')
+    const root = rule(':root')
     for (const [name, size] of [
       ['xs', '0.8125rem'],
       ['sm', '0.875rem'],
@@ -31,8 +32,9 @@ describe('admin polish CSS protections', () => {
       ['lg', '1.125rem'],
       ['xl', '1.5rem'],
       ['2xl', '1.75rem'],
-    ]) {
-      expect(tokens).toContain(`--text-${name}: ${size};`)
+    ] as const) {
+      expect(root).toContain(`--text-${name}: var(--hm-text-${name});`)
+      expect(tokens[`--hm-text-${name}`]).toBe(size)
     }
     const sizes = [...styles.matchAll(/font-size:\s*([^;]+);/g)].map((match) => match[1])
     expect(sizes.length).toBeGreaterThan(20)
@@ -109,16 +111,18 @@ describe('admin polish CSS protections', () => {
   })
 
   it('keeps sticky saving in flow and disables it in short windows', () => {
-    expect(rule('html')).toContain(
+    const sticky = '.sticky-form-actions[data-sticky="true"]'
+    expect(rule('html')).toContain('scroll-padding-bottom: 0;')
+    expect(rule(`html:has(${sticky})`)).toContain(
       'scroll-padding-bottom: calc(var(--sticky-actions-height, 0px) + var(--space-3));',
     )
-    expect(rule('.sticky-form-actions')).toContain('position: sticky;')
+    expect(rule('.sticky-form-actions')).toContain('position: static;')
     expect(rule('.sticky-form-actions')).toContain('bottom: 0;')
     expect(rule('.sticky-form-actions')).toContain('background: var(--surface);')
     expect(styles).toMatch(
-      /@media \(max-height: 500px\)\s*\{\s*\.sticky-form-actions \{\s*position: static;/,
+      /@media \(min-height: 501px\)\s*\{\s*\.sticky-form-actions\[data-sticky="true"\] \{\s*position: sticky;/,
     )
-    expect(rule('html')).toContain(
+    expect(rule('html:has(:is(.app, .shell) > .topbar)')).toContain(
       'scroll-padding-top: calc(var(--topbar-height) + 1px + var(--space-2));',
     )
   })

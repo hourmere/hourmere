@@ -190,6 +190,50 @@ pages have no page-level language picker, so choose the parent page or widget la
 before initialization. See [interface languages](/docs/interface-languages) for preference
 and formatting behavior.
 
+## Theme
+
+Customize the booking form with `colorScheme` (`light`, `dark`, `auto`), an
+`accentColor` (`#rgb` or `#rrggbb`), `borderRadius` (`none`, `sm`, `md`, `lg`), and
+`fontFamily` (`system`, `inherit-from-host`). The popup controls keep their existing
+appearance. Existing snippets work as before without theme options.
+
+```html
+<div data-hourmere-inline
+     data-hourmere-url="https://hourmere.example.com/ada/intro"
+     data-hourmere-color-scheme="light"
+     data-hourmere-accent-color="#006b57"
+     data-hourmere-border-radius="sm"></div>
+<script src="https://hourmere.example.com/hourmere-embed.js" defer></script>
+```
+
+The same `data-hourmere-*` attributes work on popup buttons. Put them on the script tag
+to set defaults across its widgets. A widget's attributes override script defaults and
+JavaScript `theme` options override both, field by field.
+
+```js
+// In your site's own JavaScript file, after the widget script loads.
+window.Hourmere.openPopup({
+  url: 'https://hourmere.example.com/ada/intro',
+  theme: { colorScheme: 'dark', borderRadius: 'lg', fontFamily: 'inherit-from-host' },
+});
+```
+
+For a manual iframe, add the same JavaScript key names to the existing embed URL:
+`/embed/ada/intro?parentOrigin=https%3A%2F%2Fwww.example.com&embedId=booking-inline-001&colorScheme=light&accentColor=%23006b57&borderRadius=sm`.
+Keep the existing origin and sandbox settings. In `auto`, a manual iframe can use
+`color-scheme: light dark` in the site's stylesheet if the site fixes a single scheme.
+
+Explicit options take precedence over the event's public organization branding and
+Hourmere's defaults. The default scheme follows the visitor's system preference, as does
+`auto`. If an accent fails 4.5:1 contrast against the booking surfaces, or its button text
+fails 4.5:1 contrast against the accent, the affected scheme emits a console warning and
+uses the organization accent or the Hourmere palette. Invalid known values also produce
+a console warning and fall back. Unknown options are ignored.
+`inherit-from-host` uses a generic family such as `serif` or `monospace` from the
+container or opener's computed font stack, with a system fallback. For a manual iframe,
+pass the generic keyword in `hostFont` alongside `fontFamily=inherit-from-host`.
+Theme options require no CSP changes or remote fonts.
+
 ## Booking completion
 
 A `hourmere:booking-completed` event fires on an inline container or a popup's focused opener
@@ -320,7 +364,8 @@ npm exec --workspace @hourmere/web -- vite build --config vite.embed.config.ts
 npm run dev
 ```
 
-The ignored `apps/web/public/hourmere-embed.js` is generated automatically by production
-builds. Rerun the first command after changing widget sources during development. Use a
+Production builds generate the ignored `apps/web/public/hourmere-embed.js` and its
+`hourmere-embed-locale-*.js` translation files. Rerun the first command after changing
+widget sources during development. Use a
 separate loopback origin for the parent test page and include its exact origin in
 `EMBED_ALLOWED_ORIGINS`.

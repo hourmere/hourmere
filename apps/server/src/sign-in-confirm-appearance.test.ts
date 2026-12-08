@@ -10,6 +10,10 @@ import { inlineAsset } from './sign-in-confirm-testing.ts'
 type Element = DefaultTreeAdapterTypes.Element
 const app = new Hono().get(MAGIC_LINK_CONFIRM_PATH, signInConfirmPage)
 const webStyle = readFileSync(new URL('../../web/src/styles.css', import.meta.url), 'utf8')
+const sharedStyle = readFileSync(
+  new URL('../../../packages/design-tokens/tokens.css', import.meta.url),
+  'utf8',
+)
 const webMark = readFileSync(
   new URL('../../web/src/assets/hourmere-mark.svg', import.meta.url),
   'utf8',
@@ -239,8 +243,10 @@ describe('branded sign-in confirmation appearance', () => {
     expect(style).not.toMatch(/\b(?:Canvas|CanvasText|GrayText)\b/)
     for (const dark of [false, true]) {
       const tokens = theme(style, dark)
-      const appTokens = theme(webStyle, dark)
+      const appTokens = { ...theme(sharedStyle, dark), ...theme(webStyle, dark) }
+      expect(tokens['font-family']).toBe(resolve(appTokens['--font'], appTokens))
       for (const name of [
+        '--cobalt',
         '--bg',
         '--surface',
         '--text',
@@ -253,6 +259,13 @@ describe('branded sign-in confirmation appearance', () => {
         '--accent-soft',
         '--accent-soft-text',
         '--focus',
+        '--radius',
+        '--radius-small',
+        '--space-2',
+        '--space-3',
+        '--space-4',
+        '--space-5',
+        '--space-6',
         '--shadow',
       ]) {
         expect(
@@ -264,6 +277,9 @@ describe('branded sign-in confirmation appearance', () => {
       const body = declarations(style, 'body')
       expect(resolve(body.background, tokens)).toBe(resolve(appTokens['--bg'], appTokens))
       expect(resolve(body.color, tokens)).toBe(resolve(appTokens['--text'], appTokens))
+      expect(body['font-size']).toBe('1rem')
+      expect(declarations(style, 'h1')['font-size']).toBe('1.5rem')
+      expect(declarations(style, '.note')['font-size']).toBe('0.875rem')
       expect(resolve(declarations(style, '.card').background, tokens)).toBe(
         resolve(appTokens['--surface'], appTokens),
       )

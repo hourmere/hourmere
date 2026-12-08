@@ -3,14 +3,14 @@ import mark from '../assets/brand/hourmere-mark.svg'
 import markWhite from '../assets/brand/hourmere-mark-white.svg'
 
 interface Props {
-  /** Mark size in pixels. */
+  /** Mark size at the default 16px browser text size. */
   size?: number
 }
 
 const { size = 30 } = Astro.props
 ---
 
-<span class="logo" style={`--logo-size: ${size}px`}>
+<span class="logo" style={`--logo-size: ${size / 16}rem`}>
   <img class="mark mark-light" src={mark.src} width={size} height={size} alt="" />
   <img class="mark mark-dark" src={markWhite.src} width={size} height={size} alt="" />
   <span class="word">Hourmere</span>
@@ -20,13 +20,15 @@ const { size = 30 } = Astro.props
   .logo {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--hm-space-2-rem);
+    max-width: 100%;
   }
 
   .mark {
     display: block;
     width: var(--logo-size);
-    height: var(--logo-size);
+    min-width: min(1rem, var(--logo-size));
+    height: auto;
   }
 
   .word {

@@ -1,8 +1,15 @@
-import { invitationEmailAccepted } from '@hourmere/auth'
+import { invitationEmailAccepted, type SignupPolicy } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
+import { sql } from 'kysely'
 import { type ScimReply, type ScimResourceRequest, scimError } from './scim.ts'
 import { SCIM_URN } from './scim-discovery.ts'
 import { SCIM_USER_ID } from './scim-users.ts'
+
+/** SCIM applies only the instance's domain policy, without looking up accounts or invitations. */
+export function scimSignupAdmits(policy: SignupPolicy, email: string) {
+  const domain = email.slice(email.lastIndexOf('@') + 1).toLowerCase()
+  return policy.mode === 'open' || policy.allowedDomains.includes(domain)
+}
 
 /** A refusal that rolls back everything the transaction wrote. */
 class ScimWriteRefusal extends Error {
@@ -372,6 +379,8 @@ export async function lockScimTokenConnection(
     .select('connection_id')
     .where('token_id', '=', principal.tokenId)
     .where('organization_id', '=', principal.organizationId)
+    .where(sql<boolean>`coalesce((SELECT protocol_version FROM scim_token_protocol_versions
+      WHERE token_id = scim_token_connections.token_id), 1) = 1`)
     .executeTakeFirst()
   if (!token || !binding) throw unauthorized()
   return binding.connection_id

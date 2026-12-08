@@ -12,7 +12,7 @@ export const EVENT: Schemas['PublicEventType'] = {
   title: 'Intro call',
   description: 'A first conversation.',
   durationMinutes: 30,
-  locations: [{ id: 'legacy', kind: 'phone', isDefault: true }],
+  locations: [{ id: 'legacy', kind: 'phone' }],
   location: { kind: 'phone' },
   questions: [],
   // Guest-form scenarios explicitly model a host that opted in.
@@ -94,3 +94,9 @@ export const eventRoutes = (event = EVENT, starts: string[] = []): Routes => ({
     event.durationMinutes,
   ),
 })
+
+/** jsdom may omit the space between separate layout boxes in a computed name. */
+export function accessibleNameParts(parts: readonly string[]) {
+  const escaped = parts.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  return new RegExp(`^${escaped.join('\\s*')}$`, 'u')
+}

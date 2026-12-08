@@ -5,6 +5,7 @@
 // pointing at the event type they were made with.
 import { requireActiveApiKey } from '@hourmere/auth'
 import { PHONE_NUMBER_PATTERN, validateEventTypeRules } from '@hourmere/core'
+import type { EventPayment, EventPaymentAvailability } from '@hourmere/core/payment'
 import type { Db, Json } from '@hourmere/db'
 import { auditActor, writeAuditEvent } from '@hourmere/db/audit'
 import { teamWriteTransaction } from '@hourmere/db/team-write'
@@ -27,6 +28,11 @@ import {
 } from './conferences.ts'
 import type { ServiceContext } from './context.ts'
 import { DomainError } from './errors.ts'
+import {
+  assertPaidEventSupported,
+  paymentAvailability,
+  validateEventPayment,
+} from './event-type-payment.ts'
 import { assertHosts, lockOrganization } from './hosts.ts'
 import {
   engineValidation,
@@ -47,6 +53,7 @@ import {
   locationOptionsFromLegacy,
   validateLocationOptions,
 } from './location-options.ts'
+import { hasMicrosoftTeamsDestination, microsoftTeamsLocation } from './microsoft-teams.ts'
 import {
   type NotificationSettings,
   parseNotifications,
@@ -60,6 +67,7 @@ import {
   type SuccessRedirectPolicy,
   validateSuccessRedirect,
 } from './success-redirect.ts'
+import { allowsManagedTeamOperations, lockVersionedTeamWrite } from './team-permission.ts'
 import { cleanText } from './text.ts'
 import { lockWorkflowOwner } from './workflow-owner-lock.ts'
 
@@ -116,6 +124,8 @@ export interface EventType {
   smsRemindersAvailable?: boolean
   notifications: NotificationSettings
   waitlist: WaitlistSettings
+  payment: EventPayment | null
+  paymentAvailability: EventPaymentAvailability
   isActive: boolean
   /** Hidden from public listings; the direct link remains bookable. */
   isHidden: boolean
@@ -159,6 +169,7 @@ export interface EventTypeInput {
   questions?: QuestionInput[] | undefined
   notifications?: NotificationSettings | undefined
   waitlist?: WaitlistSettings | undefined
+  payment?: EventPayment | null | undefined
   isActive?: boolean | undefined
   isHidden?: boolean | undefined
   allowGuests?: boolean | undefined
@@ -295,12 +306,12 @@ export async function listEventTypes(ctx: ServiceContext): Promise<EventType[]> 
     .orderBy('e.position')
     .orderBy('e.id')
     .execute()
-  return rows.map((row) => toEventType(row, ctx.smsRemindersAvailable))
+  return rows.map((row) => toEventType(row, ctx))
 }
 
 export async function getEventType(ctx: ServiceContext, id: string): Promise<EventType> {
   const row = await visibleRow(ctx.db, ctx, id)
-  return toEventType(await loadEventType(ctx.db, row.id), ctx.smsRemindersAvailable)
+  return toEventType(await loadEventType(ctx.db, row.id), ctx)
 }
 
 /** The complete saved notification settings visible to the caller. */
@@ -323,7 +334,7 @@ export async function setEventTypeNotifications(
     await ctx.authorizeOrganizationWrite?.(trx, ctx.principal.organization.id, id)
     await lockOrganization(trx, ctx.principal.organization.id)
     const row = await visibleRow(trx, ctx, id, { lock: true })
-    await assertCanWrite(trx, ctx, row, true)
+    await assertCanWrite(trx, ctx, row, true, ['event_notifications.update'])
     if (JSON.stringify(parseNotifications(row.notifications)) !== JSON.stringify(notifications)) {
       await trx
         .updateTable('event_types')
@@ -339,11 +350,17 @@ export async function setEventTypeNotifications(
 export const WaitlistSettingsSchema = z.strictObject({ enabled: z.boolean() })
 export type WaitlistSettings = z.infer<typeof WaitlistSettingsSchema>
 
-async function waitlistManager(db: Db, ctx: ServiceContext, row: { owner_user_id: string | null }) {
+async function waitlistManager(
+  db: Db,
+  ctx: ServiceContext,
+  row: { owner_user_id: string | null },
+  operation: string,
+) {
   const current = await access(db, ctx, true)
   if (row.owner_user_id !== null) {
     if (current.personalOwnerId !== ctx.principal.user.id) throw notFound()
-  } else if (!current.canManageTeam) throw insufficientRole()
+  } else if (!(await managedEventAccess(db, ctx, current, [operation], true)))
+    throw insufficientRole()
 }
 
 /** Only personal owners and team owners/admins can manage waitlist settings. */
@@ -354,7 +371,7 @@ export async function getEventTypeWaitlist(
   return ctx.db.transaction().execute(async (trx) => {
     await lockOrganization(trx, ctx.principal.organization.id)
     const row = await visibleRow(trx, ctx, id)
-    await waitlistManager(trx, ctx, row)
+    await waitlistManager(trx, ctx, row, 'waitlists.read_settings')
     return { enabled: row.waitlist_enabled }
   })
 }
@@ -370,7 +387,7 @@ export async function setEventTypeWaitlist(
     await ctx.authorizeOrganizationWrite?.(trx, ctx.principal.organization.id, id)
     await lockOrganization(trx, ctx.principal.organization.id)
     const row = await visibleRow(trx, ctx, id, { lock: true })
-    await waitlistManager(trx, ctx, row)
+    await waitlistManager(trx, ctx, row, 'waitlists.update_settings')
     await writeWaitlistSettings(trx, row, settings, ctx.scimResourcesEnabled === true)
     await auditEventType(ctx, trx, row.id, 'event_type.waitlist_updated')
     return settings
@@ -382,12 +399,13 @@ async function writeWaitlistSettings(
   db: Db,
   row: Pick<
     EventTypeRow,
-    'id' | 'scheduling_type' | 'organization_id' | 'owner_user_id' | 'waitlist_enabled'
+    'id' | 'scheduling_type' | 'organization_id' | 'owner_user_id' | 'waitlist_enabled' | 'payment'
   >,
   settings: WaitlistSettings,
   scimResourcesEnabled: boolean,
 ) {
   if (settings.enabled) {
+    if (row.payment) throw new DomainError('invalid', 'payment_flow_unsupported')
     const hosts = await db
       .selectFrom('event_type_hosts')
       .select('user_id')
@@ -447,7 +465,7 @@ export async function listEventTypeWaitlistEntries(
   return ctx.db.transaction().execute(async (trx) => {
     await lockOrganization(trx, ctx.principal.organization.id)
     const row = await visibleRow(trx, ctx, id)
-    await waitlistManager(trx, ctx, row)
+    await waitlistManager(trx, ctx, row, 'waitlists.list_entries')
     let query = trx
       .selectFrom('waitlist_entries as e')
       .select([
@@ -505,7 +523,7 @@ export async function removeEventTypeWaitlistEntry(
     await ctx.authorizeOrganizationWrite?.(trx, ctx.principal.organization.id, id)
     await lockOrganization(trx, ctx.principal.organization.id)
     const row = await visibleRow(trx, ctx, id, { lock: true })
-    await waitlistManager(trx, ctx, row)
+    await waitlistManager(trx, ctx, row, 'waitlists.remove_entry')
     const entry = await trx
       .selectFrom('waitlist_entries')
       .select(['id', 'status'])
@@ -534,7 +552,7 @@ export async function getEventTypeWaitlistSummary(ctx: ServiceContext, id: strin
   return ctx.db.transaction().execute(async (trx) => {
     await lockOrganization(trx, ctx.principal.organization.id)
     const row = await visibleRow(trx, ctx, id)
-    await waitlistManager(trx, ctx, row)
+    await waitlistManager(trx, ctx, row, 'waitlists.list_entries')
     const counts = await sql<{
       pending: number
       active: number
@@ -653,15 +671,21 @@ async function createEventTypeWrite(
     teamWriteTransaction(ctx.db.transaction(), async (trx) => {
       await ctx.authorizeOrganizationWrite?.(trx, ctx.principal.organization.id)
       await lockOrganization(trx, ctx.principal.organization.id)
-      const { personalOwnerId, canManageTeam } = await access(trx, ctx, true)
-      if (personalOwnerId !== null ? personalOwnerId !== ctx.principal.user.id : !canManageTeam) {
+      const current = await access(trx, ctx, true)
+      const { personalOwnerId } = current
+      const operation = sourceId === undefined ? 'event_types.create' : 'event_types.duplicate'
+      if (
+        personalOwnerId !== null
+          ? personalOwnerId !== ctx.principal.user.id
+          : !(await managedEventAccess(trx, ctx, current, [operation], true))
+      ) {
         throw insufficientRole()
       }
       await lockWorkflowOwner(trx, ctx.principal.organization.id, personalOwnerId)
       let input = originalInput
       if (sourceId !== undefined) {
         await visibleRow(trx, ctx, sourceId, { lock: true })
-        const source = toEventType(await loadEventType(trx, sourceId), ctx.smsRemindersAvailable)
+        const source = toEventType(await loadEventType(trx, sourceId), ctx)
         const slugs = new Set(
           (
             await trx
@@ -694,9 +718,26 @@ async function createEventTypeWrite(
           zoomConnectionId: source.zoomConnectionId,
           notifications: source.notifications,
           waitlist: source.waitlist,
+          payment: source.payment,
         }
       }
       if (!input) throw notFound()
+      if (personalOwnerId === null) {
+        const effects = [operation]
+        if (
+          input.hosts !== undefined ||
+          (input.schedulingType !== undefined && input.schedulingType !== 'individual') ||
+          input.scheduleId != null ||
+          input.conferenceOrganizer != null ||
+          input.zoomConnectionId != null
+        )
+          effects.push('event_types.assign_hosts')
+        if (input.notifications !== undefined || input.smsRemindersEnabled === true)
+          effects.push('event_notifications.update')
+        if (input.waitlist?.enabled === true) effects.push('waitlists.update_settings')
+        if (input.successRedirect != null) effects.push('event_types.update_success_redirect')
+        if (!(await managedEventAccess(trx, ctx, current, effects))) throw insufficientRole()
+      }
       const fields = validFields({ ...DEFAULTS, ...defined(input) }, ctx.successRedirectPolicy)
       const notifications =
         input.notifications === undefined
@@ -712,6 +753,22 @@ async function createEventTypeWrite(
         personalOwnerId,
       )
       validateGroupConfiguration(fields, schedulingType)
+      const payment = validateEventPayment(input.payment ?? null, fields.allowedDurationsMinutes)
+      if (payment) {
+        assertPaidEventSupported(
+          {
+            personal: personalOwnerId !== null,
+            schedulingType,
+            bookingMode: fields.bookingMode,
+            hostCount: hostIds.length,
+            allowGuests: fields.allowGuests,
+            waitlistEnabled: waitlist?.enabled ?? false,
+            locationKinds: fields.locations?.map(({ kind }) => kind) ?? [],
+          },
+          ctx.paidBookingAvailability,
+          true,
+        )
+      }
       const scheduleId = validScheduleId(input.scheduleId) ?? null
       if (schedulingType !== 'individual' && scheduleId !== null) throw invalidScheduleId()
       await assertHosts(
@@ -733,13 +790,14 @@ async function createEventTypeWrite(
         hostIds,
         organizer,
         undefined,
-        zoomConnection,
+        { zoomConnectionId: zoomConnection },
       )
 
       const { id } = await trx
         .insertInto('event_types')
         .values({
           ...insertColumns(fields),
+          ...(payment !== null && { payment: jsonb(payment) }),
           ...(notifications === undefined ? {} : { notifications: jsonb(notifications) }),
           organization_id: ctx.principal.organization.id,
           owner_user_id: personalOwnerId,
@@ -767,7 +825,7 @@ async function createEventTypeWrite(
           ctx.scimResourcesEnabled === true,
         )
       await auditEventType(ctx, trx, id, 'event_type.created')
-      return toEventType(await loadEventType(trx, id), ctx.smsRemindersAvailable)
+      return toEventType(await loadEventType(trx, id), ctx)
     }),
   )
 }
@@ -788,12 +846,37 @@ export async function updateEventType(
       await lockOrganization(trx, ctx.principal.organization.id)
       // Locked, so concurrent updates of different fields cannot undo each other.
       const row = await visibleRow(trx, ctx, id, { lock: true })
-      await assertCanWrite(trx, ctx, row, true)
       const changes = defined(input, fieldsOf(row).locations)
       const notificationsChanged =
         notifications !== undefined &&
         JSON.stringify(parseNotifications(row.notifications)) !== JSON.stringify(notifications)
       const changingHosts = input.hosts !== undefined || input.schedulingType !== undefined
+      const effects: string[] = []
+      if (
+        changingHosts ||
+        input.scheduleId !== undefined ||
+        input.conferenceOrganizer !== undefined ||
+        input.zoomConnectionId !== undefined
+      )
+        effects.push('event_types.assign_hosts')
+      if (input.notifications !== undefined || input.smsRemindersEnabled !== undefined)
+        effects.push('event_notifications.update')
+      if (waitlist !== undefined && waitlist.enabled !== row.waitlist_enabled)
+        effects.push('waitlists.update_settings')
+      if (
+        input.successRedirect !== undefined &&
+        (input.successRedirect !== null || row.success_redirect !== null)
+      )
+        effects.push('event_types.update_success_redirect')
+      if (
+        effects.length === 0 ||
+        input.payment !== undefined ||
+        Object.keys(changes).some(
+          (field) => !['successRedirect', 'smsRemindersEnabled'].includes(field),
+        )
+      )
+        effects.push('event_types.update')
+      await assertCanWrite(trx, ctx, row, true, effects)
       if (
         input.schedulingType !== undefined &&
         input.schedulingType !== row.scheduling_type &&
@@ -830,6 +913,7 @@ export async function updateEventType(
       if (
         Object.keys(changes).length > 0 ||
         notificationsChanged ||
+        input.payment !== undefined ||
         scheduleId !== undefined ||
         changingHosts ||
         organizer !== undefined ||
@@ -851,6 +935,26 @@ export async function updateEventType(
           changes.locations !== undefined,
         )
         validateGroupConfiguration(fields, schedulingType)
+        const payment = validateEventPayment(
+          input.payment === undefined ? (row.payment ?? null) : input.payment,
+          fields.allowedDurationsMinutes,
+        )
+        if (payment) {
+          assertPaidEventSupported(
+            {
+              personal: ctx.principal.organization.personal && row.owner_user_id !== null,
+              schedulingType,
+              bookingMode: fields.bookingMode,
+              hostCount: hostIds?.length ?? existing.length,
+              allowGuests: fields.allowGuests,
+              waitlistEnabled: waitlist?.enabled ?? row.waitlist_enabled,
+              recurringEnabled: row.recurrence != null,
+              locationKinds: fields.locations?.map(({ kind }) => kind) ?? [],
+            },
+            ctx.paidBookingAvailability,
+            input.payment !== undefined,
+          )
+        }
         if (
           zoomConnection &&
           zoomConnection !== row.zoom_connection_id &&
@@ -873,6 +977,14 @@ export async function updateEventType(
             true,
             ctx.scimResourcesEnabled === true,
           )
+          const reauthorizingHost =
+            schedulingType !== row.scheduling_type ||
+            [...configuredHosts].sort().join() !==
+              existing
+                .map((h) => h.user_id)
+                .sort()
+                .join() ||
+            (input.isActive === true && !row.is_active)
           await validateConference(
             trx,
             ctx,
@@ -881,22 +993,25 @@ export async function updateEventType(
             configuredHosts,
             organizer === undefined ? row.conference_organizer_user_id : organizer,
             row.id,
-            zoomConnection === undefined ? row.zoom_connection_id : zoomConnection,
-            !fieldsOf(row).locations?.some(automaticZoom) ||
-              schedulingType !== row.scheduling_type ||
-              [...configuredHosts].sort().join() !==
-                existing
-                  .map((h) => h.user_id)
-                  .sort()
-                  .join() ||
-              (zoomConnection !== undefined && zoomConnection !== row.zoom_connection_id) ||
-              (input.isActive === true && !row.is_active),
+            {
+              zoomConnectionId:
+                zoomConnection === undefined ? row.zoom_connection_id : zoomConnection,
+              authorizeZoom:
+                !fieldsOf(row).locations?.some(automaticZoom) ||
+                reauthorizingHost ||
+                (zoomConnection !== undefined && zoomConnection !== row.zoom_connection_id),
+              authorizeTeams:
+                reauthorizingHost || !fieldsOf(row).locations?.some(microsoftTeamsLocation),
+            },
           )
         }
         await trx
           .updateTable('event_types')
           .set({
             ...columns(fields),
+            ...(input.payment !== undefined && {
+              payment: payment === null ? null : jsonb(payment),
+            }),
             ...(notifications === undefined ? {} : { notifications: jsonb(notifications) }),
             scheduling_type: schedulingType,
             ...(organizer !== undefined ? { conference_organizer_user_id: organizer } : {}),
@@ -964,7 +1079,7 @@ export async function updateEventType(
         new Date(ctx.now().epochMilliseconds),
       )
       await auditEventType(ctx, trx, row.id, 'event_type.updated')
-      return toEventType(await loadEventType(trx, row.id), ctx.smsRemindersAvailable)
+      return toEventType(await loadEventType(trx, row.id), ctx)
     }),
   )
 }
@@ -978,7 +1093,7 @@ export async function deleteEventType(ctx: ServiceContext, id: string): Promise<
     await ctx.authorizeOrganizationWrite?.(trx, ctx.principal.organization.id, id)
     await lockOrganization(trx, ctx.principal.organization.id)
     const row = await visibleRow(trx, ctx, id, { lock: true })
-    await assertCanWrite(trx, ctx, row, true)
+    await assertCanWrite(trx, ctx, row, true, ['event_types.delete'])
     const deletedAt = new Date(ctx.now().epochMilliseconds)
     await trx
       .updateTable('event_types')
@@ -1053,7 +1168,7 @@ export async function assertCanExplainEventType(ctx: ServiceContext, id: string)
   if (ctx.principal.kind === 'api_key' && ctx.principal.apiKeyScope !== 'full') throw notFound()
   const row = await visibleRow(ctx.db, ctx, id)
   try {
-    await assertCanWrite(ctx.db, ctx, row)
+    await assertCanWrite(ctx.db, ctx, row, false, ['event_types.diagnose_availability'])
   } catch (error) {
     if (error instanceof DomainError && error.code === 'insufficient_role') throw notFound()
     throw error
@@ -1066,10 +1181,34 @@ async function assertCanWrite(
   ctx: ServiceContext,
   row: { owner_user_id: string | null },
   lock = false,
+  operations: readonly string[] = ['event_types.update'],
 ) {
   if (row.owner_user_id !== null) return
   const current = await access(db, ctx, lock)
-  if (current.personalOwnerId !== null || !current.canManageTeam) throw insufficientRole()
+  if (
+    current.personalOwnerId !== null ||
+    !(await managedEventAccess(db, ctx, current, operations, lock))
+  )
+    throw insufficientRole()
+}
+
+async function managedEventAccess(
+  db: Db,
+  ctx: ServiceContext,
+  current: Awaited<ReturnType<typeof access>>,
+  operations: readonly string[],
+  lock = false,
+) {
+  if (current.canManageTeam && (current.generation === null || current.generation === 1))
+    return true
+  if (lock) await lockVersionedTeamWrite(db, ctx.principal, () => ctx.now().epochMilliseconds)
+  return allowsManagedTeamOperations(
+    db,
+    ctx.principal,
+    operations,
+    current.canManageTeam,
+    current.generation,
+  )
 }
 
 /** The caller's standing in the organization they act in. */
@@ -1082,14 +1221,16 @@ async function access(db: Db, ctx: ServiceContext, lock = false) {
       .where('id', '=', ctx.principal.user.id)
       .forShare()
       .executeTakeFirst()
-    if (!actor?.emailVerified) return { personalOwnerId: null, canManageTeam: false }
+    if (!actor?.emailVerified)
+      return { personalOwnerId: null, canManageTeam: false, generation: null }
   }
   let query = db
     .selectFrom('auth.member as m')
     .innerJoin('auth.user as u', 'u.id', 'm.userId')
     .where('u.emailVerified', '=', true)
     .leftJoin('personal_organizations as p', 'p.organization_id', 'm.organizationId')
-    .select(['m.role', 'p.user_id as personalOwnerId'])
+    .leftJoin('team_member_authorizations as authorization', 'authorization.member_id', 'm.id')
+    .select(['m.role', 'p.user_id as personalOwnerId', 'authorization.generation'])
     .where('m.userId', '=', ctx.principal.user.id)
     .where('m.organizationId', '=', ctx.principal.organization.id)
   if (lock) query = query.forShare('m')
@@ -1099,6 +1240,7 @@ async function access(db: Db, ctx: ServiceContext, lock = false) {
   return {
     personalOwnerId: row?.personalOwnerId ?? null,
     canManageTeam: roles.includes('owner') || roles.includes('admin'),
+    generation: row?.generation ?? null,
   }
 }
 
@@ -1337,6 +1479,9 @@ function validLocation(value: unknown): LocationSettings | null {
       if (value.autoCreate !== undefined && value.autoCreate !== true)
         return fail('autoCreate must be true when specified')
       return value.autoCreate === true ? { kind, autoCreate: true } : { kind }
+    case 'microsoft_teams':
+      expect([])
+      return { kind }
     case 'phone': {
       expect(['number', 'askInvitee'])
       if (value.askInvitee !== undefined)
@@ -1483,13 +1628,28 @@ function columns(fields: Fields) {
   }
 }
 
-function toEventType(row: EventTypeRow, smsRemindersAvailable = false): EventType {
+function toEventType(row: EventTypeRow, ctx: ServiceContext): EventType {
+  const fields = fieldsOf(row)
   return {
     id: row.id,
     organizationId: row.organization_id,
     ownerUserId: row.owner_user_id,
-    ...fieldsOf(row),
-    smsRemindersAvailable,
+    ...fields,
+    payment: (row.payment ?? null) as unknown as EventPayment | null,
+    smsRemindersAvailable: ctx.smsRemindersAvailable ?? false,
+    paymentAvailability: paymentAvailability(
+      {
+        personal: ctx.principal.organization.personal && row.owner_user_id !== null,
+        schedulingType: row.scheduling_type,
+        bookingMode: row.booking_mode,
+        hostCount: row.hosts.length,
+        allowGuests: row.allow_guests,
+        waitlistEnabled: row.waitlist_enabled,
+        recurringEnabled: row.recurrence != null,
+        locationKinds: fields.locations?.map(({ kind }) => kind) ?? [],
+      },
+      ctx.paidBookingAvailability,
+    ),
     notifications: parseNotifications(row.notifications),
     waitlist: { enabled: row.waitlist_enabled },
     schedulingType: row.scheduling_type as SchedulingType,
@@ -1535,8 +1695,20 @@ export async function listEventTypeHosts(
   ctx: ServiceContext,
   input: CatalogPageInput = {},
 ): Promise<CatalogPage<{ id: string; memberId: string; name: string }>> {
-  const { personalOwnerId, canManageTeam } = await access(ctx.db, ctx)
-  if (personalOwnerId !== ctx.principal.user.id && !canManageTeam) throw insufficientRole()
+  if (!ctx.principal.customRoleAuthorization?.credential) return readEventTypeHosts(ctx, input)
+  return ctx.db
+    .transaction()
+    .setIsolationLevel('repeatable read')
+    .execute((db) => readEventTypeHosts({ ...ctx, db }, input))
+}
+
+async function readEventTypeHosts(ctx: ServiceContext, input: CatalogPageInput) {
+  const current = await access(ctx.db, ctx)
+  if (
+    current.personalOwnerId !== ctx.principal.user.id &&
+    !(await managedEventAccess(ctx.db, ctx, current, ['event_types.list_host_candidates']))
+  )
+    throw insufficientRole()
   const { limit, after } = checkedCatalogPage(input)
   let query = ctx.db
     .selectFrom('auth.member as m')
@@ -1560,7 +1732,7 @@ export async function activateRoundRobin(ctx: ServiceContext, id: string): Promi
     await ctx.authorizeOrganizationWrite?.(trx, ctx.principal.organization.id, id)
     await lockOrganization(trx, ctx.principal.organization.id)
     const row = await visibleRow(trx, ctx, id, { lock: true })
-    await assertCanWrite(trx, ctx, row, true)
+    await assertCanWrite(trx, ctx, row, true, ['event_types.activate_round_robin'])
     if (row.owner_user_id !== null || row.scheduling_type !== 'round_robin')
       throw invalidHosts('Only team round-robin configurations can be activated')
     const hosts = await trx
@@ -1582,7 +1754,7 @@ export async function activateRoundRobin(ctx: ServiceContext, id: string): Promi
       .onConflict((conflict) => conflict.column('event_type_id').doUpdateSet({ enabled: true }))
       .execute()
     await auditEventType(ctx, trx, row.id, 'event_type.round_robin_activated')
-    return toEventType(await loadEventType(trx, row.id), ctx.smsRemindersAvailable)
+    return toEventType(await loadEventType(trx, row.id), ctx)
   })
 }
 
@@ -1598,6 +1770,20 @@ function validZoomConnection(value: unknown): string | null | undefined {
     throw new DomainError('invalid', 'invalid_zoom_connection', 'Choose your own Zoom connection.')
   return (value as string).toLowerCase()
 }
+
+async function hasLiveEventTypeSession(db: Db, ctx: ServiceContext): Promise<boolean> {
+  if (ctx.principal.kind !== 'session') return false
+  const session = await db
+    .selectFrom('auth.session')
+    .select('id')
+    .where('id', '=', ctx.principal.sessionId)
+    .where('userId', '=', ctx.principal.user.id)
+    .where('expiresAt', '>', new Date(ctx.now().epochMilliseconds))
+    .forShare()
+    .executeTakeFirst()
+  return session !== undefined
+}
+
 // REST and MCP create/update share this validation; the CLI delegates to MCP.
 // Cal.com imports only static locations (or null), never automatic providers. Older
 // writes rejected multi-host automatic Meet before organizers were introduced, and
@@ -1612,8 +1798,15 @@ async function validateConference(
   hosts: string[],
   selected: string | null,
   eventTypeId?: string,
-  zoomConnectionId?: string | null,
-  authorizeZoom = true,
+  {
+    zoomConnectionId,
+    authorizeZoom = true,
+    authorizeTeams = true,
+  }: {
+    zoomConnectionId?: string | null
+    authorizeZoom?: boolean
+    authorizeTeams?: boolean
+  } = {},
 ) {
   if (selected !== null && (mode !== 'collective' || !hosts.includes(selected)))
     throw new DomainError(
@@ -1621,6 +1814,33 @@ async function validateConference(
       'invalid_conference_organizer',
       'Choose an organizer from the required hosts.',
     )
+  if (locations?.some(microsoftTeamsLocation)) {
+    const [host] = hosts
+    if (mode !== 'individual' || !host || hosts.length !== 1)
+      throw new DomainError(
+        'invalid',
+        'microsoft_teams_host_policy',
+        'Microsoft Teams requires individual scheduling with one host.',
+      )
+    if (
+      authorizeTeams &&
+      (host !== ctx.principal.user.id || !(await hasLiveEventTypeSession(db, ctx)))
+    )
+      throw new DomainError(
+        'forbidden',
+        'microsoft_teams_host_session_required',
+        'The assigned host must configure Microsoft Teams in their own signed-in session.',
+      )
+    if (
+      !ctx.microsoftCalendarEnabled ||
+      !(await hasMicrosoftTeamsDestination(db, host, eventTypeId))
+    )
+      throw new DomainError(
+        'conflict',
+        'microsoft_teams_calendar_unavailable',
+        'The host needs a connected Microsoft calendar selected for booking writeback.',
+      )
+  }
   if (locations?.some(automaticZoom)) {
     if (mode !== 'individual' || hosts.length !== 1)
       throw new DomainError(
@@ -1635,22 +1855,12 @@ async function validateConference(
           'zoom_host_session_required',
           'Only the host can choose their Zoom connection.',
         )
-      if (ctx.principal.kind === 'session') {
-        const session = await db
-          .selectFrom('auth.session')
-          .select('id')
-          .where('id', '=', ctx.principal.sessionId)
-          .where('userId', '=', ctx.principal.user.id)
-          .where('expiresAt', '>', new Date(ctx.now().epochMilliseconds))
-          .forShare()
-          .executeTakeFirst()
-        if (!session)
-          throw new DomainError(
-            'forbidden',
-            'zoom_host_session_required',
-            'Sign in again before choosing a private Zoom connection.',
-          )
-      }
+      if (ctx.principal.kind === 'session' && !(await hasLiveEventTypeSession(db, ctx)))
+        throw new DomainError(
+          'forbidden',
+          'zoom_host_session_required',
+          'Sign in again before choosing a private Zoom connection.',
+        )
       if (ctx.principal.kind === 'api_key')
         await requireActiveApiKey(db, ctx.principal, () => ctx.now().epochMilliseconds)
       await requireZoomConnection(db, hosts[0] as string, zoomConnectionId, ctx.automaticZoom)

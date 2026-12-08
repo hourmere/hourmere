@@ -1,14 +1,17 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
+import { isPaidEventSupported } from '@hourmere/core/payment'
 import type { Db } from '@hourmere/db'
 import { type NotNull, sql } from 'kysely'
-import { findPublicEventType, selectDurationMinutes } from './availability.ts'
+import { findPublicEventType, selectDurationMinutes, toIso } from './availability.ts'
 import {
   type CreateBookingInput,
   canonicalJson,
   insertBooking,
   lockHosts,
+  prepareBookingAttendees,
   requireOfferedSlot,
   resolveBookingLocation,
+  sha256,
   validateInvitee,
 } from './bookings.ts'
 import { cutoffsOf } from './change-deadlines.ts'
@@ -22,20 +25,35 @@ import {
   type CheckoutOperation,
   type CheckoutSession,
   checkoutSessionExpiry,
+  PAYMENT_HOLD_MINUTES,
   type PaymentMode,
   type PaymentProvider,
 } from './payment-provider.ts'
+import {
+  applyStripeRefundObservation,
+  ensurePaymentRefund,
+  type StripeRefundObservation,
+} from './payment-refunds.ts'
 import { validateResponses } from './questions.ts'
+import {
+  type BookingSuccessRedirect,
+  bookingSuccessRedirect,
+  validateSuccessRedirect,
+} from './success-redirect.ts'
 
-export const PAYMENT_HOLD_MINUTES = 30
+export { PAYMENT_HOLD_MINUTES }
 export interface PaymentContext extends PublicContext {
-  paidBookingsEnabled?: boolean
-  paymentProvider?: PaymentProvider
+  paidBookingsEnabled?: boolean | undefined
+  paymentProvider?: PaymentProvider | undefined
 }
 
 export interface PaymentPrice {
   amountMinor: number
   currency: string
+}
+
+interface PublicPaymentContext extends PaymentContext {
+  paymentStatusSecret?: string | undefined
 }
 
 const disabled = () =>
@@ -46,6 +64,7 @@ export async function createPaymentHold(
   ctx: PaymentContext,
   input: CreateBookingInput,
   trustedPrice?: PaymentPrice,
+  publicCheckoutSecret?: string,
 ): Promise<{
   id: string
   status: string
@@ -72,7 +91,9 @@ export async function createPaymentHold(
     throw new DomainError('invalid', 'invalid_idempotency_key')
   if (input.waitlistToken || input.guests?.length)
     throw new DomainError('invalid', 'payment_flow_unsupported')
-  const invitee = validateInvitee(input.invitee)
+  const invitee = publicCheckoutSecret
+    ? prepareBookingAttendees(input).invitee
+    : validateInvitee(input.invitee)
   const event = await findPublicEventType(ctx.db, input.handle, input.slug, {
     scimResourcesEnabled: ctx.scimResourcesEnabled,
   })
@@ -137,6 +158,7 @@ export async function createPaymentHold(
         'notifications',
         'reschedule_cutoff_minutes',
         'cancel_cutoff_minutes',
+        'recurrence',
       ])
       .where('id', '=', current.id)
       .executeTakeFirstOrThrow()
@@ -146,12 +168,52 @@ export async function createPaymentHold(
       model.booking_mode !== 'individual'
     )
       throw new DomainError('invalid', 'payment_flow_unsupported')
+    if (publicCheckoutSecret) {
+      if (!current.payment) throw new DomainError('conflict', 'payment_price_changed')
+      if (input.smsConsent && !(ctx.smsRemindersAvailable && current.smsRemindersEnabled))
+        throw new DomainError('invalid', 'payment_flow_unsupported')
+      const personal = await trx
+        .selectFrom('personal_organizations')
+        .select('organization_id')
+        .where('organization_id', '=', current.organizationId)
+        .where('user_id', '=', current.hostUserId)
+        .executeTakeFirst()
+      if (
+        !isPaidEventSupported({
+          personal: Boolean(personal),
+          schedulingType: current.schedulingType,
+          bookingMode: model.booking_mode,
+          hostCount: current.hostUserIds.length,
+          allowGuests: current.allowGuests,
+          waitlistEnabled: current.waitlistEnabled,
+          recurringEnabled: model.recurrence !== null,
+          locationKinds: (current.locations ?? []).map((location) => location.kind),
+        })
+      )
+        throw new DomainError('invalid', 'payment_flow_unsupported')
+    }
     // Gate the option this hold would store: the invitee's choice, or the default without one.
     const chosen = selectLocationOption(current.locations, input.locationOptionId)
     if (chosen?.kind === 'google_meet' || chosen?.kind === 'zoom' || chosen?.kind === 'phone')
       throw new DomainError('invalid', 'payment_flow_unsupported')
     const responses = validateResponses(current.questions, input.responses ?? {})
     const duration = selectDurationMinutes(current, input.durationMinutes)
+    let charge = price
+    if (publicCheckoutSecret) {
+      const amount = current.payment?.prices.find(
+        (entry) => entry.durationMinutes === duration,
+      )?.amountMinor
+      const currency = current.payment?.currency
+      if (
+        !price ||
+        !amount ||
+        !currency ||
+        price.currency !== currency ||
+        price.amountMinor !== amount
+      )
+        throw new DomainError('conflict', 'payment_price_changed')
+      charge = { amountMinor: amount, currency }
+    }
     const end = input.start.add({ minutes: duration })
     const now = Temporal.Instant.from((await checkoutClock(trx)).toISOString())
     const hasFullPaymentWindow =
@@ -187,14 +249,23 @@ export async function createPaymentHold(
       notificationSnapshot: createNotificationSnapshot(model.notifications),
       changeCutoffs: cutoffsOf(model),
       manageTokenHash: null,
+      successRedirect: publicCheckoutSecret
+        ? paymentSuccessRedirect(ctx, current, invitee, input.start, end)
+        : undefined,
       paymentHoldExpiresAt: expiresAt,
     })
     await trx
       .updateTable('bookings')
-      .set({ payment_idempotency_key: key, idempotency_fingerprint: fingerprint })
+      .set({
+        payment_idempotency_key: key,
+        idempotency_fingerprint: fingerprint,
+        ...(publicCheckoutSecret && {
+          manage_token_hash: sha256(checkoutManageToken(publicCheckoutSecret, id, key)),
+        }),
+      })
       .where('id', '=', id)
       .execute()
-    if (price && provider) {
+    if (charge && provider) {
       const attemptId = randomUUID()
       await trx
         .insertInto('payment_checkout_attempts')
@@ -203,28 +274,45 @@ export async function createPaymentHold(
           booking_id: id,
           account_id: provider.accountId,
           mode: provider.mode,
-          amount_minor: price.amountMinor,
-          currency: price.currency,
+          amount_minor: charge.amountMinor,
+          currency: charge.currency,
           idempotency_key: `hourmere_checkout_${attemptId}`,
         })
         .execute()
     }
     return { id, status: 'pending_payment', expiresAt }
   })
-  if (price && hold.status === 'pending_payment')
-    return { ...hold, checkout: await createPaymentCheckout(ctx, hold.id) }
+  if (price && hold.status === 'pending_payment') {
+    try {
+      return { ...hold, checkout: await createPaymentCheckout(ctx, hold.id) }
+    } catch (error) {
+      // The browser can poll the protected local outcome if the provider completed
+      // before an exact replay arrived. An ambiguous create can still be retried.
+      if (
+        publicCheckoutSecret &&
+        error instanceof DomainError &&
+        error.code === 'payment_hold_inactive'
+      )
+        return hold
+      throw error
+    }
+  }
   return hold
 }
 
 async function lockCheckoutHold(db: Db, id: string) {
   const hold = await db
     .selectFrom('bookings')
-    .select(['status', 'payment_hold_expires_at'])
+    .select(['status', 'payment_hold_expires_at', 'manage_token_hash'])
     .where('id', '=', id)
     .forUpdate()
     .executeTakeFirst()
   if (!hold?.payment_hold_expires_at) throw new DomainError('not_found', 'booking_not_found')
-  return { status: hold.status, deadline: hold.payment_hold_expires_at }
+  return {
+    status: hold.status,
+    deadline: hold.payment_hold_expires_at,
+    publicReturn: hold.manage_token_hash !== null,
+  }
 }
 
 async function checkoutClock(db: Db) {
@@ -266,6 +354,7 @@ export async function createPaymentCheckout(ctx: PaymentContext, id: string) {
       expiresAt: hold.deadline.toISOString(),
       idempotencyKey: attempt.idempotency_key,
       startedAt: (attempt.started_at ?? now).toISOString(),
+      ...(hold.publicReturn && { publicReturn: true as const }),
     }
     return { operation, shouldCreate: attempt.started_at === null, sessionId: attempt.session_id }
   })
@@ -305,6 +394,166 @@ export async function createPaymentCheckout(ctx: PaymentContext, id: string) {
   return { sessionId: observedId, url }
 }
 
+function paymentSuccessRedirect(
+  ctx: PublicContext,
+  event: NonNullable<Awaited<ReturnType<typeof findPublicEventType>>>,
+  invitee: ReturnType<typeof validateInvitee>,
+  start: Temporal.Instant,
+  end: Temporal.Instant,
+) {
+  try {
+    return bookingSuccessRedirect(
+      validateSuccessRedirect(event.successRedirect, ctx.successRedirectPolicy),
+      {
+        eventTypeSlug: event.slug,
+        start: toIso(start),
+        end: toIso(end),
+        timeZone: invitee.timeZone,
+        hostName: event.hostName,
+        inviteeName: invitee.name,
+        inviteeEmail: invitee.email,
+      },
+    )
+  } catch (error) {
+    if (!(error instanceof DomainError) || error.code !== 'invalid_success_redirect') throw error
+    return undefined
+  }
+}
+
+function checkoutDigest(secret: string, purpose: 'status' | 'manage', id: string, key: string) {
+  return createHmac('sha256', secret).update(`paid-checkout:${purpose}:${id}:${key}`).digest()
+}
+
+function checkoutManageToken(secret: string, id: string, key: string) {
+  return checkoutDigest(secret, 'manage', id, key).toString('base64url')
+}
+
+const publicCheckoutNotFound = () => new DomainError('not_found', 'payment_checkout_not_found')
+const PUBLIC_CHECKOUT_TOKEN = /^([a-f0-9-]{36})\.([A-Za-z0-9_-]{43})$/
+const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/
+
+/** The caller's quote is a precondition. The locked event determines the price. */
+export async function startPublicCheckout(
+  ctx: PublicPaymentContext,
+  input: CreateBookingInput,
+  quote: PaymentPrice,
+) {
+  const secret = ctx.paymentStatusSecret
+  if (!secret || !ctx.paymentProvider) throw disabled()
+  const key = input.idempotencyKey
+  if (!key || !UUID.test(key)) throw new DomainError('invalid', 'invalid_idempotency_key')
+  const scopedKey = `checkout:v1:${key}`
+  const hold = await createPaymentHold(ctx, { ...input, idempotencyKey: scopedKey }, quote, secret)
+  const attempt = await ctx.db
+    .selectFrom('payment_checkout_attempts')
+    .select('id')
+    .where('booking_id', '=', hold.id)
+    .executeTakeFirstOrThrow()
+  return {
+    statusToken: `${attempt.id}.${checkoutDigest(secret, 'status', attempt.id, scopedKey).toString('base64url')}`,
+    expiresAt: hold.expiresAt,
+    ...(hold.checkout && { checkoutUrl: hold.checkout.url }),
+  }
+}
+
+type CheckoutStatus = 'pending_payment' | 'expired' | 'cancelled' | 'paid'
+type CheckoutRefundStatus = 'requested' | 'pending' | 'succeeded' | 'failed'
+
+export interface PublicCheckoutStatus {
+  status: CheckoutStatus
+  refundStatus?: CheckoutRefundStatus
+  latePayment?: true
+  manageToken?: string
+  successRedirect?: BookingSuccessRedirect
+}
+
+async function publicCheckoutRow(ctx: PublicPaymentContext, token: string, lock: boolean) {
+  const secret = ctx.paymentStatusSecret
+  const [, id, hash] = PUBLIC_CHECKOUT_TOKEN.exec(token) ?? []
+  if (!secret || !id || !UUID.test(id) || !hash) throw publicCheckoutNotFound()
+  const query = ctx.db
+    .selectFrom('bookings as b')
+    .innerJoin('payment_checkout_attempts as attempt', 'attempt.booking_id', 'b.id')
+    .leftJoin('bookings as successor', 'successor.id', 'attempt.current_booking_id')
+    .leftJoin('payment_refund_obligations as refund', 'refund.attempt_id', 'attempt.id')
+    .select([
+      'b.id as id',
+      'b.payment_idempotency_key as key',
+      'b.payment_hold_expires_at as deadline',
+      'b.payment_confirmed_at as confirmedAt',
+      'b.payment_refund_required as latePayment',
+      'b.success_redirect as successRedirect',
+      'attempt.current_booking_id as currentBookingId',
+      'refund.state as refundStatus',
+    ])
+    .select(sql<string>`coalesce(successor.status, b.status)`.as('status'))
+    .select(
+      sql<Buffer | null>`case when successor.id is null then b.manage_token_hash else successor.manage_token_hash end`.as(
+        'manageTokenHash',
+      ),
+    )
+    .select(sql<boolean>`b.payment_hold_expires_at <= clock_timestamp()`.as('due'))
+    .where('attempt.id', '=', id)
+  const row = await (lock ? query.forUpdate('b') : query).executeTakeFirst()
+  if (
+    !row?.key ||
+    !row.deadline ||
+    !timingSafeEqual(checkoutDigest(secret, 'status', id, row.key), Buffer.from(hash, 'base64url'))
+  )
+    throw publicCheckoutNotFound()
+  return { secret, ...row, key: row.key, deadline: row.deadline }
+}
+
+/** Status reads only our database. A return URL or Stripe object ID confers no authority. */
+export async function getPublicCheckoutStatus(
+  ctx: PublicPaymentContext,
+  token: string,
+): Promise<PublicCheckoutStatus> {
+  const row = await publicCheckoutRow(ctx, token, false)
+  const status: CheckoutStatus =
+    row.status === 'confirmed'
+      ? 'paid'
+      : row.status === 'cancelled'
+        ? 'cancelled'
+        : row.status === 'expired' || row.due
+          ? 'expired'
+          : 'pending_payment'
+  const manageToken = row.confirmedAt && checkoutManageToken(row.secret, row.id, row.key)
+  return {
+    status,
+    ...(row.refundStatus && { refundStatus: row.refundStatus as CheckoutRefundStatus }),
+    ...(row.latePayment && { latePayment: true as const }),
+    ...(manageToken && row.manageTokenHash?.equals(sha256(manageToken)) && { manageToken }),
+    ...(status === 'paid' &&
+      !row.currentBookingId &&
+      row.successRedirect && {
+        successRedirect: row.successRedirect as unknown as BookingSuccessRedirect,
+      }),
+  }
+}
+
+/** Cancellation races the signed payment observation on the same booking lock. */
+export async function cancelPublicCheckout(
+  ctx: PublicPaymentContext,
+  token: string,
+): Promise<PublicCheckoutStatus> {
+  await ctx.db.transaction().execute(async (db) => {
+    const row = await publicCheckoutRow({ ...ctx, db }, token, true)
+    if (row.status !== 'pending_payment') return
+    const now = await checkoutClock(db)
+    const expired = row.deadline <= now
+    await db
+      .updateTable('bookings')
+      .set({
+        status: expired ? 'expired' : 'cancelled',
+        cancelled_at: expired ? null : now,
+      })
+      .where('id', '=', row.id)
+      .execute()
+  })
+  return getPublicCheckoutStatus(ctx, token)
+}
+
 async function lockPaymentHold(db: Db, id: string) {
   return db
     .selectFrom('bookings')
@@ -328,13 +577,15 @@ async function paymentTransaction<T>(db: Db, apply: (trx: Db) => Promise<T>): Pr
   try {
     return await run()
   } catch (error) {
-    // The trigger can observe the deadline just after our read. Retry the whole write,
-    // including the event receipt, to record refund intent against the now-expired hold.
+    // Retry the receipt transaction if the confirmation deadline or another attempt's
+    // unique binding changed after the read. The next pass sees the committed state.
     if (
       typeof error === 'object' &&
       error !== null &&
       'constraint' in error &&
-      error.constraint === 'bookings_payment_confirmation'
+      (error.constraint === 'bookings_payment_confirmation' ||
+        error.constraint === 'bookings_payment_reference' ||
+        error.constraint === 'payment_checkout_attempts_session_id_key')
     )
       return run()
     throw error
@@ -378,7 +629,7 @@ async function confirmLockedPaymentHold(
   return confirm ? 'confirmed' : 'refund_required'
 }
 
-/** Verified provider success only. Late success records durable refund intent, never resurrects. */
+/** Internal hold foundation. Priced Checkout requires a bound Session observation below. */
 export async function confirmPaymentHold(
   ctx: PaymentContext,
   id: string,
@@ -389,6 +640,12 @@ export async function confirmPaymentHold(
   return paymentTransaction(ctx.db, async (trx) => {
     const row = await lockPaymentHold(trx, id)
     if (!row) throw new DomainError('not_found', 'booking_not_found')
+    const checkout = await trx
+      .selectFrom('payment_checkout_attempts')
+      .select('id')
+      .where('booking_id', '=', id)
+      .executeTakeFirst()
+    if (checkout) throw new DomainError('conflict', 'payment_provider_binding_mismatch')
     return { id, outcome: await confirmLockedPaymentHold(trx, ctx, row, paymentReference) }
   })
 }
@@ -404,12 +661,74 @@ interface StripeCheckoutObservation {
   paymentReference: string | null
 }
 
+interface PaidCheckoutIdentity {
+  sessionId: string
+  paymentReference: string
+  tagged: boolean
+  clientReferenceId: string | undefined
+}
+
+async function ensureCheckoutRefund(
+  trx: Db,
+  attempt: { id: string; account_id: string; mode: string; amount_minor: number; currency: string },
+  paymentReference: string,
+) {
+  await ensurePaymentRefund(trx, {
+    attemptId: attempt.id,
+    accountId: attempt.account_id,
+    mode: attempt.mode,
+    amountMinor: attempt.amount_minor,
+    currency: attempt.currency,
+    paymentReference,
+  })
+}
+
+async function recordPaidCheckoutMismatch(
+  trx: Db,
+  binding: { accountId: string; mode: PaymentMode },
+  eventId: string,
+  paid: PaidCheckoutIdentity | undefined,
+) {
+  if (!paid) return
+  if (!paid.tagged) {
+    const known = await trx
+      .selectFrom('payment_checkout_attempts')
+      .select('id')
+      .where('account_id', '=', binding.accountId)
+      .where('mode', '=', binding.mode)
+      .where((eb) =>
+        eb.or([
+          eb('session_id', '=', paid.sessionId),
+          ...(paid.clientReferenceId ? [eb('id', '=', paid.clientReferenceId)] : []),
+        ]),
+      )
+      .executeTakeFirst()
+    if (!known) return
+  }
+  // A mismatched observation cannot authorize a refund or a booking transition.
+  await trx
+    .updateTable('payment_stripe_events')
+    .set({
+      finding: 'paid_checkout_binding_mismatch',
+      account_id: binding.accountId,
+      mode: binding.mode,
+      session_id: paid.sessionId,
+      payment_reference: paid.paymentReference,
+    })
+    .where('event_id', '=', eventId)
+    .execute()
+}
+
 /** A receipt and its local effects commit together. No provider I/O happens here. */
 export async function recordStripePaymentEvent(
   ctx: Pick<PublicContext, 'db' | 'notify' | 'now'>,
   binding: { accountId: string; mode: PaymentMode },
   eventId: string,
-  checkout?: StripeCheckoutObservation,
+  observations: {
+    checkout?: StripeCheckoutObservation | undefined
+    paidCheckout?: PaidCheckoutIdentity | undefined
+    refund?: StripeRefundObservation | undefined
+  } = {},
 ): Promise<void> {
   await paymentTransaction(ctx.db, async (trx) => {
     const receipt = await trx
@@ -418,11 +737,17 @@ export async function recordStripePaymentEvent(
       .onConflict((conflict) => conflict.column('event_id').doNothing())
       .returning('event_id')
       .executeTakeFirst()
-    if (!receipt || !checkout) return
+    if (!receipt) return
+    const { checkout, paidCheckout, refund } = observations
+    if (refund) {
+      await applyStripeRefundObservation(trx, binding, refund)
+      return
+    }
+    if (!checkout) return recordPaidCheckoutMismatch(trx, binding, eventId, paidCheckout)
 
     // Session creation, cancellation, expiry and confirmation serialize on the booking row.
     const hold = await lockPaymentHold(trx, checkout.bookingId)
-    if (!hold) return
+    if (!hold) return recordPaidCheckoutMismatch(trx, binding, eventId, paidCheckout)
     const attempt = await trx
       .selectFrom('payment_checkout_attempts')
       .selectAll()
@@ -442,18 +767,40 @@ export async function recordStripePaymentEvent(
         hold.payment_reference &&
         hold.payment_reference !== checkout.paymentReference)
     )
-      return
+      return recordPaidCheckoutMismatch(trx, binding, eventId, paidCheckout)
+
+    if (
+      checkout.paymentReference &&
+      !hold.payment_reference &&
+      (await trx
+        .selectFrom('bookings')
+        .select('id')
+        .where('payment_reference', '=', checkout.paymentReference)
+        .where('id', '!=', hold.id)
+        .executeTakeFirst())
+    )
+      return recordPaidCheckoutMismatch(trx, binding, eventId, paidCheckout)
 
     // A signed snapshot can recover the Session binding after an ambiguous create response.
-    if (attempt.session_id === null)
+    if (attempt.session_id === null) {
+      const other = await trx
+        .selectFrom('payment_checkout_attempts')
+        .select('id')
+        .where('session_id', '=', checkout.sessionId)
+        .where('id', '!=', attempt.id)
+        .executeTakeFirst()
+      if (other) return recordPaidCheckoutMismatch(trx, binding, eventId, paidCheckout)
       await trx
         .updateTable('payment_checkout_attempts')
         .set({ session_id: checkout.sessionId })
         .where('id', '=', attempt.id)
         .execute()
+    }
 
     if (checkout.paymentReference) {
-      await confirmLockedPaymentHold(trx, ctx, hold, checkout.paymentReference)
+      const outcome = await confirmLockedPaymentHold(trx, ctx, hold, checkout.paymentReference)
+      if (outcome === 'refund_required')
+        await ensureCheckoutRefund(trx, attempt, checkout.paymentReference)
     } else if (hold.status === 'pending_payment') {
       await trx
         .updateTable('bookings')

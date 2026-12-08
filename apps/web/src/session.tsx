@@ -12,24 +12,29 @@ import {
   useState,
 } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
+import { AdminTimePreferences } from './admin-time-preferences.ts'
 import { signOut as endSession } from './api/auth.ts'
 import { api, onUnauthorized, type Schemas } from './api/client.ts'
 import { errorMessage, requestError } from './api/errors.ts'
 import { AdminLoading } from './components/AdminLoading.tsx'
-import { admin } from './i18n/admin.ts'
-import { AccountLanguage, useI18n } from './i18n/runtime.tsx'
+import { adminCatalogue } from './i18n/admin.ts'
+import {
+  AccountLanguage,
+  AdminCatalogueScope,
+  CatalogueBoundary,
+  useI18n,
+} from './i18n/runtime.tsx'
 import type { UiText } from './i18n/translate.ts'
-import { msg, registerCatalog } from './i18n/translate.ts'
+import { msg } from './i18n/translate.ts'
 import { signInPath } from './next-path.ts'
 import { parseRecoveryNomination } from './pages/sso/recovery-nomination.ts'
 import { PATHS } from './paths.ts'
+import { AUTO_TIME_PREFERENCES, type TimePreferences } from './time-preferences.ts'
 import {
   UnsavedChangesProvider,
   useConfirmLeave,
   useHasUnsavedChanges,
 } from './unsaved-changes.tsx'
-
-registerCatalog(admin)
 
 export type Me = Schemas['Me']
 
@@ -47,6 +52,7 @@ export type SignedOutReason = 'visit' | 'signed-out' | 'expired'
 
 interface Session {
   state: SessionState
+  profilePending: boolean
   /** Asks the server again who is signed in, showing the loading state meanwhile. */
   reload: () => void
   /** Reloads a context conflict after asking before discarding the current draft. */
@@ -106,38 +112,77 @@ async function fetchMe(signal: AbortSignal): Promise<MeResult> {
 /** Who is signed in, from GET /api/v1/me; the rest of the app reads it with useSession. */
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<SessionState>({ status: 'loading' })
-  const [accountLocale, setAccountLocale] = useState<{
+  const [accountDefaults, setAccountDefaults] = useState<{
     userId: string
     locale: string | undefined
+    preferences: TimePreferences
+  } | null>(null)
+  const [savedPreferences, setSavedPreferences] = useState<{
+    userId: string
+    preferences: TimePreferences
   } | null>(null)
   const signedInUserId = state.status === 'signed-in' ? state.me.user.id : null
   useEffect(() => {
     if (!signedInUserId) {
-      setAccountLocale(null)
+      setAccountDefaults(null)
+      setSavedPreferences(null)
       return
     }
     const controller = new AbortController()
     api.GET('/api/v1/profile', { signal: controller.signal }).then(
       ({ data }) => {
         if (!controller.signal.aborted)
-          setAccountLocale({ userId: signedInUserId, locale: data?.locale ?? undefined })
+          setAccountDefaults({
+            userId: signedInUserId,
+            locale: data?.locale,
+            preferences: {
+              clock: data?.clock ?? 'auto',
+              weekStart: data?.weekStart ?? 'auto',
+            },
+          })
       },
       () => {
-        /* Account defaults are optional; UI remains usable offline. */
+        if (!controller.signal.aborted)
+          setAccountDefaults({
+            userId: signedInUserId,
+            locale: undefined,
+            preferences: AUTO_TIME_PREFERENCES,
+          })
       },
     )
     return () => controller.abort()
   }, [signedInUserId])
+  // A completed write takes precedence over a profile read that started before the save.
+  const defaults = accountDefaults?.userId === signedInUserId ? accountDefaults : null
+  const preferences =
+    (savedPreferences?.userId === signedInUserId ? savedPreferences.preferences : null) ??
+    defaults?.preferences ??
+    AUTO_TIME_PREFERENCES
+  const timePreferences = useMemo(
+    () => ({
+      ...preferences,
+      update: (next: TimePreferences) => {
+        if (signedInUserId) setSavedPreferences({ userId: signedInUserId, preferences: next })
+      },
+    }),
+    [preferences, signedInUserId],
+  )
   return (
-    <AccountLanguage
-      locale={accountLocale?.userId === signedInUserId ? accountLocale?.locale : undefined}
-    >
-      <UnsavedChangesProvider>
-        <SessionController state={state} setState={setState}>
-          {children}
-        </SessionController>
-      </UnsavedChangesProvider>
-    </AccountLanguage>
+    <AdminCatalogueScope catalogue={adminCatalogue}>
+      <AccountLanguage locale={defaults?.locale}>
+        <AdminTimePreferences value={timePreferences}>
+          <UnsavedChangesProvider>
+            <SessionController
+              state={state}
+              setState={setState}
+              profilePending={signedInUserId !== null && defaults === null}
+            >
+              {children}
+            </SessionController>
+          </UnsavedChangesProvider>
+        </AdminTimePreferences>
+      </AccountLanguage>
+    </AdminCatalogueScope>
   )
 }
 
@@ -145,10 +190,12 @@ function SessionController({
   children,
   state,
   setState,
+  profilePending,
 }: {
   children: ReactNode
   state: SessionState
   setState: Dispatch<SetStateAction<SessionState>>
+  profilePending: boolean
 }) {
   const [notice, setNotice] = useState<Notice | null>(null)
   const confirmLeave = useConfirmLeave()
@@ -365,6 +412,7 @@ function SessionController({
   const session = useMemo(
     () => ({
       state,
+      profilePending,
       reload,
       confirmReload,
       refresh,
@@ -374,7 +422,17 @@ function SessionController({
       notice,
       setNotice,
     }),
-    [state, reload, confirmReload, refresh, accept, beginContextSwitch, signOut, notice],
+    [
+      state,
+      profilePending,
+      reload,
+      confirmReload,
+      refresh,
+      accept,
+      beginContextSwitch,
+      signOut,
+      notice,
+    ],
   )
   return <SessionContext value={session}>{children}</SessionContext>
 }
@@ -408,7 +466,7 @@ export function PageStatus({ children }: { children: ReactNode }) {
 export function RequireSession() {
   const { t, ui } = useI18n()
 
-  const { state, reload } = useSession()
+  const { state, reload, profilePending } = useSession()
   const location = useLocation()
   if (state.status === 'loading') return <AdminLoading />
   if (state.status === 'error') {
@@ -436,7 +494,9 @@ export function RequireSession() {
   const { user, organization } = state.me
   return (
     <Fragment key={`${user.id}:${organization.id}`}>
-      <Outlet />
+      <CatalogueBoundary awaitingProfile={profilePending} fallback={<AdminLoading />}>
+        <Outlet />
+      </CatalogueBoundary>
     </Fragment>
   )
 }

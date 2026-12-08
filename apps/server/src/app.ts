@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import { relative } from 'node:path'
-import { inspect } from 'node:util'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { createRoute, type Hook, OpenAPIHono, z } from '@hono/zod-openapi'
 import {
@@ -8,18 +7,21 @@ import {
   type CallerResolver,
   escapeControlCharacters,
   InvalidApiKeyError,
+  inspectLogDetails,
   MCP_OAUTH_SCOPE,
   MCP_OAUTH_SCOPES,
   redactLogDetails,
+  redactWebhookSigningSecrets,
   ScimTokenError,
   withScimResources,
 } from '@hourmere/auth'
 import { embedParent } from '@hourmere/core/embed'
-import { isConnectionTimeout } from '@hourmere/db'
+import { type Db, isConnectionTimeout } from '@hourmere/db'
 import { withAuditRequest } from '@hourmere/db/audit'
 import {
   DomainError,
   type DomainErrorKind,
+  InvalidBookingAnswerError,
   MeetingPollKeyMismatchError,
   MeetingPollRateLimitError,
   ONE_TIME_LINK_ALREADY_CREATED_MESSAGE,
@@ -30,19 +32,21 @@ import { etag } from 'hono/etag'
 import { createMiddleware } from 'hono/factory'
 import { HTTPException } from 'hono/http-exception'
 import { logger } from 'hono/logger'
-import { routePath } from 'hono/route'
+import { matchedRoutes, routePath } from 'hono/route'
 import { apiBodyLimit, checkBodyAsRead } from './body-limit.ts'
 import { requireCaller } from './caller.ts'
 import { clientIp, withClientIp } from './client-ip.ts'
 import { errorAliasFor } from './error-aliases.ts'
+import { bookingPreviewMetadata, mountEventOgImages, OG_IMAGE_PREFIX } from './event-og-preview.ts'
 import type { McpModule } from './mcp/endpoint.ts'
-import { describeCaller, Me } from './me.ts'
+import { describeCaller, describeTeamManagementPermissions, Me } from './me.ts'
 import {
   isOneTimeCapabilityPath,
   isOneTimeLinkPath,
   redactOneTimeLogDetails,
 } from './one-time-link-privacy.ts'
 import { authenticated, ErrorBody, json, type RouteModule } from './openapi.ts'
+import { OwnershipTransferRateLimitError } from './ownership-transfer.ts'
 import { pwaStatic } from './pwa-static.ts'
 import { createRateLimiter, rateLimit, routeRateLimits } from './rate-limit.ts'
 import { installRestApiKeyScopes } from './rest-scopes.ts'
@@ -50,6 +54,7 @@ import { isPublicRoutingFormPath, privateRoutingApiPrefix } from './routing-form
 import { mountScim, type ScimOptions } from './scim.ts'
 import {
   DEFAULT_HSTS_MAX_AGE,
+  isPrivateHandoffPath,
   securityHeaders,
   strictTransportSecurity,
 } from './security-headers.ts'
@@ -88,6 +93,8 @@ export interface AppDeps {
   authHandler: (request: Request) => Promise<Response>
   /** Identifies the caller of authenticated routes (session cookie or API key). */
   resolveCaller: CallerResolver
+  /** Database for the browser caller's versioned team permission summary. */
+  teamPermissionsDb?: Db
   /** PUBLIC_URL: cookie-authenticated writes must come from its origin. */
   publicUrl: string
   /** Exact parent origins allowed to embed dedicated public booking pages. */
@@ -101,6 +108,7 @@ export interface AppDeps {
   trustedProxies?: readonly string[] | undefined
   /** Absolute path of the built web app, if this process should serve it. */
   webDist?: string | undefined
+  eventOgImageDb?: Db
   routingFormsEnabled?: boolean | undefined
   /** Groups of /api/v1 routes, created by the composition root with their services. */
   routes?: readonly RouteModule[]
@@ -171,7 +179,7 @@ function isSlackDestinationPath(path: string): boolean {
   return /^\/api\/v1\/slack-destinations(?:\/|$)/i.test(path)
 }
 
-/** SSO protocol requests and trust writes (including recovery use) carry proof material. */
+/** SSO protocol requests and trust writes, including team ownership, carry proof material. */
 function isSsoTrustPath(path: string, method: string): boolean {
   try {
     path = decodeURIComponent(path)
@@ -180,6 +188,9 @@ function isSsoTrustPath(path: string, method: string): boolean {
     (method === 'PUT' && /^\/api\/v1\/team\/sso\/policy\/?$/i.test(path)) ||
     /^\/api\/v1\/team\/sso\/(?:providers|domains|delegations|recovery)(?:\/|$)/i.test(path) ||
     /^\/api\/v1\/scim\/team-mappings(?:\/|$)/i.test(path) ||
+    /^\/api\/v1\/organizations\/[^/]+\/provisioning\/sso-binding\/?$/i.test(path) ||
+    /^\/api\/v1\/organizations\/[^/]+\/provisioning\/users\/[^/]+\/renew-claim\/?$/i.test(path) ||
+    /^\/api\/v1\/teams\/[^/]+\/ownership-transfer(?:\/|$)/i.test(path) ||
     /^\/api\/auth\/(?:sign-in\/sso|sso\/(?:callback|oidc\/complete|saml2\/(?:complete|sp\/(?:acs|metadata))))(?:\/|$)/i.test(
       path,
     )
@@ -210,7 +221,8 @@ function isWaitlistEntryPath(path: string): boolean {
 // Request validation failures (zod schemas on routes) answer like every other client error.
 const validationHook: Hook<unknown, Env, string, unknown> = (result, c) => {
   if (result.success) return
-  if (isMeetingPollPath(c.req.path)) return c.json({ error: 'invalid_request' }, 400)
+  if (isMeetingPollPath(c.req.path) || isPrivateHandoffPath(c.req.path))
+    return c.json({ error: 'invalid_request' }, 400)
   if (isSsoTrustPath(c.req.path, c.req.method) || isCalDavConnectionPath(c.req.path))
     return c.json({ error: 'invalid_request' }, 400)
   if (isWaitlistAdmissionPath(c.req.path)) return c.json({ error: 'invalid_request' }, 400)
@@ -222,7 +234,14 @@ const validationHook: Hook<unknown, Env, string, unknown> = (result, c) => {
     .map((i) => (i.path.length ? `${i.path.join('.')}: ${i.message}` : i.message))
     .join('; ')
   const field = successRedirectIssueField(result.error.issues)
-  return c.json({ error: 'invalid_request', message, ...(field && { field }) }, 400)
+  return c.json(
+    {
+      error: 'invalid_request',
+      message: redactWebhookSigningSecrets(message),
+      ...(field && { field }),
+    },
+    400,
+  )
 }
 
 /**
@@ -389,21 +408,31 @@ function isMeetingPollPath(path: string): boolean {
 }
 
 const requestLineLogger = logger((line, ...rest) =>
-  console.log(escapeControlCharacters(line.replace(/\?\S*/, '').replace(COLORS, '')), ...rest),
+  console.log(
+    escapeControlCharacters(
+      redactWebhookSigningSecrets(line.replace(/\?\S*/, '').replace(COLORS, '')),
+    ),
+    ...rest,
+  ),
 )
 
 // Use the decoded path to catch encoded route segments too. Confirmation transports
 // carry their capabilities in fragments/bodies; booking suggestions carry them here.
 const ordinaryRequestLogger = createMiddleware((c, next) =>
-  isWaitlistLinkPath(c.req.path) || isMeetingPollPath(c.req.path)
+  isWaitlistLinkPath(c.req.path) ||
+  isMeetingPollPath(c.req.path) ||
+  isPrivateHandoffPath(c.req.path)
     ? next()
     : requestLineLogger(c, next),
 )
+
+const isOgImagePath = (path: string) => path.startsWith(`${OG_IMAGE_PREFIX}/`)
 
 // Keep one-time capabilities and public routing addresses out of URL logs.
 const requestLogger = createMiddleware(async (c, next) => {
   if (isOneTimeCapabilityPath(c.req.path)) return next()
   if (isPublicRoutingFormPath(c.req.path)) return next()
+  if (isOgImagePath(c.req.path)) return next()
   if (c.req.path.includes('/provisioning-tokens')) {
     await next()
     const managementRoute = routePath(c)
@@ -427,11 +456,13 @@ export function createApp({
   stripeWebhook,
   authHandler,
   resolveCaller,
+  teamPermissionsDb,
   publicUrl,
   embedOrigins = [],
   hstsMaxAge = DEFAULT_HSTS_MAX_AGE,
   trustedProxies = [],
   webDist,
+  eventOgImageDb,
   routingFormsEnabled,
   routes = [],
   mcp,
@@ -467,12 +498,24 @@ export function createApp({
   // (e.g. Postgres echoing a malformed value) and must not be able to forge log lines.
   // c.req.path is percent-decoded, so it is escaped too.
   const logLine = (c: Context, level: 'ERROR' | 'WARN', detail: () => string) => {
+    if (isOgImagePath(c.req.path)) {
+      const write = level === 'ERROR' ? console.error : console.warn
+      write(`${new Date().toISOString()} ${level} ${OG_IMAGE_PREFIX}: image request failed`)
+      return
+    }
     // Driver messages and disconnect causes can echo contact values and malformed keys.
     const routingPrefix = privateRoutingApiPrefix(c.req.path)
     if (routingPrefix) {
       const write = level === 'ERROR' ? console.error : console.warn
       write(
         `${new Date().toISOString()} ${level} ${c.req.method} ${routingPrefix}/[redacted]: private routing form request failed`,
+      )
+      return
+    }
+    if (isPrivateHandoffPath(c.req.path)) {
+      const write = level === 'ERROR' ? console.error : console.warn
+      write(
+        `${new Date().toISOString()} ${level} ${c.req.method} /api/v1/booking-handoffs/[redacted]: private handoff request failed`,
       )
       return
     }
@@ -516,7 +559,7 @@ export function createApp({
     logLine(c, 'ERROR', () =>
       isSlackDestinationPath(c.req.path) || isMeetingPollPath(c.req.path)
         ? ''
-        : `${label}${ssoStorageDiagnostic(detail) ?? inspect(detail, { breakLength: Number.POSITIVE_INFINITY })}`,
+        : `${label}${ssoStorageDiagnostic(detail) ?? inspectLogDetails(detail)}`,
     )
 
   // Unexpected errors (including Better Auth's, which it rethrows) are logged and answered
@@ -543,6 +586,7 @@ export function createApp({
           !isWaitlistAdmissionPath(c.req.path) &&
           !isPublicRoutingFormPath(c.req.path) &&
           !isMeetingPollPath(c.req.path) &&
+          !isPrivateHandoffPath(c.req.path) &&
           !isSlackDestinationPath(c.req.path) &&
           !(isSsoTrustPath(c.req.path, c.req.method) || isCalDavConnectionPath(c.req.path))
           ? { error, message: err.message }
@@ -554,6 +598,10 @@ export function createApp({
       if (err.retryAfterSeconds !== undefined)
         c.header('Retry-After', String(err.retryAfterSeconds))
       return c.json({ error: 'rate_limited' }, 429)
+    }
+    if (err instanceof OwnershipTransferRateLimitError) {
+      c.header('Retry-After', String(err.retryAfterSeconds))
+      return c.json({ error: err.code }, 429)
     }
     if (err instanceof RoutingAdmissionError) return c.json({ error: 'rate_limited' }, 429)
     if (err instanceof MeetingPollKeyMismatchError)
@@ -572,8 +620,14 @@ export function createApp({
     if (err instanceof DomainError && Object.hasOwn(domainStatus, err.kind)) {
       // The lower-level error a service wrapped is for us, not the client.
       if (err.cause !== undefined) logError(c, `${err.code} caused by `, err.cause)
+      if (isPrivateHandoffPath(c.req.path))
+        return c.json({ error: err.code }, domainStatus[err.kind])
       const errorAlias = errorAliasFor(err.code)
-      const field = successRedirectErrorField(err.code, err.detail)
+      const privateRouting = isPublicRoutingFormPath(c.req.path)
+      const field =
+        privateRouting && err instanceof InvalidBookingAnswerError
+          ? err.field
+          : successRedirectErrorField(err.code, err.detail)
       const body = {
         error: err.code,
         ...(field && !isOneTimeLinkPath(c.req.path) && { field }),
@@ -590,7 +644,7 @@ export function createApp({
       }
       if (
         isWaitlistAdmissionPath(c.req.path) ||
-        isPublicRoutingFormPath(c.req.path) ||
+        privateRouting ||
         isSlackDestinationPath(c.req.path) ||
         isMeetingPollPath(c.req.path)
       )
@@ -622,6 +676,7 @@ export function createApp({
   ssoSamlSignIn?.mount({ app, publicUrl, requestLogger, clientIp: resolveClientIp })
   app.use('/api/*', resolveClientIp)
   app.use('/api/v1/*', noStoreByDefault)
+  app.use(`${OG_IMAGE_PREFIX}/*`, noStoreByDefault)
   // Routing submissions and continuations count even when credentials or body lengths are refused.
   app.use('/api/v1/*', routeRateLimits({ beforeBodyLimit: true }))
   // Provisioning credentials never fall back to a browser cookie on another surface.
@@ -631,6 +686,19 @@ export function createApp({
       !c.req.path.startsWith('/scim/v2/')
     ) {
       c.header('Cache-Control', 'no-store')
+      // Match registered route templates so these session-only writes return uniform
+      // denial without letting a provisioning credential reach any resolver.
+      if (
+        matchedRoutes(c).some(
+          ({ path }) =>
+            path ===
+              '/api/v1/organizations/:organizationId/provisioning/users/:scimUserId/renew-claim' ||
+            /^\/api\/v1\/team\/bookings\/(?::id\/handoff-(?:offers|preview)|handoff-runs)(?:\/|$)/.test(
+              path,
+            ),
+        )
+      )
+        return c.json({ error: 'team_management_access_denied' }, 403)
       c.header('WWW-Authenticate', 'Bearer')
       return c.json({ error: 'unauthorized' }, 401)
     }
@@ -784,8 +852,20 @@ export function createApp({
         access?.stored,
       ))
     const ssoRecoveryTeams = !access?.suspended && c.var.ssoRecoveryTeams
+    const teamPermissions =
+      teamPermissionsDb &&
+      (await describeTeamManagementPermissions(
+        teamPermissionsDb,
+        principal,
+        access?.allowed !== false,
+      ))
     return c.json(
-      { ...identity, ...(sso && { sso }), ...(ssoRecoveryTeams && { ssoRecoveryTeams }) },
+      {
+        ...identity,
+        ...teamPermissions,
+        ...(sso && { sso }),
+        ...(ssoRecoveryTeams && { ssoRecoveryTeams }),
+      },
       200,
     )
   })
@@ -810,6 +890,7 @@ export function createApp({
     info: { title: 'Hourmere API', version: VERSION },
   })
 
+  if (eventOgImageDb) mountEventOgImages(app, eventOgImageDb, scimResourcesEnabled)
   app.all('/api/*', apiNotFound)
 
   // Where emailed sign-in links lead; served here, ahead of the web app.
@@ -833,13 +914,18 @@ export function createApp({
     })
     app.get('/assets/*', serveStatic({ root }))
     app.get('/assets/*', (c) => c.text('Not found', 404))
-    // The stable widget URL must pick up protocol upgrades on every visit. Keep an
-    // ETag so unchanged scripts can still be validated without downloading them again.
-    app.use('/hourmere-embed.js', async (c, next) => {
-      await next()
+    // The stable widget and translation URLs must pick up upgrades on every visit.
+    // Keep an ETag so unchanged scripts can be validated without downloading them again.
+    const widgetLocaleScript = /^\/hourmere-embed-locale-[^/]+\.js$/
+    const validateWidgetScript = etag()
+    const cacheWidgetScript = createMiddleware(async (c, next) => {
+      await validateWidgetScript(c, next)
       c.res.headers.set('Cache-Control', 'no-cache')
     })
-    app.use('/hourmere-embed.js', etag())
+    app.use('/hourmere-embed.js', cacheWidgetScript)
+    app.use('*', (c, next) =>
+      widgetLocaleScript.test(c.req.path) ? cacheWidgetScript(c, next) : next(),
+    )
     // The app shell must be revalidated on every load; a cached index.html would keep
     // pointing at bundles from the previous deploy, which now return 404.
     app.use('*', async (c, next) => {
@@ -849,7 +935,15 @@ export function createApp({
       }
     })
     app.use('*', serveStatic({ root }))
-    app.get('*', serveStatic({ root, path: 'index.html' }))
+    if (eventOgImageDb) app.get('*', bookingPreviewMetadata(webDist, publicUrl))
+    app.get(
+      '*',
+      (c, next) => {
+        if (widgetLocaleScript.test(c.req.path)) return c.text('Not found', 404)
+        return next()
+      },
+      serveStatic({ root, path: 'index.html' }),
+    )
   }
 
   return app

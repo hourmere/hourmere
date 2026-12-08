@@ -22,6 +22,7 @@ import {
   type TeamAdminBookingListPage as TeamAdminBookingPage,
 } from '@hourmere/scheduling'
 import { DomainError } from '@hourmere/scheduling/errors'
+import { allowsManagedTeamOperations } from '@hourmere/scheduling/team-permission'
 import {
   createFixtures,
   createTestTeam,
@@ -39,7 +40,10 @@ import {
   bookingPageQuery,
   encodeBookingCursor,
 } from '../../../../packages/scheduling/src/booking-page.ts'
-import { cancelTeamBookingInTransaction } from '../../../../packages/scheduling/src/bookings.ts'
+import {
+  cancelTeamBookingInTransaction,
+  unavailablePaidManagementIds,
+} from '../../../../packages/scheduling/src/bookings.ts'
 import { resolvedBookingHosts } from '../../../../packages/scheduling/src/hosts.ts'
 import { isUuid } from '../../../../packages/scheduling/src/internal.ts'
 import { toTeamAdminBooking } from '../../../../packages/scheduling/src/team-admin-booking.ts'
@@ -378,6 +382,34 @@ describe.skipIf(!serverUrl)('team administrator booking routes', () => {
 
   it('lets non-host owners/admins open one booking through the same minimal whitelist', () =>
     verifyDetail())
+
+  it('shows the Teams location without releasing booking links to a non-host admin', async () => {
+    const host = seeded.hosts[0] as TestUser
+    const id = await createFixtures(db).booking(
+      seeded.team.id,
+      [host.id],
+      '2026-11-10T13:00:00Z',
+      '2026-11-10T13:30:00Z',
+    )
+    const joinUrl = 'https://teams.microsoft.com/meet/synthetic-admin-test'
+    try {
+      await db
+        .updateTable('bookings')
+        .set({
+          location: JSON.stringify({ kind: 'microsoft_teams', status: 'ready', url: joinUrl }),
+        })
+        .where('id', '=', id)
+        .execute()
+      const response = await get(seeded.adminSession.cookie, `/${id}`)
+      expect(response.status).toBe(200)
+      const detail = await response.json()
+      expect(detail).toMatchObject({ id, location: { kind: 'microsoft_teams' } })
+      expect(detail).toHaveProperty('location', { kind: 'microsoft_teams' })
+      expect(JSON.stringify(detail)).not.toContain(joinUrl)
+    } finally {
+      await db.deleteFrom('bookings').where('id', '=', id).execute()
+    }
+  })
 
   it('denies members, non-members and agent credentials access to admin detail', async () => {
     const outsider = await managerFixture()
@@ -775,7 +807,13 @@ describe.skipIf(!serverUrl)('team administrator booking routes', () => {
     expect(schema).toBeDefined()
     const envelope = resolve(document, schema as Record<string, unknown>)
     expect(responseAndRequestStrictness(document, [path]).closedResponses).toEqual([])
-    expect(Object.keys(envelope.properties as object).sort()).toEqual(['data', 'nextCursor'])
+    expect(Object.keys(envelope.properties as object).sort()).toEqual([
+      'bulkPageExpiresAt',
+      'bulkPageToken',
+      'data',
+      'nextCursor',
+    ])
+    expect(envelope.required).toEqual(['data', 'nextCursor'])
     const data = (envelope.properties as Record<string, { items: Record<string, unknown> }>).data
     const item = resolve(document, data?.items as Record<string, unknown>)
     expect(Object.keys(item.properties as object).sort()).toEqual([
@@ -788,6 +826,7 @@ describe.skipIf(!serverUrl)('team administrator booking routes', () => {
       'hosts',
       'id',
       'isRescheduled',
+      'paidManagementUnavailable',
       'start',
       'status',
     ])
@@ -880,11 +919,13 @@ describe.skipIf(!serverUrl)('team administrator booking routes', () => {
     ).replace(/\bexport /g, '')
     const bindings = {
       sql,
+      allowsManagedTeamOperations,
       findPublicEventType,
       findPublicTeamEventType,
       bookingPageQuery,
       encodeBookingCursor,
       cancelTeamBookingInTransaction,
+      unavailablePaidManagementIds,
       importedBookingIds,
       DomainError,
       isUuid,

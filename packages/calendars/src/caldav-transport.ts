@@ -8,6 +8,8 @@ import {
   type WebhookPrivateTarget,
 } from '@hourmere/webhooks/private-targets'
 
+import type { CalDavCredentials } from './caldav-credentials.ts'
+import { ICLOUD_CALDAV_BOOTSTRAP, icloudShardOriginPattern } from './caldav-icloud.ts'
 import { redactCalDavField } from './caldav-redaction.ts'
 
 export type CalDavPrivateTarget = WebhookPrivateTarget
@@ -28,14 +30,15 @@ export class CalDavError extends Error {
     this.code = code
   }
 }
+/** Pass redacted requests directly to the transport; spread omits authorization and body. */
 export interface CalDavRequest {
   url: string
   method?: 'PROPFIND' | 'REPORT' | 'GET' | 'PUT' | 'DELETE'
   ifMatch?: string
   ifNoneMatch?: '*'
   contentType?: 'text/calendar; charset=utf-8'
-  body: string
-  authorization: string
+  readonly body: string
+  readonly authorization: string
   depth: '0' | '1'
   signal: AbortSignal
   privateTargets: readonly CalDavPrivateTarget[]
@@ -55,9 +58,31 @@ export function calDavUrl(
   privateTargets: readonly CalDavPrivateTarget[] = [],
 ): string {
   const normalized = webhookUrl(value, privateTargets)
-  if (!normalized || new URL(normalized).protocol !== 'https:' || normalized.includes('?'))
+  if (
+    !normalized ||
+    new URL(normalized).protocol !== 'https:' ||
+    normalized.includes('?') ||
+    normalized.includes('#')
+  )
     throw new CalDavError('destination_refused')
   return normalized
+}
+
+export function calDavCredentialScope(
+  credentials: CalDavCredentials,
+  configuredTargets: readonly CalDavPrivateTarget[],
+  configuredOrigins: readonly string[],
+) {
+  const server = calDavUrl(credentials.serverUrl, configuredTargets)
+  const icloud = server === ICLOUD_CALDAV_BOOTSTRAP ? credentials.icloud : undefined
+  const origins = new Set([new URL(server).origin])
+  if (icloud) {
+    if (icloud.shardOrigin && icloudShardOriginPattern.test(icloud.shardOrigin))
+      origins.add(icloud.shardOrigin)
+  } else {
+    for (const origin of configuredOrigins) origins.add(origin)
+  }
+  return { server, icloud, origins, privateTargets: icloud ? [] : configuredTargets }
 }
 /** No redirects/proxies; validate every DNS answer and pin the selected address to TLS. */
 export const sendCalDav: CalDavTransport = async (input) => {

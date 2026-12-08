@@ -69,6 +69,45 @@ describe.skipIf(!serverUrl)('audit journal', () => {
       ).rejects.toThrow('allow-listed')
     }
   })
+  it('writes ownership-transfer actions and restricts the recipient ID to the offer', async () => {
+    const targetMembershipId = randomUUID()
+    const actions = [
+      ['organization.ownership_transfer_offered', { targetMembershipId }],
+      ['organization.ownership_transfer_revoked', {}],
+      ['organization.ownership_transfer_expired', {}],
+      ['organization.ownership_transfer_invalidated', {}],
+      ['organization.ownership_transferred', {}],
+    ] as const
+
+    for (const [action, details] of actions) {
+      const transferEvent = {
+        ...event,
+        action,
+        targetType: 'organization',
+        targetId: organizationId,
+        details,
+      }
+      await db.transaction().execute((trx) => writeAuditEvent(trx, transferEvent))
+      expect(
+        await db
+          .selectFrom('audit_events')
+          .select('details')
+          .where('organization_id', '=', organizationId)
+          .where('action', '=', action)
+          .executeTakeFirstOrThrow(),
+      ).toEqual({ details })
+
+      const disallowedDetails =
+        action === 'organization.ownership_transfer_offered'
+          ? { targetMembershipId, transferId: randomUUID() }
+          : { targetMembershipId }
+      await expect(
+        db
+          .transaction()
+          .execute((trx) => writeAuditEvent(trx, { ...transferEvent, details: disallowedDetails })),
+      ).rejects.toThrow('allow-listed')
+    }
+  })
   it('allows only action-specific details in both application and database', async () => {
     const cases = [
       ['membership.role_changed', { oldRole: 'member', newRole: 'admin' }],
@@ -88,6 +127,23 @@ describe.skipIf(!serverUrl)('audit journal', () => {
       ['organization.branding_updated', { logo: 'removed', primaryColor: 'cleared' }],
       ['booking.attendee_no_show_changed', { attendeeId: randomUUID(), noShow: 'marked' }],
       ['booking.attendee_no_show_changed', { attendeeId: randomUUID(), noShow: 'unmarked' }],
+      ['booking.bulk_cancellation_admitted', { selectedCount: 2 }],
+      [
+        'booking.bulk_cancellation_completed',
+        {
+          counts: {
+            pending: 0,
+            cancelled: 1,
+            already_cancelled: 0,
+            booking_started: 0,
+            booking_not_supported: 1,
+            booking_unavailable: 0,
+            booking_host_departed: 0,
+            authorization_lost: 0,
+            processing_failed: 0,
+          },
+        },
+      ],
     ] as [AuditEvent['action'], Record<string, unknown>][]
     for (const [action, details] of cases) {
       await db.transaction().execute((trx) => writeAuditEvent(trx, { ...event, action, details }))
@@ -187,6 +243,34 @@ describe.skipIf(!serverUrl)('audit journal', () => {
         JSON.stringify(details),
       ).rejects.toMatchObject({ constraint: 'audit_events_details_check' })
   }, 120_000)
+  it('refuses nested bulk cancellation details before inserting audit events', async () => {
+    for (const details of [
+      { counts: { email: 'invitee@example.test' } },
+      {
+        counts: {
+          pending: 0,
+          cancelled: 'private reason',
+          already_cancelled: 0,
+          booking_started: 0,
+          booking_not_supported: 1,
+          booking_unavailable: 0,
+          booking_host_departed: 0,
+          authorization_lost: 0,
+          processing_failed: 0,
+        },
+      },
+    ]) {
+      await expect(
+        db.transaction().execute((trx) =>
+          writeAuditEvent(trx, {
+            ...event,
+            action: 'booking.bulk_cancellation_completed',
+            details,
+          }),
+        ),
+      ).rejects.toThrow('allow-listed')
+    }
+  })
   it('rolls back the change when audit fails and the event when the change fails', async () => {
     const id = randomUUID()
     await expect(

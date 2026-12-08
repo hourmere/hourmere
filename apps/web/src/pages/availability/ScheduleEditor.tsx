@@ -1,5 +1,6 @@
 import { type FormEvent, useCallback, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { api, unwrap } from '../../api/client.ts'
 import { errorMessage, RequestError } from '../../api/errors.ts'
 import { isNotFound, loadProfile, loadSchedules, type Schedule } from '../../api/resources.ts'
@@ -9,11 +10,12 @@ import { PageHeader } from '../../components/PageHeader.tsx'
 import { PageSkeleton } from '../../components/PageSkeleton.tsx'
 import { TimeZonePicker } from '../../components/TimeZonePicker.tsx'
 import { flash, useFlash } from '../../flash.ts'
-import { browserTimeZone, isKnownTimeZone } from '../../format.ts'
+import { browserLocale, browserTimeZone, isKnownTimeZone } from '../../format.ts'
 import { useLoad, useMounted, usePageTitle } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import { msg, type UiText } from '../../i18n/translate.ts'
 import { PATHS, schedulePath } from '../../paths.ts'
+import { dateTimeFormatter } from '../../time-preferences.ts'
 import { useUnsavedChanges } from '../../unsaved-changes.tsx'
 import { MissingRecord } from '../NotFound.tsx'
 import { CopyDay } from './CopyDay.tsx'
@@ -32,16 +34,18 @@ import {
   copyDay,
   type DayDraft,
   dayField,
+  displayWeekdays,
   draftFromSchedule,
   intervalDraft,
+  intervalLabels,
   newScheduleDraft,
   type ScheduleDraft,
   scheduleLabels,
   scheduleServerErrors,
+  scheduleTimeZoneLabel,
   summarize,
   toScheduleBody,
   validateSchedule,
-  WEEKDAYS,
   type Weekday,
 } from './weekly-hours.ts'
 
@@ -135,6 +139,9 @@ function ScheduleForm({
   defaultTimeZone,
 }: Loaded) {
   const { t, text, ui, uiText, locale, formatLocale } = useI18n()
+  const preferences = useAdminTimePreferences()
+  const dateLocale = formatLocale ?? browserLocale()
+  const weekdays = displayWeekdays(dateLocale, preferences.weekStart)
 
   const navigate = useNavigate()
   const message = useFlash()
@@ -337,13 +344,13 @@ function ScheduleForm({
               <>
                 <h2>{t('Latest saved version')}</h2>
                 <p>
-                  {latest.schedule.name} · {latest.schedule.timeZone}
+                  {latest.schedule.name} · {scheduleTimeZoneLabel(latest.schedule.timeZone, locale)}
                 </p>
-                <p>{summarize(latest.schedule.weeklyHours, locale)}</p>
+                <p>{summarize(latest.schedule.weeklyHours, locale, preferences, dateLocale)}</p>
                 <ul>
                   {latest.overrides.map((o) => (
                     <li key={o.date}>
-                      {new Intl.DateTimeFormat(formatLocale, {
+                      {dateTimeFormatter(formatLocale, {
                         weekday: 'short',
                         year: 'numeric',
                         month: 'short',
@@ -353,7 +360,7 @@ function ScheduleForm({
                       }).format(new Date(`${o.date}T00:00:00Z`))}
                       :{' '}
                       {o.intervals.length
-                        ? o.intervals.map((i) => `${i.start}–${i.end}`).join(', ')
+                        ? intervalLabels(o.intervals, dateLocale, preferences.clock)
                         : t('Unavailable all day')}
                     </li>
                   ))}
@@ -443,7 +450,7 @@ function ScheduleForm({
               {t('An end time of 00:00 (12:00 AM) means midnight at the end of the day.')}
             </p>
             <ul className="week">
-              {WEEKDAYS.map(({ day, label }) => {
+              {weekdays.map(({ day, label }) => {
                 const d = draft.days[day]
                 return (
                   <li key={day} className="weekday" id={dayField(day)} tabIndex={-1}>
@@ -478,6 +485,7 @@ function ScheduleForm({
                     )}
                     <CopyDay
                       source={day}
+                      weekdays={weekdays}
                       onCopy={(targets) => {
                         setDraft((d) => copyDay(d, day, targets))
                         setStatus('')

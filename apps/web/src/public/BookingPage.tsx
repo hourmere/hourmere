@@ -1,11 +1,11 @@
 import { interfaceLanguage } from '@hourmere/core/language'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Link, Navigate, useLocation, useParams } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { ConferenceNotice } from '../components/ConferenceNotice.tsx'
 import { EmailDeliveryHint } from '../components/EmailDeliveryHint.tsx'
+import { UserContentList, UserContentMessage } from '../components/UserContent.tsx'
 import { usePageTitle } from '../hooks.ts'
 import { formatDuration } from '../i18n/duration.ts'
-import { formatList } from '../i18n/formatting.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import { literal, msg, type UiText } from '../i18n/translate.ts'
 import { AddToCalendar, ManageLink } from './AddToCalendar.tsx'
@@ -26,8 +26,15 @@ import {
   randomKey,
   type Slot,
   type SlotLoader,
+  startPublicCheckout,
 } from './api.ts'
-import { DetailList, LocationDetails, locationText, When } from './BookingDetails.tsx'
+import {
+  BookingPerson,
+  DetailList,
+  LocationDetails,
+  locationText,
+  When,
+} from './BookingDetails.tsx'
 import { BookingForm, type BookingFormValues, selectedLocation } from './BookingForm.tsx'
 import {
   BookingDetailsStep,
@@ -37,6 +44,7 @@ import {
   bookingHostTimeZone,
 } from './BookingPageParts.tsx'
 import { monthOf } from './calendar.ts'
+import { CHECKOUT_RETURN_PATH, rememberCheckout } from './checkout-return.ts'
 import {
   embedParentRedirectAllowed,
   notifyEmbedBooked,
@@ -62,6 +70,7 @@ import {
 import { SlotPicker, type SlotPickerPosition } from './SlotPicker.tsx'
 import { parseSlotLink, type SlotIntent } from './slot-link.ts'
 import { dateKeyIn, zoneName } from './time.ts'
+import { VisitorTimePreferencesProvider } from './VisitorTimePreferences.tsx'
 import {
   bookingErrors,
   bookingLocale,
@@ -95,7 +104,11 @@ export function OneTimeBookingPage() {
     window.parent !== window
   )
     return <OneTimeLinkUnavailable />
-  return <OneTimeBookingPageContent key={token} token={token} />
+  return (
+    <VisitorTimePreferencesProvider>
+      <OneTimeBookingPageContent key={token} token={token} />
+    </VisitorTimePreferencesProvider>
+  )
 }
 
 function OneTimeLinkUnavailable() {
@@ -169,19 +182,21 @@ export function BookingPage({ team = false }: { team?: boolean } = {}) {
   if (handle !== rawHandle || slug !== rawSlug)
     return (
       <Navigate
-        to={`${embedded ? '/embed' : ''}${team ? '/team' : ''}/${handle}/${slug}${params.waitlistToken !== undefined ? `/waitlist/${encodeURIComponent(params.waitlistToken)}/${encodeURIComponent(params.suggestedStart ?? '')}/${encodeURIComponent(params.previewExpiresAt ?? '')}` : ''}${location.search}`}
+        to={`${embedded ? '/embed' : ''}${team ? '/team' : ''}/${encodeURIComponent(handle)}/${encodeURIComponent(slug)}${params.waitlistToken !== undefined ? `/waitlist/${encodeURIComponent(params.waitlistToken)}/${encodeURIComponent(params.suggestedStart ?? '')}/${encodeURIComponent(params.previewExpiresAt ?? '')}` : ''}${location.search}`}
         replace
       />
     )
   return (
-    <BookingPageContent
-      key={`${team}/${handle}/${slug}/${params.waitlistToken !== undefined ? `waitlist/${params.waitlistToken}/${params.suggestedStart}/${params.previewExpiresAt}` : 'ordinary'}`}
-      handle={handle}
-      slug={slug}
-      team={team}
-      waitlist={waitlist}
-      directLink={directLink}
-    />
+    <VisitorTimePreferencesProvider>
+      <BookingPageContent
+        key={`${team}/${handle}/${slug}/${params.waitlistToken !== undefined ? `waitlist/${params.waitlistToken}/${params.suggestedStart}/${params.previewExpiresAt}` : 'ordinary'}`}
+        handle={handle}
+        slug={slug}
+        team={team}
+        waitlist={waitlist}
+        directLink={directLink}
+      />
+    </VisitorTimePreferencesProvider>
   )
 }
 
@@ -232,7 +247,8 @@ function BookingPageContent({
       : { status: 'loading' as const }
   const reload = () => setRetry((value) => value + 1)
   const embedded = useEmbedded()
-  const allowEmbedParent = state.status === 'ready' && state.data.allowEmbedParentRedirect === true
+  const allowEmbedParent =
+    state.status === 'ready' && !state.data.payment && state.data.allowEmbedParentRedirect === true
   const loaded = state.status !== 'loading'
   useEffect(() => {
     if (embedded && loaded) notifyEmbedReady(allowEmbedParent)
@@ -311,22 +327,28 @@ function BookingFlow({
   waitlist?: WaitlistLink | undefined
   directLink?: DirectLink | undefined
 } & BookingAddress) {
-  const { t, ui, locale: displayLocale, explicit, formatLocale } = useI18n()
+  const { t, ui, requested, explicit, formatLocale } = useI18n()
 
   const embedded = useEmbedded()
+  const navigate = useNavigate()
   const browserFormatLocale = useMemo(preferredLocale, [])
   const locale = formatLocale ?? browserFormatLocale
   const [timeZone, setTimeZone] = useState(() => visitorTimeZone(detectTimeZone()))
   const [now, setNow] = useState(currentTime)
   const [event, setEvent] = useState(initialEvent)
   const [durationMinutes, setDurationMinutes] = useState(event.durationMinutes)
+  const payment = 'payment' in event ? event.payment : undefined
+  const price = payment?.prices.find((entry) => entry.durationMinutes === durationMinutes)
+  const paymentAvailable = 'paymentAvailable' in event && event.paymentAvailable === true
+  const bookingPath = `/${encodeURIComponent(handle)}/${encodeURIComponent(slug)}`
   const [durationRefresh, setDurationRefresh] = useState<
     { status: 'loading' } | { status: 'error'; message: UiText } | null
   >(null)
   const refreshController = useRef<AbortController | null>(null)
   useEffect(() => () => refreshController.current?.abort(), [])
   const hasDurationChoices = (event.allowedDurationsMinutes?.length ?? 0) > 1
-  const [slot, setSlot] = useState<Slot | null>(null)
+  const [selection, setSelection] = useState<{ slot: Slot; picked: boolean } | null>(null)
+  const slot = selection?.slot ?? null
   const [pickerPosition, setPickerPosition] = useState<SlotPickerPosition | null>(null)
   const [version, setVersion] = useState(0)
   const [notice, setNotice] = useState<UiText | null>(null)
@@ -368,7 +390,7 @@ function BookingFlow({
   }
   const refreshDurations = useCallback(async () => {
     attempt.current = null
-    setSlot(null)
+    setSelection(null)
     setBackToPicker(true)
     refreshController.current?.abort()
     const controller = new AbortController()
@@ -457,7 +479,7 @@ function BookingFlow({
     refreshController.current?.abort()
     setDurationRefresh(null)
     attempt.current = null
-    setSlot(null)
+    setSelection(null)
     setConfirmed(null)
     setGone(false)
     setFormError(null)
@@ -502,7 +524,7 @@ function BookingFlow({
               Date.parse(candidate.end) === Date.parse(intent.end),
           )
           if (offered) {
-            setSlot(offered)
+            setSelection({ slot: offered, picked: false })
             setDirectState({ identity, status: 'selected' })
           } else done('That time is no longer available. Please pick another one.')
         } catch (error) {
@@ -543,7 +565,7 @@ function BookingFlow({
           setSuggestion('done')
           return
         }
-        if (offered) setSlot(offered)
+        if (offered) setSelection({ slot: offered, picked: false })
         else setNotice('That time is no longer available. Please pick another one.')
         setSuggestion('done')
       },
@@ -564,7 +586,7 @@ function BookingFlow({
     dismissDirect()
     // A different time starts a new intent, even if they later return to the old time.
     if (attempt.current && attempt.current.body.start !== chosen.start) attempt.current = null
-    setSlot(chosen)
+    setSelection({ slot: chosen, picked: true })
     setNotice(null)
     setFormError(null)
   }
@@ -572,23 +594,25 @@ function BookingFlow({
   function changeTime() {
     if (inFlight.current) return
     dismissDirect()
-    setSlot(null)
+    setSelection(null)
     setNow(currentTime())
     setBackToPicker(true)
   }
 
   async function submit() {
     if (!slot || inFlight.current || directPending || directError) return
+    if (payment && (!price || !paymentAvailable || embedded || oneTimeToken || team)) return
     const guests = guestsFor(values.guests)
     const body: CreateBooking = {
       ...(embedded && { source: 'embed' as const }),
       start: slot.start,
       ...(requestedLocationOptionId && { locationOptionId: requestedLocationOptionId }),
-      ...(chosenLocation?.askInvitee && {
+      ...((chosenLocation?.askInvitee ||
+        (payment && event.smsRemindersEnabled && values.smsConsent)) && {
         inviteePhone: values.inviteePhone?.replace(/[ ().-]/g, ''),
         smsConsent: values.smsConsent ?? false,
       }),
-      ...(waitlist && { waitlistToken: waitlist.token }),
+      ...(waitlist && !payment && { waitlistToken: waitlist.token }),
       ...((hasDurationChoices || directFlow) && { durationMinutes }),
       invitee: {
         name: values.name.trim(),
@@ -604,9 +628,7 @@ function BookingFlow({
     if (attempt.current?.details !== details) {
       const inviteeLocale = bookingLocale(
         explicit ??
-          (interfaceLanguage(browserFormatLocale) === displayLocale
-            ? browserFormatLocale
-            : displayLocale),
+          (interfaceLanguage(browserFormatLocale) === requested ? browserFormatLocale : requested),
       )
       if (inviteeLocale) body.invitee.locale = inviteeLocale
       attempt.current = { key: randomKey(), details, body }
@@ -616,6 +638,37 @@ function BookingFlow({
     setFormError(null)
     setServerErrors({})
     try {
+      if (payment && price) {
+        const {
+          start,
+          durationMinutes,
+          locationOptionId,
+          invitee,
+          responses,
+          inviteePhone,
+          smsConsent,
+        } = attempt.current.body
+        const { checkoutUrl, statusToken } = await startPublicCheckout(
+          handle,
+          slug,
+          {
+            start,
+            durationMinutes,
+            locationOptionId,
+            invitee,
+            responses,
+            inviteePhone,
+            smsConsent,
+            expectedAmountMinor: price.amountMinor,
+            expectedCurrency: payment.currency,
+          },
+          attempt.current.key,
+        )
+        rememberCheckout({ token: statusToken, bookingPath })
+        if (checkoutUrl) window.location.assign(checkoutUrl)
+        else navigate(CHECKOUT_RETURN_PATH)
+        return
+      }
       const { result, replayed } = oneTimeToken
         ? await createOneTimeLinkBooking(oneTimeToken, attempt.current.body, attempt.current.key)
         : await createBooking(handle, slug, attempt.current.body, attempt.current.key, team)
@@ -631,7 +684,7 @@ function BookingFlow({
         code === 'booking_changed'
       ) {
         attempt.current = null
-        setSlot(null)
+        setSelection(null)
         setBackToPicker(true)
         setNotice(
           code === 'slot_taken' && !directFlow
@@ -640,9 +693,27 @@ function BookingFlow({
         )
         setNow(currentTime())
         setVersion((v) => v + 1)
-      } else if (code === 'invalid_location_choice') {
-        setNotice('Choose one of the available locations.')
+      } else if (
+        code === 'invalid_location_choice' ||
+        (code === 'invalid_invitee_phone' &&
+          !chosenLocation?.askInvitee &&
+          !(event.smsRemindersEnabled && values.smsConsent))
+      ) {
+        setNotice(
+          code === 'invalid_location_choice'
+            ? 'Choose one of the available locations.'
+            : 'The meeting location has changed. Please choose a time again.',
+        )
         await refreshDurations()
+      } else if (code === 'payment_price_changed' || code === 'payment_required') {
+        setNotice('The price has changed. Review the updated price and choose a time again.')
+        await refreshDurations()
+      } else if (code === 'paid_bookings_disabled') {
+        setFormError('Online payment is temporarily unavailable. Please contact the host.')
+      } else if (payment && code?.startsWith('payment_checkout_')) {
+        setFormError(
+          'We couldn’t open Stripe Checkout. Try again to continue this payment attempt.',
+        )
       } else if (code === 'invalid_duration') {
         setNotice(
           directFlow
@@ -678,8 +749,8 @@ function BookingFlow({
   }
 
   return (
-    <PublicLayout wide branding={event.branding}>
-      <div className="booking-layout">
+    <PublicLayout wide branding={event.branding} timeDisplay>
+      <div className="booking-layout booking-page">
         <BookingEventInfo
           event={event}
           durationMinutes={durationMinutes}
@@ -706,7 +777,15 @@ function BookingFlow({
               )}
             </p>
           )}
-          {directPending || directError ? (
+          {payment && embedded ? (
+            <a className="button" href={bookingPath} target="_blank" rel="noopener noreferrer">
+              {t('Open booking page to pay')}
+            </a>
+          ) : payment && !paymentAvailable ? (
+            <PublicStatus>
+              {t('Online payment is temporarily unavailable. Please contact the host.')}
+            </PublicStatus>
+          ) : directPending || directError ? (
             <section className="details-step" aria-label={t('Pick a time')}>
               <PublicStatus>
                 {t(
@@ -748,17 +827,29 @@ function BookingFlow({
               )}
             </section>
           ) : slot ? (
-            <BookingDetailsStep headingId="details-heading">
+            <BookingDetailsStep
+              headingId="details-heading"
+              scrollToStart={!embedded && selection?.picked === true}
+            >
               {directState.status === 'selected' && (
                 <p role="status">
                   {t(
-                    'The suggested time is selected. Review the details and confirm your booking.',
+                    payment
+                      ? 'The suggested time is selected. Review the details before continuing to payment.'
+                      : 'The suggested time is selected. Review the details and confirm your booking.',
                   )}
                 </p>
               )}
               {(prefill?.name || prefill?.email) && (
                 <p className="hint">
                   {t('These details were filled in for convenience. You can change them.')}
+                </p>
+              )}
+              {payment && (
+                <p className="hint">
+                  {t(
+                    'You’ll pay securely on Stripe. Your booking is confirmed only after Hourmere receives the payment. If you cancel the booking, a full refund is requested.',
+                  )}
                 </p>
               )}
               <BookingForm
@@ -774,7 +865,7 @@ function BookingFlow({
                   ) {
                     dismissDirect()
                     attempt.current = null
-                    setSlot(null)
+                    setSelection(null)
                   }
                   setValues(next)
                   setServerErrors({})
@@ -782,6 +873,7 @@ function BookingFlow({
                 serverErrors={serverErrors}
                 formError={formError}
                 submitting={submitting}
+                paid={Boolean(payment)}
                 onSubmit={submit}
               />
             </BookingDetailsStep>
@@ -816,7 +908,7 @@ function BookingFlow({
                   onLocationChange={(id) => {
                     dismissDirect()
                     attempt.current = null
-                    setSlot(null)
+                    setSelection(null)
                     setValues((current) => ({
                       ...current,
                       locationOptionId: id,
@@ -828,7 +920,7 @@ function BookingFlow({
                   onDurationChange={(minutes) => {
                     dismissDirect()
                     attempt.current = null
-                    setSlot(null)
+                    setSelection(null)
                     setDurationMinutes(minutes)
                     setNotice(null)
                     setFormError(null)
@@ -840,6 +932,7 @@ function BookingFlow({
                 />
               }
               timeZone={timeZone}
+              showTimeZoneIcon
               onTimeZoneChange={(zone) => {
                 rememberVisitorTimeZone(zone)
                 setTimeZone(zone)
@@ -896,18 +989,25 @@ function Confirmation({
   const canCancel = booking.status === 'confirmed' && Date.parse(booking.start) > currentTime()
   const invitee = booking.attendees.find((a) => a.isBooker)
   const guests = booking.attendees.filter((a) => !a.isBooker)
-  const hostName =
+  const hostDisplayName =
     booking.assignedHost === null
-      ? t('Host no longer available')
+      ? undefined
       : booking.assignedHost
-        ? booking.assignedHost.name.trim() || t('Host')
+        ? booking.assignedHost.name.trim() || undefined
         : event.host.name
-  const hostDetail = booking.assignedHost
-    ? t('{name} ({detail})', {
-        name: hostName,
-        detail: zoneName(booking.assignedHost.timeZone),
-      })
-    : hostName
+  const hostName =
+    hostDisplayName ?? t(booking.assignedHost === null ? 'Host no longer available' : 'Host')
+  const hostText = hostDisplayName === undefined ? hostName : <bdi>{hostName}</bdi>
+  const hostDetail = booking.assignedHost ? (
+    <UserContentMessage
+      message="{name} ({detail})"
+      values={{ name: hostName }}
+      otherValues={{ detail: zoneName(booking.assignedHost.timeZone) }}
+      renderValues={{ name: hostText }}
+    />
+  ) : (
+    hostText
+  )
   const title = t('{event} with {host}', { event: event.title, host: hostName })
   if (booking.source === 'import' || booking.managementPolicy === 'local_only_read_only') {
     return (
@@ -919,7 +1019,7 @@ function Confirmation({
     )
   }
   return (
-    <PublicLayout branding={event.branding}>
+    <PublicLayout branding={event.branding} timeDisplay>
       <div className="card public-card confirmation">
         {booking.status === 'confirmed' && !ended && booking.conference?.status !== 'failed' && (
           <span className="confirmation-indicator" aria-hidden="true">
@@ -943,24 +1043,24 @@ function Confirmation({
           {!team && !event.schedulingType && (
             <HostAvatar name={hostName} image={event.host.image} />
           )}
-          <p className="event-host">{hostName}</p>
+          <p className="event-host">{hostText}</p>
         </div>
         <p className="lede">
-          {text(
-            booking.status === 'cancelled'
-              ? 'This booking was already cancelled.'
-              : ended
-                ? 'This meeting has ended.'
-                : 'Your {event} with {host} is confirmed.',
-            {
-              event: event.title,
-              host: hostName,
-            },
+          {booking.status === 'cancelled' ? (
+            t('This booking was already cancelled.')
+          ) : ended ? (
+            t('This meeting has ended.')
+          ) : (
+            <UserContentMessage
+              message="Your {event} with {host} is confirmed."
+              values={{ event: event.title, host: hostName }}
+              renderValues={{ host: hostText }}
+            />
           )}
         </p>
         <DetailList
           items={[
-            ['What', event.title],
+            ['What', <bdi key="title">{event.title}</bdi>],
             ...((event.allowedDurationsMinutes?.length ?? 0) > 1
               ? ([
                   [
@@ -982,7 +1082,14 @@ function Confirmation({
                 locale={locale}
               />,
             ],
-            ['Where', <LocationDetails key="where" location={booking.location} />],
+            [
+              'Where',
+              <LocationDetails
+                key="where"
+                location={booking.location}
+                cancelled={booking.status === 'cancelled'}
+              />,
+            ],
           ]}
         />
         <ConferenceNotice
@@ -1011,19 +1118,16 @@ function Confirmation({
               ['Host', hostDetail],
               ...(invitee
                 ? ([
-                    ['You', t('{name} ({detail})', { name: invitee.name, detail: invitee.email })],
-                  ] as [string, string][])
+                    [
+                      'You',
+                      <BookingPerson key="booker" name={invitee.name} email={invitee.email} />,
+                    ],
+                  ] as const)
                 : []),
               ...(guests.length
                 ? ([
-                    [
-                      'Guests',
-                      formatList(
-                        guests.map((g) => g.name),
-                        language,
-                      ),
-                    ],
-                  ] as [string, string][])
+                    ['Guests', <UserContentList key="guests" values={guests.map((g) => g.name)} />],
+                  ] as const)
                 : []),
             ]}
           />

@@ -1,4 +1,40 @@
 {
+  "getTeamPermissions": {
+    "exemption": "browser-session-only",
+    "reason": "Team permission decisions describe the current member's browser session."
+  },
+  "listCustomTeamRoles": {
+    "exemption": "browser-session-only",
+    "reason": "Listing custom team roles requires a verified fixed Owner's browser session."
+  },
+  "getCustomTeamRole": {
+    "exemption": "browser-session-only",
+    "reason": "Reading a custom team role requires a verified fixed Owner's browser session."
+  },
+  "createCustomTeamRole": {
+    "exemption": "browser-session-only",
+    "reason": "Custom role management requires a verified fixed Owner's browser session and fresh proof."
+  },
+  "publishCustomTeamRole": {
+    "exemption": "browser-session-only",
+    "reason": "Custom role management requires a verified fixed Owner's browser session and fresh proof."
+  },
+  "archiveCustomTeamRole": {
+    "exemption": "browser-session-only",
+    "reason": "Custom role management requires a verified fixed Owner's browser session and fresh proof."
+  },
+  "assignCustomTeamRole": {
+    "exemption": "browser-session-only",
+    "reason": "Custom role management requires a verified fixed Owner's browser session and fresh proof."
+  },
+  "renewCustomTeamPermissions": {
+    "exemption": "browser-session-only",
+    "reason": "Renewing a team's browser authorization requires explicit, fresh identity verification in the existing session."
+  },
+  "setCustomTeamPermissionsMode": {
+    "exemption": "browser-session-only",
+    "reason": "Changing the custom role setting requires a verified fixed Owner's browser session and fresh proof."
+  },
   "createSsoDomainChallenge": {
     "exemption": "browser-session-only",
     "reason": "Claiming domain authority requires interactive administrator proof."
@@ -85,8 +121,17 @@
   "archiveRoutingForm": { "mcp": "archive_routing_form", "cli": "routing-forms archive" },
   "publishRoutingForm": { "mcp": "publish_routing_form", "cli": "routing-forms publish" },
   "previewRoutingForm": { "mcp": "preview_routing_form", "cli": "routing-forms preview" },
+  "previewTeamBookingBulkCancellation": {
+    "exemption": "browser-session-only",
+    "reason": "Preview binds the selected team booking page to its current owner/admin browser session."
+  },
+  "confirmTeamBookingBulkCancellation": {
+    "exemption": "browser-session-only",
+    "reason": "Confirmation accepts a page-bound receipt from its issuing team owner/admin browser session and replay requires the same still-authorized account."
+  },
   "getPublicRoutingForm": { "mcp": "get_public_routing_form", "cli": "routing-forms public" },
   "getPublicTeamRoutingForm": { "mcp": "get_public_routing_form", "cli": "routing-forms public" },
+  "getPublicTeam": { "mcp": "get_public_team", "cli": "team-home" },
   "routeLead": { "mcp": "route_lead", "cli": "routing-forms route" },
   "routeTeamLead": { "mcp": "route_lead", "cli": "routing-forms route" },
   "resolveRoutingContinuation": {
@@ -102,6 +147,10 @@
   "updateWebhook": { "mcp": "update_webhook", "cli": "webhooks update" },
   "deleteWebhook": { "mcp": "delete_webhook", "cli": "webhooks delete" },
   "rotateWebhookSecret": { "mcp": "rotate_webhook_secret", "cli": "webhooks rotate-secret" },
+  "endWebhookSecretGrace": {
+    "mcp": "end_webhook_secret_grace",
+    "cli": "webhooks end-secret-grace"
+  },
   "listWebhookDeliveries": { "mcp": "list_webhook_deliveries", "cli": "webhooks deliveries" },
   "generateOpenTimeSnippet": {
     "mcp": "generate_open_time_snippet",
@@ -134,6 +183,54 @@
   "cancelManagedBooking": {
     "mcp": "cancel_booking",
     "cli": "cancel"
+  },
+  "cancelPublicCheckout": {
+    "exemption": "invitee-checkout",
+    "reason": "The Stripe return page releases only the unpaid hold identified by its per-attempt capability."
+  },
+  "getPublicCheckoutStatus": {
+    "exemption": "invitee-checkout",
+    "reason": "The Stripe return page sends its private attempt capability in a POST body instead of a URL."
+  },
+  "startPublicCheckout": {
+    "exemption": "invitee-checkout",
+    "reason": "Paid admission hands off to Stripe Checkout and returns to the original invitee browser tab."
+  },
+  "previewDepartureHandoff": {
+    "exemption": "browser-session-only",
+    "reason": "A current team owner or admin previews a replacement for a team booking from the browser."
+  },
+  "createDepartureHandoffProposal": {
+    "exemption": "browser-session-only",
+    "reason": "A current team owner or admin proposes replacement terms and dispatches private links from the browser."
+  },
+  "readDepartureHandoffProposal": {
+    "exemption": "browser-session-only",
+    "reason": "Proposal status and outstanding recipient decisions require a current team owner or admin browser session."
+  },
+  "withdrawDepartureHandoffProposal": {
+    "exemption": "browser-session-only",
+    "reason": "A current team owner or admin withdraws a version and revokes its links from the browser."
+  },
+  "resendDepartureHandoffProposal": {
+    "exemption": "browser-session-only",
+    "reason": "A current team owner or admin can explicitly request another private link from the browser."
+  },
+  "applyDepartureHandoff": {
+    "exemption": "browser-session-only",
+    "reason": "A current team owner or admin must explicitly confirm the participant-approved booking replacement in a browser session."
+  },
+  "startDepartureHandoffRun": {
+    "exemption": "browser-session-only",
+    "reason": "A current team owner or admin explicitly starts a bounded run of participant-approved replacements from the browser."
+  },
+  "readDepartureHandoffRun": {
+    "exemption": "browser-session-only",
+    "reason": "Run receipts require a current team owner or admin browser session."
+  },
+  "controlDepartureHandoffRun": {
+    "exemption": "browser-session-only",
+    "reason": "A current team owner or admin pauses, resumes or stops a departure handoff run from the browser."
   },
   "cancelTeamBooking": {
     "exemption": "browser-session-only",
@@ -186,6 +283,26 @@
   "leaveTeam": {
     "exemption": "browser-session-only",
     "reason": "Leaving a team and resolving its scheduling dependencies requires a verified browser session."
+  },
+  "getOwnershipTransfer": {
+    "exemption": "browser-session-only",
+    "reason": "Ownership offers are visible only to eligible team members in a live browser session."
+  },
+  "createOwnershipTransfer": {
+    "exemption": "browser-session-only",
+    "reason": "Offering ownership requires a current owner and fresh browser-bound proof."
+  },
+  "confirmOwnershipTransfer": {
+    "exemption": "browser-session-only",
+    "reason": "Accepting ownership requires the named recipient's fresh browser-bound proof."
+  },
+  "revokeOwnershipTransfer": {
+    "exemption": "browser-session-only",
+    "reason": "Revoking an ownership offer requires a current owner's verified browser session."
+  },
+  "declineOwnershipTransfer": {
+    "exemption": "browser-session-only",
+    "reason": "Declining an ownership offer requires the named recipient's verified browser session."
   },
   "reconnectConferenceConnection": {
     "exemption": "browser-session-only",
@@ -287,6 +404,14 @@
     "exemption": "browser-session-only",
     "reason": "Provisioning credential management requires a verified organization owner/admin browser session without Authorization, like API key management."
   },
+  "setScimSsoBinding": {
+    "exemption": "browser-session-only",
+    "reason": "This identity-trust change requires a verified owner in the active team and fresh interactive administration proof bound to the browser session and exact binding revision."
+  },
+  "renewScimClaim": {
+    "exemption": "browser-session-only",
+    "reason": "Renewing an expired directory enrollment claim requires the current owner's browser session and fresh interactive administration proof for the exact claim and revisions."
+  },
   "uploadBrandLogo": {
     "mcpReference": "set_branding",
     "cliUpload": "branding upload",
@@ -372,6 +497,14 @@
     "mcp": "read_meeting_poll",
     "cli": "polls view"
   },
+  "readBookingHandoffOffer": {
+    "mcp": "read_booking_handoff_offer",
+    "cli": "booking-handoff offer"
+  },
+  "answerBookingHandoffOffer": {
+    "mcp": "answer_booking_handoff_offer",
+    "cli": "booking-handoff answer"
+  },
   "enrollMeetingPollVoter": {
     "mcp": "enroll_meeting_poll_voter",
     "cli": "polls join"
@@ -403,6 +536,10 @@
   "deleteScimTeamMapping": {
     "mcp": "delete_scim_team_mapping",
     "cli": "scim-team-mappings delete"
+  },
+  "updateProfile": {
+    "mcp": "update_profile",
+    "cli": "update-profile"
   },
   "approveScimTeamMapping": {
     "exemption": "browser-session-only",

@@ -1,13 +1,19 @@
 import { embedOrigin, publicBookingPath } from '@hourmere/core/embed'
+import type { EmbedThemeOptions } from '@hourmere/core/embed-theme'
 import { explicitLanguage, type InterfaceLanguage } from '@hourmere/core/language'
+import { spacing } from '@hourmere/design-tokens'
 import { randomHex } from '../random.ts'
-import { widgetLanguage, widgetMessages } from './language.ts'
+import { widgetLanguage, widgetMessages, withWidgetMessages } from './language.ts'
+import { applyWidgetTheme } from './theme.ts'
 
-export interface InlineOptions {
-  element: HTMLElement
+interface PopupOptions {
   url: string
-  height?: number
   language?: InterfaceLanguage
+  theme?: EmbedThemeOptions
+}
+export interface InlineOptions extends PopupOptions {
+  element: HTMLElement
+  height?: number
 }
 export interface EmbedHandle {
   iframe: HTMLIFrameElement
@@ -24,7 +30,7 @@ let popup:
     }
   | undefined
 
-// Inside the shadow root, host-page resets cannot restyle the dialog or its controls.
+// Interpolate concrete spacing so host-page custom properties cannot restyle the shell.
 const popupStyles = `
   dialog {
     all: revert;
@@ -37,18 +43,18 @@ const popupStyles = `
     border: 1px solid GrayText;
     border-radius: 12px;
     box-sizing: border-box;
-    width: min(1000px, calc(100vw - 24px));
+    width: min(1000px, calc(100vw - ${spacing['--hm-space-5']}));
     max-width: 1000px;
     max-height: 90vh;
     max-height: 90dvh;
     margin: auto;
-    padding: 16px;
+    padding: ${spacing['--hm-space-4']};
     overflow: hidden;
     overscroll-behavior: contain;
   }
-  dialog[open] { display: flex; flex-direction: column; gap: 12px; }
+  dialog[open] { display: flex; flex-direction: column; gap: ${spacing['--hm-space-3']}; }
   dialog::backdrop { background: rgb(0 0 0 / .5); }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: ${spacing['--hm-space-3']}; }
   h2 { font: 600 18px/1.5 system-ui, sans-serif; margin: 0; }
   button {
     appearance: none;
@@ -82,7 +88,7 @@ const popupStyles = `
       border: 0;
       border-radius: 0;
     }
-    header { padding: 8px 12px 0; }
+    header { padding: ${spacing['--hm-space-2']} ${spacing['--hm-space-3']} 0; }
     .content { flex: 1; }
   }
 `
@@ -167,7 +173,14 @@ export function iframeUrl(
   return new URL(`/embed${path}?${query}`, url.origin)
 }
 
-export function initInline({ element, url, height = 720, language }: InlineOptions): EmbedHandle {
+export function initInline(options: InlineOptions): EmbedHandle {
+  return mountInline(options)
+}
+
+function mountInline(
+  { element, url, height = 720, language, theme }: InlineOptions,
+  themeSource = element,
+): EmbedHandle {
   if (
     !(element instanceof HTMLElement) ||
     element.ownerDocument !== document ||
@@ -182,7 +195,7 @@ export function initInline({ element, url, height = 720, language }: InlineOptio
   target.searchParams.set('parentRedirect', 'disabled')
   mounted.get(element)?.destroy()
   let iframe = document.createElement('iframe')
-  iframe.title = widgetMessages(selectedLanguage).iframe
+  iframe.title = widgetMessages('en').iframe
   iframe.referrerPolicy = 'no-referrer'
   iframe.setAttribute('allow', 'clipboard-write')
   const sandbox =
@@ -200,6 +213,7 @@ export function initInline({ element, url, height = 720, language }: InlineOptio
     // until saved settings are known and a possible reload can no longer discard it.
     pointerEvents: 'none',
   })
+  applyWidgetTheme(iframe, target, theme, themeSource)
   iframe.src = target.href
   let destroyed = false
   let ready = false
@@ -318,6 +332,11 @@ export function initInline({ element, url, height = 720, language }: InlineOptio
   element.append(iframe)
   awaitReady()
   mounted.set(element, handle)
+  withWidgetMessages(selectedLanguage, (locale, text) => {
+    if (destroyed) return
+    iframe.lang = locale
+    iframe.title = text.iframe
+  })
   return handle
 }
 export function destroyInline(element: HTMLElement) {
@@ -337,9 +356,12 @@ export function closePopup() {
       current.previous.focus()
   }
 }
-export function openPopup({ url, language }: { url: string; language?: InterfaceLanguage }) {
-  const selectedLanguage = widgetLanguage(language),
-    text = widgetMessages(selectedLanguage)
+export function openPopup(options: PopupOptions) {
+  return mountPopup(options)
+}
+
+function mountPopup({ url, language, theme }: PopupOptions, opener?: HTMLElement) {
+  const selectedLanguage = widgetLanguage(language)
   // Validate before closing an existing usable dialog or modifying the host document.
   iframeUrl(url, window.location.origin, randomHex(16))
   closePopup()
@@ -365,12 +387,12 @@ export function openPopup({ url, language }: { url: string; language?: Interface
     root.append(style)
   }
   title.id = `hourmere-title-${randomHex(16)}`
-  title.textContent = text.title
-  dialog.lang = selectedLanguage
-  dialog.setAttribute('aria-labelledby', title.id)
+  title.hidden = true
+  dialog.lang = 'en'
+  dialog.setAttribute('aria-label', widgetMessages('en').title)
   close.type = 'button'
   close.textContent = '×'
-  close.setAttribute('aria-label', text.closeLabel)
+  close.setAttribute('aria-label', widgetMessages('en').closeLabel)
   holder.className = 'content'
   // A retiring dialog's queued events and stale handle cannot close its replacement.
   const closeCurrent = () => {
@@ -398,11 +420,24 @@ export function openPopup({ url, language }: { url: string; language?: Interface
   root.append(dialog)
   document.body.append(host)
   try {
-    const handle = initInline({ element: holder, url, language: selectedLanguage })
+    const themeSource = opener ?? (previous instanceof HTMLElement ? previous : document.body)
+    const handle = mountInline(
+      { element: holder, url, language: selectedLanguage, theme },
+      themeSource,
+    )
     handle.iframe.removeAttribute('loading')
     popup = { dialog, host, handle, previous, restoreScroll: lockBackgroundScroll() }
     dialog.showModal()
     close.focus()
+    withWidgetMessages(selectedLanguage, (locale, text) => {
+      if (popup?.dialog !== dialog) return
+      dialog.lang = locale
+      title.textContent = text.title
+      title.hidden = false
+      dialog.setAttribute('aria-labelledby', title.id)
+      dialog.removeAttribute('aria-label')
+      close.setAttribute('aria-label', text.closeLabel)
+    })
     return { close: closeCurrent }
   } catch (error) {
     if (popup?.dialog === dialog) {
@@ -417,9 +452,9 @@ export function openPopup({ url, language }: { url: string; language?: Interface
 }
 
 const buttons = new WeakSet<HTMLElement>()
-const errors = new WeakMap<HTMLElement, HTMLParagraphElement>()
+const errors = new WeakMap<HTMLElement, { status: HTMLParagraphElement }>()
 function clearError(element: HTMLElement) {
-  errors.get(element)?.remove()
+  errors.get(element)?.status.remove()
   errors.delete(element)
 }
 function errorMessage(
@@ -427,14 +462,16 @@ function errorMessage(
   language?: InterfaceLanguage,
   container: HTMLElement = element,
 ) {
-  let status = errors.get(element)
-  if (!status) {
-    status = document.createElement('p')
-    status.setAttribute('role', 'alert')
-    errors.set(element, status)
-  }
-  status.textContent = widgetMessages(widgetLanguage(language)).failure
+  const status = errors.get(element)?.status ?? document.createElement('p')
+  status.setAttribute('role', 'alert')
+  const error = { status }
+  errors.set(element, error)
   container.append(status)
+  withWidgetMessages(widgetLanguage(language), (locale, text) => {
+    if (errors.get(element) !== error) return
+    status.lang = locale
+    status.textContent = text.failure
+  })
 }
 export function init() {
   for (const element of document.querySelectorAll<HTMLElement>('[data-hourmere-inline]')) {
@@ -460,10 +497,13 @@ export function init() {
       event.preventDefault()
       element.focus()
       try {
-        openPopup({
-          url: element.getAttribute('data-hourmere-url') ?? '',
-          language: widgetLanguage(element.getAttribute('data-hourmere-language') ?? undefined),
-        })
+        mountPopup(
+          {
+            url: element.getAttribute('data-hourmere-url') ?? '',
+            language: widgetLanguage(element.getAttribute('data-hourmere-language') ?? undefined),
+          },
+          element,
+        )
         clearError(element)
       } catch {
         errorMessage(

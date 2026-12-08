@@ -9,13 +9,14 @@ import { webhookAttendeeNoShowNotifier } from '../../webhooks/src/delivery.ts'
 import { createWebhook } from '../../webhooks/src/service.ts'
 import { findPublicEventType, findPublicTeamEventType } from './availability.ts'
 import { bookingPageQuery, encodeBookingCursor } from './booking-page.ts'
-import { getHostBooking } from './bookings.ts'
+import { getHostBooking, unavailablePaidManagementIds } from './bookings.ts'
 import { DomainError } from './errors.ts'
 import { resolvedBookingHosts } from './hosts.ts'
 import { isUuid } from './internal.ts'
 import { listBookingAttendeeNoShows, setAttendeeNoShow } from './no-show.ts'
 import { toTeamAdminBooking } from './team-admin-booking.ts'
 import { getTeamAdminBooking, listTeamAdminBookings } from './team-bookings.ts'
+import { allowsManagedTeamOperations } from './team-permission.ts'
 import { createFixtures, createTestTeam, createTestUser, testContext } from './testing.ts'
 
 const now = () => Temporal.Instant.from('2030-11-03T12:00Z')
@@ -35,6 +36,7 @@ function emailIdentityMutant(): typeof getTeamAdminBooking {
   )
   const bindings = {
     sql,
+    allowsManagedTeamOperations,
     bookingPageQuery,
     encodeBookingCursor,
     DomainError,
@@ -44,6 +46,7 @@ function emailIdentityMutant(): typeof getTeamAdminBooking {
     toTeamAdminBooking,
     findPublicEventType,
     findPublicTeamEventType,
+    unavailablePaidManagementIds,
   }
   return new Function(...Object.keys(bindings), `${source}; return getTeamAdminBooking`)(
     ...Object.values(bindings),

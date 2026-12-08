@@ -17,7 +17,7 @@ import {
 } from '@hourmere/scheduling/testing'
 import { Kysely, PostgresDialect } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { webhookSignature } from './crypto.ts'
+import { decryptWebhookSecret, encryptWebhookSecret, webhookSignature } from './crypto.ts'
 import {
   deliverWebhook,
   WEBHOOK_DELIVERY_JOB,
@@ -26,9 +26,11 @@ import {
   webhookCleanupJob,
   webhookDeliveryJob,
 } from './delivery.ts'
+import { webhookSecretGraceCleanupJob } from './secret-grace.ts'
 import {
   createWebhook,
   deleteWebhook,
+  endWebhookSecretGrace,
   listWebhookDeliveries,
   listWebhooks,
   rotateWebhookSecret,
@@ -43,6 +45,13 @@ const key = Buffer.alloc(32, 9).toString('base64')
 const settings = { enabled: true, encryptionKey: key }
 const signal = () => new AbortController().signal
 const bookingEvents = WEBHOOK_EVENTS.filter((event) => event !== 'workflow.executed')
+
+function expectSigningKeys(request: WebhookRequest | undefined, ...secrets: string[]) {
+  if (!request) throw new Error('Expected a signed webhook request')
+  const timestamp = request.headers['webhook-timestamp'] ?? ''
+  const signatures = secrets.map((secret) => webhookSignature(secret, timestamp, request.body))
+  expect(request.headers['webhook-signature'] === signatures.join(',')).toBe(true)
+}
 
 describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
   let testDb: TestDatabase
@@ -205,6 +214,7 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
       () => updateWebhook(memberCtx, webhook.id, { isActive: false }),
       () => deleteWebhook(memberCtx, webhook.id),
       () => rotateWebhookSecret(memberCtx, settings, webhook.id),
+      () => endWebhookSecretGrace(memberCtx, webhook.id),
       () => listWebhookDeliveries(memberCtx, webhook.id),
     ])
       await expect(operation()).rejects.toMatchObject({ code: 'insufficient_role' })
@@ -434,6 +444,7 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
     expect(queries.splice(0)).toEqual([
       ...deliveryQueries,
       importProbe,
+      'select "expires_at" from "webhook_secret_graces" where "webhook_id" = $1',
       'update "webhook_deliveries" set "attempts" = $1, "last_attempt_at" = $2, "http_status" = $3, "last_error" = $4, "status" = $5, "delivered_at" = $6 where "id" = $7',
       'commit',
     ])
@@ -670,10 +681,14 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
     expect(count).toBe(1)
   })
 
-  it.each(['disable', 'rotate', 'delete'] as const)(
+  it.each(['disable', 'rotate', 'delete', 'end grace'] as const)(
     'makes %s wait for an already-started send, then honors the new state',
     async (operation) => {
       const { delivery, ctx, webhook, secret } = await captured()
+      const openGrace =
+        operation === 'end grace'
+          ? await rotateWebhookSecret(ctx, settings, webhook.id, { gracePeriodHours: 24 })
+          : null
       const started = Promise.withResolvers<void>()
       const release = Promise.withResolvers<void>()
       let capturedRequest: WebhookRequest | undefined
@@ -695,7 +710,9 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
           ? updateWebhook(ctx, webhook.id, { isActive: false })
           : operation === 'delete'
             ? deleteWebhook(ctx, webhook.id)
-            : rotateWebhookSecret(ctx, settings, webhook.id)
+            : operation === 'end grace'
+              ? endWebhookSecretGrace(ctx, webhook.id)
+              : rotateWebhookSecret(ctx, settings, webhook.id, { gracePeriodHours: 24 })
       ).then((result) => {
         finished = true
         return result
@@ -709,37 +726,24 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
         await change
       }
       const changed = await change
-      expect(
-        capturedRequest?.headers['webhook-signature'] ===
-          webhookSignature(
-            secret,
-            capturedRequest?.headers['webhook-timestamp'] ?? '',
-            capturedRequest?.body ?? '',
-          ),
-      ).toBe(true)
+      expectSigningKeys(capturedRequest, ...(openGrace ? [openGrace.secret, secret] : [secret]))
       let sends = 0
       await deliverWebhook(
         deps(async (request) => {
           sends++
           if (operation === 'rotate' && changed && 'secret' in changed)
-            expect(
-              request.headers['webhook-signature'] ===
-                webhookSignature(
-                  changed.secret,
-                  request.headers['webhook-timestamp'] ?? '',
-                  request.body,
-                ),
-            ).toBe(true)
+            expectSigningKeys(request, changed.secret, secret)
+          if (openGrace) expectSigningKeys(request, openGrace.secret)
           return 204
         }),
         delivery.id,
         signal(),
       )
-      expect(sends).toBe(operation === 'rotate' ? 1 : 0)
+      expect(sends).toBe(operation === 'rotate' || operation === 'end grace' ? 1 : 0)
     },
   )
 
-  it('serializes concurrent rotations and signs queued deliveries with the last committed secret', async () => {
+  it('serializes concurrent rotations and keeps only the immediately previous key', async () => {
     const { delivery, ctx, webhook, secret } = await captured()
     const locked = Promise.withResolvers<void>()
     const release = Promise.withResolvers<void>()
@@ -753,9 +757,10 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
       },
       settings,
       webhook.id,
+      { gracePeriodHours: 24 },
     )
     await Promise.race([locked.promise, first])
-    const second = rotateWebhookSecret(ctx, settings, webhook.id)
+    const second = rotateWebhookSecret(ctx, settings, webhook.id, { gracePeriodHours: 24 })
     try {
       await waitForBlocked('%from "webhooks"%for update%')
     } finally {
@@ -765,18 +770,272 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
     const [earlier, latest] = await Promise.all([first, second])
     expect(new Set([secret, earlier.secret, latest.secret]).size).toBe(3)
 
-    let signedWithLatest = false
     await deliverWebhook(
-      deps(async ({ headers, body }) => {
-        signedWithLatest =
-          headers['webhook-signature'] ===
-          webhookSignature(latest.secret, headers['webhook-timestamp'] ?? '', body)
+      deps(async (request) => {
+        expectSigningKeys(request, latest.secret, earlier.secret)
         return 204
       }),
       delivery.id,
       signal(),
     )
-    expect(signedWithLatest).toBe(true)
+    const grace = await db
+      .selectFrom('webhook_secret_graces')
+      .select('previous_secret_ciphertext')
+      .where('webhook_id', '=', webhook.id)
+      .executeTakeFirstOrThrow()
+    expect(
+      decryptWebhookSecret(
+        grace.previous_secret_ciphertext,
+        key,
+        webhook.id,
+        webhook.organizationId,
+      ) === earlier.secret,
+    ).toBe(true)
+  })
+
+  it('signs only once when the current and grace secrets match', async () => {
+    const { delivery, webhook, secret } = await captured()
+    await db
+      .insertInto('webhook_secret_graces')
+      .values({
+        webhook_id: webhook.id,
+        previous_secret_ciphertext: encryptWebhookSecret(
+          secret,
+          key,
+          webhook.id,
+          webhook.organizationId,
+        ),
+        expires_at: new Date(NOW.add({ hours: 1 }).epochMilliseconds),
+      })
+      .execute()
+
+    let sent: WebhookRequest | undefined
+    await deliverWebhook(
+      deps(async (request) => {
+        sent = request
+        return 204
+      }),
+      delivery.id,
+      signal(),
+    )
+    expectSigningKeys(sent, secret)
+  })
+
+  it.each([
+    { boundary: 'at', offsetMs: 0 },
+    { boundary: '1 ms after', offsetMs: 1 },
+  ])('stops dual signing and deletes the previous key $boundary expiry', async ({ offsetMs }) => {
+    const { delivery, ctx, webhook, secret } = await captured()
+    const rotation = await rotateWebhookSecret(ctx, settings, webhook.id, { gracePeriodHours: 1 })
+    const end = NOW.add({ hours: 1 })
+    expect(rotation.graceEndsAt).toBe(new Date(end.epochMilliseconds).toISOString())
+    expect(Object.keys(rotation).sort()).toEqual(['graceEndsAt', 'secret'])
+    const graceRows = () =>
+      db
+        .selectFrom('webhook_secret_graces')
+        .selectAll()
+        .where('webhook_id', '=', webhook.id)
+        .execute()
+    const [grace] = await graceRows()
+    if (!grace) throw new Error('Missing webhook secret grace')
+    expect(grace.previous_secret_ciphertext.includes(Buffer.from(secret))).toBe(false)
+    expect(grace.expires_at.getTime()).toBe(end.epochMilliseconds)
+
+    let now = end.subtract({ milliseconds: 1 })
+    const requests: WebhookRequest[] = []
+    const send = deps(
+      async (request) => {
+        requests.push(request)
+        return requests.length === 1 ? 503 : 204
+      },
+      () => now,
+    )
+    await expect(deliverWebhook(send, delivery.id, signal())).rejects.toThrow(
+      /^Webhook delivery failed$/,
+    )
+    expectSigningKeys(requests[0], rotation.secret, secret)
+    expect(await graceRows()).toHaveLength(1)
+
+    now = end.add({ milliseconds: offsetMs })
+    await deliverWebhook(send, delivery.id, signal(), 2)
+    expectSigningKeys(requests[1], rotation.secret)
+    expect(requests[0]?.headers['webhook-id']).toBe(requests[1]?.headers['webhook-id'])
+    expect(await graceRows()).toHaveLength(0)
+    const audit = await db
+      .selectFrom('audit_events')
+      .select(['action', 'actor_type', 'details'])
+      .where('target_id', '=', webhook.id)
+      .where('action', '=', 'webhook.secret_grace_ended')
+      .execute()
+    expect(audit).toEqual([
+      { action: 'webhook.secret_grace_ended', actor_type: 'system', details: {} },
+    ])
+  })
+
+  it.each(['rotate', 'end grace'] as const)(
+    'uses the committed keys when %s wins the endpoint lock while the delivery row is locked',
+    async (operation) => {
+      const { delivery, ctx, webhook, secret } = await captured()
+      const firstRotation = await rotateWebhookSecret(ctx, settings, webhook.id, {
+        gracePeriodHours: 24,
+      })
+      const endpointLocked = Promise.withResolvers<void>()
+      const releaseEndpoint = Promise.withResolvers<void>()
+      const lockedContext = {
+        ...ctx,
+        authorizeOrganizationWrite: async () => {
+          endpointLocked.resolve()
+          await releaseEndpoint.promise
+        },
+      }
+      const client = await testDb.pool.connect()
+      const requests: WebhookRequest[] = []
+      let change: Promise<{ secret: string } | null> | undefined
+      let send: Promise<void> | undefined
+      try {
+        await client.query('BEGIN')
+        await client.query('SELECT id FROM webhook_deliveries WHERE id = $1 FOR UPDATE', [
+          delivery.id,
+        ])
+        change =
+          operation === 'rotate'
+            ? rotateWebhookSecret(lockedContext, settings, webhook.id, { gracePeriodHours: 24 })
+            : endWebhookSecretGrace(lockedContext, webhook.id).then(() => null)
+        await Promise.race([endpointLocked.promise, change])
+        send = deliverWebhook(
+          deps(async (request) => {
+            requests.push(request)
+            return 204
+          }),
+          delivery.id,
+          signal(),
+        )
+        await waitForBlocked('%from "webhooks"%for share%')
+        releaseEndpoint.resolve()
+        await change
+        await waitForBlocked('%from "webhook_deliveries"%for update%')
+        expect(requests).toHaveLength(0)
+      } finally {
+        releaseEndpoint.resolve()
+        try {
+          await client.query('ROLLBACK')
+        } finally {
+          client.release()
+          await Promise.all([change, send])
+        }
+      }
+
+      expect(requests).toHaveLength(1)
+      const rotation = await change
+      if (rotation) expectSigningKeys(requests[0], rotation.secret, firstRotation.secret)
+      else expectSigningKeys(requests[0], firstRotation.secret)
+      const grace = await db
+        .selectFrom('webhook_secret_graces')
+        .select('previous_secret_ciphertext')
+        .where('webhook_id', '=', webhook.id)
+        .executeTakeFirst()
+      if (rotation) {
+        if (!grace) throw new Error('Missing webhook secret grace')
+        const previous = decryptWebhookSecret(
+          grace.previous_secret_ciphertext,
+          key,
+          webhook.id,
+          webhook.organizationId,
+        )
+        expect(previous === firstRotation.secret && previous !== secret).toBe(true)
+      } else expect(grace).toBeUndefined()
+    },
+  )
+
+  it('cleans up expired grace without a delivery and audits the deletion once', async () => {
+    const { ctx, webhook } = await fixture()
+    const future = await fixture()
+    await rotateWebhookSecret(ctx, settings, webhook.id, { gracePeriodHours: 1 })
+    await rotateWebhookSecret(future.ctx, settings, future.webhook.id, { gracePeriodHours: 24 })
+    const job = webhookSecretGraceCleanupJob(db, () => NOW.add({ hours: 1 }))
+    for (let attempt = 1; attempt <= 2; attempt++)
+      await job.handler({}, { id: randomUUID(), attempt, signal: signal() })
+    const rows = await db
+      .selectFrom('webhook_secret_graces')
+      .select('webhook_id')
+      .where('webhook_id', 'in', [webhook.id, future.webhook.id])
+      .execute()
+    expect(rows).toEqual([{ webhook_id: future.webhook.id }])
+    const audit = await db
+      .selectFrom('audit_events')
+      .select(['actor_type', 'details'])
+      .where('target_id', '=', webhook.id)
+      .where('action', '=', 'webhook.secret_grace_ended')
+      .execute()
+    expect(audit).toEqual([{ actor_type: 'system', details: {} }])
+  })
+
+  it('fences expiry cleanup and a later attempt behind a still-running dual-signed request', async () => {
+    const { bookingId, ctx, delivery, webhook, secret } = await captured()
+    const rotation = await rotateWebhookSecret(ctx, settings, webhook.id, { gracePeriodHours: 1 })
+    await db
+      .transaction()
+      .execute((trx) =>
+        webhookBookingNotifier(jobs, settings)(
+          trx,
+          { type: 'reschedule_requested', bookingId, requestId: randomUUID() },
+          NOW,
+        ),
+      )
+    const later = await db
+      .selectFrom('webhook_deliveries')
+      .select('id')
+      .where('webhook_id', '=', webhook.id)
+      .where('event_type', '=', 'booking.reschedule_requested')
+      .executeTakeFirstOrThrow()
+    const expiry = Temporal.Instant.from(rotation.graceEndsAt)
+    const started = Promise.withResolvers<WebhookRequest>()
+    const release = Promise.withResolvers<void>()
+    const first = deliverWebhook(
+      deps(async (request) => {
+        started.resolve(request)
+        await release.promise
+        return 204
+      }),
+      delivery.id,
+      signal(),
+    )
+    let second: Promise<void> | undefined
+    let sentAfterExpiry: WebhookRequest | undefined
+    try {
+      const firstRequest = await Promise.race([
+        started.promise,
+        first.then(() => {
+          throw new Error('The first request did not start')
+        }),
+      ])
+      expectSigningKeys(firstRequest, rotation.secret, secret)
+      const job = webhookSecretGraceCleanupJob(db, () => expiry)
+      await job.handler({}, { id: randomUUID(), attempt: 1, signal: signal() })
+      second = deliverWebhook(
+        deps(
+          async (request) => {
+            sentAfterExpiry = request
+            return 204
+          },
+          () => expiry,
+        ),
+        later.id,
+        signal(),
+      )
+      await waitForBlocked('delete from "webhook_secret_graces"%')
+      expect(sentAfterExpiry).toBeUndefined()
+    } finally {
+      release.resolve()
+      await Promise.all([first, second])
+    }
+    expectSigningKeys(sentAfterExpiry, rotation.secret)
+    const rows = await db
+      .selectFrom('webhook_secret_graces')
+      .select('webhook_id')
+      .where('webhook_id', '=', webhook.id)
+      .execute()
+    expect(rows).toHaveLength(0)
   })
 
   it('returns not-found to a concurrent update when deletion locks the endpoint first', async () => {
@@ -883,6 +1142,72 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
     ).toEqual([])
     await deliverWebhook(d, old.delivery.id, signal())
   })
+
+  it.each([
+    { status: 404, shutdown: false },
+    { status: 410, shutdown: false },
+    { status: 404, shutdown: true },
+    { status: 410, shutdown: true },
+  ])(
+    'retries a signed webhook after HTTP $status (shutdown=$shutdown)',
+    async ({ status, shutdown }) => {
+      const { delivery, webhook, user } = await captured()
+      const abort = new AbortController()
+      const readDelivery = () =>
+        db
+          .selectFrom('webhook_deliveries')
+          .select(['attempts', 'status', 'http_status', 'last_error', 'delivered_at'])
+          .where('id', '=', delivery.id)
+          .executeTakeFirstOrThrow()
+
+      await expect(
+        deliverWebhook(
+          deps(async () => {
+            if (shutdown) abort.abort()
+            return status
+          }),
+          delivery.id,
+          abort.signal,
+        ),
+      ).rejects.toThrow(shutdown ? /^Webhook delivery interrupted$/ : /^Webhook delivery failed$/)
+      expect(await readDelivery()).toEqual({
+        attempts: 1,
+        status: 'pending',
+        http_status: shutdown ? null : status,
+        last_error: shutdown ? 'interrupted' : 'http_error',
+        delivered_at: null,
+      })
+      expect(
+        await db
+          .selectFrom('webhooks')
+          .select(['is_active', 'pause_reason'])
+          .where('id', '=', webhook.id)
+          .executeTakeFirstOrThrow(),
+      ).toEqual({ is_active: true, pause_reason: null })
+      expect(
+        await db
+          .selectFrom('audit_events')
+          .select('id')
+          .where('organization_id', '=', user.principal.organization.id)
+          .where('action', '=', 'slack_destination.paused')
+          .execute(),
+      ).toEqual([])
+
+      await deliverWebhook(
+        deps(async () => 204),
+        delivery.id,
+        signal(),
+        2,
+      )
+      expect(await readDelivery()).toEqual({
+        attempts: 2,
+        status: 'delivered',
+        http_status: 204,
+        last_error: null,
+        delivered_at: new Date(NOW.epochMilliseconds),
+      })
+    },
+  )
 
   it.each([200, 204, 299])(
     'records a late %i acknowledgement after shutdown as delivered',

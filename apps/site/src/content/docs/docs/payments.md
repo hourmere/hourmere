@@ -1,88 +1,150 @@
 ---
-title: Paid bookings foundation
-description: What the payment hold, Checkout and Stripe webhook foundation supports.
+title: Paid bookings with Stripe Checkout
+description: Set up test-mode checkout, add event prices and manage refunds and reconciliation.
 ---
 
-**Paid booking admission remains disabled.** The internal foundation can reserve a slot
-and create a Stripe-hosted Checkout Session. Stripe credentials are optional server-only
-startup configuration. A signed Stripe webhook receiver is available for isolated testing.
-Public checkout, payment settings and automatic refunds are future work. See the
-[payment design](https://github.com/hourmere/hourmere/blob/main/docs/payments.md).
+Hourmere supports Stripe-hosted Checkout in test mode for eligible personal events.
+Invitees see the price before leaving Hourmere. Stripe handles card entry.
 
 ## Operator note
 
-`PAID_BOOKINGS_ENABLED` defaults to `false`. Setting it to `true` with Stripe configured
-enables `POST /api/webhooks/stripe` on a self-hosted instance. Paid hold admission and
-public Checkout stay disabled. Existing holds expire regardless of the receiver setting.
+`PAID_BOOKINGS_ENABLED` defaults to `false`. Enable it on an isolated self-hosted instance
+with a complete Stripe test configuration to open paid checkout and receive signed events
+at `POST /api/webhooks/stripe`. Live checkout remains unavailable pending rollout acceptance
+and provider-reference cleanup. To stop taking new reservations while payments settle,
+deactivate the paid event types and leave the webhook receiver enabled. Reconcile any missing
+events before turning the switch off. Existing holds still expire and the worker still
+processes recorded refunds for the configured account and mode. Saved paid events keep their prices.
 
-An unpaid reservation holds capacity for 30 elapsed minutes and requires at least that
-much time before the meeting starts. It can become confirmed only
-before its database deadline; expiry or cancellation releases it. The deadline is unaffected
-by daylight-saving changes. The design chooses a full refund for any payment observed after
-expiry or cancellation, even if the slot is still free. The receiver records a pending
-refund obligation. Automatic refund execution remains future work.
+An unpaid reservation holds capacity for 30 elapsed minutes, including across daylight
+saving changes. The meeting needs at least that much lead time. Hourmere confirms only
+after processing Stripe's signed event before the deadline. Return from Checkout in the
+same browser tab to see the payment state. If a verified payment arrives after expiry or
+cancellation, Hourmere requests a full refund and keeps the reservation released. A signed
+payment that cannot be matched appears in reconciliation for operator review.
 
-Before upgrading the schema, back up and stop all old app and worker processes. Restart all
-roles with the new version together; old processes do not understand the new booking states.
-Use the [backup and rollback procedure](/docs/self-hosting#upgrade-and-roll-back).
+Before upgrading, back up and stop all old web and worker processes, then restart them
+together. Follow the [backup and rollback procedure](/docs/self-hosting#upgrade-and-roll-back).
 
 ## Stripe account ownership
 
-The adapter binds an instance to its operator's own Stripe account and test or live mode.
-Credentials come from environment injection or mounted read-only secret files. Leave the
-optional settings empty on deployed instances while Checkout is internal. The planned flow
-settles all organizations on an instance to that single operator account.
+All organizations on an instance use the operator's Stripe account. Use separate
+instances if you need separate merchants. Stripe-hosted Checkout keeps card entry on
+Stripe's page. Operators are responsible for their own compliance obligations.
+[Stripe's PCI guidance](https://stripe.com/guides/pci-compliance).
 
-The design recommends Stripe-hosted Checkout to keep card entry on Stripe's page and reduce
-the integration an operator must maintain. Both Checkout and correctly integrated Payment
-Element can qualify for SAQ A; operators still have their own compliance responsibilities.
-See [Stripe's PCI guidance](https://stripe.com/guides/pci-compliance).
+## Set up Stripe test mode on a self-hosted instance
 
-Planned policies are a full refund on host cancellation and, by default, a full refund on
-invitee cancellation. Later settings may offer an invitee cutoff or no automatic refund,
-disclosed before payment. A paid booking reschedules without a second charge while retaining
-its original duration and price. The design covers late-payment refunds, retry safety and
-operator intervention for failed refunds; none of those provider operations are wired yet.
+1. Prepare an isolated database and a Stripe test account or sandbox. Set `STRIPE_MODE=test`
+   and `STRIPE_ACCOUNT_ID` to that account's ID. Configure its API credential through
+   `STRIPE_API_KEY` or `STRIPE_API_KEY_FILE`.
+2. Install the Stripe CLI and use `stripe login` to select the same test account. Start
+   forwarding snapshot events to your server. Use the port your test server listens on.
+   [Stripe CLI](https://docs.stripe.com/cli).
 
-## Test webhooks on a self-hosted instance
+   ```sh
+   stripe login
+   stripe listen --events checkout.session.completed,checkout.session.expired,payment_intent.succeeded,refund.created,refund.updated,refund.failed --forward-to http://localhost:3100/api/webhooks/stripe
+   ```
+3. Configure the listener signing secret through `STRIPE_WEBHOOK_SIGNING_SECRET` or
+   `STRIPE_WEBHOOK_SIGNING_SECRET_FILE`. Set `PAID_BOOKINGS_ENABLED=true` and start or
+   restart the web and worker roles with the same Stripe configuration. When using file
+   settings in Compose, mount the files read-only in each role. A Dashboard destination
+   uses its own signing secret and the **Events on your account** snapshot payload setting.
+   If the server could not verify the account at startup, check the configuration and
+   connectivity to Stripe, then restart the web role to verify again.
+4. Sign in as the personal event owner. In **Event types**, edit an eligible event and set
+   its payment currency and a price for every offered duration. Open the public booking page
+   in a separate tab, select a time and verify the amount on Checkout. Use synthetic attendees
+   and a published test payment method. [Stripe test payment methods](https://docs.stripe.com/testing).
+5. Complete Checkout and wait for Hourmere to confirm. Open the booking from the return page,
+   move it and verify the payment is retained, then cancel it and check the refund state and
+   reconciliation report. The Stripe CLI shows delivery results.
 
-Use an isolated database and your own Stripe test account. Set `PAID_BOOKINGS_ENABLED=true`,
-`STRIPE_MODE=test`, `STRIPE_ACCOUNT_ID` and the matching `STRIPE_API_KEY` or `_FILE` setting.
-Run the [Stripe CLI](https://docs.stripe.com/cli) from the machine running your test server.
-The example assumes the server listens on port 3100.
+CLI-triggered events exercise signature validation. Confirming a booking requires a
+payment bound to the Checkout Session created for that reservation. To rotate a Dashboard
+signing secret, choose delayed expiration for the old secret and restart all receivers
+with the new one during the overlap. [Stripe webhook setup and rotation](https://docs.stripe.com/webhooks).
 
-```sh
-stripe login
-stripe listen --events checkout.session.completed,checkout.session.expired,payment_intent.succeeded,refund.updated,refund.failed --forward-to http://localhost:3100/api/webhooks/stripe
+## Set prices through REST, MCP or CLI
+
+Set `payment` when creating or updating an event type. Use one lowercase currency code
+and one positive integer minor-unit price per offered duration. Pass `payment: null`
+to make the event free. Omit `payment` on update to retain the saved prices. Existing
+event-type role and credential-scope requirements apply.
+
+```json
+{"payment":{"currency":"usd","prices":[{"durationMinutes":30,"amountMinor":2500}]}}
 ```
 
-Put the signing secret printed by the CLI in `STRIPE_WEBHOOK_SIGNING_SECRET` or its `_FILE`
-counterpart, then start or restart the receiver. Use the Dashboard destination's own secret
-for deliveries from a Dashboard destination, and select **Events on your account** with
-snapshot payloads. Use Stripe's [published test methods](https://docs.stripe.com/testing)
-and synthetic attendees. Keep credentials and card details out of support reports and source files.
+Use the event-type create or update endpoint, MCP `create_event_type` or `update_event_type`,
+or the corresponding CLI command with JSON input.
 
-To rotate a Dashboard signing secret, choose delayed expiration for the old secret and
-restart all receivers with the new secret during the overlap. Stripe sends a `v1` signature
-for each active secret until the old one expires. [Stripe webhook signing and rotation](https://docs.stripe.com/webhooks).
+## Cancel or reschedule a paid booking
 
-CLI-triggered fixtures exercise delivery and signature validation. Confirmation also requires
-a matching Checkout attempt created through the internal hold service. Automated tests cover
-that path with a fake provider and throwaway PostgreSQL databases.
+Authorized host and invitee cancellations release the slot and request a full refund.
+Usual booking permissions and invitee deadlines apply. Stripe can hold a refund pending,
+and the original payment method may take time to show the funds.
+[Stripe refund processing](https://docs.stripe.com/refunds).
+
+Rescheduling keeps the original duration and payment. Cancellation of the current booking
+requests one refund for the original payment across all moves. REST, MCP and CLI use the
+same booking management rules.
+
+If Hourmere cannot verify the Checkout payment binding, the host dashboard hides the
+booking change controls. Contact your instance operator about cancellation or refunds.
+Operators can review the payment in the reconciliation report.
+
+Host booking details and the invitee's private manage page show the original amount and
+the current refund state. The host also gets a link to the payment in Stripe Dashboard,
+which has its own account access controls. Confirmation and reschedule emails report
+the amount paid. Cancellation emails include the recorded refund state.
+
+## Reconcile Stripe and recover failed refunds
+
+From the checkout or server container, run the following with the instance database and
+Stripe configuration. The command works with the webhook switch off.
+
+```sh
+node apps/server/src/payment-reconciliation-cli.ts --limit 20
+node apps/server/src/payment-reconciliation-cli.ts --limit 20 --after "$CURSOR"
+```
+
+Use the previous page's `nextCursor` for `CURSOR`. The default batch is 20 records and
+the maximum is 50. The read-only report compares local holds, payments and refund obligations
+with Stripe Sessions, PaymentIntents and refunds. It reports binding failures, missing and
+stale data, late payments, Dashboard refunds and incomplete provider scans. It includes
+private identifiers for the operator's Stripe Dashboard. Keep the output private.
+
+1. Open the payment in the correct Stripe account and mode. Check for an existing refund
+   or dispute before taking action. Stripe can leave a card refund pending while the account
+   has insufficient balance.
+2. If a webhook was missed, check the payment binding and redeliver the original Stripe event.
+   For a binding mismatch, validate the Session and PaymentIntent in Stripe before resolving it
+   through the Dashboard.
+3. For a failed refund, inspect the current Stripe state and any amount still owed.
+   Follow Stripe's recovery guidance, record any reimbursement and run reconciliation again.
+   Preserve the original obligation and retry history. Dashboard refunds appear as external
+   refunds. [Stripe failed-refund guidance](https://docs.stripe.com/refunds#failed-refunds).
+
+The worker retries transient errors at most six times in total, stopping 23 hours after the
+first attempt. Permanent failures and exhausted attempts stay available in the reconciliation
+report. A restricted key needs Account, Checkout Sessions and PaymentIntents read access
+and Refunds read/write access. Checkout also requires Checkout Sessions write.
 
 ## Known limitations
 
-Internal holds support personal individual events with one host only; guests, team and
-group events, waitlist conversion, automatic conferences and phone locations are unsupported.
-Confirmation requires a paid Checkout Session bound to the local attempt. Late completion
-retains the payment reference and refund-required marker without reopening the slot.
-PaymentIntent and refund snapshots are acknowledged and deduplicated. Refund execution and
-reconciliation remain future work, as do receipt and Checkout attempt cleanup. The
-seven-day purge of expired or cancelled holds that never confirmed clears attendee data,
-the hold retry key and the request fingerprint. Ordinary booking cancellation and
-rescheduling reject paid foundation rows. Price and policy settings and automatic expiry of
-provider Sessions remain future work. Tax calculation, subscriptions, deposits,
-partial payments, currency conversion and Stripe Connect are out of scope. Payment-aware
-one-time links, waitlist conversion, shared group seats and the full paid reschedule flow
-must be implemented and tested before public rollout. No payment action is exposed through
-REST, MCP or CLI in this foundation; future actions must be available through all three.
+- Personal, individual, one-host events with manual locations support payment. Team,
+  recurring, routed and group-seat bookings, guests, waitlist conversion, one-time links,
+  automatic conferences and phone locations are outside the first release. Embedded pages
+  open the full booking page to pay.
+- Supported currencies are USD, EUR, GBP, CAD, AUD and JPY. Each price can be at most
+  99,999,999 minor units. The minimum is 30 pence for GBP, 50 yen for JPY and 50 minor
+  units for the other currencies. Stripe also applies its settlement minimum and the
+  currency rules for your account. [Stripe currency rules](https://docs.stripe.com/currencies).
+- The worker issues full refunds. Use Stripe Dashboard for exceptions and partial refunds.
+  Stripe Connect, taxes, invoices, coupons, subscriptions, deposits, partial payments
+  and Hourmere-managed currency conversion are outside this release.
+- Expired or cancelled holds that never confirmed have attendee data and booking retry
+  identity cleared after seven days. Cleanup of retained Stripe references and automatic
+  expiry of still-open Checkout Sessions after local release remain future work.

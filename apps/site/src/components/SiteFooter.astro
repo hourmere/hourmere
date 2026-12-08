@@ -63,16 +63,16 @@ const year = new Date().getFullYear()
 
 <style>
   .site-footer {
-    padding-block: 48px 32px;
+    padding-block: var(--hm-space-7-rem) var(--hm-space-6-rem);
     border-top: 1px solid var(--border);
     background: var(--bg);
-    font-size: 15px;
+    font-size: 0.9375rem;
   }
 
   .columns {
     display: grid;
-    gap: 32px;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+    gap: var(--hm-space-6-rem);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.375rem), 1fr));
   }
 
   .about,
@@ -81,10 +81,10 @@ const year = new Date().getFullYear()
   }
 
   .about {
-    max-width: 420px;
+    max-width: 26.25rem;
   }
 
-  @media (min-width: 960px) {
+  @media (min-width: 60rem) {
     .columns {
       grid-template-columns: 2fr repeat(4, 1fr);
     }
@@ -101,13 +101,13 @@ const year = new Date().getFullYear()
   }
 
   p {
-    margin: 12px 0 0;
+    margin: var(--hm-space-3-rem) 0 0;
     color: var(--muted);
   }
 
   h2 {
-    margin: 0 0 12px;
-    font-size: 14px;
+    margin: 0 0 var(--hm-space-3-rem);
+    font-size: var(--hm-text-sm);
     font-weight: 800;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -120,13 +120,13 @@ const year = new Date().getFullYear()
   }
 
   li + li {
-    margin-top: 6px;
+    margin-top: 0.375rem;
   }
 
   li a {
     display: inline-block;
-    min-height: 44px;
-    padding-block: 8px;
+    min-height: 2.75rem;
+    padding-block: var(--hm-space-2-rem);
     color: var(--muted);
     text-decoration: none;
     overflow-wrap: normal;
@@ -138,13 +138,13 @@ const year = new Date().getFullYear()
   }
 
   .fine {
-    margin-top: 40px;
-    padding-top: 20px;
+    margin-top: 2.5rem;
+    padding-top: 1.25rem;
     border-top: 1px solid var(--border);
   }
 
   .fine,
   .trademark-notice {
-    font-size: 14px;
+    font-size: var(--hm-text-sm);
   }
 </style>

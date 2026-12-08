@@ -113,16 +113,41 @@ const detail = () => screen.getByRole('region', { name: 'Team booking details' }
 const titleButton = (title = 'Team discovery call') => screen.getByRole('button', { name: title })
 async function openDetail(user = userEvent.setup()) {
   await user.click(await screen.findByRole('button', { name: 'Team discovery call' }))
+  await screen.findByRole('region', { name: 'Team booking details' })
   return user
 }
 async function confirmCancellation(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('button', { name: 'Cancel booking…' }))
+  await user.click(await screen.findByRole('button', { name: 'Cancel booking…' }))
   await user.click(screen.getByRole('button', { name: 'Cancel booking' }))
 }
 
 // This is an integration boundary: only the team list/detail DTOs and cancel route are
 // scripted. fakeApi fails the test if a personal detail route is fetched.
 describe('team bookings access and context', () => {
+  it.each([false, true])(
+    'keeps the Teams link out of the narrow team detail (host: %s)',
+    async (host) => {
+      const url = 'https://teams.microsoft.com/l/meetup-join/fake-meeting/0'
+      const seed = teamBooking()
+      const booking = host
+        ? teamBooking({ hosts: seed.hosts.map((member) => ({ ...member, userId: ME.user.id })) })
+        : seed
+      server({
+        [LIST]: () => json(200, { data: [booking], nextCursor: null }),
+        [`GET /api/v1/team/bookings/${BOOKING_ID}`]: () =>
+          json(200, { ...booking, location: { kind: 'microsoft_teams', status: 'ready', url } }),
+      })
+      renderApp(PAGE)
+      await openDetail()
+      expect(await within(detail()).findByText('Microsoft Teams')).toBeDefined()
+      expect(detail().innerHTML).not.toContain(url)
+      const hostDetail = within(detail()).queryByRole('link', { name: 'Open host booking details' })
+      expect(hostDetail?.getAttribute('href')).toBe(
+        host ? `/app/bookings/${BOOKING_ID}` : undefined,
+      )
+    },
+  )
+
   it.each(['owner', 'admin', 'member, admin'])(
     'shows %s the team context, scope, bookings and navigation entry',
     async (role) => {
@@ -338,7 +363,11 @@ describe('team bookings list and DTO details', () => {
     expect(query(api.to(LIST)[1]?.path ?? '')).not.toHaveProperty('endAfter')
     await user.click(screen.getByRole('link', { name: 'All bookings' }))
     await waitFor(() => expect(api.to(LIST)).toHaveLength(3))
-    expect(query(api.to(LIST)[2]?.path ?? '')).toEqual({ order: 'asc', limit: '25' })
+    expect(query(api.to(LIST)[2]?.path ?? '')).toEqual({
+      order: 'asc',
+      limit: '25',
+      bulkSelection: 'true',
+    })
   })
 
   it('sends all server time filters and clears them explicitly', async () => {
@@ -361,6 +390,7 @@ describe('team bookings list and DTO details', () => {
     expect(query(api.to(LIST)[1]?.path ?? '')).toEqual({
       order: 'asc',
       limit: '25',
+      bulkSelection: 'true',
       ...Object.fromEntries(
         Object.entries(values).map(([name, [, value]]) => {
           const [year = 0, month = 1, day = 1, hour = 0, minute = 0] = value
@@ -473,7 +503,18 @@ describe('team bookings list and DTO details', () => {
 
   it('renders exactly the team DTO detail fields and never asks personal endpoints', async () => {
     const poison = 'private-field-must-stay-out'
-    const dto = teamBooking()
+    const seed = teamBooking()
+    const title = 'مراجعة (Research) [42]'
+    const hostName = 'נועה (Host)'
+    const inviteeName = 'ليلى (Grace)'
+    const inviteeEmail = 'grace@example.test'
+    const dto = teamBooking({
+      eventType: { id: 'mixed-event', title, publicBookingPath: null },
+      hosts: seed.hosts.map((host) => ({ ...host, name: hostName })),
+      attendees: seed.attendees.map((attendee) =>
+        attendee.isBooker ? { ...attendee, name: inviteeName, email: inviteeEmail } : attendee,
+      ),
+    })
     const api = server({
       [LIST]: () =>
         json(200, {
@@ -496,7 +537,10 @@ describe('team bookings list and DTO details', () => {
         }),
     })
     renderApp(PAGE)
-    await openDetail()
+    const button = await screen.findByRole('button', { name: title })
+    expect(button.querySelector('bdi')?.textContent).toBe(title)
+    await userEvent.click(button)
+    await screen.findByRole('region', { name: 'Team booking details' })
     const panel = within(detail())
     expect(panel.getAllByRole('term').map((term) => term.textContent)).toEqual([
       'Event',
@@ -507,15 +551,22 @@ describe('team bookings list and DTO details', () => {
     ])
     const values = panel.getAllByRole('definition')
     expect(values).toHaveLength(5)
-    expect(values[0]?.textContent).toBe(dto.eventType?.title)
+    expect(values[0]?.querySelector('bdi')?.textContent).toBe(title)
     expect([...(values[1]?.querySelectorAll('time') ?? [])].map((time) => time.dateTime)).toEqual([
       dto.start,
       dto.end,
     ])
     expect(values[2]?.textContent).toBe('Confirmed')
-    expect(values[3]?.textContent).toBe('Historical host')
-    expect(values[4]?.textContent).toContain('Grace Hopper')
-    expect(values[4]?.textContent).toContain('grace@example.com')
+    expect(values[3]?.querySelector('li[dir="auto"]')?.textContent).toBe(hostName)
+    const emailLink = panel.getByRole('link', { name: inviteeEmail })
+    expect(emailLink.getAttribute('href')).toBe(`mailto:${inviteeEmail}`)
+    expect(emailLink.querySelector('bdi[dir="ltr"]')?.textContent).toBe(inviteeEmail)
+    const person = emailLink.closest('li')
+    expect(person?.firstElementChild?.matches('bdi')).toBe(true)
+    expect(person?.firstElementChild?.textContent).toBe(inviteeName)
+    expect(person?.textContent).toBe(
+      `${inviteeName} (Invitee)${inviteeEmail}Time zone: America/New York`,
+    )
     expect(values[4]?.textContent).toContain('America/New York')
     expect(values[4]?.textContent).toContain('Invitee')
     expect(values[4]?.textContent).toContain('Alan Turing')
@@ -561,8 +612,9 @@ describe('team bookings list and DTO details', () => {
     server({ [LIST]: () => json(200, { data: [dto], nextCursor: null }) })
     renderApp(PAGE)
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Deleted event type' }))
-    expect(within(detail()).getByText('Deleted event type')).toBeDefined()
-    const cancelledAt = within(detail()).getByText('Cancelled', {
+    const panel = within(await screen.findByRole('region', { name: 'Team booking details' }))
+    expect(panel.getByText('Deleted event type')).toBeDefined()
+    const cancelledAt = panel.getByText('Cancelled', {
       selector: 'dt',
     }).nextElementSibling
     expect(cancelledAt?.querySelector('time')?.dateTime).toBe(dto.cancelledAt)
@@ -838,7 +890,7 @@ describe('team bookings states and translations', () => {
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: '重试' }))
     await user.click(await screen.findByRole('button', { name: 'Team discovery call' }))
-    const panel = within(screen.getByRole('region', { name: '团队预约详情' }))
+    const panel = within(await screen.findByRole('region', { name: '团队预约详情' }))
     expect(panel.getAllByRole('term').map((term) => term.textContent)).toEqual([
       '活动',
       '时间',

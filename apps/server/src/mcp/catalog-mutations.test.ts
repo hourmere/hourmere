@@ -48,6 +48,7 @@ function toolCopy(replacement?: readonly [string, string]) {
     updateEventType,
     EventType: z.object({ id: z.uuid(), notifications: scheduling.NotificationSettingsSchema }),
     Profile: z.object({}),
+    ProfileInput: z.strictObject({}),
     Schedule: z.object({}),
     ScheduleAvailability,
     ScheduleAvailabilityInput,

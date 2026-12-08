@@ -212,9 +212,14 @@ export function SpaceSwitcher({ onError }: { onError: (error: UiText | null) => 
           {t('Switch space')}
         </span>
         <span className="space-context" id={contextId}>
-          <span className="space-name" title={currentName}>
+          <span
+            className="space-name"
+            title={currentName}
+            dir={me.organization.personal ? undefined : 'auto'}
+            data-l10n-value={me.organization.personal ? undefined : 'name'}
+          >
             {currentName}
-          </span>
+          </span>{' '}
           <span className="space-role">
             {busy
               ? t('Switching space…')
@@ -248,10 +253,20 @@ export function SpaceSwitcher({ onError }: { onError: (error: UiText | null) => 
                 }}
                 onClick={() => void choose(option)}
               >
-                <span className="space-name" title={option.name}>
+                <span
+                  className="space-name"
+                  title={option.name}
+                  dir={option.id === null ? undefined : 'auto'}
+                  data-l10n-value={option.id === null ? undefined : 'name'}
+                >
                   {option.name}
                 </span>
-                {option.current && <span className="space-current">{t('Current space')}</span>}
+                {option.current && (
+                  <>
+                    {' '}
+                    <span className="space-current">{t('Current space')}</span>
+                  </>
+                )}
               </button>
             ))}
           </div>

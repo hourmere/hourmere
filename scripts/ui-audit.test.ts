@@ -259,23 +259,19 @@ const verifyKeyboardReset = (reset = resetKeyboardNavigation) => {
 }
 
 describe('responsive measurements', () => {
-  it('uses every requested CSS viewport including short landscape and large screens', () => {
+  it('covers narrow, short, landscape, tablet and capped desktop layouts', () => {
     expect(layoutViewports.map(({ width, height }) => `${width}x${height}`)).toEqual([
       '320x568',
       '320x256',
-      '360x800',
       '390x844',
       '414x896',
       '844x390',
       '768x1024',
-      '820x1180',
       '1024x768',
       '1180x820',
       '1280x720',
-      '1366x768',
       '1536x864',
       '1920x1080',
-      '2560x1440',
       '3840x2160',
     ])
   })
@@ -556,13 +552,13 @@ const a11yReportPipeline = (replacement?: [string, string]) => {
   }
   // The spec turns any scan error into a scan-error finding. Record the engine errors it
   // catches there, so a broken copy is not read as a lost field.
-  const scanError = '} catch {\n            report.findings.push('
-  expect(source.includes(scanError), 'scan error anchor').toBe(true)
+  const scanError = '} catch {\n              report.findings.push('
+  expect(source.split(scanError), 'scan error anchor').toHaveLength(2)
   source = stripTypeScriptTypes(
     source
       .replace(
         scanError,
-        '} catch (error) {\n            recordFault(error)\n            report.findings.push(',
+        '} catch (error) {\n              recordFault(error)\n              report.findings.push(',
       )
       .replace(/^import[\s\S]*? from ['"].+?['"]\n/gm, '')
       .replaceAll('import.meta.url', "'file:///tmp/a11y.spec.ts'"),
@@ -578,12 +574,11 @@ const a11yReportPipeline = (replacement?: [string, string]) => {
   )
   const reports: AuditReport[] = []
   new Function(
-    'test, auditPages, auditLocales, readFile, openAuditPage, scanA11y, a11yFindings, writeAuditReport, assertAuditFindings, recordFault',
+    'test, a11yPageBatches, readFile, openAuditPage, scanA11y, a11yFindings, writeAuditReport, assertAuditFindings, recordFault',
     source,
   )(
     test,
-    [{ id: 'booking' }],
-    () => ['en-US'],
+    () => [[{ id: 'booking' }]],
     async () => '[]',
     async () => {},
     async () => ({

@@ -15,24 +15,24 @@
 
 /* Theme roles are derived from the validated brand, independently for each theme. */
 .public.public-branded {
-  --accent: var(--brand-light-accent);
-  --accent-hover: var(--brand-light-accent-hover);
-  --accent-text: var(--brand-light-accent-text);
-  --accent-soft: var(--brand-light-accent-soft);
-  --accent-soft-text: var(--brand-light-accent-soft-text);
-  --link: var(--brand-light-link);
-  --focus: var(--brand-light-focus);
+  --accent: var(--brand-light-accent, var(--light-accent));
+  --accent-hover: var(--brand-light-accent-hover, var(--light-accent-hover));
+  --accent-text: var(--brand-light-accent-text, #ffffff);
+  --accent-soft: var(--brand-light-accent-soft, var(--light-accent-soft));
+  --accent-soft-text: var(--brand-light-accent-soft-text, var(--light-accent-soft-text));
+  --link: var(--brand-light-link, var(--light-link));
+  --focus: var(--brand-light-focus, var(--light-focus));
 }
 
 @media (prefers-color-scheme: dark) {
   .public.public-branded {
-    --accent: var(--brand-dark-accent);
-    --accent-hover: var(--brand-dark-accent-hover);
-    --accent-text: var(--brand-dark-accent-text);
-    --accent-soft: var(--brand-dark-accent-soft);
-    --accent-soft-text: var(--brand-dark-accent-soft-text);
-    --link: var(--brand-dark-link);
-    --focus: var(--brand-dark-focus);
+    --accent: var(--brand-dark-accent, var(--dark-accent));
+    --accent-hover: var(--brand-dark-accent-hover, var(--dark-accent-hover));
+    --accent-text: var(--brand-dark-accent-text, #ffffff);
+    --accent-soft: var(--brand-dark-accent-soft, var(--dark-accent-soft));
+    --accent-soft-text: var(--brand-dark-accent-soft-text, var(--dark-accent-soft-text));
+    --link: var(--brand-dark-link, var(--dark-link));
+    --focus: var(--brand-dark-focus, var(--dark-focus));
   }
 }
 
@@ -118,6 +118,43 @@
   width: 100%;
   max-width: 1080px;
   padding: var(--space-4) var(--space-4) 0;
+}
+
+.public .public-display-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  position: relative;
+}
+
+.public .visitor-time-display {
+  max-width: 100%;
+}
+
+.public .visitor-time-display summary {
+  display: list-item;
+  list-style-position: inside;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+
+.public .visitor-time-display-options {
+  position: absolute;
+  inset-inline-end: var(--space-4);
+  top: calc(100% + var(--space-1));
+  z-index: 19;
+  width: min(17rem, calc(100% - 2 * var(--space-4)));
+  padding: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.public .visitor-time-display:not([open]) .visitor-time-display-options {
+  display: none;
 }
 
 .public .public-language-switcher {
@@ -215,10 +252,11 @@
 
 .public .public-footer .legal-links {
   margin: 0;
+  font-size: var(--text-sm);
 }
 
 .public .public-footer .logo-word {
-  font-size: 0.95rem;
+  font-size: var(--text-md);
 }
 
 .public .public-footer > a {
@@ -226,7 +264,7 @@
   align-items: center;
   gap: 0.4rem;
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   text-decoration: none;
 }
 
@@ -238,7 +276,7 @@
 
 .public .public-signup {
   margin-top: var(--space-5);
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
 }
 
 .public .public-signup a {
@@ -261,7 +299,7 @@
 .public .field-error {
   margin: 0;
   color: var(--danger);
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
@@ -373,7 +411,7 @@
 
 .public .event-card-title {
   color: var(--link);
-  font-size: 1.1rem;
+  font-size: var(--text-lg);
   font-weight: 700;
 }
 
@@ -411,6 +449,38 @@
   padding: 0 var(--space-4) var(--space-5);
 }
 
+@media screen {
+  .public:not(.public-embedded) .public-main:has(> .booking-page) {
+    padding: 0;
+  }
+
+  .public:not(.public-embedded) .public-main:has(> .booking-page) > .public-brand-logo {
+    margin: var(--space-4) var(--space-4) 0;
+  }
+
+  .public:not(.public-embedded) .booking-page {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+@media screen and (min-width: 640px) {
+  .public:not(.public-embedded) .public-main:has(> .booking-page) {
+    padding: var(--space-5) var(--space-4) var(--space-6);
+  }
+
+  .public:not(.public-embedded) .public-main:has(> .booking-page) > .public-brand-logo {
+    margin: 0 0 var(--space-4);
+  }
+
+  .public:not(.public-embedded) .booking-page {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+}
+
 @container public-page (min-width: 900px) {
   .public .booking-layout {
     grid-template-columns: 300px minmax(0, 1fr);
@@ -442,7 +512,7 @@
 
 .public .event-title {
   margin: var(--space-1) 0 var(--space-3);
-  font-size: 1.5rem;
+  font-size: var(--text-xl);
 }
 
 .public .event-title:has(+ .host-identity) {
@@ -457,6 +527,23 @@
   padding: 0;
   color: var(--muted);
   list-style: none;
+}
+
+.public .event-facts > li,
+.public .tz-caption:has(> .booking-fact-icon) {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.public .event-facts > li > span {
+  min-width: 0;
+}
+
+.public .booking-fact-icon {
+  flex: none;
+  align-self: start;
+  margin-top: max(0px, calc((1lh - 18px) / 2));
 }
 
 .public .event-description {
@@ -500,7 +587,11 @@
 
 .public .step-title {
   margin: 0 0 var(--space-4);
-  font-size: 1.2rem;
+  font-size: var(--text-lg);
+}
+
+.public .booking-page .details-step > .step-title {
+  scroll-margin-top: var(--space-5);
 }
 
 .public .duration-picker {
@@ -557,6 +648,11 @@
   border: 0;
 }
 
+.public .booking-form .guests {
+  container: booking-guests / inline-size;
+  min-width: 0;
+}
+
 .public .booking-form legend {
   padding: 0;
   margin-bottom: var(--space-2);
@@ -585,10 +681,10 @@
 }
 
 .public .guest label {
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
 }
 
-@container public-page (min-width: 480px) {
+@container booking-guests (min-width: 448px) {
   .public .guest {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
     /* Labels and inputs line up; an error only extends its own field downwards. */
@@ -601,9 +697,9 @@
 
   .public .guest-remove {
     grid-column: auto;
-    /* Level with the inputs: one label line (0.875rem at the 1.55 body line height) plus the field gap. */
+    /* Level with the inputs: one label line plus the field gap. */
     align-self: start;
-    margin-top: calc(0.875rem * 1.55 + var(--space-1));
+    margin-top: calc(var(--text-sm) * 1.55 + var(--space-1));
   }
 }
 
@@ -667,7 +763,7 @@
 .public .manage-link h2,
 .public .manage-routing-answers h2 {
   margin-top: var(--space-5);
-  font-size: 1.05rem;
+  font-size: var(--text-md);
 }
 
 .public .manage-link {
@@ -708,7 +804,7 @@
   border-radius: 50%;
   background: var(--success-soft);
   color: var(--success-text);
-  font-size: 1.5rem;
+  font-size: var(--text-xl);
 }
 
 .public .calendar-links {

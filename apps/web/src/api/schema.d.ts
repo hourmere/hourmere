@@ -607,6 +607,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/booking-handoffs/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept or decline your exact booking handoff offer version
+         * @description Requires the recipient capability and reviewed version in the JSON body. The decision does not change the booking. An optional bearer API key requires bookings or full scope and grants no recipient access by itself. Requires DEPARTURE_HANDOFFS_ENABLED=true.
+         */
+        post: operations["answerBookingHandoffOffer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/booking-handoffs/offer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read the terms for your private handoff offer
+         * @description Requires the recipient capability in the JSON body. Reading records no decision. An optional bearer API key requires read, bookings or full scope and grants no recipient access by itself. Requires DEPARTURE_HANDOFFS_ENABLED=true.
+         */
+        post: operations["readBookingHandoffOffer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bookings": {
         parameters: {
             query?: never;
@@ -786,7 +826,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancel a booking the caller hosts */
+        /**
+         * Cancel a booking the caller hosts
+         * @description Cancelling a paid booking requests a full refund.
+         */
         post: operations["cancelHostBooking"];
         delete?: never;
         options?: never;
@@ -936,7 +979,7 @@ export interface paths {
         put?: never;
         /**
          * Reschedule a booking the caller hosts
-         * @description Cancels the old booking and creates its successor in one transaction. The caller must host the booking in their acting organization. Invitee links keep working, and manageToken is always null: host authority does not reveal an invitee bearer secret. Retrying the old id gets booking_cancelled.
+         * @description Cancels the old booking and creates its successor in one transaction. A paid booking keeps its duration and payment without another charge or a refund. The caller must host the booking in their acting organization. Invitee links keep working, and manageToken is always null: host authority does not reveal an invitee bearer secret. Retrying the old id gets booking_cancelled.
          */
         post: operations["rescheduleHostBooking"];
         delete?: never;
@@ -954,7 +997,7 @@ export interface paths {
         };
         /**
          * Times a booking the caller hosts can move to
-         * @description The same reschedule slots as the invitee sees, with the current booking ignored so a new time may overlap it. The caller must host this booking in their acting organization. The range is at most 62 days.
+         * @description The same reschedule slots as the invitee sees, with the current booking ignored so a new time may overlap it. Paid bookings keep their original duration. The caller must host this booking in their acting organization. The range is at most 62 days.
          */
         get: {
             parameters: {
@@ -1154,7 +1197,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel with the manage token
-         * @description When answering a host request, pass pendingReschedule.id as rescheduleRequestId. Repeating cancellation returns the cancelled booking without changing the saved reason. A request already answered by a pick, replaced request or expired pending request returns reschedule_request_changed. Without that request ID, retrying a cancelled booking returns booking_cancelled.
+         * @description Cancelling a paid booking requests a full refund. When answering a host request, pass pendingReschedule.id as rescheduleRequestId. Repeating cancellation returns the cancelled booking without changing the saved reason. A request already answered by a pick, replaced request or expired pending request returns reschedule_request_changed. Without that request ID, retrying a cancelled booking returns booking_cancelled.
          */
         post: operations["cancelManagedBooking"];
         delete?: never;
@@ -1174,7 +1217,7 @@ export interface paths {
         put?: never;
         /**
          * Reschedule with the manage token
-         * @description Cancels the booking and books the new time in one step. The new time may overlap the old one. Returns the new booking and its manage token. Invitee moves are limited across the entire chain (default five); reaching the instance limit returns 409 `booking_reschedule_limit`, while cancellation stays available. Host moves do not consume that limit. When answering a host request, pass pendingReschedule.id as rescheduleRequestId: an identical pick replay returns the saved successor with manageToken null; a changed answer, replaced request or expired request returns reschedule_request_changed. Without that request ID, the token returned for the old booking shows the cancelled booking, so a retry after a lost response gets 409 `booking_cancelled`; tokens from booking emails open the new booking (and would move it again). Group seats require an Idempotency-Key; an exact replay returns the same successor seat without a new manage token.
+         * @description Cancels the booking and books the new time in one step. The new time may overlap the old one. A paid booking keeps its duration and payment without another charge or a refund. Returns the new booking and its manage token. Invitee moves are limited across the entire chain (default five); reaching the instance limit returns 409 `booking_reschedule_limit`, while cancellation stays available. Host moves do not consume that limit. When answering a host request, pass pendingReschedule.id as rescheduleRequestId: an identical pick replay returns the saved successor with manageToken null; a changed answer, replaced request or expired request returns reschedule_request_changed. Without that request ID, the token returned for the old booking shows the cancelled booking, so a retry after a lost response gets 409 `booking_cancelled`; tokens from booking emails open the new booking (and would move it again). Group seats require an Idempotency-Key; an exact replay returns the same successor seat without a new manage token.
          */
         post: operations["rescheduleManagedBooking"];
         delete?: never;
@@ -1192,7 +1235,7 @@ export interface paths {
         };
         /**
          * Times the booking can move to
-         * @description The slots the booking behind the manage token can be rescheduled to, fully inside [start, end]: its event type's slots with the booking itself ignored, so they may overlap its current time. The same range limits as public slots (at most 62 days).
+         * @description The slots the booking behind the manage token can be rescheduled to, fully inside [start, end]: its event type's slots with the booking itself ignored, so they may overlap its current time. Paid bookings keep their original duration. The same range limits as public slots (at most 62 days).
          */
         get: {
             parameters: {
@@ -1349,7 +1392,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The caller's connected Google and Microsoft accounts and calendars */
+        /**
+         * List the caller's connected accounts and calendars
+         * @description Browser sessions include the owner's CalDAV connections. API keys receive Google and Microsoft connections. The default destination calendar ID is returned only when its calendar is visible in the list.
+         */
         get: {
             parameters: {
                 query?: never;
@@ -1359,7 +1405,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Connection metadata only; never OAuth credentials */
+                /** @description Connection metadata without provider credentials */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -3006,6 +3052,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations/{organizationId}/provisioning/sso-binding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the active team’s SCIM-to-SSO provider binding
+         * @description Requires a current verified owner or administrator browser session in the path team. Omit Authorization. A team without a SCIM connection has null connectionId, providerId and revision.
+         */
+        get: operations["getScimSsoBinding"];
+        /**
+         * Set or clear the SCIM-to-SSO provider binding
+         * @description Requires a current verified owner browser session in the path team, exact same-origin Origin, the expected organization header and fresh administration proof. Omit Authorization. Send a null providerId to clear the binding.
+         */
+        put: operations["setScimSsoBinding"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organizationId}/provisioning/users/{scimUserId}/renew-claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Renew an expired directory enrollment claim
+         * @description Fixture-only. Requires a verified current owner in the active team, exact same-origin Origin, the expected organization header and fresh administration proof. Omit Authorization. A successful renewal creates a new invitation-free claim for the same active User.
+         */
+        post: operations["renewScimClaim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/profile": {
         parameters: {
             query?: never;
@@ -3072,7 +3162,7 @@ export interface paths {
         };
         /**
          * Create or replace the caller's profile
-         * @description The time zone and locale are stored normalized (europe/berlin → Europe/Berlin).
+         * @description The time zone and locale are stored normalized (europe/berlin → Europe/Berlin). Omitted clock and weekStart keep their existing values, or start at auto on a new profile.
          */
         put: operations["updateProfile"];
         post?: never;
@@ -3111,7 +3201,7 @@ export interface paths {
         };
         /**
          * Read a public personal routing form
-         * @description Set ROUTING_FORMS_ENABLED=true to enable routing forms, which are off by default. This operation returns routing_forms_disabled while routing forms are off. Reads the current published version and its ordered questions for an enabled form. Anonymous access is allowed. A supplied bearer must be a valid read, bookings or full API key.
+         * @description Routing forms are on by default. Set ROUTING_FORMS_ENABLED=false to turn them off. This operation returns routing_forms_disabled while routing forms are off. Reads the current published version and its ordered questions for an enabled form. Anonymous access is allowed. A supplied bearer must be a valid read, bookings or full API key.
          */
         get: operations["getPublicRoutingForm"];
         put?: never;
@@ -3133,7 +3223,7 @@ export interface paths {
         put?: never;
         /**
          * Submit answers to a public personal routing form
-         * @description Set ROUTING_FORMS_ENABLED=true to enable routing forms, which are off by default. This operation returns routing_forms_disabled while routing forms are off. Routes answers for the specified published version and returns a message or an expiring continuation with its private URL. Fetch the current public form again after routing_form_changed. Anonymous access is allowed. A supplied bearer must be a valid bookings or full API key.
+         * @description Routing forms are on by default. Set ROUTING_FORMS_ENABLED=false to turn them off. This operation returns routing_forms_disabled while routing forms are off. Routes answers for the specified published version and returns a message or an expiring continuation with its private URL. Fetch the current public form again after routing_form_changed. Anonymous access is allowed. A supplied bearer must be a valid bookings or full API key.
          */
         post: operations["routeLead"];
         delete?: never;
@@ -3151,7 +3241,7 @@ export interface paths {
         };
         /**
          * Read a public team routing form
-         * @description Set ROUTING_FORMS_ENABLED=true to enable routing forms, which are off by default. This operation returns routing_forms_disabled while routing forms are off. Reads the current published version and its ordered questions for an enabled form. Anonymous access is allowed. A supplied bearer must be a valid read, bookings or full API key.
+         * @description Routing forms are on by default. Set ROUTING_FORMS_ENABLED=false to turn them off. This operation returns routing_forms_disabled while routing forms are off. Reads the current published version and its ordered questions for an enabled form. Anonymous access is allowed. A supplied bearer must be a valid read, bookings or full API key.
          */
         get: operations["getPublicTeamRoutingForm"];
         put?: never;
@@ -3173,7 +3263,7 @@ export interface paths {
         put?: never;
         /**
          * Submit answers to a public team routing form
-         * @description Set ROUTING_FORMS_ENABLED=true to enable routing forms, which are off by default. This operation returns routing_forms_disabled while routing forms are off. Routes answers for the specified published version and returns a message or an expiring continuation with its private URL. Fetch the current public form again after routing_form_changed. Anonymous access is allowed. A supplied bearer must be a valid bookings or full API key.
+         * @description Routing forms are on by default. Set ROUTING_FORMS_ENABLED=false to turn them off. This operation returns routing_forms_disabled while routing forms are off. Routes answers for the specified published version and returns a message or an expiring continuation with its private URL. Fetch the current public form again after routing_form_changed. Anonymous access is allowed. A supplied bearer must be a valid bookings or full API key.
          */
         post: operations["routeTeamLead"];
         delete?: never;
@@ -3357,6 +3447,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/{handle}/{slug}/checkout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reserve a paid time and start Stripe Checkout
+         * @description Paid personal events only. Matching replays keep the original hold and Session. Stripe-hosted Checkout collects payment.
+         */
+        post: operations["startPublicCheckout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/{handle}/{slug}/slots": {
         parameters: {
             query?: never;
@@ -3510,6 +3620,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/checkout/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release an unpaid reservation
+         * @description Use the private status capability from checkout creation. Checking a Stripe return changes no booking.
+         */
+        post: operations["cancelPublicCheckout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/checkout/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a private paid booking attempt
+         * @description Use the private status capability from checkout creation. Checking a Stripe return changes no booking.
+         */
+        post: operations["getPublicCheckoutStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/meeting-polls/enroll": {
         parameters: {
             query?: never;
@@ -3623,6 +3773,26 @@ export interface paths {
         put?: never;
         /** Withdraw your ballot and opt out of poll mail */
         post: operations["withdrawMeetingPollVote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/teams/{handle}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A team’s public booking directory
+         * @description The saved public name, exact-case slug and listed event summaries of an opted-in team. An enabled team with no eligible events returns an empty list. Hidden events remain accessible only through their existing direct or private links.
+         */
+        get: operations["getPublicTeam"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3963,7 +4133,7 @@ export interface paths {
         put?: never;
         /**
          * Book a slot through a routing continuation
-         * @description Books the event selected by the private route capability. Anonymous access is allowed. A supplied bearer must be a valid bookings or full API key. New routed bookings require ROUTING_FORMS_ENABLED=true (off by default). An exact committed replay with the same capability, Idempotency-Key and booking authority still succeeds after expiry or disablement.
+         * @description Books the event selected by the private route capability. Anonymous access is allowed. A supplied bearer must be a valid bookings or full API key. New routed bookings require routing forms to be enabled, which is the default. An exact committed replay with the same capability, Idempotency-Key and booking authority still succeeds after expiry or disablement.
          */
         post: operations["createRoutedBooking"];
         delete?: never;
@@ -3983,7 +4153,7 @@ export interface paths {
         put?: never;
         /**
          * Resolve a routing continuation
-         * @description Set ROUTING_FORMS_ENABLED=true to enable routing forms, which are off by default. This operation returns routing_forms_disabled while routing forms are off. Reads the selected event's current booking fields and editable prefill. The capability expires 30 minutes after issuance. Reads do not consume or renew it. Anonymous access is allowed. A supplied bearer must be a valid bookings or full API key.
+         * @description Routing forms are on by default. Set ROUTING_FORMS_ENABLED=false to turn them off. This operation returns routing_forms_disabled while routing forms are off. Reads the selected event's current booking fields and editable prefill. The capability expires 30 minutes after issuance. Reads do not consume or renew it. Anonymous access is allowed. A supplied bearer must be a valid bookings or full API key.
          */
         post: operations["resolveRoutingContinuation"];
         delete?: never;
@@ -4003,7 +4173,7 @@ export interface paths {
         put?: never;
         /**
          * Find slots for the selected event
-         * @description Set ROUTING_FORMS_ENABLED=true to enable routing forms, which are off by default. This operation returns routing_forms_disabled while routing forms are off. Offers ordinary availability in the given instant range for the event selected by the capability. Availability may change. Anonymous access is allowed. A supplied bearer must be a valid bookings or full API key.
+         * @description Routing forms are on by default. Set ROUTING_FORMS_ENABLED=false to turn them off. This operation returns routing_forms_disabled while routing forms are off. Offers ordinary availability in the given instant range for the event selected by the capability. Availability may change. Anonymous access is allowed. A supplied bearer must be a valid bookings or full API key.
          */
         post: operations["findRoutedSlots"];
         delete?: never;
@@ -4021,13 +4191,13 @@ export interface paths {
         };
         /**
          * List routing forms
-         * @description Set ROUTING_FORMS_ENABLED=true to enable routing forms, which are off by default. This operation returns routing_forms_disabled while routing forms are off. Personal owners and current team owners/admins manage forms in their active organization. Reads require read/full API-key scope; writes require full scope. Session writes require X-Expected-Organization-Id and same-origin Origin/Referer checks. Create accepts an optional requestId UUID for safe retries; update/archive require the last-read expectedRevision.
+         * @description Routing forms are on by default. Set ROUTING_FORMS_ENABLED=false to turn them off. This operation returns routing_forms_disabled while routing forms are off. Personal owners and current team owners/admins manage forms in their active organization. Reads require read/full API-key scope; writes require full scope. Session writes require X-Expected-Organization-Id and same-origin Origin/Referer checks. Create accepts an optional requestId UUID for safe retries; update/archive require the last-read expectedRevision.
          */
         get: operations["listRoutingForms"];
         put?: never;
         /**
          * Create a routing form
-         * @description Set ROUTING_FORMS_ENABLED=true to enable routing forms, which are off by default. This operation returns routing_forms_disabled while routing forms are off. Personal owners and current team owners/admins manage forms in their active organization. Reads require read/full API-key scope; writes require full scope. Session writes require X-Expected-Organization-Id and same-origin Origin/Referer checks. Create accepts an optional requestId UUID for safe retries; update/archive require the last-read expectedRevision.
+         * @description Routing forms are on by default. Set ROUTING_FORMS_ENABLED=false to turn them off. This operation returns routing_forms_disabled while routing forms are off. Personal owners and current team owners/admins manage forms in their active organization. Reads require read/full API-key scope; writes require full scope. Session writes require X-Expected-Organization-Id and same-origin Origin/Referer checks. Create accepts an optional requestId UUID for safe retries; update/archive require the last-read expectedRevision.
          */
         post: operations["createRoutingForm"];
         delete?: never;
@@ -4045,21 +4215,21 @@ export interface paths {
         };
         /**
          * Get a routing form
-         * @description Set ROUTING_FORMS_ENABLED=true to enable routing forms, which are off by default. This operation returns routing_forms_disabled while routing forms are off. Personal owners and current team owners/admins manage forms in their active organization. Reads require read/full API-key scope; writes require full scope. Session writes require X-Expected-Organization-Id and same-origin Origin/Referer checks. Create accepts an optional requestId UUID for safe retries; update/archive require the last-read expectedRevision.
+         * @description Routing forms are on by default. Set ROUTING_FORMS_ENABLED=false to turn them off. This operation returns routing_forms_disabled while routing forms are off. Personal owners and current team owners/admins manage forms in their active organization. Reads require read/full API-key scope; writes require full scope. Session writes require X-Expected-Organization-Id and same-origin Origin/Referer checks. Create accepts an optional requestId UUID for safe retries; update/archive require the last-read expectedRevision.
          */
         get: operations["getRoutingForm"];
         put?: never;
         post?: never;
         /**
          * Archive a routing form
-         * @description Set ROUTING_FORMS_ENABLED=true to enable routing forms, which are off by default. This operation returns routing_forms_disabled while routing forms are off. Personal owners and current team owners/admins manage forms in their active organization. Reads require read/full API-key scope; writes require full scope. Session writes require X-Expected-Organization-Id and same-origin Origin/Referer checks. Create accepts an optional requestId UUID for safe retries; update/archive require the last-read expectedRevision.
+         * @description Routing forms are on by default. Set ROUTING_FORMS_ENABLED=false to turn them off. This operation returns routing_forms_disabled while routing forms are off. Personal owners and current team owners/admins manage forms in their active organization. Reads require read/full API-key scope; writes require full scope. Session writes require X-Expected-Organization-Id and same-origin Origin/Referer checks. Create accepts an optional requestId UUID for safe retries; update/archive require the last-read expectedRevision.
          */
         delete: operations["archiveRoutingForm"];
         options?: never;
         head?: never;
         /**
          * Update a routing form
-         * @description Set ROUTING_FORMS_ENABLED=true to enable routing forms, which are off by default. This operation returns routing_forms_disabled while routing forms are off. Personal owners and current team owners/admins manage forms in their active organization. Reads require read/full API-key scope; writes require full scope. Session writes require X-Expected-Organization-Id and same-origin Origin/Referer checks. Create accepts an optional requestId UUID for safe retries; update/archive require the last-read expectedRevision.
+         * @description Routing forms are on by default. Set ROUTING_FORMS_ENABLED=false to turn them off. This operation returns routing_forms_disabled while routing forms are off. Personal owners and current team owners/admins manage forms in their active organization. Reads require read/full API-key scope; writes require full scope. Session writes require X-Expected-Organization-Id and same-origin Origin/Referer checks. Create accepts an optional requestId UUID for safe retries; update/archive require the last-read expectedRevision.
          */
         patch: operations["updateRoutingForm"];
         trace?: never;
@@ -4075,7 +4245,7 @@ export interface paths {
         put?: never;
         /**
          * Preview a routing form draft
-         * @description Set ROUTING_FORMS_ENABLED=true to enable routing forms, which are off by default. This operation returns routing_forms_disabled while routing forms are off. Personal owners and current team owners/admins can preview the current draft in their active organization. API keys require full scope. Supply answers keyed by question UUID. Returns the draft revision, rule and condition matches, and any target eligibility failures. Preview is read-only, with no stored answers, route capabilities or notifications. Session requests require a same-origin Origin/Referer.
+         * @description Routing forms are on by default. Set ROUTING_FORMS_ENABLED=false to turn them off. This operation returns routing_forms_disabled while routing forms are off. Personal owners and current team owners/admins can preview the current draft in their active organization. API keys require full scope. Supply answers keyed by question UUID. Returns the draft revision, rule and condition matches, and any target eligibility failures. Preview is read-only, with no stored answers, route capabilities or notifications. Session requests require a same-origin Origin/Referer.
          */
         post: operations["previewRoutingForm"];
         delete?: never;
@@ -4095,7 +4265,7 @@ export interface paths {
         put?: never;
         /**
          * Publish a routing form
-         * @description Set ROUTING_FORMS_ENABLED=true to enable routing forms, which are off by default. This operation returns routing_forms_disabled while routing forms are off. Personal owners and current team owners/admins can publish forms in their active organization. API keys require full scope. Session writes require X-Expected-Organization-Id and same-origin Origin/Referer checks. Supply the last-read expectedRevision. Publication leaves enabled unchanged and revalidates all targets and mappings. Unsupported targets, including group and payment-required events, and invalid mappings return invalid_routing_target. Reuse the optional requestId UUID with identical input to return the original version and the current form. Changed input with the same key returns idempotency_key_reused.
+         * @description Routing forms are on by default. Set ROUTING_FORMS_ENABLED=false to turn them off. This operation returns routing_forms_disabled while routing forms are off. Personal owners and current team owners/admins can publish forms in their active organization. API keys require full scope. Session writes require X-Expected-Organization-Id and same-origin Origin/Referer checks. Supply the last-read expectedRevision. Publication leaves enabled unchanged and revalidates all targets and mappings. Unsupported targets, including group and payment-required events, and invalid mappings return invalid_routing_target. Reuse the optional requestId UUID with identical input to return the original version and the current form. Changed input with the same key returns idempotency_key_reused.
          */
         post: operations["publishRoutingForm"];
         delete?: never;
@@ -4514,7 +4684,7 @@ export interface paths {
         put?: never;
         /**
          * Queue one sample notification through the delivery outbox
-         * @description At most five authorized attempts per organization per minute, shared with MCP on this server; refused (403) and unknown-destination (404) calls are not counted. Returns 409 slack_test_pending while a sample is pending.
+         * @description At most five authorized attempts per organization per minute, shared with MCP on this server. An exhausted budget returns 429 after authorization, before the destination lookup. Refused (403) and unknown-destination (404) calls are not counted. Returns 409 slack_test_pending while a sample is pending.
          */
         post: operations["testSlackDestination"];
         delete?: never;
@@ -4537,6 +4707,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    /** @description Request page-scoped selection proof when bulk cancellation is enabled */
+                    bulkSelection?: "true" | "false";
                     cursor?: string;
                     /** @description Only bookings ending after (exclusive) */
                     endAfter?: string;
@@ -4556,7 +4728,7 @@ export interface paths {
                     to?: string;
                 };
                 header?: {
-                    /** @description Optional team where the page opened; a still-authorized expected team with a different current space receives 409 reload guidance, otherwise 403 */
+                    /** @description Team where the page opened. Required when requesting a page proof; otherwise optional. A still-authorized expected team with a different current space receives 409 reload guidance, otherwise 403 */
                     "x-expected-organization-id"?: string;
                 };
                 path?: never;
@@ -4640,7 +4812,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["TeamAdminBooking"];
+                        "application/json": components["schemas"]["TeamAdminBookingDetail"];
                     };
                 };
                 /** @description Invalid parameters (invalid_request) */
@@ -4721,6 +4893,246 @@ export interface paths {
          * @description Requires a current verified team owner/admin browser session and a same-origin Origin or Referer. X-Expected-Organization-Id must match the team where the action started and the current session team. A caller who still owns or administers the expected team receives 409 organization_context_changed after switching to any other space, including personal or a member-only team; inaccessible expected teams retain the uniform 403. Cancels only a booking in that team before its start, queues the normal cancellation notifications, and preserves its saved hosts and conference organizer. Success returns {cancelled:true}; a retry after a committed cancellation returns 409 booking_already_cancelled without sending notifications again. Missing, inaccessible and already-started targets share team_management_access_denied. API keys and MCP OAuth tokens have no team-management access, including alongside a session cookie. This grants no host reschedule or private conference retry authority.
          */
         post: operations["cancelTeamBooking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/team/bookings/{id}/handoff-offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a handoff proposal or supersede its current version
+         * @description Creates an offer and queues a private link for each distinct mailbox. Supply the latest offer ID and version in previous to replace an existing offer. The source remains confirmed and this does not reserve the proposed slot. Requires DEPARTURE_HANDOFFS_ENABLED=true.
+         */
+        post: operations["createDepartureHandoffProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/team/bookings/{id}/handoff-offers/{offerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a handoff proposal and recipient delivery status
+         * @description Defaults to the latest version. Returns opaque recipient IDs, matching source attendee IDs, decisions and safe delivery states. Available to a current team owner or admin even if the mail queue is unavailable. Requires DEPARTURE_HANDOFFS_ENABLED=true.
+         */
+        get: operations["readDepartureHandoffProposal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/team/bookings/{id}/handoff-offers/{offerId}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply an explicitly approved booking handoff
+         * @description Requires a current owner/admin browser session and a same-origin write. Rechecks team authority, exact version, all recipient approvals, the currently offered slot and meeting eligibility in one transaction. Replays return the same limited receipt. Provider and mail work runs after commit. Requires DEPARTURE_HANDOFFS_ENABLED=true.
+         */
+        post: operations["applyDepartureHandoff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/team/bookings/{id}/handoff-offers/{offerId}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queue a new private link for one pending recipient
+         * @description Use the same Idempotency-Key to retry a request for the same recipient and version. The delivery worker revokes the older link when it claims the new send. Each mailbox can receive up to three sends for the source booking across versions. Requires DEPARTURE_HANDOFFS_ENABLED=true.
+         */
+        post: operations["resendDepartureHandoffProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/team/bookings/{id}/handoff-offers/{offerId}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw a handoff proposal version
+         * @description Revokes the private links for the exact version and leaves the source booking confirmed. Available even if the mail queue is unavailable. Requires DEPARTURE_HANDOFFS_ENABLED=true.
+         */
+        post: operations["withdrawDepartureHandoffProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/team/bookings/{id}/handoff-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview one booking handoff and read its current consent or receipt
+         * @description Reads one exact slot on the event type’s current grid. Does not reserve time, send consent links, or change a booking. Returns limited consent counts or a committed receipt with aggregate attendee mail status from the same team. Accepted means the mail server accepted all attendee messages of that kind. Requires DEPARTURE_HANDOFFS_ENABLED=true.
+         */
+        get: operations["previewDepartureHandoff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/team/bookings/bulk-cancellations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the status of a team booking cancellation batch
+         * @description Unavailable until bulk cancellation is released. Requires a verified team owner/admin browser session and scopes the receipt to that account and team. Admitted results retain the preview order.
+         */
+        get: operations["getTeamBookingBulkCancellation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/team/bookings/bulk-cancellations/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm a previewed team booking cancellation batch
+         * @description Unavailable until bulk cancellation is released. Requires a verified team owner/admin browser session and a same-origin Origin or Referer. Submit only the issued ID in the path. Repeating confirmation returns the same batch and its current state.
+         */
+        post: operations["confirmTeamBookingBulkCancellation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/team/bookings/bulk-cancellations/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview cancellation of bookings selected from one team booking page
+         * @description Unavailable until bulk cancellation is released. A current verified team owner/admin browser session and same-origin Origin or Referer are required. Preview records the ordered selection and eligibility without cancelling bookings or queuing notifications.
+         */
+        post: operations["previewTeamBookingBulkCancellation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/team/bookings/handoff-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a bounded departure handoff run
+         * @description Explicitly opts into processing eligible, approved offers for a departed team member. Retry the same request with the same runId. Requires DEPARTURE_HANDOFFS_ENABLED=true.
+         */
+        post: operations["startDepartureHandoffRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/team/bookings/handoff-runs/{runId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a departure handoff run
+         * @description Returns the bounded run receipt without private participant or provider details. Requires DEPARTURE_HANDOFFS_ENABLED=true.
+         */
+        get: operations["readDepartureHandoffRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/team/bookings/handoff-runs/{runId}/control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause, resume or stop a departure handoff run
+         * @description A pause or stop takes effect before the next booking transaction. Resume continues only a paused run. Requires DEPARTURE_HANDOFFS_ENABLED=true.
+         */
+        post: operations["controlDepartureHandoffRun"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5167,7 +5579,7 @@ export interface paths {
         put?: never;
         /**
          * Bind delegated SSO proof to an owned team credential
-         * @description Requires fresh SSO step-up in the current team. Returns 404 sso_disabled while SSO_OIDC_ENABLED is off.
+         * @description Requires fresh SSO step-up in the current team. Returns 404 sso_disabled while both protocols are off.
          */
         post: operations["bindSsoDelegation"];
         delete?: never;
@@ -5188,7 +5600,7 @@ export interface paths {
         post?: never;
         /**
          * Revoke the caller’s exact SSO delegation
-         * @description Requires a current team browser session. Stays available while SSO_OIDC_ENABLED is off.
+         * @description Requires a current team browser session. Stays available while the protocol settings are off.
          */
         delete: operations["revokeSsoDelegation"];
         options?: never;
@@ -5207,7 +5619,7 @@ export interface paths {
         put?: never;
         /**
          * Create or rotate a DNS domain challenge
-         * @description Verified team owner/admin browser session with fresh proof only. The TXT challenge is returned once; only its digest is stored. Returns 404 sso_disabled while SSO_OIDC_ENABLED is off.
+         * @description Verified team owner/admin browser session with fresh proof only. The TXT challenge is returned once; only its digest is stored. Returns 404 sso_disabled while both protocol settings are off.
          */
         post: operations["createSsoDomainChallenge"];
         delete?: never;
@@ -5228,7 +5640,7 @@ export interface paths {
         post?: never;
         /**
          * Retire a domain claim
-         * @description Verified team owner/admin browser session with fresh proof and expected generation. Stays available while SSO_OIDC_ENABLED is off.
+         * @description Verified team owner/admin browser session with fresh proof and expected generation. Stays available while both protocol settings are off.
          */
         delete: operations["deleteSsoDomain"];
         options?: never;
@@ -5247,7 +5659,7 @@ export interface paths {
         put?: never;
         /**
          * Verify an exact domain through trusted DNS
-         * @description Verified team owner/admin browser session with fresh proof and expected generation. DNS errors return unknown status. Returns 404 sso_disabled while SSO_OIDC_ENABLED is off.
+         * @description Verified team owner/admin browser session with fresh proof and expected generation. DNS errors return unknown status. Returns 404 sso_disabled while both protocol settings are off.
          */
         post: operations["verifySsoDomain"];
         delete?: never;
@@ -5265,12 +5677,12 @@ export interface paths {
         };
         /**
          * Read the current team SSO policy
-         * @description Owner/admin only; read/full API key or authorized MCP OAuth. An unconfigured team has invitation-only admission and no SSO requirement. OIDC SSO is off unless the operator sets SSO_OIDC_ENABLED=true; while off, this read still answers for stored configuration.
+         * @description Owner/admin only; read/full API key or authorized MCP OAuth. An unconfigured team has invitation-only admission and no SSO requirement. This read remains available while both SSO protocol settings are off.
          */
         get: operations["getSsoPolicy"];
         /**
          * Set the current team SSO policy
-         * @description Requires a verified team owner or administrator browser session and fresh administration proof. An enrolled owner can spend recovery authority to turn off enforcement without enabling JIT. While SSO_OIDC_ENABLED is off, requiring SSO or JIT admission returns 404 sso_disabled; turning the requirement off stays available.
+         * @description Requires a verified team owner or administrator browser session and fresh administration proof. An enrolled owner can spend recovery authority to turn off enforcement without enabling JIT. Starting enforcement requires a usable provider on an enabled protocol. Enabling JIT requires at least one protocol to be on. Turning the requirement off stays available.
          */
         put: operations["setSsoPolicy"];
         post?: never;
@@ -5289,13 +5701,13 @@ export interface paths {
         };
         /**
          * List safe SSO provider drafts for the current team
-         * @description Owner/admin only; read/full API key or authorized MCP OAuth. OIDC SSO is off unless the operator sets SSO_OIDC_ENABLED=true; while off, this read still answers for stored configuration. Follow nextCursor for all providers. Opaque links and generations are only returned to browser sessions. Configuration, secrets, raw metadata and identity claims are never returned. Objects and status strings may gain values.
+         * @description Owner/admin only; read/full API key or authorized MCP OAuth. This read remains available while both SSO protocol settings are off. Follow nextCursor for all providers. Opaque links and generations are only returned to browser sessions. Configuration, secrets, raw metadata and identity claims are never returned. Objects and status strings may gain values.
          */
         get: operations["listSsoProviders"];
         put?: never;
         /**
          * Create a disabled SSO provider draft
-         * @description Verified team owner/admin browser session with fresh proof. An enrolled owner can spend one recovery grant on an enforced team. Provider credentials and raw metadata are write-only. Returns 404 sso_disabled when the requested protocol is off. SAML is unavailable.
+         * @description Verified team owner/admin browser session with fresh proof. An enrolled owner can spend one recovery grant on an enforced team. Provider credentials and raw metadata are write-only. Returns 404 sso_disabled when the requested protocol is off.
          */
         post: operations["createSsoProvider"];
         delete?: never;
@@ -5316,14 +5728,14 @@ export interface paths {
         post?: never;
         /**
          * Retire an SSO provider
-         * @description Verified team owner/admin browser session with fresh proof and expected revision. An enforced team must keep a usable provider. An authorized repeat retirement is idempotent. Stays available while SSO_OIDC_ENABLED is off.
+         * @description Verified team owner/admin browser session with fresh proof and expected revision. An enforced team must keep a usable provider. An authorized repeat retirement is idempotent. Stays available while the provider’s protocol setting is off.
          */
         delete: operations["deleteSsoProvider"];
         options?: never;
         head?: never;
         /**
          * Update an SSO provider draft
-         * @description Verified team owner/admin browser session with fresh proof and expected revision. An enrolled owner can spend one recovery grant on an enforced team. Omitted secrets are preserved. Provider credentials and raw metadata are write-only. Returns 404 sso_disabled when the requested protocol is off. SAML is unavailable.
+         * @description Verified team owner/admin browser session with fresh proof and expected revision. An enrolled owner can spend one recovery grant on an enforced team. Omitted secrets are preserved. Provider credentials and raw metadata are write-only. Returns 404 sso_disabled when the requested protocol is off.
          */
         patch: operations["updateSsoProvider"];
         trace?: never;
@@ -5359,12 +5771,12 @@ export interface paths {
         put?: never;
         /**
          * Start explicit linking of the caller’s SSO identity
-         * @description Current team member browser session with independent mailbox proof. Follow the authorization URL in the same browser and explicitly complete the pending link. Returns 404 sso_disabled when the provider protocol is off.
+         * @description Current team member browser session with independent mailbox proof. Follow the authorization URL in the same browser and explicitly complete the pending link. Returns 404 sso_disabled when the provider protocol is off. Explicit SCIM enrollment is unavailable in production.
          */
         post: operations["linkSsoAccount"];
         /**
          * Retire the caller’s exact SSO identity link
-         * @description Current team member browser session with independent mailbox proof and the link ID and generation from /me. Stays available while SSO_OIDC_ENABLED is off.
+         * @description Current team member browser session with independent mailbox proof and the link ID and generation from /me. Stays available while the protocol setting is off.
          */
         delete: operations["unlinkSsoAccount"];
         options?: never;
@@ -5384,7 +5796,7 @@ export interface paths {
         post?: never;
         /**
          * Retire another member’s exact SSO identity link
-         * @description Team owner/admin browser session with fresh administration proof and the link generation from the provider inventory. Another owner must retire an owner’s link. Stays available while SSO_OIDC_ENABLED is off.
+         * @description Team owner/admin browser session with fresh administration proof and the link generation from the provider inventory. Another owner must retire an owner’s link. Stays available while the protocol setting is off.
          */
         delete: operations["removeSsoIdentityLink"];
         options?: never;
@@ -5423,7 +5835,7 @@ export interface paths {
         put?: never;
         /**
          * Nominate a current team owner for SSO recovery
-         * @description Requires a team owner browser session and fresh administration proof. Returns 404 sso_disabled while SSO_OIDC_ENABLED is off.
+         * @description Requires a team owner browser session and fresh administration proof. Returns 404 sso_disabled while both protocol settings are off.
          */
         post: operations["configureSsoRecovery"];
         delete?: never;
@@ -5443,7 +5855,7 @@ export interface paths {
         put?: never;
         /**
          * Accept the caller’s SSO recovery nomination
-         * @description Requires the nominated owner’s browser session and independent mailbox proof. Returns 404 sso_disabled while SSO_OIDC_ENABLED is off.
+         * @description Requires the nominated owner’s browser session and independent mailbox proof. Returns 404 sso_disabled while both protocol settings are off.
          */
         post: operations["acceptSsoRecoveryEnrollment"];
         delete?: never;
@@ -5463,7 +5875,7 @@ export interface paths {
         put?: never;
         /**
          * Start SSO recovery for the specified team
-         * @description Requires an enrolled owner’s browser session and fresh mailbox proof. Permits inspecting SSO configuration and one provider repair write or one write turning off enforcement. Stays available while SSO_OIDC_ENABLED is off.
+         * @description Requires an enrolled owner’s browser session and fresh mailbox proof. Permits inspecting SSO configuration and one provider repair write or one write turning off enforcement. Stays available while both protocol settings are off.
          */
         post: operations["useSsoRecovery"];
         delete?: never;
@@ -5591,6 +6003,160 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/teams/{teamId}/members/{memberId}/custom-role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the current custom assignment for an eligible team member */
+        get: operations["getCustomTeamRoleAssignment"];
+        /** Set or clear a current member’s custom role */
+        put: operations["assignCustomTeamRole"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teams/{teamId}/ownership-transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the active team ownership offer visible to the caller
+         * @description Only the original participants can read names or check the terminal state of an already known offer. Another owner can see the pending offer deadline and revoke it.
+         */
+        get: operations["getOwnershipTransfer"];
+        put?: never;
+        /**
+         * Offer ownership of the active team to a current member
+         * @description Requires a current owner, exact same-instance Origin, and fresh proof. Roles change only when the recipient confirms.
+         */
+        post: operations["createOwnershipTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teams/{teamId}/ownership-transfer/{transferId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept an ownership offer as its named recipient
+         * @description Requires exact same-instance Origin and fresh proof. Both team roles are updated together.
+         */
+        post: operations["confirmOwnershipTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teams/{teamId}/ownership-transfer/{transferId}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline an ownership offer as its named recipient
+         * @description Requires exact same-instance Origin. The offer closes without changing either role.
+         */
+        post: operations["declineOwnershipTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teams/{teamId}/ownership-transfer/{transferId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke an ownership offer as a current owner
+         * @description Requires exact same-instance Origin. No role changes take effect.
+         */
+        post: operations["revokeOwnershipTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teams/{teamId}/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the current browser session’s team-wide permission decisions */
+        get: operations["getTeamPermissions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teams/{teamId}/permissions-mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview the team’s custom role setting and affected memberships */
+        get: operations["getCustomTeamPermissionsMode"];
+        /** Enable or disable custom roles for a team */
+        put: operations["setCustomTeamPermissionsMode"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teams/{teamId}/permissions/renew": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Explicitly renew the browser’s authorization for the current team */
+        post: operations["renewCustomTeamPermissions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/teams/{teamId}/readiness": {
         parameters: {
             query?: never;
@@ -5675,6 +6241,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/teams/{teamId}/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the team’s active custom roles */
+        get: operations["listCustomTeamRoles"];
+        put?: never;
+        /** Create a custom role and publish its first revision */
+        post: operations["createCustomTeamRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teams/{teamId}/roles/{roleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a custom role and its published revision */
+        get: operations["getCustomTeamRole"];
+        put?: never;
+        post?: never;
+        /** Archive a custom role with no current assignments */
+        delete: operations["archiveCustomTeamRole"];
+        options?: never;
+        head?: never;
+        /** Publish a new immutable revision of a custom role */
+        patch: operations["publishCustomTeamRole"];
+        trace?: never;
+    };
     "/api/v1/webhooks": {
         parameters: {
             query?: never;
@@ -5731,6 +6334,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/webhooks/{id}/end-secret-grace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End webhook secret rotation grace immediately
+         * @description Deletes the previous signing secret. Subsequent deliveries use only the current secret. Repeating the call when there is no previous secret succeeds.
+         */
+        post: operations["endWebhookSecretGrace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/webhooks/{id}/rotate-secret": {
         parameters: {
             query?: never;
@@ -5740,7 +6363,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Replace the signing secret and reveal it once */
+        /**
+         * Rotate the signing secret and reveal the new secret once
+         * @description Optional gracePeriodHours is an integer from 0 to 168 and defaults to 0. With 0, only the new secret signs deliveries immediately. With a positive duration, both the new and immediately preceding secrets sign deliveries until graceEndsAt.
+         */
         post: operations["rotateWebhookSecret"];
         delete?: never;
         options?: never;
@@ -5757,13 +6383,13 @@ export interface paths {
         };
         /**
          * List the booking workflows of the owner the caller acts as
-         * @description The operator can enable booking workflows with WORKFLOWS_ENABLED=true. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Requires full or read API-key scope. Name the owner explicitly: ownerKind=personal with your user ID in your personal organization, or ownerKind=team with the team ID while acting in that team as a current owner or admin. Any other owner, existing or not, gets the same 403 insufficient_role. Deleted workflows are not listed. Oldest first, by time-ordered ID; pass nextCursor as cursor with the same owner for the next page.
+         * @description Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Requires full or read API-key scope. Name the owner explicitly: ownerKind=personal with your user ID in your personal organization, or ownerKind=team with the team ID while acting in that team as a current owner or admin. Any other owner, existing or not, gets the same 403 insufficient_role. Deleted workflows are not listed. Oldest first, by time-ordered ID; pass nextCursor as cursor with the same owner for the next page.
          */
         get: operations["listWorkflows"];
         put?: never;
         /**
          * Create a booking workflow
-         * @description The operator can enable booking workflows with WORKFLOWS_ENABLED=true. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Requires full API-key scope. Name your personal owner or a team you currently own or administer in the active organization. Retain idempotencyKey for retries: the same normalized request returns the stored definition, while changed input conflicts. IDs are server-generated; caller-supplied IDs and unknown fields are rejected. Webhook actions require an active endpoint in the acting organization subscribed to workflow.executed. Creation does not send mail.
+         * @description Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Requires full API-key scope. Name your personal owner or a team you currently own or administer in the active organization. Retain idempotencyKey for retries: the same normalized request returns the stored definition, while changed input conflicts. IDs are server-generated; caller-supplied IDs and unknown fields are rejected. Webhook actions require an active endpoint in the acting organization subscribed to workflow.executed. Creation does not send mail.
          */
         post: operations["createWorkflow"];
         delete?: never;
@@ -5781,21 +6407,21 @@ export interface paths {
         };
         /**
          * Read one booking workflow
-         * @description The operator can enable booking workflows with WORKFLOWS_ENABLED=true. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Requires full or read API-key scope. Returns a workflow of the owner the caller acts as in its current organization: its own personal workflow, or a team workflow while it is a current owner or admin of that team. A missing, deleted or malformed ID, another owner's workflow and a workflow of another organization all get the same 404 workflow_not_found.
+         * @description Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Requires full or read API-key scope. Returns a workflow of the owner the caller acts as in its current organization: its own personal workflow, or a team workflow while it is a current owner or admin of that team. A missing, deleted or malformed ID, another owner's workflow and a workflow of another organization all get the same 404 workflow_not_found.
          */
         get: operations["getWorkflow"];
         put?: never;
         post?: never;
         /**
          * Delete a booking workflow
-         * @description The operator can enable booking workflows with WORKFLOWS_ENABLED=true. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Requires full API-key scope and expectedRevision. Tombstones the definition and retires its pending runs. Repeated authorized deletion is safe. Missing, foreign and mismatched owner contexts return workflow_not_found. Revisions and creation keys remain with the tombstone; existing minimal history follows retention.
+         * @description Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Requires full API-key scope and expectedRevision. Tombstones the definition and retires its pending runs. Repeated authorized deletion is safe. Missing, foreign and mismatched owner contexts return workflow_not_found. Revisions and creation keys remain with the tombstone; existing minimal history follows retention.
          */
         delete: operations["deleteWorkflow"];
         options?: never;
         head?: never;
         /**
          * Edit, enable or disable a booking workflow
-         * @description The operator can enable booking workflows with WORKFLOWS_ENABLED=true. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Requires full API-key scope. Supply expectedRevision and the fields to change. Content edits append an immutable revision; changing only enabled preserves the revision. A stale revision conflicts. Missing, foreign and mismatched owner contexts return workflow_not_found. Disabling or enabling changes no existing booking enrollment or execution. Webhook actions require an active endpoint in the acting organization subscribed to workflow.executed.
+         * @description Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Requires full API-key scope. Supply expectedRevision and the fields to change. Content edits append an immutable revision; changing only enabled preserves the revision. A stale revision conflicts. Missing, foreign and mismatched owner contexts return workflow_not_found. Disabling or enabling changes no existing booking enrollment or execution. Webhook actions require an active endpoint in the acting organization subscribed to workflow.executed.
          */
         patch: operations["updateWorkflow"];
         trace?: never;
@@ -5809,7 +6435,7 @@ export interface paths {
         };
         /**
          * List finished runs of a booking workflow
-         * @description The operator can enable booking workflows with WORKFLOWS_ENABLED=true. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Requires full or read API-key scope and personal ownership or current team owner/admin access in the active organization. Returns metadata and aggregate outcomes only, newest first. Pass nextCursor as cursor with the same workflow for the next page. Missing, deleted, malformed and inaccessible workflow IDs return workflow_not_found.
+         * @description Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Requires full or read API-key scope and personal ownership or current team owner/admin access in the active organization. Returns metadata and aggregate outcomes only, newest first. Pass nextCursor as cursor with the same workflow for the next page. Missing, deleted, malformed and inaccessible workflow IDs return workflow_not_found.
          */
         get: operations["listWorkflowRuns"];
         put?: never;
@@ -5831,7 +6457,7 @@ export interface paths {
         put?: never;
         /**
          * Preview a booking workflow with synthetic data
-         * @description The operator can enable booking workflows with WORKFLOWS_ENABLED=true. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Requires full API-key scope and current personal ownership or team owner/admin access in the active organization. Supply owner, the candidate definition fields and optional synthetic example values. Returns the match outcome, rendered email text and escaped HTML, and static estimates. Preview uses synthetic booking data and makes no deliveries.
+         * @description Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Requires full API-key scope and current personal ownership or team owner/admin access in the active organization. Supply owner, the candidate definition fields and optional synthetic example values. Returns the match outcome, rendered email text and escaped HTML, and static estimates. Preview uses synthetic booking data and makes no deliveries.
          */
         post: operations["previewWorkflow"];
         delete?: never;
@@ -5930,6 +6556,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AdmittedBulkCancellation: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            state: "queued" | "running" | "completed";
+        };
         ArchiveRoutingForm: {
             expectedRevision: number;
         };
@@ -5972,9 +6604,9 @@ export interface components {
             /** @description Stable dotted action, e.g. membership.role_changed. New actions may appear; ignore unknown ones. */
             action: string;
             actor: {
-                /** @description Stored user, API key, OAuth client or SCIM token ID, or a system service name; null for anonymous and external actors */
+                /** @description Stored user, API key, OAuth client, SCIM token or SCIM connection ID, or a system service name; null for anonymous and external actors */
                 id: string | null;
-                /** @description Who acted: user, api_key, oauth_client, system, scim_token, anonymous, external_api_key, external_oauth_client, external_user. New types may appear. */
+                /** @description Who acted: user, api_key, oauth_client, system, scim_token, scim_connection, anonymous, external_api_key, external_oauth_client, external_user. New types may appear. */
                 type: string;
             };
             credential: {
@@ -6143,6 +6775,11 @@ export interface components {
              * @enum {string}
              */
             managementPolicy?: "local_only_read_only";
+            /**
+             * @description Authenticated host reads only: the payment binding prevents cancellation, rescheduling and reschedule requests.
+             * @enum {boolean}
+             */
+            paidManagementUnavailable?: true;
             /** @description An outstanding host request to choose another time. The original booking stays confirmed and blocks its slot; expiry keeps the original time. */
             pendingReschedule?: {
                 /**
@@ -6222,10 +6859,14 @@ export interface components {
                 noShowMarkedBy: string | null;
             }[];
         };
-        /** @description Where the meeting happens. Details depend on the kind: `number` (phone), `address` (in_person), `url` (link) */
+        /** @description Where the meeting happens. Details depend on the kind: `number` (phone), `address` (in_person), `url` (link or a ready online meeting). A Teams join URL requires host access or the invitee’s booking capability. */
         BookingLocation: ({
             /** @enum {string} */
-            kind: "google_meet" | "zoom" | "phone" | "in_person" | "link";
+            kind: "google_meet" | "zoom" | "phone" | "in_person" | "link" | "microsoft_teams";
+            /** @description Microsoft Teams meeting state when available: join_url_pending, ready, teams_unavailable or writeback_failed. Clients must tolerate additional values. */
+            status?: unknown;
+            /** @description A ready Teams booking includes a validated HTTPS participant URL. */
+            url?: unknown;
         } & {
             [key: string]: unknown;
         }) | null;
@@ -6282,6 +6923,44 @@ export interface components {
             buttonTextColor: string | null;
             buttonTextContrast: number | null;
         };
+        BulkCancellationPreview: {
+            /** Format: uuid */
+            confirmationId: string;
+            /** Format: date-time */
+            expiresAt: string;
+            items: {
+                /** Format: uuid */
+                bookingId: string;
+                /** @enum {string} */
+                code: "eligible" | "already_cancelled" | "booking_started" | "booking_not_supported" | "booking_unavailable" | "booking_host_departed";
+            }[];
+        };
+        BulkCancellationStatus: {
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            state: "awaiting_confirmation";
+        } | (components["schemas"]["AdmittedBulkCancellation"] & {
+            counts: {
+                already_cancelled: number;
+                authorization_lost: number;
+                booking_host_departed: number;
+                booking_not_supported: number;
+                booking_started: number;
+                booking_unavailable: number;
+                cancelled: number;
+                pending: number;
+                processing_failed: number;
+            };
+            items: {
+                /** Format: uuid */
+                bookingId: string;
+                /** @enum {string} */
+                code: "pending" | "cancelled" | "already_cancelled" | "booking_started" | "booking_not_supported" | "booking_unavailable" | "booking_host_departed" | "authorization_lost" | "processing_failed";
+            }[];
+        });
         CalendarConnection: {
             accountEmail: string | null;
             calendars: {
@@ -6562,7 +7241,7 @@ export interface components {
                 /** @enum {string} */
                 operator: "equals";
                 /** @enum {string} */
-                value: "google_meet" | "zoom" | "phone" | "in_person" | "link";
+                value: "google_meet" | "zoom" | "phone" | "in_person" | "link" | "microsoft_teams";
             } | {
                 /** @enum {string} */
                 field: "guest_count";
@@ -6612,8 +7291,156 @@ export interface components {
                 type: "after_end";
             };
         };
+        CustomTeamRole: {
+            archived: boolean;
+            catalogueVersion: number;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            permissionIds: string[];
+            revision: number;
+        };
+        CustomTeamRoleAssignment: {
+            generation: number;
+            kind: string;
+            /** Format: uuid */
+            memberId: string;
+            revision: number | null;
+            /** Format: uuid */
+            roleId: string | null;
+        };
         DeleteWorkflowInput: {
             expectedRevision: number;
+        };
+        DepartureHandoffParticipantAnswer: {
+            /** @enum {string} */
+            decision: "accept" | "decline";
+        };
+        DepartureHandoffParticipantOffer: {
+            answers: {
+                label: string;
+                value: string | string[] | boolean;
+            }[];
+            current: {
+                /** Format: date-time */
+                end: string;
+                hostName: string | null;
+                location: {
+                    address?: string;
+                    /** @enum {string} */
+                    kind: "google_meet" | "zoom" | "phone" | "in_person" | "link" | "microsoft_teams";
+                } | null;
+                /** Format: date-time */
+                start: string;
+                timeZone: string;
+            };
+            /** Format: date-time */
+            expiresAt: string;
+            proposed: {
+                /** Format: date-time */
+                end: string;
+                hostName: string | null;
+                location: {
+                    address?: string;
+                    /** @enum {string} */
+                    kind: "google_meet" | "zoom" | "phone" | "in_person" | "link" | "microsoft_teams";
+                } | null;
+                /** Format: date-time */
+                start: string;
+                timeZone: string;
+            };
+            /** @enum {string} */
+            role: "booker" | "guest";
+            version: number;
+        };
+        DepartureHandoffPreview: {
+            /** @enum {string} */
+            issue?: "calendar_sync_unavailable" | "location_unavailable" | "handoff_offer_changed" | "handoff_source_ineligible" | "handoff_candidate_ineligible";
+            offer: {
+                /** Format: date-time */
+                expiresAt: string;
+                /** Format: uuid */
+                id: string;
+                outstandingApprovals?: number;
+                /** @enum {string} */
+                state: "unverified" | "pending" | "ready" | "expired" | "closed";
+                version: number;
+            } | null;
+            preview: {
+                /** @enum {string} */
+                availability: "available" | "unavailable";
+                candidateName: string;
+                /** Format: date-time */
+                end: string;
+                /** Format: date-time */
+                evaluatedAt: string;
+                /** @enum {string|null} */
+                locationKind: "google_meet" | "zoom" | "phone" | "in_person" | "link" | "microsoft_teams" | null;
+                /** Format: date-time */
+                start: string;
+            } | null;
+            receipt: {
+                /** @enum {string} */
+                conference: "pending" | "ready" | "failed" | "not_required" | "unknown";
+                mail: {
+                    /** @enum {string} */
+                    cancellation: "pending" | "accepted" | "incomplete" | "unavailable";
+                    /** @enum {string} */
+                    confirmation: "pending" | "accepted" | "incomplete" | "unavailable";
+                };
+                /** @enum {string} */
+                oldConferenceCleanup?: "pending" | "complete" | "unresolved";
+                /** Format: uuid */
+                replacementBookingId: string;
+                /** Format: uuid */
+                sourceBookingId: string;
+            } | null;
+        };
+        DepartureHandoffProposal: {
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: uuid */
+            id: string;
+            recipients: {
+                attendeeIds: string[];
+                /** @enum {string} */
+                decision: "pending" | "approved" | "declined";
+                /** @enum {string} */
+                delivery: "not_requested" | "queued" | "unknown" | "sent" | "failed" | "unavailable" | "skipped";
+                /** Format: uuid */
+                id: string;
+                resendAvailable: boolean;
+            }[];
+            /** @enum {string} */
+            state: "live" | "withdrawn" | "superseded" | "expired" | "closed";
+            version: number;
+        };
+        DepartureHandoffReceipt: {
+            /** Format: uuid */
+            replacementBookingId: string;
+            /** Format: uuid */
+            sourceBookingId: string;
+        };
+        DepartureHandoffRun: {
+            /** Format: uuid */
+            departingUserId: string;
+            /** @enum {string|null} */
+            failureCode: "departed_member_returned" | "authorization_lost" | "run_expired" | null;
+            /** Format: uuid */
+            id: string;
+            items: {
+                /** Format: uuid */
+                offerId: string;
+                /** @enum {string} */
+                outcome: "pending" | "applied" | "ineligible" | "processing_failed" | "stopped";
+                /** Format: uuid */
+                replacementBookingId: string | null;
+                /** Format: uuid */
+                sourceBookingId: string;
+                version: number;
+            }[];
+            /** @enum {string} */
+            state: "running" | "paused" | "stopped" | "completed" | "failed";
         };
         DisplayName: {
             name: string;
@@ -6635,7 +7462,7 @@ export interface components {
             /** @description Machine-readable code, e.g. unauthorized */
             error: string;
             errorAlias?: components["schemas"]["ErrorAlias"];
-            /** @description Optional stable validation field name. Known values: successRedirect, successRedirect.url, successRedirect.parameters, successRedirect.includeInviteePersonalData, successRedirect.allowEmbedParent. New values may appear within /api/v1; ignore unknown values. */
+            /** @description Optional stable validation field name. Known values: successRedirect, successRedirect.url, successRedirect.parameters, successRedirect.includeInviteePersonalData, successRedirect.allowEmbedParent, and responses.<questionId> for a rejected routed booking answer. New values may appear within /api/v1; ignore unknown values. */
             field?: string;
             /** @description Human-readable detail */
             message?: string;
@@ -6684,7 +7511,7 @@ export interface components {
             isActive: boolean;
             /** @description Hidden from public listings; anyone with the direct link can still book it. This is not access control. */
             isHidden: boolean;
-            /** @description Where the meeting happens, by kind; Meet and Zoom links are generated per booking. New phone configuration requires a host number. askInvitee: true is accepted only as an unchanged echo of an existing saved location; creating or changing to it returns invalid_location. Configure invitee phone collection through locations. null = not set. An unchanged legacy value preserves all location options. Changing it is supported only for a single unlabelled option; otherwise use locations through an option-aware client. */
+            /** @description Where the meeting happens, by kind. Microsoft Teams uses microsoft_teams with no other settings, requires individual scheduling with one host, and uses that host’s selected writable Microsoft calendar. New phone configuration requires a host number. askInvitee: true is accepted only as an unchanged echo of an existing saved location; creating or changing to it returns invalid_location. Configure invitee phone collection through locations. null = not set. An unchanged legacy value preserves all location options. Changing it is supported only for a single unlabelled option; otherwise use locations through an option-aware client. */
             location: {
                 /** @enum {boolean} */
                 autoCreate?: true;
@@ -6717,8 +7544,11 @@ export interface components {
                  * @description An http or https URL, stored as parsed (normalized)
                  */
                 url: string;
+            } | {
+                /** @enum {string} */
+                kind: "microsoft_teams";
             } | null;
-            /** @description Ordered list of 1–5 options with distinct ids and kinds, and at most one default. Omitted on update preserves options; null clears. Cannot be supplied together with location. Phone requires either number or askInvitee: true; the latter collects an invitee phone number at booking. */
+            /** @description Ordered list of 1–5 options with distinct ids and kinds, and at most one default. Omitted on update preserves options; null clears. Cannot be supplied together with location. Phone requires either number or askInvitee: true; the latter collects an invitee phone number at booking. microsoft_teams requires individual scheduling with one host and a writable Microsoft calendar selected for booking events. */
             locations: ({
                 /** @enum {boolean} */
                 autoCreate?: true;
@@ -6776,6 +7606,14 @@ export interface components {
                  * @description An http or https URL, stored as parsed (normalized)
                  */
                 url: string;
+            } | {
+                /** @description Stable option id: 1–64 letters, digits, underscores or hyphens; __proto__ is reserved. */
+                id: string;
+                /** @enum {boolean} */
+                isDefault?: true;
+                /** @enum {string} */
+                kind: "microsoft_teams";
+                label?: string;
             })[] | null;
             /** @description Bookings per host's day; null = no limit */
             maxBookingsPerDay: number | null;
@@ -6793,6 +7631,19 @@ export interface components {
              * @description The user whose personal page lists it; null for a team event type
              */
             ownerUserId: string | null;
+            /** @description Stripe Checkout price for every offered duration. Available for personal, individual events with one host and without recurrence, guests, waitlist, phone or automatic conferences. Omission preserves the saved price on update; null makes future bookings free. */
+            payment?: {
+                /** @enum {string} */
+                currency: "usd" | "eur" | "gbp" | "cad" | "aud" | "jpy";
+                prices: {
+                    /** @description Amount in currency minor units. The minimum is 30 for GBP, 50 for other supported currencies. JPY has zero decimal places. */
+                    amountMinor: number;
+                    /** @description The corresponding offered duration in whole minutes */
+                    durationMinutes: number;
+                }[];
+            } | null;
+            /** @description Known values: available, disabled, stripe_not_configured, stripe_unverified, live_mode_unavailable, unsupported_event. Treat unknown values as unavailable. */
+            paymentAvailability?: string;
             /** @description Order on the page, ascending */
             position: number;
             questions: components["schemas"]["Question"][];
@@ -6881,7 +7732,7 @@ export interface components {
              * @default false
              */
             isHidden: boolean;
-            /** @description Where the meeting happens, by kind; Meet and Zoom links are generated per booking. New phone configuration requires a host number. askInvitee: true is accepted only as an unchanged echo of an existing saved location; creating or changing to it returns invalid_location. Configure invitee phone collection through locations. null = not set. An unchanged legacy value preserves all location options. Changing it is supported only for a single unlabelled option; otherwise use locations through an option-aware client. */
+            /** @description Where the meeting happens, by kind. Microsoft Teams uses microsoft_teams with no other settings, requires individual scheduling with one host, and uses that host’s selected writable Microsoft calendar. New phone configuration requires a host number. askInvitee: true is accepted only as an unchanged echo of an existing saved location; creating or changing to it returns invalid_location. Configure invitee phone collection through locations. null = not set. An unchanged legacy value preserves all location options. Changing it is supported only for a single unlabelled option; otherwise use locations through an option-aware client. */
             location?: {
                 /** @enum {boolean} */
                 autoCreate?: true;
@@ -6914,8 +7765,11 @@ export interface components {
                  * @description An http or https URL, stored as parsed (normalized)
                  */
                 url: string;
+            } | {
+                /** @enum {string} */
+                kind: "microsoft_teams";
             } | null;
-            /** @description Ordered list of 1–5 options with distinct ids and kinds, and at most one default. Omitted on update preserves options; null clears. Cannot be supplied together with location. Phone requires either number or askInvitee: true; the latter collects an invitee phone number at booking. */
+            /** @description Ordered list of 1–5 options with distinct ids and kinds, and at most one default. Omitted on update preserves options; null clears. Cannot be supplied together with location. Phone requires either number or askInvitee: true; the latter collects an invitee phone number at booking. microsoft_teams requires individual scheduling with one host and a writable Microsoft calendar selected for booking events. */
             locations?: ({
                 /** @enum {boolean} */
                 autoCreate?: true;
@@ -6973,6 +7827,14 @@ export interface components {
                  * @description An http or https URL, stored as parsed (normalized)
                  */
                 url: string;
+            } | {
+                /** @description Stable option id: 1–64 letters, digits, underscores or hyphens; __proto__ is reserved. */
+                id: string;
+                /** @enum {boolean} */
+                isDefault?: true;
+                /** @enum {string} */
+                kind: "microsoft_teams";
+                label?: string;
             })[] | null;
             /** @description Bookings per host's day; null = no limit */
             maxBookingsPerDay?: number | null;
@@ -6986,6 +7848,17 @@ export interface components {
              */
             minimumNoticeMinutes: number;
             notifications?: components["schemas"]["EventTypeNotificationsInput"];
+            /** @description Stripe Checkout price for every offered duration. Available for personal, individual events with one host and without recurrence, guests, waitlist, phone or automatic conferences. Omission preserves the saved price on update; null makes future bookings free. */
+            payment?: {
+                /** @enum {string} */
+                currency: "usd" | "eur" | "gbp" | "cad" | "aud" | "jpy";
+                prices: {
+                    /** @description Amount in currency minor units. The minimum is 30 for GBP, 50 for other supported currencies. JPY has zero decimal places. */
+                    amountMinor: number;
+                    /** @description The corresponding offered duration in whole minutes */
+                    durationMinutes: number;
+                }[];
+            } | null;
             /**
              * @description Order on the page, ascending
              * @default 0
@@ -7129,7 +8002,7 @@ export interface components {
             isActive?: boolean;
             /** @description Hidden from public listings; anyone with the direct link can still book it. This is not access control. */
             isHidden?: boolean;
-            /** @description Where the meeting happens, by kind; Meet and Zoom links are generated per booking. New phone configuration requires a host number. askInvitee: true is accepted only as an unchanged echo of an existing saved location; creating or changing to it returns invalid_location. Configure invitee phone collection through locations. null = not set. An unchanged legacy value preserves all location options. Changing it is supported only for a single unlabelled option; otherwise use locations through an option-aware client. */
+            /** @description Where the meeting happens, by kind. Microsoft Teams uses microsoft_teams with no other settings, requires individual scheduling with one host, and uses that host’s selected writable Microsoft calendar. New phone configuration requires a host number. askInvitee: true is accepted only as an unchanged echo of an existing saved location; creating or changing to it returns invalid_location. Configure invitee phone collection through locations. null = not set. An unchanged legacy value preserves all location options. Changing it is supported only for a single unlabelled option; otherwise use locations through an option-aware client. */
             location?: {
                 /** @enum {boolean} */
                 autoCreate?: true;
@@ -7162,8 +8035,11 @@ export interface components {
                  * @description An http or https URL, stored as parsed (normalized)
                  */
                 url: string;
+            } | {
+                /** @enum {string} */
+                kind: "microsoft_teams";
             } | null;
-            /** @description Ordered list of 1–5 options with distinct ids and kinds, and at most one default. Omitted on update preserves options; null clears. Cannot be supplied together with location. Phone requires either number or askInvitee: true; the latter collects an invitee phone number at booking. */
+            /** @description Ordered list of 1–5 options with distinct ids and kinds, and at most one default. Omitted on update preserves options; null clears. Cannot be supplied together with location. Phone requires either number or askInvitee: true; the latter collects an invitee phone number at booking. microsoft_teams requires individual scheduling with one host and a writable Microsoft calendar selected for booking events. */
             locations?: ({
                 /** @enum {boolean} */
                 autoCreate?: true;
@@ -7221,6 +8097,14 @@ export interface components {
                  * @description An http or https URL, stored as parsed (normalized)
                  */
                 url: string;
+            } | {
+                /** @description Stable option id: 1–64 letters, digits, underscores or hyphens; __proto__ is reserved. */
+                id: string;
+                /** @enum {boolean} */
+                isDefault?: true;
+                /** @enum {string} */
+                kind: "microsoft_teams";
+                label?: string;
             })[] | null;
             /** @description Bookings per host's day; null = no limit */
             maxBookingsPerDay?: number | null;
@@ -7231,6 +8115,17 @@ export interface components {
             /** @description How far ahead a meeting must be booked, in whole minutes */
             minimumNoticeMinutes?: number;
             notifications?: components["schemas"]["EventTypeNotificationsInput"];
+            /** @description Stripe Checkout price for every offered duration. Available for personal, individual events with one host and without recurrence, guests, waitlist, phone or automatic conferences. Omission preserves the saved price on update; null makes future bookings free. */
+            payment?: {
+                /** @enum {string} */
+                currency: "usd" | "eur" | "gbp" | "cad" | "aud" | "jpy";
+                prices: {
+                    /** @description Amount in currency minor units. The minimum is 30 for GBP, 50 for other supported currencies. JPY has zero decimal places. */
+                    amountMinor: number;
+                    /** @description The corresponding offered duration in whole minutes */
+                    durationMinutes: number;
+                }[];
+            } | null;
             /** @description Order on the page, ascending */
             position?: number;
             /** @description Extra booking-form fields */
@@ -7356,13 +8251,29 @@ export interface components {
             status: "ok" | "degraded";
         };
         HostBooking: components["schemas"]["Booking"] & {
+            payment?: {
+                amountMinor: number;
+                currency: string;
+                /** @description None (null), requested, pending, succeeded or failed. Clients must accept new values. */
+                refundStatus: string | null;
+                /** @description Currently paid. Clients must accept new values. */
+                status: string;
+                /** Format: uri */
+                stripeDashboardUrl?: string;
+            };
             routing?: components["schemas"]["BookingRouting"];
         };
         Instance: {
             automaticGoogleMeet?: boolean;
             automaticZoom?: boolean;
+            /** @enum {boolean} */
+            customRoleRenewalAvailable?: true;
+            /** @enum {boolean} */
+            customRolesAvailable?: true;
             /** @description Whether embedding is enabled; absent when unknown */
             embedEnabled?: boolean;
+            /** @description Whether hosts can enable Stripe Checkout in event settings. Known values: available, disabled, stripe_not_configured, stripe_unverified, live_mode_unavailable. Absent on older instances. Treat unknown values as unavailable. */
+            eventTypePaymentAvailability?: string;
             /** @description Whether hosts may add plain-text notes to follow-up emails */
             followUpHostNotesEnabled?: boolean;
             /**
@@ -7380,7 +8291,7 @@ export interface components {
              * @description The public origin of this instance, configured by its operator
              */
             publicUrl: string;
-            /** @description Effective state of routing forms. ROUTING_FORMS_ENABLED defaults to false. A legacy route handle keeps routing forms off. Absent when unknown. */
+            /** @description Effective state of routing forms. ROUTING_FORMS_ENABLED defaults to true. A legacy personal route handle keeps routing forms off. Absent when unknown. */
             routingFormsEnabled?: boolean;
             /** @description Whether the operator enabled SCIM provisioning and owner token creation and rotation */
             scimProvisioningEnabled?: boolean;
@@ -7396,16 +8307,21 @@ export interface components {
             /** @description Whether hosts may copy open times; enable only after direct-slot pages are live */
             slotSnippetsEnabled?: boolean;
             smsRemindersAvailable?: boolean;
-            /** @description The effective SSO_OIDC_ENABLED operator setting (off by default); absent when unknown */
+            /** @description The effective SSO_OIDC_ENABLED operator setting (on by default); absent when unknown */
             ssoOidcEnabled?: boolean;
-            /** @description Whether SAML SSO is enabled: always false for now; absent when unknown */
+            /** @description The effective SSO_SAML_ENABLED operator setting (on by default); absent when unknown */
             ssoSamlEnabled?: boolean;
+            /**
+             * @description Present when the operator enabled browser-based team ownership transfer
+             * @enum {boolean}
+             */
+            teamOwnershipTransferEnabled?: true;
             /**
              * Format: uri
              * @description This instance operator's terms; absent when not configured
              */
             termsUrl?: string;
-            /** @description Whether booking workflows are enabled; false until they are, and absent (treat as false) on older servers */
+            /** @description Effective WORKFLOWS_ENABLED setting (true by default). Treat an absent field on older servers as false. */
             workflowsEnabled?: boolean;
         };
         IssuedScimProvisioningToken: {
@@ -7456,6 +8372,14 @@ export interface components {
             hosts: {
                 name: string;
             }[];
+            payment?: {
+                amountMinor: number;
+                currency: string;
+                /** @description None (null), requested, pending, succeeded or failed. Clients must accept new values. */
+                refundStatus: string | null;
+                /** @description Currently paid. Clients must accept new values. */
+                status: string;
+            };
             /** @description Present only when the manage token came from a host's reschedule request email: the request that email was sent for and what became of it. Other manage tokens omit it. */
             rescheduleRequest?: {
                 /** Format: uuid */
@@ -7471,6 +8395,11 @@ export interface components {
                 answer: string;
                 label: string;
             }[];
+            /**
+             * @description Present when the manage link still resolves to a cancelled booking that was moved to a new time.
+             * @enum {boolean}
+             */
+            wasRescheduled?: true;
         };
         /** @description The enrollment view for a session without the required team proof keeps the active organization ID and omits its metadata by returning empty name and slug strings. */
         Me: {
@@ -7515,6 +8444,13 @@ export interface components {
                 id: string;
                 policyRevision: number;
             }[];
+            /** @description Allowed team-wide operation IDs for event types, routing forms and workflows for the active browser session with versioned team authority. Each operation independently enforces current feature, target and field checks. */
+            teamManagementPermissions?: string[];
+            /**
+             * @description This browser session needs explicit team permission renewal.
+             * @enum {boolean}
+             */
+            teamPermissionRenewalRequired?: true;
             user: {
                 email: string;
                 /** Format: uuid */
@@ -7796,6 +8732,11 @@ export interface components {
                     conferenceAccounts: "connected" | "attention_required" | "not_connected" | "check_failed";
                     /** @enum {string} */
                     defaultSchedule: "satisfied" | "not_applicable" | "configuration_blocker" | "dependency_unavailable" | "not_checked" | "check_failed";
+                    /**
+                     * @description Cached eligibility of the member’s selected Microsoft writeback destination.
+                     * @enum {string}
+                     */
+                    microsoftTeams?: "ready" | "unavailable" | "check_failed";
                     /** @enum {string} */
                     selectedCalendars: "satisfied" | "not_applicable" | "configuration_blocker" | "dependency_unavailable" | "not_checked" | "check_failed";
                 };
@@ -7907,6 +8848,8 @@ export interface components {
                 displayName: string;
                 /** Format: uuid */
                 id: string;
+                /** @enum {string} */
+                protocol?: "saml";
                 revision: number;
             }[];
             requireSso: boolean;
@@ -7969,7 +8912,7 @@ export interface components {
             /** @description Only the kind; details such as a phone number come with the booking */
             location: {
                 /** @enum {string} */
-                kind: "google_meet" | "zoom" | "phone" | "in_person" | "link";
+                kind: "google_meet" | "zoom" | "phone" | "in_person" | "link" | "microsoft_teams";
             } | null;
             /** @description Ordered location choices; private host details are disclosed only after booking. */
             locations: {
@@ -7979,9 +8922,21 @@ export interface components {
                 /** @enum {boolean} */
                 isDefault?: true;
                 /** @enum {string} */
-                kind: "google_meet" | "zoom" | "phone" | "in_person" | "link";
+                kind: "google_meet" | "zoom" | "phone" | "in_person" | "link" | "microsoft_teams";
                 label?: string;
             }[] | null;
+            /** @description Price in minor units for each offered meeting length, when payment is required. */
+            payment?: {
+                /** @enum {string} */
+                currency: "usd" | "eur" | "gbp" | "cad" | "aud" | "jpy";
+                prices: {
+                    amountMinor: number;
+                    /** @description Selected meeting length in whole minutes, from the event type's allowedDurationsMinutes. Omitted uses the default for a new booking, or preserves the original booking length when rescheduling. */
+                    durationMinutes: number;
+                }[];
+            };
+            /** @description Whether a paid event can currently start Checkout. Only present for priced events. */
+            paymentAvailable?: boolean;
             /** @description Booking-form fields beyond name and email */
             questions: components["schemas"]["Question"][];
             /** @enum {string} */
@@ -8018,6 +8973,11 @@ export interface components {
             };
         };
         Profile: {
+            /**
+             * @description Clock display in the signed-in app. Auto follows the locale.
+             * @enum {string}
+             */
+            clock: "auto" | "12h" | "24h";
             /** Format: date-time */
             createdAt: string;
             /** @example ada */
@@ -8031,8 +8991,18 @@ export interface components {
             timeZone: string;
             /** Format: date-time */
             updatedAt: string;
+            /**
+             * @description First day of calendar weeks in the signed-in app. Auto follows the locale.
+             * @enum {string}
+             */
+            weekStart: "auto" | "monday" | "sunday" | "saturday";
         };
         ProfileInput: {
+            /**
+             * @description Clock display in the signed-in app. Auto follows the locale.
+             * @enum {string}
+             */
+            clock?: "auto" | "12h" | "24h";
             /**
              * @description Forms the booking URLs (/{handle}/{slug}): lowercase letters, digits and hyphens, starting and ending with a letter or digit. Some handles are reserved.
              * @example ada
@@ -8048,6 +9018,11 @@ export interface components {
              * @example Europe/Berlin
              */
             timeZone: string;
+            /**
+             * @description First day of calendar weeks in the signed-in app. Auto follows the locale.
+             * @enum {string}
+             */
+            weekStart?: "auto" | "monday" | "sunday" | "saturday";
         };
         PublicBookingResult: components["schemas"]["BookingWithToken"] & {
             /** @description Present only after successful creation of a booking with saved redirect settings. Show the normal confirmation and an explicit Continue link; do not automatically navigate. */
@@ -8069,6 +9044,41 @@ export interface components {
             /** @description Organization name for logo alternative text */
             name: string;
             primaryColor: string | null;
+        };
+        PublicCheckoutStarted: {
+            /**
+             * Format: uri
+             * @description Hosted Stripe Checkout. Omitted when the hold cannot start or resume an open Session.
+             */
+            checkoutUrl?: string;
+            /**
+             * Format: date-time
+             * @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix.
+             * @example 2026-11-02T09:00:00.000Z
+             */
+            expiresAt: string;
+            /** @description Private capability for local status and cancellation. Keep out of URLs. */
+            statusToken: string;
+        };
+        PublicCheckoutStatus: {
+            /** @enum {boolean} */
+            latePayment?: true;
+            /** @description Only issued for a payment that confirmed a booking. */
+            manageToken?: string;
+            /** @description Known values: requested, pending, succeeded, failed. Omitted before a refund exists. */
+            refundStatus?: string;
+            /** @description Known values: pending_payment, expired, cancelled, paid. */
+            status: string;
+            /** @description Present only after successful creation of a booking with saved redirect settings. Show the normal confirmation and an explicit Continue link; do not automatically navigate. */
+            successRedirect?: {
+                /** @description Explicit event-type opt-in for a user-activated continuation in the embedding parent. Otherwise embedded pages open a new tab with noopener noreferrer. */
+                allowEmbedParent: boolean;
+                /**
+                 * Format: uri
+                 * @description Saved booking-time continuation URL, with only explicitly selected parameters. Never taken from request parameters. The same idempotent creation replay returns the same URL.
+                 */
+                url: string;
+            };
         };
         PublicEventType: {
             /** @description Allowed meeting lengths kept in ascending order. Present when invitees have a choice; omitted means only durationMinutes is offered. */
@@ -8095,7 +9105,7 @@ export interface components {
             /** @description Only the kind; details such as a phone number come with the booking */
             location: {
                 /** @enum {string} */
-                kind: "google_meet" | "zoom" | "phone" | "in_person" | "link";
+                kind: "google_meet" | "zoom" | "phone" | "in_person" | "link" | "microsoft_teams";
             } | null;
             /** @description Ordered location choices; private host details are disclosed only after booking. */
             locations: {
@@ -8105,9 +9115,21 @@ export interface components {
                 /** @enum {boolean} */
                 isDefault?: true;
                 /** @enum {string} */
-                kind: "google_meet" | "zoom" | "phone" | "in_person" | "link";
+                kind: "google_meet" | "zoom" | "phone" | "in_person" | "link" | "microsoft_teams";
                 label?: string;
             }[] | null;
+            /** @description Price in minor units for each offered meeting length, when payment is required. */
+            payment?: {
+                /** @enum {string} */
+                currency: "usd" | "eur" | "gbp" | "cad" | "aud" | "jpy";
+                prices: {
+                    amountMinor: number;
+                    /** @description Selected meeting length in whole minutes, from the event type's allowedDurationsMinutes. Omitted uses the default for a new booking, or preserves the original booking length when rescheduling. */
+                    durationMinutes: number;
+                }[];
+            };
+            /** @description Whether a paid event can currently start Checkout. Only present for priced events. */
+            paymentAvailable?: boolean;
             /** @description Booking-form fields beyond name and email */
             questions: components["schemas"]["Question"][];
             /** @enum {string} */
@@ -8135,7 +9157,7 @@ export interface components {
                 durationMinutes: number;
                 location: {
                     /** @enum {string} */
-                    kind: "google_meet" | "zoom" | "phone" | "in_person" | "link";
+                    kind: "google_meet" | "zoom" | "phone" | "in_person" | "link" | "microsoft_teams";
                 } | null;
                 /** @description Owning team space name; omitted for personal event types */
                 organizationName?: string;
@@ -8184,7 +9206,7 @@ export interface components {
                 /** @enum {boolean} */
                 isDefault?: true;
                 /** @enum {string} */
-                kind: "google_meet" | "zoom" | "phone" | "in_person" | "link";
+                kind: "google_meet" | "zoom" | "phone" | "in_person" | "link" | "microsoft_teams";
                 label?: string;
             }[] | null;
             ownBallot: components["schemas"]["MeetingPollOwnBallot"];
@@ -8221,6 +9243,23 @@ export interface components {
             title: string;
             /** Format: uuid */
             versionId: string;
+        };
+        PublicTeam: {
+            eventTypes: {
+                description: string | null;
+                durationMinutes: number;
+                location: {
+                    /** @enum {string} */
+                    kind: "google_meet" | "zoom" | "phone" | "in_person" | "link" | "microsoft_teams";
+                } | null;
+                /** @description The booking page is /team/{handle}/{slug} */
+                slug: string;
+                title: string;
+            }[];
+            team: {
+                name: string;
+                slug: string;
+            };
         };
         PublishRoutingForm: {
             expectedRevision: number;
@@ -8399,7 +9438,7 @@ export interface components {
                 /** @description Only the kind; details such as a phone number come with the booking */
                 location: {
                     /** @enum {string} */
-                    kind: "google_meet" | "zoom" | "phone" | "in_person" | "link";
+                    kind: "google_meet" | "zoom" | "phone" | "in_person" | "link" | "microsoft_teams";
                 } | null;
                 /** @description Ordered location choices; private host details are disclosed only after booking. */
                 locations: {
@@ -8409,7 +9448,7 @@ export interface components {
                     /** @enum {boolean} */
                     isDefault?: true;
                     /** @enum {string} */
-                    kind: "google_meet" | "zoom" | "phone" | "in_person" | "link";
+                    kind: "google_meet" | "zoom" | "phone" | "in_person" | "link" | "microsoft_teams";
                     label?: string;
                 }[] | null;
                 /** @description Booking-form fields beyond name and email */
@@ -8874,6 +9913,13 @@ export interface components {
             rotatedAt: string | null;
             rotatedByUserId: string | null;
         };
+        ScimSsoBinding: {
+            /** Format: uuid */
+            connectionId: string | null;
+            /** Format: uuid */
+            providerId: string | null;
+            revision: number | null;
+        };
         ScimTeamMapping: {
             /** Format: uuid */
             childOrganizationId: string;
@@ -9126,6 +10172,36 @@ export interface components {
             }[];
             nextCursor: string | null;
         };
+        StartPublicCheckout: {
+            /** @description Selected meeting length in whole minutes, from the event type's allowedDurationsMinutes. Omitted uses the default for a new booking, or preserves the original booking length when rescheduling. */
+            durationMinutes?: number;
+            /** @description Displayed price in minor units. A stale quote is rejected; the saved price controls the charge. */
+            expectedAmountMinor: number;
+            /** @enum {string} */
+            expectedCurrency: "usd" | "eur" | "gbp" | "cad" | "aud" | "jpy";
+            invitee: {
+                /** Format: email */
+                email: string;
+                /** @description BCP 47 language tag. Registered interface and notification languages: en, zh-CN, de, fr, es, pt-BR. Regional tags are matched to a registered language; unsupported languages and missing translations fall back to English. Locale does not change the meeting time zone. */
+                locale?: string;
+                name: string;
+                /** @description IANA time zone */
+                timeZone: string;
+            };
+            /** @description Required for an askInvitee phone option: + and 7–15 total digits including the country code, first digit nonzero. Spaces, parentheses, dots and hyphens are removed before E.164 validation. */
+            inviteePhone?: string;
+            /** @description An id from the public event locations. Omission selects the default or first option. */
+            locationOptionId?: string;
+            responses?: components["schemas"]["Responses"];
+            /** @description Explicit invitee consent to SMS booking reminders. Requires inviteePhone. */
+            smsConsent?: boolean;
+            /**
+             * Format: date-time
+             * @description The start of an offered slot
+             * @example 2026-11-02T09:00:00.000Z
+             */
+            start: string;
+        };
         TeamAdminBooking: {
             attendees: {
                 email: string;
@@ -9166,12 +10242,29 @@ export interface components {
             id: string;
             /** @description Additive, read-only: whether this cancelled booking was replaced by a rescheduled booking; status and status filters remain unchanged */
             isRescheduled: boolean;
+            /**
+             * @description The payment binding prevents cancellation of this confirmed booking
+             * @enum {boolean}
+             */
+            paidManagementUnavailable?: true;
             /** Format: date-time */
             start: string;
             /** @enum {string} */
             status: "confirmed" | "cancelled";
         };
+        TeamAdminBookingDetail: components["schemas"]["TeamAdminBooking"] & {
+            /** @enum {boolean} */
+            departureHandoffEnabled?: true;
+            location?: {
+                /** @enum {string} */
+                kind: "microsoft_teams";
+            };
+        };
         TeamAdminBookingPage: {
+            /** Format: date-time */
+            bulkPageExpiresAt?: string;
+            /** @description Proof for the exact page, available only when bulk selection is enabled and opted in */
+            bulkPageToken?: string;
             data: components["schemas"]["TeamAdminBooking"][];
             nextCursor: string | null;
         };
@@ -9217,6 +10310,23 @@ export interface components {
              * @enum {string}
              */
             status: "pending" | "accepted" | "canceled" | "rejected" | "expired" | "unknown";
+        };
+        TeamPermissions: {
+            /** Format: uuid */
+            credentialAuthorizationId?: string;
+            decisions: {
+                allowed: boolean;
+                operation: string;
+                source: string | null;
+            }[];
+            fixedRole?: string;
+            membershipGeneration: number | null;
+            permissionIds: string[];
+            policyVersion: {
+                masterEpoch: number;
+                teamEpoch: number;
+            } | null;
+            renewalRequired: boolean;
         };
         /** @description Unknown required checks use not_checked with completeness=partial and checkedAt=null; attempted checks that fail use check_failed with a safe reason and attempt time. Neither means satisfied or no available slots. availability remains not_checked because no slot search is performed. */
         TeamReadinessPage: {
@@ -9423,7 +10533,7 @@ export interface components {
                 /** @enum {string} */
                 operator: "equals";
                 /** @enum {string} */
-                value: "google_meet" | "zoom" | "phone" | "in_person" | "link";
+                value: "google_meet" | "zoom" | "phone" | "in_person" | "link" | "microsoft_teams";
             } | {
                 /** @enum {string} */
                 field: "guest_count";
@@ -9669,7 +10779,7 @@ export interface components {
             /** @enum {string} */
             operator: "equals";
             /** @enum {string} */
-            value: "google_meet" | "zoom" | "phone" | "in_person" | "link";
+            value: "google_meet" | "zoom" | "phone" | "in_person" | "link" | "microsoft_teams";
         } | {
             /** @enum {string} */
             field: "guest_count";
@@ -9786,7 +10896,7 @@ export interface operations {
                 /** @description Only events by this actor ID (requires actorType) */
                 actorId?: string;
                 /** @description Only events by this actor type */
-                actorType?: "user" | "api_key" | "oauth_client" | "system" | "scim_token" | "anonymous" | "external_api_key" | "external_oauth_client" | "external_user";
+                actorType?: "user" | "api_key" | "oauth_client" | "system" | "scim_token" | "scim_connection" | "anonymous" | "external_api_key" | "external_oauth_client" | "external_user";
                 /** @description nextCursor from the previous page with the same filters */
                 cursor?: string;
                 /** @description Earliest time, inclusive: RFC 3339 instant with an offset */
@@ -10106,6 +11216,171 @@ export interface operations {
                 };
             };
             /** @description Too many requests; see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    answerBookingHandoffOffer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    decision: "accept" | "decline";
+                    /** @description Private recipient capability from the emailed link fragment. Send only in the JSON body. */
+                    token: string;
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Recorded decision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartureHandoffParticipantAnswer"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The supplied API key is invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description handoff_offer_unavailable: the link can no longer be used */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request body exceeds 1024 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description rate_limited; retry after the Retry-After interval */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readBookingHandoffOffer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Private recipient capability from the emailed link fragment. Send only in the JSON body. */
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Terms for this recipient */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartureHandoffParticipantOffer"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The supplied API key is invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description handoff_offer_unavailable: the link can no longer be used */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request body exceeds 1024 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description rate_limited; retry after the Retry-After interval */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10742,7 +12017,7 @@ export interface operations {
                 /** @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix. */
                 from: string;
                 hostUserId?: string;
-                /** @description Append routing provenance and saved answers to personal exports only. Requires routing forms to be enabled (ROUTING_FORMS_ENABLED=true, off by default). False is equivalent to omitting the option. */
+                /** @description Append routing provenance and saved answers to personal exports only. Requires routing forms to be enabled, which is the default. False is equivalent to omitting the option. */
                 includeRoutingAnswers?: "true" | "false";
                 /** @description Order by start time and id: asc (default) or desc. Keep unchanged between pages. */
                 order?: "asc" | "desc";
@@ -11500,6 +12775,11 @@ export interface operations {
                     destinationCalendarKey: string | null;
                     /** Format: password */
                     password: string;
+                    /**
+                     * @description Explicitly selects the iCloud preset. Enables shard discovery only at https://caldav.icloud.com/.
+                     * @enum {string}
+                     */
+                    preset?: "icloud";
                     serverUrl: string;
                     username: string;
                 };
@@ -11588,6 +12868,11 @@ export interface operations {
                     connectionId?: string;
                     /** Format: password */
                     password: string;
+                    /**
+                     * @description Explicitly selects the iCloud preset. Enables shard discovery only at https://caldav.icloud.com/.
+                     * @enum {string}
+                     */
+                    preset?: "icloud";
                     serverUrl: string;
                     username: string;
                 };
@@ -12523,7 +13808,7 @@ export interface operations {
                     "application/json": components["schemas"]["EventType"];
                 };
             };
-            /** @description invalid_request, invalid_slug, invalid_event_type, invalid_location, invalid_questions, invalid_notifications (message identifies the notification array or zero-based rule index, field and violated constraint; no submitted values), invalid_success_redirect (field identifies the setting; no submitted values), invalid_hosts, or invalid_schedule_id (scheduleId is not one of the host’s schedules) */
+            /** @description invalid_request, invalid_slug, invalid_event_type, invalid_location, invalid_questions, invalid_notifications (message identifies the notification array or zero-based rule index, field and violated constraint; no submitted values), invalid_success_redirect (field identifies the setting; no submitted values), invalid_hosts, microsoft_teams_host_policy, invalid_schedule_id (scheduleId is not one of the host’s schedules), invalid_payment_price, or payment_flow_unsupported */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -12541,7 +13826,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin; microsoft_teams_host_session_required: adding a Microsoft Teams location, changing its host, reactivating or duplicating it requires the assigned host’s signed-in session. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12550,7 +13835,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description slug_taken: another event type on the same page has this slug; organization_context_changed: reload the page before trying this team write again */
+            /** @description slug_taken: another event type on the same page has this slug; microsoft_teams_calendar_unavailable: the host needs a connected Microsoft calendar selected for booking writeback; payment_settings_unavailable: the instance does not currently accept new Checkout payments; organization_context_changed: reload the page before trying this team write again */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12818,7 +14103,7 @@ export interface operations {
                     "application/json": components["schemas"]["EventType"];
                 };
             };
-            /** @description invalid_request, invalid_slug, invalid_event_type, invalid_location, invalid_questions, invalid_notifications (message identifies the notification array or zero-based rule index, field and violated constraint; no submitted values), invalid_success_redirect (field identifies the setting; no submitted values), invalid_hosts, or invalid_schedule_id (scheduleId is not one of the host’s schedules) */
+            /** @description invalid_request, invalid_slug, invalid_event_type, invalid_location, invalid_questions, invalid_notifications (message identifies the notification array or zero-based rule index, field and violated constraint; no submitted values), invalid_success_redirect (field identifies the setting; no submitted values), invalid_hosts, microsoft_teams_host_policy, invalid_schedule_id (scheduleId is not one of the host’s schedules), invalid_payment_price, or payment_flow_unsupported */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -12836,7 +14121,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin; microsoft_teams_host_session_required: adding a Microsoft Teams location, changing its host, reactivating or duplicating it requires the assigned host’s signed-in session. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12854,7 +14139,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description slug_taken: another event type on the same page has this slug; location_options_conflict: changing legacy location would replace multiple or labelled options; use locations through an option-aware client; organization_context_changed: reload the page before trying this team write again */
+            /** @description slug_taken: another event type on the same page has this slug; location_options_conflict: changing legacy location would replace multiple or labelled options; use locations through an option-aware client; microsoft_teams_calendar_unavailable: the host needs a connected Microsoft calendar selected for booking writeback; payment_settings_unavailable: the instance does not currently accept new Checkout payments; organization_context_changed: reload the page before trying this team write again */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12983,7 +14268,7 @@ export interface operations {
                     "application/json": components["schemas"]["EventType"];
                 };
             };
-            /** @description invalid_request, invalid_slug, invalid_event_type, invalid_location, invalid_questions, invalid_notifications (message identifies the notification array or zero-based rule index, field and violated constraint; no submitted values), invalid_success_redirect (field identifies the setting; no submitted values), invalid_hosts, or invalid_schedule_id (scheduleId is not one of the host’s schedules) */
+            /** @description invalid_request, invalid_slug, invalid_event_type, invalid_location, invalid_questions, invalid_notifications (message identifies the notification array or zero-based rule index, field and violated constraint; no submitted values), invalid_success_redirect (field identifies the setting; no submitted values), invalid_hosts, microsoft_teams_host_policy, invalid_schedule_id (scheduleId is not one of the host’s schedules), invalid_payment_price, or payment_flow_unsupported */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -13001,7 +14286,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin; microsoft_teams_host_session_required: adding a Microsoft Teams location, changing its host, reactivating or duplicating it requires the assigned host’s signed-in session. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13019,7 +14304,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description slug_taken: another event type on the same page has this slug; organization_context_changed: reload the page before trying this team write again */
+            /** @description slug_taken: another event type on the same page has this slug; microsoft_teams_calendar_unavailable: the host needs a connected Microsoft calendar selected for booking writeback; payment_settings_unavailable: the instance does not currently accept new Checkout payments; organization_context_changed: reload the page before trying this team write again */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13151,7 +14436,7 @@ export interface operations {
                     "application/json": components["schemas"]["EventType"];
                 };
             };
-            /** @description invalid_request, invalid_slug, invalid_event_type, invalid_location, invalid_questions, invalid_notifications (message identifies the notification array or zero-based rule index, field and violated constraint; no submitted values), invalid_success_redirect (field identifies the setting; no submitted values), invalid_hosts, or invalid_schedule_id (scheduleId is not one of the host’s schedules) */
+            /** @description invalid_request, invalid_slug, invalid_event_type, invalid_location, invalid_questions, invalid_notifications (message identifies the notification array or zero-based rule index, field and violated constraint; no submitted values), invalid_success_redirect (field identifies the setting; no submitted values), invalid_hosts, microsoft_teams_host_policy, invalid_schedule_id (scheduleId is not one of the host’s schedules), invalid_payment_price, or payment_flow_unsupported */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -13292,7 +14577,7 @@ export interface operations {
                     "application/json": components["schemas"]["WaitlistSettings"];
                 };
             };
-            /** @description invalid_request, waitlist_unsupported */
+            /** @description invalid_request, waitlist_unsupported, payment_flow_unsupported */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -13730,6 +15015,7 @@ export interface operations {
                     /** Format: uuid */
                     intentId: string;
                     oauthQuery: string;
+                    reviewedTeamAuthorization?: boolean;
                 };
             };
         };
@@ -13831,6 +15117,12 @@ export interface operations {
                             id: string;
                             name: string;
                             slug: string;
+                            teamAuthorizationRenewalRequired?: boolean;
+                            teamAuthorizationReviewRequired?: boolean;
+                            /** Format: uuid */
+                            teamCredentialAuthorizationId?: string;
+                            teamFixedRole?: string;
+                            teamPermissionIds?: string[];
                         } | null;
                     };
                 };
@@ -15535,6 +16827,243 @@ export interface operations {
             };
         };
     };
+    getScimSsoBinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Safe binding metadata */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScimSsoBinding"];
+                };
+            };
+            /** @description invalid_request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Invalid browser credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description team_management_access_denied sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The API key's rate limit is used up */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setScimSsoBinding: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required. Must match the path and active organization. */
+                "x-expected-organization-id"?: string;
+            };
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expectedRevision: number;
+                    /** Format: uuid */
+                    proofAttemptId?: string;
+                    /** Format: uuid */
+                    providerId: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Current binding metadata */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScimSsoBinding"];
+                };
+            };
+            /** @description invalid_request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Invalid browser credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description team_management_access_denied or sso_reauthentication_required sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoFreshProofChallenge"] | components["schemas"]["Error"];
+                };
+            };
+            /** @description scim_sso_binding_connection_not_found or sso_disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description scim_sso_binding_changed, scim_sso_binding_provider_unavailable, sso_domain_unverified or organization_context_changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Retry after the request budget resets */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    renewScimClaim: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required. Must match the path and active organization. */
+                "x-expected-organization-id"?: string;
+            };
+            path: {
+                organizationId: string;
+                scimUserId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expectedAdmissionRevision: number;
+                    expectedBindingRevision: number;
+                    /** Format: uuid */
+                    predecessorClaimId: string;
+                    /** Format: uuid */
+                    proofAttemptId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created a fresh enrollment claim */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invalid_request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session or API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description team_management_access_denied or sso_reauthentication_required sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoFreshProofChallenge"] | components["schemas"]["Error"];
+                };
+            };
+            /** @description scim_claim_renewal_unavailable, scim_resources_disabled or sso_disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description scim_claim_renewal_unavailable or organization_context_changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Retry after the request budget resets */
+            429: {
+                headers: {
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     updateProfile: {
         parameters: {
             query?: never;
@@ -16071,8 +17600,101 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The chosen location is unavailable (`location_unavailable`), the time is not offered (`slot_unavailable`) or was just booked by someone else (`slot_taken`), the Idempotency-Key was used for a different request (`idempotency_key_reused`), or the round-robin host pool or activation changed while the request waited (`booking_changed`; fetch current availability before retrying) */
+            /** @description The event requires checkout (`payment_required`), the chosen location is unavailable (`location_unavailable`), the time is not offered (`slot_unavailable`) or was just booked by someone else (`slot_taken`), the Idempotency-Key was used for a different request (`idempotency_key_reused`), or the round-robin host pool or activation changed while the request waited (`booking_changed`; fetch current availability before retrying) */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests from this address (`rate_limited`); see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    startPublicCheckout: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Random UUID kept for identical retries. */
+                "idempotency-key": string;
+            };
+            path: {
+                handle: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartPublicCheckout"];
+            };
+        };
+        responses: {
+            /** @description Private paid checkout attempt */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicCheckoutStarted"];
+                };
+            };
+            /** @description Invalid booking request or unsupported payment flow */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The supplied API key is invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such public event type (`event_type_not_found`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Paid checkout is unavailable, the quote changed, or the slot cannot be reserved */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description payload_too_large (maximum 2,097,152 bytes) */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16276,6 +17898,148 @@ export interface operations {
             };
             /** @description brand_logo_not_found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cancelPublicCheckout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Current local outcome */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicCheckoutStatus"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The supplied API key is invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description payment_checkout_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests from this address (`rate_limited`); see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPublicCheckoutStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Current local outcome */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicCheckoutStatus"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The supplied API key is invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description payment_checkout_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests from this address (`rate_limited`); see Retry-After */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16927,6 +18691,65 @@ export interface operations {
             };
         };
     };
+    getPublicTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Exact-case organization slug (1–64 ASCII letters/digits/inner hyphens) */
+                handle: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The public team and its listed events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicTeam"];
+                };
+            };
+            /** @description The supplied API key is invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such public team page (`team_not_found`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests from this address (`rate_limited`); see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     createPublicTeamBooking: {
         parameters: {
             query?: never;
@@ -17001,7 +18824,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The chosen location is unavailable (`location_unavailable`), the time is not offered (`slot_unavailable`) or was just booked by someone else (`slot_taken`), the Idempotency-Key was used for a different request (`idempotency_key_reused`), or the round-robin host pool or activation changed while the request waited (`booking_changed`; fetch current availability before retrying) */
+            /** @description The event requires checkout (`payment_required`), the chosen location is unavailable (`location_unavailable`), the time is not offered (`slot_unavailable`) or was just booked by someone else (`slot_taken`), the Idempotency-Key was used for a different request (`idempotency_key_reused`), or the round-robin host pool or activation changed while the request waited (`booking_changed`; fetch current availability before retrying) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -19424,6 +21247,1101 @@ export interface operations {
             };
         };
     };
+    createDepartureHandoffProposal: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required team where the booking was opened. Reload if the active space changed. */
+                "x-expected-organization-id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    departingUserId: string;
+                    durationMinutes?: number;
+                    locationOptionId?: string;
+                    previous?: {
+                        /** Format: uuid */
+                        offerId: string;
+                        version: number;
+                    };
+                    /** Format: date-time */
+                    start?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created proposal and queued delivery status */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartureHandoffProposal"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session or API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Verified team owner/admin browser session required. Authorization headers are denied. sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Handoffs are disabled or the source or offer is unavailable in the current team. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_context_changed: reload the page before trying this team write again; the current booking, offer, consent or slot changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request body exceeds 1024 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The API key's rate limit is used up */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Required calendar availability or the mail outbox is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readDepartureHandoffProposal: {
+        parameters: {
+            query?: {
+                version?: number;
+            };
+            header: {
+                /** @description Required team where the booking was opened. Reload if the active space changed. */
+                "x-expected-organization-id": string;
+            };
+            path: {
+                id: string;
+                offerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current or historical proposal status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartureHandoffProposal"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session or API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Verified team owner/admin browser session required. Authorization headers are denied. sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Handoffs are disabled or the source or offer is unavailable in the current team. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_context_changed: reload the page before trying this team write again; the current booking, offer, consent or slot changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The API key's rate limit is used up */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    applyDepartureHandoff: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required team where the booking was opened. Reload if the active space changed. */
+                "x-expected-organization-id": string;
+            };
+            path: {
+                id: string;
+                offerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Committed handoff receipt */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartureHandoffReceipt"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session or API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Verified team owner/admin browser session required. Authorization headers are denied. sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Handoffs are disabled or the source or offer is unavailable in the current team. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_context_changed: reload the page before trying this team write again; the current booking, offer, consent or slot changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The API key's rate limit is used up */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Required calendar availability is unknown */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    resendDepartureHandoffProposal: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Random UUID scoped to this offer version and recipient. */
+                "idempotency-key": string;
+                /** @description Required team where the booking was opened. Reload if the active space changed. */
+                "x-expected-organization-id": string;
+            };
+            path: {
+                id: string;
+                offerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    recipientId: string;
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Proposal status after queueing or replay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartureHandoffProposal"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session or API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Verified team owner/admin browser session required. Authorization headers are denied. sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Handoffs are disabled or the source or offer is unavailable in the current team. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_context_changed: reload the page before trying this team write again; the current booking, offer, consent or slot changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request body exceeds 1024 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The API key's rate limit is used up */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Required calendar availability or the mail outbox is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    withdrawDepartureHandoffProposal: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required team where the booking was opened. Reload if the active space changed. */
+                "x-expected-organization-id": string;
+            };
+            path: {
+                id: string;
+                offerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Proposal status after withdrawal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartureHandoffProposal"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session or API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Verified team owner/admin browser session required. Authorization headers are denied. sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Handoffs are disabled or the source or offer is unavailable in the current team. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_context_changed: reload the page before trying this team write again; the current booking, offer, consent or slot changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request body exceeds 1024 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The API key's rate limit is used up */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewDepartureHandoff: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required team where the booking was opened. Reload if the active space changed. */
+                "x-expected-organization-id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current handoff preview or status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartureHandoffPreview"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session or API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Verified team owner/admin browser session required. Authorization headers are denied. sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Handoffs are disabled or the source or offer is unavailable in the current team. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_context_changed: reload the page before trying this team write again; the current booking, offer, consent or slot changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The API key's rate limit is used up */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getTeamBookingBulkCancellation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required: the team where the selection started */
+                "x-expected-organization-id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current state of the receipt or admitted batch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkCancellationStatus"];
+                };
+            };
+            /** @description invalid_request: use the issued UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description team_management_access_denied: requires a current team owner/admin session without Authorization sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description bulk_cancellation_not_found: no receipt for this account in this team; not_found: bulk cancellation is unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_context_changed: reload the page before trying this team write again; bulk_confirmation_expired: preview expired */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description rate_limited: rolling request limit; Retry-After gives seconds to wait */
+            429: {
+                headers: {
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    confirmTeamBookingBulkCancellation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required: the team where the selection started */
+                "x-expected-organization-id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The previously admitted batch has completed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdmittedBulkCancellation"];
+                };
+            };
+            /** @description The batch is queued or running */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdmittedBulkCancellation"];
+                };
+            };
+            /** @description invalid_request: use the issued UUID and an empty request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description team_management_access_denied: requires a current team owner/admin session without Authorization sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description bulk_cancellation_not_found: no receipt for this account in this team; not_found: bulk cancellation is unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_context_changed: reload the page before trying this team write again; bulk_confirmation_expired: preview expired; bulk_no_eligible_bookings: preview contains no eligible bookings */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request body is too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description rate_limited: rolling request limit; bulk_queue_full: team or instance at capacity; Retry-After gives seconds to wait */
+            429: {
+                headers: {
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewTeamBookingBulkCancellation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required: the team where the selection started */
+                "x-expected-organization-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    bookingIds: string[];
+                    pageToken: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Preview with an expiring server-generated confirmation ID */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkCancellationPreview"];
+                };
+            };
+            /** @description invalid_request: select 1 to 25 distinct booking IDs */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description team_management_access_denied: requires a current team owner/admin session without Authorization; forbidden: cookie writes require same-origin Origin or Referer sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Bulk cancellation is unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_context_changed: reload the page before trying this team write again; bulk_selection_changed: reload the booking page and select again */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request body is too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description rate_limited: rolling request limit; Retry-After gives seconds to wait */
+            429: {
+                headers: {
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    startDepartureHandoffRun: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Send the active team ID as X-Expected-Organization-Id. */
+                "x-expected-organization-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    departingUserId: string;
+                    /** Format: uuid */
+                    runId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Current run and per-booking results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartureHandoffRun"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session or API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A verified team owner or admin browser session is required. Authorization headers are denied. sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Handoffs are disabled or this run is unavailable in the current team. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_context_changed: reload the page before trying this team write again; the run cannot be started or changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The API key's rate limit is used up */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The handoff queue is temporarily unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readDepartureHandoffRun: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Send the active team ID as X-Expected-Organization-Id. */
+                "x-expected-organization-id": string;
+            };
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current run and per-booking results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartureHandoffRun"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session or API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A verified team owner or admin browser session is required. Authorization headers are denied. sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Handoffs are disabled or this run is unavailable in the current team. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_context_changed: reload the page before trying this team write again; the run cannot be started or changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The API key's rate limit is used up */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The handoff queue is temporarily unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    controlDepartureHandoffRun: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Send the active team ID as X-Expected-Organization-Id. */
+                "x-expected-organization-id": string;
+            };
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    action: "pause" | "resume" | "stop";
+                };
+            };
+        };
+        responses: {
+            /** @description Current run and per-booking results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartureHandoffRun"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session or API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A verified team owner or admin browser session is required. Authorization headers are denied. sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Handoffs are disabled or this run is unavailable in the current team. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_context_changed: reload the page before trying this team write again; the run cannot be started or changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The API key's rate limit is used up */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The handoff queue is temporarily unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     cancelTeamInvitation: {
         parameters: {
             query?: never;
@@ -20702,8 +23620,12 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @enum {string} */
+                    claimIntent?: "scim_enrollment";
                     /** Format: uuid */
                     proofAttemptId?: string;
+                    /** Format: uuid */
+                    scimUserId?: string;
                 };
             };
         };
@@ -20722,7 +23644,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description invalid_request */
+            /** @description invalid_request or sso_oidc_completion_invalid */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -20749,7 +23671,7 @@ export interface operations {
                     "application/json": components["schemas"]["SsoFreshProofChallenge"];
                 };
             };
-            /** @description sso_disabled or sso_not_found */
+            /** @description sso_disabled, sso_not_found or scim_resources_disabled */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -21376,6 +24298,1169 @@ export interface operations {
             };
         };
     };
+    getCustomTeamRoleAssignment: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required on writes. Identifies the team in which the edit began. */
+                "X-Expected-Organization-Id"?: string;
+            };
+            path: {
+                memberId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current custom assignment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomTeamRoleAssignment"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Team management access denied sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Custom roles unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Team context changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    assignCustomTeamRole: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required on writes. Identifies the team in which the edit began. */
+                "X-Expected-Organization-Id"?: string;
+            };
+            path: {
+                memberId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expectedGeneration: number;
+                    expectedRevision: number | null;
+                    /** Format: uuid */
+                    proofAttemptId?: string;
+                    /** Format: uuid */
+                    roleId: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The current assignment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        kind: string;
+                        role: components["schemas"]["CustomTeamRole"];
+                    } | components["schemas"]["CustomTeamRoleAssignment"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Team management access denied or fresh verification required sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoFreshProofChallenge"] | components["schemas"]["Error"] | components["schemas"]["Error"];
+                };
+            };
+            /** @description Custom roles unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Team context changed, role revision conflict or role in use */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getOwnershipTransfer: {
+        parameters: {
+            query?: {
+                transferId?: string;
+            };
+            header: {
+                /** @description Must match the path team and current session. Reload if the active team changed. */
+                "x-expected-organization-id": string;
+            };
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Caller-visible offer, if any */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        offer: {
+                            /** @enum {string} */
+                            action?: "revoke" | "confirm";
+                            /** Format: date-time */
+                            expiresAt: string;
+                            /** Format: uuid */
+                            id: string;
+                            initiator?: {
+                                displayName: string;
+                            };
+                            recipient?: {
+                                displayName: string;
+                            };
+                            /** @enum {string} */
+                            state: "pending" | "confirmed" | "revoked" | "expired" | "invalidated";
+                        } | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Verified team browser session required; Authorization headers are denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description ownership_transfer_disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_context_changed: reload the active team */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createOwnershipTransfer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Must match the path team and current session. Reload if the active team changed. */
+                "x-expected-organization-id": string;
+            };
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    proofAttemptId?: string;
+                    /** Format: uuid */
+                    targetMembershipId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Pending offer and UTC deadline */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: date-time */
+                        expiresAt: string;
+                        /** Format: uuid */
+                        id: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Team access denied, or sso_reauthentication_required: complete the challenge and retry the exact input with proofAttemptId */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoFreshProofChallenge"];
+                };
+            };
+            /** @description ownership_transfer_disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_context_changed, ownership_transfer_pending or scim_managed_resource */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The team transfer budget is exhausted; retry after the indicated delay */
+            429: {
+                headers: {
+                    /** @description Seconds until retry */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    confirmOwnershipTransfer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Must match the path team and current session. Reload if the active team changed. */
+                "x-expected-organization-id": string;
+            };
+            path: {
+                teamId: string;
+                transferId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    proofAttemptId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Resulting memberships and roles */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        initiator: {
+                            /** Format: uuid */
+                            membershipId: string;
+                            /** @enum {string} */
+                            role: "admin";
+                        };
+                        recipient: {
+                            /** Format: uuid */
+                            membershipId: string;
+                            /** @enum {string} */
+                            role: "owner";
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Team access denied, or sso_reauthentication_required: complete the challenge and retry the exact input with proofAttemptId */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoFreshProofChallenge"];
+                };
+            };
+            /** @description ownership_transfer_disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_context_changed, ownership_transfer_unavailable or sso_recovery_required */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    declineOwnershipTransfer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Must match the path team and current session. Reload if the active team changed. */
+                "x-expected-organization-id": string;
+            };
+            path: {
+                teamId: string;
+                transferId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The offer closed as revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        state: "revoked";
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Verified team browser session required; Authorization headers are denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description ownership_transfer_disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_context_changed or ownership_transfer_unavailable: refresh the active team and offer */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    revokeOwnershipTransfer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Must match the path team and current session. Reload if the active team changed. */
+                "x-expected-organization-id": string;
+            };
+            path: {
+                teamId: string;
+                transferId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The offer was revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        state: "revoked";
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Verified team browser session required; Authorization headers are denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description ownership_transfer_disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_context_changed or ownership_transfer_unavailable: refresh the active team and offer */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The team transfer budget is exhausted; retry after the indicated delay */
+            429: {
+                headers: {
+                    /** @description Seconds until retry */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getTeamPermissions: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required on writes. Identifies the team in which the edit began. */
+                "X-Expected-Organization-Id"?: string;
+            };
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Decisions for supported fixed checks and current custom grants. Target and field checks are performed by each operation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamPermissions"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Team management access denied sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Custom roles unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Team context changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getCustomTeamPermissionsMode: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required on writes. Identifies the team in which the edit began. */
+                "X-Expected-Organization-Id"?: string;
+            };
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Custom role setting */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        enabled: boolean;
+                        policyVersion: {
+                            masterEpoch: number;
+                            teamEpoch: number;
+                        };
+                        renewals: {
+                            /** Format: uuid */
+                            memberId: string;
+                            name: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Team management access denied sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Custom roles unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Team context changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setCustomTeamPermissionsMode: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required on writes. Identifies the team in which the edit began. */
+                "X-Expected-Organization-Id"?: string;
+            };
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                    expectedMasterEpoch: number;
+                    expectedTeamEpoch: number;
+                    /** Format: uuid */
+                    proofAttemptId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Custom role setting */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        enabled: boolean;
+                        policyVersion: {
+                            masterEpoch: number;
+                            teamEpoch: number;
+                        };
+                        renewals: {
+                            /** Format: uuid */
+                            memberId: string;
+                            name: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Team management access denied or fresh verification required sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoFreshProofChallenge"] | components["schemas"]["Error"] | components["schemas"]["Error"];
+                };
+            };
+            /** @description Custom roles unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Team context changed, role revision conflict or role in use */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    renewCustomTeamPermissions: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required on writes. Identifies the team in which the edit began. */
+                "X-Expected-Organization-Id"?: string;
+            };
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expectedGeneration: number;
+                    expectedMasterEpoch: number;
+                    expectedTeamEpoch: number;
+                    /** Format: uuid */
+                    proofAttemptId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Renewed session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        renewed: true;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Team management access denied or fresh verification required sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoFreshProofChallenge"] | components["schemas"]["Error"] | components["schemas"]["Error"];
+                };
+            };
+            /** @description Custom roles unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Team context changed, role revision conflict or role in use */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listCustomTeamRoles: {
+        parameters: {
+            query?: {
+                after?: string;
+                limit?: number;
+            };
+            header?: {
+                /** @description Required on writes. Identifies the team in which the edit began. */
+                "X-Expected-Organization-Id"?: string;
+            };
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page ordered by role ID */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomTeamRole"][];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Team management access denied sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Custom roles unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Team context changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createCustomTeamRole: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required on writes. Identifies the team in which the edit began. */
+                "X-Expected-Organization-Id"?: string;
+            };
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    permissionIds: string[];
+                    /** Format: uuid */
+                    proofAttemptId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The created role */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        kind: string;
+                        role: components["schemas"]["CustomTeamRole"];
+                    } | components["schemas"]["CustomTeamRoleAssignment"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Team management access denied or fresh verification required sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoFreshProofChallenge"] | components["schemas"]["Error"] | components["schemas"]["Error"];
+                };
+            };
+            /** @description Custom roles unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Team context changed, role revision conflict or role in use */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getCustomTeamRole: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required on writes. Identifies the team in which the edit began. */
+                "X-Expected-Organization-Id"?: string;
+            };
+            path: {
+                roleId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requested role */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomTeamRole"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Team management access denied sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Custom roles unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Team context changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    archiveCustomTeamRole: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required on writes. Identifies the team in which the edit began. */
+                "X-Expected-Organization-Id"?: string;
+            };
+            path: {
+                roleId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expectedRevision: number;
+                    /** Format: uuid */
+                    proofAttemptId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The archived role */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        kind: string;
+                        role: components["schemas"]["CustomTeamRole"];
+                    } | components["schemas"]["CustomTeamRoleAssignment"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Team management access denied or fresh verification required sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoFreshProofChallenge"] | components["schemas"]["Error"] | components["schemas"]["Error"];
+                };
+            };
+            /** @description Custom roles unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Team context changed, role revision conflict or role in use */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    publishCustomTeamRole: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required on writes. Identifies the team in which the edit began. */
+                "X-Expected-Organization-Id"?: string;
+            };
+            path: {
+                roleId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expectedRevision: number;
+                    name: string;
+                    permissionIds: string[];
+                    /** Format: uuid */
+                    proofAttemptId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The published role */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        kind: string;
+                        role: components["schemas"]["CustomTeamRole"];
+                    } | components["schemas"]["CustomTeamRoleAssignment"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Team management access denied or fresh verification required sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoFreshProofChallenge"] | components["schemas"]["Error"] | components["schemas"]["Error"];
+                };
+            };
+            /** @description Custom roles unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Team context changed, role revision conflict or role in use */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listWebhooks: {
         parameters: {
             query?: never;
@@ -21790,7 +25875,7 @@ export interface operations {
             };
         };
     };
-    rotateWebhookSecret: {
+    endWebhookSecretGrace: {
         parameters: {
             query?: never;
             header?: {
@@ -21804,13 +25889,102 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description New one-time secret */
+            /** @description Grace has ended */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invalid_webhook or invalid_request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session or API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description webhook_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description webhooks_disabled, webhook_limit_reached or organization_context_changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The API key's rate limit is used up */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    rotateWebhookSecret: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Organization where the action opened. Required for session writes, including personal organizations; missing or malformed context returns 409 organization_context_changed. A stale expected team the caller still owns/administers, or the caller’s own personal organization, returns 409. Inaccessible expected teams and another user’s personal organization receive uniform 403 team_management_access_denied. Ignored for API keys. */
+                "x-expected-organization-id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @default 0 */
+                    gracePeriodHours?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description New one-time secret and grace end */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
+                        /**
+                         * Format: date-time
+                         * @description UTC instant when the previous secret stops signing deliveries. For an immediate switch, this is the rotation time.
+                         */
+                        graceEndsAt: string;
                         /** @description Shown only once; store securely. Never returned by lists. */
                         secret: string;
                     };
@@ -22394,7 +26568,7 @@ export interface operations {
                         /** @enum {string} */
                         operator: "equals";
                         /** @enum {string} */
-                        value: "google_meet" | "zoom" | "phone" | "in_person" | "link";
+                        value: "google_meet" | "zoom" | "phone" | "in_person" | "link" | "microsoft_teams";
                     } | {
                         /** @enum {string} */
                         field: "guest_count";
@@ -22417,7 +26591,7 @@ export interface operations {
                         guestCount?: number;
                         locale?: string;
                         /** @enum {string|null} */
-                        locationKind?: "google_meet" | "zoom" | "phone" | "in_person" | "link" | null;
+                        locationKind?: "google_meet" | "zoom" | "phone" | "in_person" | "link" | "microsoft_teams" | null;
                         publicPath?: string;
                         recipientName?: string;
                         /** @enum {string} */

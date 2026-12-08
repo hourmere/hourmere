@@ -7,11 +7,15 @@ import {
   useLocation,
   useNavigate,
 } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../../App.tsx'
 import type { Schemas } from '../../api/client.ts'
+import { AppShell, RequireSession, SessionLayout, TeamBookingsPage } from '../../lazy-pages.tsx'
 import { fakeApi, json, later, ME, profile, type Routes, signedInAs } from '../../test/fake-api.tsx'
+import { resolveLazy } from '../../test/resolve-lazy.ts'
 import { teamBookingPanelApi } from '../../test/team-booking-panel-api.ts'
+
+beforeAll(() => resolveLazy(SessionLayout, RequireSession, AppShell, TeamBookingsPage))
 
 const TEAM: Schemas['Me'] = {
   ...ME,
@@ -88,6 +92,23 @@ beforeEach(() => {
 const detail = () => within(screen.getByRole('region', { name: 'Team booking details' }))
 
 describe('team booking panel', () => {
+  it('hides cancellation for a confirmed paid booking with unavailable management', async () => {
+    const paid = {
+      ...first,
+      start: '2999-01-01T09:00:00Z',
+      end: '2999-01-01T09:30:00Z',
+      paidManagementUnavailable: true,
+    }
+    server({ [listRoute]: () => json(200, { data: [paid], nextCursor: null }) })
+    open('/app/team/bookings')
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'First team meeting' }))
+    await screen.findByRole('region', { name: 'Team booking details' })
+    expect(detail().queryByRole('button', { name: 'Cancel booking…' })).toBeNull()
+    expect(
+      detail().getByText(/contact your instance operator about cancellation or refunds/i),
+    ).toBeTruthy()
+  })
+
   it('keeps the team list mounted and navigates its next page with a single history entry', async () => {
     const api = server({
       [listRoute]: ({ path }) =>
@@ -151,7 +172,8 @@ describe('team booking panel', () => {
     const trigger = await screen.findByRole('button', { name: 'First team meeting' })
     const row = within(trigger.closest('tr') as HTMLElement)
     await user.click(trigger)
-    await user.click(detail().getByRole('button', { name: 'Mark Grace as a no-show' }))
+    const panel = within(await screen.findByRole('region', { name: 'Team booking details' }))
+    await user.click(panel.getByRole('button', { name: 'Mark Grace as a no-show' }))
     await waitFor(() => expect(row.getByText('No-show')).toBeTruthy())
     expect(detail().getByRole('button', { name: 'Clear no-show for Grace' })).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Close details' }))

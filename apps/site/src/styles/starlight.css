@@ -1,6 +1,8 @@
 /* Brand overrides for the Starlight documentation pages. These rules are unlayered, so they win
    over Starlight's layered defaults in both themes: keep each theme's values behind its selector. */
 
+@import "@hourmere/design-tokens/theme-values.css";
+
 :root {
   --sl-font: "Manrope Variable", system-ui, sans-serif;
 }
@@ -8,18 +10,18 @@
 /* Keep Starlight's light print palette independent of the selected screen theme. */
 @media screen {
   :root:not([data-theme="light"]) {
-    --sl-color-accent-low: #16244a;
+    --sl-color-accent-low: var(--hm-dark-color-accent-soft);
     --sl-color-accent: #5b82f0;
     --sl-color-accent-high: #c3d2fb;
-    --sl-color-black: #0e1015;
+    --sl-color-black: var(--hm-color-ink);
   }
 }
 
 /* Light theme */
 :root[data-theme="light"] {
-  --sl-color-accent-low: #eaf0fd;
-  --sl-color-accent: #1f4fd8;
-  --sl-color-accent-high: #0a1e4a;
+  --sl-color-accent-low: var(--hm-light-color-accent-soft);
+  --sl-color-accent: var(--hm-light-color-accent);
+  --sl-color-accent-high: var(--hm-light-color-accent-soft-text);
 }
 
 .site-title {
@@ -29,6 +31,50 @@
 
 h1#_top {
   font-weight: 800;
+}
+
+/* Give the wordmark its own row when the search and menu would squeeze it. */
+@media screen and (max-width: 17rem) {
+  :root[data-has-sidebar] {
+    --docs-nav-control-row: 2.5rem;
+    --sl-nav-height: 5.375rem;
+    --sl-nav-pad-x: 0.5rem;
+    --sl-nav-pad-y: 0.5rem;
+  }
+
+  [data-has-sidebar] header.header {
+    padding-inline-end: var(--sl-nav-pad-x);
+  }
+
+  [data-has-sidebar] header.header > .header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1fr var(--docs-nav-control-row);
+    gap: 0;
+  }
+
+  .site-title {
+    gap: 0.5rem;
+    line-height: 1.4;
+  }
+
+  .site-title img {
+    height: 1.5rem;
+  }
+
+  .sl-menu-button {
+    top: calc(
+      var(--sl-nav-height) -
+      var(--sl-nav-pad-y) -
+      (var(--docs-nav-control-row) + var(--sl-menu-button-size)) /
+      2
+    );
+  }
+
+  /* The current section is still highlighted in the contents list. */
+  mobile-starlight-toc .display-current {
+    display: none;
+  }
 }
 
 /* Documentation tables. Cells are classified at build time (src/docs-tables.ts):
@@ -45,7 +91,7 @@ h1#_top {
 }
 
 .sl-markdown-content td code {
-  /* Code wraps only at the <wbr> points, never inside a word. */
+  /* The table grid can scroll, so code only needs its normal wrap opportunities. */
   overflow-wrap: normal;
 }
 
@@ -84,7 +130,13 @@ h1#_top {
   }
 
   .sl-markdown-content thead {
-    display: none;
+    /* Card labels are visible, while assistive technology still gets the table headings. */
+    position: absolute;
+    display: block;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   .sl-markdown-content tbody,
@@ -109,6 +161,16 @@ h1#_top {
     border: 0;
   }
 
+  .sl-markdown-content td[data-cell="short"] {
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+
+  .sl-markdown-content td code {
+    /* Use explicit URL breaks first, then wrap any segment wider than a card. */
+    overflow-wrap: break-word;
+  }
+
   .sl-markdown-content td + td {
     margin-top: 0.625rem;
   }
@@ -123,6 +185,13 @@ h1#_top {
   }
 }
 
+/* Let classified cells shrink when a card cannot fit the 15rem prose minimum and its insets. */
+@container docs (max-width: 17.25rem) {
+  .sl-markdown-content td[data-cell] {
+    min-width: 0;
+  }
+}
+
 /* Touch copy controls get their own row, including for unwrapped dotenv blocks. */
 @media (max-width: 50rem), (hover: none) {
   .expressive-code .frame > .copy {
@@ -132,7 +201,8 @@ h1#_top {
   }
 }
 
-@media screen and (max-height: 500px) {
+/* Keep the contents navigation in flow when there is little height at the chosen text size. */
+@media screen and (max-height: 31.25rem) {
   mobile-starlight-toc nav {
     position: static;
   }

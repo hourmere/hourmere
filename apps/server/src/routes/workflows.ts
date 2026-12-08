@@ -46,7 +46,7 @@ import { workflowsEnabledGuard, workflowsGuard, workflowUpdateGuard } from '../w
 
 /** Shown on every workflow operation, in OpenAPI and MCP discovery alike. */
 export const WORKFLOWS_AVAILABILITY =
-  'The operator can enable booking workflows with WORKFLOWS_ENABLED=true. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available.'
+  'Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available.'
 
 const triggerTypes = (option: 'delayMinutes' | 'offsetMinutes') =>
   WorkflowTriggerSchema.options
@@ -273,6 +273,7 @@ export function workflowRoutes({
       principal: Principal,
       expectedOrganizationId: string | undefined,
       lock: boolean | 'key share' = false,
+      admitCustomMember = false,
     ) =>
     async (trx: Db, organizationId: string) => {
       try {
@@ -281,6 +282,7 @@ export function workflowRoutes({
           expectedOrganizationId,
           true,
           lock,
+          admitCustomMember,
         )(trx, organizationId)
       } catch (error) {
         // Keep workflow ownership refusals opaque across session and agent credentials.
@@ -290,16 +292,30 @@ export function workflowRoutes({
         throw error
       }
     }
-  const writeContext = (principal: Principal, expectedOrganizationId?: string) => ({
+  const writeContext = (
+    principal: Principal,
+    expectedOrganizationId?: string,
+    admitCustomMember = false,
+  ) => ({
     db,
     principal,
     followUpHostNotesEnabled,
     workflowsEnabled,
     prepareOrganizationWrite: async (trx: Db) => {
       await organizationContextWriteLock(principal)(trx)
-      await contextAccess(principal, expectedOrganizationId)(trx, principal.organization.id)
+      await contextAccess(
+        principal,
+        expectedOrganizationId,
+        false,
+        admitCustomMember,
+      )(trx, principal.organization.id)
     },
-    authorizeOrganizationWrite: contextAccess(principal, expectedOrganizationId, 'key share'),
+    authorizeOrganizationWrite: contextAccess(
+      principal,
+      expectedOrganizationId,
+      'key share',
+      admitCustomMember,
+    ),
   })
   return ({ app, caller }) => {
     // The guard answers after the caller and its scope check, before input validation.
@@ -386,7 +402,7 @@ export function workflowRoutes({
       async (c) =>
         c.json(
           await previewWorkflow(
-            writeContext(c.var.principal, c.req.header(EXPECTED_ORGANIZATION_HEADER)),
+            writeContext(c.var.principal, c.req.header(EXPECTED_ORGANIZATION_HEADER), true),
             c.req.valid('json'),
           ),
           200,

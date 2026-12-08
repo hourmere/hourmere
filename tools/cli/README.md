@@ -49,6 +49,35 @@ hourmere list
 HTTPS is required except for loopback development origins such as `http://localhost:4187`.
 Use `--url ORIGIN` to override the URL for one call.
 
+## Read team single sign-on configuration
+
+Use a `read` or `full` API key created for the team by a current, verified owner or
+administrator. These commands use the key's organization.
+
+```sh
+printf '%s\n' '{"limit":10}' | hourmere sso providers list --input -
+hourmere sso policy
+```
+
+The provider list returns `data` and `nextCursor`. Pass a non-null `nextCursor` as
+`cursor` in a later JSON input for the same team. The optional `limit` accepts 1–100
+and defaults to 50. The policy command uses an empty input object. Results omit
+provider secrets, raw metadata and identity claims.
+
+OIDC and SAML are on by default. The server operator can turn either protocol off with
+`SSO_OIDC_ENABLED=false` or `SSO_SAML_ENABLED=false`. Both commands remain available with either
+or both protocol settings off. Stored enforcement still applies. If the team requires SSO,
+bind an SSO delegation to the key in the credential's team space under **API keys**,
+using fresh SSO verification. A missing, expired or suspended delegation causes the
+CLI to report `sso_required` on stderr and exit **1**. A delegation lasts up to 30 days.
+Use the browser for all SSO setup and recovery.
+See the [single sign-on guide](https://hourmere.com/docs/sso) for the instance settings and their effects.
+
+中文：当前团队所有者或管理员可用团队的 `read` 或 `full` 密钥读取提供方和策略。
+两种协议默认开启，关闭后仍可用这两个命令读取。已强制 SSO 的团队要求密钥具有有效委托，
+否则 CLI 会向标准错误输出 `sso_required` 并以状态码 **1** 退出。请在浏览器绑定委托、
+配置 SSO 或恢复访问。
+
 ## Find and book a time
 
 Commands accept a JSON object through `--input FILE` or `--input -` for stdin. For example,
@@ -189,6 +218,32 @@ provider update for them. `cancel`, `reschedule`, `retry-meeting` and
 它们继续占用主持人的时间，仍由原预约系统管理。Hourmere 不为这些记录签发管理链接、发送日历邀请或
 更新外部服务。取消、改期、重试会议和重试日历副本命令均返回 `imported_booking_read_only`。
 
+## Export bookings
+
+`hourmere export --input export.json --output bookings.csv` streams CSV into a new
+0600 file. Omit `--output` to stream CSV to stdout (including pipes); output writes
+apply backpressure. Existing files are refused. A failed download can leave a partial
+file; remove that file before retrying. The command never retries automatically.
+
+Example `export.json`:
+
+```json
+{"from":"2026-11-01T00:00:00Z","to":"2026-12-01T00:00:00Z","timeZone":"America/Los_Angeles","bom":true}
+```
+
+The range is at most 366 days. Optional `status`, `eventTypeId`, `hostUserId`,
+`endAfter`, `endTo` and `order` match export/list filtering. `bom` defaults to false;
+choose true for Excel. Requires a `read` or `full` key and personal ownership or
+team owner/admin permissions. The MCP call returns a small pointer; the CLI streams
+its same-instance authenticated REST download without buffering the CSV in memory.
+Files contain attendee personal data; store and share them privately. See
+[CSV exports](https://hourmere.com/docs/booking-export) for columns and limitations.
+
+With routing forms enabled, set `"includeRoutingAnswers": true` in the JSON input or
+pass `--include-routing-answers true` to add saved routing answers to a personal export.
+Use `false` or omit the option for the standard columns. If routing forms are disabled,
+requesting the extra columns returns `routing_forms_disabled`.
+
 ## Draft open-time email snippets
 
 Save a request such as the following to `snippet-request.json`, using future instants:
@@ -276,6 +331,13 @@ Disabling does not cancel existing bookings. Delete uses the web confirmation or
 `DELETE /api/v1/event-types/{id}` (204 on success); REST has no confirmation step.
 There is currently no event-type deletion MCP tool or CLI command. See
 [creating and managing event types](https://hourmere.com/docs/event-types) for the editor, copying rules and limitations.
+
+For a supported personal event on an instance with Stripe test mode enabled, send
+`"payment":{"currency":"usd","prices":[{"durationMinutes":30,"amountMinor":5000}]}`
+in the create or update JSON. Include one integer minor-unit price for each offered duration.
+Use `"payment":null` to make future bookings free. The `event` command reads the saved
+price and availability. Invitees use the public page to go to Stripe Checkout. See
+[Paid bookings](https://hourmere.com/docs/payments) for setup, currencies and limits.
 
 中文：三个接口均需明确传入创建字段，不套用网页的链接建议或已连接会议服务默认值。
 用 `isActive` 启停不会取消已有预约；删除仅支持网页确认或 REST，目前没有 MCP／CLI 删除命令。
@@ -389,7 +451,7 @@ verified personal owner or a current team owner/admin and use REST's error codes
 The subscription kinds are `booking.created`, `booking.rescheduled`, `booking.cancelled`,
 `booking.reschedule_requested`, `booking.reschedule_request_expired`,
 `booking.attendee_no_show_changed` and `workflow.executed`. Adding `workflow.executed`
-through create or update requires `WORKFLOWS_ENABLED=true` on the server. While workflows
+through create or update requires enabled workflows on the server. While workflows
 are off, the CLI exits `1` with `workflows_disabled` on stderr, the equivalent of REST's
 HTTP 404. On create this takes precedence over `webhooks_disabled` (REST HTTP 409).
 Existing subscriptions to that kind can be kept or removed while workflows are off.
@@ -399,20 +461,27 @@ hourmere webhooks list --json
 hourmere webhooks create --input webhook.json --output webhook-result.json
 printf '%s\n' '{"id":"WEBHOOK_UUID","isActive":false}' | hourmere webhooks update --input - --json
 printf '%s\n' '{"id":"WEBHOOK_UUID"}' | hourmere webhooks delete --input - --yes --json
-printf '%s\n' '{"id":"WEBHOOK_UUID"}' | hourmere webhooks rotate-secret --input - --output rotated-secret.json
+printf '%s\n' '{"id":"WEBHOOK_UUID","gracePeriodHours":12}' | hourmere webhooks rotate-secret --input - --output rotated-secret.json
+printf '%s\n' '{"id":"WEBHOOK_UUID"}' | hourmere webhooks end-secret-grace --input - --json
 printf '%s\n' '{"id":"WEBHOOK_UUID"}' | hourmere webhooks deliveries --input - --json
 hourmere --help
 ```
 
 Pipe JSON containing destination credentials on stdin with `--input -`.
 Creation returns `{ webhook, secret }` once. `webhooks rotate-secret` requires `full`,
-takes `{ id }` and returns the replacement `{ secret }` once. Both commands require
+takes `{ id, gracePeriodHours? }` and returns `{ secret, graceEndsAt }`. The new secret
+is shown once. `gracePeriodHours` accepts whole hours from 0 to 168. Omitting it or
+passing `0` switches immediately to the new secret and keeps deliveries single-signed.
+A positive duration enables both signatures until `graceEndsAt`. These two commands require
 `--output FILE` to save the full response in a new `0600` file, or explicit `--json`
 to send the response to stdout. `--output` refuses existing paths and symlinks.
 Use `--output` when stdout is logged. It prints only `{"outputWritten":true}` on success.
 Copy the signing secret into the receiver's secret store and keep the response out of
 shell history and logs. See [Booking webhooks](https://hourmere.com/docs/webhooks) for the
 supported event kinds, destination policy and configuration.
+
+`webhooks end-secret-grace` requires `full`, takes `{ id }` and removes the previous
+secret immediately. It returns `{ "ended": true }`, including when grace has already ended.
 
 `webhooks update` and `webhooks delete` require `full`. Update takes `id` and at
 least one of `events` and `isActive`, and returns the updated metadata. The URL is
@@ -422,14 +491,17 @@ and `isActive: false`. Delete takes `{ id }`, requires `--yes` and returns
 `webhooks deliveries` accepts `read` or `full` and takes `{ id, after? }`. It returns
 `{ data, nextAfter }` with up to fifty metadata rows from the last thirty days, newest
 first. Pass `nextAfter` as `after` until it is null. Payloads, headers and secrets are
-omitted. Update, delete, rotation and history return `webhook_not_found` for a missing
+omitted. Update, delete, rotation, grace termination and history return `webhook_not_found` for a missing
 or out-of-organization endpoint.
 
 `Webhook.events` and delivery `eventType` are open enums. Consumers should ignore unknown
 event types and continue processing known ones. Every delivery has a required `bookingId` UUID.
 
-中文：`webhooks rotate-secret` 使用 `full` 密钥，仅在本次响应中返回新签名密钥，需指定
-`--output` 或 `--json`。`webhooks deliveries` 使用 `read` 或 `full` 密钥，按 `nextAfter`
+中文：`webhooks rotate-secret` 使用 `full` 密钥，仅在本次响应中返回新签名密钥和宽限结束时间，
+需指定 `--output` 或 `--json`。`gracePeriodHours` 可设为 0 至 168 的整数。省略或传入 `0`
+会立即切换到新密钥，投递继续使用单个签名。
+`webhooks end-secret-grace` 使用 `full` 密钥，可提前结束宽限并删除旧密钥。
+`webhooks deliveries` 使用 `read` 或 `full` 密钥，按 `nextAfter`
 分页，每页最多返回 50 条投递元数据，每条均有必填的 `bookingId`（UUID）。目标地址包含凭证时，
 请通过 `--input -` 从标准输入读取 JSON。工作流关闭时，创建或更新端点并新增
 `workflow.executed` 订阅会返回 `workflows_disabled`（对应 REST 404）。创建时该错误
@@ -438,24 +510,23 @@ event types and continue processing known ones. Every delivery has a required `b
 
 `workflows list` (JSON `owner` as `{"kind":"personal","id":USER_ID}` or
 `{"kind":"team","id":TEAM_ID}`, optional `limit` and `cursor`) and `workflows get` (JSON `id`)
-read booking workflows with a `read` or `full` key. In this hard-off release, both commands
-exit `1` with `workflows_disabled`. See the [workflow operating guide](../../docs/workflows.md#operating-guide).
+read booking workflows with a `read` or `full` key. Workflows are enabled by default.
+With `WORKFLOWS_ENABLED=false`, reads, disable-only updates and deletion remain available.
+See the [workflow operating guide](../../docs/workflows.md#operating-guide).
 
 `workflows runs --input FILE|-` accepts the workflow `id` and optional `limit` (1–100,
 default 50) and `cursor` as JSON. It requires a `read` or `full` key and personal ownership
 or the current team owner/admin role in the key's organization. History shows metadata
 and aggregate outcomes, including the `workflow_disabled` skip reason. Rows omit booking IDs,
 names, emails, answers and URLs. Send `nextCursor` as `cursor` with the same workflow ID to
-read the next page. The command exits `1` with `workflows_disabled` on stderr while workflows
-are hard-off.
+read the next page. Authorized callers can read history while workflows are paused.
 
 中文：`workflows runs --input FILE|-` 接收工作流 `id` 和可选的 `limit`（1–100，默认 50）及
 `cursor`。需要 `read` 或 `full` 密钥，以及密钥所属组织中的个人所有者或当前团队所有者／管理员
 权限。历史仅包含元数据和汇总结果，包括 `workflow_disabled` 跳过原因，不含预约 ID、姓名、邮箱、
-答案或链接。使用同一工作流 ID，将 `nextCursor` 作为 `cursor` 读取下一页。功能仍硬关闭，命令
-退出码为 `1`，并在标准错误输出 `workflows_disabled`。
+答案或链接。使用同一工作流 ID，将 `nextCursor` 作为 `cursor` 读取下一页。工作流暂停时，有权限的调用者仍可读取历史。
 
-`workflows create` requires a `full` key and returns `workflows_disabled` while hard-off.
+`workflows create` requires a `full` key and returns `workflows_disabled` while workflows are paused.
 Its JSON input carries `owner`, a retained `idempotencyKey`, `name`, `scope`, `trigger`,
 `actions`, and optional `enabled` and `conditions`. Identical normalized retries return
 the stored definition and changed input conflicts. The server assigns IDs and rejects
@@ -557,33 +628,6 @@ emails do not yet apply the theme.
 
 GNU Affero General Public License version 3 only (`AGPL-3.0-only`); see [LICENSE](LICENSE).
 
-### Export bookings
-
-`hourmere export --input export.json --output bookings.csv` streams CSV into a new
-0600 file. Omit `--output` to stream CSV to stdout (including pipes); output writes
-apply backpressure. Existing files are refused. A failed download can leave a partial
-file; remove that file before retrying. The command never retries automatically.
-
-Example `export.json`:
-
-```json
-{"from":"2026-11-01T00:00:00Z","to":"2026-12-01T00:00:00Z","timeZone":"America/Los_Angeles","bom":true}
-```
-
-The range is at most 366 days. Optional `status`, `eventTypeId`, `hostUserId`,
-`endAfter`, `endTo` and `order` match export/list filtering. `bom` defaults to false;
-choose true for Excel. Requires a `read` or `full` key and personal ownership or
-team owner/admin permissions. The MCP call returns a small pointer; the CLI streams
-its same-instance authenticated REST download without buffering the CSV in memory.
-Files contain attendee personal data; store and share them privately. See
-[CSV exports](https://hourmere.com/docs/booking-export) for columns and limitations.
-
-With routing forms enabled, set `"includeRoutingAnswers": true` in the JSON input or
-pass `--include-routing-answers true` to add saved routing answers to a personal export.
-Use `false` or omit the option for the standard columns. If routing forms are disabled,
-requesting the extra columns returns `routing_forms_disabled`.
-
-
 `update_workflow` / `workflows update` requires `full` scope and accepts `id`,
 `expectedRevision` and changed definition fields. REST uses `PATCH /api/v1/workflows/{id}`
 with the same body except `id`. Omitted fields are preserved; supplied arrays replace their
@@ -591,14 +635,15 @@ previous values. Content edits append a revision, while an `enabled`-only change
 it. A stale expectation returns `workflow_revision_conflict`. Disabling and re-enabling
 leave existing booking enrollments and execution rows unchanged. A webhook action must
 reference an active endpoint in the key's organization subscribed to `workflow.executed`.
-These operations return `workflows_disabled` while hard-off.
+While workflows are paused, an update that only sets `enabled: false` is allowed.
+Enabling or editing returns `workflows_disabled`.
 
 中文：`update_workflow` / `workflows update` 需要 `full` 权限，输入 `id`、
 `expectedRevision` 和要修改的字段。REST 使用 `PATCH /api/v1/workflows/{id}`，正文不含
 `id`。省略的字段保持不变，数组整体替换。内容修改会新增修订，仅切换 `enabled` 不改变
 修订号；旧修订返回 `workflow_revision_conflict`。停用和重新启用不会修改已有预约的工作流
 登记或执行记录。Webhook 动作须引用当前组织中已订阅 `workflow.executed` 的启用端点。
-功能仍硬关闭，返回 `workflows_disabled`。
+工作流暂停时仍可仅设置 `enabled: false`。启用或修改其他字段会返回 `workflows_disabled`。
 
 
 `delete_workflow` / `workflows delete` requires `full` scope and accepts `id` and
@@ -607,29 +652,28 @@ These operations return `workflows_disabled` while hard-off.
 A stale revision conflicts. A repeated delete succeeds while the tombstone is retained,
 but always rechecks current owner/admin permission. Missing or unauthorized IDs return the
 same `workflow_not_found`. Deletion retires pending runs and preserves creation-key replay
-protection, minimal history and mail charges. All three interfaces remain unavailable
-(`workflows_disabled`) while workflows are hard-off, and MCP discovery omits the tool.
+protection, minimal history and mail charges. Authorized deletion remains available through
+all three interfaces while workflows are paused. MCP discovery omits the tool during the pause.
 
 中文：`delete_workflow` / `workflows delete` 需要 `full` 权限，输入 `id` 和
 `expectedRevision`。REST 使用 `DELETE /api/v1/workflows/{id}`，JSON 正文只含
 `expectedRevision`，成功返回 `204`；MCP/CLI 返回 `{ "deleted": true }`。
 版本过期会冲突；保留删除标记期间可以安全重试，但每次都会重新检查当前所有者或管理员权限。
 不存在和无权限的 ID 均返回 `workflow_not_found`。删除会终止待执行任务，保留创建幂等键、
-最小历史记录和邮件额度记录。目前功能仍硬关闭，三个接口均返回 `workflows_disabled`，
-MCP 工具列表不显示此工具。
+最小历史记录和邮件额度记录。工作流暂停时，三个接口仍允许有权限的调用者删除工作流，MCP 工具列表隐藏此工具。
 
 `workflows preview --input FILE|-` takes a JSON candidate with `owner`, `name`, `scope`,
 `trigger`, `actions`, and optional `enabled`, `conditions` and synthetic `example` values.
 It requires a `full` key and current personal owner or team owner/admin access. The response
 reports match results, rendered email and estimates based on published limits. Preview uses
-synthetic booking details and performs no delivery. While workflows are hard-off, the command
+synthetic booking details and performs no delivery. While workflows are paused, the command
 exits `1` with `workflows_disabled` on stderr.
 
 中文：`workflows preview --input FILE|-` 从文件或标准输入读取候选工作流 JSON，包含
 `owner`、`name`、`scope`、`trigger`、`actions`，以及可选的 `enabled`、`conditions`
 和合成示例 `example`。需要 `full` 密钥和当前个人所有者或团队所有者／管理员权限。
 结果包含匹配状态、邮件预览以及根据公开限制计算的估算值。预览使用合成预约数据，
-不会发起投递。工作流硬关闭时，命令退出码为 `1`，并在标准错误输出 `workflows_disabled`。
+不会发起投递。工作流暂停时，命令退出码为 `1`，并在标准错误输出 `workflows_disabled`。
 
 ## Manage meeting polls
 
@@ -721,6 +765,19 @@ diagnostics are redacted. Calls never retry automatically; read and reconcile af
 找回只需投票 ID 与邮箱，无需有效令牌；验证首次返回的新投票令牌须保密，邮件也会发送。
 只提交投票者明确同意的完整选择和当前选票版本，遇到 `poll_changed` 应重新读取核对，
 不要自动重试。目前无功能开关。
+
+## Private booking handoff offers
+
+On a server with `DEPARTURE_HANDOFFS_ENABLED=true`, `hourmere booking-handoff offer --input -` reads the recipient's terms
+from JSON containing the private `token` in their email link. After the recipient reviews
+the terms and chooses a decision, use `hourmere booking-handoff answer --input -` with
+`token`, the reviewed `version`, and `decision` set to `accept` or `decline`.
+The API key authorizes MCP access only. Offer reads allow `read`, `bookings` or `full`
+scope. Answers allow `bookings` or `full`. Pass the JSON through standard input and
+keep the token out of shell arguments, history and logs. Handoffs default to off.
+
+中文：交接查看和答复命令需要邮件中该收件人的私密令牌。密钥只用于访问接口。
+请通过 `--input -` 从标准输入传入 JSON。核对版本后由收件人选择接受或拒绝。实例需启用交接功能，默认关闭。
 
 ## Duplicate an event type
 

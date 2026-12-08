@@ -7,6 +7,7 @@ import {
   LANGUAGE_COOKIE,
   resolveAdminLanguage,
 } from '@hourmere/core/language'
+import { darkTokens, tokens } from '@hourmere/design-tokens'
 import type { Context } from 'hono'
 import { confirmationCatalogues, confirmationLocales } from './i18n/confirmation.ts'
 
@@ -124,59 +125,59 @@ if (languagePicker && languageTrigger && languageMenu) {
 }
 `
 
-// Minimal copies of apps/web/src/styles.css tokens: this page must load no external assets.
+// Inline concrete values so the confirmation page can stay self-contained.
 const STYLE = `
 :root {
-  --cobalt: #1f4fd8;
-  --bg: #f7f9fe;
-  --surface: #ffffff;
-  --text: #0e1015;
-  --muted: #475066;
-  --border: #d6deef;
-  --border-strong: #7a8ab0;
-  --accent: var(--cobalt);
-  --accent-hover: #1a43b8;
-  --accent-text: #ffffff;
-  --accent-soft: #eaf0fd;
-  --accent-soft-text: #0a1e4a;
-  --focus: var(--cobalt);
+  --cobalt: ${tokens['--hm-color-cobalt']};
+  --bg: ${tokens['--hm-color-bg']};
+  --surface: ${tokens['--hm-color-surface']};
+  --text: ${tokens['--hm-color-text']};
+  --muted: ${tokens['--hm-color-muted']};
+  --border: ${tokens['--hm-color-border']};
+  --border-strong: ${tokens['--hm-color-border-strong']};
+  --accent: ${tokens['--hm-color-accent']};
+  --accent-hover: ${tokens['--hm-color-accent-hover']};
+  --accent-text: ${tokens['--hm-color-accent-text']};
+  --accent-soft: ${tokens['--hm-color-accent-soft']};
+  --accent-soft-text: ${tokens['--hm-color-accent-soft-text']};
+  --focus: ${tokens['--hm-color-focus']};
   --mark: var(--cobalt);
-  --radius: 10px;
-  --radius-small: 6px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 24px;
-  --space-6: 32px;
-  --shadow: 0 1px 2px rgb(14 16 21 / 6%), 0 2px 8px rgb(14 16 21 / 6%);
+  --radius: ${tokens['--hm-radius']};
+  --radius-small: ${tokens['--hm-radius-small']};
+  --space-2: ${tokens['--hm-space-2']};
+  --space-3: ${tokens['--hm-space-3']};
+  --space-4: ${tokens['--hm-space-4']};
+  --space-5: ${tokens['--hm-space-5']};
+  --space-6: ${tokens['--hm-space-6']};
+  --shadow: ${tokens['--hm-shadow']};
   color-scheme: light;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  font-family: ${tokens['--hm-font-sans']};
   line-height: 1.55;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0e1015;
-    --surface: #151c2e;
-    --text: #e9edf7;
-    --muted: #a9b3c9;
-    --border: #283252;
-    --border-strong: #64719a;
-    --accent: #3d68e6;
-    --accent-hover: #3360e0;
-    --accent-soft: #16244a;
-    --accent-soft-text: #dbe5ff;
-    --focus: #8faeff;
+    --bg: ${darkTokens['--hm-color-bg']};
+    --surface: ${darkTokens['--hm-color-surface']};
+    --text: ${darkTokens['--hm-color-text']};
+    --muted: ${darkTokens['--hm-color-muted']};
+    --border: ${darkTokens['--hm-color-border']};
+    --border-strong: ${darkTokens['--hm-color-border-strong']};
+    --accent: ${darkTokens['--hm-color-accent']};
+    --accent-hover: ${darkTokens['--hm-color-accent-hover']};
+    --accent-soft: ${darkTokens['--hm-color-accent-soft']};
+    --accent-soft-text: ${darkTokens['--hm-color-accent-soft-text']};
+    --focus: ${darkTokens['--hm-color-focus']};
     --mark: #ffffff;
-    --shadow: none;
+    --shadow: ${darkTokens['--hm-shadow']};
     color-scheme: dark;
   }
 }
 :lang(zh) {
-  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", ${tokens['--hm-font-sans']};
 }
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-body { margin: 0; background: var(--bg); color: var(--text); font-size: 1rem; overflow-wrap: anywhere; }
+body { margin: 0; background: var(--bg); color: var(--text); font-size: ${tokens['--hm-text-md']}; overflow-wrap: anywhere; }
 .centered { display: grid; place-items: center; min-height: 100vh; min-height: 100svh; min-width: 0; padding: var(--space-5) var(--space-4); }
 .card {
   width: 100%; max-width: 420px; min-width: 0; padding: var(--space-6) var(--space-5);
@@ -187,13 +188,13 @@ body { margin: 0; background: var(--bg); color: var(--text); font-size: 1rem; ov
 .logo { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text); }
 .logo svg { display: block; flex-shrink: 0; color: var(--mark); }
 .logo-word { font-size: 1.2rem; font-weight: 800; letter-spacing: -0.02em; }
-h1 { font-size: 1.5rem; line-height: 1.25; letter-spacing: -0.01em; margin: var(--space-5) 0 var(--space-4); }
+h1 { font-size: ${tokens['--hm-text-xl']}; line-height: 1.25; letter-spacing: -0.01em; margin: var(--space-5) 0 var(--space-4); }
 p { margin: 0 0 var(--space-3); }
 button {
   display: inline-flex; align-items: center; justify-content: center;
   min-height: 42px; padding: var(--space-2) var(--space-4);
   border: 1px solid var(--border-strong); border-radius: var(--radius-small);
-  background: var(--surface); color: var(--text); font: inherit; font-size: max(16px, 1rem); font-weight: 600;
+  background: var(--surface); color: var(--text); font: inherit; font-size: max(16px, ${tokens['--hm-text-md']}); font-weight: 600;
   line-height: 1.2; cursor: pointer;
 }
 #confirm button[type="submit"] { width: 100%; border-color: var(--accent); background: var(--accent); color: var(--accent-text); }
@@ -205,16 +206,16 @@ button {
   button { min-height: 44px; }
 }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.note { color: var(--muted); font-size: 0.875rem; margin-bottom: 0; }
+.note { color: var(--muted); font-size: ${tokens['--hm-text-sm']}; margin-bottom: 0; }
 .language-picker { position: relative; min-width: 0; max-width: 100%; }
-.language-trigger { gap: 6px; min-height: 44px; max-width: 100%; padding: 6px 8px; font-size: 0.875rem; }
+.language-trigger { gap: 6px; min-height: 44px; max-width: 100%; padding: 6px ${tokens['--hm-space-2']}; font-size: ${tokens['--hm-text-sm']}; }
 .language-trigger svg { flex-shrink: 0; }
 .language-menu {
   position: absolute; z-index: 1; top: calc(100% + 6px); right: 0;
-  width: max-content; min-width: 100%; max-width: min(16rem, calc(100vw - 64px)); padding: 4px;
+  width: max-content; min-width: 100%; max-width: min(16rem, calc(100vw - 64px)); padding: ${tokens['--hm-space-1']};
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-small); box-shadow: var(--shadow);
 }
-.language-option { display: flex; justify-content: space-between; gap: var(--space-3); min-height: 44px; width: 100%; padding: 8px; border: 0; font-size: 0.875rem; text-align: start; }
+.language-option { display: flex; justify-content: space-between; gap: var(--space-3); min-height: 44px; width: 100%; padding: ${tokens['--hm-space-2']}; border: 0; font-size: ${tokens['--hm-text-sm']}; text-align: start; }
 .language-option[aria-checked="true"] { color: var(--accent-soft-text); background: var(--accent-soft); }
 [hidden] { display: none !important; }
 `
@@ -250,7 +251,7 @@ function page(language: InterfaceLanguage) {
 <circle cx="50" cy="50" r="32" fill="none" stroke="currentColor" stroke-width="12"/>
 <path clip-path="url(#hourmere-wave)" fill="currentColor" d="M18 60 C30 53, 40 53, 50 60 S70 67, 82 60 L82 90 L18 90 Z"/>
 <path d="M50 46 L50 31" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/>
-<path d="M50 46 L62 39" fill="none" stroke="#f2a33a" stroke-width="6" stroke-linecap="round"/>
+<path d="M50 46 L62 39" fill="none" stroke="${tokens['--hm-color-amber']}" stroke-width="6" stroke-linecap="round"/>
 </svg>
 <span class="logo-word">Hourmere</span>
 </span>

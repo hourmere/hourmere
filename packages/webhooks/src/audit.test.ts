@@ -51,7 +51,7 @@ describe.skipIf(!process.env.DATABASE_URL)('webhook management audit', () => {
   }
 
   it.each(['api_key', 'session'] as const)(
-    'records all management operations with %s attribution and only event details',
+    'records management and grace events with %s attribution and safe details',
     async (kind) => {
       const { user, ctx } = await fixture()
       const sessionId = randomUUID()
@@ -62,13 +62,17 @@ describe.skipIf(!process.env.DATABASE_URL)('webhook management audit', () => {
       await updateWebhook(context, created.webhook.id, {
         events: ['booking.cancelled', 'booking.rescheduled'],
       })
-      const rotated = await rotateWebhookSecret(context, settings, created.webhook.id)
+      const rotated = await rotateWebhookSecret(context, settings, created.webhook.id, {
+        gracePeriodHours: 24,
+      })
       await deleteWebhook(context, created.webhook.id)
       const rows = await events(principal.organization.id)
       expect(rows.map((row) => row.action)).toEqual([
         'webhook.created',
         'webhook.updated',
         'webhook.secret_rotated',
+        'webhook.secret_grace_started',
+        'webhook.secret_grace_ended',
         'webhook.deleted',
       ])
       for (const [index, row] of rows.entries()) {
@@ -80,11 +84,15 @@ describe.skipIf(!process.env.DATABASE_URL)('webhook management audit', () => {
           target_type: 'webhook',
           target_id: created.webhook.id,
           request_id: ctx.requestId,
-          details: {
-            events:
-              index === 0 ? ['booking.created'] : ['booking.cancelled', 'booking.rescheduled'],
-          },
         })
+        expect(row.details).toEqual(
+          row.action.startsWith('webhook.secret_grace_')
+            ? {}
+            : {
+                events:
+                  index === 0 ? ['booking.created'] : ['booking.cancelled', 'booking.rescheduled'],
+              },
+        )
       }
       const serialized = JSON.stringify(rows)
       for (const sensitive of [

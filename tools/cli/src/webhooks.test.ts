@@ -32,6 +32,7 @@ const webhook = {
 }
 const reply = (result: object) => Response.json({ jsonrpc: '2.0', id: 1, result })
 const rotateInput = { id: webhook.id }
+const graceEndsAt = '2026-11-20T10:00:00.000Z'
 
 async function run(
   argv: string[],
@@ -47,7 +48,8 @@ async function run(
   const rotation = argv[0] === 'webhooks' && argv[1] === 'rotate-secret'
   const fetcher = vi.fn<typeof fetch>(async () => {
     return (
-      options.response ?? reply({ structuredContent: rotation ? { secret } : { webhook, secret } })
+      options.response ??
+      reply({ structuredContent: rotation ? { secret, graceEndsAt } : { webhook, secret } })
     )
   })
   const code = await (options.runner ?? runCli)({
@@ -117,16 +119,20 @@ describe('webhook CLI', () => {
     expect(result.stdout).toContain(
       'webhooks rotate-secret --input FILE|- (--json | --output FILE)',
     )
+    expect(result.stdout).toContain('webhooks end-secret-grace --input FILE|- [--json]')
     expect(result.stdout).toContain('webhooks deliveries --input FILE|- [--json]')
+    expect(result.stdout).toContain('Omit gracePeriodHours or use 0 to switch immediately')
     const eventList = result.stdout.slice(
       result.stdout.indexOf('\nEvents: '),
       result.stdout.indexOf('\nAdding workflow.executed'),
     )
     for (const event of [...input.events, 'workflow.executed']) expect(eventList).toContain(event)
     expect(result.stdout).toContain(
-      'Adding workflow.executed on create or update requires WORKFLOWS_ENABLED=true.',
+      'Adding workflow.executed on create or update requires enabled workflows.',
     )
-    expect(result.stdout).toContain('Without it, the server returns workflows_disabled (REST 404).')
+    expect(result.stdout).toContain(
+      'With WORKFLOWS_ENABLED=false, the server returns workflows_disabled (REST 404).',
+    )
     expect(result.stdout).toContain(
       'On create this takes precedence over webhooks_disabled (REST 409).',
     )
@@ -187,17 +193,34 @@ describe('webhook CLI', () => {
     })
   })
 
-  it('rotates once and returns only the new secret to explicitly requested JSON stdout', async () => {
-    const result = await run([...rotate, '--json'])
+  it('rotates once and returns the new secret and grace end to explicitly requested JSON stdout', async () => {
+    const args = { ...rotateInput, gracePeriodHours: 12 }
+    const result = await run([...rotate, '--json'], { input: args })
     expect(result.code).toBe(0)
     expect(result.stderr).toBe('')
     expect(result.stdout.split(secret).length - 1).toBe(1)
     const response = JSON.parse(result.stdout)
-    expect(Object.keys(response)).toEqual(['secret'])
+    expect(Object.keys(response)).toEqual(['secret', 'graceEndsAt'])
     expect(response.secret === secret).toBe(true)
+    expect(response.graceEndsAt).toBe(graceEndsAt)
     expect(result.fetcher).toHaveBeenCalledTimes(1)
     expect(JSON.parse(String(result.fetcher.mock.calls[0]?.[1]?.body)).params).toMatchObject({
       name: 'rotate_webhook_secret',
+      arguments: args,
+    })
+  })
+
+  it('ends secret grace without requiring secret output', async () => {
+    const result = await run(['webhooks', 'end-secret-grace', '--input', '-'], {
+      input: rotateInput,
+      response: reply({ structuredContent: { ended: true } }),
+    })
+    expect(result.code).toBe(0)
+    expect(result.stderr).toBe('')
+    expect(JSON.parse(result.stdout)).toEqual({ ended: true })
+    expect(result.fetcher).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(String(result.fetcher.mock.calls[0]?.[1]?.body)).params).toMatchObject({
+      name: 'end_webhook_secret_grace',
       arguments: rotateInput,
     })
   })
@@ -318,7 +341,10 @@ describe('webhook CLI', () => {
         const response = JSON.parse(data)
         expect(response.secret === secret).toBe(true)
         if (action === 'create') expect(response.webhook).toEqual(webhook)
-        else expect(Object.keys(response)).toEqual(['secret'])
+        else {
+          expect(Object.keys(response)).toEqual(['secret', 'graceEndsAt'])
+          expect(response.graceEndsAt).toBe(graceEndsAt)
+        }
       } finally {
         await rm(directory, { recursive: true, force: true })
       }

@@ -1,15 +1,20 @@
+import { formatPaymentAmount } from '@hourmere/core/payment'
 import { type ReactNode, useId } from 'react'
 import { TimeZoneName } from '../components/TimeZonePicker.tsx'
+import { UserContentList, UserContentMessage } from '../components/UserContent.tsx'
 import { isKnownTimeZone } from '../format.ts'
 import { formatDuration } from '../i18n/duration.ts'
 import { formatList } from '../i18n/formatting.ts'
 import { useI18n } from '../i18n/runtime.tsx'
+import type { ClockPreference } from '../time-preferences.ts'
 import type { OneTimeBookingPage, PublicEventType, Slot } from './api.ts'
 import { locationLabel } from './BookingDetails.tsx'
+import { BookingFactIcon } from './BookingFactIcon.tsx'
 import type { BookingLocationOption } from './BookingForm.tsx'
 import { EventDescription } from './EventDescription.tsx'
 import { FocusHeading, HostAvatar } from './PublicLayout.tsx'
 import { formatDate, formatTime, formatTimeRange, offsetAt, offsetLabel, zoneName } from './time.ts'
+import { useVisitorTimePreferences } from './VisitorTimePreferences.tsx'
 
 type BookingEvent = PublicEventType | OneTimeBookingPage['eventType']
 
@@ -34,44 +39,89 @@ export function BookingEventInfo({
   headingLevel?: 1 | 2
   children?: ReactNode
 }) {
-  const { t, ui, locale: displayLocale } = useI18n()
+  const { t, ui, locale: displayLocale, formatLocale } = useI18n()
   const hostTimeZone = bookingHostTimeZone(event)
+  const location = chosenLocation ?? event.location
+  const payment = 'payment' in event ? event.payment : undefined
+  const price = payment?.prices.find((entry) => entry.durationMinutes === durationMinutes)
   const Heading = headingLevel === 1 ? 'h1' : 'h2'
+  const requiredHosts = event.hosts?.map(({ name, timeZone }) => ({
+    name,
+    detail: zoneName(timeZone),
+  }))
+  const requiredHostLabels = requiredHosts?.map((host) => t('{name} ({detail})', host))
   return (
     <aside className="event-info" aria-label={t('About this event')}>
-      <Heading className="event-title">{event.title || t('Booking')}</Heading>
+      <Heading className="event-title" dir={event.title ? 'auto' : undefined}>
+        {event.title || t('Booking')}
+      </Heading>
       <div className="host-identity">
         {!team && (
           <HostAvatar name={event.host.name} image={showHostImage ? event.host.image : undefined} />
         )}
-        <p className="event-host">{event.team?.name ?? event.host.name}</p>
+        <p className="event-host" dir="auto">
+          {event.team?.name ?? event.host.name}
+        </p>
       </div>
       {event.schedulingType === 'round_robin' && (
         <p className="event-description">
           {t('An available team member will be assigned when you book.')}
         </p>
       )}
-      {event.hosts && (
+      {requiredHosts && requiredHostLabels && (
         <p className="event-description">
-          {t('Required hosts: {hosts}', {
-            hosts: formatList(
-              event.hosts.map((host) =>
-                t('{name} ({detail})', { name: host.name, detail: zoneName(host.timeZone) }),
+          <UserContentMessage
+            message="Required hosts: {hosts}"
+            values={{ hosts: formatList(requiredHostLabels, displayLocale) }}
+            renderValues={{
+              hosts: (
+                <UserContentList
+                  values={requiredHostLabels}
+                  renderValue={(value, index) => {
+                    const host = requiredHosts[index]
+                    if (!host) return value
+                    return (
+                      <UserContentMessage
+                        message="{name} ({detail})"
+                        values={{ name: host.name }}
+                        otherValues={{ detail: host.detail }}
+                      />
+                    )
+                  }}
+                />
               ),
-              displayLocale,
-            ),
-          })}
+            }}
+          />
         </p>
       )}
       <ul className="event-facts">
-        <li>{formatDuration(durationMinutes, displayLocale)}</li>
-        {chosenLocation ? (
-          <li>{chosenLocation.label ?? ui(locationLabel(chosenLocation.kind))}</li>
-        ) : event.location ? (
-          <li>{ui(locationLabel(event.location.kind))}</li>
-        ) : null}
+        <li>
+          <BookingFactIcon name="clock" />
+          <span>{formatDuration(durationMinutes, displayLocale)}</span>
+        </li>
+        {payment && price && (
+          <li>
+            <span>
+              {t('Price: {amount}', {
+                amount: formatPaymentAmount(
+                  { amountMinor: price.amountMinor, currency: payment.currency },
+                  formatLocale,
+                ),
+              })}
+            </span>
+          </li>
+        )}
+        {location && (
+          <li>
+            <BookingFactIcon name="pin" />
+            <span className="user-content" dir={chosenLocation?.label == null ? undefined : 'auto'}>
+              {chosenLocation?.label ?? ui(locationLabel(location.kind))}
+            </span>
+          </li>
+        )}
         {hostTimeZone && (
           <li className="user-content">
+            <BookingFactIcon name="globe" />
             <TimeZoneName
               className="host-time-zone"
               name={zoneName(hostTimeZone)}
@@ -91,6 +141,7 @@ export function BookingSelectedTime({
   hostTimeZone,
   timeZone,
   locale,
+  clock: displayClock,
   directFlow = false,
   submitting = false,
   onChangeTime,
@@ -99,11 +150,14 @@ export function BookingSelectedTime({
   hostTimeZone: string | undefined
   timeZone: string
   locale: string
+  clock?: ClockPreference | undefined
   directFlow?: boolean
   submitting?: boolean
   onChangeTime: () => void
 }) {
   const { t } = useI18n()
+  const visitorPreferences = useVisitorTimePreferences()
+  const clock = displayClock ?? visitorPreferences.clock
   // Keep the breakable space and opening bracket outside the no-wrap numeric offset.
   const chosenOffset = offsetLabel(timeZone, Date.parse(slot.start))
   const chosenZoneLabel = t(' ({offset})', { offset: chosenOffset })
@@ -124,7 +178,7 @@ export function BookingSelectedTime({
               <time dateTime={instant}>
                 {t('{date}, {time}', {
                   date: formatDate(Date.parse(instant), timeZone, locale),
-                  time: formatTime(Date.parse(instant), timeZone, locale),
+                  time: formatTime(Date.parse(instant), timeZone, locale, { clock }),
                 })}
               </time>
               <span className="muted">
@@ -138,9 +192,11 @@ export function BookingSelectedTime({
         </p>
       ) : (
         <p>
-          <strong>{formatDate(Date.parse(slot.start), timeZone, locale)}</strong>
+          <strong data-l10n-value="date">
+            {formatDate(Date.parse(slot.start), timeZone, locale)}
+          </strong>
           <br />
-          {formatTimeRange(Date.parse(slot.start), Date.parse(slot.end), timeZone, locale)}
+          {formatTimeRange(Date.parse(slot.start), Date.parse(slot.end), timeZone, locale, clock)}
           <br />
           <span className="muted">
             {zoneName(timeZone)}
@@ -157,7 +213,7 @@ export function BookingSelectedTime({
             {t("That's {time} for the host", {
               time: t('{date}, {time}', {
                 date: formatDate(Date.parse(slot.start), hostTimeZone, locale),
-                time: formatTime(Date.parse(slot.start), hostTimeZone, locale),
+                time: formatTime(Date.parse(slot.start), hostTimeZone, locale, { clock }),
               }),
             })}
           </p>
@@ -210,7 +266,9 @@ export function BookingOptions({
                   checked={locationOptionId === option.id}
                   onChange={() => onLocationChange(option.id)}
                 />
-                <span>{option.label ?? ui(locationLabel(option.kind))}</span>
+                <span dir={option.label == null ? undefined : 'auto'}>
+                  {option.label ?? ui(locationLabel(option.kind))}
+                </span>
               </label>
             ))}
           </div>
@@ -249,16 +307,18 @@ export function BookingOptions({
 export function BookingDetailsStep({
   children,
   headingId,
+  scrollToStart = false,
 }: {
   children: ReactNode
   headingId?: string
+  scrollToStart?: boolean
 }) {
   const generatedId = useId()
   const id = headingId ?? generatedId
   const { t } = useI18n()
   return (
     <section className="details-step" aria-labelledby={id}>
-      <FocusHeading level={2} id={id} className="step-title">
+      <FocusHeading level={2} id={id} className="step-title" scrollToStart={scrollToStart}>
         {t('Your details')}
       </FocusHeading>
       {children}

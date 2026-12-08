@@ -3,17 +3,35 @@ title: Booking activity
 description: View bounded daily booking activity and no-show counts for your organization.
 ---
 
-`/app/analytics` shows first-party booking activity in the current organization: four
-totals and a daily table. Choose inclusive start/end dates (at most 90 calendar dates) and
-an IANA reporting time zone. The initial view covers 30 dates ending today in the profile's
-time zone, or UTC before onboarding. A day can have 23 or 25 hours across daylight saving;
-a date skipped by a time-zone change has zero activity.
+`/app/analytics` shows four totals, charts of daily booking actions, and a table with exact
+daily counts for the current organization. Choose inclusive start/end dates (at most 90
+calendar dates) and an IANA reporting time zone. The initial view covers 30 dates ending
+today in the profile's time zone, or UTC before onboarding. A day can have 23 or 25 hours
+across daylight saving, and a date skipped by a time-zone change has zero activity.
 
-Personal reports belong only to the personal account owner. Team reports cover the whole
-acting organization and require its current owner/admin role, including for API keys.
-Ordinary team members, even hosts of some team bookings, receive `403 insufficient_role`.
-The page explains that permission requirement. Membership and roles are checked from the
-database in the same statement that aggregates the counts.
+The charts show how many bookings were created, rescheduled and cancelled each day. They
+share a count scale so you can compare their bar heights. The totals and daily table also
+show no-shows, which are counted by meeting date.
+
+Press **Tab** to focus each chart. The left and down arrows move to the previous day, and
+the right and up arrows move to the next day. **Home** and **End** jump to the first and
+last day. A screen reader can announce the selected date and count. Each chart summarizes
+its range and total, and gives the peak day when there was activity. Press **Tab** to
+continue through the page or **Escape** to focus **View daily booking activity table**.
+The link takes you to the exact counts for every day, including days with zero activity.
+
+Hover over a day to see its count, or tap it to show and hide the same details. Use the
+**Interface language** picker on **Booking activity** to set the language for the report.
+Dates and numbers follow that language. Chart guides follow **First day of the week**
+under **Settings → Profile** and use the report's locale when the setting is **Automatic**.
+The reporting time zone determines which day each action counts toward.
+
+Personal reports belong only to the personal account owner. Under the default team roles,
+current owners and admins can report across the whole acting organization, including with
+an API key. When custom roles are available, a current `analytics.read` grant can also
+permit team reports with an eligible credential. Callers without report access, including
+ordinary team members who host some team bookings, receive `403 insufficient_role`.
+Membership, permissions and aggregate counts are checked against the same database snapshot.
 
 The authenticated REST endpoint accepts session cookies or an API key with `read` or
 `full` scope. `read` is recommended for analytics and reporting; a `bookings` key receives

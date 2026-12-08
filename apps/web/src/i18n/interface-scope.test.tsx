@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import { openAccountMenu } from '../test/account-menu.ts'
 import { fakeApi, PROFILE, profile, renderApp, signedIn } from '../test/fake-api.tsx'
 import { AccountLanguage, InterfaceScope, LanguageSwitcher, useI18n } from './runtime.tsx'
 import { chooseLanguage } from './store.ts'
@@ -13,6 +14,7 @@ function Notice() {
       <output data-testid="locale">{locale}</output>
       <output data-testid="format">{formatLocale}</output>
       <p>{t('Your details')}</p>
+      <p>{t('Your team context changed. Reload before making changes.')}</p>
       <button type="button" onClick={() => setLanguage('de')}>
         request public language
       </button>
@@ -56,6 +58,7 @@ describe('interface catalogue scope', () => {
     )
     expect(screen.getByTestId('locale').textContent).toBe('zh-CN')
     expect(screen.getByText('你的信息')).toBeDefined()
+    expect(screen.getByText('你的团队上下文已改变。请重新加载后再进行修改。')).toBeDefined()
   })
 
   it.each(['/app/settings', '/APP/settings', '/%61pp/settings'])(
@@ -65,16 +68,10 @@ describe('interface catalogue scope', () => {
       fakeApi({ ...signedIn, ...profile({ ...PROFILE, locale: 'de-AT' }) })
       renderApp(path)
       await screen.findByRole('heading', { name: 'Settings' })
-      await waitFor(() =>
-        expect(document.querySelector<HTMLSelectElement>('.language-picker select')?.value).toBe(
-          'en',
-        ),
-      )
-      expect(
-        [...screen.getByLabelText<HTMLSelectElement>('Interface language').options].map(
-          ({ value }) => value,
-        ),
-      ).toEqual(['en', 'zh-CN'])
+      await openAccountMenu(userEvent)
+      const picker = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Interface language' })
+      await waitFor(() => expect(picker.value).toBe('en'))
+      expect([...picker.options].map(({ value }) => value)).toEqual(['en', 'zh-CN'])
       const notificationLanguage =
         await screen.findByLabelText<HTMLSelectElement>('Notification language')
       expect([...notificationLanguage.options].map(({ value }) => value)).toContain('de')

@@ -98,9 +98,13 @@ export function WorkflowPreviewPanel({
               </p>
               {email.fallback && <p>{t(fallbackMessages[email.fallback])}</p>}
               <p className="user-content" lang={email.templateLocale}>
-                <strong>{email.subject}</strong>
+                <strong data-l10n-value="content">{email.subject}</strong>
               </p>
-              <p className="user-content workflow-preview-text" lang={email.templateLocale}>
+              <p
+                className="user-content workflow-preview-text"
+                lang={email.templateLocale}
+                data-l10n-value="content"
+              >
                 {email.text}
               </p>
             </div>

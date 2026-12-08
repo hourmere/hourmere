@@ -202,15 +202,19 @@ describe.skipIf(!process.env.DATABASE_URL)(
         const s = await setup(style),
           root = await s.booking()
         await s.notify(root)
-        const job = calDavBookingJob(s.deps)
+        let writeTime = now()
+        const job = calDavBookingJob({ ...s.deps, now: () => writeTime })
         const run = { id: randomUUID(), attempt: 1, signal: new AbortController().signal }
         await job.handler({ bookingId: root }, run)
+        writeTime += 60_000
         await job.handler({ bookingId: root }, run)
         expect(s.provider.writes()).toHaveLength(1)
         const href = `${s.calendarUrl}${root}.ics`
         expect(s.provider.resources.size).toBe(1)
         expect(s.provider.resources.get(href)?.body).toContain(`UID:${root}\r\n`)
         expect(s.provider.resources.get(href)?.body).toContain('SEQUENCE:0\r\n')
+        expect(s.provider.resources.get(href)?.body).toContain('DTSTAMP:20261101T120000Z\r\n')
+        expect(s.provider.resources.get(href)?.body).toContain('DTSTART:20261102T100000Z\r\n')
         expect(s.provider.resources.get(href)?.body).not.toMatch(
           /ATTENDEE|invitee@example.com|METHOD:REQUEST/,
         )
@@ -223,10 +227,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
           .where('user_id', '=', s.host.userId)
           .execute()
         await job.handler({ bookingId: next }, run)
+        writeTime += 60_000
         await job.handler({ bookingId: root }, run)
         expect(s.provider.writes()).toHaveLength(2)
         expect(s.provider.writes()[1]).toMatchObject({ url: href, etag: originalEtag })
         expect(s.provider.resources.get(href)?.body).toContain('SEQUENCE:1\r\n')
+        expect(s.provider.resources.get(href)?.body).toContain('DTSTAMP:20261101T120100Z\r\n')
         expect(s.provider.resources.get(href)?.body).toContain('DTSTART:20261103T110000Z')
         const updatedEtag = s.provider.resources.get(href)?.etag
         await cancel(next)
@@ -362,7 +368,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
       s.provider.controls.hook = async (request) => {
         if (request.method === 'PUT' && !lost) {
           lost = true
-          s.provider.resources.set(request.url, { body: request.body, etag: '"lost"' })
+          s.provider.resources.set(request.url, {
+            body: request.body.replace(/DTSTAMP:[^\r]+/, 'DTSTAMP:20261101T120100Z'),
+            etag: '"lost"',
+          })
           throw new Error(secret)
         }
       }

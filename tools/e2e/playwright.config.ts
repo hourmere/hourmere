@@ -6,18 +6,21 @@ process.env.PLAYWRIGHT_NO_COPY_PROMPT = '1'
 
 // Measurement lanes are opt-in and must never change the required functional suite. A
 // project-level testIgnore replaces this list, so every project repeats it.
-const measurementSpecs = '**/{layout,a11y,visual,cross-engine}.spec.ts'
+const measurementSpecs = [
+  '**/{layout,a11y,visual,cross-engine,pseudo-layout}.spec.ts',
+  '**/pseudo-layout-*.spec.ts',
+]
 
 export default defineConfig({
   testDir: './specs',
-  testIgnore: [measurementSpecs],
+  testIgnore: measurementSpecs,
   fullyParallel: true,
   workers: 2,
   retries: 0,
   forbidOnly: Boolean(process.env.CI),
   timeout: 45000,
   expect: { timeout: 8000 },
-  reporter: 'line',
+  reporter: process.env.HOURMERE_E2E_SHARD ? [['line'], ['./shard-count-reporter.ts']] : 'line',
   preserveOutput: 'never',
   outputDir: '../../temp/playwright-results',
   use: {
@@ -33,12 +36,12 @@ export default defineConfig({
   projects: [
     {
       name: 'desktop',
-      testIgnore: [measurementSpecs, '**/site-layout.spec.ts'],
+      testIgnore: [...measurementSpecs, '**/site-layout.spec.ts'],
       use: { viewport: { width: 1280, height: 1000 } },
     },
     {
       name: 'mobile',
-      testIgnore: [measurementSpecs, '**/site-layout.spec.ts'],
+      testIgnore: [...measurementSpecs, '**/site-layout.spec.ts'],
       use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
     },
     {

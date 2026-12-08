@@ -22,6 +22,8 @@ it('attaches the team proof middleware to every private team read in the server 
     'GET /api/v1/conference-connections',
     'GET /api/v1/instance/embed',
     'GET /api/v1/mcp-oauth/connections',
+    // The transfer service verifies SSO access for the team named in the request.
+    'GET /api/v1/teams/:teamId/ownership-transfer',
   ])
   const privateReads = new Set(['POST /api/v1/routing-forms/:id/preview'])
   for (const operation of API_KEY_REST_OPERATIONS) {
@@ -105,6 +107,11 @@ it('attaches the team proof middleware to every private team write in the server
     'POST /api/v1/team/sso/recovery/use',
     // A current member may withdraw their delegated authority after browser proof expires.
     'DELETE /api/v1/team/sso/delegations/:bindingId',
+    // This service verifies bound-team SSO and context under the organization write lock.
+    'POST /api/v1/teams/:teamId/ownership-transfer',
+    'POST /api/v1/teams/:teamId/ownership-transfer/:transferId/confirm',
+    'POST /api/v1/teams/:teamId/ownership-transfer/:transferId/revoke',
+    'POST /api/v1/teams/:teamId/ownership-transfer/:transferId/decline',
   ])
   const privateWrites = new Set<string>()
   for (const { method, path } of routes) {
@@ -133,10 +140,13 @@ it('attaches the team proof middleware to every private team write in the server
       'POST /api/v1/organizations/:organizationId/provisioning-tokens',
       'POST /api/v1/organizations/:organizationId/provisioning-tokens/:id/rotate',
       'DELETE /api/v1/organizations/:organizationId/provisioning-tokens/:id',
+      'PUT /api/v1/organizations/:organizationId/provisioning/sso-binding',
+      'POST /api/v1/organizations/:organizationId/provisioning/users/:scimUserId/renew-claim',
       'POST /api/v1/webhooks',
       'PATCH /api/v1/webhooks/:id',
       'DELETE /api/v1/webhooks/:id',
       'POST /api/v1/webhooks/:id/rotate-secret',
+      'POST /api/v1/webhooks/:id/end-secret-grace',
       'PATCH /api/v1/branding',
       'POST /api/v1/branding/logo',
       'PUT /api/v1/audit-log/settings',
@@ -188,9 +198,23 @@ it('attaches the team proof middleware to every private team write in the server
       'POST /api/v1/bookings/:id/reschedule',
       'POST /api/v1/bookings/:id/cancel',
       'POST /api/v1/team/bookings/:id/cancel',
+      'POST /api/v1/team/bookings/:id/handoff-offers',
+      'POST /api/v1/team/bookings/:id/handoff-offers/:offerId/withdraw',
+      'POST /api/v1/team/bookings/:id/handoff-offers/:offerId/resend',
+      'POST /api/v1/team/bookings/:id/handoff-offers/:offerId/apply',
+      'POST /api/v1/team/bookings/handoff-runs',
+      'POST /api/v1/team/bookings/handoff-runs/:runId/control',
+      'POST /api/v1/team/bookings/bulk-cancellations/preview',
+      'POST /api/v1/team/bookings/bulk-cancellations/:id/confirm',
       'POST /api/v1/team/invitations/:invitationId/cancel',
       'POST /api/v1/team/members/:memberUserId/removal',
       'POST /api/v1/teams/:teamId/leave',
+      'PUT /api/v1/teams/:teamId/permissions-mode',
+      'POST /api/v1/teams/:teamId/permissions/renew',
+      'POST /api/v1/teams/:teamId/roles',
+      'PATCH /api/v1/teams/:teamId/roles/:roleId',
+      'DELETE /api/v1/teams/:teamId/roles/:roleId',
+      'PUT /api/v1/teams/:teamId/members/:memberId/custom-role',
       'POST /api/v1/workflows',
       'PATCH /api/v1/workflows/:id',
       'DELETE /api/v1/workflows/:id',

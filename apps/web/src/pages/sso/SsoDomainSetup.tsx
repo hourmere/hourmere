@@ -1,4 +1,5 @@
 import { type FormEvent, type Ref, useEffect, useId, useRef, useState } from 'react'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { api } from '../../api/client.ts'
 import type { operations } from '../../api/schema.d.ts'
 import { CopyButton } from '../../components/CopyButton.tsx'
@@ -207,7 +208,9 @@ export function SsoDomainSetup({
         {retired && <p role="status">{t('Domain retired.')}</p>}
         {domains.map((domain) => (
           <article key={domain.id}>
-            <h3 className="user-content">{domain.name}</h3>
+            <h3 className="user-content" data-l10n-value="identifier">
+              {domain.name}
+            </h3>
             <p aria-live="polite">{t(statusLabels.get(domain.status) ?? 'Verification unknown')}</p>
             <div className="form-actions">
               {addsTrust && (
@@ -280,6 +283,7 @@ function ChallengeRecord({
   onDismiss: () => void
 }) {
   const { t, formatLocale } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const title = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => heading.current?.focus(), [])
@@ -297,12 +301,14 @@ function ChallengeRecord({
       <dl className="details">
         <dt>{t('TXT name')}</dt>
         <dd className="stack">
-          <code className="user-content">{challenge.txtName}</code>
+          <code className="user-content" data-l10n-value="identifier">
+            {challenge.txtName}
+          </code>
           <CopyButton text={challenge.txtName} label={t('Copy TXT name')} />
         </dd>
         <dt>{t('TXT value')}</dt>
         <dd className="stack">
-          <code className="user-content" data-private>
+          <code className="user-content" data-l10n-value="identifier" data-private>
             {challenge.txtValue}
           </code>
           <CopyButton text={challenge.txtValue} label={t('Copy TXT value')} />
@@ -310,7 +316,7 @@ function ChallengeRecord({
       </dl>
       <p>
         {t('Challenge expires at {time}.', {
-          time: zoned(browserTimeZone(), formatLocale).dateTime(challenge.expiresAt),
+          time: zoned(browserTimeZone(), formatLocale, clock).dateTime(challenge.expiresAt),
         })}
       </p>
       <button type="button" className="button" onClick={onDismiss}>

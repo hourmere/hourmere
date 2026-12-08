@@ -1,4 +1,4 @@
-import { brandPalette } from '@hourmere/core/brand-contrast'
+import { type BrandTheme, brandPalette } from '@hourmere/core/brand-contrast'
 import { localeRegistry } from '@hourmere/core/language'
 import { publicAvatarImage } from '@hourmere/core/public-avatar'
 import {
@@ -16,7 +16,9 @@ import { Logo } from '../components/Logo.tsx'
 import { usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import { notifyEmbedReady, useEmbedded } from './embed-context.ts'
+import { EmbedPaletteContext, type EmbedScheme } from './embed-theme.ts'
 import { PublicLanguageSwitcher } from './PublicLanguageSwitcher.tsx'
+import { VisitorTimePreferencesControl } from './VisitorTimePreferences.tsx'
 import './public.css'
 
 const HostedSignupUrl = createContext('https://hourmere.com')
@@ -96,15 +98,14 @@ function BrandLogoImage({ src, name }: { src: string; name: string }) {
   )
 }
 
-export function brandStyle(branding: PublicBrand): CSSProperties {
-  const palette = brandPalette(branding?.primaryColor)
+function brandStyle(palette: Partial<Record<EmbedScheme, BrandTheme>>): CSSProperties {
   const style: Record<string, string> = {}
-  if (palette) {
-    for (const mode of ['light', 'dark'] as const) {
-      for (const [role, value] of Object.entries(palette[mode])) {
-        const token = role.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
-        style[`--brand-${mode}-${token}`] = value
-      }
+  for (const mode of ['light', 'dark'] as const) {
+    const roles = palette[mode]
+    if (!roles) continue
+    for (const [role, value] of Object.entries(roles)) {
+      const token = role.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
+      style[`--brand-${mode}-${token}`] = value
     }
   }
   return style as CSSProperties
@@ -117,6 +118,7 @@ function PublicFrame({
   embedded = false,
   preview = false,
   languageDisabled = false,
+  timeDisplay = false,
   logo,
   footer,
 }: {
@@ -126,19 +128,26 @@ function PublicFrame({
   embedded?: boolean
   preview?: boolean
   languageDisabled?: boolean
+  timeDisplay?: boolean
   logo?: ReactNode
   footer?: ReactNode
 }) {
   const { locale } = useI18n()
-  const palette = brandPalette(branding?.primaryColor)
+  const brand = brandPalette(branding?.primaryColor)
+  const theme = useContext(EmbedPaletteContext)
+  // An explicit scheme uses its palette regardless of the frame's media preference.
+  const palette = {
+    light: theme?.accent[theme.scheme ?? 'light'] ?? brand?.[theme?.scheme ?? 'light'],
+    dark: theme?.accent[theme.scheme ?? 'dark'] ?? brand?.[theme?.scheme ?? 'dark'],
+  }
   const Content = preview ? 'div' : 'main'
   const language = !embedded && (
     <PublicLanguageSwitcher scoped={preview} disabled={languageDisabled} />
   )
   return (
     <div
-      className={`public${embedded ? ' public-embedded' : ''}${palette ? ' public-branded' : ''}${preview ? ' public-preview' : ''}`}
-      style={brandStyle(branding)}
+      className={`public${embedded ? ' public-embedded' : ''}${palette.light || palette.dark ? ' public-branded' : ''}${preview ? ' public-preview' : ''}`}
+      style={brandStyle(palette)}
       lang={preview ? locale : undefined}
       dir={preview ? localeRegistry[locale].direction : undefined}
     >
@@ -146,7 +155,10 @@ function PublicFrame({
         (preview ? (
           <div className="public-language">{language}</div>
         ) : (
-          <header className="public-language">{language}</header>
+          <header className={`public-language${timeDisplay ? ' public-display-options' : ''}`}>
+            {timeDisplay && <VisitorTimePreferencesControl />}
+            {language}
+          </header>
         ))}
       <Content
         id={preview ? undefined : 'main'}
@@ -190,11 +202,13 @@ export function PublicLayout({
   wide = false,
   branding,
   languageDisabled = false,
+  timeDisplay = false,
 }: {
   children: ReactNode
   wide?: boolean
   branding?: PublicBrand
   languageDisabled?: boolean
+  timeDisplay?: boolean
 }) {
   const { t, locale } = useI18n()
   // Interpolate first so Han/Latin boundary spacing also applies around the logo.
@@ -229,6 +243,7 @@ export function PublicLayout({
         branding={branding}
         embedded={embedded}
         languageDisabled={languageDisabled}
+        timeDisplay={timeDisplay}
         logo={branding && <BrandLogo branding={branding} />}
         footer={
           <footer className="public-footer">
@@ -254,20 +269,39 @@ export function FocusHeading({
   id,
   className,
   describedBy,
+  dir,
+  preserveFocus = false,
+  scrollToStart = false,
 }: {
   children: ReactNode
   level?: 1 | 2 | 3
   id?: string
   className?: string
   describedBy?: string
+  dir?: 'auto' | undefined
+  preserveFocus?: boolean
+  scrollToStart?: boolean
 }) {
   const ref = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
-    ref.current?.focus()
-  }, [])
+    if (preserveFocus && document.activeElement !== document.body) return
+    const heading = ref.current
+    if (!heading) return
+    if (scrollToStart) {
+      heading.focus({ preventScroll: true })
+      heading.scrollIntoView?.({ block: 'start' })
+    } else heading.focus()
+  }, [preserveFocus, scrollToStart])
   const Tag = level === 1 ? 'h1' : level === 2 ? 'h2' : 'h3'
   return (
-    <Tag ref={ref} id={id} tabIndex={-1} className={className} aria-describedby={describedBy}>
+    <Tag
+      ref={ref}
+      id={id}
+      tabIndex={-1}
+      className={className}
+      aria-describedby={describedBy}
+      dir={dir}
+    >
       {children}
     </Tag>
   )

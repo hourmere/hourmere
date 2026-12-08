@@ -6,11 +6,14 @@ import * as zone from '../components/TimeZonePicker.tsx'
 import * as runtime from '../i18n/runtime.tsx'
 import { compileSourceCopy } from '../test/compile-source-copy.ts'
 import { slot } from '../test/public-fixtures.ts'
+import * as timePreferences from '../time-preferences.ts'
 import * as api from './api.ts'
+import * as factIcon from './BookingFactIcon.tsx'
 import * as calendar from './calendar.ts'
 import * as month from './MonthCalendar.tsx'
 import type { SlotPicker } from './SlotPicker.tsx'
 import * as time from './time.ts'
+import * as visitorPreferences from './VisitorTimePreferences.tsx'
 import * as waitlist from './waitlist-window.ts'
 
 const source = readFileSync('apps/web/src/public/SlotPicker.tsx', 'utf8')
@@ -20,10 +23,13 @@ function copy(text: string): typeof SlotPicker {
     './SlotPicker.css': {},
     '../components/TimeZonePicker.tsx': zone,
     '../i18n/runtime.tsx': runtime,
+    '../time-preferences.ts': timePreferences,
     './api.ts': api,
+    './BookingFactIcon.tsx': factIcon,
     './calendar.ts': calendar,
     './MonthCalendar.tsx': month,
     './time.ts': time,
+    './VisitorTimePreferences.tsx': visitorPreferences,
     './waitlist-window.ts': waitlist,
   }
   const code = compileSourceCopy('SlotPicker.tsx', text, {

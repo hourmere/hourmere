@@ -1,4 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
+import { accountMenuPanel, selectAdminLanguage } from '../account-menu.ts'
+import { openAdminNavigation } from '../admin-menu.ts'
 import { revealEventSetting } from '../event-settings.ts'
 import { expect, fillInvitee, pickSlot, test } from '../fixtures.ts'
 import { selectPublicLanguage } from '../public-language.ts'
@@ -53,9 +55,6 @@ const text = {
   },
 } as const
 const other = (language: Language): Language => (language === 'en' ? 'zh-CN' : 'en')
-async function language(scope: Page | Locator, value: Language) {
-  await scope.getByRole('combobox', { name: /^(Interface language|界面语言)$/ }).selectOption(value)
-}
 async function initialLanguage(page: Page, value: Language) {
   await page.addInitScript((selected) => localStorage.setItem('hourmere-language', selected), value)
 }
@@ -408,10 +407,9 @@ for (const selected of ['en', 'zh-CN'] as const) {
     privacy.check()
   })
 
-  test(`${selected} admin draft, localized validation and real saves survive language switches`, async ({
-    page,
-    app,
-  }, testInfo) => {
+  const adminSaveTitle = `${selected} admin draft, localized validation and real saves survive language switches`
+  const crossEngine = { tag: selected === 'en' ? '@cross-engine' : [] }
+  test(adminSaveTitle, crossEngine, async ({ page, app }, testInfo) => {
     await app.authorizeHost()
     await initialLanguage(page, selected)
     await page.setViewportSize({
@@ -426,7 +424,10 @@ for (const selected of ['en', 'zh-CN'] as const) {
     await page.getByRole('button', { name: text[selected].addDuration, exact: true }).click()
     await expect(page.locator('#duration-to-add-error')).toContainText(text[selected].numberError)
     const original = await title.elementHandle()
-    await language(page, other(selected))
+    const documentElement = page.locator('html')
+    await selectAdminLanguage(page, other(selected))
+    // The picker reflects the requested locale before its catalogues are ready.
+    await expect(documentElement).toHaveAttribute('lang', other(selected))
     await expect(page.locator('#duration-to-add-error')).toContainText(
       text[other(selected)].numberError,
     )
@@ -434,6 +435,7 @@ for (const selected of ['en', 'zh-CN'] as const) {
     expect(await translatedTitle.evaluate((element, old) => element === old, original)).toBe(true)
     await expect(translatedTitle).toHaveValue('Settings')
     let leaveConfirmed = false
+    await openAdminNavigation(page)
     page.once('dialog', async (dialog) => {
       leaveConfirmed = dialog.type() === 'confirm' && /未保存|unsaved/.test(dialog.message())
       await dialog.dismiss()
@@ -479,21 +481,33 @@ for (const selected of ['en', 'zh-CN'] as const) {
         exact: true,
       }),
     ).toBeVisible()
-    await page
-      .getByRole('link', {
-        name: other(selected) === 'en' ? 'Back to event types' : '返回活动类型',
+    const savedEventLink = (language: Language) =>
+      page.getByRole('link', {
+        name: language === 'en' ? 'Edit Settings' : '编辑 Settings',
         exact: true,
       })
-      .click()
-    await expect.poll(() => new URL(page.url()).pathname).toBe('/app/event-types')
-    await language(page, selected)
-    const savedEventLink = page.getByRole('link', {
-      name: selected === 'en' ? 'Edit Settings' : '编辑 Settings',
-      exact: true,
+    await test.step('Switch back after the saved event list is ready', async () => {
+      await page
+        .getByRole('link', {
+          name: other(selected) === 'en' ? 'Back to event types' : '返回活动类型',
+          exact: true,
+        })
+        .click()
+      await expect(page).toHaveURL(`${app.url}/app/event-types`)
+      // The shell focuses main after navigation, which closes an open account menu.
+      await expect(page.getByRole('main')).toBeFocused()
+      await expect(savedEventLink(other(selected))).toBeVisible()
+      await selectAdminLanguage(page, selected)
+      await expect(documentElement).toHaveAttribute('lang', selected)
+      await expect(accountMenuPanel(page)).toBeHidden()
+      await expect(savedEventLink(selected)).toBeVisible()
     })
-    await expect(savedEventLink).toBeVisible()
-    await savedEventLink.click()
-    await revealEventSetting(page.locator('#minimumNoticeMinutes'))
+    await savedEventLink(selected).click()
+    const notice = page.locator('#minimumNoticeMinutes')
+    const noticeUnit = notice.locator('..').locator('select')
+    expect(await noticeUnit.evaluate((select) => select.getBoundingClientRect().height)).toBe(0)
+    await revealEventSetting(notice)
+    await expect(noticeUnit).toBeVisible()
     for (const [unit, minutes, days, canonicalMinutes, canonicalDays] of [
       ['minutes', '90', '2880', 90, 2],
       ['hours', '2', '72', 120, 3],
@@ -515,7 +529,10 @@ for (const selected of ['en', 'zh-CN'] as const) {
           result.request().method() === 'PATCH',
       )
       await page
-        .getByRole('button', { name: selected === 'en' ? 'Save changes' : '保存更改', exact: true })
+        .getByRole('button', {
+          name: selected === 'en' ? 'Save changes' : '保存更改',
+          exact: true,
+        })
         .click()
       const result = await saving
       expect(result.status()).toBe(200)
@@ -555,12 +572,21 @@ for (const selected of ['en', 'zh-CN'] as const) {
     expect(copy.id).not.toBe(event.id)
     expect(copy.slug).toBe('settings-copy')
     await expect.poll(() => new URL(page.url()).pathname).toBe(`/app/event-types/${copy.id}`)
-    await page
-      .getByRole('link', {
-        name: selected === 'en' ? 'Back to event types' : '返回活动类型',
-        exact: true,
-      })
-      .click()
+    const back = page.getByRole('link', {
+      name: selected === 'en' ? 'Back to event types' : '返回活动类型',
+      exact: true,
+    })
+    await back.hover()
+    await page.mouse.down()
+    // Let the save bar run its focus-driven scroll before releasing the pointer.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        }),
+    )
+    await page.mouse.up()
+    await expect(page).toHaveURL(`${app.url}/app/event-types`)
     const row = page.locator('.table-event-types tbody tr').filter({
       has: page.locator(`a[href="/app/event-types/${copy.id}"]`),
     })
@@ -661,13 +687,18 @@ for (const selected of ['en', 'zh-CN'] as const) {
     ).toBe(true)
     const today = Temporal.Now.plainDateISO('UTC').toString()
     await page.getByLabel(/^(Start date|开始日期)$/).fill(today)
-    await language(page, other(selected))
+    await selectAdminLanguage(page, other(selected))
     await expect(page.getByLabel(/^(Start date|开始日期)$/)).toHaveValue(today)
     await page.getByLabel(/^(End date|结束日期)$/).fill(today)
     await page.getByRole('button', { name: /^(Update report|更新统计)$/ }).click()
-    await expect(page.getByRole('rowheader', { name: today, exact: true })).toHaveCount(1)
+    const todayLabel = new Intl.DateTimeFormat(other(selected), {
+      dateStyle: 'medium',
+      timeZone: 'UTC',
+    }).format(new Date(today))
+    await expect(page.getByRole('rowheader')).toHaveCount(1)
+    await expect(page.getByRole('rowheader', { name: todayLabel, exact: true })).toBeVisible()
     await expect(page.locator('dl.metric-cards dd').first()).toHaveText('1')
-    await language(page, selected)
+    await selectAdminLanguage(page, selected)
     await expect(
       page.getByRole('heading', { name: /^(Booking activity|预约统计)$/, level: 1 }),
     ).toBeVisible()
@@ -686,7 +717,7 @@ for (const selected of ['en', 'zh-CN'] as const) {
       ),
     ).toBeVisible()
     await expect(page.getByRole('table')).toHaveCount(0)
-    await language(page, other(selected))
+    await selectAdminLanguage(page, other(selected))
     await expect(
       page.getByText(
         /Your current team role does not permit this report|你当前的团队角色无权查看此统计/,
@@ -715,11 +746,11 @@ test('zh-CN collective host drafts, validation and public booking preserve every
   await page.getByLabel('排期方式', { exact: true }).selectOption('collective')
   await page.getByRole('button', { name: '创建活动类型', exact: true }).click()
   await expect(page.getByText('请选择两至八位必选主持人。').first()).toBeVisible()
-  await language(page, 'en')
+  await selectAdminLanguage(page, 'en')
   await expect(page.getByText('Choose two to eight required hosts.').first()).toBeVisible()
   await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Chinese panel interview')
   await page.getByLabel('Second Required Host', { exact: true }).check()
-  await language(page, 'zh-CN')
+  await selectAdminLanguage(page, 'zh-CN')
   await expect(page.getByLabel('Second Required Host', { exact: true })).toBeChecked()
   await page.getByRole('button', { name: '创建活动类型', exact: true }).click()
   await expect(

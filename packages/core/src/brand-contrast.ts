@@ -25,6 +25,12 @@ export interface BrandTheme {
   focus: string
 }
 
+// Public booking background, panel and muted panel from the web app design tokens.
+export const publicBrandSurfaces = {
+  light: ['#F7F9FE', '#FFFFFF', '#EAF0FD'],
+  dark: ['#0E1015', '#151C2E', '#111A33'],
+} as const
+
 /** Contrast between two opaque, validated sRGB colours. */
 export function brandColorContrast(first: string, second: string): number {
   const a = brandContrast(first).backgroundContrast
@@ -67,7 +73,7 @@ export function brandPalette(color: string | null | undefined): {
   if (brandContrast(color).buttonTextContrast < 4.5) return null
   const theme = (dark: boolean): BrandTheme => {
     const target = dark ? '#FFFFFF' : '#000000'
-    const backgrounds = dark ? ['#0E1015', '#151C2E', '#111A33'] : ['#FFFFFF', '#F7F9FE', '#EAF0FD']
+    const backgrounds = publicBrandSurfaces[dark ? 'dark' : 'light']
     const accentSoft = mix(color, dark ? '#151C2E' : '#FFFFFF', 0.92)
     const accent = readable(color, [...backgrounds, accentSoft], target)
     return {

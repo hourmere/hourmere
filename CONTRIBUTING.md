@@ -171,6 +171,19 @@ document the reason and assert the exact expected change or backfill instead of 
 excluding the affected columns from preservation checks. Keep migration-specific tests for
 behavior that needs additional fixtures.
 
+Vitest prepares the empty 0012 checkpoint once and builds the latest-schema template from
+it. `createTestDatabase` uses the checkpoint for staged directories with the same leading
+migrations and verifies the copied checksums. A source-copy mutation before or within the
+checkpoint uses its changed SQL. For multiple fixtures at the same later predecessor, use
+`useMigrationReplay` or `createTestDatabaseTemplate`, then clone the empty predecessor
+before seeding or applying the target. Keep historical-data, fresh-schema and no-op rerun
+assertions. Use an empty database when the assertion specifically exercises applying the
+entire history from scratch.
+
+Use `MIGRATION_REPLAY_TIMEOUT` (120 seconds) on tests and hooks that replay migrations.
+Replay-only files can set their own `testTimeout` and `hookTimeout` with `vi.setConfig`.
+In files with other tests, apply the timeout to the migration cases or hooks.
+
 ### Constraint coverage for new migrations
 
 A migration that adds constraints, NOT NULL columns, indexes or triggers gets a constraint
@@ -183,6 +196,8 @@ with their definitions, to the committed
 own `CREATE DATABASE … TEMPLATE` copy and requires your assertion suite to fail:
 
 ```ts
+import { MIGRATION_COVERAGE_TIMEOUT } from './testing/migration-replay.ts'
+
 const serverUrl = process.env.DATABASE_URL
 
 describe.skipIf(!serverUrl)('routing form constraint coverage', () => {
@@ -194,9 +209,15 @@ describe.skipIf(!serverUrl)('routing form constraint coverage', () => {
       allowList: { 'constraint public.t.t_key': 'One-line reason it is not a protection' },
     })
     expect(report.problems).toEqual([])
-  }, 600_000)
+  }, MIGRATION_COVERAGE_TIMEOUT)
 })
 ```
+
+Give each `checkConstraintCoverage` case `MIGRATION_COVERAGE_TIMEOUT` (600 seconds).
+The helper prepares a single isolated template for its baseline and dropped-object copies.
+When a coverage file also checks a historical upgrade, use `useMigrationReplay` to stage
+the predecessor, clone it in the upgrade test, and pass it as `predecessorTemplate` to
+`checkConstraintCoverage`. The migration test convention guard checks new coverage files.
 
 Write the suite as checks that create their own rows, because one copy serves the whole
 suite: rejected and accepted writes, cascades, defaults and, for an index that has no other
@@ -262,27 +283,32 @@ The bootstrap PostgreSQL account must be able to create and drop databases. Ever
 creates and migrates its own disposable database, runs the real web server on a random
 unused port, and closes its servers and drops the database in teardown. The bootstrap
 connection is used only for database creation/deletion. There is no `DATABASE_URL` or `.env`
-fallback. The fixture uses synthetic identities, closed signup and the web-only role, so
-queued notifications are never delivered. Browser requests outside the two owned local
-origins are blocked. No real mailbox, calendar credentials or external API is required.
+fallback. The fixture uses synthetic identities and closed signup. Most tests use the
+web-only role. Bulk cancellation tests run the worker with an owned fake SMTP listener.
+The browser is restricted to the two owned local web origins.
 
 `tools/e2e/specs/*.spec.ts` covers public personal/team booking, private-link rescheduling
 and cancellation, a stale-form booking conflict, cross-origin popup/privacy behavior and
 the account sign-in gate. Each scenario runs at desktop and mobile viewport sizes. These
-are genuine SPA/HTTP/PostgreSQL flows, without API response mocks. CI runs the suite in a
-separate job with its own PostgreSQL service and the runner's installed Chrome.
+are genuine SPA/HTTP/PostgreSQL flows. The bulk recovery test intercepts a confirmation
+response and one status read to simulate a lost reply during admission. CI runs the suite in a
+matrix with a PostgreSQL service and the runner's installed Chrome for each shard. The
+required `e2e` job checks that each shard succeeds and selects about one sixth of the full
+Playwright suite. The shard counts must add up to the full suite size. Only numeric counts
+are passed to that job.
 
 The Keycloak OIDC spec runs in the required browser suite and needs Docker and OpenSSL.
 See the [Keycloak fixture README](tools/e2e/keycloak/README.md) for its image pin, local
 command and resource ownership.
 
-CI also builds a disposable static-site fixture and checks documentation table geometry at
-360px and 1280px, including page overflow, identifier line counts and mid-word header wraps.
-Touch copy controls are checked at both widths. These site tests use only a local static
-server, block external requests and create no database. Rendered negative controls verify
-that the assertions detect the rejected wrapping, overflow and copy-button overlap. The site
-tests are skipped outside CI; any local browser run requires an escalated shell. CI restores
-the legal-date source and deletes the fixture output after the browser suite.
+CI builds the static site from committed sources and checks documentation table geometry at
+360px and 1280px across the published guides. The configuration guide also covers the
+1200px layout with both sidebars, URL breakpoints, and the 320px layout with long identifiers
+and visually hidden, accessible table headers. Touch copy controls are checked at 320px and
+1280px. These site tests use only a local static server, block external requests and create no
+database. Rendered negative controls verify that the assertions detect rejected wrapping,
+overflow and copy-button overlap. The site tests are skipped outside CI. Any local browser
+run requires an escalated shell.
 
 Traces, videos, screenshots and automatic failure DOM snapshots are disabled to keep
 one-time management capabilities out of artifacts. Playwright's pinned
@@ -307,25 +333,44 @@ The reusable [CI workflow](.github/workflows/ci.yml) runs the first three alongs
 jobs, and the [DCO workflow](.github/workflows/dco.yml) runs `sign-off`. Six `e2e-shard` jobs run the
 complete functional browser suite in parallel; the `e2e` aggregator succeeds only
 when every shard succeeds, including on merge-queue runs. Each shard builds its own
-web and disposable site fixture and retains the browser-artifact privacy check. The separate
-[UI checks workflow](.github/workflows/ui-checks.yml) runs on pull requests, pushes to main
-and manual dispatches. Layout shards fail on every layout finding, scan error, browser
-failure or missing report; axe fails on serious/critical violations and scan/execution
+web and static site and retains the browser-artifact privacy check. The optional
+[UI checks workflow](.github/workflows/ui-checks.yml) runs on pushes to `main` and manual
+dispatches. To request the audits on a pull request, add the `ui-checks` label. Adding the
+label or pushing new commits while it is present runs the audits when the changed files match
+the workflow's path filter. GitHub skips all UI check jobs on pull requests without the label.
+Layout shards fail on every layout finding, scan error, browser failure or missing report;
+axe fails on serious/critical violations and scan/execution
 errors or missing reports. Cross-engine test failures fail the job. The layout/axe run steps
 return browser failures immediately; their summaries still run and gate UI findings after
-exceptions apply. Sanitized-report uploads remain advisory. Visual-baseline detection, visual
-comparison and baseline generation remain advisory with `continue-on-error: true`. The workflow
-is not called by CI or the release workflow and does not run on release tags.
+exceptions apply. Layout and axe shards have a 20-minute job limit. Sanitized-report uploads
+remain advisory. Visual-baseline detection, visual comparison and baseline generation remain
+advisory with `continue-on-error: true`. The workflow is not called by CI or the release workflow
+and does not run in the merge queue or on release tags.
 
-Layout covers 16 CSS viewport sizes, light/dark, English and Simplified Chinese, plus
-British English on booking. Layout and axe include the booking calendar, form, confirmation,
+Layout covers 12 CSS viewports spanning small and short phones, landscape, tablets, and
+desktop through 4K. Each CI layout shard takes one viewport and runs four full registry
+scans (two themes × US English and Simplified Chinese), with two browser workers. The US
+English scan shares its server with the British English booking check in a separate tab.
+Layout and axe include the booking calendar, form, confirmation,
 time-zone panel, embedded and team booking, and OAuth consent states. Axe checks WCAG
 2.0/2.1/2.2 A/AA tags, records passes/incomplete and moderate/minor counts and reports
 serious/critical violations.
+The admin account menu and integration navigation each have their own audit state. This
+checks the controls, contrast and document width of the open panels as well as the closed
+shell. The integrations state uses the existing API keys URL to show the current link in
+the desktop group and the open narrow-screen disclosure. Keyboard scans begin on the
+open disclosure's trigger so Tab reaches its controls. Masked visual cases use the same
+states in both themes and languages.
 A CI-only canary with known violations verifies the in-browser scan pipeline. Cross-engine
-smoke covers booking, sign-in and the embed popup in desktop WebKit, iPhone WebKit and
-Firefox. These measurements use synthetic data and the disposable-database fixture.
-Every audit page pins the browser clock to the fixture's `AUDIT_NOW` before navigation,
+regression runs the `@cross-engine` cases in desktop Firefox and Playwright WebKit.
+The cases cover sign-in, onboarding, event types, booking and attendee management,
+team round-robin, routing, embeds, team settings, language switching and host slot copy.
+The password sign-in case uses the repository's loopback Keycloak fixture and requires
+Docker and OpenSSL. See [Cross-engine results](docs/cross-engine-results.md) for the
+flow-by-flow coverage and results.
+Axe splits registry states into batches of up to 32 per browser session and runs the
+batches in four parallel CI shards. The `e2e-a11y` job passes only when all shards pass.
+Audit tests pin the browser clock to the fixture's `AUDIT_NOW` before navigation,
 including form submissions that create rows read by later pages. After content readiness,
 audits await `document.fonts.ready` and 100 ms of stable DOM and geometry across paints;
 failure to settle within five seconds is a scan error.
@@ -334,13 +379,21 @@ runs even on cache hits because a browser cache does not preserve runner apt pac
 Playwright installs system packages only when its dry-run check finds packages missing.
 
 可复用 CI 保留原有必需检查名称。功能浏览器测试分为四片并行运行，
-`e2e` 汇总任务仅在所有分片成功时通过，合并队列也执行这些任务。独立的 **UI checks** 工作流在拉取请求、主分支推送和手动触发时运行，
+`e2e` 汇总任务仅在所有分片成功时通过，合并队列也执行这些任务。可选的 **UI checks** 工作流在推送到 `main` 或手动触发时运行。
+如需对拉取请求执行检测，请添加 `ui-checks` 标签。添加标签或保留标签并推送新提交时，变更文件须匹配工作流的路径筛选规则。
+未加标签的拉取请求会跳过所有 UI 检测任务。
 布局、axe 严重/致命问题和跨引擎测试回归会使任务失败；视觉检测仍为建议项。
-CI 和发布工作流都不调用它，发布标签不会运行这些检测。
-布局检测覆盖 16 种 CSS 视口、明暗主题、中英文，预约页另测英式英语；axe 记录通过、待人工确认、
+CI 和发布工作流都不调用它，合并队列和发布标签也不会运行这些检测。
+布局检测覆盖 12 种 CSS 视口，包括窄屏、低高度手机、横屏、平板和最高 4K 桌面屏幕。
+每个布局分片测一个视口，用两名浏览器工作进程运行美式英语和简体中文的明暗主题检测。
+英式英语预约页在独立标签页复用美式英语检测的服务器。axe 记录通过、待人工确认、
 中等和轻微项数，并报告严重和致命问题；漏扫也会导致失败。
+axe 每个浏览器会话最多扫描 32 个状态，CI 并行执行四个分片。所有分片通过后，`e2e-a11y` 才通过。
 检测涵盖预约表单、确认页、时区面板、嵌入页、团队预约和 OAuth 授权页。
-跨引擎冒烟覆盖 WebKit 桌面版、iPhone 预设和 Firefox 的预约、登录及嵌入弹窗。
+账号菜单和集成导航分别检测展开状态，以覆盖展开后的控件、对比度和页面宽度。
+跨引擎回归在 Firefox 和 Playwright WebKit 桌面项目中运行带有 `@cross-engine` 标签的测试。
+覆盖登录、首次设置、活动类型、预约与受邀人管理、团队轮询、路由、嵌入、团队设置、
+界面语言切换和主持人时段复制。密码登录使用本地 Keycloak 测试夹具，需要 Docker 和 OpenSSL。
 
 Build the web app as above, then run from the repository root. In Codex, **every command
 that launches a browser requires `sandbox_permissions: "require_escalated"`**; never run
@@ -353,37 +406,38 @@ these in its default sandbox. If escalation is denied, use CI and record the loc
 export HOURMERE_E2E_BOOTSTRAP_URL=postgres://hourmere:hourmere@localhost:5432/hourmere
 (
   export HOURMERE_UI_REPORT_DIR="$(mktemp -d)"
-  node tools/e2e/run-audit.ts layout --shard=1/4
-  node tools/e2e/reports-summary.ts --suite=layout --shard=1/4
-) # repeat 2/4, 3/4, 4/4 in new directories / 其余分片各用新目录
+  node tools/e2e/run-audit.ts layout --shard=1/12
+  node tools/e2e/reports-summary.ts --suite=layout --shard=1/12
+) # repeat 2/12 through 12/12 in new directories / 其余分片各用新目录
 (
   export HOURMERE_UI_REPORT_DIR="$(mktemp -d)"
-  node tools/e2e/run-audit.ts a11y
-  node tools/e2e/reports-summary.ts --suite=a11y
-)
+  node tools/e2e/run-audit.ts a11y --shard=1/4
+  node tools/e2e/reports-summary.ts --suite=a11y --shard=1/4
+) # repeat 2/4, 3/4, 4/4 in new directories / 其余分片各用新目录
 npx playwright install --with-deps webkit firefox
 (
   export HOURMERE_UI_REPORT_DIR="$(mktemp -d)"
-  node tools/e2e/run-audit.ts cross-engine
+  HOURMERE_UI_BLOCKING=1 node tools/e2e/run-audit.ts cross-engine
   node tools/e2e/reports-summary.ts --suite=cross-engine
 )
 ```
 
-Reports go to ignored `temp/ui-audit-reports/` (override `HOURMERE_UI_REPORT_DIR`). Each
-**UI checks** job appends per-page finding counts and execution status to its GitHub Actions
-summary. Download the `ui-layout-*`, `ui-a11y`, `ui-cross-engine` and `ui-visual` artifacts
-from that workflow run for sanitized JSON/Markdown; artifacts are retained for seven days.
+Reports go to ignored `temp/ui-audit-reports/` (override `HOURMERE_UI_REPORT_DIR`). Layout
+and axe summaries include per-page finding counts. The pseudo-localisation summary records
+report completeness and execution status. Download the `ui-layout-*`, `ui-a11y-*`,
+`ui-pseudo-layout-*`, `ui-cross-engine-*` and `ui-visual` artifacts from the **UI checks**
+workflow run for sanitized JSON and Markdown. Artifacts are retained for seven days.
 The `ui-visual` artifact contains browser execution metadata only. Local masked expected,
 actual and diff PNGs from failed screenshot comparisons are in `temp/ui-visual-results/`;
 CI does not upload those diff images. Findings include static selector hints made from tag,
 class tokens and `data-testid`, without DOM text, emails, URLs or tokens. Review missing scans,
 incomplete axe results and execution errors alongside counts. Visually hidden and ellipsis
 content and form-control internal scrolling are excluded from element overflow, which reports
-only the innermost cause. Intentional horizontal scrollers such as the mobile admin navigation
-use `data-layout-scroll="horizontal"`; this does not excuse document overflow.
+only the innermost cause. Intentional horizontal scrollers use `data-layout-scroll="horizontal"`; this does not excuse document overflow.
 
 报告写入忽略目录 `temp/ui-audit-reports/`，可用 `HOURMERE_UI_REPORT_DIR` 指定位置。
-CI 摘要按页面统计问题和执行状态，脱敏报告保留七天。报告不含 DOM 文本、邮箱、网址或令牌。
+布局和 axe 摘要按页面统计问题。伪本地化摘要记录报告完整性和执行状态。脱敏报告保留七天，
+其中不含 DOM 文本、邮箱、网址或令牌。
 评审时须同时查看未完成的扫描和运行错误。预期的横向滚动容器用上述数据属性明确标记，
 该标记不豁免文档级溢出。可在 **UI checks** 运行页面下载报告；视觉任务仅上传执行状态，
 本地脱敏截图差异位于 `temp/ui-visual-results/`，CI 不上传这些差异图片。
@@ -403,11 +457,11 @@ manual; WebKit's iPhone preset does not establish real iOS compatibility.
 macOS 本地基线。仍需人工检查真机、读屏和视觉效果，iPhone 预设不能替代真机验收。
 
 The terminal summary gates layout and axe after every scan has reported, allowing scoped,
-dated exceptions to apply without aborting the matrix early. It derives the expected report
-identities from Playwright's selected matrix (`--list` with the same suite/shard), rather
-than fixed counts; missing, duplicate or unexpected reports fail. Browser failures and
-unreadable reports fail too. Axe `incomplete`, moderate and minor results remain informational:
-summaries print their counts and rule IDs for review. Use a separate report directory for
+dated exceptions to apply without aborting the matrix early. It derives expected report
+identities for layout, axe and pseudo-localisation from Playwright's selected matrix
+(`--list` with the same suite and shard). Missing, duplicate, unexpected or unreadable reports
+fail the gate, as do browser failures. The summary prints counts and rule IDs for axe
+`incomplete`, moderate and minor results for review. Use a separate report directory for
 each local lane/shard (`HOURMERE_UI_REPORT_DIR`); rerun into an empty directory so old reports
 cannot mask a loss.
 
@@ -415,6 +469,20 @@ The summary lists the first 20 unexcepted findings with page, viewport, locale, 
 category, axe rule ID and sanitized selector hint, followed by the remaining count.
 Browser failures include the exit code and point to the measurement run-step log;
 matrix-enumeration failures include the listing child's status, signal and stderr tail.
+
+The optional pseudo-localisation lane measures the same application states with expanded
+English and mirrored RTL text at 320, 390, 768 and 1280 CSS pixels. It uses a separate web
+build and synthetic long-content fixtures in each test's disposable database. The
+`ui-checks` label runs four shards, each limited to 15 minutes. The lane gates report
+completeness, scan errors and targeted regression assertions. It uploads the triage findings
+for review.
+See [Pseudo-localisation results](docs/pseudo-localisation-results.md) for the matrix
+and local reproduction commands.
+
+可选的伪本地化检测用扩展英文和镜像 RTL 文本覆盖同一批页面，宽度为 320、390、768 和 1280
+CSS 像素。它使用独立测试构建，并只将超长合成数据写入各测试的临时数据库。`ui-checks` 标签
+触发四个分片，每个最多 15 分钟。布局和 axe 分片各最多 20 分钟。伪本地化报告不全、扫描失败
+或回归断言失败会使任务失败，检测结果会作为附件上传。
 
 仓库中的终端汇总会核对 Playwright 实际矩阵的每项报告；缺失、重复、多余、无法读取的报告和
 浏览器执行错误均导致失败。axe 待人工确认项、中等和轻微问题只显示数量和规则 ID，不阻断检测。
@@ -425,7 +493,7 @@ with exact `suite` (`layout` or `a11y`), `page`, `viewport: {width, height}`, `l
 finding `category`, an axe `rule` when applicable, a nonempty `reason` and ISO `expires` date.
 Unknown keys are rejected, including extra keys inside `viewport`; DOM selectors cannot
 narrow an exception. Expired, invalid and stale entries fail; a stale entry no longer matches a finding in its
-selected state. Each layout shard checks the exceptions for its own selected states, and
+selected state. Each measurement shard checks the exceptions for its own selected states, and
 selectors absent from the full matrix fail in every shard. Scan errors, lost reports and
 browser failures cannot be excepted. Legacy scan-time `a11y-exemptions.json` suppressions
 are rejected by the gate; use this shared file so every accepted finding remains visible.
@@ -433,11 +501,10 @@ are rejected by the gate; use this shared file so every accepted finding remains
 已知问题例外须精确指定检测、页面、视口、语言、主题及问题类别（axe 另含规则），并填写原因与
 到期日。过期、无效或已不再匹配问题的例外均导致失败；扫描错误、漏扫和浏览器失败不允许豁免。
 
-Only the repository owner decides whether to make these checks required in branch protection:
-add the exact check names `e2e-layout (1)`, `e2e-layout (2)`, `e2e-layout (3)`,
-`e2e-layout (4)`, `e2e-a11y` and `e2e-cross-engine` from **UI checks**. This change does
-not alter repository settings; retain the four existing required CI checks and keep visual
-checks advisory until reviewed baselines are committed.
+Only the repository owner decides whether to make these checks required in branch protection.
+Use the check names `e2e-layout (1)` through `e2e-layout (12)`, `e2e-a11y` and
+`e2e-cross-engine` from **UI checks**. Retain the four existing required CI checks and keep
+visual checks advisory until reviewed baselines are committed.
 
 ## Conventions
 
@@ -498,6 +565,9 @@ When adding or changing an operation covered by the guard:
    destination, and the registered reference-setting MCP tool. This does not exempt
    other writes or permit a new known gap; binary uploads travel through REST while
    MCP sets an already uploaded reference.
+   The three public Stripe handoff and return operations use the `invitee-checkout`
+   exemption. The guard checks their exact operation IDs, paths and optional API key
+   contract. Event pricing and confirmed booking management continue to use REST, MCP and CLI.
 4. Update or remove the entry when the operation or either interface name changes. Run
    `npm run api:types` and commit the regenerated API types after route changes.
 5. Run the guard locally:

@@ -6,7 +6,14 @@ import { DomainError } from '@hourmere/scheduling'
 import { HTTPException } from 'hono/http-exception'
 import { sql } from 'kysely'
 import { z } from 'zod'
-import { requireSsoEnabled, requireSsoRetained, type SsoCapabilities } from './sso.ts'
+import { journalScimSsoBindingChange } from './scim-sso-binding.ts'
+import {
+  enabledSsoProtocols,
+  requireSsoEnabled,
+  requireSsoRetained,
+  type SsoCapabilities,
+  ssoProtocolEnabled,
+} from './sso.ts'
 import { openSsoProviderConfiguration, sealSsoProviderConfiguration } from './sso-configuration.ts'
 import { lockSsoDomain } from './sso-domains.ts'
 import { type FreshProofDeps, runWithFreshProof } from './sso-fresh-proof.ts'
@@ -328,7 +335,7 @@ async function checkActivation(
 }
 
 async function requireUsableReplacement(db: Db, capabilities: SsoCapabilities, row: Provider) {
-  if (!row.enabled || row.protocol !== 'oidc' || !capabilities.ssoOidcEnabled) return
+  if (!row.enabled || !ssoProtocolEnabled(capabilities, row.protocol)) return
   const enforced = await db
     .selectFrom('sso_policies')
     .select('organization_id')
@@ -348,7 +355,7 @@ async function requireUsableReplacement(db: Db, capabilities: SsoCapabilities, r
     .where('p.id', '!=', row.id)
     .where('p.enabled', '=', true)
     .where('p.retired_at', 'is', null)
-    .where('p.protocol', '=', 'oidc')
+    .where('p.protocol', 'in', enabledSsoProtocols(capabilities))
     .limit(1)
     .executeTakeFirst()
   if (!alternative) throw new DomainError('conflict', 'sso_last_provider')
@@ -609,6 +616,12 @@ export async function deleteSsoProvider(
         const old = await provider(db, p.organization.id, providerId)
         if (old.retired_at) return { deleted: true as const }
         await requireUsableReplacement(db, deps.capabilities, old)
+        const binding = await db
+          .selectFrom('scim_connections')
+          .select('id')
+          .where('organization_id', '=', p.organization.id)
+          .where('sso_provider_id', '=', providerId)
+          .executeTakeFirst()
         const configuration = openSsoProviderConfiguration(
           configurationKey(deps),
           { organizationId: p.organization.id, providerId, revision: old.revision },
@@ -631,6 +644,7 @@ export async function deleteSsoProvider(
           .executeTakeFirstOrThrow()
         await changeTrust(db, p.organization.id)
         await audit(db, p, row, 'sso_provider.deleted')
+        if (binding) await journalScimSsoBindingChange(db, p, p.organization.id, binding.id)
         return { deleted: true as const }
       },
     },

@@ -66,6 +66,33 @@ export {
   createCallerResolver,
   type Principal,
 } from './caller.ts'
+export {
+  currentSessionTeamCeiling,
+  customCredentialPermissions,
+  customOperationTransportAllows,
+  lockCustomRoleMaster,
+  TEAM_AUTHORIZATION_REVIEW_HEADER,
+  teamAuthorizationFacts,
+} from './custom-role-credentials.ts'
+export {
+  getTeamCredentialAuthorization,
+  resolveTeamPermissions,
+  type TeamPermissionCheck,
+  type TeamPermissionDecision,
+  type TeamPermissionMembership,
+  type TeamPermissionOptions,
+  type TeamPermissionResult,
+} from './custom-role-permissions.ts'
+export {
+  type CustomRoleCommand,
+  type CustomRoleView,
+  CustomRoleWriteError,
+  type CustomRoleWriteResult,
+  customRoleWrite,
+  readCustomRoleAssignment,
+  readCustomRoles,
+  requireFixedRoleOwner,
+} from './custom-role-writes.ts'
 export { DISPLAY_NAME_MAX_LENGTH, sanitizeInitialDisplayName } from './display-name.ts'
 export {
   cancelTeamInvitation,
@@ -86,13 +113,19 @@ export {
   admitInvitation,
   type EnqueueInvitationEmail,
   type InvitationAdmission,
+  type InvitationEmailBudgetRequest,
   type InvitationIssuer,
   invitationEmailAccepted,
   invitationLifetimeMs,
   invitationRefusalCode,
   type ReserveInvitationEmail,
 } from './invitations.ts'
-export { escapeControlCharacters, redactLogDetails } from './log.ts'
+export {
+  escapeControlCharacters,
+  inspectLogDetails,
+  redactLogDetails,
+  redactWebhookSigningSecrets,
+} from './log.ts'
 export { MAGIC_LINK_CONFIRM_PATH, MAGIC_LINK_VERIFY_PARAMS } from './magic-link.ts'
 export {
   type BoundMcpOAuthIntent,
@@ -108,6 +141,7 @@ export {
   MemberDepartureBlockedError,
   MemberDepartureOwnerRequiredError,
 } from './member-departure.ts'
+export { canReadPrivateTeamRoster } from './member-read-privacy.ts'
 export { ensurePersonalOrganization } from './organizations.ts'
 export {
   assertSignupEnforced,
@@ -141,6 +175,7 @@ export {
   TeamManagementError,
   type TeamManager,
   teamRoles,
+  teamSession,
 } from './team-management.ts'
 export {
   removeTeamMember,
@@ -229,6 +264,7 @@ export interface OAuthClient {
 }
 
 export interface AuthConfig {
+  customRolesEnabled?: boolean | undefined
   /** Better Auth's own pool, from createAuthPool. */
   pool: pg.Pool
   /** The application database, for the personal organization and membership checks. */
@@ -274,6 +310,8 @@ export interface AuthConfig {
    */
   /** Optional MCP OAuth authorization server, separate from social/calendar providers. */
   mcpOAuth?: boolean | undefined
+  /** UI audit startup may supply a larger request budget for the organization list only. */
+  organizationListRateLimitMaxForTests?: number | undefined
   /** Injected only by isolated client-metadata tests; runtime uses the pinned DNS transport. */
   mcpMetadataFetcher?: Parameters<typeof mcpOAuthPlugins>[2]
   /**
@@ -312,6 +350,8 @@ export function createAuth({
   socialProviders = {},
   socialProviderOptions = {},
   mcpOAuth = false,
+  customRolesEnabled = false,
+  organizationListRateLimitMaxForTests,
   mcpMetadataFetcher,
   leaveTeamMember,
   scimClaims,
@@ -349,7 +389,19 @@ export function createAuth({
     secret,
     session: { expiresIn: AUTH_SESSION_LIFETIME_SECONDS },
     // The OAuth attack surface is the same for every NODE_ENV.
-    ...(mcpOAuth ? { rateLimit: { enabled: true } } : {}),
+    ...(mcpOAuth && {
+      rateLimit: {
+        enabled: true,
+        ...(organizationListRateLimitMaxForTests !== undefined && {
+          customRules: {
+            '/organization/list': (_request, rule) => ({
+              ...rule,
+              max: organizationListRateLimitMaxForTests,
+            }),
+          },
+        }),
+      },
+    }),
     advanced: {
       database: { generateId: 'uuid' },
       useSecureCookies: new URL(baseURL).protocol === 'https:',
@@ -530,7 +582,7 @@ export function createAuth({
         },
       },
       ...(mcpOAuth ? mcpOAuthPlugins(db, baseURL, mcpMetadataFetcher, ssoCapabilities) : []),
-      authAuditRecords(scimResourcesEnabled),
+      authAuditRecords(scimResourcesEnabled, customRolesEnabled),
       organizationOperationRecords(),
       {
         id: 'team-role-policy',
@@ -553,6 +605,7 @@ export function createAuth({
           membershipLimit: teamMembershipLimit,
           organizationHooks: organizationGuards(db, teamRolePolicy.transaction),
         }),
+        teamRolePolicy.transaction,
       ),
       memberReadPrivacy(db),
       teamSso.plugin,
@@ -612,6 +665,8 @@ export function createAuth({
 export type Auth = ReturnType<typeof createAuth>
 
 export {
+  findLiveScimMembershipBlock,
+  finishScimClaim,
   type ScimClaimCompletion,
   type ScimClaimDecision,
   type ScimClaimFinish,
@@ -619,6 +674,7 @@ export {
   scimClaimAdmissionOnly,
   scimClaimCompletion,
 } from './scim-claims.ts'
+export { hasRetainedScimMember } from './scim-readmission.ts'
 export {
   authenticateScimToken,
   createScimToken,

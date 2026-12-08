@@ -40,6 +40,13 @@ const header = './components/SiteHeader.astro'
 const footer = './components/SiteFooter.astro'
 const home = './pages/index.astro'
 const legal = './layouts/Legal.astro'
+const shared = declarations('../../../packages/design-tokens/theme-values.css', ':root')
+
+function resolveValue(value: string, properties = shared): string {
+  return value.replace(/var\((--[\w-]+)\)/g, (_, name: string) =>
+    resolveValue(properties[name] ?? '', properties),
+  )
+}
 
 const luminance = (hex: string) => {
   const channels =
@@ -71,9 +78,9 @@ describe('marketing navigation and layout polish', () => {
       expect(link, href).not.toBeNull()
       expect(link?.closest('.section-link'), href).toBeNull()
     }
-    expect(declarations(header, '.section-link', '(max-width: 760px)').display).toBe('none')
-    expect(declarations(header, '.bar', '(max-width: 760px)')['flex-wrap']).toBe('wrap')
-    expect(declarations(header, '.github span', '(max-width: 760px)').display).toBe('none')
+    expect(declarations(header, '.section-link', '(max-width: 47.5rem)').display).toBe('none')
+    expect(declarations(header, '.bar', '(max-width: 47.5rem)')['flex-wrap']).toBe('wrap')
+    expect(declarations(header, '.github span', '(max-width: 47.5rem)').display).toBe('none')
     expect(doc.querySelector('.github')?.getAttribute('aria-label')).toBe('GitHub')
   })
 
@@ -90,44 +97,53 @@ describe('marketing navigation and layout polish', () => {
   })
 
   it('provides 44px footer link targets', () => {
-    expect(declarations(footer, 'li a')).toMatchObject({
+    const link = declarations(footer, 'li a')
+    expect(link).toMatchObject({
       display: 'inline-block',
-      'min-height': '44px',
-      'padding-block': '8px',
+      'min-height': '2.75rem',
+      'padding-block': 'var(--hm-space-2-rem)',
     })
+    expect(resolveValue(link['padding-block'] ?? '')).toBe('0.5rem')
   })
 
   it('caps the booking illustration and centers it in single-column layouts', () => {
     expect(declarations('./components/BookingPreview.astro', '.preview')).toMatchObject({
       width: '100%',
-      'max-width': '440px',
+      'max-width': '27.5rem',
       margin: '0 auto',
     })
   })
 
-  it('lays out the four pricing plans in two or four columns', () => {
-    const planRules = rules(home, '.grid.plans').concat(
-      rules(home, '.grid.plans', '(min-width: 960px)'),
-    )
-    expect(planRules).toHaveLength(2)
-    expect(declarations(home, '.grid.plans')['grid-template-columns']).toBe(
-      'repeat(2, minmax(0, 1fr))',
-    )
-    expect(declarations(home, '.grid.plans', '(min-width: 960px)')['grid-template-columns']).toBe(
-      'repeat(4, minmax(0, 1fr))',
-    )
-    expect(declarations(home, '.plan')).toMatchObject({ 'min-width': '0', padding: '16px' })
+  it('lays out the four pricing plans in one, two or four columns as space permits', () => {
+    for (const [media, columns] of [
+      [undefined, 'minmax(0, 1fr)'],
+      ['(min-width: 20rem)', 'repeat(2, minmax(0, 1fr))'],
+      ['(min-width: 60rem)', 'repeat(4, minmax(0, 1fr))'],
+    ] as const) {
+      expect(rules(home, '.grid.plans', media)).toHaveLength(1)
+      expect(declarations(home, '.grid.plans', media)['grid-template-columns']).toBe(columns)
+    }
+    const plan = declarations(home, '.plan')
+    expect(plan['min-width']).toBe('0')
+    expect(resolveValue(plan.padding ?? '')).toBe('1rem')
   })
 
   it('gives the desktop hero title more width and a conservative type cap', () => {
-    expect(declarations(home, '.hero-grid', '(min-width: 960px)')['grid-template-columns']).toBe(
+    expect(declarations(home, '.hero-grid', '(min-width: 60rem)')['grid-template-columns']).toBe(
       '1.4fr 1fr',
     )
-    expect(declarations(home, 'h1')['font-size']).toBe('clamp(36px, 6vw, 52px)')
+    expect(declarations(home, 'h1')['font-size']).toBe('clamp(2.25rem, 6vw, 3.25rem)')
   })
 
   it('keeps the optional wide-screen container at the reviewed 1120px cap', () => {
-    expect(declarations(css, ':root')['--maxw']).toBe('1120px')
+    expect(declarations(css, ':root')['--maxw']).toBe('70rem')
+  })
+
+  it('uses shared rem gutters on both sides of the container breakpoint', () => {
+    const narrow = declarations(css, ':root')['--gutter'] ?? ''
+    const wide = declarations(css, ':root', '(min-width: 45rem)')['--gutter'] ?? ''
+    expect([narrow, wide]).toEqual(['var(--hm-space-4-rem)', 'var(--hm-space-5-rem)'])
+    expect([resolveValue(narrow), resolveValue(wide)]).toEqual(['1rem', '1.5rem'])
   })
 
   it('keeps dark-mode primary hover visible against its background', () => {
@@ -141,10 +157,15 @@ describe('marketing navigation and layout polish', () => {
       [':root[data-theme="dark"]', undefined],
     ] as const) {
       const dark = declarations(css, selector, media)
+      const resolve = (value: string) => resolveValue(value, { ...shared, ...root, ...dark })
       expect(dark['--button-hover-bg']).toBe('var(--cobalt)')
-      expect(dark['--button-hover-border']).toBe('#8faeff')
-      expect(contrast(root['--cobalt'] ?? '', root['--button-text'] ?? '')).toBeGreaterThan(4.5)
-      expect(contrast(dark['--button-hover-border'] ?? '', root['--ink'] ?? '')).toBeGreaterThan(3)
+      expect(resolve(dark['--button-hover-border'] ?? '')).toBe('#8faeff')
+      expect(
+        contrast(resolve(root['--cobalt'] ?? ''), resolve(root['--button-text'] ?? '')),
+      ).toBeGreaterThan(4.5)
+      expect(
+        contrast(resolve(dark['--button-hover-border'] ?? ''), resolve(root['--ink'] ?? '')),
+      ).toBeGreaterThan(3)
     }
   })
 
@@ -158,12 +179,13 @@ describe('marketing navigation and layout polish', () => {
       [':root:not([data-theme="light"])', '(prefers-color-scheme: dark)'],
       [':root[data-theme="dark"]', undefined],
     ] as const) {
-      const theme = { ...root, ...declarations(css, selector, media) }
-      const resolve = (value: string): string =>
-        value.startsWith('var(') ? resolve(theme[value.slice(4, -1)] ?? '') : value
+      const theme = { ...shared, ...root, ...declarations(css, selector, media) }
       for (const background of ['--bg', '--bg-soft', '--surface']) {
         expect(
-          contrast(resolve(theme['--muted'] ?? ''), resolve(theme[background] ?? '')),
+          contrast(
+            resolveValue(theme['--muted'] ?? '', theme),
+            resolveValue(theme[background] ?? '', theme),
+          ),
           `${selector} on ${background}`,
         ).toBeGreaterThanOrEqual(3)
       }
@@ -196,16 +218,21 @@ describe('legal navigation and print polish', () => {
       expect(hasReturnLink, heading.id).toBe(true)
     }
     expect(document(legal).querySelector('nav#contents.toc')).not.toBeNull()
-    expect(declarations(legal, '.prose :global(.back-to-contents a)')['min-height']).toBe('44px')
+    expect(declarations(legal, '.prose :global(.back-to-contents a)')['min-height']).toBe('2.75rem')
   })
 
   it('uses the light palette for print even with a stored dark theme', () => {
     for (const selector of [':root', ':root[data-theme]', ':root:not([data-theme="light"])']) {
-      expect(declarations(css, selector, 'print')).toMatchObject({
+      const print = declarations(css, selector, 'print')
+      expect(
+        Object.fromEntries(
+          Object.entries(print).map(([name, value]) => [name, resolveValue(value)]),
+        ),
+      ).toMatchObject({
         '--bg': '#ffffff',
         '--surface': '#ffffff',
-        '--text': 'var(--ink)',
-        '--link': 'var(--cobalt)',
+        '--text': '#0e1015',
+        '--link': '#1f4fd8',
         'color-scheme': 'light',
       })
     }

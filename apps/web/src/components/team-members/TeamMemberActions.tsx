@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import type { ListedOrganizationMember } from '../../api/auth.ts'
 import type { Schemas } from '../../api/client.ts'
 import { errorMessage, isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
@@ -15,6 +16,7 @@ import { browserTimeZone, zoned } from '../../format.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import { bookingPath, eventTypePath, PATHS } from '../../paths.ts'
 import { BreakableText } from '../BreakableText.tsx'
+import { DepartureHandoffRunForBooking } from './DepartureHandoffRun.tsx'
 import './TeamMemberActions.css'
 
 type Impact = Schemas['MemberDepartureImpact']
@@ -292,6 +294,9 @@ function DepartureReview({
   const feedback = useRef<HTMLDivElement>(null)
   const active = useRef<AbortController | null>(null)
   const headingId = useId()
+  const handoffBookingId = handling?.bookings.data.find(
+    (booking) => booking.hosts.length === 1 && booking.hosts[0]?.userId === memberUserId,
+  )?.id
 
   const begin = useCallback(() => {
     active.current?.abort()
@@ -487,12 +492,12 @@ function DepartureReview({
         </button>
       </div>
       {memberName && (
-        <p className="user-content">
+        <p className="user-content" dir="auto">
           <BreakableText>{memberName.trim() || t('Unnamed team member')}</BreakableText>
         </p>
       )}
       {memberEmail && (
-        <p className="user-content">
+        <p className="user-content" dir="ltr">
           <BreakableText>{memberEmail}</BreakableText>
         </p>
       )}
@@ -588,7 +593,7 @@ function DepartureReview({
               <ul className="team-member-impact-list">
                 {removal.deactivatedEventTypeIds.map((id) => (
                   <li key={id}>
-                    <p className="user-content">
+                    <p className="user-content" dir="auto">
                       <BreakableText>
                         {impact?.eventTypes.data.find((eventType) => eventType.id === id)?.title ??
                           id}
@@ -630,6 +635,16 @@ function DepartureReview({
                 >
                   {t('More bookings')}
                 </button>
+              )}
+              {canManage && viewerUserId && handoffBookingId && (
+                <DepartureHandoffRunForBooking
+                  key={handoffBookingId}
+                  organizationId={organizationId}
+                  viewerUserId={viewerUserId}
+                  bookingId={handoffBookingId}
+                  onReload={onReload}
+                  inRemovalReview
+                />
               )}
             </>
           )}
@@ -689,7 +704,9 @@ function ImpactList({
               <li key={eventType.id}>
                 <p className="user-content">
                   <strong>
-                    <BreakableText>{eventType.title}</BreakableText>
+                    <bdi>
+                      <BreakableText>{eventType.title}</BreakableText>
+                    </bdi>
                   </strong>
                   {!eventType.isActive && <> · {t('Disabled')}</>}
                 </p>
@@ -768,7 +785,8 @@ function BookingList({
   viewerUserId: string | undefined
 }) {
   const { t, locale } = useI18n()
-  const format = zoned(browserTimeZone(), locale)
+  const { clock } = useAdminTimePreferences()
+  const format = zoned(browserTimeZone(), locale, clock)
   return (
     <>
       {bookings.length > 0 && (
@@ -787,7 +805,13 @@ function BookingList({
           <li key={booking.id}>
             <p className="user-content">
               <strong>
-                <BreakableText>{booking.eventType?.title ?? t('Deleted event type')}</BreakableText>
+                {booking.eventType?.title == null ? (
+                  t('Deleted event type')
+                ) : (
+                  <bdi>
+                    <BreakableText>{booking.eventType.title}</BreakableText>
+                  </bdi>
+                )}
               </strong>
             </p>
             <p className="hint">
@@ -814,7 +838,7 @@ function BookingList({
               <dt>{t('Hosts')}</dt>
               <dd>
                 {booking.hosts.map((host) => (
-                  <span key={host.userId} className="user-content">
+                  <span key={host.userId} className="user-content" dir="auto">
                     <BreakableText>{host.name}</BreakableText>
                   </span>
                 ))}
@@ -823,10 +847,14 @@ function BookingList({
               <dd>
                 {booking.attendees.map((person) => (
                   <span key={person.email} className="user-content">
-                    <BreakableText>{person.name}</BreakableText>
+                    <bdi>
+                      <BreakableText>{person.name}</BreakableText>
+                    </bdi>
                     {' · '}
                     <a href={`mailto:${person.email}`}>
-                      <BreakableText>{person.email}</BreakableText>
+                      <bdi dir="ltr">
+                        <BreakableText>{person.email}</BreakableText>
+                      </bdi>
                     </a>
                   </span>
                 ))}

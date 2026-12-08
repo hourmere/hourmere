@@ -1,13 +1,15 @@
 // The remote MCP server: Streamable HTTP at /mcp on the same server as the REST API,
 // stateless, authenticated with API keys or optional OAuth grants. See https://hourmere.com/docs/mcp.
-import { inspect } from 'node:util'
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import {
   API_KEY_MCP_OPERATIONS,
   type CallerResolver,
   type createMcpOAuthResolver,
   escapeControlCharacters,
+  inspectLogDetails,
+  redactLogDetails,
 } from '@hourmere/auth'
+import type { Db } from '@hourmere/db'
 import { type AuthInfo, createMcpHandler, McpServer } from '@modelcontextprotocol/server'
 import type { Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
@@ -20,6 +22,7 @@ import { requireTeamRead, type SsoTeamReadDeps, teamReadAccess } from '../sso-te
 import { withTeamWriteAccess } from '../sso-write-middleware.ts'
 import { teamWriteTool } from '../sso-write-routes.ts'
 import { VERSION } from '../version.ts'
+import { hiddenVersionedTools } from './team-tools.ts'
 import {
   clip,
   type McpCaller,
@@ -83,20 +86,18 @@ type McpEnv = { Variables: { mcpCaller: McpCaller } }
 const MAX_LOG_TEXT = 2000
 
 /**
- * Logs one line with control characters escaped, as createApp does for REST errors, and cut
- * to MAX_LOG_TEXT: what the SDK reports repeats client input (methods, tool names, header
- * values), and an authenticated client must not be able to fill the disk.
+ * Redacts diagnostic text before clipping and escaping it, since tool errors can repeat
+ * client input. Bound the length so an authenticated client cannot fill the disk.
  */
 function logLine(level: 'ERROR' | 'WARN', what: string, detail: unknown): void {
   const shown =
     typeof detail === 'string'
       ? detail
-      : inspect(detail, {
-          breakLength: Number.POSITIVE_INFINITY,
+      : inspectLogDetails(detail, {
           maxStringLength: MAX_LOG_TEXT,
           maxArrayLength: 20,
         })
-  const text = clip(`${what}${shown}`, MAX_LOG_TEXT)
+  const text = clip(redactLogDetails(`${what}${shown}`), MAX_LOG_TEXT)
   const log = level === 'ERROR' ? console.error : console.warn
   log(`${new Date().toISOString()} ${level} ${escapeControlCharacters(text)}`)
 }
@@ -278,6 +279,7 @@ function postOnly() {
 export interface McpEndpointOptions {
   /** Served to every caller, in this order (clients may cache the list). */
   tools: readonly Tool[]
+  db?: Db | undefined
   oauth?: {
     resolve: ReturnType<typeof createMcpOAuthResolver>
     handler: (request: Request) => Promise<Response>
@@ -291,11 +293,11 @@ export interface McpEndpointOptions {
  * Optional OAuth and metadata are supplied by the composition root. API keys keep their
  * existing resolver and rate limits; cookies never authenticate a JSON-RPC request.
  */
-export function mcpEndpoint({ tools, oauth }: McpEndpointOptions): McpModule {
+export function mcpEndpoint({ tools, oauth, db }: McpEndpointOptions): McpModule {
   const prepared = prepareTools(tools)
-  const makeHandler = (prepared: ReturnType<typeof prepareTools>) =>
+  const makeHandler = (prepared: ReturnType<typeof prepareTools>, db?: Db) =>
     createMcpHandler(
-      ({ authInfo }) => {
+      async ({ authInfo }) => {
         const caller = callerOf(authInfo)
         const server = new McpServer(SERVER_INFO, {
           // The tools never change while the server runs, so there is nothing to subscribe to.
@@ -310,13 +312,14 @@ export function mcpEndpoint({ tools, oauth }: McpEndpointOptions): McpModule {
           typeof authInfo?.extra?.trustedIp === 'string' ? authInfo.extra.trustedIp : undefined,
           authInfo?.extra?.checkTeamRead as ToolCall['checkTeamRead'],
           authInfo?.extra?.runTeamWrite as ToolCall['runTeamWrite'],
+          db && (await hiddenVersionedTools(db, caller)),
         )
         return server
       },
       {
         maxRequestBodySize: MCP_BODY_LIMIT,
-        // Requests the SDK refused (e.g. bad protocol headers) and its own failures.
-        onerror: (err) => logLine('WARN', `POST ${MCP_PATH}: `, err.message),
+        // The SDK can embed the raw body or headers in errors before dispatching a tool.
+        onerror: () => logLine('WARN', `POST ${MCP_PATH}: `, 'MCP protocol request failed'),
       },
     )
 
@@ -329,6 +332,7 @@ export function mcpEndpoint({ tools, oauth }: McpEndpointOptions): McpModule {
   }) => {
     const handler = makeHandler(
       additionalTools?.length ? prepareTools([...tools, ...additionalTools]) : prepared,
+      db ?? ssoTeamReads?.db,
     )
     if (oauth) {
       for (const path of [

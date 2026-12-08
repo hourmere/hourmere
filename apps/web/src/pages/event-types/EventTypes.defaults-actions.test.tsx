@@ -1,7 +1,8 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { chooseLanguage } from '../../i18n/store.ts'
+import { resolveEventTypeEditor } from '../../test/event-type-editor.ts'
 import {
   fakeApi,
   json,
@@ -13,6 +14,8 @@ import {
   signedInAs,
 } from '../../test/fake-api.tsx'
 import { EVENT_TYPE_ID, eventType, schedule } from '../../test/fixtures.ts'
+
+beforeAll(resolveEventTypeEditor)
 
 beforeEach(() => {
   chooseLanguage('en')
@@ -40,6 +43,19 @@ function setup(routes: Routes = {}) {
     ...routes,
   })
 }
+
+it('tabs from Save changes to the link back to event types when editing', async () => {
+  setup()
+  const user = userEvent.setup()
+  renderApp(`/app/event-types/${EVENT_TYPE_ID}`)
+  const back = await screen.findByRole('link', { name: 'Back to event types' })
+  const save = screen.getByRole('button', { name: 'Save changes' })
+  save.focus()
+  await user.tab()
+  expect(document.activeElement).toBe(back)
+  await user.tab({ shift: true })
+  expect(document.activeElement).toBe(save)
+})
 
 describe('new event location defaults', () => {
   it.each([
@@ -82,13 +98,16 @@ describe('new event location defaults', () => {
     ).toBe('')
   })
 
-  it('preserves existing location and does not load defaults while editing', async () => {
-    const api = setup()
+  it('preserves the saved location while checking whether Teams can be selected', async () => {
+    const api = setup({
+      'GET /api/v1/calendar-connections': () =>
+        json(200, { data: [{ provider: 'google', status: 'active', syncAuthorized: true }] }),
+    })
     renderApp(`/app/event-types/${EVENT_TYPE_ID}`)
     expect(
       ((await screen.findByLabelText('Where the meeting happens')) as HTMLSelectElement).value,
     ).toBe('')
-    expect(api.to('GET /api/v1/calendar-connections')).toHaveLength(0)
+    expect(api.to('GET /api/v1/calendar-connections')).toHaveLength(1)
     expect(api.to('GET /api/v1/conference-connections')).toHaveLength(0)
   })
 })

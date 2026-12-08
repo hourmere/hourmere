@@ -1,8 +1,11 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api, unwrap } from '../../api/client.ts'
 import { MemberReadiness } from '../../components/team-members/MemberReadiness.tsx'
-import { useMemberReadiness } from '../../components/team-members/member-readiness.ts'
+import {
+  type MemberHealth,
+  useMemberReadiness,
+} from '../../components/team-members/member-readiness.ts'
 import { useLoad } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { UiText } from '../../i18n/translate.ts'
@@ -13,10 +16,20 @@ interface Props {
   organizationId: string
   currentUserId: string
   role: string | null
+  effectiveReadiness?: boolean | undefined
+  canListCandidates?: boolean
+  canAssign?: boolean
+  knownHosts?: { id: string; name: string }[] | undefined
   draft: EventTypeDraft
   error?: UiText | undefined
   organizerError?: UiText | undefined
   set: <K extends keyof EventTypeDraft>(name: K, value: EventTypeDraft[K]) => void
+  onTeamsReadiness?: (observation: TeamsHostReadiness) => void
+}
+
+export type TeamsHostReadiness = {
+  userId: string
+  status: NonNullable<MemberHealth['microsoftTeams']> | 'checking'
 }
 
 interface Host {
@@ -30,32 +43,46 @@ export function HostAssignment({
   organizationId,
   currentUserId,
   role,
+  effectiveReadiness,
+  canListCandidates = true,
+  canAssign = true,
+  knownHosts,
   draft,
   error,
   organizerError,
   set,
+  onTeamsReadiness,
 }: Props) {
   const { t, ui } = useI18n()
   const [after, setAfter] = useState<string | undefined>()
   const [previous, setPrevious] = useState<Host[]>([])
   const load = useCallback(
-    (signal: AbortSignal) =>
-      unwrap(
-        api.GET('/api/v1/event-type-hosts', {
-          params: { query: { limit: 100, ...(after && { after }) } },
-          signal,
-        }),
-      ),
-    [after],
+    async (signal: AbortSignal) =>
+      canListCandidates
+        ? unwrap(
+            api.GET('/api/v1/event-type-hosts', {
+              params: { query: { limit: 100, ...(after && { after }) } },
+              signal,
+            }),
+          )
+        : { data: [], nextAfter: null },
+    [after, canListCandidates],
   )
   const [state, reload] = useLoad(load)
-  const members = state.status === 'ready' ? [...previous, ...state.data.data] : previous
-  const missing = draft.hostUserIds.filter((id) => !members.some((member) => member.id === id))
+  const members = canListCandidates
+    ? state.status === 'ready'
+      ? [...previous, ...state.data.data]
+      : previous
+    : (knownHosts ?? []).map((host) => ({ ...host, memberId: '' }))
+  const missing = canListCandidates
+    ? draft.hostUserIds.filter((id) => !members.some((member) => member.id === id))
+    : []
   const roles = role?.split(',').map((value) => value.trim()) ?? []
-  const canManage =
-    roles.every((value) => ['owner', 'admin', 'member'].includes(value)) &&
-    (roles.includes('owner') || roles.includes('admin'))
-  const selected = canManage
+  const canReadTeam =
+    effectiveReadiness ??
+    (roles.every((value) => ['owner', 'admin', 'member'].includes(value)) &&
+      (roles.includes('owner') || roles.includes('admin')))
+  const selected = canReadTeam
     ? members.filter((member) => member.memberId && draft.hostUserIds.includes(member.id))
     : []
   const [readiness, retryReadiness] = useMemberReadiness(
@@ -63,13 +90,26 @@ export function HostAssignment({
     currentUserId,
     role,
     selected.map((member) => ({ id: member.memberId })),
+    effectiveReadiness,
   )
+  const soloHostId = draft.schedulingType === 'individual' ? draft.hostUserIds[0] : undefined
+  const soloMember = selected.find((member) => member.id === soloHostId)
+  const teamsStatus =
+    readiness.status === 'ready' && soloMember
+      ? (readiness.data.get(soloMember.memberId)?.microsoftTeams ?? 'check_failed')
+      : state.status === 'loading' || (soloMember && readiness.status === 'loading')
+        ? 'checking'
+        : 'check_failed'
+  useEffect(() => {
+    if (soloHostId) onTeamsReadiness?.({ userId: soloHostId, status: teamsStatus })
+  }, [soloHostId, teamsStatus, onTeamsReadiness])
   return (
     <section className="panel" aria-labelledby="hosts-heading">
       <h2 id="hosts-heading">{t('Hosts')}</h2>
       <label htmlFor="schedulingType">{t('Scheduling')}</label>
       <select
         id="schedulingType"
+        disabled={!canAssign}
         value={draft.schedulingType}
         onChange={(event) => {
           const mode = event.target.value as EventTypeDraft['schedulingType']
@@ -93,11 +133,17 @@ export function HostAssignment({
           {ui(error)}
         </p>
       )}
-      {state.status === 'loading' && <p role="status">{t('Loading team members…')}</p>}
-      {state.status === 'error' && (
+      {canListCandidates && state.status === 'loading' && (
+        <p role="status">{t('Loading team members…')}</p>
+      )}
+      {canListCandidates && state.status === 'error' && (
         <div role="alert">
           <p>
-            {t('Could not load team members. Only team owners and admins can assign hosts.')}{' '}
+            {t(
+              effectiveReadiness === undefined
+                ? 'Could not load team members. Only team owners and admins can assign hosts.'
+                : 'Could not load team members.',
+            )}{' '}
             {ui(state.message)}
           </p>
           <button
@@ -140,7 +186,12 @@ export function HostAssignment({
           )}
         </>
       )}
-      <fieldset id="hosts" aria-describedby="hosts-hint" aria-invalid={!!error}>
+      <fieldset
+        id="hosts"
+        aria-describedby="hosts-hint"
+        aria-invalid={!!error}
+        disabled={!canAssign}
+      >
         <legend>
           {t(draft.schedulingType === 'round_robin' ? 'Host pool' : 'Required hosts')}
         </legend>
@@ -162,9 +213,9 @@ export function HostAssignment({
                   )
                 }}
               />
-              {member.name.trim() || t('Unnamed team member')}
+              <bdi>{member.name.trim() || t('Unnamed team member')}</bdi>
             </label>
-            {canManage && draft.hostUserIds.includes(member.id) && (
+            {canReadTeam && canListCandidates && draft.hostUserIds.includes(member.id) && (
               <>
                 <MemberReadiness
                   health={
@@ -172,7 +223,7 @@ export function HostAssignment({
                   }
                   status={readiness.status}
                   own={member.id === currentUserId}
-                  canManage={canManage}
+                  canManage={canReadTeam}
                 />
                 {member.id !== currentUserId && (
                   <p className="hint">
@@ -216,6 +267,7 @@ export function HostAssignment({
           <label htmlFor="conferenceOrganizer">{t('Meeting organizer')}</label>
           <select
             id="conferenceOrganizer"
+            disabled={!canAssign}
             value={draft.conferenceOrganizerUserId}
             aria-invalid={!!organizerError}
             onChange={(e) => set('conferenceOrganizerUserId', e.target.value)}
@@ -224,7 +276,7 @@ export function HostAssignment({
             {members
               .filter((m) => draft.hostUserIds.includes(m.id))
               .map((m) => (
-                <option key={m.id} value={m.id}>
+                <option key={m.id} value={m.id} dir={m.name.trim() ? 'auto' : undefined}>
                   {m.name.trim() || t('Unnamed team member')}
                 </option>
               ))}
@@ -259,7 +311,7 @@ export function HostAssignment({
           )}
         </p>
       )}
-      {state.status === 'ready' && state.data.nextAfter && (
+      {canListCandidates && state.status === 'ready' && state.data.nextAfter && (
         <button
           type="button"
           onClick={() => {

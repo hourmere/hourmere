@@ -1,11 +1,17 @@
 import { expect, fillInvitee, pickSlot, test } from '../fixtures.ts'
 
 for (const kind of ['personal', 'team'] as const)
-  test(`anonymous ${kind} booking uses the real API without a session`, async ({ page, app }) => {
+  test(`anonymous ${kind} booking uses the real API without a session`, {
+    tag: kind === 'personal' ? '@cross-engine' : [],
+  }, async ({ page, app }) => {
     let sessionReads = 0
+    let bookedTimeZone: unknown
     page.on('request', (request) => {
       const path = new URL(request.url()).pathname
       if (path === '/api/v1/me' || path.startsWith('/api/auth/')) sessionReads++
+      if (kind === 'personal' && path.endsWith('/bookings') && request.method() === 'POST') {
+        bookedTimeZone = request.postDataJSON()?.invitee?.timeZone
+      }
     })
     const slots = page.waitForResponse(
       (response) => response.url().includes('/slots') && response.status() === 200,
@@ -33,19 +39,35 @@ for (const kind of ['personal', 'team'] as const)
         () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
       ),
     ).toBe(true)
+    if (kind === 'personal') {
+      const zone = page.getByRole('button', { name: /^Time zone/ })
+      await expect(zone).toContainText('UTC')
+      await zone.click()
+      const search = page.getByRole('combobox', { name: 'Search time zones' })
+      await search.fill('Tokyo')
+      await page.getByRole('option', { name: /Tokyo/ }).click()
+      await expect(zone).toContainText('Asia/Tokyo')
+      await expect(zone).toHaveAttribute('aria-expanded', 'false')
+    }
     await pickSlot(page, page)
     await expect(page.getByRole('button', { name: 'Add a guest' })).toHaveCount(0)
     await fillInvitee(page)
     await page.getByRole('button', { name: 'Confirm booking' }).click()
     await expect(page.getByRole('heading', { name: 'You’re booked', exact: true })).toBeVisible()
+    if (kind === 'personal') {
+      expect(bookedTimeZone).toBe('Asia/Tokyo')
+      const when = page.locator('.details-row').filter({
+        has: page.getByText('When', { exact: true }),
+      })
+      await expect(when).toContainText('Asia/Tokyo, GMT+09:00')
+    }
     expect(sessionReads).toBe(0)
     expect(await app.rows()).toEqual([{ source: 'web', status: 'confirmed' }])
   })
 
-test('an invitee can reschedule then cancel through a scrubbed manage-token fragment', async ({
-  page,
-  app,
-}) => {
+test('an invitee can reschedule then cancel through a scrubbed manage-token fragment', {
+  tag: '@cross-engine',
+}, async ({ page, app }) => {
   const managedRequests: { hasHeader: boolean; queryHasToken: boolean; hasReferrer: boolean }[] = []
   page.on('request', (request) => {
     const url = new URL(request.url())
@@ -60,20 +82,40 @@ test('an invitee can reschedule then cancel through a scrubbed manage-token frag
   const slots = page.waitForResponse((r) => r.url().includes('/slots') && r.status() === 200)
   await page.goto(app.url + app.personalPath)
   await slots
+  const calendar = page.getByRole('grid')
+  await expect(calendar.locator('button.day-available').first()).toBeVisible()
+  await expect(calendar.getByRole('columnheader').first()).toHaveAttribute('abbr', 'Sunday')
+  const middle = calendar.locator('button[data-day$="-15"]')
+  const middleDay = await middle.getAttribute('data-day')
+  if (!middleDay) throw new Error('Expected the middle day of the booking calendar')
+  const middleDate = Temporal.PlainDate.from(middleDay)
+  const sunday = middleDate.subtract({ days: middleDate.dayOfWeek % 7 })
+  await middle.press('Home')
+  await expect(calendar.locator(`[data-day="${sunday}"]`)).toBeFocused()
+  await page.keyboard.press('End')
+  await expect(calendar.locator(`[data-day="${sunday.add({ days: 6 })}"]`)).toBeFocused()
+
   await pickSlot(page, page)
   await fillInvitee(page)
-  const created = page.waitForResponse(
-    (r) => r.request().method() === 'POST' && r.url().endsWith('/bookings'),
-  )
   await page.getByRole('button', { name: 'Confirm booking' }).click()
-  const result = (await (await created).json()) as { manageToken: string }
-  expect(typeof result.manageToken === 'string').toBe(true)
-  await page.goto(`${app.url}/booking`)
+  await expect(page.getByRole('heading', { name: 'You’re booked', exact: true })).toBeVisible()
+  const summaryTime = page.locator('.booking-details dd').filter({ has: page.locator('time') })
+  await expect(summaryTime).toContainText(/\b(?:AM|PM)\b/)
+  const originalStart = await summaryTime.locator('time').getAttribute('datetime')
+  if (!originalStart) throw new Error('Expected the confirmed booking start')
+  const managePage = `${app.url}/booking`
+  const link = await page.getByLabel('Your link to change or cancel this booking').inputValue()
+  expect(link.startsWith(`${managePage}#token=`)).toBe(true)
+  await page.goto(managePage)
   await expect(page.getByRole('heading', { name: 'Open your booking link' })).toBeVisible()
-  await page.evaluate((token) => {
-    window.location.hash = new URLSearchParams({ token }).toString()
-  }, result.manageToken)
+  // Passing the fragment to browser code keeps it out of navigation diagnostics.
+  await page.evaluate((hash) => {
+    window.location.hash = hash
+  }, link.slice(managePage.length))
   await expect.poll(() => page.evaluate(() => window.location.hash === '')).toBe(true)
+  await expect(page.getByRole('heading', { name: 'Your booking', exact: true })).toBeVisible()
+  await expect(summaryTime).toContainText(/\b(?:AM|PM)\b/)
+  await expect(summaryTime.locator('time')).toHaveAttribute('datetime', originalStart)
   const movingSlots = page.waitForResponse((r) => r.url().includes('/slots') && r.status() === 200)
   await page.getByRole('button', { name: 'Reschedule', exact: true }).click()
   await movingSlots
@@ -82,6 +124,8 @@ test('an invitee can reschedule then cancel through a scrubbed manage-token frag
   await expect(
     page.getByText('Your booking is moved to the new time.', { exact: true }),
   ).toBeVisible()
+  await expect(summaryTime).toContainText(/\b(?:AM|PM)\b/)
+  await expect(summaryTime.locator('time')).not.toHaveAttribute('datetime', originalStart)
   await page.getByRole('button', { name: 'Cancel booking', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Cancel this booking?' })).toBeVisible()
   await page.getByLabel(/Reason/).fill('Fixture cleanup')
@@ -226,14 +270,18 @@ test('a stale public form recovers from a real database booking conflict', async
   ])
 })
 
-test('popup booking keeps completion data private and supports cross-frame Escape', async ({
-  page,
-  app,
-}) => {
+test('popup booking keeps completion data private and supports cross-frame Escape', {
+  tag: '@cross-engine',
+}, async ({ page, app }) => {
   await page.goto(app.parentUrl)
   await page.addStyleTag({
-    content:
-      'div { text-transform: uppercase; } h2 { color: red !important; text-transform: uppercase !important; } button { all: unset !important; } dialog { display: none !important; }',
+    content: `
+      :root { --hm-space-2: 80px; --hm-space-3: 80px; --hm-space-4: 80px; --hm-space-5: 80px; }
+      div { text-transform: uppercase; }
+      h2 { color: red !important; text-transform: uppercase !important; }
+      button { all: unset !important; }
+      dialog { display: none !important; }
+    `,
   })
   await page.evaluate(() => {
     const policy = document.createElement('meta')
@@ -252,6 +300,48 @@ test('popup booking keeps completion data private and supports cross-frame Escap
   )
   await expect(dialog.getByRole('button', { name: 'Close booking' })).toHaveCSS('width', '44px')
   await expect(dialog.getByRole('button', { name: 'Close booking' })).toHaveCSS('height', '44px')
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    const { actual, expected } = await dialog.evaluate((element) => {
+      // Native system colours can differ between browser engines and operating systems.
+      const probe = document.createElement('span')
+      probe.style.setProperty('color-scheme', 'light dark')
+      probe.style.color = 'CanvasText'
+      probe.style.backgroundColor = 'Canvas'
+      document.body.append(probe)
+      const native = getComputedStyle(probe)
+      const shell = getComputedStyle(element)
+      const header = element.querySelector('header')
+      if (!header) throw new Error('Missing widget header')
+      const compact = matchMedia('(max-width: 480px), (max-height: 480px)').matches
+      const actual = {
+        foreground: shell.color,
+        background: shell.backgroundColor,
+        gap: shell.gap,
+        padding: shell.padding,
+        headerGap: getComputedStyle(header).gap,
+        headerPadding: getComputedStyle(header).padding,
+      }
+      const expected = {
+        foreground: native.color,
+        background: native.backgroundColor,
+        gap: '12px',
+        padding: compact ? '0px' : '16px',
+        headerGap: '12px',
+        headerPadding: compact ? '8px 12px 0px' : '0px',
+      }
+      probe.remove()
+      return { actual, expected }
+    })
+    expect(actual, `${colorScheme} popup shell styles`).toEqual(expected)
+  }
+  await page.emulateMedia({ colorScheme: null })
+  const viewport = page.viewportSize()
+  if (viewport && viewport.width > 480 && viewport.height > 480) {
+    await page.setViewportSize({ ...viewport, width: 800 })
+    await expect(dialog).toHaveCSS('width', '776px')
+    await page.setViewportSize(viewport)
+  }
   await expect(frame.getByRole('heading', { name: 'Fixture call' })).toBeVisible()
   expect(
     await dialog.evaluate((element) => {
@@ -343,10 +433,9 @@ test('popup booking keeps completion data private and supports cross-frame Escap
   await expect(opener).toBeFocused()
 })
 
-test('account pages require sign-in while public booking remains anonymous', async ({
-  page,
-  app,
-}) => {
+test('account pages require sign-in while public booking remains anonymous', {
+  tag: '@cross-engine',
+}, async ({ page, app }) => {
   await page.goto(`${app.url}/app/settings`)
   await expect(page.getByRole('heading', { name: 'Sign in to Hourmere' })).toBeVisible()
   expect(new URL(page.url()).pathname).toBe('/sign-in')

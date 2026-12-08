@@ -1,7 +1,8 @@
-import { registeredLocales } from '@hourmere/core/language'
+import { interfaceLanguages, registeredLocales } from '@hourmere/core/language'
 import { describe, expect, it } from 'vitest'
+import { shared as englishShared } from './catalogues/en/common/shared.ts'
+import { shared as chineseShared } from './catalogues/zh-CN/common/shared.ts'
 import { type Catalog, catalogueCoverage, registerCatalogues } from './catalogues.ts'
-import { commonCatalogues } from './common.ts'
 import { type MessageKey, translate, translateMessage } from './translate.ts'
 
 const teamMessages = {
@@ -13,8 +14,7 @@ const teamMessages = {
   'Choose a name and public address for your team.': '为团队选择名称和公开地址。',
   'Use a name your teammates will recognize, up to 200 characters.':
     '使用团队成员熟悉的名称，最多 200 个字符。',
-  'Team addresses preserve letter case and are separate from personal handles.':
-    '团队地址区分字母大小写，与个人用户名互相独立。',
+  'Team addresses are separate from personal handles.': '团队地址与个人用户名互相独立。',
   'Team booking URL preview': '团队预约网址预览',
   'Each team event gets its own address at the end of this URL. Creating a team does not publish a booking page.':
     '每个团队活动都会在此网址末尾使用独立的活动地址。创建团队不会发布预约页面。',
@@ -44,6 +44,59 @@ const groups = {
   admin: import.meta.glob<Catalog>('./catalogues/*/admin.ts', { eager: true, import: 'admin' }),
   widget: import.meta.glob<Catalog>('./catalogues/*/widget.ts', { eager: true, import: 'widget' }),
 }
+
+const areaModules = {
+  common: import.meta.glob<Record<string, Catalog>>('./catalogues/*/common/*.ts', { eager: true }),
+  admin: import.meta.glob<Record<string, Catalog>>('./catalogues/*/admin/*.ts', { eager: true }),
+}
+
+function localeAreas(group: keyof typeof areaModules, locale: string) {
+  const directory = `./catalogues/${locale}/${group}/`
+  return Object.fromEntries(
+    Object.entries(areaModules[group])
+      .filter(([path]) => path.startsWith(directory))
+      .map(([path, exports]) => [path.slice(directory.length), exports]),
+  )
+}
+
+describe('catalogue areas', () => {
+  for (const group of ['common', 'admin'] as const) {
+    const englishAreas = localeAreas(group, 'en')
+    for (const { code } of registeredLocales) {
+      it(`assembles ${code}/${group} with the same areas and unique keys`, () => {
+        const areas = localeAreas(group, code)
+        expect(Object.keys(englishAreas).length).toBeGreaterThan(1)
+        expect(Object.keys(areas).sort()).toEqual(Object.keys(englishAreas).sort())
+
+        const messages = new Map<string, string>()
+        const duplicates = new Set<string>()
+        for (const [filename, exports] of Object.entries(areas)) {
+          const [catalogue] = Object.values(exports)
+          const [english] = Object.values(englishAreas[filename] ?? {})
+          expect(Object.keys(exports), filename).toHaveLength(1)
+          if (!catalogue || !english) throw new Error(`Missing catalogue in ${filename}`)
+          expect(
+            Object.keys(catalogue).filter((key) => !Object.hasOwn(english, key)),
+            filename,
+          ).toEqual([])
+          for (const [key, message] of Object.entries(catalogue)) {
+            if (messages.has(key)) duplicates.add(key)
+            messages.set(key, message)
+          }
+        }
+        expect([...duplicates], `Duplicate keys for ${code}/${group}`).toEqual([])
+        const assembled = groups[group][`./catalogues/${code}/${group}.ts`]
+        expect(assembled).toEqual(Object.fromEntries(messages))
+
+        // The four public-only languages share the same partial admin coverage.
+        const reference =
+          group === 'admin' && !interfaceLanguages('admin').includes(code) ? 'de' : 'en'
+        const expected = groups[group][`./catalogues/${reference}/${group}.ts`] ?? {}
+        expect([...messages.keys()].sort()).toEqual(Object.keys(expected).sort())
+      })
+    }
+  }
+})
 
 describe('catalogue coverage and interpolation', () => {
   it('keeps the location editor notice in lazy admin catalogues', () => {
@@ -159,7 +212,7 @@ describe('catalogue coverage and interpolation', () => {
 
   it('falls back per missing German message while preserving interpolation', () => {
     registerCatalogues({
-      './catalogues/en/common.ts': { 'german.fixture': 'English fallback for {name}' },
+      './catalogues/en/common/booking.ts': { 'german.fixture': 'English fallback for {name}' },
     })
     const key = 'german.fixture' as MessageKey
     expect(translate('de', key, { name: 'Ada' })).toBe('English fallback for Ada')
@@ -172,8 +225,8 @@ describe('catalogue coverage and interpolation', () => {
   it('discovers the reviewed team-context guidance in both common catalogues', () => {
     const key = 'Your team context changed. Reload before making changes.'
     const chinese = '你的团队上下文已改变。请重新加载后再进行修改。'
-    expect(commonCatalogues['./catalogues/en/common.ts']?.[key]).toBe(key)
-    expect(commonCatalogues['./catalogues/zh-CN/common.ts']?.[key]).toBe(chinese)
+    expect(englishShared[key]).toBe(key)
+    expect(chineseShared[key]).toBe(chinese)
     expect(translate('en', key)).toBe(key)
     expect(translate('zh-CN', key)).toBe(chinese)
     expect(translateMessage('zh-CN', key)).toBe(chinese)

@@ -1,9 +1,13 @@
-import { act, screen, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { AppShell, RequireSession, SessionLayout, SsoSetupPage } from '../../lazy-pages.tsx'
 import { PATHS } from '../../paths.ts'
 import { fakeApi, json, ME, type Routes, renderApp, signedInAs } from '../../test/fake-api.tsx'
+import { resolveLazy } from '../../test/resolve-lazy.ts'
 import type { SsoDomain, SsoProvider } from './setup.ts'
+
+beforeAll(() => resolveLazy(SessionLayout, RequireSession, AppShell, SsoSetupPage))
 
 const team = {
   ...ME.organization,
@@ -63,8 +67,7 @@ function renderDomains(routes: Routes = {}) {
 }
 
 async function enterDomain(user: ReturnType<typeof userEvent.setup>) {
-  // Initial navigation loads the signed-in frame and the setup page in separate chunks.
-  const input = await screen.findByRole('textbox', { name: 'Domain name' }, { timeout: 3000 })
+  const input = await screen.findByRole('textbox', { name: 'Domain name' })
   await user.type(input, domain.name)
   await user.click(screen.getByRole('button', { name: 'Generate DNS challenge' }))
   return screen.findByRole('region', { name: 'DNS TXT record' })
@@ -76,7 +79,8 @@ describe('SSO domain setup', () => {
     const clipboard = vi.spyOn(navigator.clipboard, 'writeText')
     const api = renderDomains()
     const challenge = await enterDomain(user)
-    expect(document.activeElement).toBe(within(challenge).getByRole('heading'))
+    const challengeHeading = within(challenge).getByRole('heading')
+    await waitFor(() => expect(document.activeElement).toBe(challengeHeading))
     expect(within(challenge).queryByText(record.txtValue)?.hasAttribute('data-private')).toBe(true)
     expect(clipboard).not.toHaveBeenCalled()
     expect(
@@ -136,7 +140,8 @@ describe('SSO domain setup', () => {
     })
     await user.click(rotate)
     const rotation = screen.getByRole('group', { name: 'Rotate DNS challenge?' })
-    expect(document.activeElement).toBe(within(rotation).getByRole('button', { name: 'Cancel' }))
+    const cancel = within(rotation).getByRole('button', { name: 'Cancel' })
+    await waitFor(() => expect(document.activeElement).toBe(cancel))
     expect(api.to(generateChallenge)).toHaveLength(0)
     await user.click(within(rotation).getByRole('button', { name: 'Rotate challenge' }))
     await screen.findByRole('region', { name: 'DNS TXT record' })

@@ -8,6 +8,7 @@ import {
   createAuthPool,
   createCallerResolver,
   ensurePersonalOrganization,
+  type ReserveInvitationEmail,
   type ScimClaimCompletion,
   type SignupPolicy,
   scimClaimCompletion,
@@ -18,7 +19,13 @@ import {
   type TestDatabase,
   takePoolOrderViolations,
 } from '@hourmere/db/testing'
-import { reserveInvitationEmailBudget } from '@hourmere/notifications'
+import { createJobs } from '@hourmere/jobs'
+import {
+  createInvitationEmailDispatcher,
+  INVITATION_EMAIL_JOB,
+  invitationEmailJob,
+  reserveInvitationEmailBudget,
+} from '@hourmere/notifications'
 import { sql } from 'kysely'
 import type pg from 'pg'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -26,6 +33,7 @@ import { manageInvitation } from '../../../packages/auth/src/invitations.ts'
 import { createApp } from './app.ts'
 import { loadConfig } from './config.ts'
 import type { ScimResourceHandler } from './scim.ts'
+import { insertHistoricalScimClaim } from './scim-claims-fixture.ts'
 import { SCIM_URN } from './scim-discovery.ts'
 import { scimDiscovery } from './scim-discovery-fixture.ts'
 import { type ScimUserCreationDeps, scimUserCreation } from './scim-user-create.ts'
@@ -54,6 +62,7 @@ const roomy = {
 }
 // The acceptance's existing uniform refusal.
 const denied = { code: 'TEAM_MANAGEMENT_ACCESS_DENIED', message: 'team_management_access_denied' }
+const inviterLeft = 'INVITER_IS_NO_LONGER_A_MEMBER_OF_THE_ORGANIZATION'
 type Json = Record<string, unknown>
 type Factory = typeof createAuth
 
@@ -117,13 +126,25 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
   let owned: TestDatabase
   let db: Db
   let authPool: pg.Pool
+  let stopJobs: (() => Promise<void>) | undefined
+  let enqueueInvitation: ReturnType<typeof createInvitationEmailDispatcher>
   const servers: ReturnType<typeof serve>[] = []
-  const enqueued: { invitationId: string; generation: number }[] = []
 
   beforeAll(async () => {
     owned = await createTestDatabase(serverUrl as string, undefined, { tag: 'scim_claims' })
     db = createDb(owned.pool)
     authPool = createAuthPool(owned.url, open)
+    const jobs = createJobs({
+      connectionString: owned.url,
+      definitions: [invitationEmailJob()],
+      work: false,
+      migrate: true,
+      maxConnections: 2,
+      log: () => {},
+    })
+    stopJobs = () => jobs.stop()
+    await jobs.start()
+    enqueueInvitation = createInvitationEmailDispatcher({ db, queue: jobs })
     // Injected failure after the completion: the acceptance's session switch, for
     // refuse-session-* accounts only.
     await sql`CREATE FUNCTION test_refuse_session() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -147,7 +168,7 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
       servers.map((server) => new Promise((resolve) => server.close(() => resolve(undefined)))),
     )
     try {
-      await authPool?.end()
+      await Promise.all([stopJobs?.(), authPool?.end()])
     } finally {
       await owned?.drop()
     }
@@ -235,15 +256,15 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
   }
   type Team = Awaited<ReturnType<typeof team>>
 
+  const reserveInvitation: ReserveInvitationEmail = (trx, input, now) =>
+    reserveInvitationEmailBudget(trx, input, roomy, now)
   const creationDeps: ScimUserCreationDeps = {
     get db() {
       return db
     },
     signup: open,
-    reserve: (trx, input, now) => reserveInvitationEmailBudget(trx, input, roomy, now),
-    enqueue: async (payload) => {
-      enqueued.push(payload)
-    },
+    reserve: reserveInvitation,
+    enqueue: (payload) => enqueueInvitation(payload),
   }
   // The resource test flag: discovery, reads and User writes injected in code.
   const flagged: ScimResourceHandler = (request) =>
@@ -276,6 +297,8 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
       signup: open,
       scimResourcesEnabled: true,
       mailer: { send: async () => {} },
+      reserveInvitationEmail: reserveInvitation,
+      enqueueInvitationEmail: enqueueInvitation,
       ...(completion ? { scimClaims: completion } : {}),
     })
     const app = createApp({
@@ -318,18 +341,38 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
       .executeTakeFirstOrThrow()
     return { id, claim, text, location: response.headers.get('location') }
   }
+  async function asHistoricalClaim(claim: Awaited<ReturnType<typeof provision>>['claim']) {
+    return db.transaction().execute(async (trx) => {
+      await trx.deleteFrom('scim_user_claims').where('id', '=', claim.id).execute()
+      return insertHistoricalScimClaim(trx, claim)
+    })
+  }
   async function representation(served: { url: string }, organization: Team, id: string) {
     const response = await fetch(`${served.url}/scim/v2/${organization.id}/Users/${id}`, {
       headers: { authorization: `Bearer ${organization.secret}` },
     })
     return response.text()
   }
-  async function accept(served: { url: string }, cookie: string, invitationId: string) {
-    const response = await fetch(`${served.url}/api/auth/organization/accept-invitation`, {
+  function nativeTeamPost(
+    served: { url: string },
+    path: string,
+    cookie: string,
+    body: Json,
+    organizationId?: string,
+  ) {
+    return fetch(`${served.url}/api/auth/organization/${path}`, {
       method: 'POST',
-      headers: { origin, cookie, 'content-type': 'application/json' },
-      body: JSON.stringify({ invitationId }),
+      headers: {
+        origin,
+        cookie,
+        'content-type': 'application/json',
+        ...(organizationId && { 'x-expected-organization-id': organizationId }),
+      },
+      body: JSON.stringify(body),
     })
+  }
+  async function accept(served: { url: string }, cookie: string, invitationId: string) {
+    const response = await nativeTeamPost(served, 'accept-invitation', cookie, { invitationId })
     const text = await response.text()
     let body: unknown
     try {
@@ -360,12 +403,27 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
       db,
       { userId, sessionId, activeOrganizationId: organization.id },
       { organizationId: organization.id, email, ...extra },
-      {
-        reserve: (trx, input, now) => reserveInvitationEmailBudget(trx, input, roomy, now),
-        enqueue: async (payload) => {
-          enqueued.push(payload)
-        },
-      },
+      { reserve: reserveInvitation, enqueue: enqueueInvitation },
+    )
+  }
+  async function removeInviter(
+    served: Served,
+    organization: Team,
+    ownerCookie: string,
+    inviterId: string,
+  ) {
+    const { id } = await db
+      .selectFrom('auth.member')
+      .select('id')
+      .where('organizationId', '=', organization.id)
+      .where('userId', '=', inviterId)
+      .executeTakeFirstOrThrow()
+    return nativeTeamPost(
+      served,
+      'remove-member',
+      ownerCookie,
+      { organizationId: organization.id, memberIdOrEmail: id },
+      organization.id,
     )
   }
 
@@ -392,7 +450,7 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
         .execute(),
       db
         .selectFrom('auth.invitation')
-        .select(['id', 'email', 'status', 'expiresAt', 'inviterId'])
+        .select(['id', 'email', 'role', 'status', 'expiresAt', 'inviterId'])
         .where('organizationId', '=', organizationId)
         .orderBy('id')
         .execute(),
@@ -413,6 +471,31 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
         .execute(),
     ])
     return { entries, claims, members, invitations, events }
+  }
+  async function invitationMail(organizationId: string) {
+    const [deliveries, reservations, jobs] = await Promise.all([
+      db
+        .selectFrom('invitation_deliveries as delivery')
+        .innerJoin('auth.invitation as invitation', 'invitation.id', 'delivery.invitation_id')
+        .selectAll('delivery')
+        .where('invitation.organizationId', '=', organizationId)
+        .orderBy('delivery.invitation_id')
+        .execute(),
+      db
+        .selectFrom('invitation_email_requests')
+        .selectAll()
+        .where('organization_id', '=', organizationId)
+        .orderBy('requested_at')
+        .execute(),
+      sql<{ data: { invitationId: string; generation: number } }>`
+        SELECT job.data
+        FROM pgboss.job AS job
+        INNER JOIN auth.invitation AS invitation ON invitation.id::text = job.data->>'invitationId'
+        WHERE invitation."organizationId" = ${organizationId} AND job.name = ${INVITATION_EMAIL_JOB}
+        ORDER BY job.created_on, job.id
+      `.execute(db),
+    ])
+    return { deliveries, reservations, jobs: jobs.rows.map(({ data }) => data) }
   }
   // Accounts, sign-in methods, verifications and personal organizations, byte for byte.
   async function identities() {
@@ -436,25 +519,33 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
     events.filter((event) => event.action === 'scim_user.claimed')
   /** Waits until another backend waits on a lock that pid holds. */
   async function blockedBy(pid: number) {
+    let waiters: number[] = []
     await vi.waitFor(
       async () => {
-        const { rows } = await owned.pool.query<{ n: number }>(
-          `SELECT count(*)::int AS n FROM pg_stat_activity
+        const { rows } = await owned.pool.query<{ pid: number }>(
+          `SELECT pid FROM pg_stat_activity
             WHERE datname = current_database() AND $1 = ANY(pg_blocking_pids(pid))`,
           [pid],
         )
-        expect(rows[0]?.n).toBeGreaterThan(0)
+        waiters = rows.map((row) => row.pid)
+        expect(waiters).not.toHaveLength(0)
       },
       { timeout: 10_000, interval: 20 },
     )
+    return waiters
   }
 
   /** Mailbox and own-account proof: only the signed-in, verified addressee completes. */
-  async function verifyCompletion(served: Served) {
+  async function verifyCompletion(served: Served, historical = false) {
     const organization = await team()
     const address = `Pat.${unique()}@Example.com`
-    const { id, claim, text } = await provision(served, organization, address)
-    expect(claim).toMatchObject({ completed_at: null, invalidated_at: null })
+    const { id, claim: issuedClaim, text } = await provision(served, organization, address)
+    expect(issuedClaim).toMatchObject({
+      purpose: 'invitation',
+      completed_at: null,
+      invalidated_at: null,
+    })
+    const claim = historical ? await asHistoricalClaim(issuedClaim) : issuedClaim
     const invitationId = claim.invitation_id as string
     expect(invitationId).toEqual(expect.any(String))
     const pat = await person(address.toLowerCase())
@@ -670,13 +761,8 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
    */
   async function verifyExpiredClaim(served: Served) {
     const organization = await team()
-    const reserve = {
-      reserve: (
-        trx: Db,
-        input: { userId: string; organizationId: string; email: string },
-        now: Date,
-      ) => reserveInvitationEmailBudget(trx, input, roomy, now),
-    }
+    const reserve: ReserveInvitationEmail = (trx, input, now) =>
+      reserveInvitationEmailBudget(trx, input, roomy, now)
     const resend = async (invitationId: string, email: string) => {
       const { sessionId } = await signIn(organization.people.owner, organization.id)
       return manageInvitation(
@@ -690,7 +776,7 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
           expectedGeneration: 1,
           requestId: randomUUID(),
         },
-        reserve,
+        { reserve },
       )
     }
     const ageClaim = (id: string) =>
@@ -987,16 +1073,23 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
       organization.people.admin,
       adminAddress,
     )
+    const invitationsBefore = (await snapshot(organization.id)).invitations
+    const mailBefore = await invitationMail(organization.id)
     const held = await provision(served, organization, adminAddress)
-    expect(held.claim.invitation_id).toBeNull()
+    expect(held.claim).toMatchObject({ invitation_id: null, purpose: 'sso_enrollment' })
+    expect((await snapshot(organization.id)).invitations).toEqual(invitationsBefore)
+    expect(await invitationMail(organization.id)).toEqual(mailBefore)
+    expect(await representation(served, organization, held.id)).toBe(held.text)
+    // Exact invitation matching also protects unclassified historical claims.
+    await asHistoricalClaim(held.claim)
     // Another entry's claim holds the owner's invitation.
     const sharedAddress = `shared-${unique()}@example.com`
     const first = await provision(served, organization, sharedAddress)
     const second = await provision(served, organization, sharedAddress)
-    expect(second.claim.invitation_id).toBeNull()
+    expect(second.claim).toMatchObject({ invitation_id: null, purpose: 'sso_enrollment' })
     // An existing member's address.
     const memberClaim = await provision(served, organization, organization.memberEmail)
-    expect(memberClaim.claim.invitation_id).toBeNull()
+    expect(memberClaim.claim).toMatchObject({ invitation_id: null, purpose: 'sso_enrollment' })
     const nullClaims = [held, second, memberClaim]
     const before = await snapshot(organization.id)
     const heldPerson = await person(adminAddress)
@@ -1050,10 +1143,14 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
    * while it waits is no longer the invitation's recipient, though Better Auth's own check saw
    * the old address before the wait.
    */
-  async function verifyAddressee(served: Served) {
+  async function verifyAddressee(served: Served, source: 'app' | 'scim') {
     const organization = await team()
     const mailbox = `moving-${unique()}@example.com`
-    const { claim } = await provision(served, organization, mailbox)
+    const invitationId =
+      source === 'scim'
+        ? (await provision(served, organization, mailbox)).claim.invitation_id
+        : (await appInvitation(organization, organization.people.owner, mailbox)).id
+    if (!invitationId) throw new Error('Expected an invitation')
     const pat = await person(mailbox)
     const { cookie } = await signIn(pat)
     const before = await snapshot(organization.id)
@@ -1064,7 +1161,7 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
       await contender.query('SELECT 1 FROM auth."user" WHERE id = $1 FOR UPDATE', [pat])
       const pid = (await contender.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]
         ?.pid as number
-      answer = accept(served, cookie, claim.invitation_id as string)
+      answer = accept(served, cookie, invitationId)
       await blockedBy(pid)
       await contender.query('UPDATE auth."user" SET email = $2 WHERE id = $1', [
         pat,
@@ -1138,7 +1235,8 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
     replay: verifyReplay,
     untouched: verifyUntouched,
     atomicity: verifyAtomicity,
-    addressee: verifyAddressee,
+    // An ordinary invitation isolates the native recheck from the SCIM claim's mailbox check.
+    addressee: (served: Served) => verifyAddressee(served, 'app'),
     lockOrder: verifyLockOrder,
   }
 
@@ -1155,13 +1253,77 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
       'Claims without an invitation expire after 48 hours without renewal',
       "No address is marked verified, and neither the account's profile, address or sign-in methods nor the entry's provisioned profile or timestamps change.",
       '| Claim completion through invitation acceptance | User creation and claim intent | Existing invitation acceptance; no new operation/tool/command | Resource test flag only |',
-      '| Claim completion through SSO linking | Claim completion through invitation acceptance; SSO design PR #247 and accepted linking implementation | SSO linking completion; no new operation/tool/command | Resource test flag only |',
+    ])
+      expect(says(sentence), sentence).toBe(true)
+  })
+
+  it('orders the SSO claim steps and keeps the explicit flow hard-off until release', () => {
+    const plan = design.split('## Ordered implementation plan')[1]?.split('\n## ')[0] ?? ''
+    const steps = [
+      'Claim purpose and migration',
+      'SCIM-to-SSO provider binding',
+      'Explicit OIDC claim attachment',
+      'OIDC claim conflict and replay acceptance',
+      'Invitation-free claim renewal',
+      'Directory claim browser controls',
+      'OIDC directory claim release',
+      'SAML directory claim release',
+    ]
+    let previous = -1
+    for (const step of steps) {
+      const index = plan.indexOf(`| ${step} |`)
+      expect(index, step).toBeGreaterThan(previous)
+      previous = index
+      const [row = ''] = plan.slice(index).split('\n', 1)
+      const flag = row.split(' | ')[3]
+      if (step === 'OIDC directory claim release')
+        expect(flag).toContain('requires SCIM on, OIDC on and explicit owner binding')
+      else if (step === 'SAML directory claim release')
+        expect(flag).toContain('requires SCIM on, SAML on and explicit owner binding')
+      else expect(flag, step).toMatch(/^Explicit SSO claim flow hard-off/)
+    }
+    for (const sentence of [
+      'Owner, admin and legacy compound roles are ineligible.',
+      'The supplied ID never breaks a tie.',
+      'Neither occupied-address creation nor renewal queues mail or spends invitation budget.',
+      'Turning SCIM off refuses claim start, renewal and completion without doing an ordinary self-link.',
+    ])
+      expect(says(sentence), sentence).toBe(true)
+  })
+
+  it('documents the explicit SSO claim eligibility, side effects and switch rules', () => {
+    for (const sentence of [
+      'Implicit SCIM claim completion through ordinary OIDC self-link must be hard-off in production before any deployment.',
+      'The member can omit `scimUserId` when the proven mailbox identifies exactly one eligible claim in the bound connection.',
+      'Require the ID only to disambiguate the intended entry.',
+      'Attachment creates no child membership and writes no child journal entry.',
+      'That write records `scim_membership.added` in the child journal in the same transaction as the roster addition.',
+      'Ordinary SSO continues under its own policy.',
+      'Turning the bound SSO protocol off refuses claim start, renewal and completion with `404 sso_disabled`, even if SCIM and the other protocol are on.',
+    ])
+      expect(says(sentence), sentence).toBe(true)
+  })
+
+  it('documents issuance-time re-admission eligibility and support recovery', () => {
+    for (const sentence of [
+      'Retained-member re-admission eligibility is decided at claim issuance.',
+      'Support recovery is to retire the still-unlinked SCIM User and reprovision it with the eligible identity to issue a new claim.',
+    ])
+      expect(says(sentence), sentence).toBe(true)
+  })
+
+  it('requires the persisted admission revision for later SSO claim fences', () => {
+    for (const sentence of [
+      'Capture the database `admission_revision` at ceremony start and compare it under lock at staging, confirmation and renewal.',
+      'The persisted revision fences changes that a JavaScript-normalized mailbox comparison can miss, including an off/on cycle.',
     ])
       expect(says(sentence), sentence).toBe(true)
   })
 
   it("completes a SCIM-issued invitation's claim on acceptance by its addressee", async () =>
     verifyCompletion(await instance()))
+  it('completes an unclassified claim on acceptance of its exact invitation', async () =>
+    verifyCompletion(await instance(), true))
   it('lets an existing same-email account prove itself, without disclosing it', async () =>
     verifySameEmail(await instance()))
   it(
@@ -1174,7 +1336,10 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
   it('refuses admission while a local or SCIM blocker exists', async () =>
     verifyTombstones(await instance()))
 
-  async function rehireFixture(served: Served) {
+  async function rehireFixture(
+    served: Served,
+    replacementIdentifiers?: { userName: string; externalId?: string },
+  ) {
     const organization = await team()
     const mailbox = `rehire-${unique()}@example.com`
     const account = await person(mailbox)
@@ -1195,7 +1360,12 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
         ...(body && { body: JSON.stringify(body) }),
       })
     expect((await lifecycle('DELETE', first.id)).status).toBe(204)
-    const fresh = await provision(served, organization, mailbox, identifiers)
+    const fresh = await provision(
+      served,
+      organization,
+      mailbox,
+      replacementIdentifiers ?? identifiers,
+    )
     expect(fresh.id).not.toBe(first.id)
     expect(fresh.claim).toMatchObject({ invitation_id: null, completed_at: null })
     const blockers = () =>
@@ -1225,6 +1395,7 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
   it('readmits the same account to its retained membership by confirming the fresh claim', async () => {
     const served = await instance()
     const f = await rehireFixture(served)
+    expect(f.fresh.claim.purpose).toBe('retained_member_readmission')
     const before = await snapshot(f.organization.id)
     expect(await f.blockers()).toEqual([
       expect.objectContaining({ user_id: f.account, scim_user_id: f.first.id, cleared_at: null }),
@@ -1284,6 +1455,74 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
     expect(await f.blockers()).toContainEqual(
       expect.objectContaining({ scim_user_id: f.fresh.id, cleared_at: null }),
     )
+  })
+
+  it('readmits a retained member through an unclassified claim and a matching retired suspension', async () => {
+    const f = await rehireFixture(await instance())
+    const claim = await asHistoricalClaim(f.fresh.claim)
+    expect((await f.confirm()).status).toBe(204)
+    const after = await snapshot(f.organization.id)
+    expect(after.claims.find(({ id }) => id === claim.id)).toMatchObject({
+      purpose: null,
+      completed_at: expect.any(Date),
+    })
+    expect(after.entries.find(({ id }) => id === f.fresh.id)?.linked_user_id).toBe(f.account)
+    expect(await f.blockers()).toEqual([
+      expect.objectContaining({ scim_user_id: f.first.id, cleared_at: expect.any(Date) }),
+    ])
+  })
+
+  it('keeps issuance-time re-admission eligibility and lets support retire and reprovision', async () => {
+    const served = await instance()
+    const f = await rehireFixture(served, { userName: `different-${unique()}` })
+    expect(f.fresh.claim.purpose).toBe('sso_enrollment')
+    const updated = await f.lifecycle('PUT', f.fresh.id, {
+      schemas: [SCIM_URN.user],
+      ...f.identifiers,
+      emails: [{ value: f.mailbox, type: 'work', primary: true }],
+    })
+    expect(updated.status).toBe(200)
+    await updated.body?.cancel()
+    const before = await snapshot(f.organization.id)
+    const blocks = await f.blockers()
+    expect(before.claims.find(({ id }) => id === f.fresh.claim.id)).toMatchObject({
+      purpose: 'sso_enrollment',
+      completed_at: null,
+      invalidated_at: null,
+    })
+    const refused = await f.confirm()
+    expect(refused.status).toBe(403)
+    expect(await refused.json()).toEqual(denied)
+    expect(await snapshot(f.organization.id)).toEqual(before)
+    expect(await f.blockers()).toEqual(blocks)
+
+    expect((await f.lifecycle('DELETE', f.fresh.id)).status).toBe(204)
+    const replacement = await provision(served, f.organization, f.mailbox, f.identifiers)
+    expect(replacement.id).not.toBe(f.fresh.id)
+    expect(replacement.claim).toMatchObject({
+      purpose: 'retained_member_readmission',
+      invitation_id: null,
+      completed_at: null,
+    })
+    expect(
+      (
+        await confirmReadmission(
+          served,
+          f.survivingSession.cookie,
+          f.organization.id,
+          replacement.id,
+        )
+      ).status,
+    ).toBe(204)
+    const recovered = await snapshot(f.organization.id)
+    expect(recovered.claims.find(({ id }) => id === f.fresh.claim.id)).toMatchObject({
+      purpose: 'sso_enrollment',
+      completed_at: null,
+      invalidated_at: expect.any(Date),
+    })
+    expect(recovered.entries.find(({ id }) => id === replacement.id)).toMatchObject({
+      linked_user_id: f.account,
+    })
   })
 
   it.each(['local suspension', 'local removal', 'live SCIM suspension'] as const)(
@@ -1374,6 +1613,34 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
         .executeTakeFirst(),
     ).toEqual({ linked_user_id: recipient })
   })
+  it('refuses an otherwise-pending SCIM invitation bound to a retired User', async () => {
+    const served = await instance()
+    const organization = await team()
+    const mailbox = `retired-pending-${unique()}@example.com`
+    const { id, claim } = await provision(served, organization, mailbox)
+    const invitationId = claim.invitation_id
+    if (!invitationId) throw new Error('Expected a SCIM-issued invitation')
+    const { cookie, sessionId } = await signIn(await person(mailbox))
+
+    // Current DELETE cancels the invitation and invalidates the claim. Leave both
+    // pending here to exercise the retired-entry check independently of those writes.
+    await db
+      .updateTable('scim_users')
+      .set({ active: false, retired_at: sql<Date>`clock_timestamp()` })
+      .where('id', '=', id)
+      .execute()
+    const before = await snapshot(organization.id)
+    expect(await accept(served, cookie, invitationId)).toEqual({ status: 403, body: denied })
+    expect(await snapshot(organization.id)).toEqual(before)
+    expect(
+      await db
+        .selectFrom('auth.session')
+        .select('activeOrganizationId')
+        .where('id', '=', sessionId)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ activeOrganizationId: null })
+  })
+
   it.each(['pending', 'invalidated'] as const)(
     'cancels the invitation of an unfinished %s claim and requires a fresh proof after retirement',
     async (state) => {
@@ -1439,8 +1706,8 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
       ])
       expect(retired.events).toContainEqual({
         action: 'membership.invitation_cancelled',
-        actor_type: 'scim_token',
-        actor_id: expect.any(String),
+        actor_type: 'scim_connection',
+        actor_id: first.claim.connection_id,
         credential_type: 'none',
         credential_id: null,
         target_type: 'invitation',
@@ -1488,7 +1755,7 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
       expect(claimed(afterProof.events).map((event) => event.target_id)).toEqual([fresh.id])
     },
   )
-  it.each(['issued', 'renewed'] as const)(
+  it.each(['issued', 'issued without delivery', 'issued before auditing', 'renewed'] as const)(
     'preserves an invitation %s by a local owner when its SCIM User retires',
     async (authority) => {
       const served = await instance()
@@ -1496,13 +1763,42 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
       const owner = organization.people.owner
       const address = `local-${unique()}@example.com`
       const recipient = await person(address)
-      const local =
-        authority === 'issued' ? await appInvitation(organization, owner, address) : undefined
+      let localId: string | undefined
+      if (authority === 'issued before auditing') {
+        const legacy = await db
+          .insertInto('auth.invitation')
+          .values({
+            organizationId: organization.id,
+            inviterId: owner,
+            email: address,
+            role: 'member',
+            status: 'pending',
+            expiresAt: sql<Date>`clock_timestamp() + interval '1 hour'`,
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow()
+        localId = legacy.id
+        await db
+          .insertInto('invitation_deliveries')
+          .values({
+            invitation_id: localId,
+            state: 'failed',
+            last_error_code: 'legacy_delivery_unknown',
+          })
+          .execute()
+      } else if (authority !== 'renewed') {
+        localId = (await appInvitation(organization, owner, address)).id
+        if (authority === 'issued without delivery')
+          await db
+            .deleteFrom('invitation_deliveries')
+            .where('invitation_id', '=', localId)
+            .execute()
+      }
       const { id, claim } = await provision(served, organization, address)
       const invitationId = claim.invitation_id
       if (!invitationId) throw new Error('Expected the claim to bind the invitation')
-      if (authority === 'issued') {
-        expect(invitationId).toBe(local?.id)
+      if (localId) {
+        expect(invitationId).toBe(localId)
       } else {
         // Backdate the generation past the resend cooldown, then renew through the same
         // service as the dashboard. Its generation and expiry now belong to local authority.
@@ -1527,6 +1823,7 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
           .executeTakeFirstOrThrow()
       const before = await snapshot(organization.id)
       const delivered = await delivery()
+      if (authority === 'issued without delivery') expect(delivered.scim_issued).toBe(true)
       const response = await fetch(`${served.url}/scim/v2/${organization.id}/Users/${id}`, {
         method: 'DELETE',
         headers: { authorization: `Bearer ${organization.secret}` },
@@ -1560,11 +1857,325 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
     verifyReplay(await instance()))
   it('never completes an uninvited claim through invitation acceptance', async () =>
     verifyUntouched(await instance()))
+
+  it.each(['bound', 'independent'] as const)(
+    'accepts only the exact %s invitation when duplicate invitation rows hold the same mailbox',
+    async (which) => {
+      const served = await instance()
+      const organization = await team()
+      const mailbox = `duplicated-${unique()}@example.com`
+      const recipient = await person(mailbox)
+      const browser = await signIn(recipient)
+      const bound = await provision(served, organization, mailbox)
+      const boundId = bound.claim.invitation_id
+      if (!boundId) throw new Error('Expected an invitation-bound claim')
+      // Current issuance cannot produce duplicates. Seed the independently valid legacy row.
+      const independent = await db
+        .insertInto('auth.invitation')
+        .values({
+          organizationId: organization.id,
+          email: mailbox,
+          inviterId: organization.people.admin,
+          role: 'member',
+          status: 'pending',
+          expiresAt: sql<Date>`clock_timestamp() + interval '1 hour'`,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+      const invitations = (await snapshot(organization.id)).invitations
+      const mail = await invitationMail(organization.id)
+      expect(mail.reservations).toHaveLength(1)
+      expect(mail.jobs).toEqual([{ invitationId: boundId, generation: 1 }])
+
+      const other = await provision(served, organization, mailbox)
+      expect(other.claim).toMatchObject({ purpose: 'sso_enrollment', invitation_id: null })
+      const before = await snapshot(organization.id)
+      expect(before.invitations).toEqual(invitations)
+      const selected = which === 'bound' ? boundId : independent.id
+      const response =
+        which === 'bound'
+          ? await served.auth.api.acceptInvitation({
+              body: { invitationId: selected },
+              headers: new Headers({ cookie: browser.cookie }),
+              asResponse: true,
+            })
+          : await nativeTeamPost(served, 'accept-invitation', browser.cookie, {
+              invitationId: selected,
+            })
+      expect(response.status).toBe(200)
+      const after = await snapshot(organization.id)
+      const recipientMemberships = after.members.filter(({ userId }) => userId === recipient)
+      expect(recipientMemberships).toEqual([
+        { id: expect.any(String), userId: recipient, role: 'member' },
+      ])
+      expect(after.invitations).toEqual(
+        invitations.map((row) => (row.id === selected ? { ...row, status: 'accepted' } : row)),
+      )
+      expect(after.claims).toEqual(
+        before.claims.map((row) =>
+          which === 'bound' && row.id === bound.claim.id
+            ? { ...row, completed_at: expect.any(Date) }
+            : row,
+        ),
+      )
+      expect(after.entries).toEqual(
+        before.entries.map((row) =>
+          which === 'bound' && row.id === bound.id
+            ? { ...row, linked_user_id: recipient, linked_member_id: recipientMemberships[0]?.id }
+            : row,
+        ),
+      )
+      expect(after.events.slice(before.events.length)).toMatchObject([
+        {
+          action: 'membership.accepted',
+          target_id: selected,
+          actor_id: recipient,
+          credential_id: browser.sessionId,
+          details: {},
+        },
+        ...(which === 'bound'
+          ? [
+              {
+                action: 'scim_user.claimed',
+                target_id: bound.id,
+                actor_id: recipient,
+                credential_id: browser.sessionId,
+                details: {},
+              },
+            ]
+          : []),
+      ])
+      expect(await invitationMail(organization.id)).toEqual(mail)
+      expect(await representation(served, organization, bound.id)).toBe(bound.text)
+      expect(await representation(served, organization, other.id)).toBe(other.text)
+    },
+  )
+
+  it.each(['an outdated role', 'a departed inviter'] as const)(
+    'leaves the SCIM claim pending after replacing an invitation with %s',
+    async (condition) => {
+      const served = await instance()
+      const organization = await team()
+      const { owner, admin } = organization.people
+      const mailbox = `replace-${unique()}@example.com`
+      const recipient = await person(mailbox)
+      const { cookie: recipientCookie } = await signIn(recipient)
+      const { cookie: ownerCookie, sessionId: ownerSession } = await signIn(owner, organization.id)
+      const old = await appInvitation(organization, admin, mailbox)
+      const ownerPost = (path: string, body: Json) =>
+        nativeTeamPost(served, path, ownerCookie, body, organization.id)
+      if (condition === 'an outdated role') {
+        await db
+          .updateTable('auth.invitation')
+          .set({ role: 'admin' })
+          .where('id', '=', old.id)
+          .execute()
+      } else {
+        const removed = await removeInviter(served, organization, ownerCookie, admin)
+        expect(removed.status).toBe(200)
+      }
+      const mail = await invitationMail(organization.id)
+      const occupied = await provision(served, organization, mailbox)
+      expect(occupied.claim).toMatchObject({ purpose: 'sso_enrollment', invitation_id: null })
+      expect(await invitationMail(organization.id)).toEqual(mail)
+
+      let before = await snapshot(organization.id)
+      const refused = await accept(served, recipientCookie, old.id)
+      if (condition === 'an outdated role') {
+        expect(refused).toEqual({ status: 403, body: denied })
+      } else {
+        expect(refused).toMatchObject({ status: 400, body: { code: inviterLeft } })
+        const read = await fetch(
+          `${served.url}/api/auth/organization/get-invitation?id=${old.id}`,
+          {
+            headers: { cookie: recipientCookie },
+          },
+        )
+        expect(read.status).toBe(400)
+        expect(await read.json()).toEqual(refused.body)
+        const recover = () =>
+          ownerPost('invite-member', {
+            organizationId: organization.id,
+            email: mailbox,
+            invitationId: old.id,
+            resend: true,
+            expectedGeneration: 1,
+            requestId: randomUUID(),
+          })
+        const resend = await recover()
+        expect(resend.status).toBe(409)
+        expect(await resend.json()).toMatchObject({ code: inviterLeft })
+        expect(await snapshot(organization.id)).toEqual(before)
+        await db
+          .updateTable('auth.invitation')
+          .set({ expiresAt: sql<Date>`clock_timestamp() - interval '1 second'` })
+          .where('id', '=', old.id)
+          .execute()
+        before = await snapshot(organization.id)
+        const replace = await recover()
+        expect(replace.status).toBe(409)
+        expect(await replace.json()).toMatchObject({ code: inviterLeft })
+      }
+      expect(await snapshot(organization.id)).toEqual(before)
+      expect(await invitationMail(organization.id)).toEqual(mail)
+      expect((await ownerPost('cancel-invitation', { invitationId: old.id })).status).toBe(200)
+      const fresh = await ownerPost('invite-member', {
+        organizationId: organization.id,
+        email: mailbox,
+        role: 'member',
+      })
+      expect(fresh.status).toBe(200)
+      const replacement = (await fresh.json()) as { id: string }
+      const issuedMail = await invitationMail(organization.id)
+      expect(issuedMail.jobs).toEqual([
+        ...mail.jobs,
+        expect.objectContaining({ invitationId: replacement.id, generation: 1 }),
+      ])
+      expect(issuedMail.reservations).toEqual([
+        ...mail.reservations,
+        expect.objectContaining({ user_id: owner }),
+      ])
+      expect((await accept(served, recipientCookie, replacement.id)).status).toBe(200)
+      const after = await snapshot(organization.id)
+      expect(after.invitations).toEqual(
+        expect.arrayContaining([
+          { ...before.invitations[0], status: 'canceled' },
+          expect.objectContaining({
+            id: replacement.id,
+            status: 'accepted',
+            role: 'member',
+            inviterId: owner,
+          }),
+        ]),
+      )
+      expect(after.invitations).toHaveLength(2)
+      expect(after.members.filter(({ userId }) => userId === recipient)).toEqual([
+        { id: expect.any(String), userId: recipient, role: 'member' },
+      ])
+      expect(after.claims).toEqual(before.claims)
+      expect(after.entries).toEqual(before.entries)
+      expect(after.events.slice(before.events.length)).toMatchObject([
+        {
+          action: 'membership.invitation_cancelled',
+          target_id: old.id,
+          actor_id: owner,
+          credential_id: ownerSession,
+        },
+        {
+          action: 'membership.invited',
+          target_id: replacement.id,
+          actor_id: owner,
+          credential_id: ownerSession,
+        },
+        { action: 'membership.accepted', target_id: replacement.id, actor_id: recipient },
+      ])
+      expect(await invitationMail(organization.id)).toEqual(issuedMail)
+      expect(await representation(served, organization, occupied.id)).toBe(occupied.text)
+    },
+  )
+
+  it.each(['acceptance', 'departure'] as const)(
+    'preserves the invitation-free claim when %s commits first',
+    async (first) => {
+      const served = await instance()
+      const organization = await team()
+      const { owner, admin } = organization.people
+      const mailbox = `inviter-race-${unique()}@example.com`
+      const invitation = await appInvitation(organization, admin, mailbox)
+      const occupied = await provision(served, organization, mailbox)
+      expect(occupied.claim).toMatchObject({ purpose: 'sso_enrollment', invitation_id: null })
+      const recipient = await person(mailbox)
+      const { cookie: recipientCookie, sessionId: recipientSession } = await signIn(recipient)
+      const { cookie: ownerCookie, sessionId: ownerSession } = await signIn(owner, organization.id)
+      const before = await snapshot(organization.id)
+      const mail = await invitationMail(organization.id)
+      const actions = {
+        acceptance: () =>
+          nativeTeamPost(served, 'accept-invitation', recipientCookie, {
+            invitationId: invitation.id,
+          }),
+        departure: () => removeInviter(served, organization, ownerCookie, admin),
+      }
+      const second = first === 'acceptance' ? 'departure' : 'acceptance'
+      const requests: Partial<Record<keyof typeof actions, Promise<Response>>> = {}
+      const barrier = await owned.pool.connect()
+      try {
+        await barrier.query('BEGIN')
+        await barrier.query('SELECT id FROM auth.organization WHERE id = $1 FOR UPDATE', [
+          organization.id,
+        ])
+        const { rows } = await barrier.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')
+        const barrierPid = rows[0]?.pid
+        if (!barrierPid) throw new Error('Expected the barrier backend PID')
+        requests[first] = actions[first]()
+        const [firstWaiter] = await blockedBy(barrierPid)
+        if (!firstWaiter) throw new Error('Expected the first request to hold its queue position')
+        requests[second] = actions[second]()
+        // PostgreSQL reports the earlier queued writer as the later writer's blocker.
+        await blockedBy(firstWaiter)
+        expect(await snapshot(organization.id)).toEqual(before)
+        await barrier.query('COMMIT')
+      } finally {
+        await barrier.query('ROLLBACK')
+        barrier.release()
+        await Promise.allSettled(Object.values(requests))
+      }
+      const accepted = await requests.acceptance
+      const departed = await requests.departure
+      expect(departed?.status).toBe(200)
+      expect(accepted?.status).toBe(first === 'acceptance' ? 200 : 400)
+      if (first === 'departure') expect(await accepted?.json()).toMatchObject({ code: inviterLeft })
+      const after = await snapshot(organization.id)
+      expect(after.claims).toEqual(before.claims)
+      expect(after.entries).toEqual(before.entries)
+      expect(after.members.filter(({ userId }) => userId === admin)).toEqual([])
+      expect(after.members.filter(({ userId }) => userId === recipient)).toEqual(
+        first === 'acceptance'
+          ? [{ id: expect.any(String), userId: recipient, role: 'member' }]
+          : [],
+      )
+      expect(after.invitations).toEqual(
+        first === 'acceptance'
+          ? [{ ...before.invitations[0], status: 'accepted' }]
+          : before.invitations,
+      )
+      expect(after.events.slice(before.events.length)).toMatchObject([
+        ...(first === 'acceptance'
+          ? [
+              {
+                action: 'membership.accepted',
+                target_id: invitation.id,
+                actor_id: recipient,
+                credential_id: recipientSession,
+                details: {},
+              },
+            ]
+          : []),
+        {
+          action: 'membership.removed',
+          target_id: admin,
+          actor_id: owner,
+          credential_id: ownerSession,
+          details: {},
+        },
+      ])
+      expect(
+        await db
+          .selectFrom('organization_operations')
+          .select(['operation', 'actor_user_id', 'target_user_id'])
+          .where('organization_id', '=', organization.id)
+          .execute(),
+      ).toEqual([{ operation: 'member_removed', actor_user_id: owner, target_user_id: admin }])
+      expect(await invitationMail(organization.id)).toEqual(mail)
+      expect(await representation(served, organization, occupied.id)).toBe(occupied.text)
+    },
+  )
+
   it('commits the link, completion, membership and events together', async () =>
     verifyAtomicity(await instance()))
-  it(
-    'rechecks the addressee after waiting for the account lock',
-    async () => verifyAddressee(await instance()),
+  it.each(['app', 'scim'] as const)(
+    'rechecks the addressee of an %s invitation after waiting for the account lock',
+    async (source) => verifyAddressee(await instance(), source),
     30_000,
   )
   it(
@@ -1665,7 +2276,7 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
     const replayMutant = {
       completion: [
         ['      claim.completed_at !== null ||\n', ''],
-        ['      entry.linked_user_id !== null ||\n', ''],
+        ['    if (entry.linked_user_id !== null) return admitted\n', ''],
         ["      .where('linked_user_id', 'is', null)\n", ''],
         ["      .where('completed_at', 'is', null)\n", ''],
       ] as [string, string][],
@@ -1815,6 +2426,7 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
     const answer = await accept({ url }, cookie, claim.invitation_id as string)
     const after = await snapshot(organization.id)
     return {
+      scimClaims: options.scimClaims,
       enqueueScimInvitation,
       invitationId: claim.invitation_id,
       answer,
@@ -1855,6 +2467,7 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
       expect(production.enqueueScimInvitation).not.toHaveBeenCalled()
       expect(production.readmissionStatus).toBe(404)
     }
+    expect(production.scimClaims).not.toHaveProperty('link')
   }
 
   it.each([true, false])(
@@ -1880,7 +2493,7 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
   it('detects missing production claim completion in a source copy', async () => {
     await verifyProductionAcceptance(await serverCopy(), true)
     const mutant = await serverCopy([
-      '    scimClaims: config.SCIM_PROVISIONING_ENABLED ? scimClaimCompletion : scimClaimAdmissionOnly,\n    baseURL:',
+      '    scimClaims: config.SCIM_PROVISIONING_ENABLED ? productionScimClaims : scimClaimAdmissionOnly,\n    baseURL:',
       '    scimClaims: undefined,\n    baseURL:',
     ])
     await expect(verifyProductionAcceptance(mutant, true)).rejects.toMatchObject({
@@ -1913,6 +2526,7 @@ describe.skipIf(!serverUrl)('SCIM claim completion through invitation acceptance
         scim_user_id: entry.id,
         work_email: f.mailbox,
         expires_at: f.fresh.claim.expires_at,
+        purpose: 'retained_member_readmission',
       })
       .execute()
 

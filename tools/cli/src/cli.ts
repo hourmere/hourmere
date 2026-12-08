@@ -12,6 +12,8 @@ import {
 } from './client.ts'
 
 export const COMMANDS = {
+  'booking-handoff offer': 'read_booking_handoff_offer',
+  'booking-handoff answer': 'answer_booking_handoff_offer',
   'polls create': 'create_meeting_poll',
   'polls list': 'list_meeting_polls',
   'polls get': 'get_meeting_poll',
@@ -54,7 +56,9 @@ export const COMMANDS = {
   'branding set': 'set_branding',
   whoami: 'whoami',
   profile: 'get_profile',
+  'update-profile': 'update_profile',
   catalog: 'list_event_types',
+  'team-home': 'get_public_team',
   event: 'get_event_type',
   'create-event': 'create_event_type',
   'duplicate-event': 'duplicate_event_type',
@@ -92,6 +96,7 @@ export const COMMANDS = {
   'webhooks update': 'update_webhook',
   'webhooks delete': 'delete_webhook',
   'webhooks rotate-secret': 'rotate_webhook_secret',
+  'webhooks end-secret-grace': 'end_webhook_secret_grace',
   'webhooks deliveries': 'list_webhook_deliveries',
   'slack list': 'list_slack_destinations',
   'slack create': 'create_slack_destination',
@@ -123,12 +128,14 @@ export const HELP = `Usage: hourmere COMMAND [--input FILE|-] [--output FILE] [-
        hourmere polls list|get|results|close|cancel|delete|finalize --input -
        hourmere polls create|invite|resend-invitation|remove-voter|remove-unverified|rotate-link --input -
        hourmere polls view|join|recover|verify|vote|withdraw|reminder-opt-out --input -
+       hourmere booking-handoff offer|answer --input -
        hourmere one-time-links create|list|revoke [--input FILE|-] [--url ORIGIN]
        hourmere branding get|set [--input FILE|-]
        hourmere audit-log list|settings|set-retention [--input FILE|-] [--url ORIGIN]
        hourmere sso providers list [--input FILE|-] [--url ORIGIN]
        hourmere sso policy [--input FILE|-] [--url ORIGIN]
        hourmere scim-team-mappings create|delete --input FILE|-
+       hourmere team-home --input FILE|- [--url ORIGIN]
        hourmere routing-forms list|get|create|update|archive|publish|preview|public [--input FILE|-] [--url ORIGIN]
        hourmere routing-forms route --input FILE|- [--output FILE] [--url ORIGIN]
        hourmere routing-forms resolve|slots --input FILE|- [--output FILE] [--url ORIGIN]
@@ -138,14 +145,17 @@ export const HELP = `Usage: hourmere COMMAND [--input FILE|-] [--output FILE] [-
        hourmere webhooks update --input FILE|- [--json]
        hourmere webhooks delete --input FILE|- --yes [--json]
        hourmere webhooks rotate-secret --input FILE|- (--json | --output FILE)
+       hourmere webhooks end-secret-grace --input FILE|- [--json]
        hourmere webhooks deliveries --input FILE|- [--json]
        hourmere branding upload --file IMAGE --content-type image/png|image/jpeg|image/webp
        hourmere --help | --version
 
 Webhook reads require read or full scope and writes require full scope.
 All webhook commands require personal ownership or a team owner/admin role.
-Create takes JSON {url, events, isActive?}. Rotate-secret takes JSON {id}.
+Create takes JSON {url, events, isActive?}. Rotate-secret takes JSON {id, gracePeriodHours?}.
 Both require --output FILE (new private file) or --json (stdout) and return the signing secret once.
+Rotate-secret also returns graceEndsAt. Use whole hours from 0 to 168. Omit gracePeriodHours or use 0 to switch immediately to a single signature.
+End-secret-grace takes JSON {id} and immediately removes the previous signing secret.
 Use --input - for JSON containing destination credentials.
 Use a private file when stdout is logged.
 Update takes JSON {id, events?, isActive?}. The URL is immutable.
@@ -153,23 +163,27 @@ Delete takes JSON {id} and requires --yes to confirm deletion of the endpoint an
 Deliveries takes JSON {id, after?} and returns up to 50 metadata rows. Pass nextAfter as after for the next page.
 Events: booking.created, booking.rescheduled, booking.cancelled, booking.reschedule_requested,
         booking.reschedule_request_expired, booking.attendee_no_show_changed, workflow.executed.
-Adding workflow.executed on create or update requires WORKFLOWS_ENABLED=true.
-Without it, the server returns workflows_disabled (REST 404).
+Adding workflow.executed on create or update requires enabled workflows.
+With WORKFLOWS_ENABLED=false, the server returns workflows_disabled (REST 404).
 On create this takes precedence over webhooks_disabled (REST 409).
 Endpoint events and delivery eventType are open enums. Ignore unknown event kinds.
 Slack: slack create|list|update|delete|test (JSON input; list read/full, writes full).
 Supply incoming-webhook URLs only through private JSON input; responses are masked.
 Slack events: booking.created, booking.rescheduled, booking.cancelled,
   booking.reschedule_requested, booking.reschedule_request_expired.
-Commands: whoami, profile, catalog, event, create-event, duplicate-event, update-event,
+Commands: whoami, profile, update-profile, catalog, event, create-event, duplicate-event, update-event,
           set-event-notifications, schedules, schedule, slots, open-time-snippet,
           troubleshoot-availability,
           schedule-availability, save-availability,
           book, list, booking, reschedule, request-reschedule, cancel, set-no-show, booking-attendees, group-attendees, cancel-group,
           booking-activity, retry-meeting, retry-calendar-copy
           one-time-links create|list|revoke
+Update your own profile with update-profile --input FILE|- and JSON {handle, timeZone, locale,
+  clock?, weekStart?}. Requires a full key. Omitted display preferences keep their existing values.
 Read booking details with booking --input FILE|- and JSON {bookingId}.
 Requires a full, read or bookings key with access to the booking.
+Read a public team directory with team-home --input FILE|- and JSON {handle}.
+Use the exact-case team slug. Accepts read, bookings or full keys.
 Meeting polls
   Every poll command requires JSON on stdin (--input -). Input files and --output are refused.
   Keep tokens, invitation addresses and idempotency keys out of command arguments and shell history.
@@ -199,11 +213,15 @@ Meeting polls
       and optional responses. withdraw takes the voting token and expectedBallotRevision.
       On poll_changed, use view and reconcile before submitting again.
     reminder-opt-out takes the separate opt-out token from the poll email.
+Private booking handoff offers (requires server opt-in)
+  booking-handoff offer takes {token}. Answer only after reviewing the returned terms.
+  booking-handoff answer takes {token, version, decision}, with accept or decline.
+  Pass JSON on stdin (--input -). Keep the token out of command arguments and logs.
 Waitlists: event-waitlist, set-event-waitlist, waitlist-entries, remove-waitlist-entry,
            join-waitlist, resend-waitlist-verification (arguments through JSON input).
 SSO: sso providers list (optional limit 1–100, cursor), sso policy. Team owner/admin only,
-     with read/full scope. OIDC SSO is off unless the operator sets SSO_OIDC_ENABLED=true.
-Routing forms are off by default. The server operator can enable them with ROUTING_FORMS_ENABLED=true.
+     with read/full scope. These reads remain available when the operator disables OIDC or SAML.
+Routing forms are on by default. The server operator can turn them off with ROUTING_FORMS_ENABLED=false.
 Pass id, expectedRevision and an optional requestId (UUID) as JSON to routing-forms publish.
 Publication requires full scope. Repeat the same input with the same requestId to recover its version.
 Pass id and answers (keyed by question ID) as JSON to routing-forms preview. Preview requires full scope.
@@ -227,7 +245,8 @@ Workflows: workflows list (owner {kind, id}; optional limit, cursor), workflows 
            workflows delete (id, expectedRevision); authorized repeats are safe.
            workflows preview (owner, definition fields, optional synthetic example) accepts JSON from stdin or a file.
            Read or full scope for list/get/runs. Full scope for create/update/delete/preview.
-           All answer workflows_disabled until booking workflows are enabled on the instance.
+           Workflows are enabled by default. With WORKFLOWS_ENABLED=false, only reads,
+           disable-only updates and deletion are available. Other commands return workflows_disabled.
 Audit log: audit-log list (optional from, to, actorType, actorId, action, limit 1–100, cursor;
            newest first, UTC times), audit-log settings, audit-log set-retention
            ({"retention":"instance"|"forever"} or {"retention":"days","retentionDays":30–3650}).
@@ -238,10 +257,13 @@ Event settings: create-event/update-event use JSON durationMinutes and allowedDu
                 minimumNoticeMinutes: 0–525600; bufferBeforeMinutes/bufferAfterMinutes: 0–1440,
                 all whole minutes. bookingWindowDays: 1–3650 whole calendar days or null (unlimited).
 Locations: create-event/update-event accept locations through JSON; slots/book accept locationOptionId.
+Use microsoft_teams for one host with a writable Microsoft calendar selected for booking events.
            book also accepts inviteePhone (normalized E.164). Reschedule preserves the choice.
 Booking limits: JSON maxBookingsPerDay, maxBookingsPerWeek, maxBookingsPerMonth;
                 integers 1–1000 or null. Set ceilings must not descend from day to week to month.
 Change deadlines: JSON rescheduleCutoffMinutes, cancelCutoffMinutes; minutes 1–525600 or null.
+Pricing: create-event/update-event accept payment {currency,prices: [{durationMinutes,amountMinor}]}.
+         Include every offered duration. Use null to make new bookings free.
 After booking: create-event/update-event accept --success-redirect-url URL,
                --success-redirect-parameters NAME,... (empty string clears the list),
                --success-redirect-include-invitee-personal-data true|false,
@@ -297,6 +319,7 @@ function parse(argv: readonly string[]): Options {
         ? `${first} ${parts.shift()} ${parts.shift() ?? ''}`
         : `${first} ${parts.shift() ?? ''}`
       : first === 'polls' ||
+          first === 'booking-handoff' ||
           first === 'one-time-links' ||
           first === 'branding' ||
           first === 'webhooks' ||
@@ -397,6 +420,8 @@ function parse(argv: readonly string[]): Options {
   }
   if (command.startsWith('polls ') && (options.input !== '-' || options.output))
     throw new CliError('poll_stdin_required')
+  if (command.startsWith('booking-handoff ') && (options.input !== '-' || options.output))
+    throw new CliError('handoff_stdin_required')
   if (options.clearSuccessRedirect && options.successRedirect)
     throw new CliError('invalid_success_redirect_options')
   if (command === 'one-time-links create' && options.output)
@@ -523,6 +548,8 @@ export async function runCli(options: {
       }
       if (typeof input.idempotencyKey === 'string') idempotencyKey = input.idempotencyKey
     }
+    if (args.command.startsWith('booking-handoff ') && typeof input.token === 'string')
+      secrets.push(input.token)
     const slackUrl =
       args.command.startsWith('slack ') && typeof input.url === 'string' ? input.url : ''
     if (slackUrl) secrets.push(slackUrl)

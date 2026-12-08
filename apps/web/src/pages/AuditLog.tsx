@@ -1,4 +1,5 @@
 import { type FormEvent, useCallback, useId, useState } from 'react'
+import { useAdminTimePreferences } from '../admin-time-preferences.ts'
 import { api, type Schemas, unwrap } from '../api/client.ts'
 import { errorMessage, isOrganizationContextChanged, RequestError } from '../api/errors.ts'
 import { loadProfile } from '../api/resources.ts'
@@ -22,6 +23,7 @@ type ActorType =
   | 'oauth_client'
   | 'system'
   | 'scim_token'
+  | 'scim_connection'
   | 'anonymous'
   | 'external_api_key'
   | 'external_oauth_client'
@@ -37,6 +39,7 @@ const ACTOR_TYPES: Record<ActorType, MessageKey> = {
   oauth_client: 'OAuth client',
   system: 'System',
   scim_token: 'SCIM token',
+  scim_connection: 'SCIM connection',
   anonymous: 'Anonymous',
   external_api_key: 'External API key',
   external_oauth_client: 'External OAuth client',
@@ -75,6 +78,7 @@ export const AUDIT_ACTIONS: readonly (readonly [MessageKey, readonly string[]])[
       'scim_token.revoked',
       'scim_user.created',
       'scim_user.claimed',
+      'scim_user.claim_renewed',
       'scim_membership.added',
       'scim_membership.removed',
       'scim_membership.suspended',
@@ -91,6 +95,8 @@ export const AUDIT_ACTIONS: readonly (readonly [MessageKey, readonly string[]])[
       'webhook.resumed',
       'webhook.deleted',
       'webhook.secret_rotated',
+      'webhook.secret_grace_started',
+      'webhook.secret_grace_ended',
     ],
   ],
   [
@@ -509,6 +515,7 @@ function EventResults({
   onActor: (type: string, id: string) => void
 }) {
   const { t, ui, formatLocale } = useI18n()
+  const { clock } = useAdminTimePreferences()
   const load = useCallback(
     async (signal: AbortSignal): Promise<EventsOutcome> => {
       try {
@@ -566,7 +573,7 @@ function EventResults({
       </p>
     )
   const page = outcome.data
-  const format = zoned(timeZone, formatLocale)
+  const format = zoned(timeZone, formatLocale, clock)
   return (
     <section className="stack" aria-label={t('Audit events')}>
       {page.data.length === 0 ? (

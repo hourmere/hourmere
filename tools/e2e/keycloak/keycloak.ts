@@ -8,8 +8,14 @@ import { join } from 'node:path'
 import { text } from 'node:stream/consumers'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
+import { resolveSamlProviderInput } from '../../../apps/server/src/sso-saml-configuration.ts'
 import realm from './realm.json' with { type: 'json' }
-import { createScimRealm, type KeycloakAdminOptions, prepareScimPlugin } from './scim-plugin.ts'
+import {
+  createScimRealm,
+  type KeycloakAdminOptions,
+  type KeycloakResourceCreator,
+  prepareScimPlugin,
+} from './scim-plugin.ts'
 
 const KEYCLOAK_IMAGE =
   'quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3'
@@ -18,6 +24,10 @@ const run = promisify(execFile)
 const ownerLabel = 'com.hourmere.e2e.keycloak-owner'
 const containerId = /^[a-f0-9]{64}$/
 const adminClientId = 'fixture-admin'
+const documentSigning = 'saml.server.signature'
+const assertionSigning = 'saml.assertion.signature'
+const requestTimeoutMs = 10_000
+const retryDelaysMs = [100, 200]
 
 function persona(users: typeof realm.users, name: string) {
   const user = users.find((entry) => entry.username === name)
@@ -88,25 +98,69 @@ async function freeLoopbackPort(): Promise<number> {
   throw new Error('Unable to reserve a loopback port')
 }
 
-/** Fetch one Keycloak page and discard it to warm a fresh realm. */
-function warm(url: string, ca: string): Promise<void> {
-  return new Promise((resolve) => {
-    const request = get(url, { ca, signal: AbortSignal.timeout(10_000) }, (response) => {
-      response.resume()
-      response.once('error', () => resolve())
-      response.once('end', () => resolve())
-    })
-    request.once('error', () => resolve())
-  })
-}
-
 interface KeycloakRequestOptions extends KeycloakAdminOptions {
   authorization?: string
+  retryConnection?: boolean
 }
 
-function keycloakRequest(
+class KeycloakHttpError extends Error {
+  readonly status: number | undefined
+
+  constructor(action: string, status: number | undefined) {
+    super(`Unable to ${action} (HTTP ${status})`)
+    this.status = status
+  }
+}
+
+class KeycloakConnectionError extends Error {
+  readonly code: string
+  readonly errno: number | undefined
+
+  constructor(error: NodeJS.ErrnoException) {
+    super('Keycloak HTTPS request failed')
+    this.code =
+      error.code && /^[A-Z][A-Z0-9_]{1,60}$/.test(error.code)
+        ? error.code
+        : error.message === 'socket hang up'
+          ? 'ECONNRESET'
+          : 'unknown error code'
+    this.errno = Number.isInteger(error.errno) ? error.errno : undefined
+  }
+}
+
+async function withKeycloakRequestBudget<T>(
+  action: string,
+  operation: (signal: AbortSignal, attempt: number) => Promise<T>,
+  backoff: readonly number[] = [],
+): Promise<T> {
+  const start = performance.now()
+  const signal = AbortSignal.timeout(requestTimeoutMs)
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await operation(signal, attempt)
+    } catch (error) {
+      if (!(error instanceof KeycloakConnectionError)) throw error
+      const wait = backoff[attempt - 1]
+      if (
+        (error.code === 'ECONNRESET' || error.code === 'ECONNREFUSED') &&
+        wait !== undefined &&
+        performance.now() - start + wait < requestTimeoutMs
+      ) {
+        await delay(wait)
+        if (!signal.aborted) continue
+      }
+      const errno = error.errno === undefined ? '' : `, errno ${error.errno}`
+      throw new Error(
+        `Unable to ${action} (${error.code}${errno}, attempt ${attempt}/${backoff.length + 1}, elapsed ${Math.round(performance.now() - start)}ms)`,
+      )
+    }
+  }
+}
+
+function sendKeycloakRequest(
   url: string,
   ca: string,
+  signal: AbortSignal,
   {
     action,
     expectedStatus,
@@ -118,15 +172,15 @@ function keycloakRequest(
   }: KeycloakRequestOptions,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
-    const failed = () => reject(new Error(`Unable to ${action}`))
+    const failed = (error: NodeJS.ErrnoException) => reject(new KeycloakConnectionError(error))
     // All URLs are built from the owned loopback origin and TLS pins that container's CA.
-    // Never follow a redirect or include a response, credential or request error in output.
+    // Keep raw request errors and all response data out of failures.
     const req = request(
       url,
       {
         ca,
         method,
-        signal: AbortSignal.timeout(10_000),
+        signal,
         headers: {
           ...(authorization && { authorization }),
           ...(contentType && { 'content-type': contentType }),
@@ -134,19 +188,35 @@ function keycloakRequest(
         },
       },
       async (response) => {
+        response.once('error', failed)
+        if (response.statusCode !== expectedStatus) {
+          response.resume()
+          reject(new KeycloakHttpError(action, response.statusCode))
+          return
+        }
         try {
           const payload = await text(response)
-          if (response.statusCode !== expectedStatus)
-            reject(new Error(`Unable to ${action} (HTTP ${response.statusCode})`))
-          else resolve(readLocation ? (response.headers.location ?? '') : payload)
-        } catch {
-          failed()
+          resolve(readLocation ? (response.headers.location ?? '') : payload)
+        } catch (error) {
+          failed(error as NodeJS.ErrnoException)
         }
       },
     )
     req.once('error', failed)
     req.end(body)
   })
+}
+
+function keycloakRequest(
+  url: string,
+  ca: string,
+  options: KeycloakRequestOptions,
+): Promise<string> {
+  return withKeycloakRequestBudget(
+    options.action,
+    (signal) => sendKeycloakRequest(url, ca, signal, options),
+    options.retryConnection ? retryDelaysMs : undefined,
+  )
 }
 
 function readJsonStringField(payload: string, field: string, action: string): string {
@@ -159,7 +229,7 @@ function readJsonStringField(payload: string, field: string, action: string): st
   throw new Error(`Unable to ${action}`)
 }
 
-function keycloakAdmin(origin: string, ca: string, adminSecret: string) {
+export function keycloakAdmin(origin: string, ca: string, adminSecret: string) {
   const admin = (path: string, options: KeycloakRequestOptions) =>
     keycloakRequest(`${origin}${path}`, ca, options)
   const authorize = async () => {
@@ -168,6 +238,7 @@ function keycloakAdmin(origin: string, ca: string, adminSecret: string) {
       action,
       expectedStatus: 200,
       method: 'POST',
+      retryConnection: true,
       contentType: 'application/x-www-form-urlencoded',
       body: new URLSearchParams({
         grant_type: 'client_credentials',
@@ -177,30 +248,181 @@ function keycloakAdmin(origin: string, ca: string, adminSecret: string) {
     })
     return `Bearer ${readJsonStringField(payload, 'access_token', action)}`
   }
-  return { admin, authorize }
+  const create: KeycloakResourceCreator = async (collection, resource, action, representation) => {
+    const authorization = await authorize()
+    const body = JSON.stringify(representation)
+    let conflict: KeycloakHttpError | undefined
+    const findOwned = async (signal: AbortSignal) => {
+      const payload = await sendKeycloakRequest(`${origin}${resource}`, ca, signal, {
+        action,
+        expectedStatus: 200,
+        authorization,
+      }).catch((error: unknown) => {
+        if (error instanceof KeycloakHttpError && error.status === 404) return undefined
+        throw error
+      })
+      if (payload === undefined) return false
+      if (readJsonStringField(payload, 'id', action) !== representation.id)
+        throw new Error(`Unable to ${action} (ownership could not be confirmed)`)
+      return true
+    }
+    await withKeycloakRequestBudget(
+      action,
+      async (signal, attempt) => {
+        // A lost reply can hide a committed import. Check the exact resource and its assigned ID.
+        if (attempt > 1 && (await findOwned(signal))) return
+        if (conflict) throw conflict
+        try {
+          await sendKeycloakRequest(`${origin}${collection}`, ca, signal, {
+            action,
+            expectedStatus: 201,
+            method: 'POST',
+            authorization,
+            contentType: 'application/json',
+            body,
+          })
+        } catch (error) {
+          // The first POST can commit between our lookup and replay. Resolve only that conflict.
+          if (attempt > 1 && error instanceof KeycloakHttpError && error.status === 409) {
+            conflict = error
+            if (await findOwned(signal)) return
+          }
+          throw error
+        }
+      },
+      retryDelaysMs,
+    )
+  }
+  return { admin, authorize, create }
 }
 
-function realmFactory(
+function ownedCallback(redirectUri: string) {
+  const callback = URL.parse(redirectUri)
+  if (
+    callback?.protocol !== 'http:' ||
+    callback.hostname !== '127.0.0.1' ||
+    !callback.port ||
+    [3000, 3998].includes(Number(callback.port)) ||
+    callback.username ||
+    callback.password ||
+    callback.search ||
+    callback.hash ||
+    callback.href.includes('*')
+  )
+    throw new Error('Keycloak requires an exact callback on an owned Hourmere loopback port')
+  return callback
+}
+
+interface SamlServiceProvider {
+  spEntityId: string
+  acsUrl: string
+}
+
+async function createSamlClient(
+  issuer: string,
+  ca: string,
+  clientsPath: string,
+  { spEntityId, acsUrl }: SamlServiceProvider,
+  { admin, authorize, create }: ReturnType<typeof keycloakAdmin>,
+) {
+  const template = realm.clients.find((client) => client.protocol === 'saml')
+  const subjectAttribute = template?.protocolMappers?.find(
+    (mapper) => mapper.config['user.attribute'] === 'id',
+  )?.config['attribute.name']
+  if (!template || !subjectAttribute)
+    throw new Error('The Keycloak realm lacks a mapped SAML client')
+
+  // Creating a client via the admin API applies the pinned version's own signing defaults.
+  const id = randomUUID()
+  const clientPath = `${clientsPath}/${id}`
+  await create(clientsPath, clientPath, 'create the owned Keycloak SAML client', {
+    ...template,
+    id,
+    clientId: spEntityId,
+    redirectUris: [acsUrl],
+    attributes: { ...template.attributes, saml_assertion_consumer_url_post: acsUrl },
+  })
+  const ssoEndpoint = `${issuer}/protocol/saml`
+  const { hostname, port } = new URL(issuer)
+  const readMetadata = async () => {
+    const metadataDocument = await keycloakRequest(`${ssoEndpoint}/descriptor`, ca, {
+      action: 'read the owned Keycloak SAML descriptor',
+      expectedStatus: 200,
+      retryConnection: true,
+    })
+    return resolveSamlProviderInput(
+      { metadataDocument, entityId: issuer, ssoUrl: ssoEndpoint, subjectAttribute },
+      { privateTargets: [{ host: hostname, port: Number(port) }] },
+    )
+  }
+  const { entityId, configuration } = await readMetadata()
+
+  const readAttributes = async (authorization: string) => {
+    const action = 'read the owned Keycloak SAML client attributes'
+    const payload = await admin(clientPath, {
+      action,
+      expectedStatus: 200,
+      authorization,
+      retryConnection: true,
+    })
+    try {
+      const client = JSON.parse(payload)
+      if (client.id === id && client.clientId === spEntityId && client.protocol === 'saml')
+        return client.attributes as Record<string, string>
+    } catch {
+      // Keep the full client representation out of failures.
+    }
+    throw new Error(`Unable to ${action}`)
+  }
+  return {
+    entityId,
+    ...configuration,
+    subjectAttribute,
+    async readSigningCertificates() {
+      return (await readMetadata()).configuration.signingCertificates
+    },
+    async signingSettings() {
+      const attributes = await readAttributes(await authorize())
+      return {
+        signDocuments: attributes[documentSigning] === 'true',
+        signAssertions: attributes[assertionSigning] === 'true',
+      }
+    },
+    async setSignAssertions(enabled: boolean) {
+      const authorization = await authorize()
+      const attributes = await readAttributes(authorization)
+      await admin(clientPath, {
+        action: 'set assertion signing on the owned Keycloak SAML client',
+        expectedStatus: 204,
+        method: 'PUT',
+        authorization,
+        retryConnection: true,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          clientId: spEntityId,
+          attributes: { ...attributes, [assertionSigning]: String(enabled) },
+        }),
+      })
+    },
+  }
+}
+
+export function realmFactory(
   origin: string,
   ca: string,
-  { admin, authorize }: ReturnType<typeof keycloakAdmin>,
+  connection: ReturnType<typeof keycloakAdmin>,
 ) {
-  return async (redirectUri: string) => {
-    const callback = new URL(redirectUri)
+  const { admin, authorize, create } = connection
+  return async (redirectUri: string, samlServiceProvider?: SamlServiceProvider) => {
+    const callback = ownedCallback(redirectUri)
     if (
-      callback.protocol !== 'http:' ||
-      callback.hostname !== '127.0.0.1' ||
-      !callback.port ||
-      [3000, 3998].includes(Number(callback.port)) ||
-      callback.username ||
-      callback.password ||
-      callback.search ||
-      callback.hash ||
-      callback.href.includes('*')
+      samlServiceProvider &&
+      (ownedCallback(samlServiceProvider.acsUrl).origin !== callback.origin ||
+        ownedCallback(samlServiceProvider.spEntityId).origin !== callback.origin)
     )
-      throw new Error('Keycloak requires one exact callback on an owned Hourmere loopback port')
+      throw new Error('Keycloak SAML URLs must belong to the owned Hourmere listener')
 
-    const client = realm.clients[0]
+    const client = realm.clients.find((template) => template.protocol === 'openid-connect')
     if (!client) throw new Error('The Keycloak realm is missing its OIDC client')
     const name = `${realm.realm}-${randomUUID()}`
     const issuer = `${origin}/realms/${name}`
@@ -220,20 +442,14 @@ function realmFactory(
       unverified: persona(users, 'unverified'),
       invited: persona(users, 'invited'),
     }
-    await admin('/admin/realms', {
-      action: 'create the owned Keycloak test realm',
-      expectedStatus: 201,
-      method: 'POST',
-      authorization: await authorize(),
-      contentType: 'application/json',
-      body: JSON.stringify({
-        ...realm,
-        realm: name,
-        // These random passwords are disposable. Argon2 delayed sign-in with parallel CI workers.
-        passwordPolicy: 'hashAlgorithm(pbkdf2-sha256) and hashIterations(1)',
-        clients: [{ ...client, secret: clientSecret, redirectUris: [callback.href] }],
-        users,
-      }),
+    await create('/admin/realms', adminRealm, 'create the owned Keycloak test realm', {
+      ...realm,
+      id: randomUUID(),
+      realm: name,
+      // These random passwords are disposable. Argon2 delayed sign-in with parallel CI workers.
+      passwordPolicy: 'hashAlgorithm(pbkdf2-sha256) and hashIterations(1)',
+      clients: [{ ...client, secret: clientSecret, redirectUris: [callback.href] }],
+      users,
     })
 
     const close = async () => {
@@ -249,36 +465,102 @@ function realmFactory(
       })
     }
 
+    let saml: Awaited<ReturnType<typeof createSamlClient>> | undefined
     try {
       const action = 'read the owned Keycloak test realm discovery'
-      const discovery = await keycloakRequest(discoveryUrl, ca, { action, expectedStatus: 200 })
+      const discovery = await keycloakRequest(discoveryUrl, ca, {
+        action,
+        expectedStatus: 200,
+        retryConnection: true,
+      })
       if (readJsonStringField(discovery, 'issuer', action) !== issuer)
         throw new Error('The Keycloak test realm discovery issuer did not match')
-      // Load the realm's login form and signing keys before the browser's first round trip.
+      // The client requires PKCE even for a warm-up that stops at the login form.
       const authorizeUrl = new URL(`${issuer}/protocol/openid-connect/auth`)
       authorizeUrl.search = new URLSearchParams({
         client_id: client.clientId,
         redirect_uri: callback.href,
         response_type: 'code',
         scope: 'openid',
+        code_challenge: randomBytes(32).toString('base64url'),
+        code_challenge_method: 'S256',
       }).toString()
-      await Promise.all([
-        warm(authorizeUrl.href, ca),
-        warm(`${issuer}/protocol/openid-connect/certs`, ca),
+      // Let both requests finish before cleanup can delete the realm on failure.
+      const readiness = await Promise.allSettled([
+        keycloakRequest(authorizeUrl.href, ca, {
+          action: 'load the owned Keycloak login form',
+          expectedStatus: 200,
+        }),
+        keycloakRequest(`${issuer}/protocol/openid-connect/certs`, ca, {
+          action: 'load the owned Keycloak signing keys',
+          expectedStatus: 200,
+        }),
       ])
+      for (const result of readiness) {
+        if (result.status === 'rejected') throw result.reason
+      }
+      if (samlServiceProvider)
+        saml = await createSamlClient(
+          issuer,
+          ca,
+          `${adminRealm}/clients`,
+          samlServiceProvider,
+          connection,
+        )
     } catch (error) {
-      await close()
+      try {
+        await close()
+      } catch (cleanupError) {
+        throw new AggregateError([error, cleanupError], 'Keycloak realm setup and cleanup failed', {
+          cause: error,
+        })
+      }
       throw error
     }
 
+    const linkedUserPath = `${adminRealm}/users/${personas.linked.subject}`
     return {
       issuer,
       clientId: client.clientId,
       clientSecret,
       certificate: ca,
       password,
+      saml,
       ...personas,
       close,
+      async linkedSessionCount() {
+        const action = 'count the linked fixture user’s Keycloak sessions'
+        const payload = await admin(`${linkedUserPath}/sessions`, {
+          action,
+          expectedStatus: 200,
+          authorization: await authorize(),
+        })
+        try {
+          const sessions = JSON.parse(payload)
+          if (Array.isArray(sessions)) return sessions.length
+        } catch {
+          // Session representations are private fixture data.
+        }
+        throw new Error(`Unable to ${action}`)
+      },
+      async logoutLinkedUser() {
+        await admin(`${linkedUserPath}/logout`, {
+          action: 'sign the linked fixture user out of Keycloak',
+          expectedStatus: 204,
+          method: 'POST',
+          authorization: await authorize(),
+        })
+      },
+      async disableLinkedUser() {
+        await admin(linkedUserPath, {
+          action: 'disable the linked fixture user in Keycloak',
+          expectedStatus: 204,
+          method: 'PUT',
+          authorization: await authorize(),
+          contentType: 'application/json',
+          body: JSON.stringify({ enabled: false }),
+        })
+      },
       async rotateSigningKey() {
         const authorization = await authorize()
         const action = 'rotate the owned Keycloak realm signing key'
@@ -458,8 +740,11 @@ export async function startKeycloak({ scim = false } = {}) {
           scimTargetHost: scimPlugin?.host ?? '',
           async createScimRealm() {
             if (!scimPlugin) throw new Error('This Keycloak worker did not enable the SCIM plugin')
-            return createScimRealm(scimPlugin, async (path, options) =>
-              connection.admin(path, { ...options, authorization: await connection.authorize() }),
+            return createScimRealm(
+              scimPlugin,
+              async (path, options) =>
+                connection.admin(path, { ...options, authorization: await connection.authorize() }),
+              connection.create,
             )
           },
           async stop() {
