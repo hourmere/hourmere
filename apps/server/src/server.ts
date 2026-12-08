@@ -275,7 +275,7 @@ export function productionSsoCapabilities(
       },
       config.SCIM_PROVISIONING_ENABLED,
     ),
-    scimSamlClaimEnabled: productionScimSamlClaimEnabled,
+    ...(productionScimSamlClaimEnabled ? { scimSamlClaimEnabled: true } : {}),
   }
 }
 
