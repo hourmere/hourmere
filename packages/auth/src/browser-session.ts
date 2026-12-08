@@ -5,6 +5,8 @@ import { makeSignature } from 'better-auth/crypto'
 import { sql } from 'kysely'
 
 export const AUTH_SESSION_LIFETIME_SECONDS = 7 * 24 * 60 * 60
+export const independentSignInSources = ['mailbox', 'google', 'microsoft'] as const
+type SignInSource = (typeof independentSignInSources)[number] | 'oidc' | 'saml' | 'unknown'
 
 interface BrowserSession {
   secret: string
@@ -23,6 +25,7 @@ export async function createBrowserSession(
     userId: string
     organizationId: string
     now: string
+    signInSource?: SignInSource | undefined
     headers: Headers
     ip?: string | undefined
   },
@@ -49,6 +52,7 @@ export async function createBrowserSession(
       expiresAt: sql`${input.now}::timestamptz + make_interval(secs => ${expiresIn})`,
       userAgent: input.headers.get('user-agent') ?? '',
       ipAddress: input.ip ?? '',
+      sign_in_source: input.signInSource ?? 'unknown',
     })
     .returning('id')
     .executeTakeFirstOrThrow()

@@ -1,0 +1,8 @@
+{
+  "migration": "0210_session_sign_in_source.sql",
+  "objects": {
+    "constraint auth.session.session_sign_in_source_check": "CHECK ((sign_in_source = ANY (ARRAY['unknown'::text, 'mailbox'::text, 'google'::text, 'microsoft'::text, 'oidc'::text, 'saml'::text])))",
+    "not_null auth.session.sign_in_source": "NOT NULL DEFAULT 'unknown'::text",
+    "trigger auth.session.session_sign_in_source_immutable": "CREATE TRIGGER session_sign_in_source_immutable BEFORE UPDATE ON auth.session FOR EACH ROW WHEN ((new.sign_in_source IS DISTINCT FROM old.sign_in_source)) EXECUTE FUNCTION auth.guard_session_sign_in_source() -- function SET search_path=pg_catalog md5 6c07bdb7fce4b3ee4950b764ee75b0a8"
+  }
+}

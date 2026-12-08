@@ -789,7 +789,11 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     expect(await response.json()).toEqual({ status: 'proven' })
   }
 
-  async function browserSession(userId: string, organizationId = fixture.team) {
+  async function browserSession(
+    userId: string,
+    organizationId = fixture.team,
+    signInSource: 'mailbox' | 'unknown' = 'mailbox',
+  ) {
     const session = await db.transaction().execute(async (trx) =>
       createBrowserSession(
         trx,
@@ -798,6 +802,7 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
           userId,
           organizationId,
           now: await databaseClock(trx),
+          signInSource,
           headers: new Headers(),
         },
       ),
@@ -1085,11 +1090,11 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
       ])
       .executeTakeFirstOrThrow()
 
-  const audit = () =>
+  const audit = (organizationId = fixture.team) =>
     db
       .selectFrom('audit_events')
       .selectAll()
-      .where('organization_id', '=', fixture.team)
+      .where('organization_id', '=', organizationId)
       .orderBy('id')
       .execute()
 
@@ -5100,6 +5105,114 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     expect(await audit()).toEqual(events)
     expect((await attemptRow(challenge)).consumed_at).toBeNull()
   })
+
+  it('refuses explicit directory attachment when a historical session has unknown provenance', async () => {
+    const f = await scimClaimFixture()
+    const { cookie } = await browserSession(fixture.member, fixture.team, 'unknown')
+    const challenge = await claimProof(f.providerId, scimLinkIntent, cookie)
+    await proveMailbox(challenge)
+    await expectCompletionRefused(
+      await linkRequest(f.providerId, challenge.cookie, {
+        ...scimLinkIntent,
+        proofAttemptId: challenge.id,
+      }),
+    )
+    expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
+  })
+
+  it.each(['unlink', 'SCIM suspension', 'domain deletion'] as const)(
+    'refuses explicit directory attachment in a surviving OIDC session after %s',
+    async (action) => {
+      const source = await linked()
+      app = instance({ explicitScimClaims: true })
+      const signIn = await start(source.providerId)
+      const signedIn = await callback(signIn, idp.issue(signIn, source.claims))
+      expect(signedIn.headers.get('location')).toBe('/app/bookings?tab=next#recent')
+      const cookie = sessionCookie(signedIn)
+      const browserProof = await proof(source.providerId)
+      expect(browserProof).toMatchObject({ link_id: source.link.id, user_id: fixture.member })
+
+      // The destination has distinct, current authority and an otherwise eligible claim.
+      const destination = await enrollment({ organizationId: fixture.otherTeam })
+      await db
+        .insertInto('auth.member')
+        .values({
+          organizationId: fixture.otherTeam,
+          userId: fixture.member,
+          role: 'member',
+          createdAt: at(0),
+        })
+        .execute()
+      const connection = await claimConnection(destination.providerId, fixture.otherTeam)
+      const { entry, directoryClaim } = await pendingScimClaim(connection, destination.email)
+      const switched = await post(
+        { organizationId: fixture.otherTeam },
+        app,
+        { cookie },
+        '/api/auth/organization/set-active',
+      )
+      expect(switched.status).toBe(200)
+
+      switch (action) {
+        case 'unlink': {
+          const admin = await browserSession(fixture.admin)
+          const path = removeLinkPath(source.providerId, source.link.id)
+          const proof = await recoveryProof(path, admin.cookie)
+          expect(
+            (await recoveryRequest(path, proof.cookie, { proofAttemptId: proof.id })).status,
+          ).toBe(204)
+          break
+        }
+        case 'SCIM suspension':
+          await suspendScimMember(db, fixture.team, fixture.member, { revoke: true })
+          break
+        case 'domain deletion':
+          // Domains retire in place while the organization exists, and are
+          // physically deleted when the organization is deleted.
+          await db.deleteFrom('auth.organization').where('id', '=', fixture.team).execute()
+          expect(
+            await db
+              .selectFrom('sso_domains')
+              .select('id')
+              .where('id', '=', source.claim.id)
+              .execute(),
+          ).toEqual([])
+          break
+      }
+      expect(
+        await db
+          .selectFrom('sso_browser_proofs')
+          .select('id')
+          .where('session_id', '=', browserProof.session_id)
+          .execute(),
+      ).toEqual([])
+      const session = await auth.api.getSession({ headers: new Headers({ cookie }) })
+      expect(session?.session).toMatchObject({
+        id: browserProof.session_id,
+        activeOrganizationId: fixture.otherTeam,
+      })
+      const sessionSource = await db
+        .selectFrom('auth.session')
+        .select('sign_in_source')
+        .where('id', '=', browserProof.session_id)
+        .executeTakeFirstOrThrow()
+      expect(sessionSource.sign_in_source).toBe('oidc')
+
+      const headers = { 'X-Expected-Organization-Id': fixture.otherTeam }
+      const input = { ...scimLinkIntent, scimUserId: entry.id }
+      const request = (cookie: string, proofAttemptId?: string) =>
+        linkRequest(destination.providerId, cookie, { ...input, proofAttemptId }, headers)
+      const challenge = await freshProofChallenge(await request(cookie), cookie)
+      await proveMailbox(challenge)
+      const before = await effects()
+      const events = await audit(fixture.otherTeam)
+      await expectCompletionRefused(await request(challenge.cookie, challenge.id))
+      expect(await claimAttachment(directoryClaim.id)).toEqual(unattached)
+      expect(await effects()).toEqual(before)
+      expect(await audit(fixture.otherTeam)).toEqual(events)
+      expect((await attemptRow(challenge)).consumed_at).toBeNull()
+    },
+  )
 
   it('refuses confirmation when the account is already attached to another live SCIM User', async () => {
     const f = await scimClaimFixture()

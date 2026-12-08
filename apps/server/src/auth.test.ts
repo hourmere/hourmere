@@ -345,12 +345,19 @@ describe.skipIf(!serverUrl)('sign-in and callers', () => {
         principal: { kind: 'session', apiKeyId: null },
       })
 
-      // The personal organization is the session's active organization.
+      // The session records both its starting space and the verified sign-in method.
       const session = await testDb.pool.query(
-        `SELECT "activeOrganizationId" AS org FROM auth.session WHERE "userId" = $1`,
+        `SELECT "activeOrganizationId" AS org, sign_in_source FROM auth.session WHERE "userId" = $1`,
         [body.user.id],
       )
-      expect(session.rows).toEqual([{ org: body.organization.id }])
+      expect(session.rows).toEqual([{ org: body.organization.id, sign_in_source: 'mailbox' }])
+      const nativeSession = await main.app.request('/api/auth/get-session', { headers: { cookie } })
+      expect(nativeSession.status).toBe(200)
+      const { session: exposedSession } = (await nativeSession.json()) as {
+        session: Record<string, unknown>
+      }
+      expect(exposedSession.id).toEqual(expect.any(String))
+      expect(exposedSession).not.toHaveProperty('signInSource')
     })
 
     it('can be requested with a streamed body, within the 64 KB limit', async () => {

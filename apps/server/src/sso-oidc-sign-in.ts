@@ -523,7 +523,11 @@ export async function linkSsoAccount(
             ? await lockScimClaimCandidate(
                 trx,
                 current,
-                { ...actor, sessionId: actor.id, mailbox: context.mailbox },
+                {
+                  userId: context.user.id,
+                  mailbox: context.mailbox,
+                  signInSource: context.session.sign_in_source,
+                },
                 input.scimUserId,
               )
             : undefined

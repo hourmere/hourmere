@@ -2074,6 +2074,13 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
       user: { id: team.member },
       session: { id: proof.session_id },
     })
+    expect(
+      await db
+        .selectFrom('auth.session')
+        .select('sign_in_source')
+        .where('id', '=', proof.session_id)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ sign_in_source: 'saml' })
     expect(proof).toMatchObject({
       organization_id: team.team,
       provider_id: provider.id,

@@ -256,6 +256,7 @@ export interface AuthSession {
   expiresAt: Timestamp;
   id: Generated<string>;
   ipAddress: string | null;
+  sign_in_source: Generated<string>;
   token: string;
   updatedAt: Timestamp;
   userAgent: string | null;

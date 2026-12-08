@@ -1,5 +1,10 @@
 import { z } from '@hono/zod-openapi'
-import { checkTeamManagementAccess, type Principal, TeamManagementError } from '@hourmere/auth'
+import {
+  checkTeamManagementAccess,
+  independentSignInSources,
+  type Principal,
+  TeamManagementError,
+} from '@hourmere/auth'
 import { parse } from 'hono/utils/cookie'
 import { sql } from 'kysely'
 import { samlLinkRecoveryAvailable, ssoRetained } from './sso.ts'
@@ -87,7 +92,7 @@ export async function readSsoMe(
   >`
     WITH caller AS (
       SELECT m."userId" AS user_id, m."organizationId" AS organization_id,
-        s.id AS session_id, m.role, u."emailVerified" AS verified,
+        s.id AS session_id, s.sign_in_source, m.role, u."emailVerified" AS verified,
         statement_timestamp() AS observed_at
       FROM auth.session s
       JOIN auth.member m ON m."userId" = s."userId"
@@ -108,7 +113,7 @@ export async function readSsoMe(
       JOIN directory d ON c.role = 'member'
       JOIN sso_providers p ON p.id = d.sso_provider_id AND p.organization_id = c.organization_id
       WHERE p.protocol = 'oidc' AND p.enabled AND p.retired_at IS NULL
-        AND NOT EXISTS (SELECT FROM sso_browser_proofs b WHERE b.session_id = c.session_id)
+        AND c.sign_in_source = ANY(${independentSignInSources}::text[])
         AND NOT EXISTS (
           SELECT FROM scim_users u
           WHERE u.organization_id = c.organization_id AND u.connection_id = d.connection_id

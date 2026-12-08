@@ -234,6 +234,13 @@ describe.skipIf(!serverUrl)('sign-in token minimisation', () => {
       await owned.pool.query('DELETE FROM auth.account WHERE id = $1', [first.id])
       await f.redirect()
       expect((await f.stored()).userId).toBe(first.userId)
+      await expect(
+        owned.pool.query('SELECT sign_in_source FROM auth.session WHERE "userId" = $1', [
+          first.userId,
+        ]),
+      ).resolves.toMatchObject({
+        rows: Array.from({ length: 3 }, () => ({ sign_in_source: provider })),
+      })
       expect(f.fetch).toHaveBeenCalledTimes(3)
     },
   )

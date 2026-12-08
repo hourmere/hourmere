@@ -335,7 +335,11 @@ const MAGIC_LINK_MINUTES = 5
  * The server sets it from the TCP peer and trusted proxies and drops any value a client sends.
  */
 export const CLIENT_IP_HEADER = 'x-hourmere-client-ip'
-export { AUTH_SESSION_LIFETIME_SECONDS, createBrowserSession } from './browser-session.ts'
+export {
+  AUTH_SESSION_LIFETIME_SECONDS,
+  createBrowserSession,
+  independentSignInSources,
+} from './browser-session.ts'
 
 export function createAuth({
   pool,
@@ -387,7 +391,18 @@ export function createAuth({
     ],
     baseURL,
     secret,
-    session: { expiresIn: AUTH_SESSION_LIFETIME_SECONDS },
+    session: {
+      expiresIn: AUTH_SESSION_LIFETIME_SECONDS,
+      additionalFields: {
+        signInSource: {
+          type: 'string',
+          fieldName: 'sign_in_source',
+          required: false,
+          input: false,
+          returned: false,
+        },
+      },
+    },
     // The OAuth attack surface is the same for every NODE_ENV.
     ...(mcpOAuth && {
       rateLimit: {
@@ -526,10 +541,23 @@ export function createAuth({
       session: {
         create: {
           // Also repairs a user whose personal organization could not be created at sign-up.
-          before: async (session) => {
-            if ((session as { activeOrganizationId?: string | null }).activeOrganizationId) return
+          before: async (session, context) => {
+            // Only successful authentication endpoints establish independent provenance.
+            // Session creation with an unfamiliar or absent context fails closed for claims.
+            const provider = context?.path === '/callback/:id' ? context.params?.id : undefined
+            const signInSource =
+              context?.path === '/magic-link/verify'
+                ? 'mailbox'
+                : provider === 'google' || provider === 'microsoft'
+                  ? provider
+                  : 'unknown'
+            const organizationId = session.activeOrganizationId
             return {
-              data: { activeOrganizationId: await ensurePersonalOrganization(db, session.userId) },
+              data: {
+                signInSource,
+                activeOrganizationId:
+                  organizationId || (await ensurePersonalOrganization(db, session.userId)),
+              },
             }
           },
         },

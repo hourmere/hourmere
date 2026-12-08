@@ -1,4 +1,4 @@
-import { findLiveScimMembershipBlock } from '@hourmere/auth'
+import { findLiveScimMembershipBlock, independentSignInSources } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
 import { sql } from 'kysely'
 import { z } from 'zod'
@@ -17,7 +17,7 @@ export const scimClaimBinding = z.strictObject({
 })
 export type ScimClaimBinding = z.infer<typeof scimClaimBinding>
 
-type ClaimActor = { userId: string; sessionId: string; mailbox: string }
+type ClaimActor = { userId: string; signInSource: string; mailbox: string }
 
 /** The caller holds the verified account, team update, member and session locks. */
 export async function lockScimClaimCandidate(
@@ -26,7 +26,10 @@ export async function lockScimClaimCandidate(
   actor: ClaimActor,
   requestedUserId?: string,
 ) {
-  const { userId, sessionId, mailbox } = actor
+  const { userId, signInSource, mailbox } = actor
+  // Browser proofs can be removed without changing the session's sign-in source.
+  if (!independentSignInSources.some((source) => source === signInSource)) return undefined
+
   const connection = await trx
     .selectFrom('scim_connections')
     .select(['id', 'sso_binding_revision'])
@@ -35,15 +38,6 @@ export async function lockScimClaimCandidate(
     .forUpdate()
     .executeTakeFirst()
   if (!connection) return undefined
-
-  // Refuse a session identified by its SSO browser proof, even after the
-  // proof deadline. The caller must separately prove the local mailbox.
-  const ssoSession = await trx
-    .selectFrom('sso_browser_proofs')
-    .select('session_id')
-    .where('session_id', '=', sessionId)
-    .executeTakeFirst()
-  if (ssoSession) return undefined
 
   const policy = await trx
     .selectFrom('sso_policies')

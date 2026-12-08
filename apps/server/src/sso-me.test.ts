@@ -331,6 +331,7 @@ describe.skipIf(!process.env.DATABASE_URL)('SSO /me projection', () => {
     const f = fixture
     const client = await owned.pool.connect()
     let localSession: string
+    let retiredOidcSession: string
     let claimAttempt: Record<string, unknown>
     let connection: Record<string, unknown>
     let boundProvider: Record<string, unknown>
@@ -344,11 +345,16 @@ describe.skipIf(!process.env.DATABASE_URL)('SSO /me projection', () => {
         organization_id: f.team,
         sso_provider_id: boundProvider.id,
       })
-      localSession = await session(client, f.member)
-      await client.query('UPDATE auth.session SET "activeOrganizationId"=$1 WHERE id=$2', [
-        f.team,
-        localSession,
-      ])
+      const createSession = async (source: 'mailbox' | 'oidc') =>
+        (
+          await client.query<{ id: string }>(
+            `INSERT INTO auth.session ("expiresAt",token,"updatedAt","userId","activeOrganizationId",sign_in_source)
+              VALUES (now() + interval '7 days',$1,now(),$2,$3,$4) RETURNING id`,
+            [randomUUID(), f.member, f.team, source],
+          )
+        ).rows[0]?.id as string
+      localSession = await createSession('mailbox')
+      retiredOidcSession = await createSession('oidc')
       claimAttempt = await insert(client, 'sso_attempts', {
         ...linkAttemptValues(f),
         provider_id: boundProvider.id,
@@ -380,6 +386,9 @@ describe.skipIf(!process.env.DATABASE_URL)('SSO /me projection', () => {
       attempts: [{ id: claimAttempt.id, phase: 'completion', scimEnrollment: true }],
     })
     expect(eligible).not.toHaveProperty('scimClaimManagement')
+    expect(await summary({ ...member, sessionId: retiredOidcSession })).not.toHaveProperty(
+      'scimClaimProviderId',
+    )
     expect(await summary(member, withClaims, otherBrowser)).toMatchObject({ attempts: [] })
     expect(await summary(member, { ...withClaims, explicitScimClaims: false })).toMatchObject({
       attempts: [],

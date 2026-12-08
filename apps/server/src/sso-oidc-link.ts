@@ -69,6 +69,7 @@ export async function lockOidcLinkActor(
   const session = await trx
     .selectFrom('auth.session')
     .select(sql<string>`"expiresAt"::text`.as('deadline'))
+    .select('sign_in_source')
     .where('id', '=', actor.id)
     .where('userId', '=', user.id)
     .where(sql<string>`lower("activeOrganizationId")`, '=', organizationId)
@@ -190,7 +191,6 @@ async function lockLinkContext(
 async function lockOidcScimAttachment(
   trx: Db,
   provider: SsoProviderRevision,
-  actor: OidcTestActor,
   context: Awaited<ReturnType<typeof lockLinkContext>>,
   frozen: ScimClaimBinding,
   subject: string,
@@ -199,7 +199,11 @@ async function lockOidcScimAttachment(
   const current = await lockScimClaimCandidate(
     trx,
     provider,
-    { userId: actor.userId, sessionId: actor.id, mailbox: context.mailbox },
+    {
+      userId: context.user.id,
+      mailbox: context.mailbox,
+      signInSource: context.session.sign_in_source,
+    },
     frozen.userId,
   )
   if (!current || !matchesScimClaimBinding(current.binding, frozen)) throw new OidcAttemptRefused()
@@ -240,7 +244,7 @@ export async function stageOidcLink(
       frozen !== undefined,
     )
     const scim = frozen
-      ? await lockOidcScimAttachment(trx, provider, link.actor, context, frozen, identity.subject)
+      ? await lockOidcScimAttachment(trx, provider, context, frozen, identity.subject)
       : undefined
     const { issuedAt, deadline } = await trx
       .selectNoFrom([
@@ -373,7 +377,7 @@ export async function completeOidcLink(
         .executeTakeFirst()
       if (!attempt) return invalid
       const scim = frozen
-        ? await lockOidcScimAttachment(trx, provider, actor, context, frozen, projection.subject)
+        ? await lockOidcScimAttachment(trx, provider, context, frozen, projection.subject)
         : undefined
       const now = await databaseClock(trx)
       const timing = await trx
