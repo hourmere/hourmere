@@ -1,4 +1,3 @@
-import { fileURLToPath } from 'node:url'
 import { defineConfig } from '@playwright/test'
 
 // Together with fixture teardown, suppress fallback and matcher failure DOM snapshots.
@@ -13,7 +12,6 @@ const measurementSpecs = [
 ]
 
 export default defineConfig({
-  globalSetup: fileURLToPath(new URL('./gate-docker-setup.ts', import.meta.url)),
   testDir: './specs',
   testIgnore: measurementSpecs,
   fullyParallel: true,

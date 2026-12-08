@@ -68,9 +68,9 @@ explicit invitation acceptance with closed signup, JIT admission with open signu
 JIT refusal with closed signup. With the SAML setting off, the link and admission
 entries are hidden and their requests are refused.
 
-On the LAN gate, Playwright waits for the Docker Compose job to exit and finish cleanup
-before browser tests begin. Bridge interface changes on the Linux host can interrupt
-the shared Chrome's loopback navigations during a Keycloak round trip.
+Docker Compose bridge changes on the LAN gate host can interrupt the shared Chrome's
+loopback navigations during a Keycloak round trip. The gate runs its Docker job to
+completion, including cleanup, before starting any e2e shard.
 
 The OIDC enforcement cases compare a mailbox session and a Keycloak session for the same
 owner. Binding a CLI and MCP lease requires a second Keycloak login with
