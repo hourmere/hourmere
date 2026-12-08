@@ -842,7 +842,7 @@ export interface ProductionAppDeps extends RecurringBookingAdmissionDeps {
   db: Db
   stripeTransport?: typeof fetch | undefined
   stripeAccountVerified?: boolean | undefined
-  /** Isolated OIDC provider fixtures can supply a guarded test transport. */
+  /** Test-only OIDC transport injection, unavailable through configuration. */
   ssoOidcTransport?: OidcProviderTestDeps['send']
   /** Effective state after the startup namespace check. */
   routingFormsEnabled?: boolean

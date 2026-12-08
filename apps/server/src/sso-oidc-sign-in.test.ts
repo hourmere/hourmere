@@ -4756,6 +4756,28 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     ])
   })
 
+  it('refuses a production OIDC claim callback after SCIM is switched off', async () => {
+    const f = await scimClaimFixture()
+    vi.mocked(sendSsoRequest).mockImplementation(idp.send)
+    app = productionInstance().app
+    const challenge = await claimProof(f.providerId)
+    await proveMailbox(challenge)
+    const attempt = await startLink(f.providerId, challenge, scimLinkIntent)
+    const code = idp.issue(attempt, f.claims)
+
+    app = productionInstance({ scim: false }).app
+    const response = await callback(attempt, code)
+    expect(
+      await db
+        .selectFrom('sso_attempts')
+        .select('operation')
+        .where('provider_id', '=', f.providerId)
+        .where('operation', '=', 'oidcCompleteScimClaim')
+        .execute(),
+    ).toEqual([])
+    await refusal(response)
+  })
+
   it.each([
     ['SCIM off', { scim: false }, 'scim_resources_disabled'],
     ['OIDC off', { oidc: false }, 'sso_disabled'],

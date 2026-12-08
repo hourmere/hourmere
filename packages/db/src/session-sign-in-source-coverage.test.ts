@@ -1,4 +1,4 @@
-import { copyFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type pg from 'pg'
 import { describe, expect, it } from 'vitest'
@@ -93,7 +93,7 @@ describe.skipIf(!serverUrl)('session sign-in source migration', () => {
   const replay = useMigrationReplay(serverUrl as string, migration)
 
   it(
-    'preserves populated sessions and proofs, matches the fresh schema and reruns as a no-op',
+    'resumes validation with a writer present, preserves populated rows and matches a fresh install',
     async () => {
       const { directory, predecessor } = replay
       const upgraded = await predecessor.clone(undefined, { migrate: false })
@@ -102,8 +102,31 @@ describe.skipIf(!serverUrl)('session sign-in source migration', () => {
         await seedPredecessor(upgraded.pool)
         const before = await historicalRows(upgraded.pool)
         expect(before).toHaveLength(7)
-        await copyFile(join(migrationsDir, migration), join(directory, migration))
-        expect(await runMigrations(upgraded.pool, directory)).toEqual([migration])
+        const stagedMigration = join(directory, migration)
+        const source = await readFile(join(migrationsDir, migration), 'utf8')
+        const readConstraint = () =>
+          upgraded.pool.query(`SELECT convalidated FROM pg_catalog.pg_constraint
+            WHERE conrelid = 'auth.session'::regclass AND conname = 'session_sign_in_source_check'`)
+        // Fail the validation transaction after the scan, before the runner records success.
+        await writeFile(stagedMigration, `${source}\nSELECT 1 / 0;\n`)
+        try {
+          await expect(runMigrations(upgraded.pool, directory)).rejects.toMatchObject({
+            cause: { code: '22012' },
+          })
+        } finally {
+          await writeFile(stagedMigration, source)
+        }
+        await expect(readConstraint()).resolves.toMatchObject({ rows: [{ convalidated: false }] })
+
+        const writer = await upgraded.pool.connect()
+        try {
+          await writer.query('BEGIN')
+          await writer.query('LOCK TABLE auth.session IN ROW EXCLUSIVE MODE')
+          expect(await runMigrations(upgraded.pool, directory)).toEqual([migration])
+        } finally {
+          await writer.query('ROLLBACK').finally(() => writer.release())
+        }
+        await expect(readConstraint()).resolves.toMatchObject({ rows: [{ convalidated: true }] })
         expect(await historicalRows(upgraded.pool)).toEqual(before)
         await expect(
           upgraded.pool.query('SELECT DISTINCT sign_in_source FROM auth.session'),

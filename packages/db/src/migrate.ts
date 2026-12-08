@@ -14,7 +14,7 @@ const NAME = /^\d{4}_[a-z0-9_]+\.sql$/
 const LOCK_ID = 7_340_172
 
 /**
- * Applies `NNNN_name.sql` files in order, each in its own transaction, and records them
+ * Applies `NNNN_name.sql` files in order, normally in one transaction each, and records them
  * with a SHA-256 checksum in `schema_migrations`. Applied files are skipped; an applied
  * file whose contents changed is an error, because the database no longer matches it.
  */

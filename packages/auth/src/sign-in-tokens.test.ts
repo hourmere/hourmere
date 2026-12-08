@@ -259,6 +259,17 @@ describe.skipIf(!serverUrl)('sign-in token minimisation', () => {
     },
   )
 
+  it('stores unknown session provenance for trusted ID-token sign-in', async () => {
+    const f = fixture('google', 'direct-session-source')
+    expect((await f.direct()).status).toBe(200)
+    const { userId } = await f.account()
+    const { rows } = await owned.pool.query(
+      'SELECT sign_in_source FROM auth.session WHERE "userId" = $1',
+      [userId],
+    )
+    expect(rows).toEqual([{ sign_in_source: 'unknown' }])
+  })
+
   it.each(providers)(
     'discards %s direct ID tokens on sign-in, repeat sign-in, link and relink',
     async (provider) => {
