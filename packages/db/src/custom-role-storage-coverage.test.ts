@@ -159,12 +159,16 @@ const fixedTables = [
   'audit_events',
 ]
 
-async function fixedRows(pool: pg.Pool) {
+async function fixedRows(pool: pg.Pool, includeSessionSourceDefault = false) {
   const rows: Record<string, string[]> = {}
   for (const table of fixedTables) {
+    const rowJson =
+      table === 'auth.session' && includeSessionSourceDefault
+        ? `(to_jsonb(t) || '{"sign_in_source":"unknown"}'::jsonb)`
+        : 'to_jsonb(t)'
     rows[table] = (
       await pool.query<{ row: string }>(
-        `SELECT to_jsonb(t)::text AS row FROM ${table} t ORDER BY to_jsonb(t)::text COLLATE "C"`,
+        `SELECT ${rowJson}::text AS row FROM ${table} t ORDER BY ${rowJson}::text COLLATE "C"`,
       )
     ).rows.map(({ row }) => row)
   }
@@ -239,10 +243,12 @@ describe.skipIf(!serverUrl)('custom role storage migration', () => {
       try {
         upgraded = await backup.clone(undefined, { migrate: false, tag: 'role_upgrade' })
         const before = await fixedRows(upgraded.pool)
+        // Migration 0210 adds a conservative source to existing sessions.
+        const expectedUpgrade = await fixedRows(upgraded.pool, true)
         await assertExistingFixedChecks(upgraded.pool)
 
         expect(await runMigrations(upgraded.pool)).toContain(migration)
-        expect(await fixedRows(upgraded.pool)).toEqual(before)
+        expect(await fixedRows(upgraded.pool)).toEqual(expectedUpgrade)
         await assertExistingFixedChecks(upgraded.pool)
         await assertEmptyCustomAuthority(upgraded.pool)
         expect((await upgraded.pool.query('SELECT * FROM team_custom_role_policies')).rows).toEqual(
@@ -268,7 +274,7 @@ describe.skipIf(!serverUrl)('custom role storage migration', () => {
             .sort((a, b) => String(a.member_id).localeCompare(String(b.member_id))),
         )
         expect(await runMigrations(upgraded.pool)).toEqual([])
-        expect(await fixedRows(upgraded.pool)).toEqual(before)
+        expect(await fixedRows(upgraded.pool)).toEqual(expectedUpgrade)
         expect(
           (await upgraded.pool.query('SELECT * FROM team_member_authorizations ORDER BY member_id'))
             .rows,
