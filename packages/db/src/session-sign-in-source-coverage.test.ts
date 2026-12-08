@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { copyFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type pg from 'pg'
 import { describe, expect, it } from 'vitest'
@@ -93,7 +93,7 @@ describe.skipIf(!serverUrl)('session sign-in source migration', () => {
   const replay = useMigrationReplay(serverUrl as string, migration)
 
   it(
-    'resumes validation with a writer present, preserves populated rows and matches a fresh install',
+    'preserves populated sessions and proofs, matches the fresh schema and reruns as a no-op',
     async () => {
       const { directory, predecessor } = replay
       const upgraded = await predecessor.clone(undefined, { migrate: false })
@@ -102,31 +102,8 @@ describe.skipIf(!serverUrl)('session sign-in source migration', () => {
         await seedPredecessor(upgraded.pool)
         const before = await historicalRows(upgraded.pool)
         expect(before).toHaveLength(7)
-        const stagedMigration = join(directory, migration)
-        const source = await readFile(join(migrationsDir, migration), 'utf8')
-        const readConstraint = () =>
-          upgraded.pool.query(`SELECT convalidated FROM pg_catalog.pg_constraint
-            WHERE conrelid = 'auth.session'::regclass AND conname = 'session_sign_in_source_check'`)
-        // Fail the validation transaction after the scan, before the runner records success.
-        await writeFile(stagedMigration, `${source}\nSELECT 1 / 0;\n`)
-        try {
-          await expect(runMigrations(upgraded.pool, directory)).rejects.toMatchObject({
-            cause: { code: '22012' },
-          })
-        } finally {
-          await writeFile(stagedMigration, source)
-        }
-        await expect(readConstraint()).resolves.toMatchObject({ rows: [{ convalidated: false }] })
-
-        const writer = await upgraded.pool.connect()
-        try {
-          await writer.query('BEGIN')
-          await writer.query('LOCK TABLE auth.session IN ROW EXCLUSIVE MODE')
-          expect(await runMigrations(upgraded.pool, directory)).toEqual([migration])
-        } finally {
-          await writer.query('ROLLBACK').finally(() => writer.release())
-        }
-        await expect(readConstraint()).resolves.toMatchObject({ rows: [{ convalidated: true }] })
+        await copyFile(join(migrationsDir, migration), join(directory, migration))
+        expect(await runMigrations(upgraded.pool, directory)).toEqual([migration])
         expect(await historicalRows(upgraded.pool)).toEqual(before)
         await expect(
           upgraded.pool.query('SELECT DISTINCT sign_in_source FROM auth.session'),
@@ -140,6 +117,33 @@ describe.skipIf(!serverUrl)('session sign-in source migration', () => {
         expect(await historicalRows(upgraded.pool)).toEqual(before)
       } finally {
         await Promise.all([fresh?.drop(), upgraded.drop()])
+      }
+    },
+    MIGRATION_REPLAY_TIMEOUT,
+  )
+
+  it(
+    'rolls back the entire install when its ledger write fails',
+    async () => {
+      const { directory, predecessor } = replay
+      const upgraded = await predecessor.clone(undefined, { migrate: false })
+      try {
+        await upgraded.pool.query(`
+          ALTER TABLE schema_migrations ADD CONSTRAINT reject_0210
+          CHECK (name <> '0210_session_sign_in_source.sql')`)
+        const before = await snapshotSchema(upgraded.pool)
+        await copyFile(join(migrationsDir, migration), join(directory, migration))
+        await expect(runMigrations(upgraded.pool, directory)).rejects.toMatchObject({
+          cause: { code: '23514', constraint: 'reject_0210' },
+        })
+        expect(await snapshotSchema(upgraded.pool)).toEqual(before)
+        const ledger = await upgraded.pool.query(
+          'SELECT name FROM schema_migrations WHERE name = $1',
+          [migration],
+        )
+        expect(ledger.rows).toEqual([])
+      } finally {
+        await upgraded.drop()
       }
     },
     MIGRATION_REPLAY_TIMEOUT,
