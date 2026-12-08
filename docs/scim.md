@@ -792,6 +792,8 @@ renewal. Review invitations and membership in their existing team settings secti
 
 Members first sign in through an independent Hourmere method and switch to the
 intended team. Under **Settings → Your team sign-in**, choose **Attach directory account**.
+The control is hidden if the member already has a live directory attachment or sign-in
+link to the bound provider.
 Use the directory User ID supplied by the owner, or leave it blank to use the verified
 Hourmere email. Choose **Verify and continue**, prove the Hourmere mailbox and continue
 to the identity provider. Review the intended attachment in the original browser and
@@ -806,7 +808,8 @@ refusal. These claim controls are available only in the OIDC fixture.
 为 48 小时的新认领。续期后请成员重新开始关联。团队邀请和成员信息仍可在原有设置中查看。
 
 成员先用独立的 Hourmere 登录方式登录，再切换到目标团队。在**设置 → 你的团队登录方式**中，
-选择**关联目录账号**。请输入团队所有者提供的目录用户 ID，或留空以使用已验证的 Hourmere 邮箱。
+选择**关联目录账号**。如果成员已关联有效的目录账号或已有绑定提供方的登录关联，设置中会隐藏此选项。
+请输入团队所有者提供的目录用户 ID，或留空以使用已验证的 Hourmere 邮箱。
 选择**验证并继续**，验证 Hourmere 邮箱，然后前往身份提供方。在原浏览器中核对关联，选择
 **确认关联目录**，授权目录管理此团队成员资格，包括暂停或移除访问权限。关联不可用时会显示通用提示。
 这些认领控件仅在 OIDC 测试环境中提供。

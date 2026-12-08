@@ -317,6 +317,10 @@ test('a separately signed-in member confirms the intended directory User through
       .execute(),
   ).toEqual([{ actor_id: app.linkableUserId, credential_type: 'session', details: {} }])
   await captureState(page, panel, 'member-attached')
+
+  await page.reload()
+  await expect(panel.getByRole('button', { name: `Unlink account (${provider})` })).toBeVisible()
+  await expect(button(page, attach)).toHaveCount(0)
 })
 
 test('an unrelated team’s settings do not offer directory attachment or expose the other team’s claims', async ({

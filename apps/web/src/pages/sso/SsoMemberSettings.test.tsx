@@ -252,6 +252,14 @@ describe('Member SSO settings', () => {
     expect(requests.to(complete)).toHaveLength(0)
   })
 
+  it('hides directory attachment when the member has a link to the bound provider', async () => {
+    const viewer = directoryViewer()
+    showSettings({ viewer: { ...viewer, sso: { ...viewer.sso, links: [linked] } } })
+
+    await screen.findByRole('button', { name: 'Unlink account (Company identity)' })
+    expect(screen.queryByRole('button', { name: 'Attach directory account' })).toBeNull()
+  })
+
   it('discards a pending directory proof when the active team no longer offers attachment', async () => {
     let viewer: Schemas['Me'] = directoryViewer()
     const { requests, user } = showSettings({

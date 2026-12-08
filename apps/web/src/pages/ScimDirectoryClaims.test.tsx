@@ -98,13 +98,18 @@ describe('Directory claim management', () => {
       fakeApi({ [`GET ${binding}`]: () => request.response })
       show()
       expect(await screen.findByLabelText('Loading directory claims…')).toBeTruthy()
+      const panel = within(screen.getByRole('region', { name: 'Directory claims' }))
+      const announcement = panel.getByRole('status', { name: '' })
+      expect(announcement.textContent).toBe('')
       expect(screen.queryByText('No directory claims on this page.')).toBeNull()
       await request.answer(json(status, { error: 'specific-private-reason' }))
-      await screen.findByText(
+      const message = await screen.findByText(
         status === 403
           ? 'Directory claim settings are unavailable in this team.'
           : 'Could not load directory claims.',
       )
+      expect(panel.getByRole('status')).toBe(announcement)
+      if (status === 403) expect(message).toBe(announcement)
       expect(screen.queryByText('specific-private-reason')).toBeNull()
       expect(screen.queryByText('No directory claims on this page.')).toBeNull()
       expect(screen.queryByLabelText('SSO connection')).toBeNull()
@@ -121,9 +126,9 @@ describe('Directory claim management', () => {
       ['competing_directory_entries', '目录条目存在冲突'],
       ['expired', '认领已过期'],
       ['invalidated', '认领已失效'],
-      ['retired', '目录记录已停用'],
+      ['retired', '目录记录已退役'],
       ['completed', '目录账号已关联'],
-      ['directory_inactive', '目录记录未激活'],
+      ['directory_inactive', '目录记录未启用'],
       ['pending', '认领待处理'],
       ['future_state', '认领状态不可用'],
     ] as const
@@ -174,12 +179,14 @@ describe('Directory claim management', () => {
     const select = await screen.findByLabelText<HTMLSelectElement>('SSO connection', {
       exact: true,
     })
+    const announcement = screen.getByRole('status')
+    expect(announcement.textContent).toBe('')
     expect(screen.queryByRole('option', { name: 'SAML identity' })).toBeNull()
     await user.selectOptions(select, provider.id)
     await user.click(screen.getByRole('button', { name: 'Save binding' }))
     expect(select.disabled || select.closest('fieldset')?.disabled).toBe(true)
     await prove(user)
-    await screen.findByText('Directory binding saved.')
+    expect(await screen.findByText('Directory binding saved.')).toBe(announcement)
     expect(api.to(`PUT ${binding}`).map(({ body }) => body)).toEqual([
       { expectedRevision: 7, providerId: provider.id },
       { expectedRevision: 7, providerId: provider.id, proofAttemptId },

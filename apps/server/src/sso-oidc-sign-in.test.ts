@@ -4589,6 +4589,35 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     expect((await audit()).map(({ action }) => action)).not.toContain('scim_user.claimed')
   })
 
+  it.each([
+    ['oidcCompleteLink', 'oidcCompleteScimClaim'],
+    ['oidcCompleteScimClaim', 'oidcCompleteLink'],
+  ])('refuses a staged %s with a row operation of %s', async (original, operation) => {
+    const f = await scimClaimFixture()
+    const pending = original === 'oidcCompleteLink' ? await prepareLink(f) : await prepareClaim(f)
+    const staged = await attemptRow(pending)
+    expect(staged.operation).toBe(original)
+    await db.transaction().execute(async (trx) => {
+      // Simulate an inconsistent staged row in this throwaway database.
+      await sql`ALTER TABLE sso_attempts DISABLE TRIGGER sso_attempts_guard`.execute(trx)
+      await trx
+        .updateTable('sso_attempts')
+        .set({ operation })
+        .where('id', '=', pending.id)
+        .execute()
+      await sql`ALTER TABLE sso_attempts ENABLE TRIGGER sso_attempts_guard`.execute(trx)
+    })
+    const before = await effects()
+    const events = await audit()
+
+    await expectCompletionRefused(await complete(pending))
+
+    expect(await attemptRow(pending)).toEqual({ ...staged, operation })
+    expect(await claimAttachment(f.directoryClaim.id)).toEqual(unattached)
+    expect(await effects()).toEqual(before)
+    expect(await audit()).toEqual(events)
+  })
+
   it('requires a fresh member proof and OIDC attempt to attach a renewed claim', async () => {
     const f = await scimClaimFixture()
     const input = { ...scimLinkIntent, scimUserId: f.entry.id }

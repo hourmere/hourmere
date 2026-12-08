@@ -38,7 +38,8 @@ const BindingRead = Binding.extend({
       nextCursor: z.uuid().nullable(),
       providerAvailable: z.boolean(),
     })
-    .optional(),
+    .optional()
+    .openapi({ description: 'Present only when directory claims are enabled.' }),
 }).openapi('ScimSsoBindingRead')
 const privateResponse = createMiddleware<CallerEnv>(async (c, next) => {
   c.header('Cache-Control', 'private, no-store')
@@ -66,7 +67,7 @@ export function scimSsoBindingRoutes(deps: ScimSsoBindingDeps): RouteModule {
         operationId: 'getScimSsoBinding',
         summary: 'Read the active team’s SCIM-to-SSO provider binding',
         description:
-          'Requires a current verified owner or administrator browser session in the path team. Omit Authorization. A team without a SCIM connection has null connectionId, providerId and revision. The explicit enrollment fixture adds at most 25 latest invitation-free SSO claims scoped to the connection in SCIM User ID order. Follow nextCursor as cursor in the same team. Pages reflect the database clock when read. No mailboxes, local account identifiers or invitation details are returned.',
+          'Requires a current verified owner or administrator browser session in the path team. Omit Authorization. A team without a SCIM connection has null connectionId, providerId and revision. When directory claims are enabled, claims lists up to 25 latest invitation-free SSO enrollment claims for the connection in SCIM User ID order. Follow nextCursor as cursor in the same team. Pages reflect the database clock when read. No mailboxes, local account identifiers or invitation details are returned.',
         middleware: [privateResponse, session] as const,
         request: {
           params,
@@ -79,7 +80,7 @@ export function scimSsoBindingRoutes(deps: ScimSsoBindingDeps): RouteModule {
         },
         responses: {
           200: {
-            description: 'Safe binding metadata and fixture-only claim status',
+            description: 'Binding metadata and optional directory claim status',
             content: json(BindingRead),
           },
           ...errorResponses({ 400: 'invalid_request', 403: 'team_management_access_denied' }),

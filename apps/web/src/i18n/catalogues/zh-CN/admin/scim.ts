@@ -124,9 +124,9 @@ export const scim = {
   'Competing directory entries': '目录条目存在冲突',
   'Claim expired': '认领已过期',
   'Claim invalidated': '认领已失效',
-  'Directory record retired': '目录记录已停用',
+  'Directory record retired': '目录记录已退役',
   'Directory account attached': '目录账号已关联',
-  'Directory record inactive': '目录记录未激活',
+  'Directory record inactive': '目录记录未启用',
   'Claim pending': '认领待处理',
   'Review team invitations': '查看团队邀请',
   'Review team members': '查看团队成员',
@@ -149,7 +149,7 @@ export const scim = {
     '请验证 Hourmere 邮箱以关联目录账号。',
   'Confirm your directory attachment': '确认目录关联',
   'Attach the directory record verified for {email} using {name}? Your directory can suspend or remove your access to this team.':
-    '要通过{name}关联已为{email}验证的目录记录吗？目录可以暂停或移除你的团队访问权限。',
+    '要通过 {name} 关联已为 {email} 验证的目录记录吗？目录可以暂停或移除你的团队访问权限。',
   'Confirm directory attachment': '确认关联目录',
   'This directory attachment could not be completed. Start again.':
     '无法完成目录关联。请重新开始。',

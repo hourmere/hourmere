@@ -236,17 +236,18 @@ export function ScimDirectoryClaims({
   const providerLabel = ({ id, displayName }: Provider) =>
     (names.get(displayName) ?? 0) > 1 ? `${displayName} · ${id}` : displayName
   const blocked = busy || pending !== null || error
+  const announcement =
+    read.kind === 'forbidden' ? 'Directory claim settings are unavailable in this team.' : status
 
   return (
     <section className="panel stack" aria-labelledby="scim-directory-heading">
       <h2 id="scim-directory-heading" tabIndex={-1} ref={heading}>
         {t('Directory claims')}
       </h2>
-      {status && <p role="status">{t(status)}</p>}
+      <p role="status" className={announcement ? undefined : 'visually-hidden'}>
+        {announcement && t(announcement)}
+      </p>
       {read.kind === 'loading' && <PageSkeleton label="Loading directory claims…" />}
-      {read.kind === 'forbidden' && (
-        <p role="status">{t('Directory claim settings are unavailable in this team.')}</p>
-      )}
       {(read.kind === 'failed' || error) && (
         <div className="alert alert-error notice">
           <p role="alert">

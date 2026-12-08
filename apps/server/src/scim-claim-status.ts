@@ -59,21 +59,26 @@ export async function listScimClaimStatus(
         entry.linked_user_id, lower(btrim(entry.work_email)) AS entry_mailbox,
         claim.id AS claim_id, lower(btrim(claim.work_email)) AS mailbox,
         claim.expires_at, claim.completed_at, claim.invalidated_at
-      FROM scim_users AS entry
-      JOIN LATERAL (
-        SELECT claim.id, claim.purpose, claim.invitation_id, claim.work_email,
-          claim.expires_at, claim.completed_at, claim.invalidated_at
+      FROM (
+        SELECT claim.*
         FROM scim_user_claims AS claim
-        WHERE claim.organization_id = entry.organization_id
-          AND claim.connection_id = entry.connection_id AND claim.scim_user_id = entry.id
-        ORDER BY claim.created_at DESC, claim.id DESC
-        LIMIT 1
-      ) AS claim ON claim.purpose = 'sso_enrollment' AND claim.invitation_id IS NULL
-      WHERE entry.organization_id = ${organizationId}::uuid
-        AND entry.connection_id = ${connectionId}::uuid
-        AND (${cursor ?? null}::uuid IS NULL OR entry.id > ${cursor ?? null}::uuid)
-      ORDER BY entry.id
-      LIMIT ${pageSize + 1}
+        WHERE claim.organization_id = ${organizationId}::uuid
+          AND claim.connection_id = ${connectionId}::uuid
+          AND claim.purpose = 'sso_enrollment' AND claim.invitation_id IS NULL
+          AND (${cursor ?? null}::uuid IS NULL OR claim.scim_user_id > ${cursor ?? null}::uuid)
+          -- A newer claim of any purpose supersedes this enrollment claim.
+          AND NOT EXISTS (
+            SELECT 1 FROM scim_user_claims AS newer
+            WHERE newer.organization_id = claim.organization_id
+              AND newer.connection_id = claim.connection_id AND newer.scim_user_id = claim.scim_user_id
+              AND (newer.created_at, newer.id) > (claim.created_at, claim.id)
+          )
+        ORDER BY claim.scim_user_id
+        LIMIT ${pageSize + 1}
+      ) AS claim
+      JOIN scim_users AS entry
+        ON entry.organization_id = claim.organization_id AND entry.connection_id = claim.connection_id
+        AND entry.id = claim.scim_user_id
     ),
     summaries AS (
       SELECT page.*, rivals.ids, EXISTS (

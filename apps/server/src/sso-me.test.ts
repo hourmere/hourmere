@@ -332,11 +332,17 @@ describe.skipIf(!process.env.DATABASE_URL)('SSO /me projection', () => {
     const client = await owned.pool.connect()
     let localSession: string
     let claimAttempt: Record<string, unknown>
+    let connection: Record<string, unknown>
+    let boundProvider: Record<string, unknown>
     try {
       await client.query('BEGIN')
-      await insert(client, 'scim_connections', {
+      boundProvider = await insert(client, 'sso_providers', {
+        ...oidcProviderValues(f.team),
+        enabled: true,
+      })
+      connection = await insert(client, 'scim_connections', {
         organization_id: f.team,
-        sso_provider_id: f.provider.id,
+        sso_provider_id: boundProvider.id,
       })
       localSession = await session(client, f.member)
       await client.query('UPDATE auth.session SET "activeOrganizationId"=$1 WHERE id=$2', [
@@ -345,6 +351,8 @@ describe.skipIf(!process.env.DATABASE_URL)('SSO /me projection', () => {
       ])
       claimAttempt = await insert(client, 'sso_attempts', {
         ...linkAttemptValues(f),
+        provider_id: boundProvider.id,
+        provider_revision: boundProvider.revision,
         session_id: localSession,
         operation: OIDC_COMPLETE_SCIM_CLAIM,
         browser_binding_digest: sha256(browser),
@@ -365,10 +373,10 @@ describe.skipIf(!process.env.DATABASE_URL)('SSO /me projection', () => {
       return sso
     }
 
-    // There are no SCIM User or claim rows. The entry point depends on the binding alone.
+    // The member has a link to another provider and no SCIM User or claim rows.
     const eligible = await summary()
     expect(eligible).toMatchObject({
-      scimClaimProviderId: f.provider.id,
+      scimClaimProviderId: boundProvider.id,
       attempts: [{ id: claimAttempt.id, phase: 'completion', scimEnrollment: true }],
     })
     expect(eligible).not.toHaveProperty('scimClaimManagement')
@@ -393,5 +401,38 @@ describe.skipIf(!process.env.DATABASE_URL)('SSO /me projection', () => {
     expect(managed).not.toHaveProperty('scimClaimProviderId')
     const otherTeam = { ...member, organization: { ...member.organization, id: f.otherTeam } }
     expect(await summary(otherTeam)).toBeUndefined()
+
+    const entry = await deps.db
+      .insertInto('scim_users')
+      .values({
+        organization_id: f.team,
+        connection_id: connection.id as string,
+        user_name: 'synthetic-directory-member',
+        linked_user_id: f.member,
+        linked_member_id: f.memberMember,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    const attached = await summary()
+    expect(attached).not.toHaveProperty('scimClaimProviderId')
+    expect(attached).toMatchObject({ attempts: [] })
+
+    // Retired directory rows do not prevent a new attachment.
+    await deps.db
+      .updateTable('scim_users')
+      .set({ active: false, retired_at: new Date() })
+      .where('id', '=', entry.id)
+      .executeTakeFirstOrThrow()
+    expect(await summary()).toMatchObject({ scimClaimProviderId: boundProvider.id })
+
+    const linkClient = await owned.pool.connect()
+    try {
+      await link({ ...f, db: linkClient }, f.member, boundProvider)
+    } finally {
+      linkClient.release()
+    }
+    const linked = await summary()
+    expect(linked).not.toHaveProperty('scimClaimProviderId')
+    expect(linked).toMatchObject({ attempts: [] })
   })
 })

@@ -3061,7 +3061,7 @@ export interface paths {
         };
         /**
          * Read the active team’s SCIM-to-SSO provider binding
-         * @description Requires a current verified owner or administrator browser session in the path team. Omit Authorization. A team without a SCIM connection has null connectionId, providerId and revision. The explicit enrollment fixture adds at most 25 latest invitation-free SSO claims scoped to the connection in SCIM User ID order. Follow nextCursor as cursor in the same team. Pages reflect the database clock when read. No mailboxes, local account identifiers or invitation details are returned.
+         * @description Requires a current verified owner or administrator browser session in the path team. Omit Authorization. A team without a SCIM connection has null connectionId, providerId and revision. When directory claims are enabled, claims lists up to 25 latest invitation-free SSO enrollment claims for the connection in SCIM User ID order. Follow nextCursor as cursor in the same team. Pages reflect the database clock when read. No mailboxes, local account identifiers or invitation details are returned.
          */
         get: operations["getScimSsoBinding"];
         /**
@@ -8856,13 +8856,13 @@ export interface components {
             }[];
             requireSso: boolean;
             /**
-             * @description Directory claim settings are available to a manager of this fixture team.
+             * @description Directory claim settings are enabled and available to this team manager.
              * @enum {boolean}
              */
             scimClaimManagement?: true;
             /**
              * Format: uuid
-             * @description The bound OIDC provider available for explicit directory attachment. This field does not depend on whether a matching claim exists.
+             * @description The bound OIDC provider available for explicit directory attachment to an eligible team member. This field does not depend on whether a matching claim exists.
              */
             scimClaimProviderId?: string;
         };
@@ -9933,6 +9933,7 @@ export interface components {
             revision: number | null;
         };
         ScimSsoBindingRead: components["schemas"]["ScimSsoBinding"] & {
+            /** @description Present only when directory claims are enabled. */
             claims?: {
                 items: {
                     /** Format: uuid */
@@ -16876,7 +16877,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Safe binding metadata and fixture-only claim status */
+            /** @description Binding metadata and optional directory claim status */
             200: {
                 headers: {
                     [name: string]: unknown;

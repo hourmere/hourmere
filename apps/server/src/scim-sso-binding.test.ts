@@ -564,6 +564,19 @@ describe.skipIf(!databaseUrl)('SCIM-to-SSO provider binding HTTP', () => {
     const foreignConnectionId = await connection(fixture.otherTeam)
     const mailbox = 'foreign-match@example.test'
     await directoryEntry(foreignConnectionId, mailbox, { team: fixture.otherTeam })
+    const supersededMailbox = 'superseded@example.test'
+    const superseded = await directoryEntry(connectionId, supersededMailbox, { invalidated: true })
+    await db
+      .insertInto('scim_user_claims')
+      .values({
+        organization_id: fixture.team,
+        connection_id: connectionId,
+        scim_user_id: superseded.scimUserId,
+        work_email: supersededMailbox,
+        purpose: 'invitation',
+        expires_at: sql<Date>`clock_timestamp() + interval '1 hour'`,
+      })
+      .execute()
     const entries = [await directoryEntry(connectionId, mailbox)]
     for (let index = 0; index < 27; index++)
       entries.push(await directoryEntry(connectionId, `private-${index}@example.test`))

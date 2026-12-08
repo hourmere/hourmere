@@ -12,11 +12,11 @@ export const MeSso = z
   .object({
     requireSso: z.boolean(),
     scimClaimManagement: z.literal(true).optional().openapi({
-      description: 'Directory claim settings are available to a manager of this fixture team.',
+      description: 'Directory claim settings are enabled and available to this team manager.',
     }),
     scimClaimProviderId: z.uuid().optional().openapi({
       description:
-        'The bound OIDC provider available for explicit directory attachment. This field does not depend on whether a matching claim exists.',
+        'The bound OIDC provider available for explicit directory attachment to an eligible team member. This field does not depend on whether a matching claim exists.',
     }),
     providers: z.array(
       z.object({
@@ -98,7 +98,7 @@ export async function readSsoMe(
         AND s."expiresAt" > statement_timestamp()
         AND (NOT ${policy?.require_sso ?? false}::boolean OR u."emailVerified")
     ), directory AS (
-      SELECT sc.sso_provider_id
+      SELECT sc.id AS connection_id, sc.sso_provider_id
       FROM caller c
       JOIN scim_connections sc ON sc.organization_id = c.organization_id
       WHERE ${claimsEnabled}::boolean AND c.verified
@@ -109,6 +109,16 @@ export async function readSsoMe(
       JOIN sso_providers p ON p.id = d.sso_provider_id AND p.organization_id = c.organization_id
       WHERE p.protocol = 'oidc' AND p.enabled AND p.retired_at IS NULL
         AND NOT EXISTS (SELECT FROM sso_browser_proofs b WHERE b.session_id = c.session_id)
+        AND NOT EXISTS (
+          SELECT FROM scim_users u
+          WHERE u.organization_id = c.organization_id AND u.connection_id = d.connection_id
+            AND u.linked_user_id = c.user_id AND u.retired_at IS NULL
+        )
+        AND NOT EXISTS (
+          SELECT FROM sso_identity_links l
+          WHERE l.organization_id = c.organization_id AND l.provider_id = p.id
+            AND l.user_id = c.user_id AND l.retired_at IS NULL
+        )
     )
     SELECT ${policy?.require_sso ?? false}::boolean AS "requireSso",
       CASE WHEN EXISTS (SELECT FROM directory)

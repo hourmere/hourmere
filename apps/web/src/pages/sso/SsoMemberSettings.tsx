@@ -74,7 +74,10 @@ export function SsoMemberSettings({
     ({ id, protocol }) => id === completion?.providerId && protocol !== 'saml',
   )
   const claimProvider = sso?.providers.find(
-    ({ id, protocol }) => id === sso.scimClaimProviderId && protocol !== 'saml',
+    ({ id, protocol }) =>
+      id === sso.scimClaimProviderId &&
+      protocol !== 'saml' &&
+      !sso.links.some(({ providerId }) => providerId === id),
   )
   const claimProviderId = claimProvider?.id
   const operationAvailable = useCallback(
