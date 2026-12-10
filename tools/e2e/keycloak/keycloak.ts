@@ -1,7 +1,8 @@
 import { execFile } from 'node:child_process'
 import { randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { get, request } from 'node:https'
+import type { RequestListener } from 'node:http'
+import { createServer, get, request } from 'node:https'
 import { createServer as createNetServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -737,6 +738,9 @@ export async function startKeycloak({ scim = false } = {}) {
         const connection = keycloakAdmin(origin, certificate, adminSecret)
         return {
           createRealm: realmFactory(origin, certificate, connection),
+          async createHttpsServer(handler: RequestListener) {
+            return createServer({ cert: certificate, key: await readFile(privateKeyPath) }, handler)
+          },
           scimTargetHost: scimPlugin?.host ?? '',
           async createScimRealm() {
             if (!scimPlugin) throw new Error('This Keycloak worker did not enable the SCIM plugin')

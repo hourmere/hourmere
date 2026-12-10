@@ -28,8 +28,12 @@ secret, password and exact callback. It deletes the realm at teardown and checks
 discovery returns 404. The worker removes its container when it exits.
 Team personas use the reserved `company.example.com` domain to satisfy
 the team SSO validator's public DNS syntax. The fixture seeds the verified domain in
-PostgreSQL without a DNS query. Personal sign-in uses `example.test`, an in-memory mail
-sink and fake Google and Microsoft responses.
+PostgreSQL without a DNS query. Personal sign-in uses `example.test` and an in-memory mail
+sink. For Google and Microsoft, an owned HTTPS listener on the same loopback IP checks
+the generated authorization parameters and sends an HTTP redirect to the real Better
+Auth callback on its separate HTTP origin. This follows the cross-scheme navigation
+used by Keycloak and avoids a provisional-target assertion in Linux Playwright WebKit
+1.65.1. The token exchange and user profile are synthetic.
 
 The fixture starts Hourmere in process with production app composition. It leaves both
 protocol settings unset for the positive cases. Both protocols are enabled by default. The

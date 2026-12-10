@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { createServer } from 'node:http'
+import { createServer, type RequestListener } from 'node:http'
 import { getCACertificates, setDefaultCACertificates } from 'node:tls'
 import { fileURLToPath } from 'node:url'
 import { getRequestListener } from '@hono/node-server'
@@ -440,10 +440,52 @@ function mailboxProofSink(deps: Omit<Parameters<typeof deliverMailboxProof>[0], 
   }
 }
 
-/** Fake the personal IdPs at the browser boundary, keeping Better Auth's real callbacks. */
+/** Serve real redirects so the browser can follow the OAuth callback chain. */
+function personalIdpRequest(url: string, code: string): RequestListener {
+  return (request, response) => {
+    const target = URL.parse(request.url ?? '', url)
+    const provider = target?.pathname.slice(1)
+    if (
+      !target ||
+      request.method !== 'GET' ||
+      (provider !== 'google' && provider !== 'microsoft')
+    ) {
+      response.writeHead(404).end()
+      return
+    }
+    const callback = new URL(`/api/auth/callback/${provider}`, url)
+    const state = target.searchParams.get('state')
+    if (
+      target.searchParams.get('redirect_uri') !== callback.href ||
+      !state ||
+      !target.searchParams.get('code_challenge')
+    ) {
+      response.writeHead(400).end()
+      return
+    }
+    callback.search = new URLSearchParams({ state, code }).toString()
+    response
+      .writeHead(302, {
+        Location: callback.href,
+        'Referrer-Policy': 'no-referrer',
+        'Cache-Control': 'no-store',
+      })
+      .end()
+  }
+}
+
+const personalProviderOrigins = {
+  google: 'https://accounts.google.com',
+  microsoft: 'https://login.microsoftonline.com',
+}
+
 async function guardBrowser(
   context: BrowserContext,
-  { url, idpOrigin, personalCode }: { url: string; idpOrigin: string; personalCode: string },
+  {
+    url,
+    idpOrigin,
+    personalIdpOrigin,
+  }: { url: string; idpOrigin: string; personalIdpOrigin: string },
 ) {
   let externalRequests = 0
   const failedNavigations = new Set<string>()
@@ -465,29 +507,9 @@ async function guardBrowser(
   })
   await context.route('**/*', async (route) => {
     const request = route.request()
-    const target = new URL(request.url())
-    if (target.origin === url || target.origin === idpOrigin) return route.continue()
-    const provider =
-      target.origin === 'https://accounts.google.com'
-        ? 'google'
-        : target.origin === 'https://login.microsoftonline.com'
-          ? 'microsoft'
-          : undefined
-    if (provider && request.isNavigationRequest()) {
-      const callback = new URL(`/api/auth/callback/${provider}`, url)
-      expect(target.searchParams.get('redirect_uri') === callback.href).toBe(true)
-      expect(target.searchParams.has('state')).toBe(true)
-      expect(target.searchParams.has('code_challenge')).toBe(true)
-      callback.search = new URLSearchParams({
-        state: target.searchParams.get('state') ?? '',
-        code: personalCode,
-      }).toString()
-      return route.fulfill({
-        contentType: 'text/html',
-        headers: { 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' },
-        body: `<!doctype html><script>location.replace(${JSON.stringify(callback.href).replaceAll('<', '\\u003c')})</script>`,
-      })
-    }
+    const { origin } = new URL(request.url())
+    if (origin === url || origin === idpOrigin) return route.continue()
+    if (origin === personalIdpOrigin && request.isNavigationRequest()) return route.continue()
     externalRequests++
     return route.abort('blockedbyclient')
   })
@@ -610,6 +632,7 @@ export const test = base.extend<
       if (!bootstrap) throw new Error('Keycloak tests require HOURMERE_E2E_BOOTSTRAP_URL')
       const owned = await createTestDatabase(bootstrap, undefined, { tag: 'keycloak' })
       let listener: OwnedListener | undefined
+      let personalIdp: OwnedListener | undefined
       let dedicated: KeycloakContainer | undefined
       let closeRealm: (() => Promise<void>) | undefined
       let authPool: ReturnType<typeof createAuthPool> | undefined
@@ -651,6 +674,13 @@ export const test = base.extend<
         const { personal, teamId, invitationId } = seeded
         const secret = randomBytes(32).toString('base64')
         const personalCode = randomBytes(24).toString('base64url')
+        personalIdp = await listenOwned(
+          await container.createHttpsServer(personalIdpRequest(url, personalCode)),
+        )
+        const personalIdpUrl = new URL(personalIdp.url)
+        // Keep the cross-scheme navigation used by Keycloak. A separate hostname
+        // triggers a double provisional target in the pinned Linux WebKit driver.
+        personalIdpUrl.protocol = 'https:'
         const client = {
           clientId: 'fixture-personal',
           clientSecret: randomBytes(32).toString('base64url'),
@@ -736,7 +766,19 @@ export const test = base.extend<
               mail.set(email, link)
             },
           })
-          for (const provider of (await auth.$context).socialProviders)
+          for (const provider of (await auth.$context).socialProviders) {
+            const id: string = provider.id
+            if (id !== 'google' && id !== 'microsoft')
+              throw new Error('Unexpected personal fixture OAuth provider')
+            const createAuthorizationURL = provider.createAuthorizationURL.bind(provider)
+            provider.createAuthorizationURL = async (options) => {
+              const authorization = await createAuthorizationURL(options)
+              if (authorization.origin !== personalProviderOrigins[id])
+                throw new Error('Unexpected personal fixture OAuth origin')
+              const mock = new URL(`/${id}`, personalIdpUrl)
+              mock.search = authorization.search
+              return mock
+            }
             provider.validateAuthorizationCode = async ({ code, codeVerifier, redirectURI }) => {
               if (
                 code !== personalCode ||
@@ -746,6 +788,7 @@ export const test = base.extend<
                 throw new Error('Unexpected personal fixture OAuth exchange')
               return { accessToken: personalCode, scopes: ['openid', 'profile', 'email'] }
             }
+          }
           const app = createApp(
             productionAppOptions({
               config,
@@ -804,7 +847,7 @@ export const test = base.extend<
         const { assertNoExternalRequests, failedNavigations } = await guardBrowser(context, {
           url,
           idpOrigin: issuer.origin,
-          personalCode,
+          personalIdpOrigin: personalIdpUrl.origin,
         })
         await use({
           url,
@@ -876,8 +919,12 @@ export const test = base.extend<
           try {
             await listener?.close()
           } finally {
-            const peer = await samlPeer?.catch(() => undefined)
-            await peer?.close()
+            try {
+              await personalIdp?.close()
+            } finally {
+              const peer = await samlPeer?.catch(() => undefined)
+              await peer?.close()
+            }
           }
         } finally {
           setDefaultCACertificates(previousCAs)
