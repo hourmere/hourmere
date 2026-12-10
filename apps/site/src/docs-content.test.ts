@@ -569,6 +569,10 @@ describe('complete public documentation', () => {
         ?.trimEnd()
       expect(webhookEventPolicy).toBeDefined()
       expect(attendancePolicy).toBeDefined()
+      const recurrencePolicy = source
+        .match(/^### Event-type recurrence\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
+        ?.trimEnd()
+      expect(recurrencePolicy).toBeDefined()
       const fieldPolicy = source.match(/An optional `field` string[\s\S]*?older servers\./)?.[0]
       const scopePolicy = source
         .match(/^### API key scopes\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
@@ -616,6 +620,8 @@ describe('complete public documentation', () => {
           activityPolicy,
           '',
           attendancePolicy,
+          '',
+          recurrencePolicy,
           '',
           '### Validation error fields',
           '',
