@@ -125,6 +125,35 @@ describe('CalDAV calendar connection', () => {
     expect((screen.getByLabelText('CalDAV app password') as HTMLInputElement).value).toBe('')
   })
 
+  it('suggests the iCloud preset for iCloud URLs entered under Other CalDAV server', async () => {
+    fakeApi({
+      ...signedIn,
+      ...profile(),
+      'GET /api/v1/calendar-connections': () => list(),
+    })
+    renderApp('/app/calendars')
+    await userEvent.click(await screen.findByRole('button', { name: 'Connect CalDAV' }))
+    const user = userEvent.setup()
+    const provider = screen.getByLabelText('CalDAV provider')
+    const server = screen.getByLabelText('CalDAV server URL')
+    const hint = 'Choose the iCloud preset to discover your calendars.'
+
+    expect(screen.queryByText(hint)).toBeNull()
+    await user.selectOptions(provider, 'generic')
+    await user.type(server, 'https://caldav.icloud.com/')
+    expect(screen.getByRole('textbox', { name: 'CalDAV server URL', description: hint })).toBe(
+      server,
+    )
+
+    await user.clear(server)
+    await user.type(server, 'https://P123-CALDAV.ICLOUD.COM:443/calendars/')
+    expect(screen.getByText(hint)).toBeDefined()
+
+    await user.clear(server)
+    await user.type(server, 'https://caldav.icloud.com.example.org/')
+    expect(screen.queryByText(hint)).toBeNull()
+  })
+
   it('cancels pending discovery and ignores a late response without restoring credentials', async () => {
     const response = later()
     fakeApi({
@@ -187,7 +216,7 @@ describe('CalDAV calendar connection', () => {
         json(503, { message: 'private-provider-body' }),
     })
     renderApp('/app/calendars')
-    await screen.findByText('Needs attention')
+    await screen.findByText('Reconnect required')
     await userEvent.click(screen.getByRole('button', { name: 'Reconnect CalDAV' }))
     expect((screen.getByLabelText('CalDAV username') as HTMLInputElement).value).toBe('')
     const user = await fill()
@@ -202,6 +231,26 @@ describe('CalDAV calendar connection', () => {
       connectionId: id,
     })
     expect(screen.getByRole('button', { name: 'Save CalDAV connection' })).toBeDefined()
+  })
+
+  it('shows the reconnect action after sync detects an iCloud shard change', async () => {
+    let current = connection
+    fakeApi({
+      ...signedIn,
+      ...profile(),
+      'GET /api/v1/calendar-connections': () => list([current]),
+      [`POST /api/v1/calendars/${calendarId}/sync`]: () => {
+        current = { ...connection, status: 'needs_reauth' }
+        return json(409, { error: 'caldav_reconnect_required' })
+      },
+    })
+    renderApp('/app/calendars')
+    await userEvent.click(await screen.findByRole('button', { name: 'Sync now' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('Reconnect CalDAV')
+    await screen.findByText('Reconnect required')
+    expect(screen.getByRole('button', { name: 'Sync now' }).matches(':disabled')).toBe(true)
+    await userEvent.click(screen.getByRole('button', { name: 'Reconnect CalDAV' }))
+    expect(screen.getByRole('heading', { name: 'Reconnect CalDAV' })).toBeDefined()
   })
 
   it('supports conflict and write selection for writable CalDAV calendars and confirms disconnect retention', async () => {
@@ -289,6 +338,10 @@ describe('CalDAV calendar connection', () => {
     renderApp('/app/calendars')
     await userEvent.click(await screen.findByRole('button', { name: '连接 CalDAV' }))
     const user = userEvent.setup()
+    await user.selectOptions(screen.getByLabelText('CalDAV 服务商'), 'generic')
+    await user.type(screen.getByLabelText('CalDAV 服务器网址'), 'https://caldav.icloud.com/')
+    expect(screen.getByText('请选择 iCloud 预设，以便查找你的日历。')).toBeDefined()
+    await user.selectOptions(screen.getByLabelText('CalDAV 服务商'), 'icloud')
     await user.type(screen.getByLabelText('CalDAV 用户名'), 'synthetic-user')
     await user.type(screen.getByLabelText('CalDAV 应用专用密码'), 'synthetic-password')
     await user.click(screen.getByRole('button', { name: '发现日历' }))

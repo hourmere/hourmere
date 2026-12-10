@@ -287,7 +287,7 @@ describe.skipIf(!url)('Google busy and booking synchronization (real Postgres)',
         code: 'calendar_not_found',
       })
       await expect(refreshCalendarList(deps, principal, connectionId)).rejects.toMatchObject({
-        code: 'calendar_connection_not_found',
+        code: 'session_required',
       })
       expect(provider.calls).toHaveLength(calls)
     },

@@ -119,6 +119,10 @@ Routing operations return `routing_forms_disabled` while routing is off.
 
 Team booking bulk cancellation preview, confirmation and status return 404 until release.
 
+Calendar connection lists for API keys omit CalDAV connections and any CalDAV booking destination.
+An API key can refresh only the owner's Google or Microsoft connection. Other connection IDs
+return `403 session_required` on refresh.
+
 <!-- api-key-scope-table:start -->
 
 ### Operation groups

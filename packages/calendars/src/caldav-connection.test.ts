@@ -191,7 +191,7 @@ describe.skipIf(!process.env.DATABASE_URL)('internal CalDAV connection persisten
         start: '2026-11-16T10:00:00Z',
         end: '2026-11-17T10:00:00Z',
       }),
-    ).rejects.toMatchObject({ code: 'destination_refused' })
+    ).rejects.toMatchObject({ code: 'shard_changed' })
     expect(redirect).toHaveBeenCalledOnce()
     expect(redirect.mock.calls[0]).toEqual([expect.objectContaining({ url: `${origin}${path}` })])
 
@@ -205,7 +205,7 @@ describe.skipIf(!process.env.DATABASE_URL)('internal CalDAV connection persisten
         etag: null,
       })
     await expect(put(origin)).resolves.toEqual({ etag: '"one"' })
-    await expect(put(otherOrigin)).rejects.toMatchObject({ code: 'destination_refused' })
+    await expect(put(otherOrigin)).rejects.toMatchObject({ code: 'shard_changed' })
     expect(transport).toHaveBeenCalledOnce()
   })
   it('snapshots mutable caller credentials and selection before discovery', async () => {

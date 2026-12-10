@@ -579,20 +579,22 @@ export async function writeCalDavBooking(
           await trx
             .updateTable('calendar_connections')
             .set({
-              last_error:
-                failure.code === 'unauthorized'
-                  ? 'needs_reauth'
-                  : failure.code === 'forbidden'
-                    ? 'permissions_missing'
-                    : 'provider_unavailable',
-              ...(failure.code === 'unauthorized' ? { status: 'needs_reauth' } : {}),
+              last_error: failure.requiresReconnect
+                ? 'needs_reauth'
+                : failure.code === 'forbidden'
+                  ? 'permissions_missing'
+                  : 'provider_unavailable',
+              ...(failure.requiresReconnect ? { status: 'needs_reauth' } : {}),
             })
             .where('id', '=', connection.id)
             .execute()
           return failure
         }
       })
-      if (failure && (!failed || ['unauthorized', 'forbidden', 'conflict'].includes(failed.code)))
+      if (
+        failure &&
+        (!failed || failed.requiresReconnect || ['forbidden', 'conflict'].includes(failed.code))
+      )
         failed = failure
     } catch (error) {
       failed = sanitized(error)

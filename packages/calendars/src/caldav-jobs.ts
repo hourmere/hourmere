@@ -17,8 +17,7 @@ export function calDavSyncJob(deps: CalDavSyncDeps) {
       try {
         await syncCalDavCalendar(deps, calendarId, signal)
       } catch (error) {
-        // Reconnect is required; retries cannot repair rejected credentials.
-        if (error instanceof CalDavError && error.code === 'unauthorized') return
+        if (error instanceof CalDavError && error.requiresReconnect) return
         throw error
       }
     },

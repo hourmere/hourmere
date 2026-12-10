@@ -1,4 +1,9 @@
-import { type CalDavTransport, createCalDavDiscovery } from '@hourmere/calendars/caldav'
+import {
+  type CalDavTransport,
+  createCalDavCredentialRecord,
+  createCalDavDiscovery,
+  createCalDavSyncClient,
+} from '@hourmere/calendars/caldav'
 import { createDb, type Db } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,6 +21,7 @@ const credentials = {
   username: 'synthetic-private-login',
   password: 'synthetic-private-password',
 }
+type ConnectionInput = typeof credentials & { preset?: 'icloud'; connectionId?: string }
 const path = '/api/v1/calendar-connections/caldav'
 const xml = (href: string, props: string) =>
   `<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>${href}</d:href><d:propstat><d:prop>${props}</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>`
@@ -30,7 +36,8 @@ describe.skipIf(!process.env.DATABASE_URL)('CalDAV browser HTTP boundary (real P
     enqueue: ReturnType<typeof vi.fn<(calendarId: string, transaction: Db) => Promise<void>>>,
     recover: ReturnType<typeof vi.fn<(connectionId: string, transaction: Db) => Promise<void>>>,
     rejected: boolean,
-    removed: boolean
+    removed: boolean,
+    shardOrigin: string | null
   beforeAll(async () => {
     database = await createTestDatabase(process.env.DATABASE_URL as string)
     db = createDb(database.pool)
@@ -60,11 +67,16 @@ describe.skipIf(!process.env.DATABASE_URL)('CalDAV browser HTTP boundary (real P
     await db.deleteFrom('calendar_connections').execute()
     rejected = false
     removed = false
+    shardOrigin = null
     enqueue = vi.fn(async () => {})
     recover = vi.fn(async () => {})
     transport = vi.fn(async (request) => {
       if (rejected) return { status: 401, body: credentials.password }
       const pathname = new URL(request.url).pathname
+      if (request.method === 'REPORT')
+        return { status: 207, body: '<d:multistatus xmlns:d="DAV:"/>' }
+      if (request.method === 'PROPFIND' && pathname.endsWith('/events/'))
+        return { status: 207, body: xml(pathname, '') }
       return {
         status: 207,
         body:
@@ -76,7 +88,7 @@ describe.skipIf(!process.env.DATABASE_URL)('CalDAV browser HTTP boundary (real P
             : pathname === '/principal/'
               ? xml(
                   pathname,
-                  '<c:calendar-home-set><d:href>/calendars/</d:href></c:calendar-home-set>',
+                  `<c:calendar-home-set><d:href>${shardOrigin ?? ''}/calendars/</d:href></c:calendar-home-set>`,
                 )
               : removed
                 ? '<d:multistatus xmlns:d="DAV:"/>'
@@ -90,11 +102,7 @@ describe.skipIf(!process.env.DATABASE_URL)('CalDAV browser HTTP boundary (real P
       db,
       caldav: {
         discoveryClient: createCalDavDiscovery(transport),
-        syncClient: {
-          sync: async () => {
-            throw new Error('unexpected sync')
-          },
-        },
+        syncClient: createCalDavSyncClient(transport),
         encryptionKey: TEST_CALENDAR_KEY,
         enqueueSync: enqueue,
         enqueueWritebackRecovery: recover,
@@ -143,19 +151,19 @@ describe.skipIf(!process.env.DATABASE_URL)('CalDAV browser HTTP boundary (real P
         ? {}
         : { body: typeof body === 'string' ? body : JSON.stringify(body) }),
     })
-  async function discover() {
-    const response = await request(`${path}/discover`)
+  async function discover(input: ConnectionInput = credentials) {
+    const response = await request(`${path}/discover`, 'POST', input)
     expect(response.status).toBe(200)
     return (await response.json()) as {
       calendars: { key: string; displayName: string; canWrite: boolean }[]
     }
   }
-  async function save() {
-    const { calendars } = await discover()
+  async function save(connection: ConnectionInput = credentials) {
+    const { calendars } = await discover(connection)
     const key = calendars[0]?.key
     if (!key) throw new Error('Expected discovered calendar')
     const input = {
-      ...credentials,
+      ...connection,
       calendarKeys: [key],
       conflictCalendarKeys: [key],
       destinationCalendarKey: key,
@@ -342,7 +350,67 @@ describe.skipIf(!process.env.DATABASE_URL)('CalDAV browser HTTP boundary (real P
       await db.selectFrom('calendars').select('id').where('connection_id', '=', id).execute(),
     ).toEqual([{ id: before.id }])
   })
-  it('refuses agent changes to CalDAV selections, sync, destination and disconnect', async () => {
+  it('requires the owner to reconnect after an iCloud shard mismatch and resumes sync after rediscovery', async () => {
+    shardOrigin = 'https://p120-caldav.icloud.com'
+    const input = {
+      ...credentials,
+      serverUrl: 'https://caldav.icloud.com/',
+      preset: 'icloud' as const,
+    }
+    const { id } = await save(input)
+    const calendar = await db
+      .selectFrom('calendars')
+      .select('id')
+      .where('connection_id', '=', id)
+      .executeTakeFirstOrThrow()
+    const sync = `/api/v1/calendars/${calendar.id}/sync`
+    expect((await request(sync, 'POST', {})).status).toBe(204)
+
+    // Simulate a stale shard pin for the existing collection.
+    const stale = createCalDavCredentialRecord(
+      Buffer.from(TEST_CALENDAR_KEY, 'base64'),
+      owner.user.id,
+      input,
+      id,
+      { shardOrigin: 'https://p57-caldav.icloud.com' },
+    )
+    await db
+      .updateTable('calendar_connections')
+      .set({ credentials: stale.credentials })
+      .where('id', '=', id)
+      .execute()
+    transport.mockClear()
+    const failed = await request(sync, 'POST', {})
+    expect(failed.status).toBe(409)
+    expect(await failed.json()).toEqual({ error: 'caldav_reconnect_required' })
+    expect(transport).not.toHaveBeenCalled()
+    const listed = await request('/api/v1/calendar-connections', 'GET')
+    expect(await listed.json()).toMatchObject({
+      data: [
+        {
+          id,
+          status: 'needs_reauth',
+          lastError: 'needs_reauth',
+          calendars: [{ id: calendar.id, syncError: 'needs_reauth' }],
+        },
+      ],
+    })
+
+    await expect(save({ ...input, connectionId: id })).resolves.toMatchObject({ id })
+    expect((await request(sync, 'POST', {})).status).toBe(204)
+    const recovered = await request('/api/v1/calendar-connections', 'GET')
+    expect(await recovered.json()).toMatchObject({
+      data: [
+        {
+          id,
+          status: 'active',
+          lastError: null,
+          calendars: [{ id: calendar.id, syncError: null }],
+        },
+      ],
+    })
+  })
+  it('refuses agent changes to CalDAV selections, sync, refresh, destination and disconnect', async () => {
     const { id } = await save()
     const calendar = await db
       .selectFrom('calendars')
@@ -350,6 +418,22 @@ describe.skipIf(!process.env.DATABASE_URL)('CalDAV browser HTTP boundary (real P
       .where('connection_id', '=', id)
       .executeTakeFirstOrThrow()
     const headers = { authorization: 'Bearer synthetic', cookie: '', origin: '' }
+    const refresh = `/api/v1/calendar-connections/${id}/refresh`
+    const hiddenRefresh = await request(refresh, 'POST', {}, headers)
+    const missingRefresh = await request(
+      '/api/v1/calendar-connections/a0000000-0000-7000-8000-000000000001/refresh',
+      'POST',
+      {},
+      headers,
+    )
+    expect(hiddenRefresh.status).toBe(403)
+    expect(missingRefresh.status).toBe(403)
+    const hiddenError = await hiddenRefresh.json()
+    expect(hiddenError).toMatchObject({ error: 'session_required' })
+    expect(await missingRefresh.json()).toEqual(hiddenError)
+    const sessionRefresh = await request(refresh, 'POST', {})
+    expect(sessionRefresh.status).toBe(409)
+    expect(await sessionRefresh.json()).toMatchObject({ error: 'caldav_reconnect_required' })
     for (const [url, method, body] of [
       [`/api/v1/calendars/${calendar.id}`, 'PATCH', { checkConflicts: false }],
       [`/api/v1/calendars/${calendar.id}/sync`, 'POST', {}],

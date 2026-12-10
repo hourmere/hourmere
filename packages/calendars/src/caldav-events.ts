@@ -58,7 +58,7 @@ function date(value: string) {
   if (!/^\d{8}$/.test(value) || value.startsWith('0000')) return invalid()
   return Temporal.PlainDate.from(`${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}`)
 }
-function time(p: Property, zone: string | null | undefined, embeddedZones: Set<string>) {
+function time(p: Property, zone: string | null | undefined) {
   if (!/^\d{8}T\d{6}Z?$/.test(p.value)) return invalid()
   const value = `${date(p.value.slice(0, 8))}T${p.value.slice(9, 11)}:${p.value.slice(11, 13)}:${p.value.slice(13, 15)}`
   if (p.params.has('VALUE') && p.params.get('VALUE') !== 'DATE-TIME') return invalid()
@@ -67,11 +67,12 @@ function time(p: Property, zone: string | null | undefined, embeddedZones: Set<s
     return Temporal.Instant.from(`${value}Z`)
   }
   const tz = p.params.get('TZID') ?? zone
-  // Embedded definitions may override even IANA names. No VTIMEZONE engine exists here.
-  if (!tz || embeddedZones.has(tz) || /^[+-]/.test(tz)) return invalid()
-  return Temporal.PlainDateTime.from(value)
-    .toZonedDateTime(tz, { disambiguation: 'reject' })
-    .toInstant()
+  // Resolve named zones with Temporal's IANA rules, ignoring embedded VTIMEZONE definitions.
+  if (!tz || /^[+-]/.test(tz)) return invalid()
+  const zoned = Temporal.PlainDateTime.from(value).toZonedDateTime(tz, { disambiguation: 'reject' })
+  // Temporal also accepts ISO date-time strings and extracts a zone from them.
+  if (zoned.timeZoneId.toLowerCase() !== tz.toLowerCase()) return invalid()
+  return zoned.toInstant()
 }
 
 /** Consume server-expanded VEVENTs only. Any incomplete/unsupported resource fails the refresh. */
@@ -89,7 +90,6 @@ export function parseCalDavBusy(ical: string, options: CalDavBusyOptions): CalDa
     if (lines.length > 50_000) return invalid()
     const stack: string[] = []
     const events: Property[][] = []
-    const embeddedZones = new Set<string>()
     let event: Property[] | undefined
     let closed = false
     for (const line of lines) {
@@ -113,7 +113,6 @@ export function parseCalDavBusy(ical: string, options: CalDavBusyOptions): CalDa
       } else {
         if (!stack.length) return invalid()
         if (stack.at(-1) === 'VEVENT') event?.push(p)
-        if (stack.at(-1) === 'VTIMEZONE' && p.name === 'TZID') embeddedZones.add(p.value)
       }
     }
     if (!closed || stack.length) return invalid()
@@ -175,8 +174,8 @@ export function parseCalDavBusy(ical: string, options: CalDavBusyOptions): CalDa
         // Preserve dates: availability interprets these in the host schedule timezone.
         result.push({ instanceId, kind: 'all_day', start: from.toString(), end: to.toString() })
       } else {
-        const from = time(first, options.timeZone, embeddedZones)
-        let to = last ? time(last, options.timeZone, embeddedZones) : from
+        const from = time(first, options.timeZone)
+        let to = last ? time(last, options.timeZone) : from
         if (duration) {
           if (!/^P(?:\d+W|(?:\d+D)?(?:T(?:\d+H)?(?:\d+M)?(?:\d+S)?)?)$/.test(duration.value))
             return invalid()

@@ -313,9 +313,11 @@ export async function saveCalendars(
   await removed.execute()
 }
 
+function visibleCalendarProviders(principal: Principal) {
+  return principal.kind === 'session' ? ['google', 'microsoft', 'caldav'] : ['google', 'microsoft']
+}
+
 export async function listCalendarConnections(deps: CalendarDeps, principal: Principal) {
-  const providers =
-    principal.kind === 'session' ? ['google', 'microsoft', 'caldav'] : ['google', 'microsoft']
   const profile = await deps.db
     .selectFrom('profiles')
     .select('destination_calendar_id')
@@ -334,7 +336,7 @@ export async function listCalendarConnections(deps: CalendarDeps, principal: Pri
       'scopes',
     ])
     .where('user_id', '=', principal.user.id)
-    .where('provider', 'in', providers)
+    .where('provider', 'in', visibleCalendarProviders(principal))
     .orderBy('created_at')
     .orderBy('id')
     .execute()
@@ -699,9 +701,13 @@ export async function refreshCalendarList(deps: CalendarDeps, principal: Princip
     .select('provider')
     .where('id', '=', id)
     .where('user_id', '=', principal.user.id)
-    .where('provider', 'in', ['google', 'microsoft', 'caldav'])
+    .where('provider', 'in', visibleCalendarProviders(principal))
     .executeTakeFirst()
-  if (!connection) throw notFound()
+  if (!connection) {
+    // Agent callers receive the same response for absent and hidden connections.
+    requireCalendarSession(principal)
+    throw notFound()
+  }
   if (connection.provider === 'caldav')
     throw new DomainError('conflict', 'caldav_reconnect_required')
   return refreshCalendarProvider(deps, principal, id, connection.provider as CalendarProvider)

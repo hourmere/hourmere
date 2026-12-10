@@ -343,35 +343,38 @@ describe.skipIf(!process.env.DATABASE_URL)('internal CalDAV sync persistence and
         .executeTakeFirst(),
     ).toEqual({ last_error: 'provider_unavailable' })
   })
-  it('stops rejected credential jobs and dispatches only active selected calendars', async () => {
-    const s = await setup()
-    await configureCalDavCalendar(s.deps, s.owner, s.calendar.id, true)
-    s.sync.mockRejectedValue(new CalDavError('unauthorized'))
-    const job = calDavSyncJob(s.deps)
-    expect(job.retry).toEqual({ limit: 5, delaySeconds: 30, backoff: true, maxDelaySeconds: 120 })
-    const run = { id: 'test', attempt: 1, signal: new AbortController().signal }
-    await job.handler({ calendarId: s.calendar.id }, run)
-    await job.handler({ calendarId: s.calendar.id }, run)
-    expect(s.sync).toHaveBeenCalledOnce()
-    expect(
-      await db
-        .selectFrom('calendar_connections')
-        .select('status')
-        .where('id', '=', s.connection.id)
-        .executeTakeFirst(),
-    ).toEqual({ status: 'needs_reauth' })
-    const enqueue = vi.fn(async () => {})
-    await calDavDispatchJob(s.deps, enqueue).handler({}, run)
-    expect(enqueue.mock.calls.flat()).not.toContain(s.calendar.id)
-    const transient = await setup()
-    await configureCalDavCalendar(transient.deps, transient.owner, transient.calendar.id, true)
-    transient.sync.mockRejectedValue(new CalDavError('timeout'))
-    await expect(
-      calDavSyncJob(transient.deps).handler({ calendarId: transient.calendar.id }, run),
-    ).rejects.toMatchObject({ code: 'timeout' })
-    await calDavDispatchJob(s.deps, enqueue).handler({}, run)
-    expect(enqueue).toHaveBeenCalledWith(transient.calendar.id)
-  })
+  it.each(['unauthorized', 'shard_changed'] as const)(
+    'stops jobs after %s and dispatches only active selected calendars',
+    async (code) => {
+      const s = await setup()
+      await configureCalDavCalendar(s.deps, s.owner, s.calendar.id, true)
+      s.sync.mockRejectedValue(new CalDavError(code))
+      const job = calDavSyncJob(s.deps)
+      expect(job.retry).toEqual({ limit: 5, delaySeconds: 30, backoff: true, maxDelaySeconds: 120 })
+      const run = { id: 'test', attempt: 1, signal: new AbortController().signal }
+      await job.handler({ calendarId: s.calendar.id }, run)
+      await job.handler({ calendarId: s.calendar.id }, run)
+      expect(s.sync).toHaveBeenCalledOnce()
+      expect(
+        await db
+          .selectFrom('calendar_connections')
+          .select('status')
+          .where('id', '=', s.connection.id)
+          .executeTakeFirst(),
+      ).toEqual({ status: 'needs_reauth' })
+      const enqueue = vi.fn(async () => {})
+      await calDavDispatchJob(s.deps, enqueue).handler({}, run)
+      expect(enqueue.mock.calls.flat()).not.toContain(s.calendar.id)
+      const transient = await setup()
+      await configureCalDavCalendar(transient.deps, transient.owner, transient.calendar.id, true)
+      transient.sync.mockRejectedValue(new CalDavError('timeout'))
+      await expect(
+        calDavSyncJob(transient.deps).handler({ calendarId: transient.calendar.id }, run),
+      ).rejects.toMatchObject({ code: 'timeout' })
+      await calDavDispatchJob(s.deps, enqueue).handler({}, run)
+      expect(enqueue).toHaveBeenCalledWith(transient.calendar.id)
+    },
+  )
   it('deduplicates selection and dispatch against queued and retrying jobs transactionally', async () => {
     const s = await setup()
     const jobs = createJobs({

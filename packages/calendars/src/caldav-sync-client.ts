@@ -5,8 +5,8 @@ import {
   type CalDavPrivateTarget,
   type CalDavTransport,
   calDavCredentialScope,
-  calDavUrl,
   redactCalDavRequest,
+  resolveCalDavUrl,
   sendCalDav,
 } from './caldav-transport.ts'
 import { children, type Element, first, parse, properties } from './caldav-xml.ts'
@@ -19,6 +19,14 @@ const escapeXml = (value: string) =>
     /[<>&"']/g,
     (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[c] ?? c,
   )
+
+function normalizeCollectionPath(path: string) {
+  return path.replace(/\/$/, '').replace(/%[0-9a-f]{2}/gi, (encoded) => {
+    const character = String.fromCharCode(Number.parseInt(encoded.slice(1), 16))
+    // Keep encoded reserved characters, including slashes, distinct from path delimiters.
+    return /^[A-Za-z0-9._~-]$/.test(character) ? character : encoded.toUpperCase()
+  })
+}
 export interface CalDavSyncCursor {
   syncToken: string | null
   etags: Record<string, string>
@@ -58,22 +66,19 @@ export function createCalDavSyncClient(
         ...(outerSignal ? [outerSignal] : []),
         AbortSignal.timeout(30_000),
       ])
-      const { server, origins, privateTargets } = calDavCredentialScope(
+      const { server, origins, privateTargets, destinationError } = calDavCredentialScope(
         credentials,
         configuredTargets,
         allowedOrigins,
       )
-      function resolve(value: string, base: string) {
-        try {
-          if (!value.isWellFormed() || /[\s\\]/.test(value)) throw new Error()
-          const url = calDavUrl(new URL(value, base).href, privateTargets)
-          if (!origins.has(new URL(url).origin)) throw new Error()
-          return url
-        } catch {
-          throw new CalDavError('destination_refused')
-        }
+      function resolve(value: string, base: string, forRequest = false) {
+        const url = resolveCalDavUrl(value, base, privateTargets)
+        const origin = new URL(url).origin
+        if (!origins.has(origin))
+          throw forRequest ? destinationError(origin) : new CalDavError('destination_refused')
+        return url
       }
-      const calendarUrl = resolve(input.calendarUrl, server)
+      const calendarUrl = resolve(input.calendarUrl, server, true)
       const start = Temporal.Instant.from(input.start)
       const end = Temporal.Instant.from(input.end)
       if (
@@ -134,7 +139,7 @@ export function createCalDavSyncClient(
             response.location &&
             redirects < 3
           ) {
-            url = resolve(response.location, url)
+            url = resolve(response.location, url, true)
             continue
           }
           return { ...response, url }
@@ -198,32 +203,39 @@ export function createCalDavSyncClient(
         .map((name) => `<c:prop name="${name}"/>`)
         .join('')
       const dataProp = `<d:prop><d:getetag/><c:calendar-data><c:comp name="VCALENDAR"><c:prop name="VERSION"/><c:comp name="VEVENT">${eventFields}</c:comp><c:comp name="VTIMEZONE"><c:allprop/><c:allcomp/></c:comp></c:comp><c:expand ${range}/></c:calendar-data></d:prop>`
-      function rows(root: Element, base: string, allowDeletes = false) {
+      function rows(root: Element, base: string, incremental = false) {
+        const collection = new URL(base)
+        const prefix = `${collection.pathname.replace(/\/$/, '')}/`
+        const collectionPath = normalizeCollectionPath(collection.pathname)
         const seen = new Set<string>()
-        return children(root, DAV, 'response').map((row) => {
+        return children(root, DAV, 'response').flatMap((row) => {
           const rawHref = first(row, DAV, 'href')?.text.trim()
           if (!rawHref) throw new CalDavError('invalid_response')
           const href = resolve(rawHref, base)
-          const collection = new URL(base)
           const resource = new URL(href)
+          const collectionRow =
+            incremental && normalizeCollectionPath(resource.pathname) === collectionPath
+          const key = collectionRow ? base : href
           if (
             resource.origin !== collection.origin ||
-            !resource.pathname.startsWith(`${collection.pathname.replace(/\/$/, '')}/`) ||
-            seen.has(href)
+            (!collectionRow && !resource.pathname.startsWith(prefix)) ||
+            seen.has(key)
           )
             throw new CalDavError('invalid_response')
-          seen.add(href)
+          seen.add(key)
           if (seen.size > 2048) throw new CalDavError('invalid_response')
           const status = first(row, DAV, 'status')?.text.trim()
-          if (allowDeletes && /^HTTP\/\d(?:\.\d)? 404(?: |$)/.test(status ?? ''))
-            return { href, deleted: true, etag: '', calendarData: '' }
+          if (incremental && !collectionRow && /^HTTP\/\d(?:\.\d)? 404(?: |$)/.test(status ?? ''))
+            return [{ href, deleted: true, etag: '', calendarData: '' }]
           if (status && !/^HTTP\/\d(?:\.\d)? 200(?: |$)/.test(status))
             throw new CalDavError('invalid_response')
           const props = properties(row)
           const etag = props.find((p) => p.uri === DAV && p.name === 'getetag')?.text.trim()
           if (!etag || etag.length > 1024) throw new CalDavError('invalid_response')
+          // iCloud lists the collection itself as metadata; multiget only returns event resources.
+          if (collectionRow) return []
           const calendarData = props.find((p) => p.uri === CAL && p.name === 'calendar-data')?.text
-          return { href, deleted: false, etag, calendarData }
+          return [{ href, deleted: false, etag, calendarData }]
         })
       }
       const previous = input.previous

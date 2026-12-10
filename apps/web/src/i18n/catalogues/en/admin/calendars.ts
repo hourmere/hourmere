@@ -196,4 +196,6 @@ export const calendars = {
   // iCloud CalDAV
   'Use your Apple Account login and an app-specific password with two-factor authentication enabled. Never enter your primary Apple Account password. Real-account compatibility has not been verified.':
     'Use your Apple Account login and an app-specific password with two-factor authentication enabled. Never enter your primary Apple Account password. Real-account compatibility has not been verified.',
+  'Choose the iCloud preset to discover your calendars.':
+    'Choose the iCloud preset to discover your calendars.',
 } as const

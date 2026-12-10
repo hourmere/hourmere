@@ -254,6 +254,7 @@ export function errorMessage(err: unknown): UiText {
     calendar_connection_needs_reauth: 'Reconnect Google Calendar',
     google_calendar_needs_reauth: 'Reconnect Google Calendar',
     google_calendar_permissions_missing: 'Reconnect before enabling busy times.',
+    caldav_reconnect_required: 'Reconnect CalDAV',
     schedule_is_default: 'Make another schedule the default before deleting this one',
     default_schedule: 'Make another schedule the default before deleting this one',
     default_schedule_required: 'Make another schedule the default before deleting this one',

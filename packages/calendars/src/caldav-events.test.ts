@@ -6,6 +6,27 @@ const event = (body: string) => `BEGIN:VEVENT\r\n${body}\r\nEND:VEVENT`
 const calendar = (...events: string[]) =>
   `BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${events.join('\r\n')}\r\nEND:VCALENDAR\r\n`
 const timed = 'UID:private-uid\r\nDTSTART:20260308T160000Z\r\nDTEND:20260308T170000Z'
+const newYorkEvent = event(
+  'UID:ny-event\r\nDTSTART;TZID=America/New_York:20261214T100000\r\nDTEND;TZID=America/New_York:20261214T110000',
+)
+const newYorkDefinition = [
+  'BEGIN:VTIMEZONE',
+  'TZID:America/New_York',
+  'BEGIN:STANDARD',
+  'DTSTART:20071104T020000',
+  'RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU',
+  'TZOFFSETFROM:-0400',
+  'TZOFFSETTO:-0500',
+  'END:STANDARD',
+  'BEGIN:DAYLIGHT',
+  'DTSTART:20070311T020000',
+  'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU',
+  'TZOFFSETFROM:-0500',
+  'TZOFFSETTO:-0400',
+  'END:DAYLIGHT',
+  'END:VTIMEZONE',
+].join('\r\n')
+const december = { start: '2026-12-14T00:00:00Z', end: '2026-12-16T00:00:00Z' }
 
 describe('expanded CalDAV busy data', () => {
   it('retains only busy data and unfolds content lines', () => {
@@ -94,22 +115,35 @@ describe('expanded CalDAV busy data', () => {
       expect(() => parseCalDavBusy(calendar(event(`${timed}\r\n${rule}`)), options)).toThrow()
     },
   )
-  it('rejects unknown and embedded timezone semantics instead of inventing offsets', () => {
-    const value = event(
-      'UID:custom\r\nDTSTART;TZID=Custom/Private:20260308T090000\r\nDTEND;TZID=Custom/Private:20260308T100000',
+  it('resolves iCloud’s expanded REPORT event with an embedded IANA timezone', () => {
+    expect(parseCalDavBusy(calendar(newYorkDefinition, newYorkEvent), december)).toEqual([
+      {
+        instanceId: '["ny-event",null]',
+        kind: 'timed',
+        start: '2026-12-14T15:00:00Z',
+        end: '2026-12-14T16:00:00Z',
+      },
+    ])
+  })
+  it.each(['with', 'without'])('rejects a custom TZID %s an embedded definition', (definition) => {
+    const data = calendar(
+      ...(definition === 'with' ? [newYorkDefinition, newYorkEvent] : [newYorkEvent]),
     )
-    expect(() => parseCalDavBusy(calendar(value), options)).toThrow()
     expect(() =>
-      parseCalDavBusy(
-        calendar(
-          'BEGIN:VTIMEZONE\r\nTZID:America/New_York\r\nEND:VTIMEZONE',
-          event(
-            'UID:custom\r\nDTSTART;TZID=America/New_York:20260308T090000\r\nDTEND;TZID=America/New_York:20260308T100000',
-          ),
-        ),
-        options,
-      ),
-    ).toThrow()
+      parseCalDavBusy(data.replaceAll('America/New_York', 'Custom/Private'), december),
+    ).toThrow('CalDAV invalid_response')
+  })
+  it.each(['"+05:00"', '"2026-12-14T10:00[America/New_York]"'])(
+    'rejects non-IANA TZID syntax: %s',
+    (tzid) => {
+      expect(() =>
+        parseCalDavBusy(calendar(newYorkEvent.replaceAll('America/New_York', tzid)), december),
+      ).toThrow('CalDAV invalid_response')
+    },
+  )
+  it('rejects an embedded custom TZID that Temporal would parse as an ISO time', () => {
+    const body = calendar(newYorkDefinition, newYorkEvent).replaceAll('America/New_York', 'T1000Z')
+    expect(() => parseCalDavBusy(body, december)).toThrow('CalDAV invalid_response')
   })
   it('fails oversized, malformed, duplicate and invalid resources with sanitized errors', () => {
     for (const input of [

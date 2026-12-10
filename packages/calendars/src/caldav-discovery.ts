@@ -5,8 +5,8 @@ import {
   type CalDavPrivateTarget,
   type CalDavTransport,
   calDavCredentialScope,
-  calDavUrl,
   redactCalDavRequest,
+  resolveCalDavUrl,
   sendCalDav,
 } from './caldav-transport.ts'
 import { children, type Element, first, parse, properties } from './caldav-xml.ts'
@@ -69,18 +69,12 @@ export function createCalDavDiscovery(
         throw new CalDavError('unauthorized')
       const authorization = `Basic ${Buffer.from(`${credentials.username}:${credentials.password}`).toString('base64')}`
       function resolve(value: string, base: string, forRequest = false): string {
-        if (!value.isWellFormed() || /[\s\\]/.test(value))
-          throw new CalDavError('destination_refused')
-        let url: string
-        try {
-          url = calDavUrl(new URL(value, base).href, privateTargets)
-        } catch {
-          throw new CalDavError('destination_refused')
-        }
+        const url = resolveCalDavUrl(value, base, privateTargets)
         const origin = new URL(url).origin
         if (!origins.has(origin)) {
-          if (!forRequest || !icloud || icloudShardOrigin || !icloudShardOriginPattern.test(origin))
+          if (!forRequest || !icloud || !icloudShardOriginPattern.test(origin))
             throw new CalDavError('destination_refused')
+          if (icloudShardOrigin) throw new CalDavError('shard_changed')
           // The outbound transport still checks public DNS and pins TLS before sending credentials.
           icloudShardOrigin = origin
           origins.add(origin)

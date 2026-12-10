@@ -163,6 +163,58 @@ describe('CalDAV bounded busy REPORT protocol', () => {
     expect(result.syncToken).toBe('token-2')
     expect(transport.mock.calls[2]?.[0].body).toContain('<c:expand')
   })
+  it.each(['/cal/', '/%63al'])(
+    'ignores the iCloud collection metadata href %s while applying resource changes',
+    async (collectionHref) => {
+      const delta = xml(
+        row(collectionHref, '&quot;collection-etag&quot;') +
+          row('/cal/a.ics', '&quot;resource-etag&quot;') +
+          '<d:response><d:href>/cal/deleted.ics</d:href><d:status>HTTP/1.1 404 Not Found</d:status></d:response>' +
+          '<d:sync-token>token-2</d:sync-token>',
+      )
+      const { client, transport } = fixture([
+        capabilities(),
+        delta,
+        xml(row('/cal/a.ics', '&quot;resource-etag&quot;', event)),
+      ])
+      const href = 'https://calendar.example.com/cal/a.ics'
+      expect(await client.sync(credentials, { ...input, previous })).toEqual({
+        full: false,
+        syncToken: 'token-2',
+        etags: { [href]: '"resource-etag"' },
+        resources: [
+          { href, etag: '"resource-etag"', calendarData: event.replaceAll('\r\n', '\n') },
+        ],
+        deleted: ['https://calendar.example.com/cal/deleted.ics'],
+        calendarTimezone: null,
+      })
+      expect(transport.mock.calls[2]?.[0].body.match(/<d:href>[^<]*<\/d:href>/g)).toEqual([
+        '<d:href>/cal/a.ics</d:href>',
+      ])
+    },
+  )
+  it.each(['/calendar/', '/cal%2F'])(
+    'still rejects the lookalike collection href %s before multiget',
+    async (href) => {
+      const { client, transport } = fixture([
+        capabilities(),
+        xml(`${row(href, 'collection-etag')}<d:sync-token>token-2</d:sync-token>`),
+      ])
+      await expect(client.sync(credentials, { ...input, previous })).rejects.toMatchObject({
+        code: 'invalid_response',
+      })
+      expect(transport).toHaveBeenCalledTimes(2)
+    },
+  )
+  it('rejects duplicate collection rows after normalization', async () => {
+    const { client } = fixture([
+      capabilities(),
+      xml(`${row('/cal/', 'a')}${row('/%63al', 'b')}<d:sync-token>token-2</d:sync-token>`),
+    ])
+    await expect(client.sync(credentials, { ...input, previous })).rejects.toMatchObject({
+      code: 'invalid_response',
+    })
+  })
   it('invalid token reconciles the entire bounded range', async () => {
     const { client, transport } = fixture([
       capabilities(),

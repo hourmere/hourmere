@@ -215,12 +215,11 @@ export async function syncCalDavCalendar(
         }
       } catch (error) {
         const failure = sanitized(error)
-        const code =
-          failure.code === 'unauthorized'
-            ? 'needs_reauth'
-            : failure.code === 'forbidden'
-              ? 'permissions_missing'
-              : 'provider_unavailable'
+        const code = failure.requiresReconnect
+          ? 'needs_reauth'
+          : failure.code === 'forbidden'
+            ? 'permissions_missing'
+            : 'provider_unavailable'
         await trx
           .updateTable('calendars')
           .set({ sync_error: code })
@@ -230,7 +229,7 @@ export async function syncCalDavCalendar(
           .updateTable('calendar_connections')
           .set({
             last_error: code,
-            ...(failure.code === 'unauthorized' ? { status: 'needs_reauth' } : {}),
+            ...(failure.requiresReconnect ? { status: 'needs_reauth' } : {}),
           })
           .where('id', '=', owner.id)
           .execute()

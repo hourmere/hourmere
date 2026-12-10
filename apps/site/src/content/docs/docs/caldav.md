@@ -23,6 +23,9 @@ verification code. Hourmere sends Basic authentication only over certificate-ver
 | Fastmail | `https://caldav.fastmail.com/`, full username and an app password with calendar access. | Basic plans do not include CalDAV. See [Fastmail’s server settings](https://www.fastmail.help/hc/en-us/articles/1500000278342-Server-names-and-ports). |
 | Other CalDAV server | Your server’s HTTPS DAV URL, username and app password. | The server must support usable VEVENT discovery and expanded event reads. Do not embed credentials in the URL. |
 
+If you enter an iCloud CalDAV URL under **Other CalDAV server**, Hourmere prompts you to
+choose the **iCloud** preset so it can find your calendars.
+
 Behind a TLS proxy, Nextcloud’s `/.well-known/caldav` redirect can downgrade to HTTP and
 drop the installation prefix. Hourmere refuses it and reports the provider unavailable.
 Enter the full `https://<host>[/prefix]/remote.php/dav/` URL or fix the proxy redirect.
@@ -67,13 +70,14 @@ copies do not add attendees, send provider invitations or process RSVPs; Hourmer
 booking notifications continue separately.
 
 **Syncing** means the first refresh is pending; **Last synced** reports the last completed
-refresh. **Needs attention** can mean credentials, permissions, an unsupported response,
+refresh. **Needs attention** can mean permissions, an unsupported response,
 network trouble or a write conflict. It does not mean the calendar is empty. Failed, stale
 or incomplete busy data cannot advertise free slots; the usual readiness and availability
 troubleshooting rules still apply. Unknown or inaccessible status is shown neutrally.
 
-Use **Reconnect** after an app password expires or is revoked, and check your calendar
-choices after discovery. A previously selected calendar missing from discovery stays
+**Reconnect required** appears when an app password is rejected or iCloud moves your account
+to a different server. Use **Reconnect**, then check your calendar choices after discovery.
+A previously selected calendar missing from discovery stays
 unavailable and selected until you explicitly stop checking it on the Calendars page.
 A failed reconnect preserves the previous connection. Successful
 reconnect also queues bounded recovery of previously pinned booking copies, including
@@ -104,8 +108,9 @@ reconnection; changing the key alone is not a supported rotation procedure.
   answers. Subsequent requests use the bootstrap and the saved shard origins.
 - Only the first discovered calendar home is used. Discovery privileges are advisory;
   permissions can change before a read or write.
-- Recurring events require server-side expansion. Unexpanded recurrence, unknown/custom
-  time zones and ambiguous floating times fail the refresh instead of being ignored.
+- Recurring events require server-side expansion. Events with IANA time zone identifiers
+  use IANA time zone rules, including when iCloud includes an embedded time zone definition.
+  Unexpanded recurrence, custom time zone identifiers and ambiguous local times fail sync.
 - No calendar creation, sharing management, CardDAV, tasks, attachments, provider push,
   RSVP processing or scheduling inbox/outbox delivery is implemented.
 - Authentication is Basic with a password over verified HTTPS. Other authentication schemes
@@ -121,6 +126,9 @@ reconnection; changing the key alone is not a supported rotation procedure.
 HTTPS 地址、用户名和应用专用密码。iCloud 需要双重认证和应用专用密码；不要填写
 Apple 主密码或验证码。Nextcloud 保留安装子目录，使用实例提供的 DAV 地址；Fastmail
 使用完整用户名和有日历权限的应用密码，Basic 套餐不提供 CalDAV。
+
+如果在 **其他 CalDAV 服务器** 下填写 iCloud CalDAV 网址，Hourmere 会提示你选择
+**iCloud** 预设，以便查找日历。
 
 如果 TLS 代理后的 Nextcloud 将 `/.well-known/caldav` 重定向到 HTTP 并丢失安装路径前缀，
 Hourmere 会拒绝请求并提示服务商不可用。请填写完整的
@@ -141,6 +149,9 @@ Hourmere 加密保存服务器地址、用户名和密码，只保留忙碌时�
 不保存读取的事件正文、标题或参会者。预约写回不发送提供商邀请，也不处理 RSVP。改期
 更新同一事件，取消有条件地删除；外部修改会保留。更换默认目标不会移动已有预约副本。
 
+应用专用密码被拒绝或 iCloud 将账号迁移到其他服务器时，日历页会提示“需要重新连接”。
+请重新连接，并在发现日历后检查所选日历。
+
 “正在同步”“上次同步”和“需要处理”用于说明状态；未知、错误或权限不足不表示没有
 日历。失败、过期或不完整的忙闲数据不会被当成空闲。断开连接会删除本地凭据、日历及
 同步数据，停止后续同步和写回，但保留提供商中已写入的事件；需要时自行删除，并在
@@ -150,7 +161,8 @@ Hourmere 加密保存服务器地址、用户名和密码，只保留忙碌时�
 可以发现一个精确匹配 `p<1–3 位数字>-caldav.icloud.com` 的分片。分片必须使用 HTTPS 443
 端口，且 DNS 只返回公网地址。后续请求使用引导来源和已保存的分片来源。
 私有 Nextcloud 地址需要运营者配置例外，仍须验证 TLS 证书。仅使用首个日历
-主目录；服务器须展开重复事件，无法解释的时区或重复规则会使同步失败。暂不支持日历
+主目录。服务器须展开重复事件。IANA 时区标识使用系统时区规则，内嵌时区定义不会改变
+这些规则。自定义时区或无法解释的重复规则会使同步失败。暂不支持日历
 创建、共享管理、任务、附件、推送及 RSVP。自托管功能相同，不设托管服务付费门槛。
 
 公网连接使用带点的 DNS 名称和 HTTPS 443 端口。`.local`、`.internal`、`.localhost`、

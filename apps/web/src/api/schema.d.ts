@@ -1489,7 +1489,7 @@ export interface paths {
         put?: never;
         /**
          * Refresh the connected account’s calendar list
-         * @description Requires ownership of the connection. Refreshes an expired access token internally when necessary without granting new access or exposing credentials. Does not fetch events or busy intervals.
+         * @description Refreshes the owner’s Google or Microsoft calendar list and its access token when necessary. CalDAV inventory requires reconnecting in the owner’s browser. Does not fetch events or busy intervals.
          */
         post: operations["refreshCalendarList"];
         delete?: never;
@@ -12759,7 +12759,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin or session_required when the browser session becomes invalid during the request. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin, or session_required for an API key without a matching Google or Microsoft connection or a browser session that expires during the request. insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12777,7 +12777,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The provider calendar integration is disabled, needs reauthorization, lacks permissions or is unavailable */
+            /** @description caldav_reconnect_required, or the provider calendar integration is disabled, needs reauthorization, lacks permissions or is unavailable */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12873,7 +12873,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description caldav_calendar_disabled, caldav_needs_reauth, caldav_provider_unavailable, caldav_connection_identity_changed or calendar_selection_limit */
+            /** @description caldav_calendar_disabled, caldav_needs_reauth, caldav_reconnect_required, caldav_provider_unavailable, caldav_connection_identity_changed or calendar_selection_limit */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12970,7 +12970,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description caldav_calendar_disabled, caldav_needs_reauth or caldav_provider_unavailable */
+            /** @description caldav_calendar_disabled, caldav_needs_reauth, caldav_reconnect_required or caldav_provider_unavailable */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13336,7 +13336,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description calendar_sync_disabled, calendar_events_unreadable, google_calendar_provider_unavailable, microsoft_calendar_provider_unavailable, microsoft_calendar_needs_reauth, microsoft_calendar_permissions_missing, microsoft_calendar_disabled or microsoft_calendar_removed */
+            /** @description calendar_sync_disabled, calendar_events_unreadable, caldav_calendar_disabled, caldav_needs_reauth, caldav_reconnect_required, caldav_provider_unavailable, google_calendar_provider_unavailable, microsoft_calendar_provider_unavailable, microsoft_calendar_needs_reauth, microsoft_calendar_permissions_missing, microsoft_calendar_disabled or microsoft_calendar_removed */
             409: {
                 headers: {
                     [name: string]: unknown;

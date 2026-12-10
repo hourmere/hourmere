@@ -76,6 +76,8 @@ stored credentials are never prefilled. Reconnect must preserve the canonical en
 and username identity; an account/endpoint change requires disconnect and a new connection. Existing list, selection, sync and disconnect
 operations apply the CalDAV owner-session boundary as well. The general connection list
 excludes CalDAV rows and their booking destination for API keys and MCP OAuth.
+API-key calls to the generic refresh endpoint with a CalDAV connection ID return
+`403 session_required`.
 
 `connectCalDav` discovers and saves the chosen inventory; `listCalDavConnections`
 returns only owner-scoped connection IDs/status and calendar IDs, names, colours,
@@ -235,7 +237,8 @@ partial/failed busy sync into an empty, apparently free calendar.
 HTTPS, DNS pinning, exact-origin credential and redirect guards. It discovers advertised
 sync support, captures a token before the initial bounded `calendar-query`, and requests
 server-side `calendar-data/expand`. Later `sync-collection` reports identify changed and
-deleted resources; bounded expanded `calendar-multiget` checks each returned etag against
+deleted resources. Hourmere skips the collection's own etag when iCloud includes it.
+Bounded expanded `calendar-multiget` checks each resource etag against
 the listing before applying changes. Invalid tokens or unsupported sync reports trigger
 a complete bounded reconciliation. Without sync support, each refresh reconciles the
 range and resource etags; ctag alone never proves a snapshot current. Incomplete, oversized,
@@ -265,19 +268,21 @@ failed or stale data cannot advertise free slots.
 The parser consumes expanded instances, including server-resolved RRULE/RDATE/EXDATE
 and RECURRENCE-ID exceptions. Unexpanded recurrence is unsupported and fails the refresh.
 UTC, unambiguous IANA TZID times, and exclusive all-day dates are supported. Floating
-values require an independently verified IANA calendar zone; raw `calendar-timezone`
-VTIMEZONE metadata is not treated as verified. Embedded/custom VTIMEZONE definitions,
-ambiguous or nonexistent local DST times and local calendar-day durations remain
-unsupported unless the server expands them to usable UTC values. Transparent and
-cancelled instances are excluded. Declines are excluded only with independently verified
+values require an independently verified IANA calendar zone. For a named IANA TZID,
+Hourmere uses the installed IANA rules and ignores the embedded VTIMEZONE definition. Custom TZIDs,
+ambiguous or nonexistent local DST times and local calendar-day durations require the
+server to expand them to usable UTC values. Transparent and cancelled instances are
+excluded. Declines are excluded only with independently verified
 calendar-user addresses; this sync service currently supplies none, so a declined event
 conservatively remains busy. Provider usernames are never assumed to be email identities.
 
 内部同步先读取有界且由服务器展开的事件，再使用已声明支持的 sync-collection
-增量报告；令牌失效或服务器不支持时进行有界全量核对。忙碌区间与游标以事务一并
-保存，不保存标题、参会者或原始事件。失败保留旧快照并标记暂时不可用；同一连接
-串行同步。未经验证的浮动时区、未展开的重复规则及无法解释的 VTIMEZONE 会使同步
-失败，不会被当作空闲。尚未验证本人日历地址时，已拒绝邀请仍保守地占用时间。
+增量报告。iCloud 返回的日历集合自身版本标记仅作为元数据处理。令牌失效或服务器不支持时
+进行有界全量核对。IANA 时区标识使用系统时区规则，忽略事件内嵌的 VTIMEZONE 定义。
+自定义时区需要服务器展开为 UTC。忙碌区间与游标以事务一并保存，不保存标题、参会者
+或原始事件。失败保留旧快照并标记暂时不可用。同一连接串行同步。未经验证的浮动时区
+及未展开的重复规则会使同步失败，受影响的时段显示为不可用。尚未验证本人日历地址时，
+已拒绝邀请仍保守地占用时间。
 界面和仅限浏览器会话的 REST 已接入生产任务；MCP/CLI 不接收凭据，真实账号验收仍未完成。
 
 ## Synchronization and booking writes
@@ -335,11 +340,10 @@ A client-side fallback therefore requires a separately reviewed iCalendar parser
 bounded expander, with differential server/client fixtures; until then a server that
 cannot provide usable expanded results is unsupported for busy sync.
 
-Honor embedded `VTIMEZONE` definitions for custom `TZID` values; do not assume every
-TZID is an IANA zone or discard it in favor of the host's zone. UTC instants can be
-consumed directly. Resolve floating local times only with a verified calendar timezone;
-otherwise fail the refresh as ambiguous. Keep all-day dates and exclusive end dates as
-dates, following `calendar_busy`'s existing date-range representation. A future client
+Use IANA rules for known `TZID` values even when the provider embeds `VTIMEZONE` data.
+A custom `TZID` requires the server to return a usable UTC instant. Resolve floating
+local times only with a verified calendar timezone. Keep all-day dates and exclusive end
+dates as dates, following `calendar_busy`'s existing date-range representation. A future client
 parser must handle transition rules and reject unknown zone semantics rather than use
 the machine's timezone. These data forms are defined by
 [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545.html). Initial single-booking writes can
@@ -430,8 +434,11 @@ calendar-home href to one Apple shard. Its normalized host must match
 are normalized and trailing dots are refused. The policy uses public DNS answers only
 and pins a validated address before sending Basic credentials. The discovery result
 pins that exact origin in the encrypted connection. Sync and writeback use the
-bootstrap and saved shard origins. Selecting the preset during an owner-session
-reconnect runs discovery again. Operator origin and private address exceptions apply to
+bootstrap and saved shard origins. If a request needs a different Apple shard, Hourmere
+refuses that destination and pauses sync and booking writes until the owner reconnects.
+On-demand sync reports `409 caldav_reconnect_required` when it detects the change. The connection shows
+`needs_reauth`. Reconnecting with the iCloud preset runs discovery again.
+Operator origin and private address exceptions apply to
 generic CalDAV connections. A collection href alone cannot authorize a shard.
 
 Nextcloud behind a TLS proxy may redirect `/.well-known/caldav` to HTTP and drop the
@@ -443,7 +450,9 @@ Enter the full `https://<host>[/prefix]/remote.php/dav/` URL or fix the proxy re
 `p<1–3 位数字>-caldav.icloud.com`，且使用 HTTPS 443 端口。主机名大写字母会转为小写，
 带尾点的主机名会被拒绝。发送凭据前会校验全部 DNS 结果均为公网地址并固定连接地址。
 加密连接记录保存发现时使用的精确分片来源，后续同步和写回只使用引导来源及已保存的
-分片来源。本人在浏览器会话中重新选择预设并重连时会再次发现。真实 iCloud 验收仍需
+分片来源。请求需要访问其他 Apple 分片时，Hourmere 会暂停同步和预约写回，等待本人重连。
+手动同步检测到分片变更时返回 `409 caldav_reconnect_required`，连接会显示需要重新连接。本人在浏览器会话中
+重新选择预设并重连时会再次发现。真实 iCloud 验收仍需
 账号所有者提供应用专用密码。
 
 TLS 代理后的 Nextcloud 可能将 `/.well-known/caldav` 重定向到 HTTP 并丢失安装路径前缀。

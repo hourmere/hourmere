@@ -48,6 +48,8 @@ async function safe<T>(action: () => Promise<T>): Promise<T> {
     return await action()
   } catch (error) {
     if (error instanceof DomainError) throw error
+    if (error instanceof CalDavError && error.code === 'shard_changed')
+      throw new DomainError('conflict', 'caldav_reconnect_required')
     throw new DomainError(
       'conflict',
       error instanceof CalDavError && error.code === 'unauthorized'
@@ -95,7 +97,7 @@ export function caldavRoutes(deps: CalendarDeps): RouteModule {
             400: 'invalid_request',
             403: 'session_required or a cross-origin write',
             404: 'calendar_connection_not_found',
-            409: 'caldav_calendar_disabled, caldav_needs_reauth or caldav_provider_unavailable',
+            409: 'caldav_calendar_disabled, caldav_needs_reauth, caldav_reconnect_required or caldav_provider_unavailable',
           }),
         },
       }),
@@ -128,7 +130,7 @@ export function caldavRoutes(deps: CalendarDeps): RouteModule {
             400: 'invalid_request or caldav_calendar_selection_invalid',
             403: 'session_required or a cross-origin write',
             404: 'calendar_connection_not_found or profile_not_found',
-            409: 'caldav_calendar_disabled, caldav_needs_reauth, caldav_provider_unavailable, caldav_connection_identity_changed or calendar_selection_limit',
+            409: 'caldav_calendar_disabled, caldav_needs_reauth, caldav_reconnect_required, caldav_provider_unavailable, caldav_connection_identity_changed or calendar_selection_limit',
           }),
         },
       }),

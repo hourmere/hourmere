@@ -478,10 +478,10 @@ export function CalendarsPage() {
                     <span
                       className={`badge${reconnect || permissionReview ? ' badge-danger' : ''}`}
                     >
-                      {connection.provider === 'caldav' && (reconnect || connection.lastError)
-                        ? t('Needs attention')
-                        : reconnect
-                          ? t('Reconnect required')
+                      {reconnect
+                        ? t('Reconnect required')
+                        : connection.provider === 'caldav' && connection.lastError
+                          ? t('Needs attention')
                           : permissionReview
                             ? t('Permissions required')
                             : t('Connected')}

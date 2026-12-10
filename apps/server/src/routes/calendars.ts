@@ -228,7 +228,7 @@ export function calendarRoutes(deps: CalendarDeps): RouteModule {
           ...errorResponses({
             403: `${CROSS_ORIGIN_WRITE} or session_required when the browser session becomes invalid during the request`,
             404: 'calendar_not_found',
-            409: 'calendar_sync_disabled, calendar_events_unreadable, google_calendar_provider_unavailable, microsoft_calendar_provider_unavailable, microsoft_calendar_needs_reauth, microsoft_calendar_permissions_missing, microsoft_calendar_disabled or microsoft_calendar_removed',
+            409: 'calendar_sync_disabled, calendar_events_unreadable, caldav_calendar_disabled, caldav_needs_reauth, caldav_reconnect_required, caldav_provider_unavailable, google_calendar_provider_unavailable, microsoft_calendar_provider_unavailable, microsoft_calendar_needs_reauth, microsoft_calendar_permissions_missing, microsoft_calendar_disabled or microsoft_calendar_removed',
           }),
         },
       }),
@@ -303,7 +303,7 @@ export function calendarRoutes(deps: CalendarDeps): RouteModule {
         tags: ['Calendars'],
         summary: 'Refresh the connected account’s calendar list',
         description:
-          'Requires ownership of the connection. Refreshes an expired access token internally when necessary without granting new access or exposing credentials. Does not fetch events or busy intervals.',
+          'Refreshes the owner’s Google or Microsoft calendar list and its access token when necessary. CalDAV inventory requires reconnecting in the owner’s browser. Does not fetch events or busy intervals.',
         security: authenticated,
         middleware: protectedWrite,
         request: { ...emptyBody, params: ConnectionId },
@@ -311,9 +311,9 @@ export function calendarRoutes(deps: CalendarDeps): RouteModule {
           204: { description: 'The calendar list was refreshed' },
           ...errorResponses({
             400: 'invalid_request',
-            403: `${CROSS_ORIGIN_WRITE} or session_required when the browser session becomes invalid during the request`,
+            403: `${CROSS_ORIGIN_WRITE}, or session_required for an API key without a matching Google or Microsoft connection or a browser session that expires during the request`,
             404: 'calendar_connection_not_found',
-            409: 'The provider calendar integration is disabled, needs reauthorization, lacks permissions or is unavailable',
+            409: 'caldav_reconnect_required, or the provider calendar integration is disabled, needs reauthorization, lacks permissions or is unavailable',
           }),
         },
       }),

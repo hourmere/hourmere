@@ -234,25 +234,26 @@ describe('CalDAV discovery mock server', () => {
     })
     expect(transport).toHaveBeenCalledTimes(2)
   })
-  it.each(['https://unrelated.example.com', 'https://p123-caldav.icloud.com'])(
-    'refuses a redirect from the chosen shard to %s',
-    async (origin) => {
-      const transport = mock()
-        .mockResolvedValueOnce({
-          status: 301,
-          body: '',
-          location: 'https://p01-caldav.icloud.com/.well-known/caldav',
-        })
-        .mockResolvedValueOnce({ status: 302, body: '', location: `${origin}/` })
-      await expect(createCalDavDiscovery(transport).discover(icloud)).rejects.toMatchObject({
-        code: 'destination_refused',
+  it.each([
+    ['https://unrelated.example.com', 'destination_refused'],
+    ['https://p123-caldav.icloud.com.evil.example', 'destination_refused'],
+    ['https://p123-caldav.icloud.com', 'shard_changed'],
+  ])('refuses a redirect from the chosen shard to %s', async (origin, code) => {
+    const transport = mock()
+      .mockResolvedValueOnce({
+        status: 301,
+        body: '',
+        location: 'https://p01-caldav.icloud.com/.well-known/caldav',
       })
-      expect(transport.mock.calls.map(([request]) => request.url)).toEqual([
-        'https://caldav.icloud.com/.well-known/caldav',
-        'https://p01-caldav.icloud.com/.well-known/caldav',
-      ])
-    },
-  )
+      .mockResolvedValueOnce({ status: 302, body: '', location: `${origin}/` })
+    await expect(createCalDavDiscovery(transport).discover(icloud)).rejects.toMatchObject({
+      code,
+    })
+    expect(transport.mock.calls.map(([request]) => request.url)).toEqual([
+      'https://caldav.icloud.com/.well-known/caldav',
+      'https://p01-caldav.icloud.com/.well-known/caldav',
+    ])
+  })
   it('does not authorize a shard solely from a collection href', async () => {
     const transport = mock([
       entry,
