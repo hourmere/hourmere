@@ -621,7 +621,8 @@ describe.skipIf(!databaseUrl)('SCIM session authorization revocation', () => {
       expect(proof).toHaveProperty('sessionId')
       const proofQueries = queries.mock.calls.length
       expect({ signInQueries, refreshQueries, switchQueries, proofQueries }).toEqual({
-        signInQueries: 12,
+        // With no suppression row, clearing adds BEGIN, the recipient lock, DELETE and COMMIT.
+        signInQueries: 16,
         refreshQueries: 3,
         switchQueries: 23,
         proofQueries: 14,
