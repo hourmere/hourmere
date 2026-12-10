@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { seriesBookingEmail } from '@hourmere/mail'
+import { renderMailSource, seriesBookingEmail } from '@hourmere/mail'
 import {
   buildIcs,
   calendarBookingDescription,
@@ -12,13 +12,14 @@ import {
 import { CALENDAR_UID_DOMAIN } from '../packages/notifications/src/index.ts'
 import {
   type SeriesCalendarMember,
+  seriesCalendarCancellation,
   seriesCalendarSnapshot,
 } from '../packages/notifications/src/series-calendar.ts'
 
 const publicUrl = 'https://calendar-check.invalid'
 const organizer = { name: 'Test Host', email: 'calendar@calendar-check.invalid' }
 const attendee = { name: 'Test Booker', email: 'booker@calendar-check.invalid' }
-const recipient = { ...attendee, role: 'booker', locale: null } as const
+const recipient = { ...attendee, role: 'booker', locale: null, timeZone: 'UTC' } as const
 const ordinaryAttendees: readonly IcsAttendee[] = [
   { name: organizer.name, email: 'host@calendar-check.invalid', role: 'CHAIR' },
   { ...attendee, partstat: 'NEEDS-ACTION' },
@@ -49,7 +50,7 @@ function snapshot(
   return { content: attachment.content, ordinals }
 }
 
-export function generateSeriesCalendarFixtures(): Readonly<Record<string, string>> {
+export async function generateSeriesCalendarFixtures(): Promise<Readonly<Record<string, string>>> {
   const series = (scenario: 'changes' | 'cancel') =>
     Array.from({ length: 12 }, (_, index): SeriesCalendarMember => {
       const start = firstStart.add({ hours: 7 * 24 * index })
@@ -98,6 +99,11 @@ export function generateSeriesCalendarFixtures(): Readonly<Record<string, string
     const { conference: _, ...affected } = member
     return { ...affected, state: 'cancelled', affected: true }
   })
+  const summaryAttachment = snapshot(
+    { kind: 'cancelled', previouslyDelivered: new Set(delivered.ordinals) },
+    cancellation,
+    3,
+  )
   const cancelledMail = seriesBookingEmail(
     'cancelled',
     {
@@ -106,8 +112,29 @@ export function generateSeriesCalendarFixtures(): Readonly<Record<string, string
       hostName: organizer.name,
       inviteeName: attendee.name,
       members: cancellation,
+      calendarCancellation: true,
     },
-    { role: 'booker', email: attendee.email, timeZone: 'UTC', token: 'synthetic' },
+    { ...recipient, token: 'synthetic' },
+  )
+  const cancelledAt = new Date(confirmationStamp.add({ hours: 3 }).epochMilliseconds)
+  const cancels = await Promise.all(
+    cancellation
+      .filter((member) => summaryAttachment.ordinals.includes(member.ordinal))
+      .map(async (member) => {
+        const mail = seriesCalendarCancellation(
+          member,
+          recipient,
+          eventName,
+          attendee.name,
+          cancelledAt,
+        )
+        const eml = await renderMailSource(
+          { ...mail, messageId: `<${member.rootId}@calendar-check.invalid>` },
+          `${organizer.name} <${organizer.email}>`,
+          cancelledAt,
+        )
+        return [`tail-cancel-${member.ordinal}.eml`, eml] as const
+      }),
   )
   return {
     'confirmation.ics': snapshot({ kind: 'confirmed' }, changes, 0).content,
@@ -118,18 +145,15 @@ export function generateSeriesCalendarFixtures(): Readonly<Record<string, string
     ).content,
     'single-move.ics': move,
     'tail-confirmation.ics': delivered.content,
-    'tail-cancel.ics': snapshot(
-      { kind: 'cancelled', previouslyDelivered: new Set(delivered.ordinals) },
-      cancellation,
-      3,
-    ).content,
+    'tail-cancel.ics': summaryAttachment.content,
     'tail-cancel.txt': cancelledMail.text,
+    ...Object.fromEntries(cancels),
   }
 }
 
 if (import.meta.main) {
   const directory = mkdtempSync(join(tmpdir(), 'hourmere-calendar-check-'))
-  for (const [filename, content] of Object.entries(generateSeriesCalendarFixtures())) {
+  for (const [filename, content] of Object.entries(await generateSeriesCalendarFixtures())) {
     writeFileSync(join(directory, filename), content, { flag: 'wx' })
   }
   process.stdout.write(`${directory}\n`)

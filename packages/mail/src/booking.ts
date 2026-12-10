@@ -932,6 +932,8 @@ export interface SeriesEmailDetails {
   /** The instance's canonical PUBLIC_URL from server configuration. */
   publicUrl: string
   cancelReason?: string | null
+  /** The cancellation summary has a calendar attachment for this recipient. */
+  calendarCancellation?: boolean
 }
 
 export type SeriesEmailRecipient = { email: string; timeZone: string } & (
@@ -1083,8 +1085,51 @@ export function seriesBookingEmail(
       answers: [],
       meetingDates: meetingDates.filter((section) => section.dates.length > 0),
       ...(repair && { repairNote: t('series.repair') }),
+      ...(kind === 'cancelled' &&
+        series.calendarCancellation && {
+          footer: { language, text: t('series.cancelled.calendarHelp') },
+        }),
       seriesAction: { label: t(action), url: seriesActionUrl(series.publicUrl, recipient) },
     }),
+    sensitive: true,
+  }
+}
+
+/** The companion calendar cancellation for a single previously delivered occurrence. */
+export function seriesOccurrenceCancellationEmail(
+  eventName: string,
+  otherName: string,
+  member: Pick<SeriesEmailMember, 'start' | 'end'>,
+  recipient: { email: string; timeZone: string; locale: string | null },
+  attachment: MailAttachment,
+): MailMessage {
+  const language = interfaceLanguage(recipient.locale) ?? 'en'
+  const event = singleLine(eventName)
+  const other = emailUserValue(singleLine(otherName), language)
+  const when = formatShortTime(member.start, recipient.timeZone, language)
+  return {
+    ...render(
+      recipient.email,
+      {
+        language,
+        subject: message(language, 'Cancelled: {event} with {other} on {when}', {
+          event,
+          other: other.text,
+          when,
+        }),
+        intro: mailContent(language, 'Your meeting with {other} has been cancelled.', { other }),
+        fields: [
+          field(message(language, 'What'), emailUserValue(event, language)),
+          field(
+            message(language, 'When'),
+            formatMeetingTime(member.start, member.end, recipient.timeZone, language),
+          ),
+        ],
+        answers: [],
+        footer: { language, text: message(language, 'series.cancelled.removeFromCalendar') },
+      },
+      attachment,
+    ),
     sensitive: true,
   }
 }

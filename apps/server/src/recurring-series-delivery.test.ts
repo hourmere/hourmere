@@ -50,7 +50,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { GOOGLE_CALENDAR_SYNC_SCOPES } from '../../../packages/calendars/src/google.ts'
 import { fakeGoogle, TEST_CALENDAR_KEY } from '../../../packages/calendars/src/testing.ts'
 import { fakeSmtpServer } from '../../../packages/mail/src/smtp-testing.ts'
-import { decodeMime } from '../../../packages/notifications/src/testing/raw-mime.ts'
+import { decodeMime, unfold } from '../../../packages/notifications/src/testing/raw-mime.ts'
 
 const serverUrl = process.env.DATABASE_URL
 // pg-boss accounts for job retention using PostgreSQL wall time.
@@ -68,6 +68,10 @@ const linkUpdateSubjects = new Set(
   ),
 )
 const isLinkUpdate = ({ subject }: MailMessage) => linkUpdateSubjects.has(subject)
+const isOccurrenceCancellation = ({ attachments }: MailMessage) =>
+  attachments?.some(
+    ({ contentType }) => contentType === 'text/calendar; method=CANCEL; charset=UTF-8',
+  ) ?? false
 const hostName = (index: number) => `Series host ${index + 1}`
 const booker = { name: 'Primary booker', email: 'booker@example.test', timeZone, locale: 'en' }
 const guestAt = (index: number) => ({
@@ -180,6 +184,39 @@ function expectSeriesCalendar(
   return events
 }
 
+function expectOccurrenceCancellations(
+  messages: readonly MailMessage[],
+  occurrences: readonly CalendarOccurrence[],
+  stamp: Temporal.Instant,
+  organizerEmail = senderEmail,
+) {
+  expect(messages).toHaveLength(occurrences.length)
+  const byUid = new Map(
+    occurrences.map((occurrence) => [`${occurrence.bookingId}@hourmere`, occurrence]),
+  )
+  const organizers = new Map<string, ICAL.Property>()
+  for (const message of messages) {
+    const { attachment, calendar, events } = parseCalendar(message)
+    expect(attachment.filename).toBe('cancel.ics')
+    expect(attachment.contentType).toBe('text/calendar; method=CANCEL; charset=UTF-8')
+    expect(calendar.getFirstPropertyValue('method')).toBe('CANCEL')
+    expect(events).toHaveLength(1)
+    const event = required(events[0])
+    const uid = String(event.getFirstPropertyValue('uid'))
+    const occurrence = required(byUid.get(uid))
+    byUid.delete(uid)
+    expectCalendarEvents(events, [occurrence], stamp, 'CANCELLED', organizerEmail)
+    expect(event.getAllProperties('attendee').map((attendee) => attendee.getFirstValue())).toEqual([
+      `mailto:${message.to}`,
+    ])
+    expect(message.text).not.toContain('/series/manage#')
+    expect(message.text).not.toContain('/booking#token=')
+    organizers.set(uid, required(event.getFirstProperty('organizer')))
+  }
+  expect(byUid.size).toBe(0)
+  return organizers
+}
+
 describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQL', () => {
   let owned: TestDatabase
   let db: Db
@@ -194,6 +231,7 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
   const logMailer = createLogMailer((line) => logs.push(line))
   let smtp: (ReturnType<typeof fakeSmtpServer> & { mailer?: Mailer }) | undefined
   let refuseAddress: string | undefined
+  let refuseOccurrence: { to: string; bookingId: string } | undefined
   let refuseAllSmtpCopies = false
   let refuseLinkUpdates = false
   let permanentRefusal = false
@@ -203,7 +241,12 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
       attempts.push(message)
       const refused =
         refuseAllSmtpCopies ||
-        (message.to === refuseAddress && isLinkUpdate(message) === refuseLinkUpdates)
+        (message.to === refuseAddress && isLinkUpdate(message) === refuseLinkUpdates) ||
+        (message.to === refuseOccurrence?.to &&
+          isOccurrenceCancellation(message) &&
+          message.attachments?.some(({ content }) =>
+            content.includes(`\r\nUID:${refuseOccurrence?.bookingId}@hourmere\r\n`),
+          ))
       if (smtp?.mailer) {
         const { rcptReplies } = smtp.received
         rcptReplies.clear()
@@ -276,6 +319,7 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
     attempts.length = 0
     logs.length = 0
     refuseAddress = undefined
+    refuseOccurrence = undefined
     refuseAllSmtpCopies = false
     refuseLinkUpdates = false
     permanentRefusal = false
@@ -554,8 +598,12 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
       startAfter: start_after,
     }))
 
-  async function runBookingMail(bookingIds: string[], kind: string) {
-    const handler = bookingNotificationJob(deps()).handler
+  async function runBookingMail(
+    bookingIds: string[],
+    kind: string,
+    overrides?: Partial<NotificationDeps>,
+  ) {
+    const handler = bookingNotificationJob(deps(overrides)).handler
     for (const { id, payload } of await bookingJobs(bookingIds)) {
       if (payload.kind === kind) await handler(payload, { ...jobRun(), id })
     }
@@ -1038,9 +1086,14 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
     }
     await cancelManagedBookingSeries(context(true), f.token, all())
     await dispatch()
-    expect(wire).toHaveLength(57)
-    expect(attempts).toHaveLength(57)
-    assertCompleteBodies(f, sent.slice(38), 1)
+    const cancellationCopies = sent.slice(38)
+    assertCompleteBodies(
+      f,
+      cancellationCopies.filter((message) => !isOccurrenceCancellation(message)),
+      1,
+    )
+    expect(wire).toHaveLength(57 + 18 * 12)
+    expect(attempts).toHaveLength(57 + 18 * 12)
 
     const receipts = await seriesReceipts(f.seriesId)
     expect(receipts).toHaveLength(57)
@@ -1064,7 +1117,7 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
     expect(debits).toHaveLength(57)
     expect(rollingHourPeak(debits.map(({ sent_at }) => sent_at))).toBe(38)
     await expectNoOccurrenceConferenceMail(f.occurrences.map(({ bookingId }) => bookingId))
-  }, 20_000)
+  }, 35_000)
 
   it.each([
     { order: 'a cancellation between second updates', gap: 5, cancelBetween: true, retry: false },
@@ -1073,10 +1126,11 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
   ])(
     'keeps two maximum-size series within rolling mail budgets with $order',
     async ({ gap, cancelBetween, retry }) => {
-      async function dispatchCopies() {
+      async function dispatchCopies(cancellationCopies = 0) {
         const beforeSent = sent.length
         const beforeAttempts = attempts.length
         if (retry) {
+          const beforeDebits = (await ledger()).length
           refuseAllSmtpCopies = true
           try {
             await dispatch()
@@ -1085,21 +1139,23 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
           }
           expect(attempts).toHaveLength(beforeAttempts + 19)
           expect(sent).toHaveLength(beforeSent)
-          expect(await ledger()).toHaveLength(beforeSent)
+          expect(await ledger()).toHaveLength(beforeDebits)
           clock = now().add({ minutes: 1 })
         }
         await dispatch()
-        expect(attempts).toHaveLength(beforeAttempts + (retry ? 38 : 19))
-        expect(sent).toHaveLength(beforeSent + 19)
+        expect(attempts).toHaveLength(beforeAttempts + (retry ? 38 : 19) + cancellationCopies)
+        expect(sent).toHaveLength(beforeSent + 19 + cancellationCopies)
       }
 
       async function failConferences(series: SeriesFixture) {
         for (const occurrence of series.occurrences) await provision(occurrence, 'failed')
       }
 
+      // The Meet organizer's provider events exist even where the conference link failed.
+      const cancellationCopies = 18 * 12
       async function cancel(series: SeriesFixture) {
         await cancelManagedBookingSeries(context(true), series.token, all())
-        await dispatchCopies()
+        await dispatchCopies(cancellationCopies)
       }
 
       if (retry) await startSmtp()
@@ -1170,14 +1226,14 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
         expect(deliveries).toHaveLength(8)
         expect(rollingHourPeak(deliveries.map(({ sent_at }) => sent_at))).toBe(4)
       }
-      expect(sent).toHaveLength(152)
-      expect(attempts).toHaveLength(retry ? 304 : 152)
+      expect(sent).toHaveLength(152 + 2 * cancellationCopies)
+      expect(attempts).toHaveLength((retry ? 304 : 152) + 2 * cancellationCopies)
       if (retry) {
-        expect(required(smtp).received.to).toHaveLength(304)
-        expect(required(smtp).received.messages).toHaveLength(152)
+        expect(required(smtp).received.to).toHaveLength(304 + 2 * cancellationCopies)
+        expect(required(smtp).received.messages).toHaveLength(152 + 2 * cancellationCopies)
       }
     },
-    35_000,
+    60_000,
   )
 
   it('reports a newly failed member to the booker and hosts without attempting guest mail', async () => {
@@ -1949,7 +2005,7 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
     ['following', 8],
     ['all', 1],
   ] as const)(
-    'delivers 19 complete confirmations and 19 complete %s cancellation copies at default budgets',
+    'delivers 19 confirmations, 19 %s cancellation summaries and one CANCEL per delivered affected UID',
     async (scope, fromOrdinal) => {
       const f = await seriesFixture(12, 10, 8)
       const bookingIds = f.occurrences.map(({ bookingId }) => bookingId)
@@ -1979,9 +2035,20 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
       await expect(cancel()).resolves.toEqual({ ...cancelled, replayed: true })
       await dispatch()
       await runBookingMail(bookingIds, 'cancelled')
-      const cancellationTokens = assertCompleteBodies(f, sent.slice(19), fromOrdinal)
-      for (const message of sent.slice(19))
-        expectSeriesCalendar(message, f.occurrences.slice(fromOrdinal - 1), now(), 'CANCELLED')
+      const cancelledOccurrences = f.occurrences.slice(fromOrdinal - 1)
+      const cancellationCopies = sent.slice(19)
+      const summaries = cancellationCopies.filter((message) => !isOccurrenceCancellation(message))
+      const cancellations = cancellationCopies.filter(isOccurrenceCancellation)
+      const cancellationTokens = assertCompleteBodies(f, summaries, fromOrdinal)
+      expect(cancellations).toHaveLength(19 * cancelledOccurrences.length)
+      for (const summary of summaries) {
+        expectSeriesCalendar(summary, cancelledOccurrences, now(), 'CANCELLED')
+        expectOccurrenceCancellations(
+          cancellations.filter(({ to }) => to === summary.to),
+          cancelledOccurrences,
+          now(),
+        )
+      }
       expect(
         (await bookingJobs(bookingIds)).filter(({ payload }) => payload.kind === 'cancelled'),
       ).toHaveLength(0)
@@ -2279,13 +2346,22 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
       .execute()
     sent.length = 0
     await dispatch()
-    expect(sent).toHaveLength(5)
-    expectSeriesCalendar(mailTo(allHost.email), [], now(), 'CANCELLED')
-    expect(partialHostMails()).toHaveLength(2)
-    for (const message of partialHostMails())
-      expectSeriesCalendar(message, f.occurrences.slice(2), now(), 'CANCELLED')
-    expectSeriesCalendar(mailTo(meetHost.email), [initialPin, meetFailed], now(), 'CANCELLED')
-    expectSeriesCalendar(mailTo(booker.email), f.occurrences, now(), 'CANCELLED')
+    const summaries = sent.filter((message) => !isOccurrenceCancellation(message))
+    expect(summaries).toHaveLength(5)
+    const expectCancellation = (email: string, occurrences: CalendarOccurrence[], copies = 1) => {
+      const matchingSummaries = summaries.filter(({ to }) => to === email)
+      const matchingCancellations = sent.filter(
+        (message) => message.to === email && isOccurrenceCancellation(message),
+      )
+      expect(matchingSummaries).toHaveLength(copies)
+      for (const message of matchingSummaries)
+        expectSeriesCalendar(message, occurrences, now(), 'CANCELLED')
+      expectOccurrenceCancellations(matchingCancellations, occurrences, now())
+    }
+    expectCancellation(allHost.email, [])
+    expectCancellation(partialHost.email, f.occurrences.slice(2), 2)
+    expectCancellation(meetHost.email, [initialPin, meetFailed])
+    expectCancellation(booker.email, f.occurrences)
   })
 
   it('keeps the original fallback organizer when a sender is configured before cancellation', async () => {
@@ -2298,7 +2374,7 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
       sent.map((message) => [
         message.to,
         expectSeriesCalendar(message, f.occurrences, now(), 'CONFIRMED', fallbackEmail).map(
-          (event) => event.getFirstProperty('organizer')?.toJSON(),
+          (event) => required(event.getFirstProperty('organizer')),
         ),
       ]),
     )
@@ -2306,12 +2382,57 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
     await cancelManagedBookingSeries(context(), f.token, all())
     sent.length = 0
     await dispatch()
-    expect(sent).toHaveLength(4)
-    for (const message of sent) {
+    const summaries = sent.filter((message) => !isOccurrenceCancellation(message))
+    expect(summaries).toHaveLength(4)
+    expect(sent.filter(isOccurrenceCancellation)).toHaveLength(8)
+    for (const message of summaries) {
       const events = expectSeriesCalendar(message, f.occurrences, now(), 'CANCELLED', fallbackEmail)
+      const originals = required(organizers.get(message.to))
       expect(events.map((event) => event.getFirstProperty('organizer')?.toJSON())).toEqual(
-        organizers.get(message.to),
+        originals.map((organizer) => organizer.toJSON()),
       )
+      const occurrenceOrganizers = expectOccurrenceCancellations(
+        sent.filter((copy) => copy.to === message.to && isOccurrenceCancellation(copy)),
+        f.occurrences,
+        now(),
+        fallbackEmail,
+      )
+      for (const [index, { bookingId }] of f.occurrences.entries()) {
+        const original = required(originals[index])
+        const organizer = required(occurrenceOrganizers.get(`${bookingId}@hourmere`))
+        expect(organizer.getFirstValue()).toBe(original.getFirstValue())
+        expect(organizer.getParameter('cn')).toBe(original.getParameter('cn'))
+        expect(organizer.getParameter('sent-by')).toBe(`mailto:${senderEmail}`)
+      }
+    }
+  })
+
+  it('does not treat log-only series or ordinary member attachments as prior delivery', async () => {
+    const f = await seriesFixture()
+    const moved = await rescheduleManagedBooking(
+      context(),
+      { seriesManageToken: f.token, ordinal: 1, expectedRevision: '1' },
+      { start: Temporal.Instant.from(required(f.occurrences[0]).start).add({ hours: 2 }) },
+    )
+    const logged: MailMessage[] = []
+    const logOnly: Mailer = {
+      deliveryAvailable: false,
+      async send(message) {
+        logged.push(message)
+      },
+    }
+    await runBookingMail([moved.booking.id], 'rescheduled', { mailer: logOnly })
+    await dispatch({ mailer: logOnly })
+    expect(logged).toHaveLength(4)
+    expect(logged.every(({ attachments }) => attachments?.length === 1)).toBe(true)
+    expect(sent).toHaveLength(0)
+
+    await cancelManagedBookingSeries(context(), f.token, { ...all(), expectedRevision: '2' })
+    await dispatch()
+    expect(sent).toHaveLength(2)
+    for (const message of sent) {
+      expectSeriesCalendar(message, [], now(), 'CANCELLED')
+      expect(message.text).toContain(mailMessage('en', 'series.affected'))
     }
   })
 
@@ -2353,17 +2474,26 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
       expectCalendarEvents(events, [movedOccurrence], now(), 'CONFIRMED')
     }
 
-    // Bulk cancel before the refused confirmation can retry. The guest gets only the
-    // moved entry in the attachment, while the body still lists every cancelled date.
+    // Bulk cancel before the refused confirmation can retry. The guest gets calendar
+    // cancellations only for the moved entry, and the summary lists every cancelled date.
     clock = now().add({ seconds: 10 })
     await cancelManagedBookingSeries(context(), f.token, { ...all(), expectedRevision: '3' })
     sent.length = 0
+    await startSmtp()
     await dispatch()
-    expect(sent).toHaveLength(3)
+    const summaries = sent.filter((message) => !isOccurrenceCancellation(message))
+    expect(summaries).toHaveLength(3)
+    expect(sent.filter(isOccurrenceCancellation)).toHaveLength(7)
     const allCancelled = [movedOccurrence, ...f.occurrences.slice(1)]
-    for (const message of sent) {
+    for (const message of summaries) {
       const isGuest = message.to === guest.email
-      expectSeriesCalendar(message, isGuest ? [movedOccurrence] : allCancelled, now(), 'CANCELLED')
+      const expected = isGuest ? [movedOccurrence] : allCancelled
+      expectSeriesCalendar(message, expected, now(), 'CANCELLED')
+      expectOccurrenceCancellations(
+        sent.filter((copy) => copy.to === message.to && isOccurrenceCancellation(copy)),
+        expected,
+        now(),
+      )
       for (const { start, end } of allCancelled) {
         expect(message.text).toContain(
           formatMeetingTime(
@@ -2374,6 +2504,23 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
           ),
         )
       }
+    }
+    const wire = required(smtp).received.messages
+    expect(wire).toHaveLength(10)
+    for (const [index, message] of sent.entries()) {
+      if (!isOccurrenceCancellation(message)) continue
+      const raw = required(wire[index])
+      const mime = decodeMime(raw)
+      expect(unfold(raw)).toMatch(/^Content-Type: multipart\/alternative;/im)
+      expect(unfold(raw)).toMatch(/^Content-Type: text\/calendar;[^\r\n]*\bmethod=CANCEL\b/im)
+      const encodedAttachment = unfold(raw).match(
+        /^Content-Type: application\/ics; name=cancel\.ics\r\nContent-Disposition: attachment; filename=cancel\.ics\r\nContent-Transfer-Encoding: base64\r\n\r\n([\s\S]*?)\r\n--/im,
+      )?.[1]
+      const attachment = required(message.attachments?.[0])
+      expect(required(mime.ics).trimEnd()).toBe(unfold(attachment.content).trimEnd())
+      expect(Buffer.from(required(encodedAttachment), 'base64').toString('utf8')).toBe(
+        attachment.content,
+      )
     }
   })
 
@@ -2482,6 +2629,102 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
       ).resolves.toMatchObject({ seriesId: f.seriesId })
     },
   )
+
+  it('charges one shared budget unit per cancellation summary and skips CANCEL copies when it is suppressed', async () => {
+    const f = await seriesFixture(2, 1)
+    await dispatch()
+    expect(await ledger()).toHaveLength(3)
+    await cancelManagedBookingSeries(context(), f.token, all())
+    sent.length = 0
+
+    // The earlier confirmation used the only hourly slot for each invitee.
+    await dispatch({ mailRecipientMaxPerHour: 1 })
+    const host = required(f.hosts[0])
+    expect(sent.map(({ to }) => to)).toEqual(Array.from({ length: 3 }, () => host.email))
+    expectOccurrenceCancellations(sent.filter(isOccurrenceCancellation), f.occurrences, now())
+    const receipts = (await seriesReceipts(f.seriesId)).filter(
+      ({ kind }) => kind === 'cancellation',
+    )
+    expect(receipts).toHaveLength(3)
+    for (const { recipient_role, outcome, suppression_reason } of receipts) {
+      expect(outcome).toBe(recipient_role === 'host' ? 'delivered' : 'suppressed')
+      expect(suppression_reason).toBe(recipient_role === 'host' ? null : 'recipient_hourly_limit')
+    }
+    expect(await ledger()).toHaveLength(4)
+
+    clock = now().add({ hours: 1 })
+    await dispatch({ mailRecipientMaxPerHour: 1 })
+    expect(sent).toHaveLength(3)
+    expect(await ledger()).toHaveLength(4)
+  })
+
+  it('retries a refused CANCEL UID without spending another unit or replaying delivered copies', async () => {
+    const f = await seriesFixture(3, 1)
+    const limits = { mailRecipientMaxPerHour: 2, mailRecipientMaxPerDay: 2, mailMaxPerHour: 6 }
+    const second = required(f.occurrences[1])
+    await startSmtp()
+    await dispatch(limits)
+    expect(await ledger()).toHaveLength(3)
+
+    await cancelManagedBookingSeries(context(), f.token, all())
+    refuseOccurrence = { to: booker.email, bookingId: second.bookingId }
+    sent.length = 0
+    attempts.length = 0
+    await dispatch(limits)
+    expect(sent.filter((message) => !isOccurrenceCancellation(message))).toHaveLength(3)
+    const bookerCancellations = () =>
+      sent.filter((message) => message.to === booker.email && isOccurrenceCancellation(message))
+    expectOccurrenceCancellations(
+      bookerCancellations(),
+      f.occurrences.filter(({ bookingId }) => bookingId !== second.bookingId),
+      now(),
+    )
+    expect(await ledger()).toHaveLength(6)
+    const cancellation = required(
+      (await seriesOutbox(f.seriesId)).find(({ kind }) => kind === 'cancellation'),
+    )
+    expect(cancellation).toMatchObject({ outbox_state: 'pending', attempts: 1 })
+
+    const attemptsBeforeRetry = attempts.length
+    refuseOccurrence = undefined
+    clock = now().add({ minutes: 1 })
+    await dispatch(limits)
+    const retried = attempts.slice(attemptsBeforeRetry)
+    expect(retried.map(({ to }) => to)).toEqual([booker.email])
+    expectOccurrenceCancellations(retried, [second], now())
+    expect(await ledger()).toHaveLength(6)
+    expect(bookerCancellations()).toHaveLength(3)
+    expect(sent).toHaveLength(12)
+    expect(await seriesOutbox(f.seriesId)).toContainEqual(
+      expect.objectContaining({ id: cancellation.id, outbox_state: 'done', attempts: 2 }),
+    )
+
+    // Model a crash before the finished lease committed, with every mail receipt retained.
+    await db
+      .updateTable('booking_series_notifications')
+      .set({ outbox_state: 'pending', due_at: now().toString() })
+      .where('id', '=', cancellation.id)
+      .executeTakeFirstOrThrow()
+    await Promise.all([dispatch(limits), dispatch(limits)])
+    expect(attempts).toHaveLength(attemptsBeforeRetry + 1)
+    expect(await ledger()).toHaveLength(6)
+    expect(await seriesOutbox(f.seriesId)).toContainEqual(
+      expect.objectContaining({ id: cancellation.id, outbox_state: 'done', attempts: 3 }),
+    )
+    const bookingReceipts = await db
+      .selectFrom('booking_notifications')
+      .select(['outcome', 'manage_token_hash'])
+      .where(
+        'booking_id',
+        'in',
+        f.occurrences.map(({ bookingId }) => bookingId),
+      )
+      .where('kind', '=', 'cancelled')
+      .execute()
+    expect(bookingReceipts).toEqual(
+      Array.from({ length: 9 }, () => ({ outcome: 'sent', manage_token_hash: null })),
+    )
+  })
 
   it('retries only the temporary SMTP refusal with a fresh capability and dedupes a replayed outbox', async () => {
     const f = await seriesFixture(2, 1)

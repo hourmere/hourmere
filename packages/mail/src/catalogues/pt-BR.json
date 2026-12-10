@@ -182,6 +182,8 @@
   "series.manage": "Gerenciar série",
   "series.view": "Ver série",
   "series.repair": "Para tentar gerar o link da reunião novamente, abra o agendamento correspondente no Hourmere.",
+  "series.cancelled.calendarHelp": "No Outlook, selecione “Remover do calendário” em cada e-mail de cancelamento. No Google Agenda ou no Calendário da Apple, você também pode importar o arquivo de calendário anexado a este e-mail.",
+  "series.cancelled.removeFromCalendar": "No Outlook, selecione “Remover do calendário” para remover esta reunião.",
   "teams.linkPending": "O link do Teams aparecerá nos detalhes da reserva assim que estiver disponível.",
   "teams.unavailable": "O Microsoft Teams está indisponível. Esta reserva usará o evento do calendário do Outlook.",
   "teams.writebackFailed": "O link do Teams está indisponível. A reunião continua agendada.",

@@ -317,6 +317,73 @@ export function smtpTransportOptions(url: string) {
   }
 }
 
+function nodemailerMessage({
+  to,
+  replyTo,
+  messageId,
+  subject,
+  text,
+  html,
+  attachments,
+}: MailMessage) {
+  // Reply-To is optional user input. A booking may accept an address SMTP cannot
+  // represent here; omit it rather than preventing every recipient's notification.
+  const safeReplyTo = (Array.isArray(replyTo) ? replyTo : replyTo ? [replyTo] : [])
+    .filter((person) => isMailbox(person.email))
+    .filter(
+      (person, index, people) =>
+        people.findIndex((p) => p.email.toLowerCase() === person.email.toLowerCase()) === index,
+    )
+    .map((person) => ({ name: singleLine(person.name), address: person.email }))
+  const calendar = attachments?.find((a) =>
+    /^text\/calendar; method=(REQUEST|CANCEL); charset=UTF-8$/.test(a.contentType),
+  )
+  const calendarMethod = calendar?.contentType.match(/method=(REQUEST|CANCEL);/)?.[1]
+  const files = attachments?.filter((a) => a !== calendar)
+  return {
+    // An address object is taken as one address; a string would be parsed as a list.
+    to: { name: '', address: to },
+    ...(safeReplyTo.length && { replyTo: safeReplyTo }),
+    ...(messageId !== undefined && { messageId }),
+    // nodemailer folds long headers but would keep a line break; a subject is one line.
+    subject: subject.replace(/[\r\n]+/g, ' '),
+    text,
+    ...(html !== undefined && { html }),
+    // iMIP clients need the calendar alternative. Nodemailer also emits an application/ics
+    // attachment for clients that import files, while retaining our text and HTML bodies.
+    ...(calendar && {
+      icalEvent: {
+        filename: calendar.filename,
+        content: calendar.content,
+        method: calendarMethod,
+      },
+    }),
+    ...(files?.length && {
+      attachments: files.map(({ filename, contentType, content, encoding, cid }) => ({
+        filename,
+        contentType,
+        content,
+        ...(encoding && { encoding }),
+        ...(cid && { cid }),
+      })),
+    }),
+  }
+}
+
+/** Produce the SMTP MIME message for a fixture without a network transport. */
+export async function renderMailSource(
+  message: MailMessage,
+  from: string,
+  date: Date,
+): Promise<string> {
+  const transport = nodemailer.createTransport(
+    { streamTransport: true, buffer: true, newline: 'windows' },
+    { from },
+  )
+  const result = await transport.sendMail({ ...nodemailerMessage(message), date })
+  return result.message.toString('utf8')
+}
+
 /** Works with any SMTP provider, including Resend, Postmark and Amazon SES SMTP endpoints. */
 export function createSmtpMailer({ url, from }: SmtpMailerOptions): Mailer {
   const senderEmail = senderMailbox(from)
@@ -326,53 +393,6 @@ export function createSmtpMailer({ url, from }: SmtpMailerOptions): Mailer {
   for (const key of ['logger', 'debug', 'transactionLog']) privateUrl.searchParams.delete(key)
   let privateTransport: typeof transport | undefined
   let workflowTransport: typeof transport | undefined
-  function sendSmtp(
-    smtp: typeof transport,
-    { to, replyTo, messageId, subject, text, html, attachments }: MailMessage,
-  ) {
-    // Reply-To is optional user input. A booking may accept an address SMTP cannot
-    // represent here; omit it rather than preventing every recipient's notification.
-    const safeReplyTo = (Array.isArray(replyTo) ? replyTo : replyTo ? [replyTo] : [])
-      .filter((person) => isMailbox(person.email))
-      .filter(
-        (person, index, people) =>
-          people.findIndex((p) => p.email.toLowerCase() === person.email.toLowerCase()) === index,
-      )
-      .map((person) => ({ name: singleLine(person.name), address: person.email }))
-    const calendar = attachments?.find((a) =>
-      /^text\/calendar; method=(REQUEST|CANCEL); charset=UTF-8$/.test(a.contentType),
-    )
-    const calendarMethod = calendar?.contentType.match(/method=(REQUEST|CANCEL);/)?.[1]
-    const files = attachments?.filter((a) => a !== calendar)
-    return smtp.sendMail({
-      // An address object is taken as one address; a string would be parsed as a list.
-      to: { name: '', address: to },
-      ...(safeReplyTo.length && { replyTo: safeReplyTo }),
-      ...(messageId !== undefined && { messageId }),
-      // nodemailer folds long headers but would keep a line break; a subject is one line.
-      subject: subject.replace(/[\r\n]+/g, ' '),
-      text,
-      ...(html !== undefined && { html }),
-      // iMIP clients need the calendar alternative. Nodemailer also emits an application/ics
-      // attachment for clients that import files, while retaining our text and HTML bodies.
-      ...(calendar && {
-        icalEvent: {
-          filename: calendar.filename,
-          content: calendar.content,
-          method: calendarMethod,
-        },
-      }),
-      ...(files?.length && {
-        attachments: files.map(({ filename, contentType, content, encoding, cid }) => ({
-          filename,
-          contentType,
-          content,
-          ...(encoding && { encoding }),
-          ...(cid && { cid }),
-        })),
-      }),
-    })
-  }
   return {
     senderEmail,
     async send(message, { signal } = {}) {
@@ -387,7 +407,7 @@ export function createSmtpMailer({ url, from }: SmtpMailerOptions): Mailer {
         smtp = privateTransport
       }
       await abortable(
-        sendSmtp(smtp, message).catch((err: unknown) => {
+        smtp.sendMail(nodemailerMessage(message)).catch((err: unknown) => {
           throw refusal(err) ?? err
         }),
         signal,
@@ -405,7 +425,7 @@ export function createSmtpMailer({ url, from }: SmtpMailerOptions): Mailer {
             { from },
           )
         }
-        await sendSmtp(workflowTransport, message)
+        await workflowTransport.sendMail(nodemailerMessage(message))
         return 'sent'
       } catch (err) {
         return workflowSmtpFailure(err)

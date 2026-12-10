@@ -2,11 +2,15 @@ import ICAL from 'ical.js'
 import { describe, expect, it } from 'vitest'
 import { generateSeriesCalendarFixtures } from './generate-series-calendar-fixtures.ts'
 
-const files = generateSeriesCalendarFixtures()
+const files = await generateSeriesCalendarFixtures()
 
 function read(filename: string, method: string | null = null) {
   const source = files[filename]
   if (!source) throw new Error(`Missing calendar fixture ${filename}`)
+  return parseCalendar(source, method)
+}
+
+function parseCalendar(source: string, method: string | null) {
   const calendar = new ICAL.Component(ICAL.parse(source))
   expect(calendar.getFirstPropertyValue('method')).toBe(method)
   return calendar.getAllSubcomponents('vevent').map((event) => ({
@@ -17,6 +21,7 @@ function read(filename: string, method: string | null = null) {
     end: event.getFirstPropertyValue('dtend')?.toString(),
     status: event.getFirstPropertyValue('status'),
     description: event.getFirstPropertyValue('description'),
+    organizer: event.getFirstPropertyValue('organizer'),
   }))
 }
 
@@ -75,5 +80,33 @@ describe('synthetic series calendar files', () => {
     )
     expect(files['tail-confirmation.ics']).not.toContain('DTSTART:20300325')
     expect(files['tail-cancel.ics']).not.toContain('DTSTART:20300325')
+    expect(files['tail-cancel.txt']).toContain('“Remove from calendar” in each cancellation email')
+  })
+
+  it('writes one iMIP CANCEL per delivered affected date, with the same file attached', () => {
+    const cancelled = read('tail-cancel.ics')
+    const names = Object.keys(files).filter((name) => name.endsWith('.eml'))
+    expect(names).toEqual(['tail-cancel-10.eml', 'tail-cancel-11.eml'])
+    for (const [index, name] of names.entries()) {
+      const source = files[name]
+      if (!source) throw new Error(`Missing mail fixture ${name}`)
+      expect(source).toMatch(/^From: Test Host <calendar@calendar-check\.invalid>\r$/m)
+      expect(source).toMatch(/^Content-Type: multipart\/mixed;/m)
+      const body = source.match(
+        /^Content-Type: multipart\/alternative;\r\n boundary="([^"]+)"\r\n\r\n([\s\S]*?)\r\n--\1--/m,
+      )?.[2]
+      if (!body) throw new Error(`Missing multipart/alternative body in ${name}`)
+      expect(body.match(/^Content-Type: text\/calendar;/gm)).toHaveLength(1)
+      const cancel = body.match(
+        /^Content-Type: text\/calendar; charset=utf-8; method=CANCEL\r\nContent-Transfer-Encoding: 7bit\r\n\r\n([\s\S]+)$/m,
+      )?.[1]
+      if (!cancel) throw new Error(`Missing iMIP CANCEL alternative in ${name}`)
+      expect(parseCalendar(cancel, 'CANCEL')).toEqual([cancelled[index]])
+      const attached = source.match(
+        /^Content-Type: application\/ics; name=cancel\.ics\r\nContent-Disposition: attachment; filename=cancel\.ics\r\nContent-Transfer-Encoding: base64\r\n\r\n([\s\S]+?)\r\n--/m,
+      )?.[1]
+      if (!attached) throw new Error(`Missing .ics attachment in ${name}`)
+      expect(cancel).toBe(Buffer.from(attached, 'base64').toString('utf8'))
+    }
   })
 })

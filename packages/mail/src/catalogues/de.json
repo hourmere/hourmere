@@ -182,6 +182,8 @@
   "series.manage": "Terminserie verwalten",
   "series.view": "Terminserie ansehen",
   "series.repair": "Öffnen Sie die betroffene Buchung in Hourmere, um die Erstellung des Meetinglinks erneut zu versuchen.",
+  "series.cancelled.calendarHelp": "Wählen Sie in Outlook in jeder Absage-E-Mail „Aus Kalender entfernen“. In Google Kalender oder Apple Kalender können Sie auch den Kalenderanhang dieser E-Mail importieren.",
+  "series.cancelled.removeFromCalendar": "Wählen Sie in Outlook „Aus Kalender entfernen“, um dieses Meeting zu entfernen.",
   "teams.linkPending": "Der Teams-Link erscheint in den Buchungsdetails, sobald er verfügbar ist.",
   "teams.unavailable": "Microsoft Teams ist nicht verfügbar. Für diese Buchung wird der Outlook-Kalendereintrag verwendet.",
   "teams.writebackFailed": "Der Teams-Link ist nicht verfügbar. Der gebuchte Termin findet weiterhin statt.",

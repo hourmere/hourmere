@@ -849,6 +849,7 @@ export async function sendOnce(
         () => {
           const mail = message(token)
           calendarAttached =
+            deps.mailer.deliveryAvailable !== false &&
             bookingBrand.series_occurrence_id !== null &&
             (key.kind === 'confirmed' || key.kind === 'rescheduled') &&
             Boolean(

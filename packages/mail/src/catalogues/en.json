@@ -182,6 +182,8 @@
   "series.manage": "Manage series",
   "series.view": "View series",
   "series.repair": "To retry a meeting link, open the affected booking in Hourmere.",
+  "series.cancelled.calendarHelp": "In Outlook, choose “Remove from calendar” in each cancellation email. In Google Calendar or Apple Calendar, you can also import this email’s calendar attachment.",
+  "series.cancelled.removeFromCalendar": "In Outlook, choose “Remove from calendar” to remove this meeting.",
   "teams.linkPending": "The Teams link will appear in the booking details when it’s ready.",
   "teams.unavailable": "Microsoft Teams is unavailable. This booking falls back to the Outlook calendar event.",
   "teams.writebackFailed": "The Teams link is unavailable. This booking is still scheduled.",

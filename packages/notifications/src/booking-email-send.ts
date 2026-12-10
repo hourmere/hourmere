@@ -24,6 +24,17 @@ export function lockBookingHostMembership(db: Db, bookingId: string, hostId: str
     .executeTakeFirst()
 }
 
+export async function sendBookingEmail(
+  db: Db,
+  mailer: Mailer,
+  organizationId: string,
+  message: () => MailMessage,
+  signal?: AbortSignal,
+) {
+  const { getEmailBranding } = await import('@hourmere/scheduling')
+  await mailer.send(brandEmail(message(), await getEmailBranding(db, organizationId)), { signal })
+}
+
 /** Caller holds the shared budget lock and owns the recipient receipt in this transaction. */
 export async function sendAndRecordBookingEmail(
   db: Db,
@@ -34,8 +45,7 @@ export async function sendAndRecordBookingEmail(
   clock: () => Date,
   signal?: AbortSignal,
 ): Promise<Date> {
-  const { getEmailBranding } = await import('@hourmere/scheduling')
-  await mailer.send(brandEmail(message(), await getEmailBranding(db, organizationId)), { signal })
+  await sendBookingEmail(db, mailer, organizationId, message, signal)
   const sentAt = clock()
   await db
     .insertInto('notification_email_sends')

@@ -17,6 +17,7 @@ import {
   lockBookingHostMembership,
   lockVerifiedHostAddress,
   sendAndRecordBookingEmail,
+  sendBookingEmail,
 } from './booking-email-send.ts'
 import {
   invitationOrganizer,
@@ -29,7 +30,11 @@ import {
   notificationEmailBudget,
   notificationRecipientHash,
 } from './mail-limits.ts'
-import { type SeriesCalendarMember, seriesCalendarSnapshot } from './series-calendar.ts'
+import {
+  type SeriesCalendarMember,
+  seriesCalendarCancellation,
+  seriesCalendarSnapshot,
+} from './series-calendar.ts'
 import {
   deliveredSeriesReports,
   dispatchSeriesLinkUpdates,
@@ -167,10 +172,9 @@ function currentSeriesMembers(db: Db, series: Series, hostId?: string) {
       ),
     )
     .orderBy('o.ordinal')
-    .execute()
 }
 
-type Member = Awaited<ReturnType<typeof currentSeriesMembers>>[number]
+type Member = Awaited<ReturnType<ReturnType<typeof currentSeriesMembers>['execute']>>[number]
 
 function describeMember(member: Member, now: Date, affected: boolean): SeriesEmailMember {
   const state =
@@ -234,6 +238,19 @@ function pinnedOrganizer(member: Member): IcsPerson | undefined {
     return { name: member.organizerName, email: member.organizerEmail }
 }
 
+function calendarMember(row: Member, member: SeriesEmailMember): SeriesCalendarMember | undefined {
+  const organizer = pinnedOrganizer(row)
+  if (!organizer) return
+  return {
+    ...member,
+    ordinal: row.ordinal,
+    rootId: row.rootId,
+    depth: row.depth,
+    organizer,
+    hasProviderCopy: row.hasProviderCopy,
+  }
+}
+
 async function prepareSeriesOrganizers(
   deps: NotificationDeps,
   action: Action,
@@ -243,7 +260,7 @@ async function prepareSeriesOrganizers(
 ) {
   const sender = deps.mailer.senderEmail
   if (action.kind === 'cancellation' && sender) return
-  for (const member of await currentSeriesMembers(deps.db, action)) {
+  for (const member of await currentSeriesMembers(deps.db, action).execute()) {
     if (pinnedOrganizer(member)) continue
     const needed =
       action.kind === 'confirmation'
@@ -311,6 +328,7 @@ function seriesRecipientCopy(
   details: Omit<SeriesEmailDetails, 'members'>,
   entries: readonly { row: Member; member: SeriesEmailMember }[],
   now: Date,
+  deliveryAvailable: boolean,
 ) {
   const mailRecipient: SeriesEmailRecipient =
     recipient.role === 'host'
@@ -323,16 +341,8 @@ function seriesRecipientCopy(
   const token = 'token' in mailRecipient ? mailRecipient.token : undefined
   const calendarMembers: SeriesCalendarMember[] = []
   for (const { row, member } of entries) {
-    const organizer = pinnedOrganizer(row)
-    if (organizer)
-      calendarMembers.push({
-        ...member,
-        ordinal: row.ordinal,
-        rootId: row.rootId,
-        depth: row.depth,
-        organizer,
-        hasProviderCopy: row.hasProviderCopy,
-      })
+    const entry = calendarMember(row, member)
+    if (entry) calendarMembers.push(entry)
   }
   const { attachment, ordinals } = seriesCalendarSnapshot(
     action,
@@ -348,11 +358,15 @@ function seriesRecipientCopy(
   const members = entries.map(({ member }) => member)
   return {
     message: () => ({
-      ...seriesBookingEmail(action.kind, { ...details, members }, mailRecipient),
+      ...seriesBookingEmail(
+        action.kind,
+        { ...details, members, calendarCancellation: action.kind === 'cancelled' && !!attachment },
+        mailRecipient,
+      ),
       ...(attachment && { attachments: [attachment] }),
     }),
     report: {
-      calendar_ordinals: ordinals,
+      calendar_ordinals: deliveryAvailable ? ordinals : [],
       reported_ordinals: entries.map(({ row }) => row.ordinal),
       reported_link_states: members.map((member) =>
         member.state === 'confirmed'
@@ -396,7 +410,7 @@ function renderSeriesLinkUpdate(deps: NotificationDeps): RenderSeriesLinkUpdate 
         previousReportAt = new Date(Math.max(minimum, report.sent_at.getTime()))
       }
     }
-    const rows = await currentSeriesMembers(trx, link, providerCopyHost(data, recipient))
+    const rows = await currentSeriesMembers(trx, link, providerCopyHost(data, recipient)).execute()
     const now = clock()
     const entries = rows
       .map((row) => ({ row, member: describeMember(row, now, false) }))
@@ -415,8 +429,37 @@ function renderSeriesLinkUpdate(deps: NotificationDeps): RenderSeriesLinkUpdate 
       seriesMailDetails(data, booker, deps.publicUrl),
       entries,
       now,
+      deps.mailer.deliveryAvailable !== false,
     )
   }
+}
+
+async function lockSeriesRecipient(db: Db, rootId: string, recipient: Recipient) {
+  if (recipient.role === 'host') {
+    return (
+      (await lockVerifiedHostAddress(db, recipient)) &&
+      (await lockBookingHostMembership(db, rootId, recipient.id))
+    )
+  }
+  return db
+    .selectFrom('booking_attendees')
+    .select('id')
+    .where('booking_id', '=', rootId)
+    .where('id', '=', recipient.id)
+    .where('email', '=', recipient.email)
+    .where('is_booker', '=', recipient.role === 'booker')
+    .forShare()
+    .executeTakeFirst()
+}
+
+function activeSeriesLease(db: Db, action: Action, now: Date) {
+  return db
+    .selectFrom('booking_series_notifications')
+    .select('id')
+    .where('id', '=', action.id)
+    .where('lease_id', '=', action.lease_id)
+    .where('lease_until', '>', now)
+    .where('outbox_state', '=', 'pending')
 }
 
 async function sendSeriesRecipient(
@@ -433,38 +476,15 @@ async function sendSeriesRecipient(
   const inviteeFacing = recipient.role !== 'host'
   const recipientHash = notificationRecipientHash(recipient.email, deps.secret)
   const outcome = await deps.db.transaction().execute(async (trx) => {
-    if (inviteeFacing) {
-      const attendee = await trx
-        .selectFrom('booking_attendees')
-        .select('id')
-        .where('booking_id', '=', rootId)
-        .where('id', '=', recipient.id)
-        .where('email', '=', recipient.email)
-        .where('is_booker', '=', recipient.role === 'booker')
-        .forShare()
-        .executeTakeFirst()
-      if (!attendee) return { state: 'done' } as const
-    } else if (
-      !(await lockVerifiedHostAddress(trx, recipient)) ||
-      !(await lockBookingHostMembership(trx, rootId, recipient.id))
-    ) {
-      return { state: 'done' } as const
-    }
+    if (!(await lockSeriesRecipient(trx, rootId, recipient))) return { state: 'done' } as const
 
     await lockNotificationEmailBudget(trx)
     signal.throwIfAborted()
-    const lease = await trx
-      .selectFrom('booking_series_notifications')
-      .select('id')
-      .where('id', '=', action.id)
-      .where('lease_id', '=', action.lease_id)
-      .where('lease_until', '>', clock())
-      .where('outbox_state', '=', 'pending')
-      .executeTakeFirst()
+    const lease = await activeSeriesLease(trx, action, clock()).executeTakeFirst()
     if (!lease) return { state: 'skipped' } as const
     // Read the latest members for each recipient, after waiting for the shared budget.
     // Keep booking/series lifecycle writes free to run while SMTP is in flight.
-    const rows = await currentSeriesMembers(trx, action, providerCopyHostId)
+    const rows = await currentSeriesMembers(trx, action, providerCopyHostId).execute()
     const now = clock()
     if (
       !rows.length ||
@@ -521,6 +541,7 @@ async function sendSeriesRecipient(
         member: describeMember(row, now, affected.has(row.occurrenceId)),
       })),
       now,
+      deps.mailer.deliveryAvailable !== false,
     )
     let sentAt: Date
     try {
@@ -560,6 +581,101 @@ async function sendSeriesRecipient(
   return outcome.state
 }
 
+async function cancellationRecipientKey(db: Db, bookingId: string, recipient: Recipient) {
+  const attendees = await db
+    .selectFrom('booking_attendees')
+    .select(['id', 'is_booker'])
+    .where('booking_id', '=', bookingId)
+    .where(sql`lower(email)`, '=', recipient.email.toLowerCase())
+    .orderBy('is_booker', 'desc')
+    .orderBy('id')
+    .forShare()
+    .execute()
+  if (
+    recipient.role !== 'host' &&
+    !attendees.some((a) => a.is_booker === (recipient.role === 'booker'))
+  )
+    return
+  // Use the attendee identity for a shared host/attendee mailbox. This dedupes
+  // the UID across roles, including retries after the host loses team membership.
+  const mailboxAttendee = attendees[0]
+  return mailboxAttendee ? `attendee:${mailboxAttendee.id}` : `host:${recipient.id}`
+}
+
+async function sendSeriesCalendarCancellation(
+  deps: NotificationDeps,
+  action: Action,
+  rootId: string,
+  bookingId: string,
+  calendarOrdinals: readonly number[],
+  recipient: Recipient,
+  providerCopyHostId: string | undefined,
+  details: Omit<SeriesEmailDetails, 'members'>,
+  clock: () => Date,
+  signal: AbortSignal,
+): Promise<'done' | 'skipped'> {
+  return deps.db.transaction().execute(async (trx) => {
+    if (!(await lockSeriesRecipient(trx, rootId, recipient))) return 'done'
+    // The delivered summary already paid for these copies. Fence the lease on its
+    // outbox row instead of holding the shared mail-budget lock across companion SMTP.
+    const lease = await activeSeriesLease(trx, action, clock()).forShare().executeTakeFirst()
+    if (!lease) return 'skipped'
+    const row = await currentSeriesMembers(trx, action, providerCopyHostId)
+      .where('b.id', '=', bookingId)
+      .where('b.status', '=', 'cancelled')
+      .where('o.ordinal', 'in', calendarOrdinals)
+      .executeTakeFirst()
+    if (!row || row.hasProviderCopy) return 'done'
+    const now = clock()
+    const member = calendarMember(row, describeMember(row, now, true))
+    if (!member) return 'done'
+    const key = await cancellationRecipientKey(trx, bookingId, recipient)
+    if (!key) return 'done'
+
+    // A bulk action owns the cancellation of this booking. Reuse its ordinary
+    // per-recipient cancellation identity and commit each UID independently of its siblings.
+    const receipt = await trx
+      .insertInto('booking_notifications')
+      .values({ booking_id: bookingId, kind: 'cancelled', recipient: key })
+      .onConflict((oc) => oc.doNothing())
+      .returning('recipient')
+      .executeTakeFirst()
+    if (!receipt) return 'done'
+    signal.throwIfAborted()
+    try {
+      await sendBookingEmail(
+        trx,
+        deps.mailer,
+        action.organization_id,
+        () =>
+          seriesCalendarCancellation(
+            member,
+            {
+              ...recipient,
+              locale: recipient.role === 'host' ? recipient.locale : (details.locale ?? null),
+            },
+            details.eventName,
+            details.inviteeName,
+            now,
+            deps.mailer.senderEmail,
+          ),
+        signal,
+      )
+    } catch (error) {
+      if (!(error instanceof MailRejectedError && error.permanent)) throw error
+      await trx
+        .updateTable('booking_notifications')
+        .set({ outcome: 'rejected' })
+        .where('booking_id', '=', bookingId)
+        .where('kind', '=', 'cancelled')
+        .where('message_key', '=', '')
+        .where('recipient', '=', key)
+        .execute()
+    }
+    return 'done'
+  })
+}
+
 async function deliverSeriesNotification(
   deps: NotificationDeps,
   action: Action,
@@ -578,7 +694,12 @@ async function deliverSeriesNotification(
         .onRef('b.organization_id', '=', 'r.organization_id')
         .on(sql<boolean>`b.id = r.result_booking_ids[1]`),
     )
-    .select(['r.affected_occurrence_ids', 'o.root_booking_id', 'b.cancel_reason'])
+    .select([
+      'r.affected_occurrence_ids',
+      'r.result_booking_ids',
+      'o.root_booking_id',
+      'b.cancel_reason',
+    ])
     .where('r.id', '=', action.id)
     .where('r.series_id', '=', action.series_id)
     .where('r.organization_id', '=', action.organization_id)
@@ -623,6 +744,47 @@ async function deliverSeriesNotification(
     } catch (error) {
       if (!(error instanceof MailRejectedError) || !error.recipientOnly) throw error
       retry = true
+    }
+  }
+  if (action.kind === 'cancellation') {
+    for (const recipient of recipients) {
+      signal.throwIfAborted()
+      const receipt = await deps.db
+        .selectFrom('booking_series_notifications')
+        .select('calendar_ordinals')
+        .where('organization_id', '=', action.organization_id)
+        .where('series_id', '=', action.series_id)
+        .where('row_type', '=', 'receipt')
+        .where('kind', '=', 'cancellation')
+        .where('sequence', '=', action.sequence)
+        .where('recipient_role', '=', recipient.role)
+        .where('recipient_id', '=', recipient.id)
+        .where('outcome', '=', 'delivered')
+        .executeTakeFirst()
+      if (!receipt?.calendar_ordinals?.length) continue
+      const providerHostId = providerCopyHost(data, recipient)
+      for (const bookingId of operation.result_booking_ids) {
+        try {
+          if (
+            (await sendSeriesCalendarCancellation(
+              deps,
+              action,
+              operation.root_booking_id,
+              bookingId,
+              receipt.calendar_ordinals,
+              recipient,
+              providerHostId,
+              details,
+              clock,
+              signal,
+            )) === 'skipped'
+          )
+            return 'skipped'
+        } catch (error) {
+          if (!(error instanceof MailRejectedError) || !error.recipientOnly) throw error
+          retry = true
+        }
+      }
     }
   }
   return retry ? 'pending' : 'done'

@@ -10,7 +10,8 @@ server-keyed HMAC for a client's rate-limit address.
 
 Delivered series receipts record the exact ordinals in the calendar attachment.
 Ordinary invitations for series members record whether an attachment was delivered.
-Cancellations use that recipient's receipt evidence to choose which entries to attach.
+Cancellations use that recipient's receipt evidence to choose entries for the summary
+attachment and companion iMIP mail. Log-only sends record no calendar delivery evidence.
 Dates with unknown attachment history on older receipts appear in the cancellation body.
 
 After series confirmation dispatch begins, a terminal conference result for a future
@@ -2108,12 +2109,14 @@ inserts default to `outcome = 'sent'` and NULL `suppression_reason`, and old rea
 `outcome = 'sent'`. Nevertheless, build first, stop every old web/all/worker process, then
 start all roles with the new code, since old senders do not enforce or record these budgets.
 
-The send transaction serializes all notification and sign-in mail through one
-database-local advisory lock, checks rolling counts, and commits a send plus accounting or
-a terminal suppression. Slow SMTP therefore holds up other sends in this instance. All
-sends count toward the instance cap; host and sign-in mail share its 20% reserve, and
-sign-in and booking recipient windows remain separate. Failed sends roll back. Existing
-receipt deduplication and the SMTP acceptance/failed-commit duplicate window remain. See
+The budgeted send transaction takes a shared database-local advisory lock, checks rolling
+counts, and commits a send plus accounting or a terminal suppression. Slow SMTP can hold
+up other sends. A recurring series cancellation summary and its bounded companion iMIP
+mails use one ledger row per recipient, role and action. The summary pays the debit and
+each companion records its own delivery receipt under the action lease. Host and sign-in
+mail share the 20% instance reserve, and sign-in and booking recipient windows remain
+separate. Failed sends roll back. Existing receipt deduplication and the SMTP
+acceptance/failed-commit duplicate window remain. See
 [email abuse controls](https://hourmere.com/docs/notifications#email-abuse-controls)
 for defaults, reserve and diagnostics.
 
