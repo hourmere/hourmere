@@ -1,4 +1,4 @@
-import type { Db } from '@hourmere/db'
+import type { Db, Json } from '@hourmere/db'
 import { sql } from 'kysely'
 import { type Location, parseLocation } from './availability.ts'
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './booking-page.ts'
@@ -81,7 +81,7 @@ function currentMembers(db: Db) {
     (eb) =>
       eb
         .selectFrom('bookings as current')
-        .select(['id', 'title', 'start_at', 'end_at', 'status', 'location'])
+        .select(['id', 'title', 'start_at', 'end_at', 'status', 'location', 'location_option'])
         .whereRef('current.series_occurrence_id', '=', 'o.id')
         .whereRef('current.organization_id', '=', 'o.organization_id')
         .where(({ not, exists, selectFrom }) =>
@@ -192,6 +192,20 @@ export async function getManagedBookingSeries(
   })
 }
 
+function guestLocation(location: Location | null, option: Json | null): Location | null {
+  // Match guest booking mail while keeping the API's structured location marker.
+  if (location?.kind === 'microsoft_teams') return { kind: 'microsoft_teams' }
+  if (
+    location?.kind === 'phone' &&
+    typeof option === 'object' &&
+    option !== null &&
+    !Array.isArray(option) &&
+    option.askInvitee === true
+  )
+    return { kind: 'phone' }
+  return location
+}
+
 async function readSeriesDetail(
   db: Db,
   seriesId: string,
@@ -216,6 +230,7 @@ async function readSeriesDetail(
       'b.end_at',
       'b.status',
       'b.location',
+      'b.location_option',
     ])
     .where('o.series_id', '=', series.id)
     .where('o.organization_id', '=', organizationId)
@@ -233,6 +248,7 @@ async function readSeriesDetail(
     activeOnly: true,
     requireCurrentMapping: true,
   })
+  const isGuest = access === 'guest'
   const occurrences = rows.map((row): BookingSeriesOccurrence => {
     const view = conferences.get(row.id)
     const teamsLocation = teams.get(row.id)
@@ -243,6 +259,11 @@ async function readSeriesDetail(
           ? 'pending'
           : 'failed'
       : (view?.conference?.status ?? (automaticConference(row.location) ? 'pending' : 'none'))
+    const location =
+      row.status !== 'confirmed'
+        ? null
+        : (teamsLocation ??
+          parseLocation(linkState === 'ready' ? row.location : unresolvedLocation(row.location)))
     return {
       id: row.occurrence_id,
       ordinal: row.ordinal,
@@ -252,12 +273,9 @@ async function readSeriesDetail(
       end: timestamp(row.end_at),
       status: row.status as BookingStatus,
       updatedSeparately: row.id !== row.root_booking_id,
-      linkState: row.status === 'confirmed' ? linkState : 'none',
-      location:
-        row.status !== 'confirmed'
-          ? null
-          : (teamsLocation ??
-            parseLocation(linkState === 'ready' ? row.location : unresolvedLocation(row.location))),
+      linkState:
+        row.status !== 'confirmed' || (isGuest && linkState === 'failed') ? 'none' : linkState,
+      location: isGuest ? guestLocation(location, row.location_option) : location,
     }
   })
   return { ...seriesSummary(series), access, occurrences }

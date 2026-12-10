@@ -498,16 +498,18 @@ as `after`. A null cursor marks the last page.
 
 `hourmere series get --input FILE|-` accepts either `seriesId` for host access or
 `seriesManageToken` for booker or guest access. Pass the token in private JSON over
-stdin. Each occurrence lists its current booking and link state. A confirmed
-occurrence with a ready conference includes the current join URL in `location`,
-including after it starts. Keep detail output private.
+stdin. Each occurrence lists its current booking and link state. Hosts and bookers can
+read the join URL in `location` for a confirmed, ready occurrence even after it starts.
+Guests get only the location kind for automatic Teams and `askInvitee` phone locations,
+and see `none` for failed links. Keep detail output private.
 
 Both commands accept `read`, `bookings` or `full` keys. Recurring booking admission
 is off in this release. Existing series remain readable. Missing or inaccessible
 series return `series_not_found`.
 
 `series list` 分页列出当前组织中你主持的系列。`series get` 接受 `seriesId` 或
-`seriesManageToken`。请通过标准输入传入私密令牌。关闭新系列准入时，已有系列仍可读取。
+`seriesManageToken`。请通过标准输入传入私密令牌。访客对自动 Teams 会议和向预约人收集号码的
+电话场次只可读取地点类型，链接失败时状态显示为 `none`。关闭新系列准入时，已有系列仍可读取。
 
 ## Configure meeting lengths
 

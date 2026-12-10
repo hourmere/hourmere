@@ -7116,7 +7116,7 @@ export interface components {
             access: "host" | "booker" | "guest";
             occurrences: components["schemas"]["BookingSeriesOccurrence"][];
         };
-        /** @description Confirmed occurrences with a ready automatic conference include the current join URL in location, including after the occurrence starts. Pending, failed and cancelled occurrences have no automatic conference join URL. */
+        /** @description For a confirmed occurrence with a ready automatic conference, hosts and bookers receive the current join URL in location, including after it starts. Guest locations omit automatic Teams URLs and collected invitee phone numbers. Guests see none for failed link states. */
         BookingSeriesOccurrence: {
             /**
              * Format: uuid

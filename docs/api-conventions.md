@@ -138,13 +138,17 @@ are visible, the list returns an empty page.
 Detail includes `access` (`host`, `booker` or `guest`) and up to 12 `occurrences` by
 ordinal. Each occurrence retains its ordinal after a move and reports the current
 `bookingId`, start, end, status, `updatedSeparately` and `linkState` (`none`, `pending`,
-`ready` or `failed`). A confirmed occurrence with a ready conference includes its
-current join URL in `location`, including after it starts. Pending, failed and
-cancelled conferences carry no join URL.
+`ready` or `failed`). Hosts and bookers get the current join URL in `location` for
+a confirmed occurrence with a ready conference, including after it starts. Pending,
+failed and cancelled occurrences carry no automatic join URL. Guests get only the
+location kind for automatic Teams and `askInvitee` phone locations. Other permitted
+join links remain visible to guests and failed links appear as `none`.
 
 新系列准入关闭时，已有系列仍可读取。主持人可读取当前组织中自己主持的场次。
 预约人和访客通过 `X-Series-Manage-Token` 读取自己有权查看的场次。详情提供每场
-当前预约和会议链接状态。会议已就绪且预约已确认时，即使场次已开始也可读取当前链接。
+当前预约和会议链接状态。已确认且会议已就绪的场次，即使已经开始，主持人和预约人仍可读取
+当前链接。访客对自动 Teams 会议和向预约人收集号码的电话场次只可读取地点类型，仍可读取
+其他允许的入会链接，链接失败时状态显示为 `none`。
 
 ### Validation error fields
 

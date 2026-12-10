@@ -978,9 +978,11 @@ function verifyRuleProse(source: string) {
     'three series in one hour also exceed the instance budget',
     // Where a late link is shown: data in 5d, display in 6c and 6d.
     '(step 5d returns it, steps 6c and 6d show it)',
-    "the host read and the managed read (booker and guest capabilities) return each confirmed ready member's current join URL, also after that member starts, and none for pending, failed or cancelled members; a member moved separately shows its current successor's link, never a predecessor's",
+    "Hosts and bookers see each confirmed ready member's current join URL, also after that member starts.",
+    'Guest reads return only the location kind for automatic Teams and `askInvitee` phone locations, retain other permitted join links, and show `none` for failed link states.',
+    "Pending, failed and cancelled members carry no automatic join URL. A member moved separately shows its current successor's link.",
     "host series detail shows each ready member's current join link, also after that member starts",
-    "each ready member's current join link, or its pending or failed marker, per member, including a started member's link, which no series mail reports",
+    "the join link or link-state marker available under 5d appears per member, including a started member's link, which no series mail reports",
     // The existing per-booking conference pages that step 7 updates.
     '`/docs/automatic-google-meet` (apps/site/src/content/docs/docs/automatic-google-meet.md, “Booking and notifications”)',
     '`/docs/automatic-zoom` (automatic-zoom.md, “Status, notifications and retry”)',

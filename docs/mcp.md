@@ -541,8 +541,11 @@ as `after`. A null cursor marks the last page.
 `get_booking_series` takes exactly one of `seriesId` for host access or
 `seriesManageToken` for a booker or guest capability. Detail includes an `access` role
 and up to 12 current occurrences in ordinal order. `updatedSeparately` marks a moved
-occurrence. Each confirmed occurrence with a ready conference includes its current join
-URL in `location`, including after it starts. Treat the token and detail as private.
+occurrence. Hosts and bookers get the current join URL in `location` for confirmed,
+ready conferences, including after the occurrence starts. Guests get only the location
+kind for automatic Teams and `askInvitee` phone locations. Other permitted join links
+remain visible to guests and failed links appear as `none`. Treat the token and detail
+as private.
 
 Both tools accept `full`, `read` and `bookings` keys and keep existing series readable
 while recurring booking admission is off. An unknown or inaccessible series returns
@@ -550,7 +553,9 @@ while recurring booking admission is off. An unknown or inaccessible series retu
 
 `list_booking_series` 分页返回当前组织中你主持的系列。`get_booking_series` 接受
 `seriesId` 或预约人、访客的 `seriesManageToken`，返回当前场次及其会议链接状态。
-已确认且会议已就绪的场次在开始后仍可读取当前链接。关闭新系列准入时，已有系列仍可读取。
+已确认且会议已就绪的场次在开始后仍向主持人和预约人提供当前链接。访客对自动 Teams 会议
+和向预约人收集号码的电话场次只可读取地点类型，链接失败时状态显示为 `none`。
+关闭新系列准入时，已有系列仍可读取。
 
 ## Configure meeting lengths
 

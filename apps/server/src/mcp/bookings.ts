@@ -793,7 +793,7 @@ export function bookingTools({
         : 'seriesManageToken',
     title: 'Read a booking series',
     description:
-      'Give exactly one of seriesId for a series you host in the acting organization or seriesManageToken for a booker or guest series capability. Each occurrence shows its current booking and meeting-link state. Confirmed occurrences with a ready automatic conference include the current join URL in location, including after they start. Recurring booking admission is off in this release. Existing series remain readable. Missing or inaccessible series return series_not_found.',
+      'Give exactly one of seriesId for a series you host in the acting organization or seriesManageToken for a booker or guest series capability. Each occurrence shows its current booking and meeting-link state. Hosts and bookers receive ready join URLs for confirmed occurrences, including after they start. Guest locations omit automatic Teams URLs and collected invitee phone numbers. Guests see none for failed link states. Recurring booking admission is off in this release. Existing series remain readable. Missing or inaccessible series return series_not_found.',
     input: z
       .strictObject({
         seriesId: z.string().optional().describe('The seriesId from list_booking_series.'),

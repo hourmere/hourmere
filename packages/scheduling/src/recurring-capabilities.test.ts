@@ -12,7 +12,7 @@ import {
   listBookingSeries,
 } from './recurring-reads.ts'
 import { expandRecurringRule, type RecurringRule } from './recurring-rules.ts'
-import { createFixtures } from './testing.ts'
+import { createFixtures, type EventTypeFixture } from './testing.ts'
 
 const serverUrl = process.env.DATABASE_URL
 const now = () => Temporal.Instant.from('2026-11-01T00:00Z')
@@ -37,7 +37,7 @@ describe.skipIf(!serverUrl)('recurring capabilities on PostgreSQL', () => {
     await owned?.drop()
   })
 
-  async function setup(count = 2) {
+  async function setup(count = 2, location?: EventTypeFixture['location']) {
     const rule = { pattern: 'weekly', count } satisfies RecurringRule
     const host = await fixtures.host({ timeZone })
     await fixtures.schedule(host.userId, { timeZone })
@@ -46,6 +46,7 @@ describe.skipIf(!serverUrl)('recurring capabilities on PostgreSQL', () => {
       slug,
       allowGuests: true,
       bookingWindowDays: 365,
+      ...(location && { location }),
     })
     await db
       .updateTable('event_types')
@@ -59,7 +60,7 @@ describe.skipIf(!serverUrl)('recurring capabilities on PostgreSQL', () => {
       .where('id', '=', eventId)
       .execute()
 
-    async function book(hour = '09') {
+    async function book(hour = '09', inviteePhone?: string) {
       const firstLocalStart = `2026-11-02T${hour}:00+00:00`
       const occurrences = expandRecurringRule({
         firstLocalStart,
@@ -74,6 +75,7 @@ describe.skipIf(!serverUrl)('recurring capabilities on PostgreSQL', () => {
         firstLocalStart,
         rule,
         invitee,
+        ...(inviteePhone && { inviteePhone }),
         guests: [guest, { name: 'Sibling', email: 'sibling@example.test' }],
         idempotencyKey: randomUUID(),
         expectedPreview: {
@@ -111,6 +113,25 @@ describe.skipIf(!serverUrl)('recurring capabilities on PostgreSQL', () => {
     }
 
     return { book, host }
+  }
+
+  async function hostReadContext(host: { userId: string; organizationId: string }, clock = now) {
+    const organization = await db
+      .selectFrom('auth.organization')
+      .select(['id', 'name', 'slug'])
+      .where('id', '=', host.organizationId)
+      .executeTakeFirstOrThrow()
+    return {
+      db,
+      now: clock,
+      principal: {
+        kind: 'api_key' as const,
+        apiKeyScope: 'read' as const,
+        apiKeyId: randomUUID(),
+        user: { id: host.userId, name: 'Host', email: 'host@example.test' },
+        organization: { ...organization, personal: true },
+      },
+    }
   }
 
   async function attendeeId(bookingId: string, email: string) {
@@ -274,21 +295,7 @@ describe.skipIf(!serverUrl)('recurring capabilities on PostgreSQL', () => {
     }
     const clock = () => Temporal.Instant.from('2026-11-03T00:00Z')
     const publicCtx = { db, now: clock }
-    const organization = await db
-      .selectFrom('auth.organization')
-      .select(['id', 'name', 'slug'])
-      .where('id', '=', series.organizationId)
-      .executeTakeFirstOrThrow()
-    const hostCtx = {
-      ...publicCtx,
-      principal: {
-        kind: 'api_key' as const,
-        apiKeyScope: 'read' as const,
-        apiKeyId: randomUUID(),
-        user: { id: host.userId, name: 'Host', email: 'host@example.test' },
-        organization: { ...organization, personal: true },
-      },
-    }
+    const hostCtx = await hostReadContext(host, clock)
     await expect(listBookingSeries(hostCtx)).resolves.toMatchObject({
       data: [{ seriesId: series.seriesId, count: 5 }],
       nextAfter: null,
@@ -305,6 +312,8 @@ describe.skipIf(!serverUrl)('recurring capabilities on PostgreSQL', () => {
       expect(result.occurrences).toMatchObject(
         expected.map((member, index) => ({
           ...member,
+          linkState:
+            result.access === 'guest' && member.linkState === 'failed' ? 'none' : member.linkState,
           id: series.occurrences[index]?.id,
           ordinal: index + 1,
           updatedSeparately: index === 1,
@@ -337,11 +346,58 @@ describe.skipIf(!serverUrl)('recurring capabilities on PostgreSQL', () => {
     })
   })
 
+  it('redacts the collected invitee phone from guest series reads', async () => {
+    const collectedNumber = '+12025550123'
+    const { book, host } = await setup(2, { kind: 'phone', askInvitee: true })
+    const series = await book('09', collectedNumber)
+    const guestMail = await deliver(
+      series,
+      await attendeeId(series.first.bookingId, guest.email),
+      'guest',
+    )
+    const ctx = { db, now }
+    const hostCtx = await hostReadContext(host)
+    const [hostRead, bookerRead, guestRead] = await Promise.all([
+      getHostBookingSeries(hostCtx, series.seriesId),
+      getManagedBookingSeries(ctx, series.manageToken),
+      getManagedBookingSeries(ctx, guestMail.token),
+    ])
+    const fullLocation = { kind: 'phone', number: collectedNumber }
+    expect(hostRead.occurrences.map(({ location }) => location)).toEqual([
+      fullLocation,
+      fullLocation,
+    ])
+    expect(bookerRead.occurrences.map(({ location }) => location)).toEqual([
+      fullLocation,
+      fullLocation,
+    ])
+    expect(guestRead.access).toBe('guest')
+    expect(guestRead.occurrences.map(({ location }) => location)).toEqual([
+      { kind: 'phone' },
+      { kind: 'phone' },
+    ])
+  })
+
+  it('retains a host phone number in guest series reads', async () => {
+    const location = { kind: 'phone', number: '+12025550124' }
+    const { book } = await setup(2, location)
+    const series = await book()
+    const guestMail = await deliver(
+      series,
+      await attendeeId(series.first.bookingId, guest.email),
+      'guest',
+    )
+    const guestRead = await getManagedBookingSeries({ db, now }, guestMail.token)
+    expect(guestRead.access).toBe('guest')
+    expect(guestRead.occurrences.map((member) => member.location)).toEqual([location, location])
+  })
+
   it('waits for the Teams writeback to represent the current successor', async () => {
     const { book, host } = await setup()
     const series = await book()
     const ctx = { db, now }
     const rootId = series.first.bookingId
+    const guestMail = await deliver(series, await attendeeId(rootId, guest.email), 'guest')
     const moved = await rescheduleManagedBooking(
       ctx,
       { seriesManageToken: series.manageToken, ordinal: 1, expectedRevision: '1' },
@@ -396,11 +452,22 @@ describe.skipIf(!serverUrl)('recurring capabilities on PostgreSQL', () => {
       .set({ microsoft_writeback: writeback(successorId) })
       .where('root_booking_id', '=', rootId)
       .execute()
-    expect((await read()).occurrences[0]).toMatchObject({
+    const expectedReady = {
       bookingId: successorId,
       linkState: 'ready',
       location: { url: `https://teams.microsoft.com/l/meetup-join/${successorId}/0` },
+    }
+    expect((await read()).occurrences[0]).toMatchObject(expectedReady)
+    const hostRead = await getHostBookingSeries(await hostReadContext(host), series.seriesId)
+    expect(hostRead.occurrences[0]).toMatchObject(expectedReady)
+    const guestRead = await getManagedBookingSeries(ctx, guestMail.token)
+    expect(guestRead.access).toBe('guest')
+    expect(guestRead.occurrences[0]).toMatchObject({
+      bookingId: successorId,
+      linkState: 'ready',
+      location: { kind: 'microsoft_teams' },
     })
+    expect(guestRead.occurrences[0]?.location).not.toHaveProperty('url')
   })
 
   it('binds delivered hashes to booker and guest roles and stops resolving revoked authority', async () => {

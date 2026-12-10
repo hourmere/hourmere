@@ -355,8 +355,10 @@ To read as the booker or a guest, send `GET /api/v1/booking-series/manage` with
 `X-Series-Manage-Token` containing the private series capability. The token alone
 is sufficient. Keep it in the request header and keep the response private.
 
-Detail reports the current booking and link state per occurrence. A confirmed
-occurrence with a ready conference retains its current join URL after the start.
+Detail reports the current booking and link state per occurrence. Hosts and bookers
+can read the join URL for a confirmed, ready occurrence even after it starts. Guests
+get only the location kind for automatic Teams and `askInvitee` phone locations, and
+see `none` for failed links.
 Existing series remain readable while admission is off. When the requested series
 or capability is missing or inaccessible, detail returns `404 series_not_found`.
 See [API conventions](/docs/api-conventions#read-recurring-bookings).
