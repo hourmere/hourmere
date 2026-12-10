@@ -29,13 +29,17 @@ function sourceCopy(replacement: [string, string]): Start {
   ) as Start
 }
 
-async function exercise(start: Start = startFixtureServer, leaveBackendOpen = false) {
+async function exercise(
+  start: Start = startFixtureServer,
+  leaveBackendOpen = false,
+  serverOptions?: Parameters<Start>[3],
+) {
   const listener = await listenOwned(createTcpServer({ allowHalfOpen: true }))
   let backend: HttpServer | undefined
   const startup: typeof startServer = async (env = {}, options) => {
     expect(env.PORT, 'Only the production listener chooses its backend port').toBe('0')
     expect(env.PUBLIC_URL, 'Public origin is already bound').toBe(listener.url)
-    expect(options).toEqual({ recurringBookingsEnabled: true })
+    expect(options).toEqual(serverOptions ?? {})
     // Overlap startups so diagnostics from another fixture must be ignored.
     await new Promise((resolve) => setTimeout(resolve, 5))
     const server = createServer((incoming, response) => {
@@ -73,7 +77,7 @@ async function exercise(start: Start = startFixtureServer, leaveBackendOpen = fa
     }
   }
   try {
-    const app = await start(listener, {}, startup)
+    const app = await start(listener, {}, startup, serverOptions)
     expect(app.port).toBe(listener.port)
     const result = await new Promise<{ location: string | undefined; body: string }>(
       (resolve, reject) => {
@@ -168,7 +172,15 @@ describe('production fixture port ownership', () => {
   it('retains the public listener and preserves HTTP bytes through a port-0 backend', () =>
     exercise())
   it('isolates owned backend objects across eight concurrent startups', async () => {
-    await Promise.all(Array.from({ length: 8 }, () => exercise()))
+    await Promise.all(
+      Array.from({ length: 8 }, (_, index) =>
+        exercise(
+          startFixtureServer,
+          false,
+          index % 2 ? { recurringBookingsEnabled: true } : undefined,
+        ),
+      ),
+    )
   })
   it('fails cleanup when production shutdown leaves its real listener open', () =>
     exercise(startFixtureServer, true))
