@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createApp } from './app.ts'
 import { OG_IMAGE_PREFIX } from './event-og-preview.ts'
 import { isOneTimeCapabilityPath, isOneTimeLinkPath } from './one-time-link-privacy.ts'
+import { MAIL_SUPPRESSIONS_PATH } from './routes/mail-suppressions.ts'
 import {
   isPublicRoutingContinuationPage,
   isPublicRoutingFormPage,
@@ -223,6 +224,7 @@ describe('waitlist capability privacy source-copy controls', () => {
         'routePath',
         'COLORS',
         'OG_IMAGE_PREFIX',
+        'MAIL_SUPPRESSIONS_PATH',
         `${stripTypeScriptTypes(value)}; return requestLogger`,
       )(
         logger,
@@ -241,6 +243,7 @@ describe('waitlist capability privacy source-copy controls', () => {
         routePath,
         /x^/,
         OG_IMAGE_PREFIX,
+        MAIL_SUPPRESSIONS_PATH,
       )
       const app = new Hono()
       app.onError((error) => {
@@ -286,6 +289,7 @@ describe('waitlist capability privacy source-copy controls', () => {
         'routePath',
         'COLORS',
         'OG_IMAGE_PREFIX',
+        'MAIL_SUPPRESSIONS_PATH',
         `${stripTypeScriptTypes(value)}; return requestLogger`,
       )(
         logger,
@@ -304,6 +308,7 @@ describe('waitlist capability privacy source-copy controls', () => {
         routePath,
         /x^/,
         OG_IMAGE_PREFIX,
+        MAIL_SUPPRESSIONS_PATH,
       )
       const app = new Hono()
       app.onError((error) => {

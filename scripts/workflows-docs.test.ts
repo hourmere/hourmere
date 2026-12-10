@@ -660,7 +660,7 @@ describe('workflow design numeric contracts', () => {
     )
     // Both event CHECKs, inline in the first migration and named later, in migration order.
     const deliveryCheck =
-      /event_type(?:_check| text NOT NULL) CHECK \(\s*event_type IN \(([^)]*)\)\s*\)/g
+      /(?:CREATE TABLE webhook_deliveries \([^;]*?\bevent_type text NOT NULL|ADD CONSTRAINT webhook_deliveries_event_type_check) CHECK \(\s*event_type IN \(([^)]*)\)\s*\)/g
     const history = (pattern: RegExp, list: number) =>
       migrations.flatMap(({ number, sql }) =>
         [...sql.matchAll(pattern)].map((match) => ({ number, match, kinds: quoted(match[list]) })),
