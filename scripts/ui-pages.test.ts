@@ -428,6 +428,7 @@ const ssoMemberAuditUrl = pathToFileURL(resolve('tools/e2e/sso-member-audit.ts')
 const ssoRecoveryAuditUrl = pathToFileURL(resolve('tools/e2e/sso-recovery-audit.ts')).href
 const scimMappingAuditUrl = pathToFileURL(resolve('tools/e2e/scim-mapping-audit.ts')).href
 const webhookAuditUrl = pathToFileURL(resolve('tools/e2e/webhook-audit.ts')).href
+const reportsUrl = pathToFileURL(resolve('tools/e2e/reports.ts')).href
 const visualSource = readFileSync('tools/e2e/specs/visual.spec.ts', 'utf8')
 const fixtureSource = readFileSync('tools/e2e/fixtures.ts', 'utf8')
 const apiKeysSource = readFileSync('apps/web/src/pages/ApiKeys.tsx', 'utf8')
@@ -453,10 +454,19 @@ assert.match(data.AUDIT_DESCRIPTION.split('https://hourmere.invalid/')[1] ?? '',
 const {openAuditPage,visualScreenshotOptions,prepareAuditLocale,verifyAuditPath} = await import('./audit-pages.ts')
 const canary = 'SYNTHETIC_PRIVATE_CANARY'
 let failure
-try { await openAuditPage({}, { auditState: async()=>{throw new Error(canary)} }, 'manage') }
+try {
+  await openAuditPage(
+    { addInitScript: async()=>({}) },
+    { auditState: async()=>{throw new Error(canary)} },
+    'manage',
+    { clockFixed: true },
+  )
+}
 catch(error) { failure = error }
 assert.equal(failure?.message, 'Could not prepare synthetic audit state: manage')
-assert.equal(failure?.message.includes(canary), false)
+assert.equal(failure?.diagnostic.step, 'seed-fixture')
+assert.equal(JSON.stringify(failure).includes(canary), false)
+assert.equal(failure?.cause, undefined)
 assert.doesNotThrow(()=>verifyAuditPath('http://127.0.0.1:42317/app/settings','/app/settings'))
 assert.throws(()=>verifyAuditPath('http://127.0.0.1:42317/sign-in?token='+canary,'/app/settings'),{message:'Synthetic audit state opened an unexpected route'},'Authentication redirect must not be audited as the requested page')
 const locators=[]
@@ -497,6 +507,7 @@ function sourceCopyResult(
     pages
       .replace("'./account-menu.ts'", JSON.stringify(accountMenuUrl))
       .replace("'./admin-menu.ts'", JSON.stringify(adminMenuUrl))
+      .replace("'./reports.ts'", JSON.stringify(reportsUrl))
       .replace("'./routing-form-audit.ts'", JSON.stringify(routingAuditUrl))
       .replace("'./routing-form-manager-audit.ts'", JSON.stringify(routingManagerAuditUrl))
       .replace("'./host-meeting-poll-audit.ts'", JSON.stringify(hostPollAuditUrl))
@@ -566,9 +577,10 @@ describe('source-copy privacy mutations', () => {
     })
 
   it('detects propagation of a private navigation/fixture error', () => {
-    const mutant = pagesSource
-      .replace('} catch {', '} catch (cause) {')
-      .replace(/throw new Error\(`Could not prepare synthetic audit state:.*`\)/, 'throw cause')
+    const mutant = pagesSource.replace(
+      "safeAuditErrorMessage(error instanceof Error ? error.message : '')",
+      "error instanceof Error ? error.message : ''",
+    )
     expect(mutant).not.toBe(pagesSource)
     const result = sourceCopyResult(dataSource, mutant)
     expect(result.status).toBe(1)

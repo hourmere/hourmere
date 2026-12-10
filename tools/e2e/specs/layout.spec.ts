@@ -16,6 +16,7 @@ import {
 } from '../audit-pages.ts'
 import { expect, test } from '../fixtures.ts'
 import { layoutViewports, measureKeyboard, measureLayout } from '../layout.ts'
+import { scanLayoutPage } from '../layout-scan.ts'
 import { layoutViewportTag } from '../layout-shards.ts'
 import {
   type AuditLocale,
@@ -404,6 +405,10 @@ for (const viewport of layoutViewports) {
           await page.clock.setFixedTime(new Date(AUDIT_NOW))
           const reports: AuditReport[] = []
           const scan = async (target: Page, id: AuditPageId, scanLocale: AuditLocale) => {
+            // Leave focus on the open disclosure's trigger so Tab reaches its controls.
+            // The corresponding closed pages still scan from the skip link.
+            const fromCurrentFocus =
+              id === 'admin-account-menu' || (id === 'admin-integrations' && viewport.width < 960)
             const report: AuditReport = {
               version: 1,
               kind: 'layout',
@@ -411,21 +416,11 @@ for (const viewport of layoutViewports) {
               theme,
               locale: scanLocale,
               viewport,
-              findings: [],
-            }
-            let phase: 'navigate' | 'layout' | 'keyboard' = 'navigate'
-            try {
-              await openAuditPage(target, app, id, { locale: scanLocale, clockFixed: true })
-              phase = 'layout'
-              report.findings.push(...(await target.evaluate(measureLayout, viewport)))
-              phase = 'keyboard'
-              // Leave focus on the open disclosure's trigger so Tab reaches its controls.
-              // The corresponding closed pages still scan from the skip link.
-              const fromCurrentFocus =
-                id === 'admin-account-menu' || (id === 'admin-integrations' && viewport.width < 960)
-              report.findings.push(...(await measureKeyboard(target, { fromCurrentFocus })))
-            } catch {
-              report.findings.push({ code: 'scan-error', phase })
+              findings: await scanLayoutPage(
+                () => openAuditPage(target, app, id, { locale: scanLocale, clockFixed: true }),
+                () => target.evaluate(measureLayout, viewport),
+                () => measureKeyboard(target, { fromCurrentFocus }),
+              ),
             }
             await writeAuditReport(report)
             reports.push(report)

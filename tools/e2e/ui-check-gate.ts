@@ -250,6 +250,7 @@ export function evaluateUiGate({
         ? { ...input, findings: input.scanError ? [{ code: 'scan-error' }] : [] }
         : safeAuditReport(input)
     for (const finding of report.findings) {
+      if (finding.code === 'scan-flaky') continue
       if (active.some((entry) => matches(entry, report, finding))) exemptedFindings++
       else {
         blockingFindings++

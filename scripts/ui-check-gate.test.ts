@@ -108,6 +108,22 @@ describe('blocking UI gate', () => {
     expect(gate().passed).toBe(true)
   })
 
+  it('passes recovered navigation and still blocks a finding from the completed scan', () => {
+    const flaky: AuditFinding = {
+      code: 'scan-flaky',
+      phase: 'navigate',
+      errors: [{ step: 'wait-for-heading', message: 'locator.waitFor: Timeout 5000ms exceeded.' }],
+    }
+    const recovered = gate({ reports: [report([flaky])] })
+    expect(recovered.passed).toBe(true)
+    expect(recovered.blockingFindings).toBe(0)
+    const defect = gate({ reports: [report([flaky, { code: 'element-overflow' }])] })
+    expect(defect.passed).toBe(false)
+    expect(defect.blockingFindingDetails.map(({ category }) => category)).toEqual([
+      'element-overflow',
+    ])
+  })
+
   it.each([
     'document-overflow',
     'element-overflow',

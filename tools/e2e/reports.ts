@@ -18,6 +18,11 @@ export type FindingCode =
   | 'expired-exemption'
   | 'invalid-exemption'
   | 'scan-error'
+  | 'scan-flaky'
+export interface AuditErrorDetail {
+  step: string
+  message: string
+}
 export interface AuditFinding {
   code: FindingCode
   element?: { tag: string; index: number; selector?: string }
@@ -26,6 +31,7 @@ export interface AuditFinding {
   rule?: string
   count?: number
   phase?: 'navigate' | 'layout' | 'keyboard' | 'axe' | 'exemptions'
+  errors?: readonly AuditErrorDetail[]
 }
 export interface AuditReport {
   version: 1
@@ -61,13 +67,82 @@ const codes = new Set<FindingCode>([
   'expired-exemption',
   'invalid-exemption',
   'scan-error',
+  'scan-flaky',
 ])
 const phases = new Set(['navigate', 'layout', 'keyboard', 'axe', 'exemptions'])
 const finite = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0
 
-// Rebuild field by field. Selector hints accept only tag/class/test-id tokens;
-// never serialize browser errors, URLs, HTML, names or raw axe node targets.
+const navigationSteps: ReadonlySet<string> = new Set([
+  'cleanup',
+  'expand-settings',
+  'goto',
+  'open-account-menu',
+  'open-booking-detail',
+  'open-booking-form',
+  'open-integrations',
+  'open-manage',
+  'open-oauth-consent',
+  'open-page',
+  'open-time-zone',
+  'prepare-route',
+  'scroll-to-top',
+  'seed-fixture',
+  'set-clock',
+  'set-locale',
+  'settle-layout',
+  'sign-in',
+  'submit-booking',
+  'verify-content',
+  'verify-route',
+  'verify-time-zone',
+  'wait-for-branding',
+  'wait-for-calendar',
+  'wait-for-heading',
+  'wait-for-loading',
+])
+const browserOperation =
+  /^(?:page|locator|browserContext|apiRequestContext|clock|route)\.(?:goto|evaluate|waitFor|waitForFunction|waitForRequest|waitForResponse|waitForLoadState|waitForURL|click|press|fill|selectOption|count|scrollIntoViewIfNeeded|addInitScript|setFixedTime|addCookies|clearCookies|route|unroute|unrouteAll|fetch|fulfill|get|post): /i
+const navigationReasons = [
+  /^(?:Timeout|Test timeout of) \d{1,8}ms exceeded\.?/i,
+  /^net::ERR_[A-Z0-9_]{1,48}\b/,
+  /^Target page, context or browser has been closed\b/,
+  /^Execution context was destroyed, most likely because of a navigation\b/,
+  /^Error: strict mode violation\b/,
+  /^(?:Error: )?Audit (?:layout did not settle|fonts did not load)\b/,
+  /^Synthetic audit state opened an unexpected route\b/,
+  /^(?:Error: )?Event settings disclosures are missing\b/,
+  /^Missing synthetic rule for preview\b/,
+  /^Could not read the synthetic audit member\b/,
+  /^Synthetic audit member was outside the fixture team\b/,
+  /^OAuth audit requires the UI audit fixture\b/,
+  /^(?:Could not prepare synthetic connector|Unexpected synthetic connector continuation)\b/,
+  /^(?:connect |read )?(?:ECONNREFUSED|ECONNRESET|ETIMEDOUT|EPIPE)\b/,
+  /^(?:TypeError: )?fetch failed\b/,
+]
+
+// The first line can contain URLs or DOM data too. Copy only recognized exception
+// fragments and a known load-state name from the call log. Never publish the raw log.
+export function safeAuditErrorMessage(message: string): string {
+  const line = message.trimStart().split('\n', 1)[0] ?? ''
+  const operation = line.match(browserOperation)?.[0] ?? ''
+  const reason = line.slice(operation.length)
+  const waitState = message.match(
+    /(?:waiting until "(load|domcontentloaded|networkidle|commit)"|Waiting for (load|domcontentloaded|networkidle|commit)\.)/,
+  )
+  for (const pattern of navigationReasons) {
+    const match = reason.match(pattern)
+    if (match)
+      return `${operation}${match[0]}${waitState ? ` Waiting for ${waitState[1] ?? waitState[2]}.` : ''}`
+  }
+  if (/^Navigation to .+ is interrupted by another navigation to /.test(reason))
+    return `${operation}Navigation interrupted by another navigation.`
+  if (reason === 'Navigation interrupted by another navigation.') return `${operation}${reason}`
+  return `${operation}Navigation error details omitted`
+}
+
+// Rebuild field by field. Selectors accept only tag/class/test-id tokens and
+// navigation diagnostics retain only safe step and exception fragments.
 export function safeAuditReport(report: AuditReport): AuditReport {
   if (
     report.version !== 1 ||
@@ -111,6 +186,29 @@ export function safeAuditReport(report: AuditReport): AuditReport {
       // Axe rule ids are scanner constants, never node targets or page content.
       if (finding.rule && /^[a-z][a-z0-9-]{0,79}$/.test(finding.rule)) safe.rule = finding.rule
       if (finding.phase && phases.has(finding.phase)) safe.phase = finding.phase
+      if (
+        report.kind === 'layout' &&
+        safe.phase === 'navigate' &&
+        (safe.code === 'scan-error' || safe.code === 'scan-flaky') &&
+        Array.isArray(finding.errors)
+      ) {
+        safe.errors = finding.errors
+          .slice(0, safe.code === 'scan-flaky' ? 1 : 2)
+          .flatMap((error) =>
+            typeof error?.message === 'string'
+              ? [
+                  {
+                    step:
+                      navigationSteps.has(error.step) || error.step === `open-${report.page}`
+                        ? error.step
+                        : 'open-page',
+                    message: safeAuditErrorMessage(error.message),
+                  },
+                ]
+              : [],
+          )
+      }
+      if (safe.code === 'scan-flaky' && !safe.errors?.length) safe.code = 'scan-error'
       return safe
     }),
     ...(finite(report.exempted) ? { exempted: report.exempted } : {}),
@@ -173,7 +271,10 @@ export function auditIsBlocking(environment: NodeJS.ProcessEnv = process.env) {
 }
 
 export function assertAuditFindings(reports: AuditReport[], blocking = auditIsBlocking()) {
-  const count = reports.reduce((total, report) => total + report.findings.length, 0)
+  const count = reports.reduce(
+    (total, report) => total + report.findings.filter(({ code }) => code !== 'scan-flaky').length,
+    0,
+  )
   // A plain Error intentionally contains only counts, never Playwright's DOM diagnostics.
   if (blocking && count)
     throw new Error(`UI audit found ${count} findings across ${reports.length} pages`)
@@ -189,6 +290,7 @@ export function summarizeAuditReports(reports: AuditReport[]) {
     const row = rows.get(report.page) ?? { scans: 0, overflow: 0, axe: 0, other: 0, scanErrors: 0 }
     row.scans++
     for (const finding of report.findings) {
+      if (finding.code === 'scan-flaky') continue
       const count = finding.count ?? 1
       if (finding.code === 'scan-error') row.scanErrors += count
       if (finding.code === 'document-overflow' || finding.code === 'element-overflow')
@@ -203,9 +305,28 @@ export function summarizeAuditReports(reports: AuditReport[]) {
     .map(([page, counts]) => ({ page, ...counts }))
 }
 
+export function summarizeNavigationErrors(reports: AuditReport[]) {
+  return reports.flatMap((input) => {
+    const { page, viewport, locale, theme, findings } = safeAuditReport(input)
+    return findings.flatMap(({ code, errors }) =>
+      (errors ?? []).map(({ step, message }, index) => ({
+        page,
+        viewport,
+        locale,
+        theme,
+        code,
+        attempt: index + 1,
+        step,
+        message,
+      })),
+    )
+  })
+}
+
 export function auditSummary(reports: AuditReport[]): string {
   const rows = summarizeAuditReports(reports)
   const findingTypes = summarizeFindingTypes(reports)
+  const navigationErrors = summarizeNavigationErrors(reports)
   const axe = reports.reduce(
     (total, report) => {
       const safe = safeAuditReport(report)
@@ -248,6 +369,19 @@ export function auditSummary(reports: AuditReport[]): string {
     ...findingTypes.map(
       ({ code, count, issues }) => `| ${code} | ${count} | ${issues.join(', ') || '—'} |`,
     ),
+    ...(navigationErrors.length
+      ? [
+          '',
+          '### Layout navigation diagnostics / 布局导航诊断',
+          '',
+          '| Page / 页面 | Viewport / 视口 | Locale / 语言 | Theme / 主题 | Outcome / 结果 | Attempt / 尝试 | Step / 步骤 | Error / 错误 |',
+          '| --- | --- | --- | --- | --- | ---: | --- | --- |',
+          ...navigationErrors.map(
+            ({ page, viewport, locale, theme, code, attempt, step, message }) =>
+              `| ${page} | ${viewport.width}x${viewport.height} | ${locale} | ${theme} | ${code} | ${attempt} | ${step} | ${message} |`,
+          ),
+        ]
+      : []),
     '',
     `Axe rule results / Axe 规则结果：passes ${axe.passes}, incomplete ${axe.incomplete}, moderate ${axe.moderate}, minor ${axe.minor}`,
     `Axe incomplete rules / Axe 待人工确认规则：${[...axe.incompleteRules].sort().join(', ') || '—'}`,
@@ -255,7 +389,7 @@ export function auditSummary(reports: AuditReport[]): string {
     `Axe minor rules / Axe 轻微问题规则：${[...axe.minorRules].sort().join(', ') || '—'}`,
     '',
     'Counts are findings across all scanned states, not unique defects. / 数量为所有扫描状态的问题总数，并非独立缺陷数。',
-    'JSON contains only page identifiers, static selector hints, audit codes and measurements. / JSON 仅含页面标识、静态选择器提示、检查代码与测量值。',
+    'JSON contains page identifiers, static selector hints, audit codes, measurements and sanitized navigation diagnostics. / JSON 含页面标识、静态选择器提示、检查代码、测量值和脱敏导航诊断。',
     '',
   ].join('\n')
 }

@@ -423,7 +423,10 @@ npx playwright install --with-deps webkit firefox
 ```
 
 Reports go to ignored `temp/ui-audit-reports/` (override `HOURMERE_UI_REPORT_DIR`). Layout
-and axe summaries include per-page finding counts. The pseudo-localisation summary records
+and axe summaries include per-page finding counts. The layout matrix retries page preparation
+once on navigation failure. A successful retry records a non-blocking `scan-flaky` with the
+first failed step and sanitized exception. Two failures record a blocking `scan-error` with
+both steps and exceptions in attempt order. The pseudo-localisation summary records
 report completeness and execution status. Download the `ui-layout-*`, `ui-a11y-*`,
 `ui-pseudo-layout-*`, `ui-cross-engine-*` and `ui-visual` artifacts from the **UI checks**
 workflow run for sanitized JSON and Markdown. Artifacts are retained for seven days.
@@ -438,6 +441,8 @@ only the innermost cause. Intentional horizontal scrollers use `data-layout-scro
 报告写入忽略目录 `temp/ui-audit-reports/`，可用 `HOURMERE_UI_REPORT_DIR` 指定位置。
 布局和 axe 摘要按页面统计问题。伪本地化摘要记录报告完整性和执行状态。脱敏报告保留七天，
 其中不含 DOM 文本、邮箱、网址或令牌。
+布局矩阵的页面准备失败时会重试一次。重试成功会记录非阻断的 `scan-flaky`，包含首次失败的
+步骤和脱敏异常。两次均失败会记录阻断的 `scan-error`，按尝试顺序保留两次的步骤和脱敏异常。
 评审时须同时查看未完成的扫描和运行错误。预期的横向滚动容器用上述数据属性明确标记，
 该标记不豁免文档级溢出。可在 **UI checks** 运行页面下载报告；视觉任务仅上传执行状态，
 本地脱敏截图差异位于 `temp/ui-visual-results/`，CI 不上传这些差异图片。

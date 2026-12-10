@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 import type { components } from '../../apps/web/src/api/schema.d.ts'
 import { accountMenuButton, accountMenuPanel } from './account-menu.ts'
 import { openAdminNavigation } from './admin-menu.ts'
@@ -16,6 +16,7 @@ import {
   leavePendingHostPollAudit,
   openHostPollAuditPage,
 } from './host-meeting-poll-audit.ts'
+import { type AuditErrorDetail, safeAuditErrorMessage } from './reports.ts'
 import {
   isRoutingFormAuditPage,
   leavePendingRoutingFormAudit,
@@ -337,6 +338,19 @@ async function verifyAuditContent(page: Page, id: AuditPageId, fixture: AuditFix
   }
 }
 
+export class AuditPageNavigationError extends Error {
+  readonly diagnostic: AuditErrorDetail
+
+  constructor(id: AuditPageId, step: string, error: unknown) {
+    super(`Could not prepare synthetic audit state: ${id}`)
+    // Never attach the original error. It may contain a private URL, token, header or DOM text.
+    this.diagnostic = {
+      step,
+      message: safeAuditErrorMessage(error instanceof Error ? error.message : ''),
+    }
+  }
+}
+
 /** Open real, helper-owned pages. No token-bearing URL ever reaches goto or an assertion. */
 export async function openAuditPage(
   page: Page,
@@ -344,6 +358,14 @@ export async function openAuditPage(
   id: AuditPageId,
   { locale = 'en-US', clockFixed = false }: { locale?: AuditLocale; clockFixed?: boolean } = {},
 ): Promise<void> {
+  let step = 'cleanup'
+  let releaseRoute: (() => Promise<void>) | undefined
+  const settle = async () => {
+    step = 'scroll-to-top'
+    await page.evaluate(() => window.scrollTo(0, 0))
+    step = 'settle-layout'
+    await page.evaluate(settleAuditLayout)
+  }
   try {
     await leavePendingRoutingFormAudit(page, app.url)
     await leaveRoutingFormManagerAudit(page, app.url)
@@ -357,67 +379,68 @@ export async function openAuditPage(
     await leavePendingScimMappingAudit(page, app.url)
     // Playwright retains clock and locale init scripts across navigations. A
     // measurement that already pinned its context clock can reuse it for each state.
+    step = 'set-clock'
     if (!clockFixed) await page.clock.setFixedTime(new Date(AUDIT_NOW))
+    step = 'set-locale'
     await setAuditLocale(page, locale)
-    if (isScimMappingAuditPage(id)) {
-      await app.auditSignIn(true, locale, 'team')
-      const path = await openScimMappingAuditPage(page, app, id, locale === 'zh-CN' ? locale : 'en')
+    const signIn = async (signedIn: boolean, space?: 'team') => {
+      step = 'sign-in'
+      await app.auditSignIn(signedIn, locale, space)
+      step = `open-${id}`
+    }
+    const verifyRoute = (path: string) => {
+      step = 'verify-route'
       verifyAuditPath(page.url(), path)
-      await page.evaluate(() => window.scrollTo(0, 0))
-      await page.evaluate(settleAuditLayout)
+    }
+    if (isScimMappingAuditPage(id)) {
+      await signIn(true, 'team')
+      const path = await openScimMappingAuditPage(page, app, id, locale === 'zh-CN' ? locale : 'en')
+      verifyRoute(path)
+      await settle()
       return
     }
     if (isWebhookAuditPage(id)) {
-      await app.auditSignIn(true, locale, id === 'webhooks-list' ? 'team' : undefined)
+      await signIn(true, id === 'webhooks-list' ? 'team' : undefined)
       const path = await openWebhookAuditPage(page, app, id, locale === 'zh-CN' ? locale : 'en')
-      verifyAuditPath(page.url(), path)
-      await page.evaluate(() => window.scrollTo(0, 0))
-      await page.evaluate(settleAuditLayout)
+      verifyRoute(path)
+      await settle()
       return
     }
     if (isSsoMemberAuditPage(id)) {
       const signedIn = isSsoMemberSettingsAuditPage(id)
-      await app.auditSignIn(signedIn, locale, signedIn ? 'team' : undefined)
+      await signIn(signedIn, signedIn ? 'team' : undefined)
       const path = await openSsoMemberAuditPage(page, app, id, locale === 'zh-CN' ? locale : 'en')
-      verifyAuditPath(page.url(), path)
-      await page.evaluate(() => window.scrollTo(0, 0))
-      await page.evaluate(settleAuditLayout)
+      verifyRoute(path)
+      await settle()
       return
     }
     if (isSsoSetupAuditPage(id) || isSsoDelegationAuditPage(id)) {
-      await app.auditSignIn(true, locale, 'team')
+      await signIn(true, 'team')
       const language = locale === 'zh-CN' ? locale : 'en'
       const path = isSsoSetupAuditPage(id)
         ? await openSsoSetupAuditPage(page, app, id, language)
         : await openSsoDelegationAuditPage(page, app, id, language)
-      verifyAuditPath(page.url(), path)
-      await page.evaluate(() => window.scrollTo(0, 0))
-      await page.evaluate(settleAuditLayout)
+      verifyRoute(path)
+      await settle()
       return
     }
     if (isSsoRecoveryAuditPage(id)) {
-      await app.auditSignIn(true, locale, 'team')
+      await signIn(true, 'team')
       const path = await openSsoRecoveryAuditPage(page, app, id, locale === 'zh-CN' ? locale : 'en')
-      verifyAuditPath(page.url(), path)
-      await page.evaluate(() => window.scrollTo(0, 0))
-      await page.evaluate(settleAuditLayout)
+      verifyRoute(path)
+      await settle()
       return
     }
     if (isRoutingFormManagerAuditPage(id)) {
-      await app.auditSignIn(
-        true,
-        locale,
-        usesTeamRoutingFormManagerAuditSpace(id) ? 'team' : undefined,
-      )
+      await signIn(true, usesTeamRoutingFormManagerAuditSpace(id) ? 'team' : undefined)
       const path = await openRoutingFormManagerAuditPage(
         page,
         app,
         id,
         locale === 'zh-CN' ? locale : 'en',
       )
-      verifyAuditPath(page.url(), new URL(path, app.url).pathname)
-      await page.evaluate(() => window.scrollTo(0, 0))
-      await page.evaluate(settleAuditLayout)
+      verifyRoute(new URL(path, app.url).pathname)
+      await settle()
       return
     }
     if (
@@ -425,9 +448,8 @@ export async function openAuditPage(
       isWorkflowEditorAuditPage(id) ||
       isWorkflowRunHistoryAuditPage(id)
     ) {
-      await app.auditSignIn(
+      await signIn(
         true,
-        locale,
         id === 'team-workflows' || id === 'team-workflow-edit' || id === 'team-workflow-run-history'
           ? 'team'
           : undefined,
@@ -438,15 +460,13 @@ export async function openAuditPage(
         : isWorkflowEditorAuditPage(id)
           ? await openWorkflowEditorAuditPage(page, app, id, language)
           : await openWorkflowRunHistoryAuditPage(page, app, id, language)
-      verifyAuditPath(page.url(), path)
-      await page.evaluate(() => window.scrollTo(0, 0))
-      await page.evaluate(settleAuditLayout)
+      verifyRoute(path)
+      await settle()
       return
     }
     if (isHostPollAuditPage(id) || isPollAuditPage(id) || isRoutingFormAuditPage(id)) {
-      await app.auditSignIn(
+      await signIn(
         isHostPollAuditPage(id),
-        locale,
         id === 'host-poll-create-team' || id === 'host-poll-create-forbidden' ? 'team' : undefined,
       )
       if (isPollAuditPage(id)) await openPollAuditPage(page, app, id, locale)
@@ -455,18 +475,18 @@ export async function openAuditPage(
         const path = isHostPollAuditPage(id)
           ? await openHostPollAuditPage(page, app, id, language)
           : await openRoutingFormAuditPage(page, app.url, id, language)
-        verifyAuditPath(page.url(), new URL(path, app.url).pathname)
+        verifyRoute(new URL(path, app.url).pathname)
       }
-      await page.evaluate(() => window.scrollTo(0, 0))
-      await page.evaluate(settleAuditLayout)
+      await settle()
       return
     }
+    step = 'seed-fixture'
     const fixture = await app.auditState()
-    await app.auditSignIn(
+    await signIn(
       !publicPages.has(id),
-      locale,
       id === 'team-bookings' || id === 'team-booking-detail' ? 'team' : undefined,
     )
+    step = 'prepare-route'
     const paths: Record<
       Exclude<
         AuditPageId,
@@ -525,26 +545,25 @@ export async function openAuditPage(
           ? `${paths[id]}?${new URLSearchParams({ parentOrigin: app.parentUrl, embedId: 'synthetic-layout-audit' })}`
           : paths[id]
     if (id === 'manage-routing-answers' || id === 'booking-detail-routing-answers') {
-      await mockBookingRoutingAnswers(page, app.url, fixture.bookingId, id)
+      releaseRoute = await mockBookingRoutingAnswers(page, app.url, fixture.bookingId, id)
     }
     if (id === 'bookings-routing-export') {
-      await page.route(
-        `${app.url}/api/v1/instance`,
-        async (route) => {
-          const response = await route.fetch({ maxRedirects: 0 })
-          if (!response.ok()) return route.fulfill({ response })
-          const instance: components['schemas']['Instance'] = await response.json()
-          return route.fulfill({
-            json: { ...instance, routingFormsEnabled: true },
-            headers: { 'cache-control': 'no-store' },
-          })
-        },
-        { times: 1 },
-      )
+      releaseRoute = await auditRouteOnce(page, `${app.url}/api/v1/instance`, async (route) => {
+        const response = await route.fetch({ maxRedirects: 0 })
+        if (!response.ok()) return route.fulfill({ response })
+        const instance: components['schemas']['Instance'] = await response.json()
+        return route.fulfill({
+          json: { ...instance, routingFormsEnabled: true },
+          headers: { 'cache-control': 'no-store' },
+        })
+      })
     }
+    step = 'goto'
     await page.goto(app.url + navigationPath)
+    step = 'wait-for-heading'
+    await page.locator('h1').waitFor()
     if (id === 'manage' || id === 'manage-routing-answers' || id === 'manage-reschedule') {
-      await page.locator('h1').waitFor()
+      step = 'open-manage'
       await page.evaluate(
         ({ token, reschedule }) => {
           window.location.hash = new URLSearchParams({
@@ -558,7 +577,7 @@ export async function openAuditPage(
         .locator(id === 'manage-reschedule' ? '.reschedule-summary' : '.manage > .booking-details')
         .waitFor()
       await page.waitForFunction(() => window.location.hash === '')
-    } else await page.locator('h1').waitFor()
+    }
     if (
       [
         'booking',
@@ -570,10 +589,12 @@ export async function openAuditPage(
         'manage-reschedule',
       ].includes(id)
     ) {
+      step = 'wait-for-calendar'
       await page.locator('.calendar-month').waitFor()
       await page.locator('.calendar-grid[aria-busy="true"]').waitFor({ state: 'detached' })
     }
     if (id === 'booking-form' || id === 'booking-confirmation') {
+      step = 'open-booking-form'
       // Native keyboard activation also reaches controls pushed outside narrow
       // pointer bounds by the long-content fixture, preserving those layout defects.
       await page.locator('button.day-available').first().press('Enter')
@@ -588,19 +609,23 @@ export async function openAuditPage(
           .fill(fixture.text.confirmationEmail)
       }
       if (id === 'booking-confirmation') {
+        step = 'submit-booking'
         await page.getByRole('button', { name: /^(Confirm booking|确认预约)$/ }).press('Enter')
         await page.locator('.confirmation').waitFor()
       }
     }
     if (id === 'booking-time-zone') {
+      step = 'open-time-zone'
       await page.locator('.tz-toggle').press('Enter')
       await page.locator('.tz-panel [role="listbox"]:visible').waitFor()
     }
     if (id === 'team-booking-detail') {
+      step = 'open-booking-detail'
       await page.locator('.team-bookings-list').getByRole('button').first().press('Enter')
       await page.locator('.team-booking-detail').waitFor()
     }
     if (id === 'oauth-consent') {
+      step = 'open-oauth-consent'
       const organization = page.locator('#oauth-organization')
       await organization.waitFor()
       await organization.selectOption(fixture.organizationId)
@@ -608,18 +633,18 @@ export async function openAuditPage(
       await page.getByRole('button', { name: /^(Allow access|允许访问)$/ }).waitFor()
       await page.waitForFunction(() => window.location.hash === '')
     }
+    step = 'wait-for-loading'
     await page.waitForFunction(
       () =>
         ![...document.querySelectorAll('[role="status"]')].some((node) =>
           /^(Loading|加载|正在加载)/i.test(node.textContent?.trim() ?? ''),
         ),
     )
-    verifyAuditPath(
-      page.url(),
-      id === 'team-booking-detail' ? `/app/bookings/${fixture.teamBookingId}` : paths[id],
-    )
+    verifyRoute(id === 'team-booking-detail' ? `/app/bookings/${fixture.teamBookingId}` : paths[id])
+    step = 'verify-content'
     await verifyAuditContent(page, id, fixture)
     if (id === 'admin-account-menu') {
+      step = 'open-account-menu'
       await openAdminNavigation(page)
       await accountMenuButton(page).press('Enter')
       await accountMenuPanel(page)
@@ -627,6 +652,7 @@ export async function openAuditPage(
         .waitFor()
     }
     if (id === 'admin-integrations') {
+      step = 'open-integrations'
       await openAdminNavigation(page)
       const toggle = page.getByRole('button', { name: /^(Integrations|集成)$/ })
       if (await toggle.isVisible()) await toggle.press('Enter')
@@ -646,6 +672,7 @@ export async function openAuditPage(
         'manage-reschedule',
       ].includes(id)
     ) {
+      step = 'wait-for-branding'
       await page.locator('.public.public-branded').waitFor()
       await page.locator('main > .public-brand-logo img').waitFor()
       await page.waitForFunction(() => {
@@ -653,7 +680,9 @@ export async function openAuditPage(
         return Boolean(logo?.complete && logo.naturalWidth > 0)
       })
     }
+    step = 'expand-settings'
     if (id === 'event-type-editor-expanded') await page.evaluate(expandEventSettings)
+    step = 'verify-time-zone'
     if (
       ['booking', 'booking-form', 'booking-time-zone', 'embedded-booking', 'team-booking'].includes(
         id,
@@ -661,12 +690,13 @@ export async function openAuditPage(
     )
       await page.locator('.event-facts li').filter({ hasText: 'America/New York' }).waitFor()
     if (id === 'booking-form') await page.locator('.host-local-time').waitFor()
-    await page.evaluate(() => window.scrollTo(0, 0))
-    await page.evaluate(settleAuditLayout)
-  } catch {
-    // Browser errors can quote current URLs, DOM text, headers, or a manage capability.
-    // This intentionally drops their message/cause while retaining a useful state id.
-    throw new Error(`Could not prepare synthetic audit state: ${id}`)
+    await settle()
+    step = 'cleanup'
+    await releaseRoute?.()
+  } catch (error) {
+    // A failed navigation may leave an unused one-shot handler registered on this page.
+    await releaseRoute?.().catch(() => {})
+    throw new AuditPageNavigationError(id, step, error)
   }
 }
 
@@ -685,6 +715,11 @@ const sampleRouting: components['schemas']['BookingRouting'] = {
   answers: { [sampleRoutingQuestionId]: sampleRoutingAnswer },
 }
 
+async function auditRouteOnce(page: Page, url: string, handler: (route: Route) => Promise<void>) {
+  await page.route(url, handler, { times: 1 })
+  return () => page.unroute(url, handler)
+}
+
 /** Decorate one authorized fixture response without enabling routing or changing other scans. */
 async function mockBookingRoutingAnswers(
   page: Page,
@@ -693,7 +728,8 @@ async function mockBookingRoutingAnswers(
   id: 'manage-routing-answers' | 'booking-detail-routing-answers',
 ) {
   const invitee = id === 'manage-routing-answers'
-  await page.route(
+  return auditRouteOnce(
+    page,
     `${origin}/api/v1/bookings/${invitee ? 'manage' : bookingId}`,
     async (route) => {
       const response = await route.fetch({ maxRedirects: 0 })
@@ -720,7 +756,6 @@ async function mockBookingRoutingAnswers(
           }
       return route.fulfill({ json, headers: { 'cache-control': 'no-store' } })
     },
-    { times: 1 },
   )
 }
 
