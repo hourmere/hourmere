@@ -20,6 +20,8 @@ export const EVENT_TYPE = {
   positionMax: 2_147_483_647,
 } as const
 
+export const RECURRENCE = { minOccurrences: 2, maxOccurrences: 12 } as const
+
 /** Bounds of the scheduling rules, inclusive (the availability engine's own). */
 export const RULES = {
   durationMinutes: { min: 1, max: 1440 },

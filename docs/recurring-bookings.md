@@ -44,6 +44,12 @@ retain snapshots when the event setting changes or recurrence is disabled. Publi
 metadata exposes only the permitted choices, and agents read them from MCP
 `find_available_slots` (see [REST, MCP and CLI proposal](#rest-mcp-and-cli-proposal)).
 
+The event-type editor shows **Recurring bookings** when the instance confirms that
+[admission is on](#admission-switch). To allow series on an event type, turn on **Allow
+recurring bookings**, select the allowed patterns, confirm the time zone and set the
+maximum number of occurrences. Save the event type to apply those settings. To stop
+accepting new series for that event type, clear **Allow recurring bookings** and save.
+
 The event's booking window can only shorten the horizon in
 [Proposed limits](#proposed-limits). Count includes the initial occurrence, never
 automatically extends to replace a conflict, and cannot be open-ended.

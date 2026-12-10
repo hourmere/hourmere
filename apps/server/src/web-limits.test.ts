@@ -9,6 +9,7 @@ import {
   EVENT_TYPE,
   PROFILE,
   QUESTIONS,
+  RECURRENCE,
   RULES,
   SCHEDULE,
 } from '../../web/src/limits.ts'
@@ -74,6 +75,10 @@ describe("the web app's form limits", () => {
     expect(property(input, 'position')).toMatchObject({
       minimum: EVENT_TYPE.positionMin,
       maximum: EVENT_TYPE.positionMax,
+    })
+    expect(property(property(input, 'recurrence'), 'maxOccurrences')).toMatchObject({
+      minimum: RECURRENCE.minOccurrences,
+      maximum: RECURRENCE.maxOccurrences,
     })
     for (const [name, { min, max }] of Object.entries(RULES)) {
       expect(property(input, name), name).toMatchObject({ minimum: min, maximum: max })

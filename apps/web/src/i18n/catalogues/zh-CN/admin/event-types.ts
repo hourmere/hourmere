@@ -254,4 +254,18 @@ export const eventTypes = {
   'Check the price for every duration and try again.': '请检查每种时长的价格后重试。',
   // Effective team page permissions
   'No event types yet.': '还没有活动类型。',
+  // Recurring bookings
+  'Recurring bookings': '重复预约',
+  'Allow recurring bookings': '允许重复预约',
+  'Allowed patterns': '允许的重复方式',
+  Weekly: '每周',
+  'Every two weeks': '每两周',
+  'Monthly by weekday': '每月按星期重复',
+  'Maximum occurrences': '最多预约次数',
+  'Select at least one recurrence pattern.': '请至少选择一种重复方式。',
+  'Enter a whole number from {min} to {max}.': '请输入 {min} 至 {max} 之间的整数。',
+  'Group and paid event types do not support recurring bookings.':
+    '团体活动和付费活动不支持重复预约。',
+  'Recurring booking settings are unavailable for this event.': '此活动暂时无法设置重复预约。',
+  'Check the recurring booking settings and try again.': '请检查重复预约设置后重试。',
 } as const

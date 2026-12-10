@@ -71,6 +71,13 @@ import { PaymentSettings } from './PaymentSettings.tsx'
 import { paymentInput, unsupportedPayment, validatePayment } from './payment-form.ts'
 import { QuestionsEditor } from './QuestionsEditor.tsx'
 import { ReadOnlyHosts } from './ReadOnlyHosts.tsx'
+import { RecurrenceEditor } from './RecurrenceEditor.tsx'
+import {
+  comparableRecurrence,
+  recurrenceInput,
+  recurrenceLabels,
+  validateRecurrence,
+} from './recurrence-form.ts'
 import { SavedEventShare } from './SavedEventShare.tsx'
 import { SuccessRedirectEditor } from './SuccessRedirectEditor.tsx'
 import { TimeUnitField } from './TimeUnitField.tsx'
@@ -88,6 +95,7 @@ interface Loaded {
   smsRemindersAvailable: boolean | undefined
   followUpHostNotesEnabled: boolean
   paymentAvailability: Schemas['Instance']['eventTypePaymentAvailability']
+  recurringBookingsEnabled: boolean
 }
 
 function paymentAvailabilityReason(availability: Loaded['paymentAvailability']): MessageKey | null {
@@ -181,6 +189,7 @@ function EventTypeEditor({ id }: { id: string | undefined }) {
         smsRemindersAvailable: instance.smsRemindersAvailable,
         followUpHostNotesEnabled: instance.followUpHostNotesEnabled === true,
         paymentAvailability: instance.eventTypePaymentAvailability,
+        recurringBookingsEnabled: instance.recurringBookingsEnabled === true,
       }
     },
     [id, organization.personal, usesEffective],
@@ -227,6 +236,7 @@ function EventTypeForm({
   smsRemindersAvailable,
   followUpHostNotesEnabled,
   paymentAvailability,
+  recurringBookingsEnabled,
 }: Loaded) {
   const { t, text, ui, uiText, locale: displayLocale } = useI18n()
   const noScheduleHint = t('You have no schedule yet, so no times are offered. {0}.').split('{0}')
@@ -240,7 +250,16 @@ function EventTypeForm({
     me.teamManagementPermissions !== undefined && eventType?.ownerUserId !== me.user.id
   const can = (operation: string, fixedAllowed = true) =>
     usesEffective ? teamPageAllows(me, operation, false) : fixedAllowed
-  const canEditDetails = can(eventType ? 'event_types.update' : 'event_types.create')
+  const editOperation = eventType ? 'event_types.update' : 'event_types.create'
+  const canEditDetails = can(editOperation)
+  const showRecurrence =
+    recurringBookingsEnabled &&
+    can(
+      editOperation,
+      me.organization.personal ||
+        eventType?.ownerUserId === me.user.id ||
+        (access.status === 'ready' && access.role !== null),
+    )
   const canChangeHostSettings = can('event_types.assign_hosts', fixedCanAssignHosts)
   const canListCandidates = can('event_types.list_host_candidates', fixedCanAssignHosts)
   const showHostPicker = canChangeHostSettings || canListCandidates
@@ -324,6 +343,7 @@ function EventTypeForm({
   const ownSchedule =
     me.organization.personal ||
     (draft.hostUserIds.length === 1 && draft.hostUserIds[0] === me.user.id)
+  const recurrenceSupported = draft.bookingMode !== 'group' && !draft.payment.enabled
   // On a new event type the slug follows the title until it is edited by hand.
   const [slugTouched, setSlugTouched] = useState(eventType !== null)
   const [slugSuffix, setSlugSuffix] = useState<string | null>(null)
@@ -406,6 +426,13 @@ function EventTypeForm({
         return next
       })
     }
+    if (name === 'recurrence') {
+      setErrors((current) => {
+        const next = { ...current }
+        for (const id of Object.keys(recurrenceLabels)) delete next[id]
+        return next
+      })
+    }
     setStatus('')
   }
 
@@ -436,6 +463,11 @@ function EventTypeForm({
         Object.assign(problems, validatePayment(draft.payment, draft.allowedDurationsMinutes))
       else if (toPatchInput(draft, baseline).payment !== undefined) problems.payment = paymentReason
     }
+    const recurrenceChanged =
+      showRecurrence &&
+      comparableRecurrence(draft.recurrence) !== comparableRecurrence(baseline.recurrence)
+    if (recurrenceChanged)
+      Object.assign(problems, validateRecurrence(draft.recurrence, recurrenceSupported))
     setErrors(problems)
     if (Object.keys(problems).length > 0) return
     // The fields are locked until the answer comes, so it cannot overwrite later edits.
@@ -445,6 +477,8 @@ function EventTypeForm({
     statusRef.current?.focus()
     setSaving(true)
     const body = saved ? toPatchInput(draft, baseline, usesEffective) : toInput(draft)
+    // An untouched or unavailable setting must preserve concurrent changes on the server.
+    if (recurrenceChanged) body.recurrence = recurrenceInput(draft.recurrence)
     try {
       if (usesEffective) {
         if (!saved && !canChangeHostSettings) {
@@ -1099,6 +1133,28 @@ function EventTypeForm({
               onChange={(payment) => set('payment', payment)}
             />
           </SettingsGroup>
+          {showRecurrence && (
+            <SettingsGroup
+              label={recurrenceLabels.recurrence}
+              summary={t(draft.recurrence.enabled ? 'Enabled' : 'Disabled')}
+              initiallyOpen={baseline.recurrence.enabled}
+            >
+              <RecurrenceEditor
+                draft={draft.recurrence}
+                defaultTimeZone={
+                  (ownSchedule
+                    ? schedules.find((schedule) => schedule.id === draft.scheduleId)?.timeZone
+                    : undefined) ??
+                  schedules.find((schedule) => schedule.isDefault)?.timeZone ??
+                  profile?.timeZone ??
+                  ''
+                }
+                supported={recurrenceSupported}
+                errors={errors}
+                onChange={(recurrence) => set('recurrence', recurrence)}
+              />
+            </SettingsGroup>
+          )}
           {showHosts && (
             <SettingsGroup label="Hosts" summary={summaries.hosts} initiallyOpen={editing}>
               {!me.organization.personal && showHostPicker && (

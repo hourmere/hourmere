@@ -273,4 +273,20 @@ export const eventTypes = {
     'Check the price for every duration and try again.',
   // Effective team page permissions
   'No event types yet.': 'No event types yet.',
+  // Recurring bookings
+  'Recurring bookings': 'Recurring bookings',
+  'Allow recurring bookings': 'Allow recurring bookings',
+  'Allowed patterns': 'Allowed patterns',
+  Weekly: 'Weekly',
+  'Every two weeks': 'Every two weeks',
+  'Monthly by weekday': 'Monthly by weekday',
+  'Maximum occurrences': 'Maximum occurrences',
+  'Select at least one recurrence pattern.': 'Select at least one recurrence pattern.',
+  'Enter a whole number from {min} to {max}.': 'Enter a whole number from {min} to {max}.',
+  'Group and paid event types do not support recurring bookings.':
+    'Group and paid event types do not support recurring bookings.',
+  'Recurring booking settings are unavailable for this event.':
+    'Recurring booking settings are unavailable for this event.',
+  'Check the recurring booking settings and try again.':
+    'Check the recurring booking settings and try again.',
 } as const

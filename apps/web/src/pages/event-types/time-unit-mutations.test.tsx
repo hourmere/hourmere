@@ -134,6 +134,7 @@ it('detects removing the pristine submit guard before a real PATCH call', async 
     const deps = {
       canSave: true,
       usesEffective: false,
+      showRecurrence: false,
       saved: { id: 'saved', schedulingType: 'individual' },
       dirty: false,
       setAttempt: noop,

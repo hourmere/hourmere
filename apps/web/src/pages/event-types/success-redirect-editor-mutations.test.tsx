@@ -16,6 +16,7 @@ import { isMultiLineText, isSingleLineText, singleLineProblem } from '../../text
 import * as formFunctions from './event-type-form.ts'
 import * as notificationFunctions from './notifications-form.ts'
 import * as paymentFunctions from './payment-form.ts'
+import * as recurrenceFunctions from './recurrence-form.ts'
 import type * as editorFunctions from './SuccessRedirectEditor.tsx'
 
 const form = readFileSync('apps/web/src/pages/event-types/event-type-form.ts', 'utf8')
@@ -62,6 +63,7 @@ const buildForm = (source: string) =>
     {
       ...notificationFunctions,
       ...paymentFunctions,
+      ...recurrenceFunctions,
       isPaidEventSupported,
       RequestError,
       parseWhole,

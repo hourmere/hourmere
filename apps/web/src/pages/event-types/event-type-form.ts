@@ -27,6 +27,12 @@ import {
   paymentInput,
   unsupportedPayment,
 } from './payment-form.ts'
+import {
+  comparableRecurrence,
+  type RecurrenceDraft,
+  recurrenceFromSettings,
+  recurrenceLabels,
+} from './recurrence-form.ts'
 
 export type QuestionType = Schemas['Question']['type']
 export type LocationKind = NonNullable<EventType['location']>['kind']
@@ -125,6 +131,7 @@ export interface EventTypeDraft {
   smsRemindersEnabled: boolean
   waitlistEnabled: boolean
   payment: PaymentDraft
+  recurrence: RecurrenceDraft
   successRedirectUrl: string
   successRedirectParameters: SuccessRedirectParameter[]
   includeInviteePersonalData: boolean
@@ -188,6 +195,7 @@ export function emptyDraft(): EventTypeDraft {
     smsRemindersEnabled: false,
     waitlistEnabled: false,
     payment: paymentFromSettings(),
+    recurrence: recurrenceFromSettings(),
     successRedirectUrl: '',
     successRedirectParameters: [],
     includeInviteePersonalData: false,
@@ -248,6 +256,7 @@ export function draftFromEventType(e: EventType): EventTypeDraft {
     smsRemindersEnabled: e.smsRemindersEnabled,
     waitlistEnabled: e.waitlist?.enabled ?? false,
     payment: paymentFromSettings(e.payment),
+    recurrence: recurrenceFromSettings(e.recurrence),
     successRedirectUrl: e.successRedirect?.url ?? '',
     successRedirectParameters: [...(e.successRedirect?.parameters ?? [])],
     includeInviteePersonalData: e.successRedirect?.includeInviteePersonalData ?? false,
@@ -269,6 +278,7 @@ export function comparable(draft: EventTypeDraft): string {
           ),
         }
       : null,
+    recurrence: comparableRecurrence(draft.recurrence),
     notifications: comparableNotifications(draft.notifications),
     questions: draft.questions.map(({ key: _key, options, ...q }) => ({
       ...q,
@@ -659,6 +669,7 @@ export function paidDraftSupported(draft: EventTypeDraft, personal: boolean): bo
     hostCount: draft.hostUserIds.length || (personal ? 1 : 0),
     allowGuests: draft.allowGuests,
     waitlistEnabled: draft.waitlistEnabled,
+    recurringEnabled: draft.recurrence.enabled,
     locationKinds: orderedLocations(draft).map((option) => option.kind),
   })
 }
@@ -870,6 +881,7 @@ export function fieldLabels(draft: EventTypeDraft): Record<string, UiText> {
     position: 'Position',
     waitlist: 'Booking waitlist',
     payment: 'Payments',
+    ...recurrenceLabels,
     successRedirect: 'After booking',
     'successRedirect.url': 'Continue to URL',
     'successRedirect.parameters': 'URL parameters',
@@ -947,6 +959,10 @@ export function serverErrors(
     if (message) return field(err.field, message)
   }
   switch (err.code) {
+    case 'invalid_recurrence':
+      return field('recurrence', 'Check the recurring booking settings and try again.')
+    case 'recurrence_not_supported':
+      return field('recurrence', 'Recurring booking settings are unavailable for this event.')
     case 'payment_settings_unavailable':
       return field('payment', 'Paid booking settings are unavailable on this instance.')
     case 'payment_flow_unsupported':
