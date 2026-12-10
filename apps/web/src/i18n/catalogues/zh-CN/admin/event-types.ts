@@ -263,7 +263,7 @@ export const eventTypes = {
   'Monthly by weekday': '每月按星期重复',
   'Maximum occurrences': '最多预约次数',
   'Select at least one recurrence pattern.': '请至少选择一种重复方式。',
-  'Enter a whole number from {min} to {max}.': '请输入 {min} 至 {max} 之间的整数。',
+  'Enter a whole number from {min} to {max}.': '请输入{min}至{max}之间的整数。',
   'Group and paid event types do not support recurring bookings.':
     '团体活动和付费活动不支持重复预约。',
   'Recurring booking settings are unavailable for this event.': '此活动暂时无法设置重复预约。',
