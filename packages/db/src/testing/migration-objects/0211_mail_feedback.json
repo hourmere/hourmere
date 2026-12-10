@@ -1,0 +1,27 @@
+{
+  "migration": "0211_mail_feedback.sql",
+  "objects": {
+    "constraint public.booking_notifications.booking_notifications_suppression_check": "CHECK ((((outcome = 'suppressed'::text) AND (suppression_reason IS NOT NULL) AND (suppression_reason = ANY (ARRAY['recipient_hourly_limit'::text, 'recipient_daily_limit'::text, 'instance_hourly_limit'::text, 'mail_hard_bounce'::text, 'mail_soft_bounce'::text, 'mail_complaint'::text]))) OR ((outcome <> 'suppressed'::text) AND (suppression_reason IS NULL))))",
+    "constraint public.booking_series_notifications.booking_series_notifications_suppression_reason_check": "CHECK ((suppression_reason = ANY (ARRAY['recipient_hourly_limit'::text, 'recipient_daily_limit'::text, 'instance_hourly_limit'::text, 'mail_hard_bounce'::text, 'mail_soft_bounce'::text, 'mail_complaint'::text])))",
+    "constraint public.invitation_deliveries.invitation_deliveries_error_code": "CHECK ((last_error_code = ANY (ARRAY['transport_error'::text, 'smtp_auth'::text, 'smtp_temporary'::text, 'smtp_permanent'::text, 'smtp_not_configured'::text, 'mail_rate_limited'::text, 'interrupted'::text, 'attempts_exhausted'::text, 'invitation_ineligible'::text, 'legacy_delivery_unknown'::text, 'mail_suppressed'::text])))",
+    "constraint public.mail_feedback_events.mail_feedback_events_event_type_check": "CHECK ((event_type = ANY (ARRAY['hard_bounce'::text, 'soft_bounce'::text, 'complaint'::text])))",
+    "constraint public.mail_feedback_events.mail_feedback_events_occurred_at_check": "CHECK (isfinite(occurred_at))",
+    "constraint public.mail_feedback_events.mail_feedback_events_pkey": "PRIMARY KEY (provider_event_id)",
+    "constraint public.mail_feedback_events.mail_feedback_events_reason_check": "CHECK ((reason ~ '^[a-z0-9][a-z0-9_-]{0,63}$'::text))",
+    "constraint public.mail_feedback_events.mail_feedback_events_recipient_check": "CHECK (((recipient = lower(btrim(recipient))) AND ((length(recipient) >= 3) AND (length(recipient) <= 254))))",
+    "constraint public.mail_feedback_requests.mail_feedback_requests_pkey": "PRIMARY KEY (provider_request_id)",
+    "constraint public.mail_suppressions.mail_suppressions_pkey": "PRIMARY KEY (id)",
+    "constraint public.mail_suppressions.mail_suppressions_reason_check": "CHECK ((reason = ANY (ARRAY['mail_hard_bounce'::text, 'mail_soft_bounce'::text, 'mail_complaint'::text])))",
+    "constraint public.mail_suppressions.mail_suppressions_recipient_check": "CHECK (((recipient = lower(btrim(recipient))) AND ((length(recipient) >= 3) AND (length(recipient) <= 254))))",
+    "constraint public.mail_suppressions.mail_suppressions_recipient_key": "UNIQUE (recipient)",
+    "constraint public.mail_suppressions.mail_suppressions_suppressed_at_check": "CHECK (isfinite(suppressed_at))",
+    "index public.mail_feedback_events.mail_feedback_events_soft_bounce_window": "CREATE INDEX mail_feedback_events_soft_bounce_window ON public.mail_feedback_events USING btree (recipient, occurred_at) WHERE ((event_type = 'soft_bounce'::text) AND (NOT cleared))",
+    "not_null public.mail_feedback_events.cleared": "NOT NULL DEFAULT false",
+    "not_null public.mail_feedback_events.event_type": "NOT NULL",
+    "not_null public.mail_feedback_events.occurred_at": "NOT NULL",
+    "not_null public.mail_feedback_events.recipient": "NOT NULL",
+    "not_null public.mail_suppressions.reason": "NOT NULL",
+    "not_null public.mail_suppressions.recipient": "NOT NULL",
+    "not_null public.mail_suppressions.suppressed_at": "NOT NULL"
+  }
+}

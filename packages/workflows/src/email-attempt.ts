@@ -1,7 +1,11 @@
 import { interfaceLanguage } from '@hourmere/core/language'
 import type { Db } from '@hourmere/db'
 import { type Mailer, type MailMessage, sendWorkflowSmtpAttempt } from '@hourmere/mail'
-import { lockNotificationEmailBudget, workflowRecipientHash } from '@hourmere/notifications'
+import {
+  lockNotificationEmailBudget,
+  mailSuppressionReason,
+  workflowRecipientHash,
+} from '@hourmere/notifications'
 import { stampWorkflowEmail, type WorkflowMailLimits } from '@hourmere/notifications/workflow-mail'
 import { findPublicBookingPath, parseQuestions } from '@hourmere/scheduling'
 import { DomainError } from '@hourmere/scheduling/errors'
@@ -269,6 +273,8 @@ export async function markWorkflowEmailAttempt(
           await finishWorkflowRun(trx, locked, 'expired', now, ctx.audit)
           return 'expired'
         }
+        if (await mailSuppressionReason(trx, ctx.budget, target.email))
+          return skip('budget_suppressed', ctx.now())
 
         const admission = await stampWorkflowEmail(
           trx,

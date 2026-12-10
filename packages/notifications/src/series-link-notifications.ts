@@ -265,7 +265,14 @@ async function sendLinkUpdate(
 
     const inviteeFacing = recipient.role !== 'host'
     const recipientHash = notificationRecipientHash(recipient.email, deps.secret)
-    const reason = await notificationEmailBudget(trx, deps, recipientHash, inviteeFacing, clock())
+    const reason = await notificationEmailBudget(
+      trx,
+      deps,
+      recipientHash,
+      inviteeFacing,
+      clock(),
+      recipient.email,
+    )
     const receipt = {
       organization_id: link.organization_id,
       series_id: link.series_id,

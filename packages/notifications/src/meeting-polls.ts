@@ -366,7 +366,14 @@ async function prepare(
       return finish(db, row, ready, 'skipped', 'sso_required')
     const inviteeFacing = row.kind !== 'deadline_closed'
     const hash = notificationRecipientHash(recipient.email, deps.secret)
-    const suppressed = await notificationEmailBudget(db, deps, hash, inviteeFacing, ready)
+    const suppressed = await notificationEmailBudget(
+      db,
+      deps,
+      hash,
+      inviteeFacing,
+      ready,
+      recipient.email,
+    )
     if ('voter' in recipient && row.kind === 'reminder' && row.attempts === 0)
       // Own the mailbox receipt before SMTP. A lease retry of this row may still send;
       // another voter row for the same mailbox cannot claim a second reminder.

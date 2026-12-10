@@ -50,6 +50,8 @@ import { OwnershipTransferRateLimitError } from './ownership-transfer.ts'
 import { pwaStatic } from './pwa-static.ts'
 import { createRateLimiter, rateLimit, routeRateLimits } from './rate-limit.ts'
 import { installRestApiKeyScopes } from './rest-scopes.ts'
+import { type MailFeedbackDeps, mountMailFeedback } from './routes/mail-feedback.ts'
+import { MAIL_SUPPRESSIONS_PATH } from './routes/mail-suppressions.ts'
 import { isPublicRoutingFormPath, privateRoutingApiPrefix } from './routing-form-privacy.ts'
 import { mountScim, type ScimOptions } from './scim.ts'
 import {
@@ -82,6 +84,7 @@ export interface AppDeps {
   scim?: ScimOptions | undefined
   smsInbound?: ((request: Request) => Promise<Response>) | undefined
   stripeWebhook?: StripeWebhookDeps | undefined
+  mailFeedback?: MailFeedbackDeps | undefined
   /** Minimal confirmation transports for emailed waitlist capabilities. */
   waitlist?:
     | {
@@ -428,11 +431,19 @@ const ordinaryRequestLogger = createMiddleware((c, next) =>
 
 const isOgImagePath = (path: string) => path.startsWith(`${OG_IMAGE_PREFIX}/`)
 
+const isMailSuppressionPath = (path: string) =>
+  path === MAIL_SUPPRESSIONS_PATH || path.startsWith(`${MAIL_SUPPRESSIONS_PATH}/`)
+
 // Keep one-time capabilities and public routing addresses out of URL logs.
 const requestLogger = createMiddleware(async (c, next) => {
   if (isOneTimeCapabilityPath(c.req.path)) return next()
   if (isPublicRoutingFormPath(c.req.path)) return next()
   if (isOgImagePath(c.req.path)) return next()
+  if (isMailSuppressionPath(c.req.path)) {
+    await next()
+    console.log(`--> ${c.req.method} ${MAIL_SUPPRESSIONS_PATH} ${c.res.status}`)
+    return
+  }
   if (c.req.path.includes('/provisioning-tokens')) {
     await next()
     const managementRoute = routePath(c)
@@ -454,6 +465,7 @@ export function createApp({
   scim,
   smsInbound,
   stripeWebhook,
+  mailFeedback,
   authHandler,
   resolveCaller,
   teamPermissionsDb,
@@ -501,6 +513,11 @@ export function createApp({
     if (isOgImagePath(c.req.path)) {
       const write = level === 'ERROR' ? console.error : console.warn
       write(`${new Date().toISOString()} ${level} ${OG_IMAGE_PREFIX}: image request failed`)
+      return
+    }
+    if (isMailSuppressionPath(c.req.path)) {
+      const write = level === 'ERROR' ? console.error : console.warn
+      write(`${new Date().toISOString()} ${level} ${MAIL_SUPPRESSIONS_PATH}: request failed`)
       return
     }
     // Driver messages and disconnect causes can echo contact values and malformed keys.
@@ -671,6 +688,7 @@ export function createApp({
     }),
   )
   const resolveClientIp = clientIp(trustedProxies)
+  mountMailFeedback(app, resolveClientIp, mailFeedback)
   // Hard-off answers even precede the general auth credential and body checks.
   ssoOidcSignIn?.mount({ app, publicUrl, requestLogger, clientIp: resolveClientIp })
   ssoSamlSignIn?.mount({ app, publicUrl, requestLogger, clientIp: resolveClientIp })

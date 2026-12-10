@@ -295,6 +295,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/operator/mail-suppressions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List suppressed email recipients as an instance operator */
+        get: operations["listMailSuppressions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/operator/mail-suppressions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove an email suppression as an instance operator */
+        delete: operations["removeMailSuppression"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/analytics/bookings": {
         parameters: {
             query?: never;
@@ -10325,7 +10359,7 @@ export interface components {
                  */
                 lastAttemptAt: string | null;
                 /** @enum {string|null} */
-                lastErrorCode: "transport_error" | "smtp_auth" | "smtp_temporary" | "smtp_permanent" | "smtp_not_configured" | "mail_rate_limited" | "interrupted" | "attempts_exhausted" | "invitation_ineligible" | "legacy_delivery_unknown" | null;
+                lastErrorCode: "transport_error" | "smtp_auth" | "smtp_temporary" | "smtp_permanent" | "smtp_not_configured" | "mail_rate_limited" | "mail_suppressed" | "interrupted" | "attempts_exhausted" | "invitation_ineligible" | "legacy_delivery_unknown" | null;
                 /** @enum {string} */
                 state: "queued" | "sending" | "smtp_accepted" | "failed" | "skipped" | "unknown";
             };
@@ -10927,6 +10961,152 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listMailSuppressions: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Page of currently suppressed recipients, ordered by ID */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        nextCursor: string | null;
+                        suppressions: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            reason: "mail_hard_bounce" | "mail_soft_bounce" | "mail_complaint";
+                            /** Format: email */
+                            recipient: string;
+                            /** Format: date-time */
+                            suppressedAt: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Invalid cursor, page size or suppression ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An instance-operator bearer token is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Suppression administration is disabled or the entry does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests from this address. See Retry-After. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Suppression administration failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    removeMailSuppression: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Suppression removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid cursor, page size or suppression ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An instance-operator bearer token is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Suppression administration is disabled or the entry does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests from this address. See Retry-After. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Suppression administration failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listAuditEvents: {
         parameters: {
             query?: {

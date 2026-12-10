@@ -11,6 +11,25 @@ const base = {
 }
 
 describe('loadConfig', () => {
+  it('accepts opt-in mail feedback and requires a separate operator credential', () => {
+    expect(loadConfig({ ...base, MAIL_WEBHOOK_SECRET: '' }).MAIL_WEBHOOK_SECRET).toBeUndefined()
+    expect(
+      loadConfig({ ...base, MAIL_SUPPRESSION_ADMIN_TOKEN: '' }).MAIL_SUPPRESSION_ADMIN_TOKEN,
+    ).toBeUndefined()
+    const env = {
+      ...base,
+      MAIL_WEBHOOK_SECRET: 'synthetic-webhook-key-for-config-testing',
+      MAIL_SUPPRESSION_ADMIN_TOKEN: 'synthetic-operator-token-for-config-testing',
+    }
+    expect(loadConfig(env)).toMatchObject({
+      MAIL_WEBHOOK_SECRET: env.MAIL_WEBHOOK_SECRET,
+      MAIL_SUPPRESSION_ADMIN_TOKEN: env.MAIL_SUPPRESSION_ADMIN_TOKEN,
+    })
+    expect(() =>
+      loadConfig({ ...env, MAIL_SUPPRESSION_ADMIN_TOKEN: env.MAIL_WEBHOOK_SECRET }),
+    ).toThrow(/MAIL_SUPPRESSION_ADMIN_TOKEN must be different/)
+  })
+
   it.each(['all', 'web', 'worker'])('keeps departure handoffs off by default in %s', (role) => {
     const env = { ...base, HOURMERE_ROLE: role }
     for (const value of [undefined, '', 'false']) {

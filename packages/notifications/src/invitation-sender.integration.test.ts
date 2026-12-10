@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { setTimeout } from 'node:timers/promises'
 import { invitationResendDenial } from '@hourmere/auth'
-import { createDb, type Db } from '@hourmere/db'
+import { createDb, type Db, recordMailFeedback } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { createJobs, defineJob } from '@hourmere/jobs'
 import { type MailMessage, MailRejectedError } from '@hourmere/mail'
@@ -939,6 +939,33 @@ describe.skipIf(!serverUrl)('invitation sender with PostgreSQL and polling pg-bo
     })
     expect(send).not.toHaveBeenCalled()
     expect(await ledger()).toHaveLength(1)
+  })
+
+  it('skips a suppressed invitation with a generic delivery code and no mail charge', async () => {
+    const payload = await invitation()
+    const now = new Date()
+    await recordMailFeedback(db, {
+      requestId: randomUUID(),
+      events: [
+        {
+          providerEventId: randomUUID(),
+          type: 'complaint',
+          recipient: 'original@example.test',
+          occurredAt: now,
+          reason: null,
+        },
+      ],
+      receivedAt: now,
+    })
+    await dispatch(payload)
+    await startWorker({ mailSuppressionEnabled: true })
+    expect(await waitCurrentJob(payload)).toMatchObject({
+      state: 'skipped',
+      attempts: 0,
+      last_error_code: 'mail_suppressed',
+    })
+    expect(send).not.toHaveBeenCalled()
+    expect(await ledger()).toEqual([])
   })
 
   it('redacts private provider errors from sender logs, pg-boss diagnostics and stderr', async () => {

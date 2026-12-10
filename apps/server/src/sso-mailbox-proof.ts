@@ -16,6 +16,7 @@ import { defineJob, type EnqueueOptions } from '@hourmere/jobs'
 import { type Mailer, mailboxProofEmail } from '@hourmere/mail'
 import {
   lockNotificationEmailBudget,
+  type MailSuppressionSettings,
   mailboxProofRecipientHash,
   signInEmailBudget,
 } from '@hourmere/notifications'
@@ -206,7 +207,7 @@ function jobError(error: unknown, label: string): Error {
   return new Error(diagnostic ? `${label}: ${diagnostic}` : label)
 }
 
-export interface MailboxProofDeliveryDeps {
+export interface MailboxProofDeliveryDeps extends MailSuppressionSettings {
   capabilities: SsoCapabilities
   /** Enabled with SCIM resources to deliver mailbox proof for mapping consent. */
   scimMappingConsentEnabled?: boolean
@@ -300,9 +301,11 @@ export async function deliverMailboxProof(
           signInMailMaxPerHour: deps.signInMailMaxPerHour,
           signInMailMaxPerDay: deps.signInMailMaxPerDay,
           mailMaxPerHour: deps.mailMaxPerHour,
+          mailSuppressionEnabled: deps.mailSuppressionEnabled,
         },
         recipientHash,
         new Date(Date.parse(at)),
+        recheck.mailbox,
       )
       if (reason)
         return JSON.stringify({

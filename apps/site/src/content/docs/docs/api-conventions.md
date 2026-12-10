@@ -856,7 +856,7 @@ response objects remain extensible for additive v1 changes.
 | `resendRetryAfterSeconds` | Remaining cooldown seconds (1–60), otherwise null. |
 
 Delivery error codes are `transport_error`, `smtp_auth`, `smtp_temporary`, `smtp_permanent`,
-`smtp_not_configured`, `mail_rate_limited`, `interrupted`, `attempts_exhausted`,
+`smtp_not_configured`, `mail_rate_limited`, `mail_suppressed`, `interrupted`, `attempts_exhausted`,
 `invitation_ineligible` and `legacy_delivery_unknown`. These are stored diagnostic
 classifications, distinct from the endpoint's HTTP errors. Accepted, canceled,
 rejected or unknown invitations cannot be resent; elevated/custom historical roles are ineligible.

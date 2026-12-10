@@ -5,6 +5,15 @@ import { trackTransaction } from './transaction-context.ts'
 
 export { importedBookingCondition } from './imported-booking-condition.ts'
 export { importedBookingIds, isImportedBooking } from './imported-bookings.ts'
+export {
+  findMailSuppression,
+  listMailSuppressions,
+  type MailFeedbackEvent,
+  type MailSuppression,
+  type MailSuppressionReason,
+  recordMailFeedback,
+  removeMailSuppression,
+} from './mail-feedback.ts'
 export type * from './meeting-poll-types.ts'
 export { runMigrations } from './migrate.ts'
 export {

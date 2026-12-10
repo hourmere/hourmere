@@ -2117,6 +2117,14 @@ receipt deduplication and the SMTP acceptance/failed-commit duplicate window rem
 [email abuse controls](https://hourmere.com/docs/notifications#email-abuse-controls)
 for defaults, reserve and diagnostics.
 
+## Transactional mail feedback
+
+Migration 0211 stores ZeptoMail delivery IDs and event IDs separately to deduplicate retries.
+Mail events retain the normalized recipient, event type, occurrence time and a short reason
+code. Active suppressions have their own IDs. Removing a suppression resets the soft-bounce
+count while preserving deduplication. Booking notification receipts record the suppression
+reason and omit the manage-token hash.
+
 ## Configurable booking mail
 
 Migration 0049 adds event-type `notifications` settings and the immutable per-booking

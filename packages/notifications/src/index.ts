@@ -86,7 +86,9 @@ export {
 export { deliverInvitationEmail, type InvitationEmailSenderDeps } from './invitation-sender.ts'
 export {
   lockNotificationEmailBudget,
+  type MailSuppressionSettings,
   mailboxProofRecipientHash,
+  mailSuppressionReason,
   notificationEmailCleanupJob,
   signInEmailBudget,
   workflowRecipientHash,
@@ -817,6 +819,7 @@ export async function sendOnce(
         recipientHash,
         inviteeFacing,
         new Date(clock().epochMilliseconds),
+        key.email,
       )
       if (reason) {
         await trx

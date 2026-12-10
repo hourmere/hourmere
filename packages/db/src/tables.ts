@@ -1026,6 +1026,26 @@ export interface InvitationEmailRequests {
   user_id: string | null;
 }
 
+export interface MailFeedbackEvents {
+  cleared: Generated<boolean>;
+  event_type: string;
+  occurred_at: Timestamp;
+  provider_event_id: string;
+  reason: string | null;
+  recipient: string;
+}
+
+export interface MailFeedbackRequests {
+  provider_request_id: string;
+}
+
+export interface MailSuppressions {
+  id: Generated<string>;
+  reason: string;
+  recipient: string;
+  suppressed_at: Timestamp;
+}
+
 export interface McpOauthClientActivity {
   client_id: string;
   consented_at: Timestamp;
@@ -2199,6 +2219,9 @@ export interface DB {
   import_sources: ImportSources;
   invitation_deliveries: InvitationDeliveries;
   invitation_email_requests: InvitationEmailRequests;
+  mail_feedback_events: MailFeedbackEvents;
+  mail_feedback_requests: MailFeedbackRequests;
+  mail_suppressions: MailSuppressions;
   mcp_oauth_client_activity: McpOauthClientActivity;
   mcp_oauth_grants: McpOauthGrants;
   mcp_oauth_intents: McpOauthIntents;

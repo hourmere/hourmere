@@ -492,7 +492,14 @@ async function sendSeriesRecipient(
     if (!receipt) return { state: 'done' } as const
     const updateReceipt = () =>
       trx.updateTable('booking_series_notifications').where('id', '=', receipt.id)
-    const reason = await notificationEmailBudget(trx, deps, recipientHash, inviteeFacing, now)
+    const reason = await notificationEmailBudget(
+      trx,
+      deps,
+      recipientHash,
+      inviteeFacing,
+      now,
+      recipient.email,
+    )
     if (reason) {
       await updateReceipt().set({ outcome: 'suppressed', suppression_reason: reason }).execute()
       await wakeSeriesLinkUpdates(trx, action, clock(), recipient)

@@ -344,6 +344,37 @@ do not forward arbitrary server variables. If resizing an already deployed `/29`
 network, stop app/worker/proxy, remove only that project's obsolete ingress network, then
 start again; Docker cannot resize an existing network. Keep database volumes intact.
 
+## Zoho CPaaS email feedback
+
+1. Set a random `MAIL_WEBHOOK_SECRET` in the deployment environment. For example, use
+   `openssl rand -hex 32` to generate the value and store it in the private `.env`. Recreate
+   the app and any separate worker so both enforce the same suppression list. Keep the
+   existing `SMTP_URL` and `MAIL_FROM` for sending.
+2. In Zoho CPaaS, open the sending Agent's **Webhooks** tab. Under **Authentication Key**,
+   enter the exact value of `MAIL_WEBHOOK_SECRET` and save it. Under **Configure Webhook**,
+   enter `https://<your-hourmere-host>/api/mail/zeptomail/events`. Use your `PUBLIC_URL` host.
+3. Select **Soft bounces**, **Hard bounces** and **Feedback loop** under the email event
+   triggers. Leave the optional Authorization header blank. Use **Verify** and **Send Test**
+   in the console to check setup. Hourmere requires Zoho's `producer-signature` on event POSTs.
+
+Hard bounces and complaints suppress the affected address immediately. Three distinct soft
+bounces for one address within seven days also suppress it. Suppressed jobs end without
+sending. Sign-in link requests keep their usual neutral response to protect account privacy.
+An operator can check the suppression list and remove an entry after resolving the delivery
+problem. See [manage suppressed email addresses](/docs/troubleshooting#manage-suppressed-email-addresses).
+
+### 配置邮件退信和投诉回调
+
+在部署环境中设置随机的 `MAIL_WEBHOOK_SECRET`，然后重新创建应用容器和独立工作进程。
+在 Zoho CPaaS 中打开发送邮件的 **Agent → Webhooks → Authentication Key**，填写相同的值。
+在 **Configure Webhook** 中填写 `https://<你的 Hourmere 域名>/api/mail/zeptomail/events`，
+勾选 **Soft bounces**、**Hard bounces** 和 **Feedback loop**，可选的 Authorization 请求头留空。
+通过 **Verify** 和 **Send Test** 检查配置。事件回调必须带有 Zoho 的 `producer-signature`。
+
+硬退信和投诉会立即暂停向对应地址发送邮件。同一地址在七天内有三封不同邮件软退信时也会暂停发送。
+被抑制的邮件任务会结束，登录链接请求仍返回原有的统一答复，以保护账户隐私。
+实例管理员可以在排除投递问题后[解除抑制](/docs/troubleshooting#manage-suppressed-email-addresses)。
+
 ## Follow-up host notes
 
 Self-hosting enables host-written follow-up notes by default. They are sent from your

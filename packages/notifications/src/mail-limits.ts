@@ -1,10 +1,18 @@
 import { createHmac } from 'node:crypto'
-import type { Db } from '@hourmere/db'
+import { type Db, findMailSuppression, type MailSuppressionReason } from '@hourmere/db'
 import { defineJob } from '@hourmere/jobs'
 import { sql } from 'kysely'
 import { z } from 'zod'
 
-export interface NotificationMailLimits {
+export interface MailSuppressionSettings {
+  mailSuppressionEnabled?: boolean | undefined
+}
+
+export function mailSuppressionReason(db: Db, settings: MailSuppressionSettings, email: string) {
+  return settings.mailSuppressionEnabled ? findMailSuppression(db, email) : undefined
+}
+
+export interface NotificationMailLimits extends MailSuppressionSettings {
   /** Recipient windows, independently keyed per mail purpose; hosts do not consume them. */
   mailRecipientMaxPerHour?: number | undefined
   mailRecipientMaxPerDay?: number | undefined
@@ -12,7 +20,7 @@ export interface NotificationMailLimits {
   mailMaxPerHour?: number | undefined
 }
 
-export interface SignInMailLimits {
+export interface SignInMailLimits extends MailSuppressionSettings {
   /** Sign-in mail only; separate from booking recipient budgets. */
   signInMailMaxPerHour?: number | undefined
   signInMailMaxPerDay?: number | undefined
@@ -24,6 +32,7 @@ export type SuppressionReason =
   | 'recipient_hourly_limit'
   | 'recipient_daily_limit'
   | 'instance_hourly_limit'
+  | MailSuppressionReason
 
 function recipientHash(
   email: string,
@@ -94,7 +103,11 @@ export async function notificationEmailBudget(
   hash: Buffer,
   inviteeFacing: boolean,
   now: Date,
+  email?: string,
 ) {
+  const suppression =
+    email === undefined ? undefined : await mailSuppressionReason(db, limits, email)
+  if (suppression) return suppression
   const hour = new Date(now.getTime() - 3_600_000)
   const day = new Date(now.getTime() - 86_400_000)
   const global = await db
@@ -125,11 +138,18 @@ export async function notificationEmailBudget(
 }
 
 /** Same lock/ledger as booking mail, with a separate recipient budget and host reserve. */
-export async function signInEmailBudget(db: Db, limits: SignInMailLimits, hash: Buffer, now: Date) {
+export async function signInEmailBudget(
+  db: Db,
+  limits: SignInMailLimits,
+  hash: Buffer,
+  now: Date,
+  email?: string,
+) {
   const cap = limits.mailMaxPerHour ?? 100
   return notificationEmailBudget(
     db,
     {
+      mailSuppressionEnabled: limits.mailSuppressionEnabled,
       mailMaxPerHour: cap === 0 ? 0 : Math.floor(cap * 1.2),
       mailRecipientMaxPerHour: limits.signInMailMaxPerHour ?? 5,
       mailRecipientMaxPerDay: limits.signInMailMaxPerDay ?? 20,
@@ -137,6 +157,7 @@ export async function signInEmailBudget(db: Db, limits: SignInMailLimits, hash: 
     hash,
     true,
     now,
+    email,
   )
 }
 

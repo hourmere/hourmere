@@ -82,6 +82,7 @@ import {
   type InvitationEmailQueue,
   invitationEmailJob,
   invitationEmailRepairJob,
+  mailSuppressionReason,
   meetingPollEmailJob,
   notificationEmailCleanupJob,
   queuedSignInEmail,
@@ -192,6 +193,7 @@ import { departureHandoffRunRoutes } from './routes/departure-handoff-runs.ts'
 import { type DepartureHandoffs, departureHandoffRoutes } from './routes/departure-handoffs.ts'
 import { eventTypeRoutes } from './routes/event-types.ts'
 import { instanceRoutes } from './routes/instance.ts'
+import { mailSuppressionAdminRoutes } from './routes/mail-suppressions.ts'
 import { meetingPollHostRoutes } from './routes/meeting-poll-host.ts'
 import { meetingPollRoutes } from './routes/meeting-polls.ts'
 import { memberDepartureImpactRoutes } from './routes/member-departure-impact.ts'
@@ -292,6 +294,7 @@ export function productRoutes({
   zoomConference,
   zoomWebhookSecretToken,
   zoomWebhookClientId,
+  mailSuppressionAdminToken,
   enqueueCalendarSync,
   enqueueCalendarWritebackRecovery,
   mcpAuth,
@@ -409,6 +412,7 @@ export function productRoutes({
   zoomConference?: ConferenceDeps['zoom']
   zoomWebhookSecretToken?: string | undefined
   zoomWebhookClientId?: string | undefined
+  mailSuppressionAdminToken?: string | undefined
   enqueueCalendarSync?: CalendarDeps['enqueueSync']
   enqueueCalendarWritebackRecovery?: CalendarDeps['enqueueWritebackRecovery']
 } & RecurringBookingAdmissionDeps &
@@ -462,6 +466,7 @@ export function productRoutes({
       secretToken: zoomWebhookSecretToken,
       clientId: zoomWebhookClientId,
     }),
+    mailSuppressionAdminRoutes({ db, token: mailSuppressionAdminToken }),
     provisioningTokenRoutes({ db, enabled: scimProvisioningEnabled }),
     scimSsoBindingRoutes({
       db,
@@ -982,6 +987,9 @@ export function productionAppOptions({
     },
     smsInbound: createConfiguredSmsInbound(config, db),
     stripeWebhook: { db, config: config.stripe, enabled: config.PAID_BOOKINGS_ENABLED, notify },
+    mailFeedback: config.MAIL_WEBHOOK_SECRET
+      ? { db, secret: config.MAIL_WEBHOOK_SECRET }
+      : undefined,
     authHandler: auth.handler,
     resolveCaller,
     teamPermissionsDb: db,
@@ -1077,6 +1085,9 @@ export function productionAppOptions({
       zoomConference,
       zoomWebhookSecretToken: config.ZOOM_WEBHOOK_SECRET_TOKEN,
       zoomWebhookClientId: config.ZOOM_CLIENT_ID,
+      mailSuppressionAdminToken: config.MAIL_WEBHOOK_SECRET
+        ? config.MAIL_SUPPRESSION_ADMIN_TOKEN
+        : undefined,
       enqueueCalendarSync,
       enqueueCalendarWritebackRecovery,
       routingFormsEnabled,
@@ -1286,15 +1297,29 @@ async function start(
     }
     mailer = createLogMailer()
   }
+  const mailSuppressionEnabled = Boolean(config.MAIL_WEBHOOK_SECRET)
+  // Jobs with a delivery ledger check suppression in their own transaction.
+  const noticeMailer: Mailer = mailSuppressionEnabled
+    ? {
+        async send(message, options) {
+          options?.signal?.throwIfAborted()
+          const reason = await mailSuppressionReason(db, { mailSuppressionEnabled }, message.to)
+          if (reason) {
+            console.warn(JSON.stringify({ event: 'notice_email_suppressed', reason }))
+            return
+          }
+          await mailer.send(message, options)
+        },
+      }
+    : mailer
   // Sign-in emails go out after the request is answered, and shutdown does not wait for them;
   // the count is for saying how many it drops.
   let sending = 0
-  const sender = mailer
   const countingMailer: Mailer = {
     async send(message) {
       sending += 1
       try {
-        await sender.send(message)
+        await noticeMailer.send(message)
       } finally {
         sending -= 1
       }
@@ -1417,6 +1442,7 @@ async function start(
     ssoCapabilities: sso,
     followUpHostNotesEnabled: config.FOLLOW_UP_HOST_NOTES_ENABLED,
     mailer,
+    mailSuppressionEnabled,
     publicUrl: config.PUBLIC_URL,
     secret: config.BETTER_AUTH_SECRET,
     mailRecipientMaxPerHour: config.MAIL_RECIPIENT_MAX_PER_HOUR,
@@ -1558,6 +1584,7 @@ async function start(
       ...signInEmailJobs({
         db,
         mailer,
+        mailSuppressionEnabled,
         publicUrl: config.PUBLIC_URL,
         secret: config.BETTER_AUTH_SECRET,
         signup: config.signup,
@@ -1573,6 +1600,7 @@ async function start(
         ownershipTransferEnabled: config.TEAM_OWNERSHIP_TRANSFER_ENABLED,
         db,
         mailer,
+        mailSuppressionEnabled,
         publicUrl: config.PUBLIC_URL,
         secret: config.BETTER_AUTH_SECRET,
         signInMailMaxPerHour: config.SIGN_IN_MAIL_MAX_PER_HOUR,
@@ -1582,21 +1610,21 @@ async function start(
       ssoLinkRemovalEmailJob({
         db,
         capabilities: sso,
-        mailer,
+        mailer: noticeMailer,
       }),
       ssoRecoveryEnrollmentEmailJob({
         db,
         capabilities: sso,
         publicUrl: config.PUBLIC_URL,
-        mailer,
+        mailer: noticeMailer,
       }),
-      ownershipTransferNoticeJob({ db, publicUrl: config.PUBLIC_URL, mailer }),
+      ownershipTransferNoticeJob({ db, publicUrl: config.PUBLIC_URL, mailer: noticeMailer }),
       ssoOperatorRecoveryEmailJob(
         db,
-        config.SMTP_URL && config.MAIL_FROM ? mailer : undefined,
+        config.SMTP_URL && config.MAIL_FROM ? noticeMailer : undefined,
         config.SCIM_PROVISIONING_ENABLED,
       ),
-      scimMappingNoticeJob(db, mailer),
+      scimMappingNoticeJob(db, noticeMailer),
       bookingNotificationJob(notificationDeps),
       departureHandoffEmailJob(departureHandoffsEnabled ? notificationDeps : undefined),
       ...departureHandoffRunJobs(
@@ -1657,6 +1685,7 @@ async function start(
                   scimResourcesEnabled: config.SCIM_PROVISIONING_ENABLED,
                   budget: {
                     secret: config.BETTER_AUTH_SECRET,
+                    mailSuppressionEnabled,
                     mailMaxPerHour: config.MAIL_MAX_PER_HOUR,
                     workflowMailMaxPerHour: config.WORKFLOW_MAIL_MAX_PER_HOUR,
                     workflowOwnerMailMaxPerHour: config.WORKFLOW_OWNER_MAIL_MAX_PER_HOUR,

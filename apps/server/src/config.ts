@@ -66,6 +66,18 @@ const HSTS_MAX_AGE_FORMAT = 'HSTS_MAX_AGE must be a whole number of seconds (0 o
 const SMTP_URL_FORMAT =
   'SMTP_URL must look like smtps://user:password@host:465 or smtp://user:password@host:587, with no path (percent-encode special characters in the password)'
 
+const mailWebhookSecret = optional(
+  z.string().regex(/^[\x21-\x7e]{16,1024}$/, {
+    error: 'MAIL_WEBHOOK_SECRET must contain 16 to 1024 printable characters without whitespace',
+  }),
+)
+
+const mailSuppressionAdminToken = optional(
+  z.string().regex(/^[A-Za-z0-9_-]{32,128}$/, {
+    error: 'MAIL_SUPPRESSION_ADMIN_TOKEN must contain 32 to 128 URL-safe characters',
+  }),
+)
+
 // Policy links describe this instance's operator, so self-hosted installations have no default.
 const policyUrl = (name: string) =>
   optional(
@@ -273,6 +285,8 @@ const schema = z
       ),
     ),
     MAIL_FROM: optional(z.string()),
+    MAIL_WEBHOOK_SECRET: mailWebhookSecret,
+    MAIL_SUPPRESSION_ADMIN_TOKEN: mailSuppressionAdminToken,
     PAID_BOOKINGS_ENABLED: optional(z.enum(['true', 'false'])).transform(
       (value) => value === 'true',
     ),
@@ -676,6 +690,16 @@ const schema = z
         code: 'custom',
         path: ['MAIL_FROM'],
         message: 'MAIL_FROM is required with SMTP_URL, e.g. "Hourmere <hourmere@example.com>"',
+      })
+    }
+    if (
+      c.MAIL_SUPPRESSION_ADMIN_TOKEN &&
+      c.MAIL_SUPPRESSION_ADMIN_TOKEN === c.MAIL_WEBHOOK_SECRET
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MAIL_SUPPRESSION_ADMIN_TOKEN'],
+        message: 'MAIL_SUPPRESSION_ADMIN_TOKEN must be different from MAIL_WEBHOOK_SECRET',
       })
     }
     // Most likely meant to restrict sign-up, which open does not.

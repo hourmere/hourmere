@@ -246,7 +246,7 @@ export async function deliverSignInEmail(
       return
     }
     const recipientHash = signInRecipientHash(request.email, deps.secret)
-    const reason = await signInEmailBudget(trx, deps, recipientHash, now)
+    const reason = await signInEmailBudget(trx, deps, recipientHash, now, request.email)
     if (reason) {
       await remove()
       return JSON.stringify({

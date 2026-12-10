@@ -737,6 +737,17 @@ Turning the setting off affects new bookings. Existing guests remain eligible fo
 and calendar updates/cancellations, subject to the email limits below; retries of a
 successfully committed booking preserve the original result.
 
+## Mail suppressed after a bounce or complaint
+
+Instances with [Zoho CPaaS email feedback](/docs/self-hosting#zoho-cpaas-email-feedback)
+enabled stop sending mail to an address after a hard bounce, a complaint, or three distinct
+soft bounces in seven days. Booking notification receipts record a suppressed outcome and
+a mail suppression reason. Sign-in links are skipped for suppressed addresses, and the
+public sign-in response stays the same. If a sign-in link does not arrive, use another
+configured sign-in method or contact the instance operator. An operator can clear a
+suppression after resolving the delivery issue so future requests can send again.
+Existing mail volume limits still apply.
+
 ## Email abuse controls
 
 App invitation creation and explicit resends are limited at admission:

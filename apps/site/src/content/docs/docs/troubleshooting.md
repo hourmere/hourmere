@@ -40,6 +40,50 @@ registered as a Google account, for the separate calendar-organizer concern desc
 [email configuration](/docs/configuration#email-and-registration). Hourmere does not process
 calendar replies automatically; follow the [calendar-reply runbook](/docs/self-hosting#handle-calendar-replies).
 
+## Manage suppressed email addresses
+
+Instance operators can inspect Hourmere's suppression list and resume mail to a corrected
+address through operational REST. Set `MAIL_SUPPRESSION_ADMIN_TOKEN` to a separate random
+secret, for example one generated with `openssl rand -hex 32`. Suppression administration
+is available when both that token and `MAIL_WEBHOOK_SECRET` are configured. Use the token
+in the `Authorization: Bearer` header over HTTPS. The list contains private recipient
+addresses across the instance, so run these commands from a private terminal.
+
+In a shell with `MAIL_SUPPRESSION_ADMIN_TOKEN` set, list the first 25 addresses. The
+response includes each recipient's `id`, `reason` and `suppressedAt`. Reasons are
+`mail_hard_bounce` for a permanent bounce, `mail_soft_bounce` for repeated temporary
+bounces, and `mail_complaint` for a spam complaint. If the response contains a `nextCursor`,
+pass it as `cursor` to the next GET. The `limit` parameter accepts 1–100 entries.
+
+```sh
+printf 'Authorization: Bearer %s\n' "$MAIL_SUPPRESSION_ADMIN_TOKEN" |
+  curl --fail-with-body --header @- 'https://hourmere.example.com/api/operator/mail-suppressions'
+```
+
+After confirming the recipient can receive mail, substitute its listed UUID for `ENTRY_ID`
+in this command. A successful removal returns HTTP 204. Request a fresh email or let the
+next notification send normally. Check the SMTP provider's separate suppression list if
+delivery is still blocked there.
+
+```sh
+printf 'Authorization: Bearer %s\n' "$MAIL_SUPPRESSION_ADMIN_TOKEN" |
+  curl --fail-with-body --header @- --request DELETE \
+    'https://hourmere.example.com/api/operator/mail-suppressions/ENTRY_ID'
+```
+
+### 管理邮件抑制名单
+
+实例运营人员可通过上面的 REST 接口查看抑制名单并解除单个地址的抑制。请将
+`MAIL_SUPPRESSION_ADMIN_TOKEN` 设为单独生成的随机密钥，例如使用 `openssl rand -hex 32`，
+并同时配置 `MAIL_WEBHOOK_SECRET`。仅通过 HTTPS 在 `Authorization: Bearer` 请求头中
+提交密钥。名单包含整个实例的私密收件地址，请在私密终端运行命令。
+
+列表默认每页 25 条。`mail_hard_bounce` 表示永久退信，`mail_soft_bounce` 表示多次临时退信，
+`mail_complaint` 表示垃圾邮件投诉。若返回 `nextCursor`，请在下一次 GET 请求中传入
+`cursor`。`limit` 可设为 1–100。确认收件地址已恢复后，将删除命令中的 `ENTRY_ID`
+替换为列表返回的 UUID。收到 HTTP 204 后，可重新请求邮件或等待下一封通知。如果 SMTP
+服务商仍然拦截该地址，请检查服务商自己的抑制名单。
+
 ## Worker is not running, so no email is sent
 
 The default `HOURMERE_ROLE=all` runs the API and jobs together. `HOURMERE_ROLE=web` only

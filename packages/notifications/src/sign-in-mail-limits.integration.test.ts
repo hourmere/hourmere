@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { createDb, type Db } from '@hourmere/db'
+import { createDb, type Db, recordMailFeedback } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import type { MailMessage } from '@hourmere/mail'
 import { createPublicBooking } from '@hourmere/scheduling'
@@ -104,6 +104,36 @@ describe.skipIf(!serverUrl)('durable sign-in mail limits (real PostgreSQL)', () 
       },
     )
   }
+
+  it('discards suppressed sign-in links with a private diagnostic and no mail charge', async () => {
+    const email = 'unreachable@example.test'
+    await recordMailFeedback(db, {
+      requestId: randomUUID(),
+      events: [
+        {
+          providerEventId: randomUUID(),
+          type: 'hard_bounce',
+          recipient: email,
+          occurredAt: now,
+          reason: null,
+        },
+      ],
+      receivedAt: now,
+    })
+
+    await deliverSignInEmail(deps({ mailSuppressionEnabled: true }), (await queued(email)).id)
+    expect(sent).toEqual([])
+    expect(await ledger()).toEqual([])
+    expect(await rows()).toEqual([])
+    expect(logs.map((line) => JSON.parse(line))).toEqual([
+      {
+        level: 'warn',
+        event: 'sign_in_email_suppressed',
+        reason: 'mail_hard_bounce',
+        recipientHash: signInRecipientHash(email, secret).toString('hex'),
+      },
+    ])
+  })
 
   it('sends the fifth hourly email, then permanently drops the sixth with a private WARN', async () => {
     await history(4, signInRecipientHash('  ADA@EXAMPLE.TEST ', secret))

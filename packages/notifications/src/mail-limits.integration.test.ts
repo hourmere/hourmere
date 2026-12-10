@@ -1,5 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { createDb, type Db } from '@hourmere/db'
+import {
+  createDb,
+  type Db,
+  listMailSuppressions,
+  recordMailFeedback,
+  removeMailSuppression,
+} from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import type { Mailer, MailMessage } from '@hourmere/mail'
 import {
@@ -96,6 +102,55 @@ describe.skipIf(!serverUrl)('durable notification mail limits (real PostgreSQL)'
       .orderBy('recipient')
       .execute()
   const ledger = () => db.selectFrom('notification_email_sends').selectAll().execute()
+
+  it.each(['hard_bounce', 'complaint'] as const)(
+    'records %s suppression and delivers new booking mail after removal',
+    async (type) => {
+      const email = `${type}@example.test`
+      const at = new Date(now.epochMilliseconds)
+      await recordMailFeedback(db, {
+        requestId: randomUUID(),
+        events: [
+          { providerEventId: randomUUID(), type, recipient: email, occurredAt: at, reason: null },
+        ],
+        receivedAt: at,
+      })
+      const before = await booked(false, email.toUpperCase())
+      const options = deps({ mailSuppressionEnabled: true })
+      await sendBookingNotification(options, before.id, 'confirmed')
+      expect(sent).toHaveLength(1)
+      expect(sent[0]?.to).not.toBe(email)
+      expect(await ledger()).toHaveLength(1)
+      expect(
+        (await receipts(before.id)).find((row) => row.recipient.startsWith('attendee:')),
+      ).toMatchObject({
+        outcome: 'suppressed',
+        suppression_reason: `mail_${type}`,
+        manage_token_hash: null,
+      })
+      expect(logs).toHaveLength(1)
+      expect(logs[0]).toContain(`mail_${type}`)
+      expect(logs[0]).not.toContain(email)
+
+      const disabled = await booked(false, email)
+      await sendBookingNotification(deps(), disabled.id, 'confirmed')
+      expect(sent.filter((message) => message.to === email)).toHaveLength(1)
+
+      const entry = (await listMailSuppressions(db, { limit: 10 })).find(
+        (row) => row.recipient === email,
+      )
+      expect(entry).toBeDefined()
+      expect(await removeMailSuppression(db, entry?.id as string)).toBe(true)
+      await sendBookingNotification(options, before.id, 'confirmed')
+      expect(sent.filter((message) => message.to === email)).toHaveLength(1)
+      const after = await booked(false, email)
+      await sendBookingNotification(options, after.id, 'confirmed')
+      expect(sent.filter((message) => message.to === email)).toHaveLength(2)
+      expect(
+        (await receipts(after.id)).find((row) => row.recipient.startsWith('attendee:')),
+      ).toMatchObject({ outcome: 'sent', suppression_reason: null })
+    },
+  )
 
   it('sends the fifth normalized recipient email, then suppresses the sixth across bookings', async () => {
     await history(4, '  ADA@EXAMPLE.TEST ')

@@ -444,8 +444,8 @@ describe.skipIf(!serverUrl)('waitlist durable mail delivery', () => {
       await expectKilled(
         sourceCopy('await lockNotificationEmailBudget(db)', '', [
           [
-            'const suppressed = await notificationEmailBudget(db, deps, hash, true, at)',
-            'const suppressed = await notificationEmailBudget(db, deps, hash, true, at)\n      await globalThis.__waitlistBudgetBarrier()',
+            'const suppressed = await notificationEmailBudget(db, deps, hash, true, at, email)',
+            'const suppressed = await notificationEmailBudget(db, deps, hash, true, at, email)\n      await globalThis.__waitlistBudgetBarrier()',
           ],
         ]),
         budgetScenario,

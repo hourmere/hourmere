@@ -30,6 +30,7 @@ export const TeamInvitationSummarySchema = z.strictObject({
         'smtp_permanent',
         'smtp_not_configured',
         'mail_rate_limited',
+        'mail_suppressed',
         'interrupted',
         'attempts_exhausted',
         'invitation_ineligible',
