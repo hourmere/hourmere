@@ -70,41 +70,6 @@ When present, it contains only `timeZone`, `allowedPatterns` and `maxOccurrences
 MCP `find_available_slots` and CLI `slots` use the same public metadata in `eventType`.
 One-time links omit `recurrence`.
 
-### Preview recurring bookings
-
-POST to `/api/v1/public/{handle}/{slug}/series-preview` for a personal link
-or `/api/v1/public/teams/{handle}/{slug}/series-preview` for a team link.
-Both are booking reads. You can call them anonymously or supply a valid `read`,
-`bookings` or `full` bearer key. A supplied invalid bearer returns 401.
-Preview shares the slot request limit with ordinary availability. An unlisted
-event can be previewed through its direct booking link. Team handles retain
-their exact case. Inactive or missing events return 404 when preview is enabled.
-
-Send `firstLocalStart` with a numeric UTC offset valid in the event's saved zone
-(for example `2027-02-02T09:00:00-05:00`), a `rule` with `pattern` and `count`,
-and optionally `durationMinutes`. Only `monthly_weekday` takes `ordinal`
-(1–4 or `"last"`) and ISO `weekday` (1–7). The event settings bound the
-pattern and count. Omit the duration to use the event's default.
-
-A 200 response includes the normalized rule, duration, governing time zone,
-opaque event revision, check time and every requested occurrence in order.
-Each occurrence has `available`, its local start, UTC endpoints and offset.
-A daylight-saving gap has null endpoints and offset. Treat `reason` and
-`seriesReason` as open strings and use `canBook` for whole-series availability.
-Preview places no holds and returns no host or calendar details.
-
-A valid preview request returns 400 `recurrence_not_supported` while recurring
-booking is off. A malformed request object returns 400 `invalid_request`. Invalid
-rule values, offsets or horizons return 400 `invalid_recurrence`. An unoffered length
-returns 400 `invalid_duration`. Unknown calendar readiness
-returns 409 `calendar_sync_unavailable`. A check that cannot complete safely
-(e.g. it exceeds the availability work budget) returns 503 `series_check_unavailable`.
-
-中文：两条预览 POST 都按预约读取授权，可匿名访问，提供的 Bearer 密钥必须有效。
-预览使用活动时区，按顺序返回全部日期和可用状态，不保留时段。周期预约关闭时返回
-400 `recurrence_not_supported`。日历状态无法确认时返回
-409 `calendar_sync_unavailable`。
-
 ### Validation error fields
 
 An optional `field` string identifies a stable validation field name. Known values are

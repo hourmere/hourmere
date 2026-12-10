@@ -14,7 +14,7 @@ import { routeBodyLimit } from '../body-limit.ts'
 import { localeDescription } from '../i18n/locale-description.ts'
 import * as openapi from '../openapi.ts'
 import * as rateLimits from '../rate-limit.ts'
-import { publicBookingAuditOrigin } from '../rest-scopes.ts'
+import { featureGate, publicBookingAuditOrigin } from '../rest-scopes.ts'
 import * as management from '../team-management.ts'
 import * as bookings from './bookings.ts'
 import * as publicPage from './public.ts'
@@ -43,6 +43,7 @@ function routeCopy<T>(file: 'public' | 'bookings', returned: string, change?: Ch
   ).replace(/\bexport /g, '')
   const bindings = {
     PAYMENT_CURRENCIES,
+    featureGate,
     publicBookingAuditOrigin,
     publicRoutingFormRoutes,
     PublicBranding,
