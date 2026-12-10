@@ -101,7 +101,7 @@ guest and individual booking tokens. Keep the first response private.
 | 409 | `idempotency_key_reused` | The key was used with different input. |
 | 409 | `calendar_sync_unavailable` | Cached calendar data cannot establish availability. |
 | 429 | `rate_limited` | The public booking limit or the series admission cap was reached. See `Retry-After`. |
-| 503 | `series_check_unavailable` | The availability check could not safely finish. |
+| 503 | `series_check_unavailable` | The availability check could not safely finish or the server could not verify anonymous admission. |
 
 Each submission uses one request from the public booking limit shared with ordinary
 booking. Only newly committed series count toward the cap of two per rolling hour
@@ -115,6 +115,7 @@ and conflicts leave the admission cap unchanged.
 其中 `manageToken` 为 `null`。所有场次必须一次性预约成功，失败时不会创建预约或排入确认邮件。
 每次提交占一次公开预约请求额度。每个调用者对同一活动一小时内最多成功创建两个系列，
 冲突和重放不占创建配额。当前版本关闭周期预约，新的请求返回 400 `recurrence_not_supported`。
+若服务器无法完成可用性检查或验证匿名准入，则返回 503 `series_check_unavailable`。
 
 ### Validation error fields
 

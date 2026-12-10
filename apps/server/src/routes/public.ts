@@ -1042,7 +1042,7 @@ export function publicRoutes({
                 },
               },
             },
-            503: error('series_check_unavailable: the series check exceeded its work budget'),
+            503: error('series_check_unavailable: the series check could not safely finish'),
           },
         }),
         async (c) => {

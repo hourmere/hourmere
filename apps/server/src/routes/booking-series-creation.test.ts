@@ -454,6 +454,43 @@ describe.skipIf(!bootstrap)('public booking series creation', () => {
     expect(notify).not.toHaveBeenCalled()
   })
 
+  it('fails closed when anonymous admission lacks its secret and still serves an exact replay', async () => {
+    const { create, preview } = await setup()
+    const notify = vi.fn(async () => {})
+    const enabled = appWith()
+    const missingSecret = appWith({ seriesAdmissionSecret: undefined, notify })
+    const disabled = appWith({
+      recurringBookingsEnabled: undefined,
+      seriesAdmissionSecret: undefined,
+      notify,
+    })
+    const body = await input(enabled, preview)
+    const key = newKey()
+    const before = await counts()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await refusal(await post(disabled, create, body, key), 400, 'recurrence_not_supported')
+      expect(log).not.toHaveBeenCalled()
+      await refusal(await post(missingSecret, create, body, key), 503, 'series_check_unavailable')
+      expect(log.mock.calls).toEqual([['Series admission requires a trusted actor digest']])
+      expect(await counts()).toEqual(before)
+
+      const created = await post(enabled, create, body, key)
+      expect(created.status).toBe(201)
+      const result = BookingSeriesCreation.parse(await created.json())
+      const afterCreate = await counts()
+      log.mockClear()
+      const replay = await post(missingSecret, create, body, key)
+      expect(replay.status).toBe(200)
+      expect(await replay.json()).toEqual({ ...result, manageToken: null, replayed: true })
+      expect(log).not.toHaveBeenCalled()
+      expect(await counts()).toEqual(afterCreate)
+      expect(notify).not.toHaveBeenCalled()
+    } finally {
+      log.mockRestore()
+    }
+  })
+
   it('rolls back member mail and bookings after a late enqueue failure without logging contacts', async () => {
     const { create, preview } = await setup()
     const before = await counts()

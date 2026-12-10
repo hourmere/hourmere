@@ -447,6 +447,17 @@ The series worker owns bulk cancellation mail. Reminders and follow-ups remain p
 occurrence with ordinary budgets and snapshotted due times. Refresh lifecycle/revision
 before send so an overtaken series mail cannot revive cancelled or moved events.
 
+Each occurrence also enrolls in matching [booking workflow](workflows.md#triggers-conditions-and-snapshots)
+timers (`before_start` and `after_end`) in the creation transaction. `booking.created`
+workflows capture once per series on the first occurrence (ordinal 1). Their
+`workflow.executed` webhook payload includes `data.seriesId` and `data.occurrenceCount`.
+Member cancellation and rescheduling use the ordinary workflow lifecycle, so a move
+carries that member's captured timers forward and recalculates their due times.
+
+中文：创建事务为每场登记匹配的预约前和预约后工作流。`booking.created` 工作流只在第一场
+登记一次，对应的 `workflow.executed` webhook 包含系列 ID 和场次数。单场取消和改期遵循
+普通预约的工作流规则，改期会保留该场已登记的工作流版本并重新计算执行时间。
+
 The booking transaction records the series mail intent with the action receipt. The
 notification worker polls the series outbox on its own schedule and uses the shared
 booking-mail budget and SMTP transport. Committed receipts stop replays of the summary and

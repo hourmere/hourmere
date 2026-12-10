@@ -262,7 +262,7 @@ export async function enqueueBookingNotifications(
   }
   // Series creation owns the confirmation. Scheduled member email remains per booking.
   if (event.type === 'rescheduled') await send('rescheduled')
-  else if (event.seriesAction !== 'create') {
+  else if (!event.series) {
     // Give Graph's initial write a chance to return the link while allowing short-notice
     // bookings to receive a confirmation promptly.
     const graceEnd = now.add(TEAMS_CONFIRMATION_GRACE)

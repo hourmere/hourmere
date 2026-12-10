@@ -1468,6 +1468,9 @@ describe.skipIf(!serverUrl)('MCP with real API keys and bookings', () => {
         expect(errorOf(await call(tool, { ...args, idempotencyKey: undefined }))).toEqual({
           error: 'recurrence_not_supported',
         })
+        const unsafe = { ...args, invitee: { ...invitee, name: `${invitee.name}\u0000` } }
+        expect(errorOf(await call(tool, unsafe))).toEqual({ error: 'recurrence_not_supported' })
+        expect(errorOf(await call(tool, unsafe, agent.key, enabled)).error).toBe('invalid_request')
         expect(
           errorOf(await call(tool, { ...args, idempotencyKey: undefined }, agent.key, enabled)),
         ).toEqual({ error: 'invalid_idempotency_key' })

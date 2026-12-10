@@ -1796,9 +1796,7 @@ async function start(
     if (caldavCalendar && !('requestId' in event)) await caldavNotifier(trx, event)
     await webhookNotifier(trx, event, now)
     // Core notification intents precede workflow capture in the booking's transaction.
-    // Series roots have their own confirmation and bounded member notification paths.
-    if (!(event.type === 'created' && event.seriesAction === 'create'))
-      await captureWorkflowBooking(trx, event, now, config.BETTER_AUTH_SECRET, { workflowsEnabled })
+    await captureWorkflowBooking(trx, event, now, config.BETTER_AUTH_SECRET, { workflowsEnabled })
   }
   try {
     await jobs.start()

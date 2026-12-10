@@ -574,7 +574,7 @@ export function bookingTools({
     privateInput: () => true,
     privateValidationMessage: 'Invalid series booking request',
     privateDiagnostics: true,
-    invalidInputError(issues) {
+    invalidInputError(issues = []) {
       if (!recurringBookingAdmissionEnabled({ recurringBookingsEnabled }))
         return { error: 'recurrence_not_supported' }
       if (issues.some(({ path }) => path[0] === 'idempotencyKey'))

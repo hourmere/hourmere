@@ -39,6 +39,7 @@ import {
   recurringBookingAdmissionEnabled,
 } from './recurring-admission.ts'
 import { checkRecurringAvailability } from './recurring-availability.ts'
+import { seriesCheckUnavailable } from './recurring-availability-budget.ts'
 import {
   expandRecurringRule,
   MAX_RECURRING_OCCURRENCES,
@@ -198,7 +199,10 @@ async function createBookingSeries(
   const replay = await findReplay(ctx.db, request.scope, enabled)
   if (replay) return replay
   if (!enabled || input.waitlistToken !== undefined) throw recurrenceNotSupported()
-  if (!actorDigest) throw new Error('Series admission requires a trusted actor digest')
+  if (!actorDigest) {
+    console.error('Series admission requires a trusted actor digest')
+    throw seriesCheckUnavailable()
+  }
 
   try {
     const retryAfter = await admissionRetryAfter(ctx.db, event, actorDigest)
@@ -327,7 +331,13 @@ async function createBookingSeries(
           event: current,
           origin,
           attendees: request.attendees,
-          seriesOccurrence: { bookingId, occurrenceId, hostUserIds, now },
+          seriesOccurrence: {
+            bookingId,
+            occurrenceId,
+            series: { id: seriesId, ordinal: occurrence.ordinal, count: batch.occurrences.length },
+            hostUserIds,
+            now,
+          },
         })
         occurrences.push({
           id: occurrenceId,

@@ -92,6 +92,7 @@ export async function captureWorkflowWebhook(
       'b.status',
       'b.source',
       'b.rescheduled_from_id',
+      'b.series_occurrence_id',
       'p.user_id as personal_owner_id',
     ])
     .where('b.id', '=', input.bookingId)
@@ -115,6 +116,21 @@ export async function captureWorkflowWebhook(
     .executeTakeFirst()
   if (!endpoint) return false
 
+  const series =
+    input.trigger === 'booking.created' && booking.series_occurrence_id !== null
+      ? await trx
+          .selectFrom('booking_series_occurrences as o')
+          .innerJoin('booking_series as s', (join) =>
+            join
+              .onRef('s.id', '=', 'o.series_id')
+              .onRef('s.organization_id', '=', 'o.organization_id'),
+          )
+          .select(['s.id as seriesId', 's.requested_count as occurrenceCount'])
+          .where('o.root_booking_id', '=', booking.id)
+          .where('o.organization_id', '=', booking.organization_id)
+          .where('o.ordinal', '=', 1)
+          .executeTakeFirst()
+      : undefined
   const eventId = randomUUID()
   const inserted = await insertWebhookDelivery(queue, trx, {
     webhook_id: endpoint.id,
@@ -142,6 +158,7 @@ export async function captureWorkflowWebhook(
         workflowRevision: input.workflowRevision,
         trigger: input.trigger,
         workflowRunId: input.workflowRunId,
+        ...series,
       },
     }),
     created_at: new Date(now.epochMilliseconds),

@@ -1,18 +1,39 @@
+import '@hono/zod-openapi'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { createAuth, createAuthPool } from '@hourmere/auth'
-import { createDb } from '@hourmere/db'
-import { createTestDatabase } from '@hourmere/db/testing'
-import { createFixtures, createTestUser } from '@hourmere/scheduling/testing'
-import { webhookSignature } from '@hourmere/webhooks'
+import { createDb, type Db } from '@hourmere/db'
+import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
+import { createEventType } from '@hourmere/scheduling'
+import { createFixtures, createTestUser, testContext } from '@hourmere/scheduling/testing'
+import { captureWorkflowWebhook, webhookSignature } from '@hourmere/webhooks'
 import { describe, expect, it, vi } from 'vitest'
 import { fakeSmtpServer } from '../../../packages/mail/src/smtp-testing.ts'
+import { BookingSeriesCreation, BookingSeriesPreview } from './routes/public.ts'
 import { type RunningServer, startServer } from './server.ts'
 
 const serverUrl = process.env.DATABASE_URL
 const publicUrl = 'http://localhost'
 const subject = 'Workflow composition test'
+
+async function hostKey(owned: TestDatabase, db: Db, secret: string, userId: string) {
+  const signup = { mode: 'closed', allowedDomains: [] } as const
+  const pool = createAuthPool(owned.url, signup)
+  try {
+    const auth = createAuth({
+      pool,
+      db,
+      baseURL: publicUrl,
+      secret,
+      signup,
+      mailer: { send: async () => {} },
+    })
+    return (await auth.api.createApiKey({ body: { userId } })).key
+  } finally {
+    await pool.end()
+  }
+}
 
 describe.skipIf(!serverUrl)('workflow defaults across real server roles', () => {
   it('captures and delivers by default and honors the explicit emergency stop', async () => {
@@ -49,22 +70,7 @@ describe.skipIf(!serverUrl)('workflow defaults across real server roles', () => 
       const secret = randomBytes(32).toString('base64')
       const host = await createTestUser(db)
       const organizationId = host.principal.organization.id
-      const signup = { mode: 'closed', allowedDomains: [] } as const
-      const authPool = createAuthPool(owned.url, signup)
-      let apiKey: string
-      try {
-        const auth = createAuth({
-          pool: authPool,
-          db,
-          baseURL: publicUrl,
-          secret,
-          signup,
-          mailer: { send: async () => {} },
-        })
-        apiKey = (await auth.api.createApiKey({ body: { userId: host.id } })).key
-      } finally {
-        await authPool.end()
-      }
+      const apiKey = await hostKey(owned, db, secret, host.id)
 
       const env = {
         DATABASE_URL: owned.url,
@@ -298,6 +304,200 @@ describe.skipIf(!serverUrl)('workflow defaults across real server roles', () => 
             owned.drop(),
           ])
         }
+      }
+    }
+  }, 40_000)
+
+  it('captures each series timer, captures creation on the first member and carries moved timers', async () => {
+    const owned = await createTestDatabase(serverUrl as string)
+    const db = createDb(owned.pool)
+    let web: RunningServer | undefined
+    try {
+      const secret = randomBytes(32).toString('base64')
+      const encryptionKey = randomBytes(32).toString('base64')
+      const host = await createTestUser(db)
+      const apiKey = await hostKey(owned, db, secret, host.id)
+      const handle = 'series-workflows'
+      const slug = 'intro'
+      await db
+        .insertInto('profiles')
+        .values({ user_id: host.id, handle, time_zone: 'UTC' })
+        .execute()
+      await createFixtures(db).schedule(host.id, { timeZone: 'UTC' })
+      const eventType = await createEventType(
+        { ...testContext(db, host.principal), recurringBookingsEnabled: true },
+        {
+          slug,
+          title: 'Series workflows',
+          durationMinutes: 30,
+          recurrence: { timeZone: 'UTC', allowedPatterns: ['weekly'], maxOccurrences: 3 },
+        },
+      )
+      web = await startServer(
+        {
+          DATABASE_URL: owned.url,
+          BETTER_AUTH_SECRET: secret,
+          PORT: '0',
+          PUBLIC_URL: publicUrl,
+          SIGNUP: 'closed',
+          HOURMERE_ROLE: 'web',
+          WEBHOOKS_ENABLED: 'true',
+          WEBHOOK_ENCRYPTION_KEY: encryptionKey,
+        },
+        { recurringBookingsEnabled: true },
+      )
+      const api = `http://127.0.0.1:${web.port}/api/v1`
+      const post = (path: string, body: unknown, headers?: Record<string, string>) =>
+        fetch(`${api}${path}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...headers },
+          body: JSON.stringify(body),
+        })
+      const auth = { authorization: `Bearer ${apiKey}` }
+      const endpoint = await post(
+        '/webhooks',
+        { url: 'https://hooks.example.com/workflow', events: ['workflow.executed'] },
+        auth,
+      )
+      expect(endpoint.status).toBe(201)
+      const { webhook } = (await endpoint.json()) as { webhook: { id: string } }
+      const triggers = [
+        { type: 'before_start', offsetMinutes: 45 },
+        { type: 'after_end', offsetMinutes: 90 },
+        { type: 'booking.created', delayMinutes: 0 },
+      ] as const
+      for (const trigger of triggers) {
+        const definition = await post(
+          '/workflows',
+          {
+            owner: { kind: 'personal', id: host.id },
+            scope: { type: 'event_type', eventTypeId: eventType.id },
+            idempotencyKey: randomUUID(),
+            name: trigger.type,
+            trigger,
+            enabled: true,
+            actions: [{ type: 'webhook', webhookId: webhook.id }],
+          },
+          auth,
+        )
+        expect(definition.status, trigger.type).toBe(201)
+        await definition.body?.cancel()
+      }
+
+      let day = Temporal.Now.plainDateISO('UTC').add({ days: 7 })
+      while (day.dayOfWeek > 5) day = day.add({ days: 1 })
+      const request = {
+        firstLocalStart: `${day}T10:00:00+00:00`,
+        rule: { pattern: 'weekly', count: 3 },
+        durationMinutes: 30,
+      }
+      const eventPath = `/public/${handle}/${slug}`
+      const preview = await post(`${eventPath}/series-preview`, request)
+      expect(preview.status).toBe(200)
+      const expectedPreview = BookingSeriesPreview.parse(await preview.json())
+      expect(expectedPreview.canBook).toBe(true)
+      const created = await post(
+        `${eventPath}/booking-series`,
+        {
+          ...request,
+          expectedPreview,
+          invitee: { name: 'Series invitee', email: 'series@example.test', timeZone: 'UTC' },
+        },
+        { 'idempotency-key': randomUUID() },
+      )
+      expect(created.status).toBe(201)
+      const { seriesId, occurrences } = BookingSeriesCreation.parse(await created.json())
+      const [root, member] = occurrences
+      if (!root || !member) throw new Error('Expected series occurrences')
+      const workflowRuns = () =>
+        db
+          .selectFrom('workflow_enrollments as enrollment')
+          .innerJoin('workflow_runs as run', 'run.enrollment_id', 'enrollment.id')
+          .select([
+            'run.id',
+            'run.booking_id',
+            'run.due_at',
+            'run.state',
+            'enrollment.trigger',
+            'enrollment.workflow_id',
+            'enrollment.revision',
+          ])
+          .execute()
+      const runs = await workflowRuns()
+      for (const trigger of ['before_start', 'after_end'] as const) {
+        expect(runs.filter((run) => run.trigger === trigger)).toHaveLength(3)
+        for (const occurrence of occurrences) {
+          const due =
+            trigger === 'before_start'
+              ? Temporal.Instant.from(occurrence.start).subtract({ minutes: 45 })
+              : Temporal.Instant.from(occurrence.end).add({ minutes: 90 })
+          expect(
+            runs.find((run) => run.booking_id === occurrence.bookingId && run.trigger === trigger),
+          ).toMatchObject({ state: 'pending', due_at: new Date(due.epochMilliseconds) })
+        }
+      }
+      const creation = runs.filter((run) => run.trigger === 'booking.created')
+      expect(creation).toMatchObject([{ booking_id: root.bookingId, state: 'pending' }])
+      const [run] = creation
+      if (!run) throw new Error('Expected a series creation run')
+      await db.transaction().execute((trx) =>
+        captureWorkflowWebhook(
+          { enqueue: async () => null },
+          { enabled: true, encryptionKey },
+          trx,
+          {
+            webhookId: webhook.id,
+            organizationId: host.principal.organization.id,
+            bookingId: root.bookingId,
+            workflowId: run.workflow_id,
+            workflowRevision: run.revision,
+            trigger: 'booking.created',
+            workflowRunId: run.id,
+          },
+          Temporal.Now.instant(),
+        ),
+      )
+      const delivery = await db
+        .selectFrom('webhook_deliveries')
+        .select('payload')
+        .where('workflow_run_id', '=', run.id)
+        .executeTakeFirstOrThrow()
+      expect(JSON.parse(delivery.payload)).toMatchObject({
+        type: 'workflow.executed',
+        data: { bookingId: root.bookingId, seriesId, occurrenceCount: 3 },
+      })
+
+      const movedStart = Temporal.Instant.from(member.start).add({ hours: 2 })
+      const move = await post(
+        `/bookings/${member.bookingId}/reschedule`,
+        { start: movedStart.toString() },
+        auth,
+      )
+      expect(move.status).toBe(200)
+      const { booking: successor } = (await move.json()) as { booking: { id: string } }
+      const afterMove = await workflowRuns()
+      const original = runs.find(
+        (run) => run.booking_id === member.bookingId && run.trigger === 'before_start',
+      )
+      expect(afterMove.find((run) => run.id === original?.id)?.state).toBe('retired')
+      expect(
+        afterMove.filter(
+          (run) => run.booking_id === successor.id && run.trigger === 'before_start',
+        ),
+      ).toMatchObject([
+        {
+          workflow_id: original?.workflow_id,
+          revision: original?.revision,
+          state: 'pending',
+          due_at: new Date(movedStart.subtract({ minutes: 45 }).epochMilliseconds),
+        },
+      ])
+      expect(afterMove.filter((run) => run.trigger === 'booking.created')).toEqual(creation)
+    } finally {
+      try {
+        await web?.close()
+      } finally {
+        await owned.drop()
       }
     }
   }, 40_000)

@@ -54,7 +54,7 @@ import {
   unresolvedLocation,
   withLocationAvailability,
 } from './conferences.ts'
-import type { BookingNotifier, PublicContext, ServiceContext } from './context.ts'
+import type { BookingEvent, BookingNotifier, PublicContext, ServiceContext } from './context.ts'
 import { DomainError } from './errors.ts'
 import { admitGroupSlot, lockGroupBooking } from './group-seat-admission.ts'
 import { bookingHostIds, lockOrganization, resolvedBookingHosts } from './hosts.ts'
@@ -1943,6 +1943,7 @@ async function createBookingInTransaction(
         seriesOccurrence: {
           bookingId: string
           occurrenceId: string
+          series: NonNullable<Extract<BookingEvent, { type: 'created' }>['series']>
           hostUserIds: string[]
           now: Temporal.Instant
         }
@@ -2154,7 +2155,7 @@ async function createBookingInTransaction(
       bookingId: id,
       start: input.start,
       ...(location?.kind === 'microsoft_teams' && { teamsMeeting: true }),
-      ...(seriesOccurrence && { seriesAction: 'create' as const }),
+      ...(seriesOccurrence && { series: seriesOccurrence.series }),
     },
     now,
   )

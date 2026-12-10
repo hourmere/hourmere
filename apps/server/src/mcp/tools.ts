@@ -107,8 +107,8 @@ export interface Tool<I extends z.ZodType = z.ZodType, O extends z.ZodType = z.Z
   privateInput?(args: unknown): boolean
   /** Static validation wording for private configuration inputs. */
   privateValidationMessage?: string
-  /** An operation-specific safe error for arguments rejected by its schema. */
-  invalidInputError?(issues: readonly z.core.$ZodIssue[]): ToolErrorBody | undefined
+  /** An operation-specific safe error for invalid arguments. Unsafe text has no Zod issues. */
+  invalidInputError?(issues?: readonly z.core.$ZodIssue[]): ToolErrorBody | undefined
   /** Omit arbitrary exception details for requests containing private contact information. */
   privateDiagnostics?: boolean | ((args: unknown) => boolean)
   /**
@@ -296,6 +296,8 @@ export async function runTool(
     tool.checkRateLimit?.(call)
     const teamRead = await call.checkTeamRead?.(tool.name)
     if (hasUnsafeJsonText(args)) {
+      const error = tool.invalidInputError?.()
+      if (error) return errorResult(error)
       const field = privateInput ? undefined : successRedirectUnsafeField(args, hasUnsafeJsonText)
       return errorResult({
         error: 'invalid_request',

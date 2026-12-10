@@ -398,7 +398,7 @@ describe.skipIf(!serverUrl)('atomic recurring booking creation on PostgreSQL', (
           type: 'created',
           bookingId,
           start: occurrenceTime(ordinal),
-          seriesAction: 'create',
+          series: { id: created.seriesId, ordinal, count: 3 },
         })),
       )
       const intents = await db

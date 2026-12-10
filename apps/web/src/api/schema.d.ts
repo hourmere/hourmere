@@ -18126,7 +18126,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description series_check_unavailable: the series check exceeded its work budget */
+            /** @description series_check_unavailable: the series check could not safely finish */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -19580,7 +19580,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description series_check_unavailable: the series check exceeded its work budget */
+            /** @description series_check_unavailable: the series check could not safely finish */
             503: {
                 headers: {
                     [name: string]: unknown;

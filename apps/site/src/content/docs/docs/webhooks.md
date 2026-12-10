@@ -243,6 +243,10 @@ across delivery attempts). Team workflow deliveries omit `data.source` and
 `data.rescheduledFromId`. `data.requestId` is reserved for request events. Workflow
 deliveries are unavailable while workflows are off.
 
+A `booking.created` workflow on a recurring series uses its first occurrence and adds
+`data.seriesId` and `data.occurrenceCount`. The count is the number of dates booked at
+series creation. 中文：周期预约的创建工作流以第一场为准，并包含系列 ID 和创建时的场次数。
+
 Treat `Webhook.events` and `WebhookDelivery.eventType` in list responses as open enums.
 The request, attendance and workflow kinds are additive. Ignore unknown event types and
 update closed validators when upgrading. Subscribe explicitly to receive a new kind.

@@ -13,7 +13,7 @@ export type BookingEvent =
       type: 'created'
       bookingId: string
       start: Temporal.Instant
-      seriesAction?: 'create'
+      series?: { id: string; ordinal: number; count: number }
       teamsMeeting?: true
       handoff?: 'replacement'
     }
