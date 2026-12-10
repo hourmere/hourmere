@@ -865,7 +865,7 @@ containing the files. All addresses and links use a reserved `.invalid` domain.
 
 ## REST, MCP and CLI proposal
 
-The Configure, Discover allowed rules, Preview and Create rows describe the implemented interfaces.
+The Configure, Discover allowed rules, Preview, Create and series-read rows describe the implemented interfaces.
 Recurring booking remains hard-off. Use `/api/v1`, shared scheduling services and
 OpenAPI `app.openapi()` operations. Responses remain additive/open; clients
 ignore unknown fields and reason strings. Register authorization and interface parity
@@ -879,7 +879,7 @@ mappings together, generate web API types, and preserve existing error shapes fr
 | Preview personal/team | POST `/public/{handle}/{slug}/series-preview` or `/public/teams/{handle}/{slug}/series-preview` | `preview_booking_series` with personal/team mode | `series preview` |
 | Create personal/team | POST matching public prefix `/booking-series` | `create_booking_series` | `series book` |
 | List authorized series | GET `/booking-series?limit=…&after=…` | `list_booking_series` | `series list` |
-| Read host / booker | GET `/booking-series/{id}` for host; GET `/booking-series/manage` with `X-Series-Manage-Token` for booker or guest | `get_booking_series` host/seriesManageToken mode | `series get` |
+| Read as host, booker or guest | GET `/booking-series/{id}` for host; GET `/booking-series/manage` with `X-Series-Manage-Token` for booker or guest | `get_booking_series` host/seriesManageToken mode | `series get` |
 | Cancel tail/all | POST `/booking-series/{id}/cancel` for host; POST `/booking-series/manage/cancel` with `X-Series-Manage-Token` for booker | `cancel_booking_series` host/seriesManageToken mode | `series cancel` |
 | Move/cancel one | Existing host booking endpoints, including the reschedule request; series mode on the four existing `/bookings/manage` routes | Existing `reschedule_booking` / `cancel_booking` with a new seriesManageToken mode; existing `request_reschedule` | Existing `reschedule` / `cancel` / `request-reschedule` |
 | Series metadata on existing reads | Existing GET `/bookings`, GET `/bookings/{id}`, GET `/bookings/manage` and responses sharing the `Booking` schema, webhook payloads, and the CSV export GET `/bookings/export.csv` | Existing `list_bookings` and `export_bookings` | Existing `list` and `export` |
@@ -947,6 +947,14 @@ or deadline exhaustion returns 503 `series_check_unavailable`, without partial s
 or guessed availability. Add explicit shared error mapping for this proposed 503.
 MCP domain failures use `isError: true`; CLI exits nonzero and exposes the same safe code
 in JSON. Do not change single-booking errors or retry semantics in this design.
+
+Series lists page through summaries in descending series ID order, with `limit` 1–100
+(default 50) and the returned `nextAfter` supplied as `after`. A series is visible
+when the caller hosts at least one current occurrence in the acting organization.
+Detail returns up to 12 current occurrences, each authorized for the host, booker or
+guest. `linkState` records conference readiness, and a confirmed ready occurrence
+has its current join URL in `location`, including after it starts. See
+[the series read contract](api-conventions.md#read-recurring-bookings).
 
 An agent asked to book weekly coaching for a client calls `find_available_slots` (CLI
 `slots`) for the event. Its `eventType.recurrence` lists the allowed patterns, maximum count
@@ -1038,13 +1046,14 @@ operator can enable series before the guides and their owner limitations exist. 
 `/instance` reports `recurringBookingsEnabled` from 5a, first from the constant and from
 step 7 from the setting. Step 8, the final acceptance step, changes the default to `true`.
 While hard-off, the new MCP tools and CLI commands exist; their descriptions say series
-booking is not enabled on the instance until the setting is on, and they return
-`recurrence_not_supported`, an empty list or 404. The same holds for the generated
+booking admission is off. Preview and new create return `recurrence_not_supported`.
+With no visible series, series list returns an empty page and series detail returns 404.
+Existing series remain readable. The same holds for the generated
 documentation. From the row that adds each operation (5b onward), the API-key scope tables
 that `scripts/api-key-scope-docs.ts` writes into docs/api-keys.md, docs/mcp.md and their
-site copies list it, as do the MCP tool list and the OpenAPI reference. A note beside those
-tables and in each operation summary says that series booking returns the disabled error
-until an operator enables it, and the step 7 guides explain availability.
+site copies list it, as do the MCP tool list and the OpenAPI reference. Notes beside those
+tables and in the operation descriptions explain how admission affects the operation.
+The step 7 guides explain availability.
 
 The switch gates admission only. While admission is off, hard-off or with the setting false:
 

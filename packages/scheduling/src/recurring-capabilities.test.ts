@@ -6,6 +6,11 @@ import { cancelManagedBooking, rescheduleManagedBooking } from './bookings.ts'
 import { getManagedBookingDetails } from './manage.ts'
 import { resolveSeriesCapability, resolveSeriesMember } from './recurring-capabilities.ts'
 import { createPublicBookingSeries } from './recurring-creation.ts'
+import {
+  getHostBookingSeries,
+  getManagedBookingSeries,
+  listBookingSeries,
+} from './recurring-reads.ts'
 import { expandRecurringRule, type RecurringRule } from './recurring-rules.ts'
 import { createFixtures } from './testing.ts'
 
@@ -13,7 +18,6 @@ const serverUrl = process.env.DATABASE_URL
 const now = () => Temporal.Instant.from('2026-11-01T00:00Z')
 const timeZone = 'UTC'
 const durationMinutes = 30
-const rule = { pattern: 'weekly', count: 2 } satisfies RecurringRule
 const invitee = { name: 'Booker', email: 'booker@example.test', timeZone }
 const guest = { name: 'Guest', email: 'guest@example.test' }
 const hash = (token: string) => createHash('sha256').update(token, 'utf8').digest()
@@ -33,18 +37,24 @@ describe.skipIf(!serverUrl)('recurring capabilities on PostgreSQL', () => {
     await owned?.drop()
   })
 
-  async function setup() {
+  async function setup(count = 2) {
+    const rule = { pattern: 'weekly', count } satisfies RecurringRule
     const host = await fixtures.host({ timeZone })
     await fixtures.schedule(host.userId, { timeZone })
     const slug = 'series-capabilities'
     const eventId = await fixtures.eventType(host.organizationId, host.userId, {
       slug,
       allowGuests: true,
+      bookingWindowDays: 365,
     })
     await db
       .updateTable('event_types')
       .set({
-        recurrence: JSON.stringify({ timeZone, allowedPatterns: ['weekly'], maxOccurrences: 2 }),
+        recurrence: JSON.stringify({
+          timeZone,
+          allowedPatterns: ['weekly'],
+          maxOccurrences: count,
+        }),
       })
       .where('id', '=', eventId)
       .execute()
@@ -88,18 +98,19 @@ describe.skipIf(!serverUrl)('recurring capabilities on PostgreSQL', () => {
       const result = await create()
       const { manageToken, seriesId } = result
       const [first, second] = result.occurrences
-      if (!manageToken || !first || !second) throw new Error('Expected a new two-member series')
+      if (!manageToken || !first || !second) throw new Error('Expected a new series')
       return {
         organizationId: host.organizationId,
         manageToken,
         seriesId,
         first,
         second,
+        occurrences: result.occurrences,
         replay: create,
       }
     }
 
-    return { book }
+    return { book, host }
   }
 
   async function attendeeId(bookingId: string, email: string) {
@@ -155,6 +166,7 @@ describe.skipIf(!serverUrl)('recurring capabilities on PostgreSQL', () => {
       seriesId: id,
       organizationId: series.organizationId,
       revision: '1',
+      recipientEmail: invitee.email,
     })
     await expect(series.replay()).resolves.toMatchObject({ replayed: true, manageToken: null })
     for (const invalid of [
@@ -174,6 +186,221 @@ describe.skipIf(!serverUrl)('recurring capabilities on PostgreSQL', () => {
         { scope: 'read' },
       ),
     ).resolves.toBeUndefined()
+  })
+
+  it('rejects a candidate whose returned digest differs even if the lookup selected it', async () => {
+    const { book } = await setup()
+    const series = await book()
+    const mismatchedDigest = db.withPlugin({
+      transformQuery: ({ node }) => node,
+      async transformResult({ result }) {
+        return {
+          ...result,
+          rows: result.rows.map((row) =>
+            'manage_token_hash' in row ? { ...row, manage_token_hash: Buffer.alloc(32) } : row,
+          ),
+        }
+      },
+    })
+    await expect(getManagedBookingSeries({ db, now }, series.manageToken)).resolves.toMatchObject({
+      seriesId: series.seriesId,
+    })
+    await expect(
+      getManagedBookingSeries({ db: mismatchedDigest, now }, series.manageToken),
+    ).rejects.toMatchObject({ code: 'series_not_found' })
+  })
+
+  it('reads current member links with admission off through host, booker and guest authority', async () => {
+    const { book, host } = await setup(5)
+    const series = await book()
+    const [, , pending, failed, cancelled] = series.occurrences
+    if (!pending || !failed || !cancelled) throw new Error('Expected five occurrences')
+    const bookerMail = await deliver(
+      series,
+      await attendeeId(series.first.bookingId, invitee.email),
+      'booker',
+    )
+    const guestMail = await deliver(
+      series,
+      await attendeeId(series.first.bookingId, guest.email),
+      'guest',
+    )
+    const moved = await rescheduleManagedBooking(
+      { db, now },
+      { seriesManageToken: series.manageToken, ordinal: 2, expectedRevision: '1' },
+      { start: Temporal.Instant.from('2026-11-09T10:00Z') },
+    )
+    const activeBookingId = moved.booking.id
+    const expected = [
+      { bookingId: series.first.bookingId, status: 'confirmed', linkState: 'ready' },
+      { bookingId: activeBookingId, status: 'confirmed', linkState: 'ready' },
+      { bookingId: pending.bookingId, status: 'confirmed', linkState: 'pending' },
+      { bookingId: failed.bookingId, status: 'confirmed', linkState: 'failed' },
+      { bookingId: cancelled.bookingId, status: 'cancelled', linkState: 'none' },
+    ] as const
+    const urlFor = (id: string) => `https://meet.google.com/${id}`
+    // Keep stale URLs in all booking rows to exercise the read-time link filter.
+    for (const { bookingId, status, linkState } of [
+      ...expected,
+      { bookingId: series.second.bookingId, status: 'cancelled', linkState: 'ready' },
+    ]) {
+      await db
+        .updateTable('bookings')
+        .set({
+          status,
+          cancelled_at: status === 'cancelled' ? now().toString() : null,
+          location: JSON.stringify({
+            kind: 'google_meet',
+            autoCreate: true,
+            url: urlFor(bookingId),
+          }),
+          responses: JSON.stringify({ privateAnswer: 'Private series answer' }),
+        })
+        .where('id', '=', bookingId)
+        .executeTakeFirstOrThrow()
+      const state = linkState === 'none' ? 'ready' : linkState
+      await db
+        .insertInto('booking_conferences')
+        .values({
+          root_booking_id: bookingId,
+          booking_id: bookingId,
+          organization_id: series.organizationId,
+          organizer_user_id: host.userId,
+          revision: 1,
+          applied_revision: state === 'ready' ? 1 : null,
+          state,
+        })
+        .execute()
+    }
+    const clock = () => Temporal.Instant.from('2026-11-03T00:00Z')
+    const publicCtx = { db, now: clock }
+    const organization = await db
+      .selectFrom('auth.organization')
+      .select(['id', 'name', 'slug'])
+      .where('id', '=', series.organizationId)
+      .executeTakeFirstOrThrow()
+    const hostCtx = {
+      ...publicCtx,
+      principal: {
+        kind: 'api_key' as const,
+        apiKeyScope: 'read' as const,
+        apiKeyId: randomUUID(),
+        user: { id: host.userId, name: 'Host', email: 'host@example.test' },
+        organization: { ...organization, personal: true },
+      },
+    }
+    await expect(listBookingSeries(hostCtx)).resolves.toMatchObject({
+      data: [{ seriesId: series.seriesId, count: 5 }],
+      nextAfter: null,
+    })
+    const reads = await Promise.all([
+      getHostBookingSeries(hostCtx, series.seriesId),
+      getManagedBookingSeries(publicCtx, series.manageToken),
+      getManagedBookingSeries(publicCtx, bookerMail.token),
+      getManagedBookingSeries(publicCtx, guestMail.token),
+    ])
+    expect(reads.map(({ access }) => access)).toEqual(['host', 'booker', 'booker', 'guest'])
+    for (const result of reads) {
+      expect(result).toMatchObject({ seriesId: series.seriesId, count: 5, revision: '2' })
+      expect(result.occurrences).toMatchObject(
+        expected.map((member, index) => ({
+          ...member,
+          id: series.occurrences[index]?.id,
+          ordinal: index + 1,
+          updatedSeparately: index === 1,
+        })),
+      )
+      expect(result.occurrences.map(({ location }) => location?.url)).toEqual([
+        urlFor(series.first.bookingId),
+        urlFor(activeBookingId),
+        undefined,
+        undefined,
+        undefined,
+      ])
+      expect(result.occurrences[4]?.location).toBeNull()
+      const json = JSON.stringify(result)
+      expect(json.includes(series.manageToken)).toBe(false)
+      expect(json.includes(series.second.bookingId)).toBe(false)
+      expect(json.includes('Private series answer')).toBe(false)
+      expect(json.includes('sibling@example.test')).toBe(false)
+    }
+    // A guest receipt still belongs to the series, but the guest has been removed from its successor.
+    await db
+      .deleteFrom('booking_attendees')
+      .where('booking_id', '=', activeBookingId)
+      .where('email', '=', guest.email)
+      .execute()
+    const guestRead = await getManagedBookingSeries(publicCtx, guestMail.token)
+    expect(guestRead.occurrences.map(({ ordinal }) => ordinal)).toEqual([1, 3, 4, 5])
+    await expect(getManagedBookingSeries(publicCtx, bookerMail.token)).resolves.toMatchObject({
+      occurrences: expected,
+    })
+  })
+
+  it('waits for the Teams writeback to represent the current successor', async () => {
+    const { book, host } = await setup()
+    const series = await book()
+    const ctx = { db, now }
+    const rootId = series.first.bookingId
+    const moved = await rescheduleManagedBooking(
+      ctx,
+      { seriesManageToken: series.manageToken, ordinal: 1, expectedRevision: '1' },
+      { start: Temporal.Instant.from('2026-11-02T10:00Z') },
+    )
+    const successorId = moved.booking.id
+    await db
+      .updateTable('bookings')
+      .set({ location: JSON.stringify({ kind: 'microsoft_teams' }) })
+      .where('id', 'in', [rootId, successorId])
+      .execute()
+    const { id: connectionId } = await db
+      .insertInto('calendar_connections')
+      .values({
+        user_id: host.userId,
+        provider: 'microsoft',
+        external_account_id: randomUUID(),
+        credentials: Buffer.from('test'),
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    const { id: calendarId } = await db
+      .insertInto('calendars')
+      .values({ connection_id: connectionId, external_id: 'test', name: 'Test calendar' })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    const writeback = (mappedBookingId: string) =>
+      JSON.stringify({
+        status: 'succeeded',
+        teamsStatus: 'ready',
+        mappedBookingId,
+        teamsJoinUrl: `https://teams.microsoft.com/l/meetup-join/${mappedBookingId}/0`,
+      })
+    await db
+      .insertInto('booking_calendar_targets')
+      .values({
+        root_booking_id: rootId,
+        user_id: host.userId,
+        calendar_id: calendarId,
+        microsoft_writeback: writeback(rootId),
+      })
+      .execute()
+    const read = () => getManagedBookingSeries(ctx, series.manageToken)
+    expect((await read()).occurrences[0]).toMatchObject({
+      bookingId: successorId,
+      linkState: 'pending',
+      location: { kind: 'microsoft_teams', status: 'join_url_pending' },
+    })
+    expect((await read()).occurrences[0]?.location).not.toHaveProperty('url')
+    await db
+      .updateTable('booking_calendar_targets')
+      .set({ microsoft_writeback: writeback(successorId) })
+      .where('root_booking_id', '=', rootId)
+      .execute()
+    expect((await read()).occurrences[0]).toMatchObject({
+      bookingId: successorId,
+      linkState: 'ready',
+      location: { url: `https://teams.microsoft.com/l/meetup-join/${successorId}/0` },
+    })
   })
 
   it('binds delivered hashes to booker and guest roles and stops resolving revoked authority', async () => {

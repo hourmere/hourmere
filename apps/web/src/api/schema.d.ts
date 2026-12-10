@@ -681,6 +681,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/booking-series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List hosted series (new series booking is disabled on the instance)
+         * @description Lists series hosted by the caller in their current organization, ordered by descending series ID. API keys require read, bookings or full scope. Existing series remain readable while admission is off.
+         */
+        get: operations["listBookingSeries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/booking-series/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a hosted series (new series booking is disabled on the instance)
+         * @description A current host in the series organization can read the series and the current members they host. API keys require read, bookings or full scope. Existing series remain readable while admission is off.
+         */
+        get: operations["getHostBookingSeries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/booking-series/manage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a series by token (new series booking is disabled on the instance)
+         * @description A valid booker or guest capability in X-Series-Manage-Token is required. An optional bearer API key requires read, bookings or full scope and cannot substitute for the token. Existing series remain readable while admission is off.
+         */
+        get: operations["getManagedBookingSeries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bookings": {
         parameters: {
             query?: never;
@@ -7051,6 +7111,51 @@ export interface components {
             /** Format: uuid */
             seriesId: string;
         };
+        BookingSeriesDetail: components["schemas"]["BookingSeriesSummary"] & {
+            /** @enum {string} */
+            access: "host" | "booker" | "guest";
+            occurrences: components["schemas"]["BookingSeriesOccurrence"][];
+        };
+        BookingSeriesOccurrence: {
+            /**
+             * Format: uuid
+             * @description Current booking at this ordinal
+             */
+            bookingId: string;
+            /**
+             * Format: date-time
+             * @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix.
+             * @example 2026-11-02T09:00:00.000Z
+             */
+            end: string;
+            /**
+             * Format: uuid
+             * @description Stable occurrence identifier
+             */
+            id: string;
+            /** @enum {string} */
+            linkState: "none" | "pending" | "ready" | "failed";
+            location: components["schemas"]["BookingLocation"] & unknown;
+            ordinal: number;
+            /**
+             * Format: date-time
+             * @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix.
+             * @example 2026-11-02T09:00:00.000Z
+             */
+            start: string;
+            /** @enum {string} */
+            status: "confirmed" | "cancelled";
+            title: string;
+            updatedSeparately: boolean;
+        };
+        BookingSeriesPage: {
+            data: components["schemas"]["BookingSeriesSummary"][];
+            /**
+             * Format: uuid
+             * @description Pass as after to get the next page. Null on the last page.
+             */
+            nextAfter: string | null;
+        };
         BookingSeriesPreview: {
             canBook: boolean;
             /**
@@ -7099,6 +7204,23 @@ export interface components {
             /** @description A series-wide availability reason, such as no_common_host. */
             seriesReason?: string;
             /** @description The event’s governing IANA time zone. */
+            timeZone: string;
+        };
+        BookingSeriesSummary: {
+            count: number;
+            /**
+             * Format: date-time
+             * @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix.
+             * @example 2026-11-02T09:00:00.000Z
+             */
+            createdAt: string;
+            /** Format: uuid */
+            eventTypeId: string | null;
+            /** @description Decimal series revision */
+            revision: string;
+            /** Format: uuid */
+            seriesId: string;
+            /** @description Governing IANA time zone */
             timeZone: string;
         };
         BookingWithToken: {
@@ -11875,6 +11997,186 @@ export interface operations {
             /** @description rate_limited; retry after the Retry-After interval */
             429: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listBookingSeries: {
+        parameters: {
+            query?: {
+                /** @description nextAfter from the previous page */
+                after?: string;
+                /** @description Page size, 1–100 (default 50) */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of series summaries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingSeriesPage"];
+                };
+            };
+            /** @description Invalid page size or cursor (`invalid_request`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session or API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The API key's rate limit is used up (`rate_limited`); see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getHostBookingSeries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Series UUID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The series and its current members */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingSeriesDetail"];
+                };
+            };
+            /** @description No valid session or API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No accessible booking series (`series_not_found`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The API key's rate limit is used up (`rate_limited`); see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getManagedBookingSeries: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Private booker token returned on series creation or booker/guest token from a series email. A missing or unknown token returns 404 series_not_found. */
+                "x-series-manage-token"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The series and its current members */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingSeriesDetail"];
+                };
+            };
+            /** @description The supplied API key is invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No accessible booking series (`series_not_found`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests from this address (`rate_limited`); see Retry-After */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

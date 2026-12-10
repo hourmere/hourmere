@@ -58,6 +58,7 @@ import { isPublicRoutingFormPath, privateRoutingApiPrefix } from './routing-form
 import { mountScim, type ScimOptions } from './scim.ts'
 import {
   DEFAULT_HSTS_MAX_AGE,
+  isManagedSeriesPath,
   isPrivateHandoffPath,
   isPublicSeriesCreationPath,
   securityHeaders,
@@ -233,6 +234,7 @@ const validationHook: Hook<unknown, Env, string, unknown> = (result, c) => {
     return c.json({ error: 'invalid_request' }, 400)
   if (isWaitlistAdmissionPath(c.req.path)) return c.json({ error: 'invalid_request' }, 400)
   if (isPublicRoutingFormPath(c.req.path)) return c.json({ error: 'invalid_request' }, 400)
+  if (isManagedSeriesPath(c.req.path)) return c.json({ error: 'invalid_request' }, 400)
   if (isOneTimeLinkPath(c.req.path) || isSlackDestinationPath(c.req.path))
     return c.json({ error: 'invalid_request' }, 400)
   if (c.req.path.includes('/provisioning-tokens')) return c.json({ error: 'invalid_request' }, 400)
@@ -544,6 +546,11 @@ export function createApp({
       write(`${new Date().toISOString()} ${level} Public booking series request failed`)
       return
     }
+    if (isManagedSeriesPath(c.req.path)) {
+      const write = level === 'ERROR' ? console.error : console.warn
+      write(`${new Date().toISOString()} ${level} Booking series manage request failed`)
+      return
+    }
     const ssoTrust = c.var.ssoInvitationAcceptance || isSsoTrustPath(c.req.path, c.req.method)
     const text = isMeetingPollPath(c.req.path)
       ? 'private meeting poll request failed'
@@ -613,6 +620,7 @@ export function createApp({
           !isMeetingPollPath(c.req.path) &&
           !isPrivateHandoffPath(c.req.path) &&
           !isPublicSeriesCreationPath(c.req.path) &&
+          !isManagedSeriesPath(c.req.path) &&
           !isSlackDestinationPath(c.req.path) &&
           !(isSsoTrustPath(c.req.path, c.req.method) || isCalDavConnectionPath(c.req.path))
           ? { error, message: err.message }
@@ -650,7 +658,11 @@ export function createApp({
     if (err instanceof DomainError && Object.hasOwn(domainStatus, err.kind)) {
       // The lower-level error a service wrapped is for us, not the client.
       if (err.cause !== undefined) logError(c, `${err.code} caused by `, err.cause)
-      if (isPrivateHandoffPath(c.req.path) || isPublicSeriesCreationPath(c.req.path))
+      if (
+        isPrivateHandoffPath(c.req.path) ||
+        isPublicSeriesCreationPath(c.req.path) ||
+        isManagedSeriesPath(c.req.path)
+      )
         return c.json({ error: err.code }, domainStatus[err.kind])
       const errorAlias = errorAliasFor(err.code)
       const privateRouting = isPublicRoutingFormPath(c.req.path)

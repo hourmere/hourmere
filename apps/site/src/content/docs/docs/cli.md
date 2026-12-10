@@ -128,6 +128,8 @@ for the MCP envelope. The server enforces the tool's full schema and domain rule
 | `slots` | `find_available_slots` | `handle` or `teamSlug`, `slug`, `timeZone`, `startDate`, `endDate`; optional `durationMinutes`, `maxSlots`, `after` |
 | `series preview` | `preview_booking_series` | `handle` or `teamSlug`, `slug`, `firstLocalStart`, `rule`; optional `durationMinutes`; [series preview](#preview-a-booking-series) |
 | `series book` | `create_booking_series` | preview inputs, `expectedPreview`, `invitee`, `idempotencyKey`; [book a series](#book-a-series) |
+| `series list` | `list_booking_series` | optional `limit` and `after`; [read booking series](#read-booking-series) |
+| `series get` | `get_booking_series` | `seriesId` or `seriesManageToken` in JSON; [read booking series](#read-booking-series) |
 | `troubleshoot-availability` | `troubleshoot_availability` | `eventTypeId`, `date`; optional `timeZone`, `durationMinutes` |
 | `open-time-snippet` | `generate_open_time_snippet` | exactly one of `eventTypeId`, `slug`; `from`, `to`; optional `count`, `locale`, `displayTimeZone`, `durationMinutes` |
 | `book` | `create_booking` | `handle` or `teamSlug`, `slug`, `start`, `invitee`, **`idempotencyKey`**; optional `durationMinutes`, `responses`, `guests` |
@@ -487,6 +489,25 @@ recurring booking is off in this release.
 预约人信息和随机 `idempotencyKey`。标准输出隐藏系列令牌，可用 `--output`
 将首次成功响应保存到权限为 `0600` 的新文件。重放不会返回令牌。当前版本关闭周期预约，
 新请求返回 `recurrence_not_supported`，退出状态码为 1。
+
+## Read booking series
+
+`hourmere series list` lists series you host in the acting organization. Pass
+`--input FILE|-` with `limit` (1–100, default 50) and the previous page’s `nextAfter`
+as `after`. A null cursor marks the last page.
+
+`hourmere series get --input FILE|-` accepts either `seriesId` for host access or
+`seriesManageToken` for booker or guest access. Pass the token in private JSON over
+stdin. Each occurrence lists its current booking and link state. A confirmed
+occurrence with a ready conference includes the current join URL in `location`,
+including after it starts. Keep detail output private.
+
+Both commands accept `read`, `bookings` or `full` keys. Recurring booking admission
+is off in this release. Existing series remain readable. Missing or inaccessible
+series return `series_not_found`.
+
+`series list` 分页列出当前组织中你主持的系列。`series get` 接受 `seriesId` 或
+`seriesManageToken`。请通过标准输入传入私密令牌。关闭新系列准入时，已有系列仍可读取。
 
 ## Configure meeting lengths
 

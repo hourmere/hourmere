@@ -152,6 +152,14 @@ check(
         'group-attendees',
       ],
       ['exportBookingsCsv', '/api/v1/bookings/export.csv', 'export_bookings', 'export'],
+      ['listBookingSeries', '/api/v1/booking-series', 'list_booking_series', 'series list'],
+      ['getHostBookingSeries', '/api/v1/booking-series/{id}', 'get_booking_series', 'series get'],
+      [
+        'getManagedBookingSeries',
+        '/api/v1/booking-series/manage',
+        'get_booking_series',
+        'series get',
+      ],
       ['getSsoPolicy', '/api/v1/team/sso/policy', 'get_sso_policy', 'sso policy'],
       ['listWebhooks', '/api/v1/webhooks', 'list_webhooks', 'webhooks list'],
       [

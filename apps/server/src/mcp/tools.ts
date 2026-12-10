@@ -53,7 +53,9 @@ export type McpCaller = Extract<Principal, { kind: 'api_key' | 'oauth' }>
 /** What a tool's handler gets besides its arguments. */
 export interface ToolCall {
   caller: McpCaller
-  checkTeamRead?: ((toolName: string) => Promise<TeamReadAccess | undefined>) | undefined
+  checkTeamRead?:
+    | ((toolName: string, mode: string | undefined) => Promise<TeamReadAccess | undefined>)
+    | undefined
   /** The team read decision established for the current tool invocation. */
   teamRead?: TeamReadAccess | undefined
   runTeamWrite?:
@@ -294,7 +296,7 @@ export async function runTool(
     // check and before the argument checks.
     checkAvailable(tool, args)
     tool.checkRateLimit?.(call)
-    const teamRead = await call.checkTeamRead?.(tool.name)
+    const teamRead = await call.checkTeamRead?.(tool.name, mode)
     if (hasUnsafeJsonText(args)) {
       const error = tool.invalidInputError?.()
       if (error) return errorResult(error)

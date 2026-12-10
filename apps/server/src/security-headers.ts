@@ -88,6 +88,13 @@ export function isPublicSeriesCreationPath(path: string): boolean {
   return /^\/api\/v1\/public\/(?:teams\/)?[^/]+\/[^/]+\/booking-series\/?$/i.test(path)
 }
 
+export function isManagedSeriesPath(path: string): boolean {
+  try {
+    path = decodeURIComponent(path)
+  } catch {}
+  return /^\/api\/v1\/booking-series\/manage\/?$/i.test(path)
+}
+
 export interface SecurityHeadersOptions {
   /** The Strict-Transport-Security value (see strictTransportSecurity); none if undefined. */
   hsts?: string | undefined
@@ -129,7 +136,8 @@ export function securityHeaders({
     if (
       (!c.var.isOgEventAddress && isOneTimeLinkPath(c.req.path)) ||
       isPublicRoutingFormPath(c.req.path) ||
-      isPublicSeriesCreationPath(c.req.path)
+      isPublicSeriesCreationPath(c.req.path) ||
+      isManagedSeriesPath(c.req.path)
     ) {
       headers.set('Referrer-Policy', 'no-referrer')
       headers.set('Cache-Control', 'no-store')

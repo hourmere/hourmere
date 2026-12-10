@@ -1,10 +1,16 @@
 // The MCP server end to end against a throwaway database: real API keys (Better Auth), the
 // per-key rate limit, and the booking tools on the shared services.
 import { randomBytes, randomUUID } from 'node:crypto'
-import { type Auth, createAuth, createAuthPool, createCallerResolver } from '@hourmere/auth'
+import {
+  type ApiKeyScope,
+  type Auth,
+  createAuth,
+  createAuthPool,
+  createCallerResolver,
+} from '@hourmere/auth'
 import { createDb, type Db } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
-import type { CreateBookingSeriesResult } from '@hourmere/scheduling'
+import type { BookingSeriesDetail, CreateBookingSeriesResult } from '@hourmere/scheduling'
 import { createFixtures, type Fixtures } from '@hourmere/scheduling/testing'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import type pg from 'pg'
@@ -97,9 +103,20 @@ describe.skipIf(!serverUrl)('MCP with real API keys and bookings', () => {
   }
   let app: ReturnType<typeof createApp>
 
-  async function createKey(userId: string, name: string, organizationId?: string) {
+  async function createKey(
+    userId: string,
+    name: string,
+    organizationId?: string,
+    scope?: ApiKeyScope,
+  ) {
     const created = await auth.api.createApiKey({
-      body: { userId, name, ...(organizationId && { metadata: { organizationId } }) },
+      body: {
+        userId,
+        name,
+        ...((organizationId || scope) && {
+          metadata: { ...(organizationId && { organizationId }), ...(scope && { scope }) },
+        }),
+      },
     })
     return { key: created.key, keyId: created.id }
   }
@@ -1383,14 +1400,14 @@ describe.skipIf(!serverUrl)('MCP with real API keys and bookings', () => {
     })
   })
 
-  describe('create_booking_series', () => {
+  describe('booking series', () => {
     const tool = 'create_booking_series'
     const slug = 'series-event'
     const invitee = { name: 'Series invitee', email: 'series@example.test', timeZone: 'UTC' }
     const rule = { pattern: 'weekly', count: 2 }
     type Page = { slug: string; handle?: string; teamSlug?: string }
 
-    async function makeEvent(team: boolean): Promise<Page & { id: string }> {
+    async function makeEvent(team: boolean): Promise<Page & { id: string; hostUserId: string }> {
       const host = await f.host()
       await f.schedule(host.userId)
       const teamSlug = `Series-${randomUUID()}`
@@ -1412,7 +1429,12 @@ describe.skipIf(!serverUrl)('MCP with real API keys and bookings', () => {
         })
         .where('id', '=', id)
         .execute()
-      return { id, slug, ...(team ? { teamSlug } : { handle: host.handle }) }
+      return {
+        id,
+        slug,
+        hostUserId: host.userId,
+        ...(team ? { teamSlug } : { handle: host.handle }),
+      }
     }
 
     async function request(target: Page, enabled: ReturnType<typeof appWith>, localTime = '09:00') {
@@ -1575,6 +1597,87 @@ describe.skipIf(!serverUrl)('MCP with real API keys and bookings', () => {
         ok(await call(tool, args, agent.key, limited))
         ok(await call('create_booking', book, agent.key, limited))
         expect(errorOf(await call(tool, args, agent.key, limited)).error).toBe('rate_limited')
+      },
+    )
+
+    it(
+      'pages visible series and reads host and capability details with admission off',
+      SERIALIZED,
+      async () => {
+        const target = await makeEvent(false)
+        const [hostReader, bookerReader] = await Promise.all([
+          createKey(target.hostUserId, 'series host', undefined, 'read'),
+          createKey(agent.userId, 'series booker', undefined, 'bookings'),
+        ])
+        const enabled = appWith({}, false, undefined, { recurringBookingsEnabled: true })
+        const list = 'list_booking_series'
+        const get = 'get_booking_series'
+        expect(ok(await call(list, {}, hostReader.key))).toEqual({ data: [], nextAfter: null })
+        const first = ok<CreateBookingSeriesResult>(
+          await call(tool, await request(target, enabled), agent.key, enabled),
+        )
+        const second = ok<CreateBookingSeriesResult>(
+          await call(tool, await request(target, enabled, '10:00'), agent.key, enabled),
+        )
+        type Page = { data: { seriesId: string }[]; nextAfter: string | null }
+        const page = ok<Page>(await call(list, { limit: 1 }, hostReader.key))
+        expect(page.data).toHaveLength(1)
+        expect(page.nextAfter).toBe(page.data[0]?.seriesId)
+        const next = ok<Page>(await call(list, { limit: 1, after: page.nextAfter }, hostReader.key))
+        expect(next.data).toHaveLength(1)
+        expect(next.nextAfter).toBeNull()
+        expect([...page.data, ...next.data].map(({ seriesId }) => seriesId).sort()).toEqual(
+          [first.seriesId, second.seriesId].sort(),
+        )
+        expect(errorOf(await call(list, { limit: 101 }, hostReader.key)).error).toBe(
+          'invalid_request',
+        )
+        expect(ok(await call(list, {}, bookerReader.key))).toEqual({ data: [], nextAfter: null })
+        const { seriesId, manageToken } = first
+        const host = ok<BookingSeriesDetail>(await call(get, { seriesId }, hostReader.key))
+        expect(host.access).toBe('host')
+        expect(host.occurrences).toMatchObject(first.occurrences)
+        const bookerResponse = await call(get, { seriesManageToken: manageToken }, bookerReader.key)
+        const booker = ok<BookingSeriesDetail>(bookerResponse)
+        expect(booker.access).toBe('booker')
+        expect(booker.occurrences).toMatchObject(first.occurrences)
+        expect(JSON.stringify(bookerResponse).includes(manageToken as string)).toBe(false)
+
+        const unknown = { error: 'series_not_found' }
+        expect(errorOf(await call(get, { seriesId }, bookerReader.key))).toEqual(unknown)
+        expect(errorOf(await call(get, { seriesId: 'malformed-id' }, hostReader.key))).toEqual(
+          unknown,
+        )
+        expect(
+          errorOf(await call(get, { seriesManageToken: 'malformed-token' }, bookerReader.key)),
+        ).toEqual(unknown)
+        const ambiguous = await call(
+          get,
+          { seriesId, seriesManageToken: manageToken },
+          bookerReader.key,
+        )
+        expect(errorOf(ambiguous).error).toBe('invalid_request')
+        expect(JSON.stringify(ambiguous).includes(manageToken as string)).toBe(false)
+      },
+    )
+
+    it(
+      'shares the manage limit with existing booking tools for capability reads',
+      SERIALIZED,
+      async () => {
+        const limited = appWith({ manage: { limit: 1, windowSeconds: 60 } })
+        const selector = { seriesManageToken: 'invalid' }
+        expect(errorOf(await call('get_booking_series', selector, adaKey.key, limited)).error).toBe(
+          'series_not_found',
+        )
+        const result = errorOf(
+          await call('cancel_booking', { manageToken: 'invalid' }, adaKey.key, limited),
+        )
+        expect(result.error).toBe('rate_limited')
+        expect(result.retryAfterSeconds).toBeGreaterThan(0)
+        expect(errorOf(await call('get_booking_series', selector, adaKey.key, limited)).error).toBe(
+          'rate_limited',
+        )
       },
     )
   })

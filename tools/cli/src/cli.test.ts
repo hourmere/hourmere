@@ -543,6 +543,91 @@ describe('CLI transport and arguments', () => {
     },
   }
 
+  it('lists series and passes the previous page cursor to MCP', async () => {
+    const input = { limit: 1, after: '00000000-0000-4000-8000-000000000001' }
+    const page = { data: [], nextAfter: null }
+    const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+      expect(JSON.parse(String(init?.body)).params).toMatchObject({
+        name: 'list_booking_series',
+        arguments: input,
+      })
+      return response(page)
+    })
+    const result = await run(['series', 'list', '--input', '-'], input, { fetch: fetcher })
+    expect(result.code).toBe(0)
+    expect(JSON.parse(result.stdout)).toEqual(page)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads a hosted series by ID', async () => {
+    const input = { seriesId: '00000000-0000-4000-8000-000000000001' }
+    const detail = { ...input, access: 'host' }
+    const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+      expect(JSON.parse(String(init?.body)).params).toMatchObject({
+        name: 'get_booking_series',
+        arguments: input,
+      })
+      return response(detail)
+    })
+    const result = await run(['series', 'get', '--input', '-'], input, { fetch: fetcher })
+    expect(result.code).toBe(0)
+    expect(JSON.parse(result.stdout)).toEqual(detail)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([false, true])(
+    'keeps series capabilities out of CLI results (output file %s)',
+    async (file) => {
+      const input = { seriesManageToken: TOKEN }
+      const detail = { access: 'guest', reflect: { value: `prefix ${TOKEN}` } }
+      const path = file ? join(await dir(), 'series-detail.json') : undefined
+      const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+        const { name, arguments: args } = JSON.parse(String(init?.body)).params
+        expect(name).toBe('get_booking_series')
+        expect(args.seriesManageToken === TOKEN).toBe(true)
+        return response(detail)
+      })
+      const result = await run(
+        ['series', 'get', '--input', '-', ...(path ? ['--output', path] : [])],
+        input,
+        { fetch: fetcher },
+      )
+      expect(result.code).toBe(0)
+      if (path) expect((await stat(path)).mode & 0o777).toBe(0o600)
+      const output = path ? await readFile(path, 'utf8') : result.stdout
+      expect(output.includes(TOKEN)).toBe(false)
+      expect(JSON.parse(output)).toEqual({
+        access: 'guest',
+        reflect: { value: 'prefix [redacted]' },
+      })
+      expect(fetcher).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('reports series_not_found from MCP without displaying server details', async () => {
+    const fetcher = vi.fn<typeof fetch>(async () =>
+      Response.json({
+        jsonrpc: '2.0',
+        id: 1,
+        result: {
+          isError: true,
+          content: [
+            { type: 'text', text: JSON.stringify({ error: 'series_not_found', message: TOKEN }) },
+          ],
+        },
+      }),
+    )
+    const result = await run(
+      ['series', 'get', '--input', '-'],
+      { seriesManageToken: TOKEN },
+      { fetch: fetcher },
+    )
+    expect(result.code).toBe(1)
+    expect(result.stdout).toBe('')
+    expect(JSON.parse(result.stderr)).toMatchObject({ error: 'series_not_found' })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
   it.each([{ handle: 'ada' }, { teamSlug: 'Public-Team' }])(
     'books with the unchanged preview and key for %j and redacts the token on stdout',
     async (target) => {

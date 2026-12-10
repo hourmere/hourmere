@@ -7,18 +7,24 @@ import {
   cancelGroupOccurrence,
   cancelHostBooking,
   cancelManagedBooking,
+  DEFAULT_PAGE_SIZE,
   exportBookingsCsv,
   getGroupOccurrenceAttendees,
   getHostBookingDetail,
+  getHostBookingSeries,
   getManagedBookingDetails,
+  getManagedBookingSeries,
   LOCATION_KINDS,
   listBookingAttendeeNoShows,
+  listBookingSeries,
   listHostBookingSlots,
   listHostBookings,
   listManagedSlots,
   MAX_PAGE_SIZE,
+  MAX_RECURRING_OCCURRENCES,
   MAX_SEARCH_LENGTH,
   MAX_SLOT_RANGE_DAYS,
+  MIN_RECURRING_OCCURRENCES,
   type PublicContext,
   RescheduleRequestNoteSchema,
   ResponsesSchema,
@@ -459,6 +465,62 @@ export const BookingPage = z
   })
   .openapi('BookingPage')
 
+export const BookingSeriesSummary = z
+  .object({
+    seriesId: z.uuid(),
+    eventTypeId: z.uuid().nullable(),
+    revision: z.string().openapi({ description: 'Decimal series revision' }),
+    timeZone: z.string().openapi({ description: 'Governing IANA time zone' }),
+    count: z.number().int().min(MIN_RECURRING_OCCURRENCES).max(MAX_RECURRING_OCCURRENCES),
+    createdAt: Instant,
+  })
+  .openapi('BookingSeriesSummary')
+
+export const BookingSeriesPage = z
+  .object({
+    data: z.array(BookingSeriesSummary).max(MAX_PAGE_SIZE),
+    nextAfter: z.uuid().nullable().openapi({
+      description: 'Pass as after to get the next page. Null on the last page.',
+    }),
+  })
+  .openapi('BookingSeriesPage')
+
+const BookingSeriesOccurrence = z
+  .object({
+    id: z.uuid().openapi({ description: 'Stable occurrence identifier' }),
+    ordinal: z.number().int().min(1).max(MAX_RECURRING_OCCURRENCES),
+    bookingId: z.uuid().openapi({ description: 'Current booking at this ordinal' }),
+    title: z.string(),
+    start: Instant,
+    end: Instant,
+    status: z.enum(['confirmed', 'cancelled']),
+    updatedSeparately: z.boolean(),
+    linkState: z.enum(['none', 'pending', 'ready', 'failed']),
+    location: BookingLocation.nullable().openapi({
+      description:
+        'Protected location of the current booking. Confirmed occurrences with a ready automatic conference include its current join URL even after the occurrence starts. Pending, failed and cancelled occurrences have no automatic conference join URL.',
+    }),
+  })
+  .openapi('BookingSeriesOccurrence')
+
+export const BookingSeriesDetail = BookingSeriesSummary.extend({
+  access: z.enum(['host', 'booker', 'guest']),
+  occurrences: z.array(BookingSeriesOccurrence).max(MAX_RECURRING_OCCURRENCES),
+}).openapi('BookingSeriesDetail')
+
+export const ListBookingSeriesQuery = z.object({
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_PAGE_SIZE)
+    .optional()
+    .openapi({
+      description: `Page size, 1–${MAX_PAGE_SIZE} (default ${DEFAULT_PAGE_SIZE})`,
+    }),
+  after: z.uuid().optional().openapi({ description: 'nextAfter from the previous page' }),
+})
+
 /** Filters and paging for the host's bookings (GET /api/v1/bookings, MCP list_bookings). */
 export const ListBookingsQuery = z.object({
   order: z.enum(['asc', 'desc']).optional().openapi({
@@ -501,8 +563,16 @@ const ManageToken = z.object({
       "The invitee's secret: the `manageToken` the booking API returned, or the `token` in a link from a booking email (https://<app>/booking#token=…). A missing or unknown token gets 404 `booking_not_found`. After an invitee reschedule, the previous response token shows the cancelled booking; a host reschedule transfers that token's hash to the successor so it keeps working. Email tokens always follow the reschedule chain.",
   }),
 })
+const SeriesManageToken = z.object({
+  'x-series-manage-token': z.string().optional().openapi({
+    description:
+      'Private booker token returned on series creation or booker/guest token from a series email. A missing or unknown token returns 404 series_not_found.',
+  }),
+})
+const seriesManageSecurity: Record<string, string[]>[] = [{}, { apiKey: [] }]
 const manageNotFound = error('Missing or unknown manage token (`booking_not_found`)')
 const rateLimited = error('Too many requests from this address (`rate_limited`); see Retry-After')
+const seriesNotFound = error('No accessible booking series (`series_not_found`)')
 const hostNotFound = error(
   'No such booking among those the caller hosts in this organization (`booking_not_found`)',
 )
@@ -616,6 +686,87 @@ export function bookingRoutes({
       authorizeOrganizationWrite: bookingWriteAccess(principal, expectedOrganizationId),
       ...(scimResourcesEnabled && { scimResourcesEnabled }),
     })
+
+    app.openapi(
+      createRoute({
+        method: 'get',
+        path: '/api/v1/booking-series',
+        operationId: 'listBookingSeries',
+        summary: 'List hosted series (new series booking is disabled on the instance)',
+        description:
+          'Lists series hosted by the caller in their current organization, ordered by descending series ID. API keys require read, bookings or full scope. Existing series remain readable while admission is off.',
+        security: authenticated,
+        middleware: caller,
+        request: { query: ListBookingSeriesQuery },
+        responses: {
+          200: { description: 'A page of series summaries', content: json(BookingSeriesPage) },
+          400: error('Invalid page size or cursor (`invalid_request`)'),
+          401: unauthorized,
+          429: keyRateLimited,
+        },
+      }),
+      async (c) =>
+        c.json(await listBookingSeries(context(c.var.principal), c.req.valid('query')), 200),
+    )
+
+    // Register the literal manage path before the authenticated series ID route.
+    app.openapi(
+      createRoute({
+        method: 'get',
+        path: '/api/v1/booking-series/manage',
+        operationId: 'getManagedBookingSeries',
+        summary: 'Read a series by token (new series booking is disabled on the instance)',
+        description:
+          'A valid booker or guest capability in X-Series-Manage-Token is required. An optional bearer API key requires read, bookings or full scope and cannot substitute for the token. Existing series remain readable while admission is off.',
+        security: seriesManageSecurity,
+        middleware: manageLimit,
+        request: { headers: SeriesManageToken },
+        responses: {
+          200: {
+            description: 'The series and its current members',
+            content: json(BookingSeriesDetail),
+          },
+          401: unauthorized,
+          404: seriesNotFound,
+          429: {
+            ...rateLimited,
+            headers: { 'Retry-After': { schema: { type: 'integer', minimum: 1 } } },
+          },
+        },
+      }),
+      async (c) => {
+        const series = await getManagedBookingSeries(
+          publicContext,
+          c.req.valid('header')['x-series-manage-token'],
+        )
+        return c.json(series, 200)
+      },
+    )
+
+    app.openapi(
+      createRoute({
+        method: 'get',
+        path: '/api/v1/booking-series/{id}',
+        operationId: 'getHostBookingSeries',
+        summary: 'Read a hosted series (new series booking is disabled on the instance)',
+        description:
+          'A current host in the series organization can read the series and the current members they host. API keys require read, bookings or full scope. Existing series remain readable while admission is off.',
+        security: authenticated,
+        middleware: caller,
+        request: { params: z.object({ id: z.string().openapi({ description: 'Series UUID' }) }) },
+        responses: {
+          200: {
+            description: 'The series and its current members',
+            content: json(BookingSeriesDetail),
+          },
+          401: unauthorized,
+          404: seriesNotFound,
+          429: keyRateLimited,
+        },
+      }),
+      async (c) =>
+        c.json(await getHostBookingSeries(context(c.var.principal), c.req.valid('param').id), 200),
+    )
 
     app.openapi(
       createRoute({

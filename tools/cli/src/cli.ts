@@ -77,6 +77,8 @@ export const COMMANDS = {
   slots: 'find_available_slots',
   'series preview': 'preview_booking_series',
   'series book': 'create_booking_series',
+  'series list': 'list_booking_series',
+  'series get': 'get_booking_series',
   'open-time-snippet': 'generate_open_time_snippet',
   'troubleshoot-availability': 'troubleshoot_availability',
   book: 'create_booking',
@@ -128,6 +130,7 @@ export const REST_COMMANDS = { 'branding upload': 'POST /api/v1/branding/logo' }
 export const HELP = `Usage: hourmere COMMAND [--input FILE|-] [--output FILE] [--url ORIGIN]
        hourmere slots|book|reschedule [--duration-minutes MINUTES] [other options]
        hourmere series preview|book --input FILE|- [--output FILE] [--url ORIGIN]
+       hourmere series list|get [--input FILE|-] [--output FILE] [--url ORIGIN]
        hourmere polls list|get|results|close|cancel|delete|finalize --input -
        hourmere polls create|invite|resend-invitation|remove-voter|remove-unverified|rotate-link --input -
        hourmere polls view|join|recover|verify|vote|withdraw|reminder-opt-out --input -
@@ -278,6 +281,12 @@ series book takes the same JSON plus expectedPreview, invitee and a fresh random
 Accepts bookings or full keys. Replay a lost response using the same input and key. Use --output
 to save the first response’s series manageToken in a new private file. New bookings return
 recurrence_not_supported while recurring bookings are off.
+series list reads series you host in the acting organization. Pass optional JSON limit and after
+from nextAfter. series get takes exactly one of seriesId for a series you host or a private
+seriesManageToken for a booker or guest. Pass the token through JSON input, preferably stdin.
+Both commands accept read, bookings or full keys. Recurring booking admission is off in this release.
+Existing series remain readable. An empty page has no visible series. Missing or inaccessible series
+return series_not_found.
 After booking: create-event/update-event accept --success-redirect-url URL,
                --success-redirect-parameters NAME,... (empty string clears the list),
                --success-redirect-include-invitee-personal-data true|false,
@@ -556,6 +565,15 @@ export async function runCli(options: {
         ? input.routeToken
         : ''
     if (routeToken) secrets.push(routeToken)
+    let seriesManageToken: string | undefined
+    if (args.command === 'series get' && Object.hasOwn(input, 'seriesManageToken')) {
+      const token = input.seriesManageToken
+      if (typeof token !== 'string') throw new CliError('invalid_request')
+      if (token.length !== 43 || !/^[A-Za-z0-9_-]{43}$/.test(token))
+        throw new CliError('series_not_found')
+      seriesManageToken = token
+      secrets.push(token)
+    }
     if (args.command.startsWith('polls ')) {
       for (const field of ['token', 'publicToken']) {
         const value = input[field]
@@ -699,7 +717,7 @@ export async function runCli(options: {
       await output.writeFile(
         printable(
           result,
-          [key, oneTimeToken, waitlistToken, slackUrl].concat(routeToken),
+          [key, oneTimeToken, waitlistToken, slackUrl].concat(routeToken, seriesManageToken ?? ''),
           args.command === 'series book' ? idempotencyKey : undefined,
         ),
       )

@@ -401,6 +401,31 @@ recurring booking is off in this release.
 将首次成功响应保存到权限为 `0600` 的新文件。重放不会返回令牌。当前版本关闭周期预约，
 新请求返回 `recurrence_not_supported`，退出状态码为 1。
 
+## Read booking series
+
+`hourmere series list` lists series you host in the acting organization. Pass
+`--input FILE|-` with `limit` (1–100, default 50) and `after` set to the previous
+page's `nextAfter` to continue. A null `nextAfter` marks the last page.
+
+`hourmere series get --input FILE|-` takes exactly one of `seriesId` for a series
+you host or `seriesManageToken` for a booker or guest capability. For a series
+created with `series book`, use its returned `manageToken` as `seriesManageToken`.
+To keep the token out of shell history and process arguments, send the JSON over
+stdin from a trusted source. Each occurrence shows its current booking and link
+state. A confirmed occurrence with a ready automatic conference includes its
+current join URL in `location`, including after it starts. Keep detail output private.
+
+Both commands accept a `read`, `bookings` or `full` API key. Recurring booking admission
+is off in this release. Existing series remain readable. An empty page has no
+visible series. A missing or inaccessible series returns `series_not_found`.
+
+中文：`series list` 分页列出你在当前组织主持的系列，可通过 JSON 传入 `limit`（1–100，
+默认 50）和上一页返回的 `nextAfter` 作为 `after`。`series get` 使用 `seriesId` 读取你主持的系列，
+或用 `seriesManageToken` 以预约人或访客身份读取系列。请通过标准输入传入令牌。每个场次显示
+当前预约与会议链接状态，已确认且会议已就绪的场次在开始后仍可读取当前链接。请妥善保管详情输出。
+两条命令均接受 `read`、`bookings` 或 `full` 密钥。当前版本关闭新系列准入，已有系列仍可读取。
+系列不存在或不可访问时返回 `series_not_found`。
+
 ## Configure meeting lengths
 
 Use `create-event` or `update-event` with a `full` API key to configure event types.
@@ -484,7 +509,8 @@ for editor/REST/MCP examples, HTTPS and local-host policy, sandbox behavior and 
 ## Commands
 
 `whoami`, `profile`, `catalog`, `event`, `create-event`, `duplicate-event`, `update-event`,
-`set-event-notifications`, `schedules`, `schedule`, `slots`, `series preview`, `series book`, `open-time-snippet`, `book`, `list`, `booking`, `reschedule`,
+`set-event-notifications`, `schedules`, `schedule`, `slots`, `series preview`, `series book`,
+`series list`, `series get`, `open-time-snippet`, `book`, `list`, `booking`, `reschedule`,
 `cancel`, `request-reschedule`, `booking-attendees`, `set-no-show`, `retry-meeting`,
 `retry-calendar-copy`.
 

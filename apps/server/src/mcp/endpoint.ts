@@ -103,12 +103,12 @@ function logLine(level: 'ERROR' | 'WARN', what: string, detail: unknown): void {
 }
 
 const teamReadTools = new Set(
-  API_KEY_MCP_OPERATIONS.filter((op) => op.rest.some(teamReadRoute)).map((op) => op.tool),
+  API_KEY_MCP_OPERATIONS.filter((op) => op.rest.some(teamReadRoute)).map((op) => op.id),
 )
 
 /** Whether the tool's calls pass the team read proof check before argument parsing. */
-export function teamReadTool(toolName: string): boolean {
-  return teamReadTools.has(toolName)
+export function teamReadTool(toolName: string, mode: string | undefined): boolean {
+  return teamReadTools.has(mode === undefined ? `mcp:${toolName}` : `mcp:${toolName}:${mode}`)
 }
 
 /**
@@ -126,8 +126,8 @@ function toAuthInfo(
   const check = ssoTeamReads && teamReadAccess(ssoTeamReads, caller)
   const checkTeamRead: ToolCall['checkTeamRead'] =
     check &&
-    (async (toolName) => {
-      if (!teamReadTool(toolName)) return
+    (async (toolName, mode) => {
+      if (!teamReadTool(toolName, mode)) return
       const access = await check()
       requireTeamRead(access)
       return access

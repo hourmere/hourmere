@@ -378,6 +378,17 @@ describe('published API key scope tables', () => {
     expect(document).toContain(
       'New series requests return `recurrence_not_supported` while recurring booking is off.',
     )
+    expect(document).toContain(
+      'While recurring booking is off, they continue to serve existing series.',
+    )
+    expect(document).toContain(
+      '| `list_booking_series` | — | `series list` | `full, read, bookings` |',
+    )
+    for (const mode of ['host', 'seriesManageToken']) {
+      expect(document).toContain(
+        `| \`get_booking_series\` | \`${mode}\` | \`series get\` | \`full, read, bookings\` |`,
+      )
+    }
     expect(document).toContain('| `create_event_type` | — | `create-event` | `full` |')
     expect(document).toContain('| `update_event_type` | — | `update-event` | `full` |')
     for (const mode of ['personal', 'team']) {
@@ -392,6 +403,9 @@ describe('published API key scope tables', () => {
       )
     }
     if (section === 'all') {
+      expect(document).toContain(
+        '| `GET /api/v1/booking-series/manage` | Private series manage token required. Validate any supplied key. | `full, read, bookings` |',
+      )
       expect(document).toContain('| `POST /api/v1/event-types` | Session or API key | `full` |')
       expect(document).toContain(
         '| `PATCH /api/v1/event-types/{id}` | Session or API key | `full` |',

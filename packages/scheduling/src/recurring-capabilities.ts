@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import type { Db } from '@hourmere/db'
 import { sql } from 'kysely'
 import { MAX_RECURRING_OCCURRENCES } from './recurring-rules.ts'
@@ -53,16 +53,16 @@ function scopedAuthority(token: string, options: SeriesCapabilityScope) {
   const hash = createHash('sha256').update(token, 'utf8').digest()
   // Receipt attendee IDs must still belong to the series and match their delivery role.
   // The key returned at creation is bound to the first root's primary booker.
-  return sql`
+  const query = sql`
     WITH RECURSIVE candidates AS (
-      SELECT s.id AS series_id, s.organization_id, s.revision, a.is_booker, a.email
+      SELECT s.id AS series_id, s.organization_id, s.revision, a.is_booker, a.email, s.manage_token_hash
       FROM booking_series s
       JOIN booking_series_occurrences o
         ON o.series_id = s.id AND o.organization_id = s.organization_id AND o.ordinal = 1
       JOIN booking_attendees a ON a.booking_id = o.root_booking_id AND a.is_booker
       WHERE s.manage_token_hash = ${hash}
       UNION ALL
-      SELECT s.id AS series_id, s.organization_id, s.revision, a.is_booker, a.email
+      SELECT s.id AS series_id, s.organization_id, s.revision, a.is_booker, a.email, n.manage_token_hash
       FROM booking_series_notifications n
       JOIN booking_series s ON s.id = n.series_id AND s.organization_id = n.organization_id
       JOIN booking_attendees a ON a.id = n.recipient_id
@@ -80,6 +80,7 @@ function scopedAuthority(token: string, options: SeriesCapabilityScope) {
         AND (${options.organizationId ?? null}::uuid IS NULL OR organization_id = ${options.organizationId ?? null}::uuid)
         AND (${options.seriesId ?? null}::uuid IS NULL OR series_id = ${options.seriesId ?? null}::uuid)
     )`
+  return { query, hash }
 }
 
 function toCapability(row: AuthorityRow): SeriesCapability {
@@ -96,12 +97,15 @@ export async function resolveSeriesCapability(
   db: Db,
   token: string,
   options: SeriesCapabilityScope,
-): Promise<SeriesCapability | undefined> {
+): Promise<(SeriesCapability & { recipientEmail: string }) | undefined> {
   const authority = scopedAuthority(token, options)
   if (!authority) return undefined
-  const { rows } = await sql<AuthorityRow>`${authority} SELECT * FROM authority`.execute(db)
+  const { rows } = await sql<AuthorityRow & { manage_token_hash: Buffer }>`
+    ${authority.query} SELECT * FROM authority`.execute(db)
   const row = rows[0]
-  return row && toCapability(row)
+  // Use the indexes to locate the candidate, then verify the fixed-length digest in Node.
+  if (!row || !timingSafeEqual(row.manage_token_hash, authority.hash)) return undefined
+  return { ...toCapability(row), recipientEmail: row.email }
 }
 
 /** Revalidates a booker's capability and retained ownership of locked current members. */
@@ -115,7 +119,7 @@ export async function resolveSeriesBookerBookingIds(
   const authority = scopedAuthority(token, { scope: 'manage', organizationId, seriesId })
   if (!authority) return []
   const { rows } = await sql<{ id: string }>`
-    ${authority}
+    ${authority.query}
     SELECT b.id FROM authority a
     JOIN booking_series_occurrences o
       ON o.series_id = a.series_id AND o.organization_id = a.organization_id
@@ -140,7 +144,7 @@ export async function resolveSeriesMember(
   const authority = scopedAuthority(selector.seriesManageToken, options)
   if (!authority) return undefined
   const { rows } = await sql<AuthorityRow & { occurrence_id: string; booking_id: string }>`
-    ${authority}, chain (occurrence_id, organization_id, booking_id, depth) AS (
+    ${authority.query}, chain (occurrence_id, organization_id, booking_id, depth) AS (
       SELECT o.id, o.organization_id, o.root_booking_id, 0
       FROM booking_series_occurrences o JOIN authority a
         ON a.series_id = o.series_id AND a.organization_id = o.organization_id
@@ -154,7 +158,8 @@ export async function resolveSeriesMember(
       SELECT occurrence_id, booking_id FROM chain WHERE NOT is_cycle
       ORDER BY depth DESC, booking_id LIMIT 1
     )
-    SELECT a.*, l.occurrence_id, l.booking_id FROM latest l CROSS JOIN authority a
+    SELECT a.series_id, a.organization_id, a.revision, a.is_booker, a.email,
+      l.occurrence_id, l.booking_id FROM latest l CROSS JOIN authority a
     WHERE EXISTS (
       SELECT 1 FROM booking_attendees attendee WHERE attendee.booking_id = l.booking_id
         AND attendee.is_booker = a.is_booker AND attendee.email = a.email

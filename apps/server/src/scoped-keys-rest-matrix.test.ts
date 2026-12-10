@@ -73,6 +73,9 @@ const classes = {
     'GET /api/v1/bookings/{id}/slots',
     'GET /api/v1/bookings/manage',
     'GET /api/v1/bookings/manage/slots',
+    'GET /api/v1/booking-series',
+    'GET /api/v1/booking-series/{id}',
+    'GET /api/v1/booking-series/manage',
     'GET /api/v1/event-types',
     'GET /api/v1/event-types/{id}',
     'GET /api/v1/me',
@@ -570,6 +573,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
         expectedStatus = template.endsWith('/recover') ? 202 : 404
       }
       if (template === '/api/v1/bookings/export.csv') path += `?from=${start}&to=${end}`
+      if (template.startsWith('/api/v1/booking-series/')) {
+        id = randomUUID()
+        expectedStatus = 404
+      }
       if (kind === 'session_only') {
         if (template === scimSsoBindingPath && method === 'PUT') {
           headers.origin = publicUrl
@@ -1290,6 +1297,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
             expect(await response.text()).toMatch(/^id,event_type_id,event_type,title,/)
           } else if (operation === 'GET /api/v1/workflows') {
             expect(await response.json()).toEqual({ data: [], nextCursor: null })
+          } else if (operation === 'GET /api/v1/booking-series') {
+            expect(await response.json()).toEqual({ data: [], nextAfter: null })
+          } else if (operation.startsWith('GET /api/v1/booking-series/')) {
+            expect(await response.json()).toEqual({ error: 'series_not_found' })
           } else if (operation.includes(' /api/v1/workflows')) {
             const error =
               fixture.method === 'GET' || fixture.method === 'DELETE'

@@ -345,6 +345,22 @@ with the current occurrence bookings and no series token. New requests return
 中文：个人和团队链接均可用完整的 `expectedPreview` 和随机 `Idempotency-Key` 提交系列预约。
 首次成功返回 201，重放返回 200 且不含令牌。功能关闭时，新请求返回 400 `recurrence_not_supported`。
 
+## Read booking series
+
+`GET /api/v1/booking-series?limit=50` lists series you host in the acting
+organization. Pass `nextAfter` from the response as `after` to continue.
+`GET /api/v1/booking-series/{id}` returns the occurrences you host.
+
+To read as the booker or a guest, send `GET /api/v1/booking-series/manage` with
+`X-Series-Manage-Token` containing the private series capability. The token alone
+is sufficient. Keep it in the request header and keep the response private.
+
+Detail reports the current booking and link state per occurrence. A confirmed
+occurrence with a ready conference retains its current join URL after the start.
+Existing series remain readable while admission is off. When the requested series
+or capability is missing or inaccessible, detail returns `404 series_not_found`.
+See [API conventions](/docs/api-conventions#read-recurring-bookings).
+
 ## Create and manage one booking
 
 For reporting, [export bookings as CSV](/docs/booking-export) using

@@ -48,6 +48,9 @@
     "reason": "Releasing domain authority requires interactive administrator proof."
   },
   "getBooking": { "mcp": "get_booking", "cli": "booking" },
+  "listBookingSeries": { "mcp": "list_booking_series", "cli": "series list" },
+  "getHostBookingSeries": { "mcp": "get_booking_series", "cli": "series get" },
+  "getManagedBookingSeries": { "mcp": "get_booking_series", "cli": "series get" },
   "exportBookingsCsv": { "mcp": "export_bookings", "cli": "export" },
   "getGroupOccurrenceAttendees": {
     "mcp": "get_group_occurrence_attendees",

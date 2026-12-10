@@ -49,6 +49,7 @@ const privateHandoffOperations = new Set([
   'POST /api/v1/booking-handoffs/offer',
   'POST /api/v1/booking-handoffs/answer',
 ])
+const managedSeriesRead = 'GET /api/v1/booking-series/manage'
 
 export const SCOPE_TABLE_START = '<!-- api-key-scope-table:start -->'
 export const SCOPE_TABLE_END = '<!-- api-key-scope-table:end -->'
@@ -110,7 +111,9 @@ export function renderScopeTables(
           code(operation.id),
           privateHandoffOperations.has(operation.id)
             ? 'Private recipient token required. Validate any supplied key.'
-            : boundaryNames[operation.authentication],
+            : operation.id === managedSeriesRead
+              ? 'Private series manage token required. Validate any supplied key.'
+              : boundaryNames[operation.authentication],
           scopes(operation),
         ]),
       ),
@@ -121,6 +124,7 @@ export function renderScopeTables(
     'Event-type recurrence writes use the existing `full` scope and role checks. While recurring booking is off, changing `recurrence` to a different non-null value returns `recurrence_not_supported`. Public event metadata and `find_available_slots` (`slots` in the CLI) omit `recurrence` while off.',
     'Series preview is a booking read on REST (both `series-preview` POSTs), MCP (`preview_booking_series`) and CLI (`series preview`). Preview returns `recurrence_not_supported` while recurring booking is off.',
     'Series creation is a booking write on REST (both `booking-series` POSTs), MCP (`create_booking_series`) and CLI (`series book`). New series requests return `recurrence_not_supported` while recurring booking is off.',
+    'Series list and detail are booking reads. While recurring booking is off, they continue to serve existing series. With no visible series, list returns an empty page and detail returns `series_not_found`.',
   )
   parts.push(mcp)
   if (section === 'all') {

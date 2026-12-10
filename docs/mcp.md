@@ -66,6 +66,8 @@ Series preview is a booking read on REST (both `series-preview` POSTs), MCP (`pr
 
 Series creation is a booking write on REST (both `booking-series` POSTs), MCP (`create_booking_series`) and CLI (`series book`). New series requests return `recurrence_not_supported` while recurring booking is off.
 
+Series list and detail are booking reads. While recurring booking is off, they continue to serve existing series. With no visible series, list returns an empty page and detail returns `series_not_found`.
+
 | MCP tool | Mode | CLI command | Allowed key scopes |
 | --- | --- | --- | --- |
 | `create_meeting_poll` | — | `polls create` | `full, bookings` |
@@ -142,6 +144,10 @@ Series creation is a booking write on REST (both `booking-series` POSTs), MCP (`
 | `cancel_booking` | `host` | `cancel` | `full, bookings` |
 | `cancel_booking` | `manageToken` | `cancel` | `full, bookings` |
 | `list_bookings` | — | `list` | `full, read, bookings` |
+| `list_booking_series` | — | `series list` | `full, read, bookings` |
+| `get_booking_series` | — | `series get` | `full, read, bookings` |
+| `get_booking_series` | `host` | `series get` | `full, read, bookings` |
+| `get_booking_series` | `seriesManageToken` | `series get` | `full, read, bookings` |
 | `get_booking` | — | `booking` | `full, read, bookings` |
 | `set_attendee_no_show` | — | `set-no-show` | `full, bookings` |
 | `get_booking_attendees` | — | `booking-attendees` | `full, read, bookings` |
@@ -525,6 +531,26 @@ per rolling hour for a given API key or OAuth consent.
 区分大小写的团队 `teamSlug`、活动 `slug`、首场时间、规则、完整的 `expectedPreview`、
 预约人信息及随机 `idempotencyKey`。首次成功返回私密系列令牌，重放返回当前场次及
 `manageToken: null`。新请求在功能关闭时返回 `recurrence_not_supported`。
+
+### Read a booking series
+
+`list_booking_series` returns `{data, nextAfter}` for series you host in the acting
+organization. Supply `limit` (1–100, default 50) and use the previous page’s `nextAfter`
+as `after`. A null cursor marks the last page.
+
+`get_booking_series` takes exactly one of `seriesId` for host access or
+`seriesManageToken` for a booker or guest capability. Detail includes an `access` role
+and up to 12 current occurrences in ordinal order. `updatedSeparately` marks a moved
+occurrence. Each confirmed occurrence with a ready conference includes its current join
+URL in `location`, including after it starts. Treat the token and detail as private.
+
+Both tools accept `full`, `read` and `bookings` keys and keep existing series readable
+while recurring booking admission is off. An unknown or inaccessible series returns
+`series_not_found`. The CLI equivalents are `series list` and `series get`.
+
+`list_booking_series` 分页返回当前组织中你主持的系列。`get_booking_series` 接受
+`seriesId` 或预约人、访客的 `seriesManageToken`，返回当前场次及其会议链接状态。
+已确认且会议已就绪的场次在开始后仍可读取当前链接。关闭新系列准入时，已有系列仍可读取。
 
 ## Configure meeting lengths
 

@@ -140,6 +140,29 @@ describe('scope interface parity guard', () => {
     }
   })
 
+  it('classifies series reads and preserves the managed route capability boundary', () => {
+    for (const [tool, mode, path, authentication] of [
+      ['list_booking_series', undefined, '/api/v1/booking-series', 'key'],
+      ['get_booking_series', 'host', '/api/v1/booking-series/{id}', 'key'],
+      ['get_booking_series', 'seriesManageToken', '/api/v1/booking-series/manage', 'optional_key'],
+    ] as const) {
+      const operation = `GET ${path}`
+      const allowedScopes = ['full', 'read', 'bookings']
+      expect(API_KEY_REST_OPERATIONS.find(({ id }) => id === operation)).toMatchObject({
+        operationClass: 'booking_read',
+        authentication,
+        allowedScopes,
+      })
+      expect(
+        API_KEY_MCP_OPERATIONS.find((row) => row.tool === tool && row.mode === mode),
+      ).toMatchObject({
+        operationClass: 'booking_read',
+        allowedScopes,
+        rest: [operation],
+      })
+    }
+  })
+
   it('rejects an unclassified REST route', () => verifyMissingRoute(apiKeyScopeParityErrors))
   it('rejects a plain Hono write without OpenAPI registration', () =>
     verifyUndocumentedWrite(apiKeyScopeParityErrors))

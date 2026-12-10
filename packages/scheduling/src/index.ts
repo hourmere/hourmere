@@ -433,6 +433,15 @@ export {
 export { bookingPreLockLinks } from './recurring-members.ts'
 export { previewPublicBookingSeries, previewPublicTeamBookingSeries } from './recurring-preview.ts'
 export {
+  type BookingSeriesDetail,
+  type BookingSeriesOccurrence,
+  type BookingSeriesSummary,
+  getHostBookingSeries,
+  getManagedBookingSeries,
+  type ListBookingSeriesInput,
+  listBookingSeries,
+} from './recurring-reads.ts'
+export {
   expandRecurringRule,
   MAX_RECURRING_HORIZON_DAYS,
   MAX_RECURRING_OCCURRENCES,

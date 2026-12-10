@@ -27,6 +27,8 @@ const all = [
   'cancel_booking',
   'list_bookings',
   'get_booking',
+  'list_booking_series',
+  'get_booking_series',
   'export_bookings',
   'retry_conference',
   'retry_calendar_copy',
@@ -449,6 +451,13 @@ describe('MCP scoped discovery and dispatch', () => {
           expect(original.scopeMode?.(routed)).toBe('routed')
           inputs.push(routed)
         }
+        if (original.name === 'get_booking_series') {
+          const host = { seriesId: randomUUID() }
+          const managed = { seriesManageToken: 'x'.repeat(43) }
+          expect(original.scopeMode?.(host)).toBe('host')
+          expect(original.scopeMode?.(managed)).toBe('seriesManageToken')
+          inputs.push(host, managed)
+        }
         for (const args of inputs) {
           const tool = probe(original)
           const result = await runTool(
@@ -568,6 +577,8 @@ describe('CLI scope parity', () => {
     ['slots', 'find_available_slots'],
     ['series preview', 'preview_booking_series'],
     ['series book', 'create_booking_series'],
+    ['series list', 'list_booking_series'],
+    ['series get', 'get_booking_series'],
     ['book', 'create_booking'],
     ['list', 'list_bookings'],
     ['booking', 'get_booking'],

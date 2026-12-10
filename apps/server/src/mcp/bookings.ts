@@ -16,16 +16,21 @@ import {
   createPublicBookingSeries,
   createPublicTeamBooking,
   createPublicTeamBookingSeries,
+  DEFAULT_PAGE_SIZE,
   DomainError,
   getBookingActivity,
   getGroupOccurrenceAttendees,
   getHostBookingDetail,
+  getHostBookingSeries,
+  getManagedBookingSeries,
   getPublicEventType,
   getPublicTeamEventType,
   listBookingAttendeeNoShows,
+  listBookingSeries,
   listHostBookings,
   listPublicSlots,
   listPublicTeamSlots,
+  MAX_PAGE_SIZE,
   MAX_SLOT_RANGE_DAYS,
   type PublicContext,
   prepareBookingExport,
@@ -48,6 +53,8 @@ import {
   Booking,
   BookingAttendees,
   BookingPage,
+  BookingSeriesDetail,
+  BookingSeriesPage,
   BookingWithToken,
   CancelBody,
   CancelGroupOccurrenceResult,
@@ -55,6 +62,7 @@ import {
   GroupOccurrenceAttendees,
   HostBooking,
   Instant,
+  ListBookingSeriesQuery,
   ListBookingsQuery,
   RequestRescheduleBody,
   RescheduleBody,
@@ -749,6 +757,67 @@ export function bookingTools({
     },
   })
 
+  const listSeries = defineTool({
+    name: 'list_booking_series',
+    title: 'List booking series you host',
+    description:
+      'Lists booking series you host in the acting organization. Pass nextAfter as after to read the next page. Recurring booking admission is off in this release. Existing series remain readable, and an empty result has no visible series on that page.',
+    input: z.strictObject({
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(MAX_PAGE_SIZE)
+        .optional()
+        .describe(`Defaults to ${DEFAULT_PAGE_SIZE}.`),
+      after: ListBookingSeriesQuery.shape.after,
+    }),
+    output: BookingSeriesPage,
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    async run(args, call) {
+      return listBookingSeries(context(call.caller), args)
+    },
+  })
+
+  const getSeries = defineTool({
+    name: 'get_booking_series',
+    scopeModes: ['host', 'seriesManageToken'],
+    scopeMode: (args) =>
+      typeof args === 'object' && args !== null && 'seriesId' in args
+        ? 'host'
+        : 'seriesManageToken',
+    title: 'Read a booking series',
+    description:
+      'Give exactly one of seriesId for a series you host in the acting organization or seriesManageToken for a booker or guest series capability. Each occurrence shows its current booking and meeting-link state. Confirmed occurrences with a ready automatic conference include the current join URL in location, including after they start. Recurring booking admission is off in this release. Existing series remain readable. Missing or inaccessible series return series_not_found.',
+    input: z
+      .strictObject({
+        seriesId: z.string().optional().describe('The seriesId from list_booking_series.'),
+        seriesManageToken: z.string().optional().describe('The private series capability.'),
+      })
+      .refine((args) => (args.seriesId === undefined) !== (args.seriesManageToken === undefined)),
+    output: BookingSeriesDetail,
+    privateInput: () => true,
+    privateValidationMessage: 'Give exactly one of seriesId or seriesManageToken',
+    privateDiagnostics: true,
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    async run(args, call) {
+      if (args.seriesId !== undefined)
+        return getHostBookingSeries(context(call.caller), args.seriesId)
+      call.rateLimit(manageLimit)
+      return getManagedBookingSeries(publicContext(call.caller), args.seriesManageToken)
+    },
+  })
+
   const getGroupAttendees = defineTool({
     name: 'get_group_occurrence_attendees',
     title: 'Read group occurrence attendees',
@@ -930,6 +999,8 @@ export function bookingTools({
     cancelBooking,
     listBookings,
     getBooking,
+    listSeries,
+    getSeries,
     exportBookings,
     retryConference,
     retryCalendarCopy,

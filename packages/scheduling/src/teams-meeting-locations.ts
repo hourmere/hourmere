@@ -16,7 +16,10 @@ export type TeamsMeetingLocation =
 export async function readTeamsMeetingLocations(
   db: Db,
   bookings: readonly { id: string; location: unknown }[],
-  { activeOnly = false }: { activeOnly?: boolean } = {},
+  {
+    activeOnly = false,
+    requireCurrentMapping = false,
+  }: { activeOnly?: boolean; requireCurrentMapping?: boolean } = {},
 ): Promise<Map<string, TeamsMeetingLocation>> {
   const ids = bookings
     .filter(({ location }) => isRecord(location) && location.kind === 'microsoft_teams')
@@ -51,6 +54,10 @@ export async function readTeamsMeetingLocations(
   for (const { id, writeback } of rows) {
     if (!isRecord(writeback)) continue
     const url = writeback.teamsStatus === 'ready' ? teamsJoinUrl(writeback.teamsJoinUrl) : undefined
+    // A series detail follows the successor even before the provider copy catches up.
+    const mappedBooking = writeback.mappedBookingId
+    if (requireCurrentMapping && (url || typeof mappedBooking === 'string') && mappedBooking !== id)
+      continue
     // A later write can fail while the acknowledged meeting still has a usable URL.
     if (url) output.set(id, { kind: 'microsoft_teams', status: 'ready', url })
     else if (writeback.status === 'failed')

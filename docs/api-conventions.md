@@ -117,6 +117,35 @@ and conflicts leave the admission cap unchanged.
 冲突和重放不占创建配额。当前版本关闭周期预约，新的请求返回 400 `recurrence_not_supported`。
 若服务器无法完成可用性检查或验证匿名准入，则返回 503 `series_check_unavailable`。
 
+### Read recurring bookings
+
+- `GET /api/v1/booking-series` returns `{data, nextAfter}` for series with at least
+  one current occurrence you host in the acting organization. Results are ordered by
+  descending series ID. `limit` is 1–100 (default 50). Pass `nextAfter` as `after`
+  to continue. `nextAfter: null` means there is no next page.
+- `GET /api/v1/booking-series/{id}` returns the current occurrences you host.
+- `GET /api/v1/booking-series/manage` accepts the booker’s or guest’s private
+  `X-Series-Manage-Token` header. It returns occurrences the recipient may read,
+  without attendee lists or answers. The response is `no-store`. This route shares
+  the single-booking manage rate limit and returns `Retry-After` on 429.
+
+All three operations accept `full`, `read` and `bookings` API keys. The manage route
+can be called with the token alone. A supplied invalid bearer returns 401. The two
+detail reads return `404 series_not_found` for a missing or inaccessible series or
+capability. Existing series remain readable while admission is off. When no series
+are visible, the list returns an empty page.
+
+Detail includes `access` (`host`, `booker` or `guest`) and up to 12 `occurrences` by
+ordinal. Each occurrence retains its ordinal after a move and reports the current
+`bookingId`, start, end, status, `updatedSeparately` and `linkState` (`none`, `pending`,
+`ready` or `failed`). A confirmed occurrence with a ready conference includes its
+current join URL in `location`, including after it starts. Pending, failed and
+cancelled conferences carry no join URL.
+
+新系列准入关闭时，已有系列仍可读取。主持人可读取当前组织中自己主持的场次。
+预约人和访客通过 `X-Series-Manage-Token` 读取自己有权查看的场次。详情提供每场
+当前预约和会议链接状态。会议已就绪且预约已确认时，即使场次已开始也可读取当前链接。
+
 ### Validation error fields
 
 An optional `field` string identifies a stable validation field name. Known values are
