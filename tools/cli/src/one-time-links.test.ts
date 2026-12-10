@@ -205,7 +205,10 @@ describe('one-time link CLI administration', () => {
     ],
     [
       'retained idempotency requirement',
-      ["['book', 'one-time-links create'].includes(args.command)", "args.command === 'book'"],
+      [
+        "['book', 'series book', 'one-time-links create'].includes(args.command)",
+        "['book', 'series book'].includes(args.command)",
+      ],
       verifyIdempotency,
     ],
     [

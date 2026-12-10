@@ -406,6 +406,10 @@ describe.skipIf(!serverUrl)('host rescheduling over REST', () => {
         '/api/v1/public/{handle}/{slug}/bookings',
         '/api/v1/public/teams/{handle}/{slug}/bookings',
       ],
+      create_booking_series: [
+        '/api/v1/public/{handle}/{slug}/booking-series',
+        '/api/v1/public/teams/{handle}/{slug}/booking-series',
+      ],
       reschedule_booking: [
         '/api/v1/bookings/{id}/reschedule',
         '/api/v1/bookings/manage/reschedule',
