@@ -203,7 +203,7 @@ describe.skipIf(!databaseUrl)('routing enablement in the running server', () => 
         [
           '/api/v1/instance',
           200,
-          '{"publicUrl":"http://localhost","hostedSignupUrl":"https://hourmere.com","smsRemindersAvailable":false,"eventTypePaymentAvailability":"stripe_not_configured","automaticGoogleMeet":false,"automaticZoom":false,"followUpHostNotesEnabled":true,"embedEnabled":false,"slotSnippetsEnabled":false,"ssoOidcEnabled":true,"ssoSamlEnabled":true,"routingFormsEnabled":false,"workflowsEnabled":true,"scimProvisioningEnabled":true,"signIn":{"email":true,"google":false,"microsoft":false},"scimResourcesEnabled":true}',
+          '{"publicUrl":"http://localhost","hostedSignupUrl":"https://hourmere.com","smsRemindersAvailable":false,"eventTypePaymentAvailability":"stripe_not_configured","automaticGoogleMeet":false,"automaticZoom":false,"followUpHostNotesEnabled":true,"embedEnabled":false,"slotSnippetsEnabled":false,"ssoOidcEnabled":true,"ssoSamlEnabled":true,"routingFormsEnabled":false,"workflowsEnabled":true,"recurringBookingsEnabled":false,"scimProvisioningEnabled":true,"signIn":{"email":true,"google":false,"microsoft":false},"scimResourcesEnabled":true}',
         ],
         ['/route', 404, '404 Not Found'],
         ['/route/routing-host/intake', 404, '404 Not Found'],

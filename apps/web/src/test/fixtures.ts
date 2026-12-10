@@ -42,9 +42,9 @@ export function eventType({ recurrence, ...over }: EventTypeFixture = {}): Event
     locations: null,
     location: null,
     questions: [],
-    recurrence: recurrence
-      ? { ...recurrence, maxOccurrences: recurrence.maxOccurrences ?? 12 }
-      : null,
+    ...(recurrence !== undefined && {
+      recurrence: recurrence && { ...recurrence, maxOccurrences: recurrence.maxOccurrences ?? 12 },
+    }),
     waitlist: { enabled: false },
     notifications: {
       reminders: [

@@ -4,6 +4,7 @@ import { stripTypeScriptTypes } from 'node:module'
 import { createAuth, createAuthPool, type Principal, removeTeamMember } from '@hourmere/auth'
 import { createDb, type Db } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
+import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { catalogPage, checkedCatalogPage } from './catalog-page.ts'
@@ -48,6 +49,7 @@ function sourceCopy(replacement?: Replacement): SourceCopy {
     catalogPage,
     checkedCatalogPage,
     isUuid,
+    sql,
     z,
     allowsManagedTeamOperations,
     lockVersionedTeamWrite,

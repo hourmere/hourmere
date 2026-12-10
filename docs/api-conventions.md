@@ -74,7 +74,7 @@ One-time links omit `recurrence`.
 
 An optional `field` string identifies a stable validation field name. Known values are
 `successRedirect`, `successRedirect.url`, `successRedirect.parameters`,
-`successRedirect.includeInviteePersonalData`, `successRedirect.allowEmbedParent` and
+`successRedirect.includeInviteePersonalData`, `successRedirect.allowEmbedParent`, `recurrence` and
 `responses.<questionId>` for a rejected routed booking answer.
 New values may appear within `/api/v1`; clients must ignore unknown values and fall back
 to the error code and optional message. The published schema is an open string, not a

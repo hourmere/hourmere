@@ -95,6 +95,7 @@ const eventKeys = [
   'smsRemindersAvailable',
   'notifications',
   'waitlist',
+  'recurrence',
   'payment',
   'paymentAvailability',
   'successRedirect',
@@ -480,6 +481,7 @@ describe.skipIf(!adminUrl)('team launch DTO and selector security audit', () => 
     expect(item.notifications).toEqual(DEFAULT_NOTIFICATIONS)
     keys(item.waitlist, ['enabled'])
     expect(item.waitlist).toEqual({ enabled: false })
+    expect(item.recurrence).toBeNull()
     expect(item.payment).toBeNull()
     expect(item.paymentAvailability).toBe('unsupported_event')
     expect(item.successRedirect).toBeNull()
