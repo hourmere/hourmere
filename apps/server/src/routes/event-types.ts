@@ -27,6 +27,8 @@ import {
   NotificationSettingsSchema,
   PHONE_NUMBER_PATTERN,
   QuestionSchema,
+  recurrenceInputSchema,
+  recurrenceSchema,
   removeEventTypeWaitlistEntry,
   type EventType as ServiceEventType,
   SLUG_PATTERN,
@@ -488,6 +490,10 @@ export const EventType = z
     smsRemindersAvailable: z.boolean().optional(),
     notifications: NotificationSettings,
     waitlist: WaitlistSettings,
+    recurrence: recurrenceSchema.nullable().optional().openapi({
+      description:
+        'Saved series choices, or null when disabled on this event type. Absent on older servers.',
+    }),
     payment: Payment.optional(),
     paymentAvailability: z
       .string()
@@ -504,6 +510,11 @@ export const EventType = z
 const questions = z
   .array(QuestionInput)
   .openapi({ description: 'Extra booking-form fields', maxItems: MAX_QUESTIONS })
+
+const recurrenceInput = recurrenceInputSchema.nullable().optional().openapi({
+  description:
+    'Saved series choices in the event time zone. Omission preserves the setting on update; null disables it. While recurring bookings are off, a changed non-null value returns recurrence_not_supported.',
+})
 
 export const EventTypeInput = z
   .strictObject({
@@ -531,6 +542,7 @@ export const EventTypeInput = z
     questions: questions.optional(),
     notifications: NotificationSettingsInput.optional(),
     waitlist: WaitlistSettingsInput.optional(),
+    recurrence: recurrenceInput,
     payment: PaymentInput.optional(),
     successRedirect: SuccessRedirectInput.optional(),
     isActive: fields.isActive.optional().openapi({ default: true }),
@@ -573,6 +585,7 @@ export const EventTypeUpdate = z
     questions: questions.optional(),
     notifications: NotificationSettingsInput.optional(),
     waitlist: WaitlistSettingsInput.optional(),
+    recurrence: recurrenceInput,
     payment: PaymentInput.optional(),
     successRedirect: SuccessRedirectInput.optional(),
     isActive: fields.isActive.optional(),
@@ -617,6 +630,8 @@ const notFound =
   'event_type_not_found: no such event type in the organization, or one the caller cannot see'
 const invalid =
   'invalid_request, invalid_slug, invalid_event_type, invalid_location, invalid_questions, invalid_notifications (message identifies the notification array or zero-based rule index, field and violated constraint; no submitted values), invalid_success_redirect (field identifies the setting; no submitted values), invalid_hosts, microsoft_teams_host_policy, invalid_schedule_id (scheduleId is not one of the host’s schedules), invalid_payment_price, or payment_flow_unsupported'
+const invalidRecurrence =
+  'invalid_recurrence or recurrence_not_supported (field: recurrence). While admission is off, a changed non-null recurrence is refused.'
 const forbidden = `insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; ${CROSS_ORIGIN_WRITE}`
 const teamsSessionForbidden = `${forbidden}; microsoft_teams_host_session_required: adding a Microsoft Teams location, changing its host, reactivating or duplicating it requires the assigned host’s signed-in session`
 const slugTaken = 'slug_taken: another event type on the same page has this slug'
@@ -865,7 +880,7 @@ export function eventTypeRoutes(deps: ServiceDeps): RouteModule {
         method: 'post',
         path: '/api/v1/event-types',
         operationId: 'createEventType',
-        summary: 'Create an event type',
+        summary: 'Create an event type (non-null recurrence requires recurring booking admission)',
         description:
           "Created in the organization the caller acts in and hosted by the caller: on the caller's personal page in a personal organization, on the team page in a team (owners and admins only).",
         request: {
@@ -875,7 +890,7 @@ export function eventTypeRoutes(deps: ServiceDeps): RouteModule {
         responses: {
           201: { description: 'The new event type', content: json(EventType) },
           ...errorResponses({
-            400: invalid,
+            400: `${invalid}; ${invalidRecurrence}`,
             403: teamsSessionForbidden,
             409: `${slugTaken}; ${microsoftTeamsUnavailable}; ${paymentSettingsUnavailable}; ${ORGANIZATION_CONTEXT_CHANGED}`,
           }),
@@ -956,7 +971,7 @@ export function eventTypeRoutes(deps: ServiceDeps): RouteModule {
         method: 'patch',
         path: '/api/v1/event-types/{id}',
         operationId: 'updateEventType',
-        summary: 'Change an event type',
+        summary: 'Change an event type (changed non-null recurrence requires admission)',
         description:
           'An unchanged legacy location preserves the complete option list. A changed legacy location edits a single unlabelled option in place; changing its kind allocates a new option id. Multiple or labelled options require an option-aware locations write and return location_options_conflict.',
         request: {
@@ -967,7 +982,7 @@ export function eventTypeRoutes(deps: ServiceDeps): RouteModule {
         responses: {
           200: { description: 'The changed event type', content: json(EventType) },
           ...errorResponses({
-            400: invalid,
+            400: `${invalid}; ${invalidRecurrence}`,
             403: teamsSessionForbidden,
             404: notFound,
             409: `${slugTaken}; ${locationOptionsConflict}; ${microsoftTeamsUnavailable}; ${paymentSettingsUnavailable}; ${ORGANIZATION_CONTEXT_CHANGED}`,

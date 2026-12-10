@@ -15,6 +15,7 @@ import {
 import {
   DomainError,
   type DomainErrorKind,
+  EventRecurrenceError,
   InvalidBookingAnswerError,
   MeetingPollAlreadyCreatedError,
   MeetingPollAlreadyScheduledError,
@@ -138,7 +139,10 @@ export function defineTool<I extends z.ZodType, O extends z.ZodType>(tool: Tool<
 /** The body of an error result: the REST API's error shape, plus Retry-After's value. */
 export interface ToolErrorBody {
   error: string
-  field?: SuccessRedirectErrorField | InvalidBookingAnswerError['field']
+  field?:
+    | SuccessRedirectErrorField
+    | InvalidBookingAnswerError['field']
+    | EventRecurrenceError['field']
   message?: string
   poll?: z.output<typeof MeetingPollHostOutput>
   pollId?: string | null
@@ -362,7 +366,9 @@ export async function runTool(
           privateDiagnostics &&
           err instanceof InvalidBookingAnswerError &&
           err.field
-        : err.detail && successRedirectErrorField(err.code, err.detail)
+        : err instanceof EventRecurrenceError
+          ? err.field
+          : err.detail && successRedirectErrorField(err.code, err.detail)
       return errorResult({
         error: err.code,
         ...(err.detail && !privateInput && { message: err.detail }),

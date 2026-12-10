@@ -34,6 +34,7 @@ export const OneTimeBookingPage = z
       slug: true,
       team: true,
       allowEmbedParentRedirect: true,
+      recurrence: true,
     })
       .extend({ team: z.object({ name: z.string() }).optional() })
       .openapi('OneTimeEventType'),

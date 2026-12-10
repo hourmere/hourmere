@@ -117,6 +117,9 @@ export function renderScopeTables(
       '### MCP tools and CLI commands',
     )
   }
+  parts.push(
+    'Event-type recurrence writes use the existing `full` scope and role checks. While recurring booking is off, changing `recurrence` to a different non-null value returns `recurrence_not_supported`. Public event metadata and `find_available_slots` (`slots` in the CLI) omit `recurrence` while off.',
+  )
   parts.push(mcp)
   if (section === 'all') {
     parts.push(

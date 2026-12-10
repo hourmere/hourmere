@@ -51,6 +51,7 @@ import { microsoftTeamsLocation, requireMicrosoftTeamsHost } from './microsoft-t
 import { type OneTimeBookingLinkPrefill, resolveOneTimeBookingLink } from './one-time-links.ts'
 import { PAYMENT_HOLD_MINUTES } from './payment-provider.ts'
 import { parseQuestions, type Question } from './questions.ts'
+import { type EventRecurrence, publicEventRecurrence } from './recurring-event-settings.ts'
 import { eligibleRoundRobinHosts } from './round-robin.ts'
 import type { SuccessRedirect } from './success-redirect.ts'
 
@@ -131,6 +132,7 @@ export interface PublicEventTypeRecord {
   durationMinutes: number
   allowedDurationsMinutes: number[]
   payment?: EventPayment | null
+  recurrence?: Json | null
   /** Distance between candidate starts (the duration unless set). */
   slotStepMinutes: number
   configuredSlotStepMinutes: number | null
@@ -204,6 +206,7 @@ async function findPersonalEventType(
       'et.duration_minutes',
       'et.allowed_durations_minutes',
       'et.payment',
+      'et.recurrence',
       'et.slot_step_minutes',
       'et.minimum_notice_minutes',
       'et.booking_window_days',
@@ -265,6 +268,7 @@ async function findPersonalEventType(
     durationMinutes: row.duration_minutes,
     allowedDurationsMinutes: row.allowed_durations_minutes,
     payment: row.payment as EventPayment | null,
+    recurrence: row.recurrence,
     slotStepMinutes: row.slot_step_minutes ?? row.duration_minutes,
     configuredSlotStepMinutes: row.slot_step_minutes,
     minimumNoticeMinutes: row.minimum_notice_minutes,
@@ -395,6 +399,7 @@ async function findTeamEventType(
     durationMinutes: row.duration_minutes,
     allowedDurationsMinutes: row.allowed_durations_minutes,
     payment: row.payment as EventPayment | null,
+    recurrence: row.recurrence,
     slotStepMinutes: row.slot_step_minutes ?? row.duration_minutes,
     configuredSlotStepMinutes: row.slot_step_minutes,
     minimumNoticeMinutes: row.minimum_notice_minutes,
@@ -469,7 +474,10 @@ export async function findPublicBookingPath(
 
 /** Presentation only: no reusable personal or team booking address. */
 export interface OneTimeEventType
-  extends Omit<PublicEventType, 'handle' | 'slug' | 'team' | 'allowEmbedParentRedirect'> {
+  extends Omit<
+    PublicEventType,
+    'handle' | 'slug' | 'team' | 'allowEmbedParentRedirect' | 'recurrence'
+  > {
   team?: { name: string }
 }
 
@@ -526,6 +534,7 @@ export function eventTypeNotFound(): DomainError {
 export interface PublicEventType {
   payment?: EventPayment
   paymentAvailable?: boolean
+  recurrence?: EventRecurrence
   branding?: PublicBranding
   handle: string
   slug: string
@@ -563,8 +572,7 @@ export async function getPublicEventType(
     ctx.smsRemindersAvailable,
     ctx.paidCheckoutAvailable,
   )
-  const branding = await getPublicBranding(ctx.db, event.organizationId)
-  return { ...page, ...(branding && { branding }) }
+  return publicEventMetadata(ctx, event, page)
 }
 
 export async function getPublicTeamEventType(
@@ -576,8 +584,20 @@ export async function getPublicTeamEventType(
   })
   if (!event) throw eventTypeNotFound()
   const page = publicEventType(event, ctx.smtpConfigured, ctx.smsRemindersAvailable)
+  return publicEventMetadata(ctx, event, page)
+}
+
+async function publicEventMetadata(
+  ctx: PublicContext,
+  event: PublicEventTypeRecord,
+  page: PublicEventType,
+): Promise<PublicEventType> {
   const branding = await getPublicBranding(ctx.db, event.organizationId)
-  return { ...page, ...(branding && { branding }) }
+  const recurrence =
+    event.bookingMode === 'group' || event.payment
+      ? undefined
+      : publicEventRecurrence(event.recurrence, ctx)
+  return { ...page, ...(branding && { branding }), ...(recurrence && { recurrence }) }
 }
 
 export interface PublicEventOgImage {

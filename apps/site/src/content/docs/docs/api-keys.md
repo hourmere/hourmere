@@ -380,6 +380,8 @@ return `403 session_required` on refresh.
 
 ### MCP tools and CLI commands
 
+Event-type recurrence writes use the existing `full` scope and role checks. While recurring booking is off, changing `recurrence` to a different non-null value returns `recurrence_not_supported`. Public event metadata and `find_available_slots` (`slots` in the CLI) omit `recurrence` while off.
+
 | MCP tool | Mode | CLI command | Allowed key scopes |
 | --- | --- | --- | --- |
 | `create_meeting_poll` | — | `polls create` | `full, bookings` |

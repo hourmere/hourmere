@@ -2005,7 +2005,7 @@ export interface paths {
         };
         put?: never;
         /**
-         * Create an event type
+         * Create an event type (non-null recurrence requires recurring booking admission)
          * @description Created in the organization the caller acts in and hosted by the caller: on the caller's personal page in a personal organization, on the team page in a team (owners and admins only).
          */
         post: operations["createEventType"];
@@ -2263,7 +2263,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change an event type
+         * Change an event type (changed non-null recurrence requires admission)
          * @description An unchanged legacy location preserves the complete option list. A changed legacy location edits a single unlabelled option in place; changing its kind allocates a new option id. Multiple or labelled options require an option-aware locations write and return location_options_conflict.
          */
         patch: operations["updateEventType"];
@@ -7496,7 +7496,7 @@ export interface components {
             /** @description Machine-readable code, e.g. unauthorized */
             error: string;
             errorAlias?: components["schemas"]["ErrorAlias"];
-            /** @description Optional stable validation field name. Known values: successRedirect, successRedirect.url, successRedirect.parameters, successRedirect.includeInviteePersonalData, successRedirect.allowEmbedParent, and responses.<questionId> for a rejected routed booking answer. New values may appear within /api/v1; ignore unknown values. */
+            /** @description Optional stable validation field name. Known values: successRedirect, successRedirect.url, successRedirect.parameters, successRedirect.includeInviteePersonalData, successRedirect.allowEmbedParent, recurrence, and responses.<questionId> for a rejected routed booking answer. New values may appear within /api/v1; ignore unknown values. */
             field?: string;
             /** @description Human-readable detail */
             message?: string;
@@ -7681,6 +7681,13 @@ export interface components {
             /** @description Order on the page, ascending */
             position: number;
             questions: components["schemas"]["Question"][];
+            /** @description Saved series choices, or null when disabled on this event type. Absent on older servers. */
+            recurrence?: {
+                allowedPatterns: ("weekly" | "fortnightly" | "monthly_weekday")[];
+                maxOccurrences: number;
+                /** @description IANA time zone used to expand series dates. */
+                timeZone: string;
+            } | null;
             /** @description Invitee reschedule deadline: from this many minutes before the start, the invitee can no longer reschedule through their manage link (409 `booking_reschedule_deadline_passed`); null = no reschedule deadline of its own. Rescheduling also closes once the cancel deadline (cancelCutoffMinutes) has passed, so the earlier of the two applies. Elapsed minutes, so a deadline across a daylight saving change is still exactly this long before the start. Each booking keeps the value that applied when it was booked; changing it never affects existing bookings. The deadline is closed at the exact instant; the invitee display time zone does not change it. Authorized hosts can still move or cancel by booking ID. Non-host team owners/admins can cancel through the team browser-session route, but cannot move another host's booking. */
             rescheduleCutoffMinutes: number | null;
             /** @description Explicit round-robin activation; metadata saves never enable it */
@@ -7900,6 +7907,14 @@ export interface components {
             position: number;
             /** @description Extra booking-form fields */
             questions?: components["schemas"]["QuestionInput"][];
+            /** @description Saved series choices in the event time zone. Omission preserves the setting on update; null disables it. While recurring bookings are off, a changed non-null value returns recurrence_not_supported. */
+            recurrence?: {
+                allowedPatterns: ("weekly" | "fortnightly" | "monthly_weekday")[];
+                /** @description Maximum occurrences per series. Defaults to 12. */
+                maxOccurrences?: number;
+                /** @description IANA time zone used to expand series dates. */
+                timeZone: string;
+            } | null;
             /** @description Invitee reschedule deadline: from this many minutes before the start, the invitee can no longer reschedule through their manage link (409 `booking_reschedule_deadline_passed`); null = no reschedule deadline of its own. Rescheduling also closes once the cancel deadline (cancelCutoffMinutes) has passed, so the earlier of the two applies. Elapsed minutes, so a deadline across a daylight saving change is still exactly this long before the start. Each booking keeps the value that applied when it was booked; changing it never affects existing bookings. The deadline is closed at the exact instant; the invitee display time zone does not change it. Authorized hosts can still move or cancel by booking ID. Non-host team owners/admins can cancel through the team browser-session route, but cannot move another host's booking. */
             rescheduleCutoffMinutes?: number | null;
             /**
@@ -8164,6 +8179,14 @@ export interface components {
             position?: number;
             /** @description Extra booking-form fields */
             questions?: components["schemas"]["QuestionInput"][];
+            /** @description Saved series choices in the event time zone. Omission preserves the setting on update; null disables it. While recurring bookings are off, a changed non-null value returns recurrence_not_supported. */
+            recurrence?: {
+                allowedPatterns: ("weekly" | "fortnightly" | "monthly_weekday")[];
+                /** @description Maximum occurrences per series. Defaults to 12. */
+                maxOccurrences?: number;
+                /** @description IANA time zone used to expand series dates. */
+                timeZone: string;
+            } | null;
             /** @description Invitee reschedule deadline: from this many minutes before the start, the invitee can no longer reschedule through their manage link (409 `booking_reschedule_deadline_passed`); null = no reschedule deadline of its own. Rescheduling also closes once the cancel deadline (cancelCutoffMinutes) has passed, so the earlier of the two applies. Elapsed minutes, so a deadline across a daylight saving change is still exactly this long before the start. Each booking keeps the value that applied when it was booked; changing it never affects existing bookings. The deadline is closed at the exact instant; the invitee display time zone does not change it. Authorized hosts can still move or cancel by booking ID. Non-host team owners/admins can cancel through the team browser-session route, but cannot move another host's booking. */
             rescheduleCutoffMinutes?: number | null;
             /**
@@ -8325,6 +8348,8 @@ export interface components {
              * @description The public origin of this instance, configured by its operator
              */
             publicUrl: string;
+            /** @description Whether recurring booking admission is enabled. Currently off. Absent on older servers. */
+            recurringBookingsEnabled?: boolean;
             /** @description Effective state of routing forms. ROUTING_FORMS_ENABLED defaults to true. A legacy personal route handle keeps routing forms off. Absent when unknown. */
             routingFormsEnabled?: boolean;
             /** @description Whether the operator enabled SCIM provisioning and owner token creation and rotation */
@@ -9178,6 +9203,13 @@ export interface components {
             paymentAvailable?: boolean;
             /** @description Booking-form fields beyond name and email */
             questions: components["schemas"]["Question"][];
+            /** @description Permitted series patterns, maximum occurrence count and governing time zone. Omitted when recurring bookings are off or the event does not offer them. */
+            recurrence?: {
+                allowedPatterns: ("weekly" | "fortnightly" | "monthly_weekday")[];
+                maxOccurrences: number;
+                /** @description IANA time zone used to expand series dates. */
+                timeZone: string;
+            };
             /** @enum {string} */
             schedulingType?: "round_robin";
             slug: string;
@@ -14027,7 +14059,7 @@ export interface operations {
                     "application/json": components["schemas"]["EventType"];
                 };
             };
-            /** @description invalid_request, invalid_slug, invalid_event_type, invalid_location, invalid_questions, invalid_notifications (message identifies the notification array or zero-based rule index, field and violated constraint; no submitted values), invalid_success_redirect (field identifies the setting; no submitted values), invalid_hosts, microsoft_teams_host_policy, invalid_schedule_id (scheduleId is not one of the host’s schedules), invalid_payment_price, or payment_flow_unsupported */
+            /** @description invalid_request, invalid_slug, invalid_event_type, invalid_location, invalid_questions, invalid_notifications (message identifies the notification array or zero-based rule index, field and violated constraint; no submitted values), invalid_success_redirect (field identifies the setting; no submitted values), invalid_hosts, microsoft_teams_host_policy, invalid_schedule_id (scheduleId is not one of the host’s schedules), invalid_payment_price, or payment_flow_unsupported; invalid_recurrence or recurrence_not_supported (field: recurrence). While admission is off, a changed non-null recurrence is refused. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -14322,7 +14354,7 @@ export interface operations {
                     "application/json": components["schemas"]["EventType"];
                 };
             };
-            /** @description invalid_request, invalid_slug, invalid_event_type, invalid_location, invalid_questions, invalid_notifications (message identifies the notification array or zero-based rule index, field and violated constraint; no submitted values), invalid_success_redirect (field identifies the setting; no submitted values), invalid_hosts, microsoft_teams_host_policy, invalid_schedule_id (scheduleId is not one of the host’s schedules), invalid_payment_price, or payment_flow_unsupported */
+            /** @description invalid_request, invalid_slug, invalid_event_type, invalid_location, invalid_questions, invalid_notifications (message identifies the notification array or zero-based rule index, field and violated constraint; no submitted values), invalid_success_redirect (field identifies the setting; no submitted values), invalid_hosts, microsoft_teams_host_policy, invalid_schedule_id (scheduleId is not one of the host’s schedules), invalid_payment_price, or payment_flow_unsupported; invalid_recurrence or recurrence_not_supported (field: recurrence). While admission is off, a changed non-null recurrence is refused. */
             400: {
                 headers: {
                     [name: string]: unknown;

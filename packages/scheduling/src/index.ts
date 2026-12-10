@@ -421,6 +421,14 @@ export {
   createPublicTeamBookingSeries,
   type ExpectedBookingSeriesPreview,
 } from './recurring-creation.ts'
+export {
+  type EventRecurrence,
+  EventRecurrenceError,
+  type EventRecurrenceInput,
+  publicEventRecurrence,
+  recurrenceInputSchema,
+  recurrenceSchema,
+} from './recurring-event-settings.ts'
 export { bookingPreLockLinks } from './recurring-members.ts'
 export {
   expandRecurringRule,

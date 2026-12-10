@@ -848,8 +848,9 @@ containing the files. All addresses and links use a reserved `.invalid` domain.
 
 ## REST, MCP and CLI proposal
 
-All names below are proposed, not registered endpoints. Use `/api/v1`, shared scheduling
-services and OpenAPI `app.openapi()` operations. Responses remain additive/open; clients
+The Configure and Discover allowed rules rows describe the event-type interfaces. The
+series operations below remain proposals. Use `/api/v1`, shared scheduling services and
+OpenAPI `app.openapi()` operations. Responses remain additive/open; clients
 ignore unknown fields and reason strings. Register authorization and interface parity
 mappings together, generate web API types, and preserve existing error shapes from
 [API conventions](api-conventions.md). CLI uses the MCP registry, not separate behavior.

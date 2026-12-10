@@ -114,6 +114,7 @@ function runner(change?: Change) {
       z,
       ...auth,
       DomainError: scheduling.DomainError,
+      EventRecurrenceError: scheduling.EventRecurrenceError,
       MeetingPollAlreadyCreatedError: scheduling.MeetingPollAlreadyCreatedError,
       MeetingPollAlreadyScheduledError: scheduling.MeetingPollAlreadyScheduledError,
       MeetingPollSlotUnavailableError: scheduling.MeetingPollSlotUnavailableError,

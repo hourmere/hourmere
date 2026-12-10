@@ -3,6 +3,7 @@
 // in a team it belongs to the team page (owner_user_id NULL), readable by every member and
 // managed by owners and admins. Deleting one only marks it deleted, so past bookings keep
 // pointing at the event type they were made with.
+import { isDeepStrictEqual } from 'node:util'
 import { requireActiveApiKey } from '@hourmere/auth'
 import { PHONE_NUMBER_PATTERN, validateEventTypeRules } from '@hourmere/core'
 import type { EventPayment, EventPaymentAvailability } from '@hourmere/core/payment'
@@ -60,6 +61,13 @@ import {
   validateNotifications,
 } from './notification-settings.ts'
 import { parseQuestions, type Question, validateQuestions } from './questions.ts'
+import {
+  assertEventSupportsRecurrence,
+  type EventRecurrence,
+  type EventRecurrenceInput,
+  eventRecurrenceChange,
+  readEventRecurrence,
+} from './recurring-event-settings.ts'
 import { refreshRoutingTargetHealth } from './routing-target-lifecycle.ts'
 import {
   type SuccessRedirect,
@@ -126,6 +134,7 @@ export interface EventType {
   waitlist: WaitlistSettings
   payment: EventPayment | null
   paymentAvailability: EventPaymentAvailability
+  recurrence: EventRecurrence | null
   isActive: boolean
   /** Hidden from public listings; the direct link remains bookable. */
   isHidden: boolean
@@ -170,6 +179,7 @@ export interface EventTypeInput {
   notifications?: NotificationSettings | undefined
   waitlist?: WaitlistSettings | undefined
   payment?: EventPayment | null | undefined
+  recurrence?: EventRecurrenceInput | null | undefined
   isActive?: boolean | undefined
   isHidden?: boolean | undefined
   allowGuests?: boolean | undefined
@@ -261,6 +271,30 @@ const FIELD_NAMES = [
   'position',
 ] as const satisfies readonly (keyof Fields)[]
 
+const SERIES_ADMISSION_FIELDS = [
+  'bookingMode',
+  'groupCapacity',
+  'durationMinutes',
+  'allowedDurationsMinutes',
+  'slotStepMinutes',
+  'bufferBeforeMinutes',
+  'bufferAfterMinutes',
+  'minimumNoticeMinutes',
+  'bookingWindowDays',
+  'maxBookingsPerDay',
+  'maxBookingsPerWeek',
+  'maxBookingsPerMonth',
+  'rescheduleCutoffMinutes',
+  'cancelCutoffMinutes',
+  'locations',
+  'questions',
+  'isActive',
+  'allowGuests',
+  'smsRemindersEnabled',
+] as const satisfies readonly (keyof Fields)[]
+
+const nextRecurrenceRevision = sql<string>`recurrence_revision + 1`
+
 const DEFAULTS = {
   bookingMode: 'individual',
   groupCapacity: null,
@@ -338,7 +372,7 @@ export async function setEventTypeNotifications(
     if (JSON.stringify(parseNotifications(row.notifications)) !== JSON.stringify(notifications)) {
       await trx
         .updateTable('event_types')
-        .set({ notifications: jsonb(notifications) })
+        .set({ notifications: jsonb(notifications), recurrence_revision: nextRecurrenceRevision })
         .where('id', '=', row.id)
         .execute()
     }
@@ -738,6 +772,7 @@ async function createEventTypeWrite(
         if (input.successRedirect != null) effects.push('event_types.update_success_redirect')
         if (!(await managedEventAccess(trx, ctx, current, effects))) throw insufficientRole()
       }
+      const recurrence = eventRecurrenceChange(input.recurrence, null, ctx)
       const fields = validFields({ ...DEFAULTS, ...defined(input) }, ctx.successRedirectPolicy)
       const notifications =
         input.notifications === undefined
@@ -754,6 +789,7 @@ async function createEventTypeWrite(
       )
       validateGroupConfiguration(fields, schedulingType)
       const payment = validateEventPayment(input.payment ?? null, fields.allowedDurationsMinutes)
+      if (recurrence) assertEventSupportsRecurrence(fields.bookingMode, payment !== null)
       if (payment) {
         assertPaidEventSupported(
           {
@@ -798,6 +834,7 @@ async function createEventTypeWrite(
         .values({
           ...insertColumns(fields),
           ...(payment !== null && { payment: jsonb(payment) }),
+          ...(recurrence && { recurrence: jsonb(recurrence) }),
           ...(notifications === undefined ? {} : { notifications: jsonb(notifications) }),
           organization_id: ctx.principal.organization.id,
           owner_user_id: personalOwnerId,
@@ -846,7 +883,8 @@ export async function updateEventType(
       await lockOrganization(trx, ctx.principal.organization.id)
       // Locked, so concurrent updates of different fields cannot undo each other.
       const row = await visibleRow(trx, ctx, id, { lock: true })
-      const changes = defined(input, fieldsOf(row).locations)
+      const previousFields = fieldsOf(row)
+      const changes = defined(input, previousFields.locations)
       const notificationsChanged =
         notifications !== undefined &&
         JSON.stringify(parseNotifications(row.notifications)) !== JSON.stringify(notifications)
@@ -871,12 +909,14 @@ export async function updateEventType(
       if (
         effects.length === 0 ||
         input.payment !== undefined ||
+        input.recurrence !== undefined ||
         Object.keys(changes).some(
           (field) => !['successRedirect', 'smsRemindersEnabled'].includes(field),
         )
       )
         effects.push('event_types.update')
       await assertCanWrite(trx, ctx, row, true, effects)
+      const recurrence = eventRecurrenceChange(input.recurrence, row.recurrence, ctx)
       if (
         input.schedulingType !== undefined &&
         input.schedulingType !== row.scheduling_type &&
@@ -908,10 +948,25 @@ export async function updateEventType(
         )
       }
       if (schedulingType !== 'individual' && scheduleId != null) throw invalidScheduleId()
+      const configuredSchedule =
+        schedulingType !== 'individual'
+          ? null
+          : scheduleId !== undefined
+            ? scheduleId
+            : existing.length === 1 && existing[0]?.user_id === hostIds?.[0]
+              ? (existing[0]?.schedule_id ?? null)
+              : null
+      const hostsChanged = hostIds
+        ? !isDeepStrictEqual(
+            hostIds.toSorted().map((user_id) => ({ user_id, schedule_id: configuredSchedule })),
+            existing,
+          )
+        : scheduleId !== undefined && existing.some((host) => host.schedule_id !== scheduleId)
       const organizer = validOrganizer(input.conferenceOrganizer),
         zoomConnection = validZoomConnection(input.zoomConnectionId)
       if (
         Object.keys(changes).length > 0 ||
+        recurrence !== undefined ||
         notificationsChanged ||
         input.payment !== undefined ||
         scheduleId !== undefined ||
@@ -921,7 +976,7 @@ export async function updateEventType(
       ) {
         const fields = validFields(
           {
-            ...fieldsOf(row),
+            ...previousFields,
             ...changes,
             // A legacy duration-only edit keeps a single-duration type single-duration.
             ...(changes.durationMinutes !== undefined &&
@@ -939,6 +994,7 @@ export async function updateEventType(
           input.payment === undefined ? (row.payment ?? null) : input.payment,
           fields.allowedDurationsMinutes,
         )
+        if (recurrence) assertEventSupportsRecurrence(fields.bookingMode, payment !== null)
         if (payment) {
           assertPaidEventSupported(
             {
@@ -948,7 +1004,8 @@ export async function updateEventType(
               hostCount: hostIds?.length ?? existing.length,
               allowGuests: fields.allowGuests,
               waitlistEnabled: waitlist?.enabled ?? row.waitlist_enabled,
-              recurringEnabled: row.recurrence != null,
+              recurringEnabled:
+                recurrence === undefined ? row.recurrence != null : recurrence !== null,
               locationKinds: fields.locations?.map(({ kind }) => kind) ?? [],
             },
             ctx.paidBookingAvailability,
@@ -997,14 +1054,25 @@ export async function updateEventType(
               zoomConnectionId:
                 zoomConnection === undefined ? row.zoom_connection_id : zoomConnection,
               authorizeZoom:
-                !fieldsOf(row).locations?.some(automaticZoom) ||
+                !previousFields.locations?.some(automaticZoom) ||
                 reauthorizingHost ||
                 (zoomConnection !== undefined && zoomConnection !== row.zoom_connection_id),
               authorizeTeams:
-                reauthorizingHost || !fieldsOf(row).locations?.some(microsoftTeamsLocation),
+                reauthorizingHost || !previousFields.locations?.some(microsoftTeamsLocation),
             },
           )
         }
+        const invalidateSeriesPreview =
+          recurrence !== undefined ||
+          notificationsChanged ||
+          hostsChanged ||
+          schedulingType !== row.scheduling_type ||
+          (organizer !== undefined && organizer !== row.conference_organizer_user_id) ||
+          (zoomConnection !== undefined && zoomConnection !== row.zoom_connection_id) ||
+          !isDeepStrictEqual(payment, row.payment ?? null) ||
+          SERIES_ADMISSION_FIELDS.some(
+            (field) => !isDeepStrictEqual(fields[field], previousFields[field]),
+          )
         await trx
           .updateTable('event_types')
           .set({
@@ -1012,6 +1080,10 @@ export async function updateEventType(
             ...(input.payment !== undefined && {
               payment: payment === null ? null : jsonb(payment),
             }),
+            ...(recurrence !== undefined && {
+              recurrence: recurrence === null ? null : jsonb(recurrence),
+            }),
+            ...(invalidateSeriesPreview && { recurrence_revision: nextRecurrenceRevision }),
             ...(notifications === undefined ? {} : { notifications: jsonb(notifications) }),
             scheduling_type: schedulingType,
             ...(organizer !== undefined ? { conference_organizer_user_id: organizer } : {}),
@@ -1021,14 +1093,6 @@ export async function updateEventType(
           .execute()
       }
       if (hostIds) {
-        const resolvedSchedule =
-          schedulingType !== 'individual'
-            ? null
-            : scheduleId !== undefined
-              ? scheduleId
-              : existing.length === 1 && existing[0]?.user_id === hostIds[0]
-                ? (existing[0]?.schedule_id ?? null)
-                : null
         await trx
           .deleteFrom('event_type_hosts')
           .where('event_type_id', '=', row.id)
@@ -1040,13 +1104,13 @@ export async function updateEventType(
             hostIds.map((user_id) => ({
               event_type_id: row.id,
               user_id,
-              schedule_id: resolvedSchedule,
+              schedule_id: configuredSchedule,
             })),
           )
           .onConflict((conflict) =>
             conflict
               .columns(['event_type_id', 'user_id'])
-              .doUpdateSet({ schedule_id: resolvedSchedule }),
+              .doUpdateSet({ schedule_id: configuredSchedule }),
           )
           .execute()
       } else if (scheduleId !== undefined) {
@@ -1636,6 +1700,7 @@ function toEventType(row: EventTypeRow, ctx: ServiceContext): EventType {
     ownerUserId: row.owner_user_id,
     ...fields,
     payment: (row.payment ?? null) as unknown as EventPayment | null,
+    recurrence: readEventRecurrence(row.recurrence),
     smsRemindersAvailable: ctx.smsRemindersAvailable ?? false,
     paymentAvailability: paymentAvailability(
       {
@@ -1748,11 +1813,23 @@ export async function activateRoundRobin(ctx: ServiceContext, id: string): Promi
     )
     if (hosts.some((host) => host.schedule_id !== null)) throw invalidScheduleId()
     await assertHosts(trx, row.organization_id, ids, true, ctx.scimResourcesEnabled === true)
-    await trx
+    const activated = await trx
       .insertInto('round_robin_state')
       .values({ event_type_id: row.id, enabled: true })
-      .onConflict((conflict) => conflict.column('event_type_id').doUpdateSet({ enabled: true }))
-      .execute()
+      .onConflict((conflict) =>
+        conflict
+          .column('event_type_id')
+          .doUpdateSet({ enabled: true })
+          .where('round_robin_state.enabled', '=', false),
+      )
+      .returning('enabled')
+      .executeTakeFirst()
+    if (activated)
+      await trx
+        .updateTable('event_types')
+        .set({ recurrence_revision: nextRecurrenceRevision })
+        .where('id', '=', row.id)
+        .execute()
     await auditEventType(ctx, trx, row.id, 'event_type.round_robin_activated')
     return toEventType(await loadEventType(trx, row.id), ctx)
   })

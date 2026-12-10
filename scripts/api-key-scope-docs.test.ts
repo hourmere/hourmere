@@ -370,6 +370,31 @@ describe('published API key scope tables', () => {
     }
   })
 
+  it.each(documents)('$path publishes recurrence scope and admission', ({ document, section }) => {
+    expect(document).toContain('a different non-null value returns `recurrence_not_supported`')
+    expect(document).toContain('| `create_event_type` | — | `create-event` | `full` |')
+    expect(document).toContain('| `update_event_type` | — | `update-event` | `full` |')
+    for (const mode of ['personal', 'team']) {
+      expect(document).toContain(
+        `| \`find_available_slots\` | \`${mode}\` | \`slots\` | \`full, read, bookings\` |`,
+      )
+    }
+    if (section === 'all') {
+      expect(document).toContain('| `POST /api/v1/event-types` | Session or API key | `full` |')
+      expect(document).toContain(
+        '| `PATCH /api/v1/event-types/{id}` | Session or API key | `full` |',
+      )
+      expect(document).toContain(
+        '| `GET /api/v1/instance` | Public; no key needed | `full, read, bookings` |',
+      )
+      for (const path of ['/public/{handle}/{slug}', '/public/teams/{handle}/{slug}']) {
+        expect(document).toContain(
+          `| \`GET /api/v1${path}\` | Public or manage token; check a supplied key | \`full, read, bookings\` |`,
+        )
+      }
+    }
+  })
+
   it.each(documents)(
     '$path matches the live operation registry exactly',
     ({ document, section }) => {

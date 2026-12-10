@@ -48,6 +48,28 @@ share an email address.
 Clients must tolerate absent additive fields from older servers. These fields remain
 private and are absent from public and invitee-management responses.
 
+### Event-type recurrence
+
+`POST /api/v1/event-types` and `PATCH /api/v1/event-types/{id}` accept an optional
+`recurrence` object with an explicit IANA `timeZone`, a nonempty list of distinct
+`allowedPatterns` drawn from `weekly`, `fortnightly` and `monthly_weekday`, and a
+`maxOccurrences` integer from 2 to 12 (default 12). Recurrence defaults to `null`.
+On update, omission keeps the saved value and `null` clears it. The personal owner
+or a team owner/admin can write within the current organization. API keys need `full`
+scope and session writes retain the expected-organization check.
+
+Authenticated event-type responses include the saved `recurrence` or `null`. Recurring
+booking is off in this release, so `GET /api/v1/instance` returns
+`recurringBookingsEnabled: false`. A changed non-null recurrence returns
+`400 recurrence_not_supported` with `field: "recurrence"`. Resending the saved
+configuration, clearing it and editing other fields are allowed.
+
+`GET /api/v1/public/{handle}/{slug}` and `GET /api/v1/public/teams/{handle}/{slug}`
+omit `recurrence` while admission is off or the event has no supported configuration.
+When present, it contains only `timeZone`, `allowedPatterns` and `maxOccurrences`.
+MCP `find_available_slots` and CLI `slots` use the same public metadata in `eventType`.
+One-time links omit `recurrence`.
+
 ### Validation error fields
 
 An optional `field` string identifies a stable validation field name. Known values are

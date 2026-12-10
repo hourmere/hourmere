@@ -149,6 +149,13 @@ function bookingAnswerField(code: string, value: unknown): string | undefined {
     : undefined
 }
 
+function recurrenceField(code: string, value: unknown): string | undefined {
+  return (code === 'invalid_recurrence' || code === 'recurrence_not_supported') &&
+    value === 'recurrence'
+    ? value
+    : undefined
+}
+
 function meetingPollErrorDetails(
   tool: string,
   code: string,
@@ -328,6 +335,7 @@ export async function callTool(options: {
         retrySeconds(isObject(detail) ? detail.retryAfterSeconds : undefined),
         notificationDetail(code, isObject(detail) ? detail.message : undefined),
         redirectField(code, field) ??
+          recurrenceField(code, field) ??
           (tool === 'create_booking' && Object.hasOwn(input, 'routeToken')
             ? bookingAnswerField(code, field)
             : undefined),

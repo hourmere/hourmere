@@ -1,5 +1,6 @@
 // Records as the API returns them, for the admin pages' tests.
 import type { Booking, EventType, Schedule } from '../api/resources.ts'
+import type { components } from '../api/schema.d.ts'
 import { ME } from './fake-api.tsx'
 
 const CREATED = '2026-10-01T09:00:00.000Z'
@@ -9,7 +10,10 @@ export const SCHEDULE_ID = 'c0000000-0000-7000-8000-000000000001'
 export const OTHER_SCHEDULE_ID = 'c0000000-0000-7000-8000-000000000002'
 export const BOOKING_ID = 'b0000000-0000-7000-8000-000000000001'
 
-export function eventType(over: Partial<EventType> = {}): EventType {
+type EventTypeFixture = Omit<Partial<EventType>, 'recurrence'> &
+  Pick<components['schemas']['EventTypeInput'], 'recurrence'>
+
+export function eventType({ recurrence, ...over }: EventTypeFixture = {}): EventType {
   return {
     id: EVENT_TYPE_ID,
     organizationId: ME.organization.id,
@@ -38,6 +42,9 @@ export function eventType(over: Partial<EventType> = {}): EventType {
     locations: null,
     location: null,
     questions: [],
+    recurrence: recurrence
+      ? { ...recurrence, maxOccurrences: recurrence.maxOccurrences ?? 12 }
+      : null,
     waitlist: { enabled: false },
     notifications: {
       reminders: [

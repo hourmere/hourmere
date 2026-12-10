@@ -342,6 +342,20 @@ price and availability. Invitees use the public page to go to Stripe Checkout. S
 中文：三个接口均需明确传入创建字段，不套用网页的链接建议或已连接会议服务默认值。
 用 `isActive` 启停不会取消已有预约；删除仅支持网页确认或 REST，目前没有 MCP／CLI 删除命令。
 
+### Event-type recurrence
+
+`create-event` and `update-event` accept `recurrence` in the `--input` JSON
+with a `full` API key and existing event-type write permissions. The object takes an
+IANA `timeZone`, a nonempty list of distinct `allowedPatterns` from `weekly`,
+`fortnightly` and `monthly_weekday`, and `maxOccurrences` from 2 to 12 (default 12).
+Omit the field to preserve the setting on update or send `null` to clear it.
+`event` reads the saved value. While recurring booking is off, a changed non-null
+value fails with `recurrence_not_supported`, and `slots` omits `eventType.recurrence`.
+
+中文：`create-event` 和 `update-event` 的 JSON 输入接受 `recurrence`。省略会保留设置，
+传入 `null` 会清除设置。实例关闭周期预约时，修改为不同的非空值会返回
+`recurrence_not_supported`，`slots` 会省略 `eventType.recurrence`。
+
 ## Configure meeting lengths
 
 Use `create-event` or `update-event` with a `full` API key to configure event types.

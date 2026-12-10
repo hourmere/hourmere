@@ -113,6 +113,28 @@ states can gain new values. Booking details read by a host or by invitee manage 
 optional `payment`, with the original amount, currency and refund state. Only a host read
 includes the Stripe Dashboard link. [Paid bookings](/docs/payments).
 
+### Event-type recurrence
+
+`POST /api/v1/event-types` and `PATCH /api/v1/event-types/{id}` accept an optional
+`recurrence` object with an explicit IANA `timeZone`, a nonempty list of distinct
+`allowedPatterns` drawn from `weekly`, `fortnightly` and `monthly_weekday`, and a
+`maxOccurrences` integer from 2 to 12 (default 12). Recurrence defaults to `null`.
+On update, omission keeps the saved value and `null` clears it. The personal owner
+or a team owner/admin can write within the current organization. API keys need `full`
+scope and session writes retain the expected-organization check.
+
+Authenticated event-type responses include the saved `recurrence` or `null`. Recurring
+booking is off in this release, so `GET /api/v1/instance` returns
+`recurringBookingsEnabled: false`. A changed non-null recurrence returns
+`400 recurrence_not_supported` with `field: "recurrence"`. Resending the saved
+configuration, clearing it and editing other fields are allowed.
+
+`GET /api/v1/public/{handle}/{slug}` and `GET /api/v1/public/teams/{handle}/{slug}`
+omit `recurrence` while admission is off or the event has no supported configuration.
+When present, it contains only `timeZone`, `allowedPatterns` and `maxOccurrences`.
+MCP `find_available_slots` and CLI `slots` use the same public metadata in `eventType`.
+One-time links omit `recurrence`.
+
 ### Booking source compatibility
 
 `Booking.source` adds `"import"` to the response values `"web"`, `"embed"`, `"api"`
@@ -393,6 +415,7 @@ A request is authenticated by one of:
 
 `GET /api/v1/instance` needs no credentials: it tells clients what the instance offers before
 anyone signs in, such as which sign-in methods are enabled (`signIn.google`, …).
+`recurringBookingsEnabled` reports whether the instance admits recurring bookings.
 `hostedSignupUrl` is the public destination for attribution and confirmation links, configured
 with `HOSTED_SIGNUP_URL` and defaulting to `https://hourmere.com`.
 Optional `privacyPolicyUrl` and `termsUrl` are this instance operator's legal-page URLs,

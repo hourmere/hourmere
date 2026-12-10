@@ -27,6 +27,7 @@ import {
   MAX_SLOT_RANGE_DAYS,
   type PublicContext,
   prepareBookingExport,
+  type RecurringBookingAdmissionDeps,
   type RoutingContinuationContext,
   requestReschedule,
   rescheduleHostBooking,
@@ -253,7 +254,7 @@ const CancelInput = CancelBody.extend({
 
 const ListBookingsInput = z.strictObject(ListBookingsQuery.shape)
 
-export interface BookingToolsDeps {
+export interface BookingToolsDeps extends RecurringBookingAdmissionDeps {
   db: Db
   paidCheckoutAvailable?: boolean | undefined
   waitlistSecret?: string | undefined
@@ -300,6 +301,7 @@ export function bookingTools({
   smsRemindersAvailable,
   automaticZoom,
   microsoftCalendarEnabled,
+  recurringBookingsEnabled,
   rateLimits = {},
 }: BookingToolsDeps): Tool[] {
   const publicContext = (caller: McpCaller): PublicContext => ({
@@ -313,6 +315,7 @@ export function bookingTools({
     smsRemindersAvailable,
     automaticZoom,
     microsoftCalendarEnabled,
+    recurringBookingsEnabled,
     bookingMaxInviteeReschedules,
     ...(caller.scimResourcesEnabled && { scimResourcesEnabled: true }),
   })
@@ -348,7 +351,7 @@ export function bookingTools({
     scopeMode: (args) =>
       typeof args === 'object' && args !== null && 'teamSlug' in args ? 'team' : 'personal',
     title: 'Find available slots',
-    description: `Lists the times someone's event type can be booked between two dates, and the event type itself (title, default and allowed durations, selectable locations with public labels and phone collection requirements, the questions its booking form asks, and the host's time zone when applicable; round-robin metadata omits it). Choose locationOptionId from eventType.locations and pass the same id to create_booking; omission uses the default or first option. Host phone numbers, addresses and custom links are revealed only after booking. Choose durationMinutes from allowedDurationsMinutes when a different length is needed; omission uses the default. Use it before create_booking or reschedule_booking. The event type is identified by its booking link https://<host>/<handle>/<slug>. Each slot is given in UTC (start, end) and in the requested timeZone (localStart, localEnd); pass start unchanged to create_booking. Returns at most maxSlots slots (default 100, maximum 500) from a search of at most ${MAX_SLOT_RANGE_DAYS} days. If nextAfter is not null, pass it as after with the same query to continue. Availability can change between pages; recheck before booking. Paid events require checkout through the public booking page.`,
+    description: `Lists the times someone's event type can be booked between two dates, and the event type itself (title, default and allowed durations, selectable locations with public labels and phone collection requirements, the questions its booking form asks, and the host's time zone when applicable; round-robin metadata omits it). Choose locationOptionId from eventType.locations and pass the same id to create_booking; omission uses the default or first option. Host phone numbers, addresses and custom links are revealed only after booking. Choose durationMinutes from allowedDurationsMinutes when a different length is needed; omission uses the default. Use it before create_booking or reschedule_booking. The event type is identified by its booking link https://<host>/<handle>/<slug>. Each slot is given in UTC (start, end) and in the requested timeZone (localStart, localEnd); pass start unchanged to create_booking. Returns at most maxSlots slots (default 100, maximum 500) from a search of at most ${MAX_SLOT_RANGE_DAYS} days. If nextAfter is not null, pass it as after with the same query to continue. Availability can change between pages; recheck before booking. Paid events require checkout through the public booking page. eventType.recurrence lists the permitted patterns, zone and occurrence limit when recurring bookings are available for the event.`,
     input: FindSlotsInput,
     output: FindSlotsOutput,
     annotations: {

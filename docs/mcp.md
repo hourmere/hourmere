@@ -60,6 +60,8 @@ to pass a private continuation to the invitee.
 
 <!-- api-key-scope-table:start -->
 
+Event-type recurrence writes use the existing `full` scope and role checks. While recurring booking is off, changing `recurrence` to a different non-null value returns `recurrence_not_supported`. Public event metadata and `find_available_slots` (`slots` in the CLI) omit `recurrence` while off.
+
 | MCP tool | Mode | CLI command | Allowed key scopes |
 | --- | --- | --- | --- |
 | `create_meeting_poll` | — | `polls create` | `full, bookings` |
@@ -451,6 +453,22 @@ There is currently no event-type deletion MCP tool or CLI command. See
 
 中文：三个接口均需明确传入创建字段，不套用网页的链接建议或已连接会议服务默认值。
 用 `isActive` 启停不会取消已有预约；删除仅支持网页确认或 REST，目前没有 MCP／CLI 删除命令。
+
+### Event-type recurrence
+
+`create_event_type` and `update_event_type` accept `recurrence` as an object
+or `null` with the usual event-type write permissions and `full` API key scope.
+The object takes an IANA `timeZone`, distinct `allowedPatterns` (`weekly`,
+`fortnightly`, `monthly_weekday`) and `maxOccurrences` from 2 to 12 (default 12).
+Omit it on update to retain the saved setting or send `null` to clear it.
+`get_event_type` returns the saved value even while recurring booking is off.
+While off, a changed non-null value returns `recurrence_not_supported`.
+`find_available_slots` omits `eventType.recurrence` while off and otherwise
+reports only the choices allowed by the event.
+
+中文：个人所有者或团队所有者／管理员可用 `full` 密钥修改 `recurrence`。
+省略该字段会保留设置，传入 `null` 会清除设置。实例关闭周期预约时，修改为不同的非空值会返回
+`recurrence_not_supported`，`find_available_slots` 会省略 `eventType.recurrence`。
 
 ## Configure meeting lengths
 

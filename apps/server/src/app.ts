@@ -21,6 +21,7 @@ import { withAuditRequest } from '@hourmere/db/audit'
 import {
   DomainError,
   type DomainErrorKind,
+  EventRecurrenceError,
   InvalidBookingAnswerError,
   MeetingPollKeyMismatchError,
   MeetingPollRateLimitError,
@@ -642,7 +643,8 @@ export function createApp({
       const errorAlias = errorAliasFor(err.code)
       const privateRouting = isPublicRoutingFormPath(c.req.path)
       const field =
-        privateRouting && err instanceof InvalidBookingAnswerError
+        err instanceof EventRecurrenceError ||
+        (privateRouting && err instanceof InvalidBookingAnswerError)
           ? err.field
           : successRedirectErrorField(err.code, err.detail)
       const body = {

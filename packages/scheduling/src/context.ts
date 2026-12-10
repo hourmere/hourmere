@@ -81,7 +81,7 @@ export interface ServiceContext extends RecurringBookingAdmissionDeps {
 }
 
 /** For unauthenticated flows such as public booking pages and invitee links. */
-export interface PublicContext {
+export interface PublicContext extends RecurringBookingAdmissionDeps {
   paidCheckoutAvailable?: boolean | undefined
   /** Immutable team IDs the operator has opted into the public homepage catalog. */
   teamPublicHomeOrganizationIds?: readonly string[] | undefined

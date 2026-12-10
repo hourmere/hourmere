@@ -535,19 +535,21 @@ export const API_KEY_MCP_OPERATIONS: readonly ApiKeyMcpOperation[] = Object.free
   mcp('list_webhook_deliveries', 'other_read', ['GET /api/v1/webhooks/{id}/deliveries']),
   mcp('whoami', 'booking_read', ['GET /api/v1/me']),
   mcp('find_available_slots', 'booking_read', [
+    'GET /api/v1/public/{handle}/{slug}',
     'GET /api/v1/public/{handle}/{slug}/slots',
+    'GET /api/v1/public/teams/{handle}/{slug}',
     'GET /api/v1/public/teams/{handle}/{slug}/slots',
   ]),
   mcp(
     'find_available_slots',
     'booking_read',
-    ['GET /api/v1/public/{handle}/{slug}/slots'],
+    ['GET /api/v1/public/{handle}/{slug}', 'GET /api/v1/public/{handle}/{slug}/slots'],
     'personal',
   ),
   mcp(
     'find_available_slots',
     'booking_read',
-    ['GET /api/v1/public/teams/{handle}/{slug}/slots'],
+    ['GET /api/v1/public/teams/{handle}/{slug}', 'GET /api/v1/public/teams/{handle}/{slug}/slots'],
     'team',
   ),
   mcp('create_booking', 'booking_write', [

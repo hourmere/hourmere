@@ -1007,6 +1007,11 @@ failure is presented as proof that the host has not configured an account.
 
 ## JSON columns
 
+`event_types.recurrence` defaults to SQL null. The database checks the keys, distinct
+allowed patterns and occurrence count. The scheduling service validates the IANA zone
+and persists recurrence and the admission revision together when event settings change
+in ways that affect admission. Existing series retain their saved policy snapshots.
+
 Validated by the application (zod), not by the database:
 
 - `schedules.weekly_hours`: weekday name (`"monday"` … `"sunday"`) →

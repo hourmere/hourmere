@@ -264,6 +264,9 @@ Booking limits: JSON maxBookingsPerDay, maxBookingsPerWeek, maxBookingsPerMonth;
 Change deadlines: JSON rescheduleCutoffMinutes, cancelCutoffMinutes; minutes 1–525600 or null.
 Pricing: create-event/update-event accept payment {currency,prices: [{durationMinutes,amountMinor}]}.
          Include every offered duration. Use null to make new bookings free.
+For recurrence, create-event/update-event accept {timeZone,allowedPatterns,maxOccurrences} or null in JSON.
+maxOccurrences defaults to 12. A changed non-null value returns recurrence_not_supported while
+recurring bookings are disabled. slots includes eventType.recurrence when the event offers recurring bookings.
 After booking: create-event/update-event accept --success-redirect-url URL,
                --success-redirect-parameters NAME,... (empty string clears the list),
                --success-redirect-include-invitee-personal-data true|false,

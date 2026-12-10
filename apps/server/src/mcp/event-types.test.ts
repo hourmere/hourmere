@@ -6,7 +6,7 @@ import { z } from '@hono/zod-openapi'
 import { createDb, type Db } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import * as scheduling from '@hourmere/scheduling'
-import { createTestTeam, createTestUser } from '@hourmere/scheduling/testing'
+import { createFixtures, createTestTeam, createTestUser } from '@hourmere/scheduling/testing'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { runCli } from '../../../../tools/cli/src/cli.ts'
 import { createApp } from '../app.ts'
@@ -88,6 +88,34 @@ function error(result: Result) {
   const content = result.content[0]
   if (content?.type !== 'text') throw Error('Expected error text')
   return JSON.parse(content.text) as { error: string; message?: string }
+}
+
+async function runJsonCli(
+  app: ReturnType<typeof createApp>,
+  command: string,
+  input: Record<string, unknown>,
+) {
+  let stdout = ''
+  let stderr = ''
+  const code = await runCli({
+    argv: [command, '--input', '-'],
+    env: { HOURMERE_URL: 'http://localhost:4189', HOURMERE_API_KEY: 'hm_synthetic' },
+    stdin: (async function* () {
+      yield JSON.stringify(input)
+    })(),
+    stdout: (text) => {
+      stdout += text
+    },
+    stderr: (text) => {
+      stderr += text
+    },
+    fetch: async (input, init) => app.request(input, init),
+  })
+  return {
+    code,
+    data: stdout ? JSON.parse(stdout) : null,
+    error: stderr ? JSON.parse(stderr) : null,
+  }
 }
 
 describe.skipIf(!process.env.DATABASE_URL)('MCP and CLI event type configuration', () => {
@@ -422,29 +450,8 @@ describe.skipIf(!process.env.DATABASE_URL)('MCP and CLI event type configuration
 
   it('writes both duration fields through the real CLI and MCP transport', async () => {
     const s = await setup()
-    async function cli(command: string, input: Record<string, unknown>) {
-      let stdout = ''
-      let stderr = ''
-      const code = await runCli({
-        argv: [command, '--input', '-'],
-        env: { HOURMERE_URL: 'http://localhost:4189', HOURMERE_API_KEY: 'hm_synthetic' },
-        stdin: (async function* () {
-          yield JSON.stringify(input)
-        })(),
-        stdout: (text) => {
-          stdout += text
-        },
-        stderr: (text) => {
-          stderr += text
-        },
-        fetch: async (input, init) => s.app.request(input, init),
-      })
-      return {
-        code,
-        data: stdout ? JSON.parse(stdout) : null,
-        error: stderr ? JSON.parse(stderr) : null,
-      }
-    }
+    const cli = (command: string, input: Record<string, unknown>) =>
+      runJsonCli(s.app, command, input)
     const created = await cli('create-event', createInput())
     expect(created.code).toBe(0)
     expect(created.data).toMatchObject({
@@ -471,6 +478,36 @@ describe.skipIf(!process.env.DATABASE_URL)('MCP and CLI event type configuration
     })
     expect(invalid.code).toBe(1)
     expect(invalid.error.error).toBe('invalid_event_type')
+  })
+
+  it('accepts recurrence in configuration tools and prints the public choices in CLI slots', async () => {
+    const s = await setup((deps) => productTools({ ...deps, recurringBookingsEnabled: true }))
+    const handle = 'recurring-host'
+    await db
+      .insertInto('profiles')
+      .values({ user_id: s.caller.user.id, handle, time_zone: 'Europe/Berlin' })
+      .execute()
+    await createFixtures(db).schedule(s.caller.user.id)
+    const input = createInput()
+    const recurrence = { timeZone: 'America/New_York', allowedPatterns: ['weekly'] }
+    const created = await runJsonCli(s.app, 'create-event', { ...input, recurrence })
+    expect(created.code).toBe(0)
+    expect(created.data.recurrence).toEqual({ ...recurrence, maxOccurrences: 12 })
+
+    const changed = { ...recurrence, allowedPatterns: ['monthly_weekday'], maxOccurrences: 4 }
+    expect(
+      ok(await s.call('update_event_type', { id: created.data.id, recurrence: changed })),
+    ).toHaveProperty('recurrence', changed)
+    const date = Temporal.Now.plainDateISO('UTC').add({ days: 1 }).toString()
+    const discovered = await runJsonCli(s.app, 'slots', {
+      handle,
+      slug: input.slug,
+      startDate: date,
+      endDate: date,
+      timeZone: 'UTC',
+    })
+    expect(discovered.code).toBe(0)
+    expect(discovered.data.eventType.recurrence).toEqual(changed)
   })
 
   const limits = { maxBookingsPerDay: 1, maxBookingsPerWeek: 2, maxBookingsPerMonth: 3 }

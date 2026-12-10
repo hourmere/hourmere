@@ -173,6 +173,36 @@ describe.skipIf(!bootstrap)('CLI through HTTP and PostgreSQL', () => {
       const defaultEvent = await run('event', { id: event })
       expect(defaultEvent.code).toBe(0)
       expect(defaultEvent.data.notifications).toEqual(DEFAULT_NOTIFICATIONS)
+      expect(defaultEvent.data.recurrence).toBeNull()
+      const savedRecurrence = {
+        timeZone: 'America/New_York',
+        allowedPatterns: ['fortnightly'],
+        maxOccurrences: 8,
+      }
+      const refused = { code: 1, error: { error: 'recurrence_not_supported', field: 'recurrence' } }
+      expect(
+        await run('create-event', {
+          slug: 'cli-recurring',
+          title: 'CLI recurring event',
+          durationMinutes: 30,
+          recurrence: savedRecurrence,
+        }),
+      ).toMatchObject(refused)
+      await db
+        .updateTable('event_types')
+        .set({ recurrence: JSON.stringify(savedRecurrence) })
+        .where('id', '=', event)
+        .execute()
+      expect(
+        await run('update-event', {
+          id: event,
+          recurrence: { ...savedRecurrence, maxOccurrences: 12 },
+        }),
+      ).toMatchObject(refused)
+      expect(await run('update-event', { id: event, recurrence: savedRecurrence })).toMatchObject({
+        code: 0,
+        data: { recurrence: savedRecurrence },
+      })
       const redirect = {
         url: 'https://target.example.test/thanks?campaign=cli#done',
         parameters: ['eventTypeSlug', 'inviteeName', 'inviteeEmail'],
@@ -369,8 +399,13 @@ describe.skipIf(!bootstrap)('CLI through HTTP and PostgreSQL', () => {
         maxSlots: 2,
       })
       expect(slots.code).toBe(0)
+      expect(slots.data.eventType).not.toHaveProperty('recurrence')
       expect(slots.data.slots).toHaveLength(2)
       expect(typeof slots.data.nextAfter).toBe('string')
+      expect(await run('update-event', { id: event, recurrence: null })).toMatchObject({
+        code: 0,
+        data: { recurrence: null },
+      })
       const slotQuery = {
         handle: 'cli-host',
         slug: 'intro',

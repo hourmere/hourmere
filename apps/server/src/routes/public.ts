@@ -21,7 +21,9 @@ import {
   MAX_SLOT_RANGE_DAYS,
   type PaymentProvider,
   type PublicContext,
+  type RecurringBookingAdmissionDeps,
   type RoutingContinuationContext,
+  recurrenceSchema,
   resendWaitlistVerification,
   startPublicCheckout,
   WaitlistRateLimitError,
@@ -72,6 +74,10 @@ export const PublicEventType = z
     title: z.string(),
     description: z.string().nullable(),
     durationMinutes: z.number().int(),
+    recurrence: recurrenceSchema.optional().openapi({
+      description:
+        'Permitted series patterns, maximum occurrence count and governing time zone. Omitted when recurring bookings are off or the event does not offer them.',
+    }),
     payment: z
       .object({
         currency: z.enum(PAYMENT_CURRENCIES),
@@ -387,7 +393,7 @@ const error = (description: string) => ({ description, content: json(ErrorBody) 
 const rateLimited = error('Too many requests from this address (`rate_limited`); see Retry-After')
 const eventTypeNotFound = error('No such public event type (`event_type_not_found`)')
 
-export interface PublicRoutesDeps {
+export interface PublicRoutesDeps extends RecurringBookingAdmissionDeps {
   db: Db
   teamPublicHomeOrganizationIds?: readonly string[] | undefined
   smtpConfigured?: boolean | undefined
@@ -432,6 +438,7 @@ export function publicRoutes({
   routingFormsEnabled = false,
   routingSecret,
   receiptNow,
+  recurringBookingsEnabled,
   paidBookingsEnabled,
   paymentProvider,
   paymentStatusSecret,
@@ -449,6 +456,7 @@ export function publicRoutes({
     successRedirectPolicy,
     waitlistSecret,
     smtpConfigured,
+    recurringBookingsEnabled,
     paidCheckoutAvailable: Boolean(paidBookingsEnabled && paymentProvider && paymentStatusSecret),
   }
   const limit = (group: keyof typeof PUBLIC_RATE_LIMITS) =>

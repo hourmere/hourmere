@@ -453,6 +453,7 @@ export function productRoutes({
       ssoSamlEnabled: samlEnabled,
       routingFormsEnabled: routingEnabled,
       workflowsEnabled,
+      recurringBookingsEnabled,
     }),
     calendarRoutes({
       db,
@@ -555,6 +556,7 @@ export function productRoutes({
       routingFormsEnabled: routingEnabled,
       routingSecret,
       receiptNow: routingBookingReceiptNow,
+      recurringBookingsEnabled,
       smsRemindersAvailable,
       waitlistSecret,
       smtpConfigured,
@@ -691,6 +693,7 @@ export function productTools({
   smsRemindersAvailable = false,
   paidBookingAvailability,
   successRedirectPolicy,
+  recurringBookingsEnabled,
   notify,
   notifyAttendeeNoShow,
   automaticMeet,
@@ -733,7 +736,8 @@ export function productTools({
   microsoftCalendar?: CalendarDeps['microsoft']
   caldavCalendar?: CalendarDeps['caldav']
   zoomConference?: ConferenceDeps['zoom']
-} & WorkflowSettings): Tool[] {
+} & RecurringBookingAdmissionDeps &
+  WorkflowSettings): Tool[] {
   const microsoftCalendarEnabled = microsoftCalendar !== undefined
   return [
     whoamiTool,
@@ -754,6 +758,7 @@ export function productTools({
       automaticZoom,
       microsoftCalendarEnabled,
       bookingMaxInviteeReschedules,
+      recurringBookingsEnabled,
       routingFormsEnabled: routingEnabled,
       routingSecret,
       receiptNow: routingBookingReceiptNow,
@@ -775,6 +780,7 @@ export function productTools({
       paidBookingAvailability,
       followUpHostNotesEnabled,
       successRedirectPolicy,
+      recurringBookingsEnabled,
     }),
     ...oneTimeLinkTools({ db, publicUrl }),
     ...slackDestinationTools({ db, ...webhooks, queue: webhookQueue }),
@@ -1132,6 +1138,7 @@ export function productionAppOptions({
         publicUrl: config.PUBLIC_URL,
         followUpHostNotesEnabled: config.FOLLOW_UP_HOST_NOTES_ENABLED,
         successRedirectPolicy,
+        recurringBookingsEnabled,
         departureHandoffs: config.DEPARTURE_HANDOFFS_ENABLED
           ? { store: departureHandoffStore }
           : undefined,

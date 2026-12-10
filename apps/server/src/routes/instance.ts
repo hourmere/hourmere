@@ -4,6 +4,10 @@ import {
   type PaymentProviderAvailability,
 } from '@hourmere/core/payment'
 import type { Db } from '@hourmere/db'
+import {
+  type RecurringBookingAdmissionDeps,
+  recurringBookingAdmissionEnabled,
+} from '@hourmere/scheduling'
 import { workflowsEnabled as areWorkflowsEnabled, type WorkflowSettings } from '@hourmere/workflows'
 import { createMiddleware } from 'hono/factory'
 import type { CallerEnv } from '../caller.ts'
@@ -69,6 +73,10 @@ const Instance = z
     followUpHostNotesEnabled: z.boolean().optional().openapi({
       description: 'Whether hosts may add plain-text notes to follow-up emails',
     }),
+    recurringBookingsEnabled: z.boolean().optional().openapi({
+      description:
+        'Whether recurring booking admission is enabled. Currently off. Absent on older servers.',
+    }),
     customRolesAvailable: z.literal(true).optional(),
     customRoleRenewalAvailable: z.literal(true).optional(),
     workflowsEnabled: z.boolean().optional().openapi({
@@ -116,6 +124,7 @@ export function instanceRoutes({
   ssoSamlEnabled = false,
   routingFormsEnabled = false,
   workflowsEnabled,
+  recurringBookingsEnabled,
   customRolesDb,
   hostedSignupUrl = 'https://hourmere.com',
   privacyPolicyUrl,
@@ -143,7 +152,8 @@ export function instanceRoutes({
   hostedSignupUrl?: string
   privacyPolicyUrl?: string
   termsUrl?: string
-} & WorkflowSettings): RouteModule {
+} & WorkflowSettings &
+  RecurringBookingAdmissionDeps): RouteModule {
   const body: z.infer<typeof Instance> = {
     publicUrl,
     hostedSignupUrl,
@@ -161,6 +171,7 @@ export function instanceRoutes({
     // Reported as the guards decide it: only the boolean true is on.
     routingFormsEnabled: routingFormsEnabled === true,
     workflowsEnabled: areWorkflowsEnabled({ workflowsEnabled }),
+    recurringBookingsEnabled: recurringBookingAdmissionEnabled({ recurringBookingsEnabled }),
     scimProvisioningEnabled,
     ...(teamOwnershipTransferEnabled && { teamOwnershipTransferEnabled: true }),
     signIn: {
