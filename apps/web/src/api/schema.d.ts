@@ -7116,6 +7116,7 @@ export interface components {
             access: "host" | "booker" | "guest";
             occurrences: components["schemas"]["BookingSeriesOccurrence"][];
         };
+        /** @description Confirmed occurrences with a ready automatic conference include the current join URL in location, including after the occurrence starts. Pending, failed and cancelled occurrences have no automatic conference join URL. */
         BookingSeriesOccurrence: {
             /**
              * Format: uuid
@@ -7135,7 +7136,7 @@ export interface components {
             id: string;
             /** @enum {string} */
             linkState: "none" | "pending" | "ready" | "failed";
-            location: components["schemas"]["BookingLocation"] & unknown;
+            location: components["schemas"]["BookingLocation"];
             ordinal: number;
             /**
              * Format: date-time

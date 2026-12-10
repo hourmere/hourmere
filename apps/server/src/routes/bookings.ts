@@ -496,12 +496,12 @@ const BookingSeriesOccurrence = z
     status: z.enum(['confirmed', 'cancelled']),
     updatedSeparately: z.boolean(),
     linkState: z.enum(['none', 'pending', 'ready', 'failed']),
-    location: BookingLocation.nullable().openapi({
-      description:
-        'Protected location of the current booking. Confirmed occurrences with a ready automatic conference include its current join URL even after the occurrence starts. Pending, failed and cancelled occurrences have no automatic conference join URL.',
-    }),
+    location: BookingLocation.nullable(),
   })
-  .openapi('BookingSeriesOccurrence')
+  .openapi('BookingSeriesOccurrence', {
+    description:
+      'Confirmed occurrences with a ready automatic conference include the current join URL in location, including after the occurrence starts. Pending, failed and cancelled occurrences have no automatic conference join URL.',
+  })
 
 export const BookingSeriesDetail = BookingSeriesSummary.extend({
   access: z.enum(['host', 'booker', 'guest']),

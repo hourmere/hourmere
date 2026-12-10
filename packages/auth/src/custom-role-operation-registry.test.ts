@@ -279,6 +279,8 @@ const teamRest = new Map<string, readonly string[]>([
 const independentRest: ReadonlySet<string> = new Set([
   'GET /api/v1/bookings',
   'GET /api/v1/bookings/{id}',
+  'GET /api/v1/booking-series',
+  'GET /api/v1/booking-series/{id}',
   'POST /api/v1/bookings/{id}/calendar-copy/retry',
   'POST /api/v1/bookings/{id}/cancel',
   'POST /api/v1/bookings/{id}/conference/retry',
