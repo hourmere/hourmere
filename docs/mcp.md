@@ -62,6 +62,8 @@ to pass a private continuation to the invitee.
 
 Event-type recurrence writes use the existing `full` scope and role checks. While recurring booking is off, changing `recurrence` to a different non-null value returns `recurrence_not_supported`. Public event metadata and `find_available_slots` (`slots` in the CLI) omit `recurrence` while off.
 
+Series preview is a booking read on REST (both `series-preview` POSTs), MCP (`preview_booking_series`) and CLI (`series preview`). Preview returns `recurrence_not_supported` while recurring booking is off.
+
 | MCP tool | Mode | CLI command | Allowed key scopes |
 | --- | --- | --- | --- |
 | `create_meeting_poll` | — | `polls create` | `full, bookings` |
@@ -119,6 +121,9 @@ Event-type recurrence writes use the existing `full` scope and role checks. Whil
 | `find_available_slots` | — | `slots` | `full, read, bookings` |
 | `find_available_slots` | `personal` | `slots` | `full, read, bookings` |
 | `find_available_slots` | `team` | `slots` | `full, read, bookings` |
+| `preview_booking_series` | — | `series preview` | `full, read, bookings` |
+| `preview_booking_series` | `personal` | `series preview` | `full, read, bookings` |
+| `preview_booking_series` | `team` | `series preview` | `full, read, bookings` |
 | `create_booking` | — | `book` | `full, bookings` |
 | `create_booking` | `personal` | `book` | `full, bookings` |
 | `create_booking` | `team` | `book` | `full, bookings` |
@@ -469,6 +474,25 @@ reports only the choices allowed by the event.
 中文：个人所有者或团队所有者／管理员可用 `full` 密钥修改 `recurrence`。
 省略该字段会保留设置，传入 `null` 会清除设置。实例关闭周期预约时，修改为不同的非空值会返回
 `recurrence_not_supported`，`find_available_slots` 会省略 `eventType.recurrence`。
+
+### Preview recurring dates
+
+`preview_booking_series` accepts a personal `handle` or an exact-case team
+`teamSlug`, plus the event's `slug`. Pass `firstLocalStart` with the numeric UTC
+offset in the event's zone, a `rule` (e.g. `{"pattern":"weekly","count":6}`),
+and optionally an offered `durationMinutes`. Get the zone and permitted rule
+choices from `find_available_slots`. The tool accepts `read`, `bookings` and
+`full` keys and shares the slot rate limit.
+
+The result includes every date and `canBook` for the whole series. Preview
+places no holds. If cached calendar data cannot establish availability, the
+tool reports `calendar_sync_unavailable`. While recurring bookings are
+disabled, it reports `recurrence_not_supported` with `isError: true`.
+The equivalent CLI command is `series preview`.
+
+中文：`preview_booking_series` 接受个人 `handle` 或区分大小写的团队 `teamSlug`，
+以及活动 `slug`。首场时间须包含活动时区对应的数字 UTC 偏移。工具返回所有日期，
+与时段查询共享限额。功能关闭时返回 `recurrence_not_supported`。
 
 ## Configure meeting lengths
 

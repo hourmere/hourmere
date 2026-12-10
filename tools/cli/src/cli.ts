@@ -75,6 +75,7 @@ export const COMMANDS = {
   'schedule-availability': 'get_schedule_availability',
   'save-availability': 'save_schedule_availability',
   slots: 'find_available_slots',
+  'series preview': 'preview_booking_series',
   'open-time-snippet': 'generate_open_time_snippet',
   'troubleshoot-availability': 'troubleshoot_availability',
   book: 'create_booking',
@@ -125,6 +126,7 @@ export const REST_COMMANDS = { 'branding upload': 'POST /api/v1/branding/logo' }
 
 export const HELP = `Usage: hourmere COMMAND [--input FILE|-] [--output FILE] [--url ORIGIN]
        hourmere slots|book|reschedule [--duration-minutes MINUTES] [other options]
+       hourmere series preview --input FILE|- [--output FILE] [--url ORIGIN]
        hourmere polls list|get|results|close|cancel|delete|finalize --input -
        hourmere polls create|invite|resend-invitation|remove-voter|remove-unverified|rotate-link --input -
        hourmere polls view|join|recover|verify|vote|withdraw|reminder-opt-out --input -
@@ -267,6 +269,10 @@ Pricing: create-event/update-event accept payment {currency,prices: [{durationMi
 For recurrence, create-event/update-event accept {timeZone,allowedPatterns,maxOccurrences} or null in JSON.
 maxOccurrences defaults to 12. A changed non-null value returns recurrence_not_supported while
 recurring bookings are disabled. slots includes eventType.recurrence when the event offers recurring bookings.
+series preview takes JSON with slug, exactly one of handle or teamSlug, firstLocalStart with a numeric
+UTC offset, rule {pattern,count,ordinal?,weekday?} and optional durationMinutes. It checks all dates
+without reserving time. Accepts read, bookings or full keys. While recurring bookings are off on the
+instance, it returns recurrence_not_supported.
 After booking: create-event/update-event accept --success-redirect-url URL,
                --success-redirect-parameters NAME,... (empty string clears the list),
                --success-redirect-include-invitee-personal-data true|false,
@@ -328,6 +334,7 @@ function parse(argv: readonly string[]): Options {
           first === 'webhooks' ||
           first === 'slack' ||
           first === 'workflows' ||
+          first === 'series' ||
           first === 'routing-forms' ||
           first === 'scim-team-mappings' ||
           first === 'audit-log'

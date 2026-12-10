@@ -27,6 +27,8 @@ import {
   MAX_SLOT_RANGE_DAYS,
   type PublicContext,
   prepareBookingExport,
+  previewPublicBookingSeries,
+  previewPublicTeamBookingSeries,
   type RecurringBookingAdmissionDeps,
   type RoutingContinuationContext,
   requestReschedule,
@@ -57,6 +59,8 @@ import {
   SelectedDurationMinutes,
 } from '../routes/bookings.ts'
 import {
+  BookingSeriesPreview,
+  BookingSeriesPreviewInput,
   bookRoutingContinuation,
   CreateBooking,
   PageParams,
@@ -72,6 +76,10 @@ const handle = PageParams.shape.handle.openapi({
 })
 const slug = PageParams.shape.slug.openapi({
   description: 'The event type: the second path segment of the booking link',
+})
+const teamSlug = z.string().min(1).max(64).optional().openapi({
+  description:
+    'Exact-case team organization slug from /team/{teamSlug}/{slug}; give exactly one of handle or teamSlug',
 })
 
 const manageToken = z.string().openapi({
@@ -95,10 +103,7 @@ const FindSlotsInput = z
       .optional()
       .describe('Selected event location; keep unchanged while paging and pass to create_booking.'),
     handle: handle.optional(),
-    teamSlug: z.string().min(1).max(64).optional().openapi({
-      description:
-        'Exact-case team organization slug from /team/{teamSlug}/{slug}; give exactly one of handle or teamSlug',
-    }),
+    teamSlug,
     slug,
     durationMinutes: SelectedDurationMinutes.optional().openapi({
       description:
@@ -152,14 +157,19 @@ const FindSlotsOutput = z.object({
   }),
 })
 
+const PreviewSeriesInput = BookingSeriesPreviewInput.extend({
+  handle: handle.optional(),
+  teamSlug,
+  slug,
+}).refine((v) => (v.handle === undefined) !== (v.teamSlug === undefined), {
+  message: 'Give exactly one of handle or teamSlug',
+})
+
 // The REST body's fields, after the page they belong to.
 const CreateBookingInput = z
   .strictObject({
     handle: handle.optional(),
-    teamSlug: z.string().min(1).max(64).optional().openapi({
-      description:
-        'Exact-case team organization slug from /team/{teamSlug}/{slug}; give exactly one of handle or teamSlug',
-    }),
+    teamSlug,
     slug: slug.optional(),
     oneTimeToken: z
       .string()
@@ -413,6 +423,35 @@ export function bookingTools({
           localEnd: localTime(s.end, timeZone),
         })),
       }
+    },
+  })
+
+  const previewBookingSeries = defineTool({
+    name: 'preview_booking_series',
+    scopeModes: ['personal', 'team'],
+    scopeMode: (args) =>
+      typeof args === 'object' && args !== null && 'teamSlug' in args ? 'team' : 'personal',
+    title: 'Preview a booking series',
+    description:
+      'Checks every date in a recurring booking request without placing a hold. Give exactly one of handle or teamSlug from the event booking link, together with slug. Use eventType.recurrence from find_available_slots for the allowed patterns, maximum count and governing time zone. Include the numeric UTC offset for firstLocalStart in that time zone. Review all returned dates and availability before proceeding. Returns recurrence_not_supported while recurring bookings are disabled on the instance.',
+    input: PreviewSeriesInput,
+    output: BookingSeriesPreview,
+    privateInput: () => true,
+    privateValidationMessage: 'Invalid series preview request',
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    checkRateLimit(call) {
+      call.rateLimit(slotsLimit)
+    },
+    async run({ handle, teamSlug, ...input }, call) {
+      const context = publicContext(call.caller)
+      if (teamSlug !== undefined)
+        return previewPublicTeamBookingSeries(context, { handle: teamSlug, ...input })
+      return previewPublicBookingSeries(context, { handle: handle as string, ...input })
     },
   })
 
@@ -823,6 +862,7 @@ export function bookingTools({
 
   return [
     findAvailableSlots,
+    previewBookingSeries,
     createBooking,
     rescheduleBooking,
     requestRescheduleTool,

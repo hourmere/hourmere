@@ -51,8 +51,9 @@ describe.skipIf(!serverUrl)('MCP with real API keys and bookings', () => {
     rateLimits: BookingToolsDeps['rateLimits'] = {},
     automaticMeet = false,
     bookingMaxInviteeReschedules?: number,
-    automaticZoom = false,
+    features: Pick<BookingToolsDeps, 'automaticZoom' | 'recurringBookingsEnabled'> = {},
   ) {
+    const { automaticZoom, recurringBookingsEnabled } = features
     const limits = { page: plenty, slots: plenty, book: plenty, manage: plenty, ...rateLimits }
     return createApp({
       checkDb: async () => {},
@@ -60,7 +61,14 @@ describe.skipIf(!serverUrl)('MCP with real API keys and bookings', () => {
       resolveCaller: createCallerResolver({ auth, db }),
       publicUrl: PUBLIC_URL,
       routes: [
-        publicRoutes({ db, now: () => NOW, rateLimits: limits, automaticMeet, automaticZoom }),
+        publicRoutes({
+          db,
+          now: () => NOW,
+          rateLimits: limits,
+          automaticMeet,
+          automaticZoom,
+          recurringBookingsEnabled,
+        }),
         bookingRoutes({
           db,
           now: () => NOW,
@@ -80,6 +88,7 @@ describe.skipIf(!serverUrl)('MCP with real API keys and bookings', () => {
             automaticMeet,
             automaticZoom,
             bookingMaxInviteeReschedules,
+            recurringBookingsEnabled,
           }),
         ],
       }),
@@ -337,7 +346,7 @@ describe.skipIf(!serverUrl)('MCP with real API keys and bookings', () => {
         })
         .returning('id')
         .executeTakeFirstOrThrow()
-      const enabled = appWith({}, true, undefined, true)
+      const enabled = appWith({}, true, undefined, { automaticZoom: true })
       const options = [
         { id: 'office', kind: 'in_person', address: 'Private acceptance office', isDefault: true },
         { id: 'phone', kind: 'phone', number: '+14155550127' },
@@ -1255,6 +1264,120 @@ describe.skipIf(!serverUrl)('MCP with real API keys and bookings', () => {
         headers: { authorization: `Bearer ${limited.key}` },
       })
       expect(rest.status).toBe(429)
+    })
+  })
+
+  describe('preview_booking_series', () => {
+    const body = {
+      firstLocalStart: '2026-11-02T09:00:00+01:00',
+      rule: { pattern: 'weekly', count: 3 },
+    }
+
+    it('advertises the read tool while admission is off and refuses both modes', async () => {
+      const client = await connect(agent.key)
+      try {
+        const { tools } = await client.listTools()
+        const tool = tools.find(({ name }) => name === 'preview_booking_series')
+        expect(tool?.description).toContain('recurrence_not_supported')
+        expect(tool?.annotations).toMatchObject({ readOnlyHint: true, openWorldHint: false })
+        for (const target of [{ handle: 'ada' }, { teamSlug: 'Example-team' }]) {
+          const result = await client.callTool({
+            name: 'preview_booking_series',
+            arguments: { ...target, slug: 'intro', ...body },
+          })
+          expect(errorOf(result as ToolResult)).toEqual({ error: 'recurrence_not_supported' })
+        }
+      } finally {
+        await client.close()
+      }
+    })
+
+    it('returns the same complete preview as REST for either direct hidden link', async () => {
+      const host = await f.host({ name: 'Series host', handle: 'series-preview-host' })
+      await f.schedule(host.userId, { overrides: [{ date: '2026-11-09', intervals: [] }] })
+      const teamSlug = 'Preview-Team'
+      const teamId = await f.organization(teamSlug)
+      await f.member(host.userId, teamId, 'owner')
+      const slug = 'preview-event'
+      const personal = await f.eventType(host.organizationId, host.userId, { slug })
+      const team = await f.eventType(teamId, null, { slug, hosts: [{ userId: host.userId }] })
+      await db
+        .updateTable('event_types')
+        .set({
+          is_hidden: true,
+          recurrence: JSON.stringify({
+            timeZone: 'Europe/Berlin',
+            allowedPatterns: ['weekly'],
+            maxOccurrences: 3,
+          }),
+        })
+        .where('id', 'in', [personal, team])
+        .execute()
+      const enabled = appWith({}, false, undefined, { recurringBookingsEnabled: true })
+      const tool = 'preview_booking_series'
+      for (const [target, prefix] of [
+        [{ handle: host.handle }, host.handle],
+        [{ teamSlug }, `teams/${teamSlug}`],
+      ] as const) {
+        const result = ok(await call(tool, { ...target, slug, ...body }, agent.key, enabled))
+        const response = await enabled.request(`/api/v1/public/${prefix}/${slug}/series-preview`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+        expect(response.status).toBe(200)
+        expect(result).toEqual(await response.json())
+        expect(result).toMatchObject({
+          canBook: false,
+          timeZone: 'Europe/Berlin',
+          occurrences: [
+            { ordinal: 1, start: '2026-11-02T08:00:00Z', available: true },
+            { ordinal: 2, start: '2026-11-09T08:00:00Z', available: false, reason: 'unavailable' },
+            { ordinal: 3, start: '2026-11-16T08:00:00Z', available: true },
+          ],
+        })
+      }
+      expect(
+        errorOf(
+          await call(tool, { teamSlug: teamSlug.toLowerCase(), slug, ...body }, agent.key, enabled),
+        ).error,
+      ).toBe('event_type_not_found')
+      expect(
+        errorOf(
+          await call(tool, { handle: host.handle, teamSlug, slug, ...body }, agent.key, enabled),
+        ),
+      ).toEqual({ error: 'invalid_request', message: 'Invalid series preview request' })
+
+      await f.calendarBusy(host.userId, [], { now: NOW.subtract({ hours: 1 }) })
+      expect(
+        errorOf(await call(tool, { handle: host.handle, slug, ...body }, agent.key, enabled)),
+      ).toEqual({
+        error: 'calendar_sync_unavailable',
+      })
+    })
+
+    it('counts previews against the shared per-user slot limiter', async () => {
+      const limited = appWith({ slots: { limit: 1, windowSeconds: 60 } })
+      const args = { handle: 'ada', slug: 'intro', ...body }
+      expect(errorOf(await call('preview_booking_series', args, adaKey.key, limited)).error).toBe(
+        'recurrence_not_supported',
+      )
+      expect(
+        errorOf(
+          await call(
+            'find_available_slots',
+            {
+              handle: args.handle,
+              slug: args.slug,
+              timeZone: 'Europe/Berlin',
+              startDate: '2026-11-02',
+              endDate: '2026-11-02',
+            },
+            adaKey.key,
+            limited,
+          ),
+        ).error,
+      ).toBe('rate_limited')
     })
   })
 

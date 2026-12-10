@@ -126,6 +126,7 @@ for the MCP envelope. The server enforces the tool's full schema and domain rule
 | `schedules` | `list_schedules` | optional `limit`, `after` |
 | `schedule` | `get_schedule` | `id` from `schedules` |
 | `slots` | `find_available_slots` | `handle` or `teamSlug`, `slug`, `timeZone`, `startDate`, `endDate`; optional `durationMinutes`, `maxSlots`, `after` |
+| `series preview` | `preview_booking_series` | `handle` or `teamSlug`, `slug`, `firstLocalStart`, `rule`; optional `durationMinutes`; [series preview](#preview-a-booking-series) |
 | `troubleshoot-availability` | `troubleshoot_availability` | `eventTypeId`, `date`; optional `timeZone`, `durationMinutes` |
 | `open-time-snippet` | `generate_open_time_snippet` | exactly one of `eventTypeId`, `slug`; `from`, `to`; optional `count`, `locale`, `displayTimeZone`, `durationMinutes` |
 | `book` | `create_booking` | `handle` or `teamSlug`, `slug`, `start`, `invitee`, **`idempotencyKey`**; optional `durationMinutes`, `responses`, `guests` |
@@ -434,6 +435,32 @@ There is currently no event-type deletion MCP tool or CLI command. See
 
 中文：三个接口均需明确传入创建字段，不套用网页的链接建议或已连接会议服务默认值。
 用 `isActive` 启停不会取消已有预约；删除仅支持网页确认或 REST，目前没有 MCP／CLI 删除命令。
+
+## Preview a booking series
+
+`hourmere series preview --input FILE|-` accepts a `read`, `bookings` or `full` key.
+Use `handle` and `slug` from a personal booking link, or the exact-case `teamSlug` and
+`slug` from a team link. When available, `slots` reports the event's `eventType.recurrence`
+with its governing time zone, allowed patterns and occurrence limit.
+
+```sh
+printf '%s\n' '{"handle":"ada","slug":"coaching","firstLocalStart":"2027-02-02T09:00:00-05:00","rule":{"pattern":"weekly","count":6},"durationMinutes":30}' | hourmere series preview --input -
+```
+
+Give `firstLocalStart` with the numeric UTC offset for the event's recurrence zone on
+the first date. The rule takes `weekly`, `fortnightly` or `monthly_weekday` and a `count`
+that includes the first date. For `monthly_weekday`, also pass `ordinal` (`1`–`4` or
+`"last"`) and ISO `weekday` (`1`–`7`). Omit `durationMinutes` to use the event's default.
+
+The preview returns availability for every requested date, `canBook` for the series,
+and the event's governing zone. Previewing reserves no time. If stale calendar data
+prevents a result, the CLI returns `calendar_sync_unavailable` on stderr and exits 1.
+While recurring bookings are off, it exits 1 with `recurrence_not_supported`.
+
+中文：`series preview --input FILE|-` 可用 `read`、`bookings` 或 `full` 密钥，返回周期内所有日期的可用性，
+不会占位。个人链接用 `handle`，团队链接用区分大小写的 `teamSlug`，两者均需传入 `slug`、
+带数字 UTC 偏移的 `firstLocalStart` 和包含 `pattern` 与 `count` 的 `rule`。实例关闭周期预约时返回
+`recurrence_not_supported`，日历数据过期且无法判断可用性时返回 `calendar_sync_unavailable`。
 
 ## Configure meeting lengths
 

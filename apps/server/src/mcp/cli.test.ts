@@ -106,7 +106,7 @@ describe.skipIf(!bootstrap)('CLI through HTTP and PostgreSQL', () => {
         let returnedTokenCount = 0
         const code = await runCli({
           argv: [
-            command,
+            ...command.split(' '),
             '--input',
             '-',
             ...(options.output ? ['--output', options.output] : []),
@@ -402,6 +402,18 @@ describe.skipIf(!bootstrap)('CLI through HTTP and PostgreSQL', () => {
       expect(slots.data.eventType).not.toHaveProperty('recurrence')
       expect(slots.data.slots).toHaveLength(2)
       expect(typeof slots.data.nextAfter).toBe('string')
+      expect(
+        await run(
+          'series preview',
+          {
+            handle: 'cli-host',
+            slug: 'intro',
+            firstLocalStart: '2026-11-02T09:00:00-05:00',
+            rule: { pattern: 'fortnightly', count: 3 },
+          },
+          { key: readKey.key },
+        ),
+      ).toMatchObject({ code: 1, error: { error: 'recurrence_not_supported' } })
       expect(await run('update-event', { id: event, recurrence: null })).toMatchObject({
         code: 0,
         data: { recurrence: null },

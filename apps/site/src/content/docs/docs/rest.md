@@ -319,6 +319,19 @@ details. Add `durationMinutes=<allowed length>` to the slots query and the same 
 default `durationMinutes`; a length outside the allowed list returns `400 invalid_duration`.
 The personal and `/api/v1/public/teams/{handle}/{slug}` endpoints share this contract.
 
+## Preview recurring dates
+
+Use `POST /api/v1/public/{handle}/{slug}/series-preview` for a personal link
+or `POST /api/v1/public/teams/{handle}/{slug}/series-preview` for a team link.
+Send the first local start with its numeric UTC offset, the recurrence rule
+and an optional duration. The response lists every date in the event's zone.
+Both operations are booking reads and share the slots rate limit. While
+recurring bookings are off, they return 400 `recurrence_not_supported`.
+[Request and response details](/docs/api-conventions#preview-recurring-bookings).
+
+中文：个人和团队链接都提供周期日期预览，返回活动时区中的每个日期。
+实例关闭周期预约时，两条接口都返回 400 `recurrence_not_supported`。
+
 ## Create and manage one booking
 
 For reporting, [export bookings as CSV](/docs/booking-export) using

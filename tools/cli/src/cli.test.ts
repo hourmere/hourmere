@@ -445,6 +445,82 @@ describe('CLI transport and arguments', () => {
     ).rejects.toMatchObject({ name: 'AssertionError' })
   })
 
+  const seriesPreviewInput = {
+    slug: 'coaching',
+    firstLocalStart: '2027-02-02T09:00:00-05:00',
+    rule: { pattern: 'weekly', count: 2 },
+    durationMinutes: 30,
+  }
+
+  it.each([{ handle: 'ada' }, { teamSlug: 'Public-Team' }])(
+    'previews every occurrence using the MCP arguments for %j',
+    async (target) => {
+      const input = { ...target, ...seriesPreviewInput }
+      const preview = {
+        canBook: false,
+        timeZone: 'America/New_York',
+        eventRevision: '1',
+        checkedAt: '2027-01-01T14:00:00Z',
+        occurrences: [
+          {
+            ordinal: 1,
+            localStart: '2027-02-02T09:00:00',
+            start: '2027-02-02T14:00:00Z',
+            end: '2027-02-02T14:30:00Z',
+            offset: '-05:00',
+            available: true,
+          },
+          {
+            ordinal: 2,
+            localStart: '2027-02-09T09:00:00',
+            start: '2027-02-09T14:00:00Z',
+            end: '2027-02-09T14:30:00Z',
+            offset: '-05:00',
+            available: false,
+            reason: 'unavailable',
+          },
+        ],
+      }
+      const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+        expect(JSON.parse(String(init?.body)).params).toMatchObject({
+          name: 'preview_booking_series',
+          arguments: input,
+        })
+        return response(preview)
+      })
+      const result = await run(['series', 'preview', '--input', '-'], input, { fetch: fetcher })
+      expect(result.code).toBe(0)
+      expect(JSON.parse(result.stdout)).toEqual(preview)
+      expect(fetcher).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it.each(['recurrence_not_supported', 'calendar_sync_unavailable'])(
+    'reports the safe series preview error %s',
+    async (error) => {
+      const fetcher = vi.fn<typeof fetch>(async () =>
+        Response.json({
+          jsonrpc: '2.0',
+          id: 1,
+          result: {
+            isError: true,
+            content: [{ type: 'text', text: JSON.stringify({ error, message: 'Private text' }) }],
+          },
+        }),
+      )
+      const result = await run(
+        ['series', 'preview', '--input', '-'],
+        { handle: 'ada', ...seriesPreviewInput },
+        { fetch: fetcher },
+      )
+      expect(result.code).toBe(1)
+      expect(result.stdout).toBe('')
+      expect(JSON.parse(result.stderr)).toMatchObject({ error })
+      expect(result.stderr).not.toContain('Private text')
+      expect(fetcher).toHaveBeenCalledTimes(1)
+    },
+  )
+
   async function verifyRedirectFlags(runner = runCli) {
     for (const command of ['create-event', 'update-event']) {
       const redirect = {

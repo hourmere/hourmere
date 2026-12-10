@@ -2,6 +2,7 @@ import { createRoute, z } from '@hono/zod-openapi'
 import { PAYMENT_CURRENCIES } from '@hourmere/core/payment'
 import type { Db } from '@hourmere/db'
 import {
+  assertRecurringBookingAdmission,
   type BookingNotifier,
   type BookingOrigin,
   cancelPublicCheckout,
@@ -18,9 +19,13 @@ import {
   listPublicSlots,
   listPublicTeamSlots,
   MAX_GUESTS,
+  MAX_RECURRING_OCCURRENCES,
   MAX_SLOT_RANGE_DAYS,
+  MIN_RECURRING_OCCURRENCES,
   type PaymentProvider,
   type PublicContext,
+  previewPublicBookingSeries,
+  previewPublicTeamBookingSeries,
   type RecurringBookingAdmissionDeps,
   type RoutingContinuationContext,
   recurrenceSchema,
@@ -33,7 +38,7 @@ import { routeBodyLimit } from '../body-limit.ts'
 import { localeDescription } from '../i18n/locale-description.ts'
 import { ErrorBody, json, Question, type RouteModule } from '../openapi.ts'
 import { createRateLimiter, PUBLIC_RATE_LIMITS, type RateLimit, rateLimit } from '../rate-limit.ts'
-import { publicBookingAuditOrigin, routedBookingAuditOrigin } from '../rest-scopes.ts'
+import { featureGate, publicBookingAuditOrigin, routedBookingAuditOrigin } from '../rest-scopes.ts'
 import {
   Booking,
   BookingWithToken,
@@ -65,6 +70,105 @@ export const PublicBookingResult = BookingWithToken.extend({
         'Present only after successful creation of a booking with saved redirect settings. Show the normal confirmation and an explicit Continue link; do not automatically navigate.',
     }),
 }).openapi('PublicBookingResult')
+
+const RecurrencePattern = recurrenceSchema.shape.allowedPatterns.element
+const OccurrenceCount = {
+  minimum: MIN_RECURRING_OCCURRENCES,
+  maximum: MAX_RECURRING_OCCURRENCES,
+}
+const MonthlyOrdinal = z.union([
+  z.literal(1),
+  z.literal(2),
+  z.literal(3),
+  z.literal(4),
+  z.literal('last'),
+])
+
+// The service checks the rule values and their combinations, so semantic failures use
+// invalid_recurrence on both REST and MCP.
+export const BookingSeriesPreviewInput = z.strictObject({
+  firstLocalStart: z.string().openapi({
+    description:
+      'First local start with a required numeric UTC offset valid in the event time zone.',
+    example: '2027-02-02T09:00:00-05:00',
+  }),
+  rule: z.strictObject({
+    pattern: z.string().openapi({ enum: RecurrencePattern.options }),
+    count: z.number().openapi({
+      type: 'integer',
+      ...OccurrenceCount,
+      description: `Whole number from ${MIN_RECURRING_OCCURRENCES} to ${MAX_RECURRING_OCCURRENCES}, including the first date. The event may set a lower maximum.`,
+    }),
+    ordinal: z
+      .union([
+        z.number().openapi({ type: 'integer', enum: [1, 2, 3, 4] }),
+        z.string().openapi({ enum: ['last'] }),
+      ])
+      .optional()
+      .openapi({
+        description: '1, 2, 3, 4 or "last" for monthly_weekday. Omit for other patterns.',
+      }),
+    weekday: z.number().optional().openapi({
+      type: 'integer',
+      minimum: 1,
+      maximum: 7,
+      description:
+        'ISO weekday, 1 for Monday through 7 for Sunday. Required for monthly_weekday only.',
+    }),
+  }),
+  durationMinutes: SelectedDurationMinutes.optional().openapi({
+    description: 'An offered meeting length in minutes. Omit to use the event’s default.',
+  }),
+})
+
+export const BookingSeriesPreview = z
+  .object({
+    canBook: z.boolean(),
+    timeZone: z.string().openapi({ description: 'The event’s governing IANA time zone.' }),
+    eventRevision: z.string().openapi({ description: 'Opaque revision of the event settings.' }),
+    checkedAt: Instant,
+    rule: z.discriminatedUnion('pattern', [
+      z.object({
+        pattern: z.enum(['weekly', 'fortnightly']),
+        count: z.int().min(OccurrenceCount.minimum).max(OccurrenceCount.maximum),
+      }),
+      z.object({
+        pattern: z.literal('monthly_weekday'),
+        count: z.int().min(OccurrenceCount.minimum).max(OccurrenceCount.maximum),
+        ordinal: MonthlyOrdinal,
+        weekday: z.int().min(1).max(7),
+      }),
+    ]),
+    durationMinutes: SelectedDurationMinutes.openapi({
+      description: 'The selected meeting length in minutes applied to every occurrence.',
+    }),
+    occurrences: z
+      .array(
+        z.object({
+          ordinal: z.int().min(1).max(MAX_RECURRING_OCCURRENCES),
+          localStart: z
+            .string()
+            .openapi({ description: 'Wall-clock start in the event time zone.' }),
+          start: Instant.nullable(),
+          end: Instant.nullable(),
+          offset: z
+            .string()
+            .nullable()
+            .openapi({ description: 'Numeric UTC offset at the start.' }),
+          available: z.boolean(),
+          reason: z.string().optional().openapi({
+            description:
+              'Safe availability reason, such as unavailable, nonexistent_local_time or outside_booking_window.',
+          }),
+        }),
+      )
+      .min(MIN_RECURRING_OCCURRENCES)
+      .max(MAX_RECURRING_OCCURRENCES),
+    seriesReason: z.string().optional().openapi({
+      description: 'A series-wide availability reason, such as no_common_host.',
+    }),
+  })
+  .openapi('BookingSeriesPreview')
 
 export const PublicEventType = z
   .object({
@@ -388,6 +492,7 @@ export const PageParams = z.object({
  * (Long text answers come to at most 20 × 5000 × 6 = 600 KB.) Rounded up.
  */
 export const BOOKING_BODY_LIMIT = 2 * 1024 * 1024
+const SERIES_PREVIEW_BODY_LIMIT = 4096
 
 const error = (description: string) => ({ description, content: json(ErrorBody) })
 const rateLimited = error('Too many requests from this address (`rate_limited`); see Retry-After')
@@ -471,6 +576,7 @@ export function publicRoutes({
       ? { ...publicDeps, scimResourcesEnabled: true }
       : publicDeps
     const paymentCtx = { ...ctx, paidBookingsEnabled, paymentProvider, paymentStatusSecret }
+    const seriesPreviewGate = featureGate(() => assertRecurringBookingAdmission(ctx))
     for (const action of ['status', 'cancel'] as const) {
       app.openapi(
         createRoute({
@@ -685,6 +791,7 @@ export function publicRoutes({
         team: true,
         get: getPublicTeamEventType,
         slots: listPublicTeamSlots,
+        preview: previewPublicTeamBookingSeries,
         book: createPublicTeamBooking,
       },
       {
@@ -692,6 +799,7 @@ export function publicRoutes({
         team: false,
         get: getPublicEventType,
         slots: listPublicSlots,
+        preview: previewPublicBookingSeries,
         book: createPublicBooking,
       },
     ]) {
@@ -761,6 +869,52 @@ export function publicRoutes({
             locationOptionId,
           })
           return c.json({ data: slots }, 200)
+        },
+      )
+
+      app.openapi(
+        createRoute({
+          method: 'post',
+          path: `${target.prefix}/{handle}/{slug}/series-preview`,
+          operationId: target.team
+            ? 'createPublicTeamBookingSeriesPreview'
+            : 'createPublicBookingSeriesPreview',
+          tags: ['Public'],
+          summary: 'Preview recurring dates (unavailable until recurring bookings are enabled)',
+          description:
+            'Checks all requested dates against cached availability without reserving them. Uses the event’s saved time zone. An optional bearer API key requires read, bookings or full scope. Returns recurrence_not_supported while recurring bookings are off.',
+          security: routedSecurity,
+          middleware: [slotsLimit, routeBodyLimit(SERIES_PREVIEW_BODY_LIMIT), seriesPreviewGate],
+          request: {
+            params: target.team ? PageParams.extend(PublicTeamParams.shape) : PageParams,
+            body: { content: json(BookingSeriesPreviewInput), required: true },
+          },
+          responses: {
+            200: {
+              description: 'All requested dates in order, with their safe availability results',
+              content: json(BookingSeriesPreview),
+            },
+            400: error(
+              'invalid_request, invalid_recurrence, invalid_duration or recurrence_not_supported',
+            ),
+            404: eventTypeNotFound,
+            409: error('calendar_sync_unavailable: current availability could not be determined'),
+            413: error('payload_too_large: request body exceeds 4096 bytes'),
+            429: rateLimited,
+            503: error(
+              'series_check_unavailable: event policy changed during the check or the check exceeded its work budget',
+            ),
+          },
+        }),
+        async (c) => {
+          const preview = await target.preview(ctx, {
+            ...c.req.valid('param'),
+            ...c.req.valid('json'),
+          })
+          return c.json(BookingSeriesPreview.parse(preview), 200)
+        },
+        (result, c) => {
+          if (!result.success) return c.json({ error: 'invalid_request' }, 400)
         },
       )
 

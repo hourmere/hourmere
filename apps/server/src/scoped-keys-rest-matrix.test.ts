@@ -82,10 +82,12 @@ const classes = {
     'GET /api/v1/public/-/routing/teams/{teamSlug}/{slug}',
     'GET /api/v1/public/{handle}/{slug}',
     'GET /api/v1/public/{handle}/{slug}/slots',
+    'POST /api/v1/public/{handle}/{slug}/series-preview',
     'POST /api/v1/public/checkout/status',
     'GET /api/v1/public/teams/{handle}/{slug}',
     'GET /api/v1/public/teams/{handle}',
     'GET /api/v1/public/teams/{handle}/{slug}/slots',
+    'POST /api/v1/public/teams/{handle}/{slug}/series-preview',
   ],
   booking_write: [
     'POST /api/v1/meeting-polls',
@@ -853,7 +855,13 @@ describe.skipIf(!process.env.DATABASE_URL)(
           payload = { noShow: true }
         }
         if (template.endsWith('/slots')) path += `?start=${start}&end=${end}`
-        if (method === 'POST') {
+        if (template.endsWith('/series-preview')) {
+          payload = {
+            firstLocalStart: start.replace('Z', '+00:00'),
+            rule: { pattern: 'weekly', count: 2 },
+          }
+          expectedStatus = 400
+        } else if (method === 'POST') {
           cleanupEvent = await f.eventType(
             team ? teamId : owner.organization.id,
             team ? null : owner.user.id,
@@ -1266,6 +1274,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
             expect(await response.json()).toMatchObject({ error: 'paid_bookings_disabled' })
           } else if (operation.startsWith('POST /api/v1/public/checkout/')) {
             expect(await response.json()).toMatchObject({ error: 'payment_checkout_not_found' })
+          } else if (operation.endsWith('/series-preview')) {
+            expect(await response.json()).toMatchObject({ error: 'recurrence_not_supported' })
           } else if (operation.includes('/meeting-polls/') && response.status === 404) {
             expect(await response.json()).toMatchObject({ error: 'poll_not_found' })
           } else if (response.status !== 204) {

@@ -133,6 +133,7 @@ export interface PublicEventTypeRecord {
   allowedDurationsMinutes: number[]
   payment?: EventPayment | null
   recurrence?: Json | null
+  recurrenceRevision: string
   /** Distance between candidate starts (the duration unless set). */
   slotStepMinutes: number
   configuredSlotStepMinutes: number | null
@@ -207,6 +208,7 @@ async function findPersonalEventType(
       'et.allowed_durations_minutes',
       'et.payment',
       'et.recurrence',
+      'et.recurrence_revision',
       'et.slot_step_minutes',
       'et.minimum_notice_minutes',
       'et.booking_window_days',
@@ -269,6 +271,7 @@ async function findPersonalEventType(
     allowedDurationsMinutes: row.allowed_durations_minutes,
     payment: row.payment as EventPayment | null,
     recurrence: row.recurrence,
+    recurrenceRevision: row.recurrence_revision,
     slotStepMinutes: row.slot_step_minutes ?? row.duration_minutes,
     configuredSlotStepMinutes: row.slot_step_minutes,
     minimumNoticeMinutes: row.minimum_notice_minutes,
@@ -400,6 +403,7 @@ async function findTeamEventType(
     allowedDurationsMinutes: row.allowed_durations_minutes,
     payment: row.payment as EventPayment | null,
     recurrence: row.recurrence,
+    recurrenceRevision: row.recurrence_revision,
     slotStepMinutes: row.slot_step_minutes ?? row.duration_minutes,
     configuredSlotStepMinutes: row.slot_step_minutes,
     minimumNoticeMinutes: row.minimum_notice_minutes,

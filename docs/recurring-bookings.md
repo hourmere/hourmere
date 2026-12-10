@@ -848,8 +848,8 @@ containing the files. All addresses and links use a reserved `.invalid` domain.
 
 ## REST, MCP and CLI proposal
 
-The Configure and Discover allowed rules rows describe the event-type interfaces. The
-series operations below remain proposals. Use `/api/v1`, shared scheduling services and
+The Configure, Discover allowed rules and Preview rows describe the implemented interfaces.
+Recurring booking remains hard-off. Use `/api/v1`, shared scheduling services and
 OpenAPI `app.openapi()` operations. Responses remain additive/open; clients
 ignore unknown fields and reason strings. Register authorization and interface parity
 mappings together, generate web API types, and preserve existing error shapes from
@@ -900,13 +900,14 @@ Example preview input (the event supplies and validates the governing zone):
 }
 ```
 
-Preview returns 200 with `canBook`, `timeZone`, `eventRevision`, `checkedAt` and the entire
+Preview returns 200 with `canBook`, `timeZone`, `eventRevision`, `checkedAt`, the normalized
+`rule`, the selected `durationMinutes` and the entire
 ordered `occurrences` array: `{ordinal, localStart, start, end, offset, available, reason?}`.
 A gap has null start/end/offset. `reason` is an open string (`unavailable`,
 `nonexistent_local_time`, `outside_booking_window`); no internal busy details. A
 `seriesReason: "no_common_host"` may prevent booking even if every date has some host.
-Unknown readiness returns the existing service error, not `available: false` fabricated
-from a failure. The bounded normalized preview object is submitted as `expectedPreview`
+Unknown calendar readiness returns 409 `calendar_sync_unavailable`. The bounded normalized
+preview object is submitted as `expectedPreview`
 on create with the same rule and normal booking details. It is an equality precondition,
 not a trusted hold or signature; server expansion and locked availability win.
 Compare event revision, governing zone, normalized rule/duration and each ordinal's local

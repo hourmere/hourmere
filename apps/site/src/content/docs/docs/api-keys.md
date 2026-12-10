@@ -288,10 +288,12 @@ return `403 session_required` on refresh.
 | `POST /api/v1/public/checkout/status` | Public or manage token; check a supplied key | `full, read, bookings` |
 | `POST /api/v1/public/checkout/cancel` | Public or manage token; check a supplied key | `full, bookings` |
 | `GET /api/v1/public/{handle}/{slug}/slots` | Public or manage token; check a supplied key | `full, read, bookings` |
+| `POST /api/v1/public/{handle}/{slug}/series-preview` | Public or manage token; check a supplied key | `full, read, bookings` |
 | `GET /api/v1/public/teams/{handle}/{slug}` | Public or manage token; check a supplied key | `full, read, bookings` |
 | `GET /api/v1/public/teams/{handle}` | Public or manage token; check a supplied key | `full, read, bookings` |
 | `POST /api/v1/public/teams/{handle}/{slug}/bookings` | Public or manage token; check a supplied key | `full, bookings` |
 | `GET /api/v1/public/teams/{handle}/{slug}/slots` | Public or manage token; check a supplied key | `full, read, bookings` |
+| `POST /api/v1/public/teams/{handle}/{slug}/series-preview` | Public or manage token; check a supplied key | `full, read, bookings` |
 | `POST /api/v1/public/{handle}/{slug}/waitlist` | Public or manage token; check a supplied key | `full, bookings` |
 | `POST /api/v1/public/{handle}/{slug}/waitlist/resend` | Public or manage token; check a supplied key | `full, bookings` |
 | `POST /api/v1/public/teams/{handle}/{slug}/waitlist` | Public or manage token; check a supplied key | `full, bookings` |
@@ -382,6 +384,8 @@ return `403 session_required` on refresh.
 
 Event-type recurrence writes use the existing `full` scope and role checks. While recurring booking is off, changing `recurrence` to a different non-null value returns `recurrence_not_supported`. Public event metadata and `find_available_slots` (`slots` in the CLI) omit `recurrence` while off.
 
+Series preview is a booking read on REST (both `series-preview` POSTs), MCP (`preview_booking_series`) and CLI (`series preview`). Preview returns `recurrence_not_supported` while recurring booking is off.
+
 | MCP tool | Mode | CLI command | Allowed key scopes |
 | --- | --- | --- | --- |
 | `create_meeting_poll` | — | `polls create` | `full, bookings` |
@@ -439,6 +443,9 @@ Event-type recurrence writes use the existing `full` scope and role checks. Whil
 | `find_available_slots` | — | `slots` | `full, read, bookings` |
 | `find_available_slots` | `personal` | `slots` | `full, read, bookings` |
 | `find_available_slots` | `team` | `slots` | `full, read, bookings` |
+| `preview_booking_series` | — | `series preview` | `full, read, bookings` |
+| `preview_booking_series` | `personal` | `series preview` | `full, read, bookings` |
+| `preview_booking_series` | `team` | `series preview` | `full, read, bookings` |
 | `create_booking` | — | `book` | `full, bookings` |
 | `create_booking` | `personal` | `book` | `full, bookings` |
 | `create_booking` | `team` | `book` | `full, bookings` |

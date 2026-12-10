@@ -260,9 +260,17 @@
     "mcp": "create_booking",
     "cli": "book"
   },
+  "createPublicBookingSeriesPreview": {
+    "mcp": "preview_booking_series",
+    "cli": "series preview"
+  },
   "createPublicTeamBooking": {
     "mcp": "create_booking",
     "cli": "book"
+  },
+  "createPublicTeamBookingSeriesPreview": {
+    "mcp": "preview_booking_series",
+    "cli": "series preview"
   },
   "disconnectCalendarConnection": {
     "exemption": "browser-session-only",

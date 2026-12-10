@@ -356,6 +356,26 @@ value fails with `recurrence_not_supported`, and `slots` omits `eventType.recurr
 传入 `null` 会清除设置。实例关闭周期预约时，修改为不同的非空值会返回
 `recurrence_not_supported`，`slots` 会省略 `eventType.recurrence`。
 
+### Preview a booking series
+
+`hourmere series preview --input FILE|-` uses an existing personal or team booking link
+and accepts `read`, `bookings` or `full` API keys. Pass `handle` for a personal link or
+the exact-case `teamSlug` for a team link, plus `slug`, `firstLocalStart` with a numeric
+UTC offset and `rule` with `pattern` and `count`. For `monthly_weekday`, also pass `ordinal`
+(`1`–`4` or `"last"`) and ISO `weekday` (`1`–`7`). Set `durationMinutes` in the JSON to
+choose an offered length. Use `slots` to read the event's allowed patterns, count limit
+and governing time zone when available.
+
+The response lists every requested date and its availability in the event's recurrence
+zone, with no reservation. While recurring bookings are off on the instance, the command
+returns `recurrence_not_supported` on stderr and exits 1. If cached calendar data is stale
+and availability cannot be determined, it returns `calendar_sync_unavailable`.
+
+中文：`series preview --input FILE|-` 使用个人或团队预约链接，返回周期内所有日期的可用性，
+不会占位。传入 `handle` 或区分大小写的 `teamSlug`、活动 `slug`、带数字 UTC 偏移的
+`firstLocalStart`，以及包含 `pattern` 和 `count` 的 `rule`。实例关闭周期预约时，命令向标准错误输出
+`recurrence_not_supported` 并以状态码 1 退出。
+
 ## Configure meeting lengths
 
 Use `create-event` or `update-event` with a `full` API key to configure event types.
@@ -439,7 +459,7 @@ for editor/REST/MCP examples, HTTPS and local-host policy, sandbox behavior and 
 ## Commands
 
 `whoami`, `profile`, `catalog`, `event`, `create-event`, `duplicate-event`, `update-event`,
-`set-event-notifications`, `schedules`, `schedule`, `slots`, `open-time-snippet`, `book`, `list`, `booking`, `reschedule`,
+`set-event-notifications`, `schedules`, `schedule`, `slots`, `series preview`, `open-time-snippet`, `book`, `list`, `booking`, `reschedule`,
 `cancel`, `request-reschedule`, `booking-attendees`, `set-no-show`, `retry-meeting`,
 `retry-calendar-copy`.
 

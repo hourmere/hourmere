@@ -372,11 +372,17 @@ describe('published API key scope tables', () => {
 
   it.each(documents)('$path publishes recurrence scope and admission', ({ document, section }) => {
     expect(document).toContain('a different non-null value returns `recurrence_not_supported`')
+    expect(document).toContain(
+      'Preview returns `recurrence_not_supported` while recurring booking is off.',
+    )
     expect(document).toContain('| `create_event_type` | — | `create-event` | `full` |')
     expect(document).toContain('| `update_event_type` | — | `update-event` | `full` |')
     for (const mode of ['personal', 'team']) {
       expect(document).toContain(
         `| \`find_available_slots\` | \`${mode}\` | \`slots\` | \`full, read, bookings\` |`,
+      )
+      expect(document).toContain(
+        `| \`preview_booking_series\` | \`${mode}\` | \`series preview\` | \`full, read, bookings\` |`,
       )
     }
     if (section === 'all') {
@@ -390,6 +396,9 @@ describe('published API key scope tables', () => {
       for (const path of ['/public/{handle}/{slug}', '/public/teams/{handle}/{slug}']) {
         expect(document).toContain(
           `| \`GET /api/v1${path}\` | Public or manage token; check a supplied key | \`full, read, bookings\` |`,
+        )
+        expect(document).toContain(
+          `| \`POST /api/v1${path}/series-preview\` | Public or manage token; check a supplied key | \`full, read, bookings\` |`,
         )
       }
     }

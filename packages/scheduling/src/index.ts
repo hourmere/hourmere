@@ -391,6 +391,7 @@ export {
   TeamReadinessPageSchema,
 } from './readiness.ts'
 export {
+  assertRecurringBookingAdmission,
   RECURRING_BOOKINGS_ENABLED,
   type RecurringBookingAdmissionDeps,
   recurringBookingAdmissionEnabled,
@@ -430,6 +431,7 @@ export {
   recurrenceSchema,
 } from './recurring-event-settings.ts'
 export { bookingPreLockLinks } from './recurring-members.ts'
+export { previewPublicBookingSeries, previewPublicTeamBookingSeries } from './recurring-preview.ts'
 export {
   expandRecurringRule,
   MAX_RECURRING_HORIZON_DAYS,
