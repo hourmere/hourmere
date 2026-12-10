@@ -82,6 +82,7 @@ export interface FixtureApp {
   }) => Promise<string>
   configureGroupSeats: () => Promise<void>
   configureDurations: () => Promise<void>
+  configureRecurrence: () => Promise<void>
   configureSuccessRedirect: (allowEmbedParent: boolean) => Promise<void>
   configureWaitlist: (kind: 'personal' | 'team', enabled?: boolean) => Promise<string>
   waitlistIds: () => Promise<{ eventId: string; bookingId: string }>
@@ -175,6 +176,7 @@ export const test = base.extend<{
   waitlistSmtp: boolean
   paidStripe: boolean
   teamPublicHome: boolean
+  recurringBookingsEnabled: boolean
   teamBookingBulkEnabled: boolean
   teamBookingBulkSmtp: OwnedListener | undefined
 }>({
@@ -188,6 +190,7 @@ export const test = base.extend<{
   waitlistSmtp: [false, { option: true }],
   paidStripe: [false, { option: true }],
   teamPublicHome: [false, { option: true }],
+  recurringBookingsEnabled: [false, { option: true }],
   teamBookingBulkEnabled: [false, { option: true }],
   teamBookingBulkSmtp: async ({ teamBookingBulkEnabled }, use) => {
     const smtp = teamBookingBulkEnabled ? await listenOwned(fakeSmtpServer().server) : undefined
@@ -224,6 +227,7 @@ export const test = base.extend<{
       waitlistSmtp,
       paidStripe,
       teamPublicHome,
+      recurringBookingsEnabled,
       teamBookingBulkSmtp,
     },
     use,
@@ -754,6 +758,7 @@ export const test = base.extend<{
           },
           undefined,
           {
+            ...(recurringBookingsEnabled && { recurringBookingsEnabled }),
             ...(stripe && { stripeTransport: stripe.transport }),
             // Repeated page mounts share one loopback bucket across all apps in a worker.
             ...(uiAudit && { organizationListRateLimitMaxForTests: 20_000 }),
@@ -791,6 +796,15 @@ export const test = base.extend<{
         url,
         parentUrl,
         personalPath: '/fixture-host/call',
+        configureRecurrence: async () => {
+          await db
+            .updateTable('event_types')
+            .set({
+              recurrence: { timeZone: 'UTC', allowedPatterns: ['weekly'], maxOccurrences: 4 },
+            })
+            .where('id', 'in', [personalEvent, roundId])
+            .execute()
+        },
         teamBookingBulk: teamBookingBulkFixture(db, f, team, host.userId, secondHost.userId),
         teamDirectory,
         createReadApiKey: async () => {

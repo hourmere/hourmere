@@ -2,6 +2,8 @@ import type { components } from '../../../apps/web/src/api/schema.d.ts'
 import { revealEventSetting } from '../event-settings.ts'
 import { expect, test } from '../fixtures.ts'
 
+test.use({ recurringBookingsEnabled: true })
+
 test('a team owner can enable and clear recurring bookings in the event editor', async ({
   page,
   app,

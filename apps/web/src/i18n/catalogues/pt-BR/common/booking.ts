@@ -191,4 +191,44 @@ export const booking = {
   'This team has no public events right now.': 'Esta equipe não tem eventos públicos no momento.',
   'This team page is unavailable.': 'Esta página da equipe está indisponível.',
   'Couldn’t load this team page.': 'Não foi possível carregar esta página da equipe.',
+  // Recurring bookings
+  Repeat: 'Repetição',
+  'Does not repeat': 'Sem repetição',
+  Weekly: 'Toda semana',
+  'Every two weeks': 'A cada duas semanas',
+  'Monthly by weekday': 'Todo mês conforme o dia da semana',
+  'Number of occurrences': 'Número de encontros',
+  'Monthly occurrence': 'Posição no mês',
+  'Fourth weekday of the month': 'Quarta vez que esse dia da semana cai no mês',
+  'Last weekday of the month': 'Última vez que esse dia da semana cai no mês',
+  'Preview dates': 'Prévia das datas',
+  'Checking series dates…': 'Verificando as datas da série…',
+  'Check dates again': 'Verificar as datas novamente',
+  'Series dates': 'Datas da série',
+  'Series time zone: {zone}': 'Fuso horário da série: {zone}',
+  'Your time zone: {zone}': 'Seu fuso horário: {zone}',
+  'All dates are available.': 'Todas as datas estão disponíveis.',
+  'Some dates are unavailable. Change your selection and check again.':
+    'Algumas datas estão indisponíveis. Altere sua seleção e verifique novamente.',
+  'No host is available for every date. Change your selection and check again.':
+    'Nenhum anfitrião está disponível em todas as datas. Altere sua seleção e verifique novamente.',
+  'The series preview changed. Check the dates again before booking.':
+    'A prévia da série mudou. Verifique as datas novamente antes de agendar.',
+  'We could not determine availability for this series. Try again.':
+    'Não foi possível verificar a disponibilidade desta série. Tente novamente.',
+  'This series cannot be previewed with those choices. Change your selection and try again.':
+    'Não é possível visualizar a série com essas opções. Altere sua seleção e tente novamente.',
+  Available: 'Disponível',
+  Unavailable: 'Indisponível',
+  'This time does not exist because the clocks change.':
+    'Esse horário não existe por causa da mudança no relógio.',
+  'This date is outside the booking window.': 'Esta data está fora do período de agendamento.',
+  'Confirm series': 'Confirmar série',
+  'Booking series…': 'Agendando a série…',
+  'Series confirmed': 'Série confirmada',
+  'Manage series': 'Gerenciar série',
+  'Check your confirmation email for the link to manage your series.':
+    'Consulte seu e-mail de confirmação para encontrar o link de gerenciamento da série.',
+  'We could not confirm the result. Try again to check the same booking request.':
+    'Não foi possível confirmar o resultado. Tente novamente para verificar a mesma solicitação de agendamento.',
 } as const

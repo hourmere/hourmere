@@ -180,4 +180,43 @@ export const booking = {
   'This team has no public events right now.': '此团队目前没有公开活动。',
   'This team page is unavailable.': '此团队页面暂不可用。',
   'Couldn’t load this team page.': '无法加载此团队页面。',
+  // Recurring bookings
+  Repeat: '重复',
+  'Does not repeat': '不重复',
+  Weekly: '每周',
+  'Every two weeks': '每两周',
+  'Monthly by weekday': '每月按星期重复',
+  'Number of occurrences': '预约次数',
+  'Monthly occurrence': '每月重复时间',
+  'Fourth weekday of the month': '该星期几在当月的第四次',
+  'Last weekday of the month': '该星期几在当月的最后一次',
+  'Preview dates': '预览日期',
+  'Checking series dates…': '正在检查系列预约的日期…',
+  'Check dates again': '重新检查日期',
+  'Series dates': '系列预约日期',
+  'Series time zone: {zone}': '系列预约时区：{zone}',
+  'Your time zone: {zone}': '你的时区：{zone}',
+  'All dates are available.': '所有日期均可预约。',
+  'Some dates are unavailable. Change your selection and check again.':
+    '部分日期无法预约。请调整选择后重新检查。',
+  'No host is available for every date. Change your selection and check again.':
+    '没有主持人能参加所有日期的预约。请调整选择后重新检查。',
+  'The series preview changed. Check the dates again before booking.':
+    '系列预约预览已变更。请在预约前重新检查日期。',
+  'We could not determine availability for this series. Try again.':
+    '暂时无法确认此系列的可预约时间。请重试。',
+  'This series cannot be previewed with those choices. Change your selection and try again.':
+    '无法按当前选择预览此系列预约。请调整选择后重试。',
+  Available: '可用',
+  Unavailable: '不可用',
+  'This time does not exist because the clocks change.': '因时钟拨快，当天没有这个时间。',
+  'This date is outside the booking window.': '此日期不在可预约的日期范围内。',
+  'Confirm series': '确认系列预约',
+  'Booking series…': '正在提交系列预约…',
+  'Series confirmed': '系列预约已确认',
+  'Manage series': '管理系列预约',
+  'Check your confirmation email for the link to manage your series.':
+    '请在确认邮件中查找系列预约的管理链接。',
+  'We could not confirm the result. Try again to check the same booking request.':
+    '暂时无法确认预约结果。请重试以查看同一请求的结果。',
 } as const

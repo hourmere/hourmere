@@ -187,4 +187,44 @@ export const booking = {
   'This team has no public events right now.': 'This team has no public events right now.',
   'This team page is unavailable.': 'This team page is unavailable.',
   'Couldn’t load this team page.': 'Couldn’t load this team page.',
+  // Recurring bookings
+  Repeat: 'Repeat',
+  'Does not repeat': 'Does not repeat',
+  Weekly: 'Weekly',
+  'Every two weeks': 'Every two weeks',
+  'Monthly by weekday': 'Monthly by weekday',
+  'Number of occurrences': 'Number of occurrences',
+  'Monthly occurrence': 'Monthly occurrence',
+  'Fourth weekday of the month': 'Fourth weekday of the month',
+  'Last weekday of the month': 'Last weekday of the month',
+  'Preview dates': 'Preview dates',
+  'Checking series dates…': 'Checking series dates…',
+  'Check dates again': 'Check dates again',
+  'Series dates': 'Series dates',
+  'Series time zone: {zone}': 'Series time zone: {zone}',
+  'Your time zone: {zone}': 'Your time zone: {zone}',
+  'All dates are available.': 'All dates are available.',
+  'Some dates are unavailable. Change your selection and check again.':
+    'Some dates are unavailable. Change your selection and check again.',
+  'No host is available for every date. Change your selection and check again.':
+    'No host is available for every date. Change your selection and check again.',
+  'The series preview changed. Check the dates again before booking.':
+    'The series preview changed. Check the dates again before booking.',
+  'We could not determine availability for this series. Try again.':
+    'We could not determine availability for this series. Try again.',
+  'This series cannot be previewed with those choices. Change your selection and try again.':
+    'This series cannot be previewed with those choices. Change your selection and try again.',
+  Available: 'Available',
+  Unavailable: 'Unavailable',
+  'This time does not exist because the clocks change.':
+    'This time does not exist because the clocks change.',
+  'This date is outside the booking window.': 'This date is outside the booking window.',
+  'Confirm series': 'Confirm series',
+  'Booking series…': 'Booking series…',
+  'Series confirmed': 'Series confirmed',
+  'Manage series': 'Manage series',
+  'Check your confirmation email for the link to manage your series.':
+    'Check your confirmation email for the link to manage your series.',
+  'We could not confirm the result. Try again to check the same booking request.':
+    'We could not confirm the result. Try again to check the same booking request.',
 } as const

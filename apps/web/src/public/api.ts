@@ -14,6 +14,12 @@ export type ManagedBooking = Schemas['ManagedBooking']
 export type BookingWithToken = Schemas['BookingWithToken']
 export type PublicBookingResult = Schemas['PublicBookingResult']
 export type CreateBooking = Schemas['CreateBooking']
+export type BookingSeriesPreview = Schemas['BookingSeriesPreview']
+export type CreateBookingSeries = Schemas['CreateBookingSeries']
+export type BookingSeriesCreation = Schemas['BookingSeriesCreation']
+export type SeriesPreviewInput = Pick<CreateBookingSeries, 'firstLocalStart' | 'rule'> & {
+  durationMinutes: number
+}
 export type RoutingContinuation = Schemas['RoutingContinuation']
 export type RoutedBookingInput = Schemas['RoutedBookingInput']
 export type RoutedBookingResult = Schemas['RoutedBookingResult']
@@ -419,6 +425,50 @@ export async function createBooking(
         }),
   )
   return { result: data, replayed: status === 200 }
+}
+
+export async function previewBookingSeries(
+  handle: string,
+  slug: string,
+  team: boolean,
+  body: SeriesPreviewInput,
+  signal: AbortSignal,
+): Promise<BookingSeriesPreview> {
+  const options = { ...privateRoutingRequest, params: { path: { handle, slug } }, body, signal }
+  const { data } = await call(
+    () =>
+      team
+        ? api.POST('/api/v1/public/teams/{handle}/{slug}/series-preview', options)
+        : api.POST('/api/v1/public/{handle}/{slug}/series-preview', options),
+    signal,
+    true,
+  )
+  if (!data) throw new NetworkError()
+  return data
+}
+
+export async function createBookingSeries(
+  handle: string,
+  slug: string,
+  team: boolean,
+  body: CreateBookingSeries,
+  key: string,
+): Promise<BookingSeriesCreation> {
+  const options = {
+    ...privateRoutingRequest,
+    params: { path: { handle, slug }, header: { 'idempotency-key': key } },
+    body,
+  }
+  const { data } = await call(
+    () =>
+      team
+        ? api.POST('/api/v1/public/teams/{handle}/{slug}/booking-series', options)
+        : api.POST('/api/v1/public/{handle}/{slug}/booking-series', options),
+    undefined,
+    true,
+  )
+  if (!data) throw new NetworkError()
+  return data
 }
 
 export async function startPublicCheckout(

@@ -152,6 +152,18 @@ alternative search. A stale checkout returns a conflict and offers a fresh previ
 losing form data. Readiness errors, loading and unauthorized responses remain unknown, never
 “missing setup.”
 
+On a personal or team booking page that offers recurrence, choose the first appointment, a repeat
+pattern and the total number of appointments, including the first. For a monthly pattern,
+the first date sets the weekday and its position in the month. If it is both the fourth
+and last of that weekday, choose which one to repeat. If the clock repeats a time, choose
+the slot with the UTC offset you want.
+Review every appointment in the preview. It shows availability and the start in both the
+series time zone and your selected time zone. Confirming books the series in one step when
+all appointments can be booked together. If availability changes, check the preview again
+before confirming. If the connection drops during confirmation, retry from the same form
+to recover the result without making a second series. Use the series management link from
+the confirmation or from your confirmation email if the original response was lost.
+
 | Existing behavior | Series decision |
 | --- | --- |
 | Daily/weekly/monthly limits | Each occurrence consumes one booking. Compute cumulative proposed counts against this event's occupying bookings (confirmed, and single-booking `pending_payment` holds before their deadline, as the slot engine counts them) in each host's effective schedule zone (Monday-based weeks and calendar months), not the recurrence/display zone. Check all periods before any insert. |

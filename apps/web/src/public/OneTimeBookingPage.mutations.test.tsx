@@ -25,6 +25,7 @@ import * as details from './BookingDetails.tsx'
 import * as form from './BookingForm.tsx'
 import type { OneTimeBookingPage } from './BookingPage.tsx'
 import * as bookingParts from './BookingPageParts.tsx'
+import * as bookingSeries from './BookingSeries.tsx'
 import * as calendarDates from './calendar.ts'
 import * as checkoutReturn from './checkout-return.ts'
 import * as description from './EventDescription.tsx'
@@ -93,6 +94,7 @@ function pageCopy(text = source): typeof OneTimeBookingPage {
       './BookingDetails.tsx': details,
       './BookingForm.tsx': form,
       './BookingPageParts.tsx': bookingParts,
+      './BookingSeries.tsx': bookingSeries,
       './calendar.ts': calendarDates,
       './checkout-return.ts': checkoutReturn,
       './EventDescription.tsx': description,
