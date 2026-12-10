@@ -848,7 +848,7 @@ containing the files. All addresses and links use a reserved `.invalid` domain.
 
 ## REST, MCP and CLI proposal
 
-The Configure, Discover allowed rules and Preview rows describe the implemented interfaces.
+The Configure, Discover allowed rules, Preview and Create rows describe the implemented interfaces.
 Recurring booking remains hard-off. Use `/api/v1`, shared scheduling services and
 OpenAPI `app.openapi()` operations. Responses remain additive/open; clients
 ignore unknown fields and reason strings. Register authorization and interface parity

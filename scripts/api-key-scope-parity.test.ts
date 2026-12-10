@@ -118,6 +118,28 @@ describe('scope interface parity guard', () => {
     }
   })
 
+  it('classifies both series creation POSTs and MCP modes as booking writes', () => {
+    for (const [mode, path] of [
+      ['personal', '/api/v1/public/{handle}/{slug}/booking-series'],
+      ['team', '/api/v1/public/teams/{handle}/{slug}/booking-series'],
+    ]) {
+      expect(API_KEY_REST_OPERATIONS.find((row) => row.id === `POST ${path}`)).toMatchObject({
+        operationClass: 'booking_write',
+        authentication: 'optional_key',
+        allowedScopes: ['full', 'bookings'],
+      })
+      expect(
+        API_KEY_MCP_OPERATIONS.find(
+          (row) => row.tool === 'create_booking_series' && row.mode === mode,
+        ),
+      ).toMatchObject({
+        operationClass: 'booking_write',
+        allowedScopes: ['full', 'bookings'],
+        rest: [`POST ${path}`],
+      })
+    }
+  })
+
   it('rejects an unclassified REST route', () => verifyMissingRoute(apiKeyScopeParityErrors))
   it('rejects a plain Hono write without OpenAPI registration', () =>
     verifyUndocumentedWrite(apiKeyScopeParityErrors))

@@ -13,6 +13,7 @@ import {
   requireApiKeyOperation,
 } from '@hourmere/auth'
 import {
+  BookingSeriesRateLimitError,
   DomainError,
   type DomainErrorKind,
   EventRecurrenceError,
@@ -106,6 +107,8 @@ export interface Tool<I extends z.ZodType = z.ZodType, O extends z.ZodType = z.Z
   privateInput?(args: unknown): boolean
   /** Static validation wording for private configuration inputs. */
   privateValidationMessage?: string
+  /** An operation-specific safe error for arguments rejected by its schema. */
+  invalidInputError?(issues: readonly z.core.$ZodIssue[]): ToolErrorBody | undefined
   /** Omit arbitrary exception details for requests containing private contact information. */
   privateDiagnostics?: boolean | ((args: unknown) => boolean)
   /**
@@ -302,6 +305,8 @@ export async function runTool(
     }
     const parsed = tool.input.safeParse(args ?? {})
     if (!parsed.success) {
+      const error = tool.invalidInputError?.(parsed.error.issues)
+      if (error) return errorResult(error)
       return errorResult({
         error: 'invalid_request',
         ...(!privateInput &&
@@ -340,7 +345,7 @@ export async function runTool(
         retryAfterSeconds: err.retryAfterSeconds,
       })
     }
-    if (err instanceof WaitlistRateLimitError)
+    if (err instanceof BookingSeriesRateLimitError || err instanceof WaitlistRateLimitError)
       return errorResult({ error: 'rate_limited', retryAfterSeconds: err.retryAfterSeconds })
     if (err instanceof MeetingPollRateLimitError)
       return errorResult({ error: 'rate_limited', retryAfterSeconds: err.retryAfterSeconds })
@@ -360,7 +365,7 @@ export async function runTool(
       // The lower-level error a service wrapped is for us, not the client.
       if (err.cause !== undefined)
         logError(`${tool.name}: ${err.code} caused by `, diagnostic(err.cause))
-      // Only a routed create_booking call uses private diagnostics in this tool.
+      // Routed booking answer errors expose only the rejected question's stable field.
       const field = privateInput
         ? tool.name === 'create_booking' &&
           privateDiagnostics &&

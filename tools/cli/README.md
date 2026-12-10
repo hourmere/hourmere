@@ -376,6 +376,31 @@ and availability cannot be determined, it returns `calendar_sync_unavailable`.
 `firstLocalStart`，以及包含 `pattern` 和 `count` 的 `rule`。实例关闭周期预约时，命令向标准错误输出
 `recurrence_not_supported` 并以状态码 1 退出。
 
+## Book a series
+
+`hourmere series book --input FILE|-` accepts a `bookings` or `full` key.
+Use the personal `handle` or exact-case `teamSlug`, `slug`, `firstLocalStart`, `rule`,
+and the same duration choice as `series preview`. Set `expectedPreview` to the
+complete preview response, include the usual `invitee` details, and generate a
+random `idempotencyKey` of 1–255 printable ASCII characters. Retain the input in
+case the response is lost.
+
+```sh
+hourmere series book --input series-request.json --output series-result.json
+```
+
+The first success contains the private series `manageToken`. Stdout redacts it.
+Use `--output` to save the response to a new private file (mode `0600`).
+A repeat with the same key and inputs returns the original series and its current
+occurrence bookings with `manageToken: null`. Failed requests return a safe JSON error
+code on stderr and exit 1. New creates return `recurrence_not_supported` while
+recurring booking is off in this release.
+
+中文：`series book` 需要 `bookings` 或 `full` 密钥。提交完整的 `expectedPreview`、
+预约人信息和随机 `idempotencyKey`。标准输出隐藏系列令牌，可用 `--output`
+将首次成功响应保存到权限为 `0600` 的新文件。重放不会返回令牌。当前版本关闭周期预约，
+新请求返回 `recurrence_not_supported`，退出状态码为 1。
+
 ## Configure meeting lengths
 
 Use `create-event` or `update-event` with a `full` API key to configure event types.
@@ -459,7 +484,7 @@ for editor/REST/MCP examples, HTTPS and local-host policy, sandbox behavior and 
 ## Commands
 
 `whoami`, `profile`, `catalog`, `event`, `create-event`, `duplicate-event`, `update-event`,
-`set-event-notifications`, `schedules`, `schedule`, `slots`, `series preview`, `open-time-snippet`, `book`, `list`, `booking`, `reschedule`,
+`set-event-notifications`, `schedules`, `schedule`, `slots`, `series preview`, `series book`, `open-time-snippet`, `book`, `list`, `booking`, `reschedule`,
 `cancel`, `request-reschedule`, `booking-attendees`, `set-no-show`, `retry-meeting`,
 `retry-calendar-copy`.
 

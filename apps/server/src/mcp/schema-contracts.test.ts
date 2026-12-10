@@ -30,8 +30,8 @@ const previousDiscovery: Adapt = ({ zodSchema, jsonSchema }) => {
   }
 }
 
-// Preview documents the permitted rule values and leaves domain errors to scheduling.
-const previewDiscovery: Adapt = (context) => {
+// Series inputs document the permitted rule values and leave domain errors to scheduling.
+const seriesDiscovery: Adapt = (context) => {
   previousDiscovery(context)
   const { enum: values } = getOpenApiMetadata(context.zodSchema as z.ZodType)
   if (Array.isArray(values)) context.jsonSchema.enum = values
@@ -68,8 +68,9 @@ function assertExistingDiscovery(adapt?: Adapt) {
         const expected = z.toJSONSchema(schema, {
           ...options,
           override:
-            prepared.tool.name === 'preview_booking_series' && io === 'input'
-              ? previewDiscovery
+            ['preview_booking_series', 'create_booking_series'].includes(prepared.tool.name) &&
+            io === 'input'
+              ? seriesDiscovery
               : previousDiscovery,
         })
         const advertised = (io === 'input' ? prepared.inputSchema : prepared.outputSchema)[

@@ -34,8 +34,8 @@ export function publicBookingAuditOrigin(
   return { source, apiKeyId: null, ...(principal ? { audit: auditActor(principal) } : {}) }
 }
 
-/** Routed retries are bound to the credential that made the booking. */
-export function routedBookingAuditOrigin(c: Context): BookingOrigin {
+/** Routed and series booking retries are bound to the credential that made the booking. */
+export function credentialBoundBookingOrigin(c: Context): BookingOrigin {
   const principal = auditPrincipals.get(c)
   return principal
     ? {

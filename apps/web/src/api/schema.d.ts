@@ -3461,6 +3461,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/{handle}/{slug}/booking-series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Book a series (unavailable until recurring bookings are enabled)
+         * @description Books every date in the supplied preview atomically. An optional bearer API key requires bookings or full scope. New requests return recurrence_not_supported while recurring bookings are off. An exact authorized replay returns current lifecycle state and no manage capability, even while off.
+         */
+        post: operations["createPublicBookingSeries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/{handle}/{slug}/bookings": {
         parameters: {
             query?: never;
@@ -3926,6 +3946,26 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/teams/{handle}/{slug}/booking-series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Book a series (unavailable until recurring bookings are enabled)
+         * @description Books every date in the supplied preview atomically. An optional bearer API key requires bookings or full scope. New requests return recurrence_not_supported while recurring bookings are off. An exact authorized replay returns current lifecycle state and no manage capability, even while off.
+         */
+        post: operations["createPublicTeamBookingSeries"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6983,6 +7023,34 @@ export interface components {
             versionId: string;
             versionNumber: number;
         };
+        BookingSeriesCreation: {
+            /** @description Private booker series capability, returned only on first creation. */
+            manageToken: string | null;
+            occurrences: {
+                /** Format: uuid */
+                bookingId: string;
+                /**
+                 * Format: date-time
+                 * @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix.
+                 * @example 2026-11-02T09:00:00.000Z
+                 */
+                end: string;
+                /** Format: uuid */
+                id: string;
+                ordinal: number;
+                /**
+                 * Format: date-time
+                 * @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix.
+                 * @example 2026-11-02T09:00:00.000Z
+                 */
+                start: string;
+                /** @description Known values: confirmed, cancelled. */
+                status: string;
+            }[];
+            replayed: boolean;
+            /** Format: uuid */
+            seriesId: string;
+        };
         BookingSeriesPreview: {
             canBook: boolean;
             /**
@@ -7182,6 +7250,50 @@ export interface components {
              */
             start: string;
             /** @description Optional waitlist attribution capability; grants no booking priority or permission */
+            waitlistToken?: string;
+        };
+        CreateBookingSeries: {
+            /** @description An offered meeting length in minutes. Omit to use the event’s default. */
+            durationMinutes?: number;
+            expectedPreview: components["schemas"]["ExpectedSeriesPreview"];
+            /**
+             * @description First local start with a required numeric UTC offset valid in the event time zone.
+             * @example 2027-02-02T09:00:00-05:00
+             */
+            firstLocalStart: string;
+            /** @description Up to ten additional email recipients, only when the event type has allowGuests enabled; otherwise guests_not_allowed */
+            guests?: {
+                /** Format: email */
+                email: string;
+                name: string;
+            }[];
+            invitee: {
+                /** Format: email */
+                email: string;
+                /** @description BCP 47 language tag. Registered interface and notification languages: en, zh-CN, de, fr, es, pt-BR. Regional tags are matched to a registered language; unsupported languages and missing translations fall back to English. Locale does not change the meeting time zone. */
+                locale?: string;
+                name: string;
+                /** @description IANA time zone */
+                timeZone: string;
+            };
+            /** @description Required for an askInvitee phone option: + and 7–15 total digits including the country code, first digit nonzero. Spaces, parentheses, dots and hyphens are removed before E.164 validation. */
+            inviteePhone?: string;
+            /** @description An id from the public event locations. Omission selects the default or first option. */
+            locationOptionId?: string;
+            responses?: components["schemas"]["Responses"];
+            rule: {
+                /** @description Whole number from 2 to 12, including the first date. The event may set a lower maximum. */
+                count: number;
+                /** @description 1, 2, 3, 4 or "last" for monthly_weekday. Omit for other patterns. */
+                ordinal?: (1 | 2 | 3 | 4) | "last";
+                /** @enum {string} */
+                pattern: "weekly" | "fortnightly" | "monthly_weekday";
+                /** @description ISO weekday, 1 for Monday through 7 for Sunday. Required for monthly_weekday only. */
+                weekday?: number;
+            };
+            /** @description Explicit invitee consent to SMS booking reminders. Requires inviteePhone. */
+            smsConsent?: boolean;
+            /** @description Omit for series bookings. Waitlist capabilities are unsupported for series. */
             waitlistToken?: string;
         };
         CreatedOneTimeBookingLink: components["schemas"]["OneTimeBookingLink"] & {
@@ -8319,6 +8431,45 @@ export interface components {
             title?: string;
             waitlist?: components["schemas"]["WaitlistSettingsInput"];
             zoomConnectionId?: string | null;
+        };
+        /** @description Pass the preview returned by series-preview. Only the stable fields shown here are compared. Availability, check time and display fields are ignored. */
+        ExpectedSeriesPreview: {
+            /** @description The selected meeting length in minutes applied to every occurrence. */
+            durationMinutes: number;
+            /** @description Opaque revision of the event settings. */
+            eventRevision: string;
+            occurrences: {
+                /**
+                 * Format: date-time
+                 * @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix.
+                 * @example 2026-11-02T09:00:00.000Z
+                 */
+                end: string | null;
+                /** @description Wall-clock start in the event time zone. */
+                localStart: string;
+                /** @description Numeric UTC offset at the start. */
+                offset: string | null;
+                ordinal: number;
+                /**
+                 * Format: date-time
+                 * @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix.
+                 * @example 2026-11-02T09:00:00.000Z
+                 */
+                start: string | null;
+            }[];
+            rule: {
+                count: number;
+                /** @enum {string} */
+                pattern: "weekly" | "fortnightly";
+            } | {
+                count: number;
+                ordinal: 1 | 2 | 3 | 4 | "last";
+                /** @enum {string} */
+                pattern: "monthly_weekday";
+                weekday: number;
+            };
+            /** @description The event’s governing IANA time zone. */
+            timeZone: string;
         };
         GenerateOpenTimeSnippet: {
             /** @default 3 */
@@ -17873,6 +18024,119 @@ export interface operations {
             };
         };
     };
+    createPublicBookingSeries: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A fresh random key for each new series, e.g. a UUIDv4. Use the same key and request after a lost response. */
+                "idempotency-key": string;
+            };
+            path: {
+                handle: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBookingSeries"];
+            };
+        };
+        responses: {
+            /** @description Exact replay with current occurrence state and a null manageToken */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingSeriesCreation"];
+                };
+            };
+            /** @description Created the whole series with its booker capability */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingSeriesCreation"];
+                };
+            };
+            /** @description Invalid request or booking details (`invalid_request`, `invalid_recurrence`, `invalid_idempotency_key`, `recurrence_not_supported`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The supplied API key is invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such public event type (`event_type_not_found`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Dates are unavailable (`series_unavailable`), the preview changed (`series_changed`), the request key was reused (`idempotency_key_reused`), or calendar availability is unknown (`calendar_sync_unavailable`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description payload_too_large: request body exceeds 2 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Public booking limit or series admission cap reached (`rate_limited`) */
+            429: {
+                headers: {
+                    /** @description Seconds until another request can be attempted */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description series_check_unavailable: the series check exceeded its work budget */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     createPublicBooking: {
         parameters: {
             query?: never;
@@ -19204,6 +19468,120 @@ export interface operations {
             };
             /** @description Too many requests from this address (`rate_limited`); see Retry-After */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createPublicTeamBookingSeries: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A fresh random key for each new series, e.g. a UUIDv4. Use the same key and request after a lost response. */
+                "idempotency-key": string;
+            };
+            path: {
+                /** @description Exact-case organization slug (1–64 ASCII letters/digits/inner hyphens) */
+                handle: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBookingSeries"];
+            };
+        };
+        responses: {
+            /** @description Exact replay with current occurrence state and a null manageToken */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingSeriesCreation"];
+                };
+            };
+            /** @description Created the whole series with its booker capability */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingSeriesCreation"];
+                };
+            };
+            /** @description Invalid request or booking details (`invalid_request`, `invalid_recurrence`, `invalid_idempotency_key`, `recurrence_not_supported`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The supplied API key is invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such public event type (`event_type_not_found`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Dates are unavailable (`series_unavailable`), the preview changed (`series_changed`), the request key was reused (`idempotency_key_reused`), or calendar availability is unknown (`calendar_sync_unavailable`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description payload_too_large: request body exceeds 2 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Public booking limit or series admission cap reached (`rate_limited`) */
+            429: {
+                headers: {
+                    /** @description Seconds until another request can be attempted */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description series_check_unavailable: the series check exceeded its work budget */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -73,7 +73,7 @@ export function normalizeRecurringRule(input: unknown): RecurringRule {
 const FIRST_LOCAL_START =
   /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::[0-5]\d(?:\.\d{1,9})?)?)[+-]\d{2}:\d{2}$/
 
-export function resolveFirstStart(value: string, timeZone: string): Temporal.ZonedDateTime {
+export function parseFirstLocalStart(value: string) {
   const local = typeof value === 'string' ? FIRST_LOCAL_START.exec(value)?.[1] : undefined
   if (local === undefined) {
     throw invalidRecurrence(
@@ -81,10 +81,20 @@ export function resolveFirstStart(value: string, timeZone: string): Temporal.Zon
     )
   }
   try {
+    return { start: Temporal.Instant.from(value), local: Temporal.PlainDateTime.from(local) }
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error
+  }
+  throw invalidRecurrence('The first start must be a valid local time with a numeric offset.')
+}
+
+export function resolveFirstStart(value: string, timeZone: string): Temporal.ZonedDateTime {
+  const { start, local } = parseFirstLocalStart(value)
+  try {
     // Resolve the supplied offset first so either fold can be selected. Round-tripping the
     // local time rejects offsets that do not identify a real slot in the event zone.
-    const start = Temporal.Instant.from(value).toZonedDateTimeISO(timeZone)
-    if (start.toPlainDateTime().equals(Temporal.PlainDateTime.from(local))) return start
+    const zoned = start.toZonedDateTimeISO(timeZone)
+    if (zoned.toPlainDateTime().equals(local)) return zoned
   } catch (error) {
     if (!(error instanceof RangeError)) throw error
   }

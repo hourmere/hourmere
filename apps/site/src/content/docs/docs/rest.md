@@ -332,6 +332,19 @@ recurring bookings are off, they return 400 `recurrence_not_supported`.
 中文：个人和团队链接都提供周期日期预览，返回活动时区中的每个日期。
 实例关闭周期预约时，两条接口都返回 400 `recurrence_not_supported`。
 
+## Book a series
+
+Use `POST /api/v1/public/{handle}/{slug}/booking-series` for a personal link or
+`POST /api/v1/public/teams/{handle}/{slug}/booking-series` for a team link.
+Send the invitee details, full preview as `expectedPreview` and a fresh random
+`Idempotency-Key`. The first success returns 201. An exact replay returns 200
+with the current occurrence bookings and no series token. New requests return
+400 `recurrence_not_supported` while recurring bookings are off.
+[Request and response details](/docs/api-conventions#create-recurring-bookings).
+
+中文：个人和团队链接均可用完整的 `expectedPreview` 和随机 `Idempotency-Key` 提交系列预约。
+首次成功返回 201，重放返回 200 且不含令牌。功能关闭时，新请求返回 400 `recurrence_not_supported`。
+
 ## Create and manage one booking
 
 For reporting, [export bookings as CSV](/docs/booking-export) using

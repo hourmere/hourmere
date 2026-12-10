@@ -260,6 +260,10 @@
     "mcp": "create_booking",
     "cli": "book"
   },
+  "createPublicBookingSeries": {
+    "mcp": "create_booking_series",
+    "cli": "series book"
+  },
   "createPublicBookingSeriesPreview": {
     "mcp": "preview_booking_series",
     "cli": "series preview"
@@ -267,6 +271,10 @@
   "createPublicTeamBooking": {
     "mcp": "create_booking",
     "cli": "book"
+  },
+  "createPublicTeamBookingSeries": {
+    "mcp": "create_booking_series",
+    "cli": "series book"
   },
   "createPublicTeamBookingSeriesPreview": {
     "mcp": "preview_booking_series",

@@ -76,6 +76,7 @@ export const COMMANDS = {
   'save-availability': 'save_schedule_availability',
   slots: 'find_available_slots',
   'series preview': 'preview_booking_series',
+  'series book': 'create_booking_series',
   'open-time-snippet': 'generate_open_time_snippet',
   'troubleshoot-availability': 'troubleshoot_availability',
   book: 'create_booking',
@@ -126,7 +127,7 @@ export const REST_COMMANDS = { 'branding upload': 'POST /api/v1/branding/logo' }
 
 export const HELP = `Usage: hourmere COMMAND [--input FILE|-] [--output FILE] [--url ORIGIN]
        hourmere slots|book|reschedule [--duration-minutes MINUTES] [other options]
-       hourmere series preview --input FILE|- [--output FILE] [--url ORIGIN]
+       hourmere series preview|book --input FILE|- [--output FILE] [--url ORIGIN]
        hourmere polls list|get|results|close|cancel|delete|finalize --input -
        hourmere polls create|invite|resend-invitation|remove-voter|remove-unverified|rotate-link --input -
        hourmere polls view|join|recover|verify|vote|withdraw|reminder-opt-out --input -
@@ -273,6 +274,10 @@ series preview takes JSON with slug, exactly one of handle or teamSlug, firstLoc
 UTC offset, rule {pattern,count,ordinal?,weekday?} and optional durationMinutes. It checks all dates
 without reserving time. Accepts read, bookings or full keys. While recurring bookings are off on the
 instance, it returns recurrence_not_supported.
+series book takes the same JSON plus expectedPreview, invitee and a fresh random idempotencyKey.
+Accepts bookings or full keys. Replay a lost response using the same input and key. Use --output
+to save the first response’s series manageToken in a new private file. New bookings return
+recurrence_not_supported while recurring bookings are off.
 After booking: create-event/update-event accept --success-redirect-url URL,
                --success-redirect-parameters NAME,... (empty string clears the list),
                --success-redirect-include-invitee-personal-data true|false,
@@ -628,16 +633,18 @@ export async function runCli(options: {
       secrets.push(input.waitlistToken)
     }
     if (
-      ['book', 'one-time-links create'].includes(args.command) &&
+      ['book', 'series book', 'one-time-links create'].includes(args.command) &&
       (typeof input.idempotencyKey !== 'string' ||
         !/^[\x20-\x7e]{1,255}$/.test(input.idempotencyKey))
     )
       throw new CliError('idempotency_key_required')
     if (
-      args.command === 'one-time-links create' &&
+      ['series book', 'one-time-links create'].includes(args.command) &&
       !/^[\x21-\x7e]{1,255}$/.test(input.idempotencyKey as string)
     )
       throw new CliError('idempotency_key_required')
+    if (args.command === 'series book' && typeof input.idempotencyKey === 'string')
+      idempotencyKey = input.idempotencyKey
     // Reserve private output before calling the server, so path errors cannot lose a one-time value.
     if (args.command === 'export') exportOutputPath = args.output
     if (args.output) output = await open(args.output, 'wx', 0o600)
@@ -690,7 +697,11 @@ export async function runCli(options: {
     }
     if (output) {
       await output.writeFile(
-        printable(result, [key, oneTimeToken, waitlistToken, slackUrl].concat(routeToken)),
+        printable(
+          result,
+          [key, oneTimeToken, waitlistToken, slackUrl].concat(routeToken),
+          args.command === 'series book' ? idempotencyKey : undefined,
+        ),
       )
       await output.sync()
       await options.stdout('{"outputWritten":true}\n')

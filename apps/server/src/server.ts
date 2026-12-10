@@ -342,6 +342,7 @@ export function productRoutes({
   workflowsEnabled,
   smtpConfigured,
   recurringBookingsEnabled,
+  seriesAdmissionSecret,
   paidBookingAvailability,
   paymentProvider,
   paymentStatusSecret,
@@ -399,6 +400,7 @@ export function productRoutes({
   waitlistSecret?: string | undefined
   meetingPollSecret?: string | undefined
   routingSecret?: string | undefined
+  seriesAdmissionSecret?: string | undefined
   workflowRunCursorSecret?: string | undefined
   smtpConfigured?: boolean | undefined
   webhooks?: import('@hourmere/webhooks').WebhookSettings
@@ -557,6 +559,7 @@ export function productRoutes({
       routingSecret,
       receiptNow: routingBookingReceiptNow,
       recurringBookingsEnabled,
+      seriesAdmissionSecret,
       smsRemindersAvailable,
       waitlistSecret,
       smtpConfigured,
@@ -1072,6 +1075,7 @@ export function productionAppOptions({
       followUpHostNotesEnabled: config.FOLLOW_UP_HOST_NOTES_ENABLED,
       smsRemindersAvailable: config.SMS_PROVIDER === 'twilio',
       recurringBookingsEnabled,
+      seriesAdmissionSecret: config.BETTER_AUTH_SECRET,
       embedAllowedOrigins: config.EMBED_ALLOWED_ORIGINS,
       slotSnippetsEnabled: config.SLOT_SNIPPETS_ENABLED,
       teamPublicHomeOrganizationIds: config.TEAM_PUBLIC_HOME_ORGANIZATION_IDS,
@@ -1792,7 +1796,9 @@ async function start(
     if (caldavCalendar && !('requestId' in event)) await caldavNotifier(trx, event)
     await webhookNotifier(trx, event, now)
     // Core notification intents precede workflow capture in the booking's transaction.
-    await captureWorkflowBooking(trx, event, now, config.BETTER_AUTH_SECRET, { workflowsEnabled })
+    // Series roots have their own confirmation and bounded member notification paths.
+    if (!(event.type === 'created' && event.seriesAction === 'create'))
+      await captureWorkflowBooking(trx, event, now, config.BETTER_AUTH_SECRET, { workflowsEnabled })
   }
   try {
     await jobs.start()

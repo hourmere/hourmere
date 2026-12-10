@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto'
 import { createRoute, z } from '@hono/zod-openapi'
 import { PAYMENT_CURRENCIES } from '@hourmere/core/payment'
 import type { Db } from '@hourmere/db'
@@ -7,7 +8,9 @@ import {
   type BookingOrigin,
   cancelPublicCheckout,
   createPublicBooking,
+  createPublicBookingSeries,
   createPublicTeamBooking,
+  createPublicTeamBookingSeries,
   createRoutedBooking,
   getPublicBrandLogo,
   getPublicCheckoutStatus,
@@ -29,6 +32,7 @@ import {
   type RecurringBookingAdmissionDeps,
   type RoutingContinuationContext,
   recurrenceSchema,
+  recurringBookingAdmissionEnabled,
   resendWaitlistVerification,
   startPublicCheckout,
   WaitlistRateLimitError,
@@ -37,8 +41,18 @@ import { createMiddleware } from 'hono/factory'
 import { routeBodyLimit } from '../body-limit.ts'
 import { localeDescription } from '../i18n/locale-description.ts'
 import { ErrorBody, json, Question, type RouteModule } from '../openapi.ts'
-import { createRateLimiter, PUBLIC_RATE_LIMITS, type RateLimit, rateLimit } from '../rate-limit.ts'
-import { featureGate, publicBookingAuditOrigin, routedBookingAuditOrigin } from '../rest-scopes.ts'
+import {
+  createRateLimiter,
+  PUBLIC_RATE_LIMITS,
+  type RateLimit,
+  rateLimit,
+  rateLimitKey,
+} from '../rate-limit.ts'
+import {
+  credentialBoundBookingOrigin,
+  featureGate,
+  publicBookingAuditOrigin,
+} from '../rest-scopes.ts'
 import {
   Booking,
   BookingWithToken,
@@ -121,6 +135,15 @@ export const BookingSeriesPreviewInput = z.strictObject({
   }),
 })
 
+const SeriesOrdinal = z.int().min(1).max(MAX_RECURRING_OCCURRENCES)
+const SeriesPreviewDate = z.object({
+  ordinal: SeriesOrdinal,
+  localStart: z.string().openapi({ description: 'Wall-clock start in the event time zone.' }),
+  start: Instant.nullable(),
+  end: Instant.nullable(),
+  offset: z.string().nullable().openapi({ description: 'Numeric UTC offset at the start.' }),
+})
+
 export const BookingSeriesPreview = z
   .object({
     canBook: z.boolean(),
@@ -144,17 +167,7 @@ export const BookingSeriesPreview = z
     }),
     occurrences: z
       .array(
-        z.object({
-          ordinal: z.int().min(1).max(MAX_RECURRING_OCCURRENCES),
-          localStart: z
-            .string()
-            .openapi({ description: 'Wall-clock start in the event time zone.' }),
-          start: Instant.nullable(),
-          end: Instant.nullable(),
-          offset: z
-            .string()
-            .nullable()
-            .openapi({ description: 'Numeric UTC offset at the start.' }),
+        SeriesPreviewDate.extend({
           available: z.boolean(),
           reason: z.string().optional().openapi({
             description:
@@ -351,6 +364,70 @@ export const CreateBooking = z
   })
   .openapi('CreateBooking')
 
+const ExpectedSeriesPreview = z
+  .object({
+    ...BookingSeriesPreview.pick({
+      eventRevision: true,
+      timeZone: true,
+      rule: true,
+      durationMinutes: true,
+    }).shape,
+    occurrences: z
+      .array(SeriesPreviewDate)
+      .min(MIN_RECURRING_OCCURRENCES)
+      .max(MAX_RECURRING_OCCURRENCES),
+  })
+  .openapi('ExpectedSeriesPreview', {
+    description:
+      'Pass the preview returned by series-preview. Only the stable fields shown here are compared. Availability, check time and display fields are ignored.',
+  })
+
+export const CreateBookingSeries = z
+  .strictObject({
+    ...CreateBooking.omit({ start: true, source: true, waitlistToken: true }).shape,
+    ...BookingSeriesPreviewInput.shape,
+    waitlistToken: z.string().max(256).optional().openapi({
+      description: 'Omit for series bookings. Waitlist capabilities are unsupported for series.',
+    }),
+    expectedPreview: ExpectedSeriesPreview,
+  })
+  .openapi('CreateBookingSeries')
+
+export const SeriesIdempotencyKey = z.string().openapi({
+  description:
+    'A fresh random key for each new series, e.g. a UUIDv4. Use the same key and request after a lost response.',
+  minLength: 1,
+  maxLength: 255,
+  pattern: '^[\\x21-\\x7e]{1,255}$',
+})
+
+export const BookingSeriesCreation = z
+  .object({
+    seriesId: z.uuid(),
+    manageToken: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{43}$/)
+      .nullable()
+      .openapi({
+        description: 'Private booker series capability, returned only on first creation.',
+      }),
+    replayed: z.boolean(),
+    occurrences: z
+      .array(
+        z.object({
+          id: z.uuid(),
+          ordinal: SeriesOrdinal,
+          bookingId: z.uuid(),
+          start: Instant,
+          end: Instant,
+          status: z.string().openapi({ description: 'Known values: confirmed, cancelled.' }),
+        }),
+      )
+      .min(MIN_RECURRING_OCCURRENCES)
+      .max(MAX_RECURRING_OCCURRENCES),
+  })
+  .openapi('BookingSeriesCreation')
+
 const StartPublicCheckoutBody = z
   .strictObject({
     ...CreateBooking.omit({ guests: true, waitlistToken: true, source: true }).shape,
@@ -516,6 +593,8 @@ export interface PublicRoutesDeps extends RecurringBookingAdmissionDeps {
   routingFormsEnabled?: boolean
   /** BETTER_AUTH_SECRET. Fixtures may omit it while routing forms are off. */
   routingSecret?: string | undefined
+  /** BETTER_AUTH_SECRET, used to digest anonymous rate-limit address keys. */
+  seriesAdmissionSecret?: string | undefined
   receiptNow?: RoutingContinuationContext['receiptNow']
   /** Queues the booking emails in the booking's transaction; none are sent without it. */
   notify?: BookingNotifier | undefined
@@ -544,6 +623,7 @@ export function publicRoutes({
   routingSecret,
   receiptNow,
   recurringBookingsEnabled,
+  seriesAdmissionSecret,
   paidBookingsEnabled,
   paymentProvider,
   paymentStatusSecret,
@@ -703,7 +783,7 @@ export function publicRoutes({
         const { replayed, ...result } = await bookRoutingContinuation(
           { ...ctx, routingFormsEnabled, routingSecret, receiptNow },
           c.req.valid('json'),
-          routedBookingAuditOrigin(c),
+          credentialBoundBookingOrigin(c),
           c.req.valid('header')['idempotency-key'],
         )
         return replayed ? c.json(result, 200) : c.json(result, 201)
@@ -793,6 +873,7 @@ export function publicRoutes({
         slots: listPublicTeamSlots,
         preview: previewPublicTeamBookingSeries,
         book: createPublicTeamBooking,
+        bookSeries: createPublicTeamBookingSeries,
       },
       {
         prefix: '/api/v1/public',
@@ -801,6 +882,7 @@ export function publicRoutes({
         slots: listPublicSlots,
         preview: previewPublicBookingSeries,
         book: createPublicBooking,
+        bookSeries: createPublicBookingSeries,
       },
     ]) {
       app.openapi(
@@ -915,6 +997,87 @@ export function publicRoutes({
         },
         (result, c) => {
           if (!result.success) return c.json({ error: 'invalid_request' }, 400)
+        },
+      )
+
+      app.openapi(
+        createRoute({
+          method: 'post',
+          path: `${target.prefix}/{handle}/{slug}/booking-series`,
+          operationId: target.team ? 'createPublicTeamBookingSeries' : 'createPublicBookingSeries',
+          tags: ['Public'],
+          summary: 'Book a series (unavailable until recurring bookings are enabled)',
+          description:
+            'Books every date in the supplied preview atomically. An optional bearer API key requires bookings or full scope. New requests return recurrence_not_supported while recurring bookings are off. An exact authorized replay returns current lifecycle state and no manage capability, even while off.',
+          security: routedSecurity,
+          middleware: [bookLimit, routeBodyLimit(BOOKING_BODY_LIMIT)],
+          request: {
+            params: target.team ? PageParams.extend(PublicTeamParams.shape) : PageParams,
+            headers: z.object({ 'idempotency-key': SeriesIdempotencyKey }),
+            body: { content: json(CreateBookingSeries), required: true },
+          },
+          responses: {
+            201: {
+              description: 'Created the whole series with its booker capability',
+              content: json(BookingSeriesCreation),
+            },
+            200: {
+              description: 'Exact replay with current occurrence state and a null manageToken',
+              content: json(BookingSeriesCreation),
+            },
+            400: error(
+              'Invalid request or booking details (`invalid_request`, `invalid_recurrence`, `invalid_idempotency_key`, `recurrence_not_supported`)',
+            ),
+            404: eventTypeNotFound,
+            409: error(
+              'Dates are unavailable (`series_unavailable`), the preview changed (`series_changed`), the request key was reused (`idempotency_key_reused`), or calendar availability is unknown (`calendar_sync_unavailable`)',
+            ),
+            413: error('payload_too_large: request body exceeds 2 MiB'),
+            429: {
+              ...error('Public booking limit or series admission cap reached (`rate_limited`)'),
+              headers: {
+                'Retry-After': {
+                  description: 'Seconds until another request can be attempted',
+                  schema: { type: 'integer', minimum: 1 },
+                },
+              },
+            },
+            503: error('series_check_unavailable: the series check exceeded its work budget'),
+          },
+        }),
+        async (c) => {
+          const origin = credentialBoundBookingOrigin(c)
+          const actorDigest =
+            origin.apiKeyId === null && seriesAdmissionSecret
+              ? createHmac('sha256', seriesAdmissionSecret)
+                  .update(`booking-series-admission:${rateLimitKey(c.var.clientIp)}`)
+                  .digest()
+              : undefined
+          const result = BookingSeriesCreation.parse(
+            await target.bookSeries(
+              ctx,
+              {
+                ...c.req.valid('param'),
+                ...c.req.valid('json'),
+                idempotencyKey: c.req.valid('header')['idempotency-key'],
+              },
+              { actorDigest, origin, recurringBookingsEnabled, notifyMember: notify },
+            ),
+          )
+          return c.json(result, result.replayed ? 200 : 201)
+        },
+        (result, c) => {
+          if (result.success) return
+          if (!recurringBookingAdmissionEnabled(ctx))
+            return c.json({ error: 'recurrence_not_supported' }, 400)
+          if (result.target === 'header') return c.json({ error: 'invalid_idempotency_key' }, 400)
+          if (
+            result.error.issues.some(({ path }) =>
+              ['firstLocalStart', 'rule', 'expectedPreview'].some((field) => field === path[0]),
+            )
+          )
+            return c.json({ error: 'invalid_recurrence' }, 400)
+          return c.json({ error: 'invalid_request' }, 400)
         },
       )
 

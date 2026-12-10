@@ -86,6 +86,8 @@ Event-type recurrence writes use the existing `full` scope and role checks. Whil
 
 Series preview is a booking read on REST (both `series-preview` POSTs), MCP (`preview_booking_series`) and CLI (`series preview`). Preview returns `recurrence_not_supported` while recurring booking is off.
 
+Series creation is a booking write on REST (both `booking-series` POSTs), MCP (`create_booking_series`) and CLI (`series book`). New series requests return `recurrence_not_supported` while recurring booking is off.
+
 | MCP tool | Mode | CLI command | Allowed key scopes |
 | --- | --- | --- | --- |
 | `create_meeting_poll` | — | `polls create` | `full, bookings` |
@@ -146,6 +148,9 @@ Series preview is a booking read on REST (both `series-preview` POSTs), MCP (`pr
 | `preview_booking_series` | — | `series preview` | `full, read, bookings` |
 | `preview_booking_series` | `personal` | `series preview` | `full, read, bookings` |
 | `preview_booking_series` | `team` | `series preview` | `full, read, bookings` |
+| `create_booking_series` | — | `series book` | `full, bookings` |
+| `create_booking_series` | `personal` | `series book` | `full, bookings` |
+| `create_booking_series` | `team` | `series book` | `full, bookings` |
 | `create_booking` | — | `book` | `full, bookings` |
 | `create_booking` | `personal` | `book` | `full, bookings` |
 | `create_booking` | `team` | `book` | `full, bookings` |
@@ -505,6 +510,33 @@ The equivalent CLI command is `series preview`.
 以及活动 `slug`。首场时间须包含活动时区对应的数字 UTC 偏移。工具返回所有日期，
 与时段查询共享限额。功能关闭时返回 `recurrence_not_supported`。
 
+### Book a series
+
+`create_booking_series` uses a personal `handle` or an exact-case team `teamSlug`,
+plus `slug`, `firstLocalStart`, `rule` and the same duration choice as
+`preview_booking_series`. Send the complete preview as `expectedPreview`, the usual
+`invitee` details and a retained random `idempotencyKey` of 1–255 printable ASCII
+characters. The tool accepts `bookings` and `full` keys. The equivalent CLI command
+is `series book`.
+
+Successful creation commits every occurrence together and returns the booker's
+private series `manageToken`. Exact replay returns the same series with current
+occurrence bookings and `manageToken: null`. The result includes no guest or
+individual booking tokens. A lost response can be replayed with the original inputs
+and key. Get a fresh preview before changing the agreed dates.
+
+New creates return `recurrence_not_supported` with `isError: true` while recurring
+booking is off. Errors can also include `invalid_recurrence`, `series_changed`,
+`series_unavailable`, `idempotency_key_reused`, `calendar_sync_unavailable`,
+`rate_limited` and `series_check_unavailable`. Submissions share the ordinary booking
+request limit. Only committed new series count toward the limit of two per event
+per rolling hour for a given API key or OAuth consent.
+
+中文：`create_booking_series` 接受 `bookings` 或 `full` 密钥。传入个人 `handle` 或
+区分大小写的团队 `teamSlug`、活动 `slug`、首场时间、规则、完整的 `expectedPreview`、
+预约人信息及随机 `idempotencyKey`。首次成功返回私密系列令牌，重放返回当前场次及
+`manageToken: null`。新请求在功能关闭时返回 `recurrence_not_supported`。
+
 ## Configure meeting lengths
 
 Use `create_event_type` with `slug`, `title` and `durationMinutes`; optionally supply
@@ -831,6 +863,7 @@ parts of its link, `https://<host>/<handle>/<slug>`.
 | `list_webhook_deliveries` | Pages through safe webhook delivery metadata | read-only |
 | `find_available_slots` | The event type (title, duration, questions, host's time zone when applicable) and its free slots between two dates. Event recurrence choices appear when the event and instance allow recurring booking | read-only |
 | `preview_booking_series` | Checks every requested recurrence date on a personal or team booking link. Returns `recurrence_not_supported` while recurring bookings are disabled | read-only |
+| `create_booking_series` | Books all previewed dates atomically through a personal or team link. New requests return `recurrence_not_supported` while recurring bookings are disabled | open world |
 | `troubleshoot_availability` | Every possible start time of one local day with bookable status and plain reason codes; owner/admin and `full` keys only, no calendar or booking details | read-only |
 | `generate_open_time_snippet` | Earliest open alternatives with direct booking links and localized text/HTML for an email draft; owner/admin only, no reservation | read-only |
 | `create_booking` | Books a slot for an invitee; returns the booking and its `manageToken` | open world |

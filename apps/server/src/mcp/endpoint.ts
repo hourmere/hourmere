@@ -35,9 +35,9 @@ import {
 export const MCP_PATH = '/mcp'
 
 /**
- * The largest legal tool call is create_booking with the largest legal booking: the REST
- * body (about 1.23 MB with every character escaped, see BOOKING_BODY_LIMIT) plus handle,
- * slug, idempotency key and the JSON-RPC envelope, a few KB more. So the same 2 MB.
+ * Booking tools use the REST booking body limit. A largest legal booking body takes about
+ * 1.23 MB with every character escaped, leaving room within 2 MB for the bounded series
+ * preview, public link selector, idempotency key and JSON-RPC envelope.
  */
 export const MCP_BODY_LIMIT = BOOKING_BODY_LIMIT
 

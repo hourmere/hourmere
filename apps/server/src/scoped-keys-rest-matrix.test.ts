@@ -126,9 +126,11 @@ const classes = {
     'POST /api/v1/bookings/manage/cancel',
     'POST /api/v1/bookings/manage/reschedule',
     'POST /api/v1/public/{handle}/{slug}/bookings',
+    'POST /api/v1/public/{handle}/{slug}/booking-series',
     'POST /api/v1/public/{handle}/{slug}/checkout',
     'POST /api/v1/public/checkout/cancel',
     'POST /api/v1/public/teams/{handle}/{slug}/bookings',
+    'POST /api/v1/public/teams/{handle}/{slug}/booking-series',
     'POST /api/v1/public/{handle}/{slug}/waitlist',
     'POST /api/v1/public/{handle}/{slug}/waitlist/resend',
     'POST /api/v1/public/teams/{handle}/{slug}/waitlist',
@@ -861,6 +863,32 @@ describe.skipIf(!process.env.DATABASE_URL)(
             rule: { pattern: 'weekly', count: 2 },
           }
           expectedStatus = 400
+        } else if (template.endsWith('/booking-series')) {
+          const first = Temporal.Instant.from(start)
+          const rule = { pattern: 'weekly', count: 2 }
+          headers['idempotency-key'] = randomUUID()
+          payload = {
+            firstLocalStart: first.toString().replace('Z', '+00:00'),
+            rule,
+            invitee: { name: 'Matrix invitee', email: 'matrix@example.test', timeZone: 'UTC' },
+            expectedPreview: {
+              canBook: true,
+              checkedAt: Temporal.Now.instant().toString(),
+              eventRevision: 'a'.repeat(64),
+              timeZone: 'UTC',
+              rule,
+              durationMinutes: 30,
+              occurrences: [first, first.add({ hours: 168 })].map((instant, index) => ({
+                ordinal: index + 1,
+                localStart: instant.toZonedDateTimeISO('UTC').toPlainDateTime().toString(),
+                start: instant.toString(),
+                end: instant.add({ minutes: 30 }).toString(),
+                offset: '+00:00',
+                available: true,
+              })),
+            },
+          }
+          expectedStatus = 400
         } else if (method === 'POST') {
           cleanupEvent = await f.eventType(
             team ? teamId : owner.organization.id,
@@ -1274,7 +1302,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
             expect(await response.json()).toMatchObject({ error: 'paid_bookings_disabled' })
           } else if (operation.startsWith('POST /api/v1/public/checkout/')) {
             expect(await response.json()).toMatchObject({ error: 'payment_checkout_not_found' })
-          } else if (operation.endsWith('/series-preview')) {
+          } else if (
+            operation.endsWith('/series-preview') ||
+            operation.endsWith('/booking-series')
+          ) {
             expect(await response.json()).toMatchObject({ error: 'recurrence_not_supported' })
           } else if (operation.includes('/meeting-polls/') && response.status === 404) {
             expect(await response.json()).toMatchObject({ error: 'poll_not_found' })

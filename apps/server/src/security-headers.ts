@@ -84,6 +84,10 @@ export function isPrivateHandoffPath(path: string): boolean {
   return /^\/(?:api\/v1\/booking-handoffs(?:\/|$)|booking\/handoff(?:\/|$))/i.test(decoded)
 }
 
+export function isPublicSeriesCreationPath(path: string): boolean {
+  return /^\/api\/v1\/public\/(?:teams\/)?[^/]+\/[^/]+\/booking-series\/?$/i.test(path)
+}
+
 export interface SecurityHeadersOptions {
   /** The Strict-Transport-Security value (see strictTransportSecurity); none if undefined. */
   hsts?: string | undefined
@@ -124,7 +128,8 @@ export function securityHeaders({
     // Actual capability paths and malformed image addresses keep their privacy headers.
     if (
       (!c.var.isOgEventAddress && isOneTimeLinkPath(c.req.path)) ||
-      isPublicRoutingFormPath(c.req.path)
+      isPublicRoutingFormPath(c.req.path) ||
+      isPublicSeriesCreationPath(c.req.path)
     ) {
       headers.set('Referrer-Policy', 'no-referrer')
       headers.set('Cache-Control', 'no-store')

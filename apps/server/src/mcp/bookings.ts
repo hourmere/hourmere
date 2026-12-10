@@ -13,7 +13,9 @@ import {
   cancelManagedBooking,
   createOneTimeBooking,
   createPublicBooking,
+  createPublicBookingSeries,
   createPublicTeamBooking,
+  createPublicTeamBookingSeries,
   DomainError,
   getBookingActivity,
   getGroupOccurrenceAttendees,
@@ -31,6 +33,7 @@ import {
   previewPublicTeamBookingSeries,
   type RecurringBookingAdmissionDeps,
   type RoutingContinuationContext,
+  recurringBookingAdmissionEnabled,
   requestReschedule,
   rescheduleHostBooking,
   rescheduleManagedBooking,
@@ -59,13 +62,16 @@ import {
   SelectedDurationMinutes,
 } from '../routes/bookings.ts'
 import {
+  BookingSeriesCreation,
   BookingSeriesPreview,
   BookingSeriesPreviewInput,
   bookRoutingContinuation,
   CreateBooking,
+  CreateBookingSeries,
   PageParams,
   PublicEventType,
   RouteBookingToken,
+  SeriesIdempotencyKey,
   Slot,
 } from '../routes/public.ts'
 import { defineTool, type McpCaller, type Tool } from './tools.ts'
@@ -161,6 +167,15 @@ const PreviewSeriesInput = BookingSeriesPreviewInput.extend({
   handle: handle.optional(),
   teamSlug,
   slug,
+}).refine((v) => (v.handle === undefined) !== (v.teamSlug === undefined), {
+  message: 'Give exactly one of handle or teamSlug',
+})
+
+const CreateSeriesInput = CreateBookingSeries.extend({
+  handle: handle.optional(),
+  teamSlug,
+  slug,
+  idempotencyKey: SeriesIdempotencyKey,
 }).refine((v) => (v.handle === undefined) !== (v.teamSlug === undefined), {
   message: 'Give exactly one of handle or teamSlug',
 })
@@ -546,6 +561,51 @@ export function bookingTools({
     },
   })
 
+  const createBookingSeries = defineTool({
+    name: 'create_booking_series',
+    scopeModes: ['personal', 'team'],
+    scopeMode: (args) =>
+      typeof args === 'object' && args !== null && 'teamSlug' in args ? 'team' : 'personal',
+    title: 'Create a booking series',
+    description:
+      'Books every date in a personal or team series together. Give exactly one of handle or teamSlug with slug, and send the same firstLocalStart, rule and durationMinutes used with preview_booking_series. Confirm every date and its time zone with the invitee before passing the preview unchanged as expectedPreview together with the invitee details. Use a fresh random idempotencyKey for each new request. After a lost response, send identical input and key to recover the current bookings with replayed: true and manageToken: null. Keep the first response’s series manageToken private. If dates are unavailable or the series changed, preview again and confirm the dates before sending a new request. Returns recurrence_not_supported for new bookings while recurring bookings are disabled on the instance.',
+    input: CreateSeriesInput,
+    output: BookingSeriesCreation,
+    privateInput: () => true,
+    privateValidationMessage: 'Invalid series booking request',
+    privateDiagnostics: true,
+    invalidInputError(issues) {
+      if (!recurringBookingAdmissionEnabled({ recurringBookingsEnabled }))
+        return { error: 'recurrence_not_supported' }
+      if (issues.some(({ path }) => path[0] === 'idempotencyKey'))
+        return { error: 'invalid_idempotency_key' }
+      if (
+        issues.some(({ path }) =>
+          ['firstLocalStart', 'rule', 'expectedPreview'].some((field) => field === path[0]),
+        )
+      )
+        return { error: 'invalid_recurrence' }
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
+    checkRateLimit(call) {
+      call.rateLimit(bookLimit)
+    },
+    async run({ handle, teamSlug, ...input }, call) {
+      const create =
+        teamSlug === undefined ? createPublicBookingSeries : createPublicTeamBookingSeries
+      return create(
+        publicContext(call.caller),
+        { ...input, handle: (teamSlug ?? handle) as string },
+        { origin: origin(call.caller), recurringBookingsEnabled, notifyMember: notify },
+      )
+    },
+  })
+
   const requestRescheduleTool = defineTool({
     name: 'request_reschedule',
     title: 'Ask the invitee to choose another time',
@@ -864,6 +924,7 @@ export function bookingTools({
     findAvailableSlots,
     previewBookingSeries,
     createBooking,
+    createBookingSeries,
     rescheduleBooking,
     requestRescheduleTool,
     cancelBooking,

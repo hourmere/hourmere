@@ -1,3 +1,4 @@
+import { validateTimeZone } from '@hourmere/core'
 import type { Db } from '@hourmere/db'
 import { sql } from 'kysely'
 import {
@@ -29,7 +30,7 @@ import {
 import type { BookingNotifier, PublicContext } from './context.ts'
 import { DomainError } from './errors.ts'
 import { lockOrganization } from './hosts.ts'
-import { isConstraintViolation, jsonb, SQLSTATE, timestamp } from './internal.ts'
+import { engineValidation, isConstraintViolation, jsonb, SQLSTATE, timestamp } from './internal.ts'
 import { createNotificationSnapshot } from './notification-settings.ts'
 import { expirePaymentHolds } from './payment-expiry.ts'
 import { validateResponses } from './questions.ts'
@@ -42,9 +43,9 @@ import {
   expandRecurringRule,
   MAX_RECURRING_OCCURRENCES,
   normalizeRecurringRule,
+  parseFirstLocalStart,
   type RecurringOccurrence,
   type RecurringRule,
-  resolveFirstStart,
 } from './recurring-rules.ts'
 import { assignRoundRobinHost, lockRoundRobinState } from './round-robin.ts'
 
@@ -74,9 +75,11 @@ export interface CreateBookingSeriesInput
 
 export interface CreateBookingSeriesOptions extends RecurringBookingAdmissionDeps {
   /** Trusted HMAC of the anonymous caller's rate-limit address key. */
-  actorDigest: Buffer
+  actorDigest?: Buffer | undefined
   /** API key or OAuth attribution established by the authorized caller. */
   origin?: BookingOrigin | undefined
+  /** The composed booking notifier used by the public transports for each member. */
+  notifyMember?: BookingNotifier | undefined
   /** The existing transaction-bound webhook notifier for booking.created. */
   notifyWebhook?: BookingNotifier | undefined
   /** The transaction-bound email notifier for each member's reminders and follow-ups. */
@@ -195,6 +198,7 @@ async function createBookingSeries(
   const replay = await findReplay(ctx.db, request.scope, enabled)
   if (replay) return replay
   if (!enabled || input.waitlistToken !== undefined) throw recurrenceNotSupported()
+  if (!actorDigest) throw new Error('Series admission requires a trusted actor digest')
 
   try {
     const retryAfter = await admissionRetryAfter(ctx.db, event, actorDigest)
@@ -288,12 +292,15 @@ async function createBookingSeries(
         automaticMeet: ctx.automaticMeet,
         automaticZoom: ctx.automaticZoom,
         microsoftCalendarEnabled: ctx.microsoftCalendarEnabled,
-        notify: (async (trx, event, now) => {
-          await options.notifyMemberConference?.(trx, event, now)
-          await options.notifyMemberEmail?.(trx, event, now)
-          await options.notifyMemberCalendar?.(trx, event, now)
-          await options.notifyWebhook?.(trx, event, now)
-        }) satisfies BookingNotifier,
+        smsRemindersAvailable: ctx.smsRemindersAvailable,
+        notify:
+          options.notifyMember ??
+          ((async (trx, event, now) => {
+            await options.notifyMemberConference?.(trx, event, now)
+            await options.notifyMemberEmail?.(trx, event, now)
+            await options.notifyMemberCalendar?.(trx, event, now)
+            await options.notifyWebhook?.(trx, event, now)
+          }) satisfies BookingNotifier),
         now: ctx.now,
       }
       const occurrences: SeriesBooking[] = []
@@ -405,12 +412,14 @@ function prepareRequest(
       )
     const rule = normalizeRecurringRule(input.rule)
     const preview = normalizePreview(input.expectedPreview)
-    const firstStart = resolveFirstStart(input.firstLocalStart, preview.timeZone).toInstant()
+    engineValidation('invalid_recurrence', () => validateTimeZone(preview.timeZone))
+    const { start, local } = parseFirstLocalStart(input.firstLocalStart)
     const attendees = prepareBookingAttendees(input)
     const fingerprint = sha256(
       canonicalJson({
         eventTypeId: event.id,
-        firstStart: firstStart.toString(),
+        firstStart: start.toString(),
+        firstLocalStart: local.toString(),
         rule,
         preview,
         durationMinutes: input.durationMinutes ?? preview.durationMinutes,

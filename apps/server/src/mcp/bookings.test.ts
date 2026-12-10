@@ -4,6 +4,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { type Auth, createAuth, createAuthPool, createCallerResolver } from '@hourmere/auth'
 import { createDb, type Db } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
+import type { CreateBookingSeriesResult } from '@hourmere/scheduling'
 import { createFixtures, type Fixtures } from '@hourmere/scheduling/testing'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import type pg from 'pg'
@@ -167,6 +168,7 @@ describe.skipIf(!serverUrl)('MCP with real API keys and bookings', () => {
     return JSON.parse((result.content as { text: string }[])[0]?.text ?? 'null') as {
       error: string
       message?: string
+      retryAfterSeconds?: number
     }
   }
 
@@ -1379,6 +1381,199 @@ describe.skipIf(!serverUrl)('MCP with real API keys and bookings', () => {
         ).error,
       ).toBe('rate_limited')
     })
+  })
+
+  describe('create_booking_series', () => {
+    const tool = 'create_booking_series'
+    const slug = 'series-event'
+    const invitee = { name: 'Series invitee', email: 'series@example.test', timeZone: 'UTC' }
+    const rule = { pattern: 'weekly', count: 2 }
+    type Page = { slug: string; handle?: string; teamSlug?: string }
+
+    async function makeEvent(team: boolean): Promise<Page & { id: string }> {
+      const host = await f.host()
+      await f.schedule(host.userId)
+      const teamSlug = `Series-${randomUUID()}`
+      const organizationId = team ? await f.organization(teamSlug) : host.organizationId
+      if (team) await f.member(host.userId, organizationId, 'owner')
+      const id = await f.eventType(organizationId, team ? null : host.userId, {
+        slug,
+        ...(team && { hosts: [{ userId: host.userId }] }),
+      })
+      await db
+        .updateTable('event_types')
+        .set({
+          is_hidden: true,
+          recurrence: JSON.stringify({
+            timeZone: 'Europe/Berlin',
+            allowedPatterns: ['weekly'],
+            maxOccurrences: 2,
+          }),
+        })
+        .where('id', '=', id)
+        .execute()
+      return { id, slug, ...(team ? { teamSlug } : { handle: host.handle }) }
+    }
+
+    async function request(target: Page, enabled: ReturnType<typeof appWith>, localTime = '09:00') {
+      // Only the public selector leaves the fixture. Its database ID is for assertions.
+      const page = target.teamSlug
+        ? { teamSlug: target.teamSlug, slug: target.slug }
+        : { handle: target.handle, slug: target.slug }
+      const previewInput = { ...page, firstLocalStart: `2026-11-02T${localTime}:00+01:00`, rule }
+      const preview = ok<{
+        canBook: boolean
+        eventRevision: string
+        occurrences: { ordinal: number; start: string; end: string }[]
+      }>(await call('preview_booking_series', previewInput, agent.key, enabled))
+      expect(preview.canBook).toBe(true)
+      return { ...previewInput, invitee, expectedPreview: preview, idempotencyKey: randomUUID() }
+    }
+
+    it.each([false, true])(
+      'creates and replays through a hidden direct link (team %s)',
+      SERIALIZED,
+      async (team) => {
+        const target = await makeEvent(team)
+        const enabled = appWith({}, false, undefined, { recurringBookingsEnabled: true })
+        const args = await request(target, enabled)
+        const { manageToken, ...created } = ok<CreateBookingSeriesResult>(
+          await call(tool, args, agent.key, enabled),
+        )
+        expect(typeof manageToken === 'string' && /^[A-Za-z0-9_-]{43}$/.test(manageToken)).toBe(
+          true,
+        )
+        expect(created).toEqual({
+          seriesId: expect.any(String),
+          replayed: false,
+          occurrences: args.expectedPreview.occurrences.map(({ ordinal, start, end }) => ({
+            id: expect.any(String),
+            bookingId: expect.any(String),
+            status: 'confirmed',
+            ordinal,
+            start: new Date(start).toISOString(),
+            end: new Date(end).toISOString(),
+          })),
+        })
+        expect(JSON.stringify(created).includes(manageToken as string)).toBe(false)
+
+        const { manageToken: replayToken, ...replayed } = ok<CreateBookingSeriesResult>(
+          await call(tool, args),
+        )
+        expect(replayToken === null).toBe(true)
+        expect(replayed).toEqual({ ...created, replayed: true })
+        expect(errorOf(await call(tool, { ...args, idempotencyKey: randomUUID() }))).toEqual({
+          error: 'recurrence_not_supported',
+        })
+        expect(errorOf(await call(tool, { ...args, idempotencyKey: undefined }))).toEqual({
+          error: 'recurrence_not_supported',
+        })
+        expect(
+          errorOf(await call(tool, { ...args, idempotencyKey: undefined }, agent.key, enabled)),
+        ).toEqual({ error: 'invalid_idempotency_key' })
+        expect(
+          errorOf(await call(tool, { ...args, expectedPreview: null }, agent.key, enabled)),
+        ).toEqual({
+          error: 'invalid_recurrence',
+        })
+        expect(
+          errorOf(
+            await call(
+              tool,
+              { ...args, invitee: { ...invitee, name: 'Another invitee' } },
+              agent.key,
+              enabled,
+            ),
+          ),
+        ).toEqual({ error: 'idempotency_key_reused' })
+        const admissions = await db
+          .selectFrom('booking_series_admissions')
+          .select('event_type_id')
+          .where('event_type_id', '=', target.id)
+          .execute()
+        expect(admissions).toHaveLength(1)
+      },
+    )
+
+    it(
+      'separates the committed admission cap from safe conflicts and replays',
+      SERIALIZED,
+      async () => {
+        const target = await makeEvent(false)
+        const enabled = appWith({}, false, undefined, { recurringBookingsEnabled: true })
+        const first = await request(target, enabled)
+        const invalidRule = { ...first, rule: { ...rule, count: 999 } }
+        expect(errorOf(await call(tool, invalidRule, agent.key, enabled))).toEqual({
+          error: 'invalid_recurrence',
+        })
+        const stale = {
+          ...first,
+          expectedPreview: { ...first.expectedPreview, eventRevision: '99999' },
+        }
+        expect(errorOf(await call(tool, stale, agent.key, enabled))).toEqual({
+          error: 'series_changed',
+        })
+        ok(await call(tool, first, agent.key, enabled))
+        expect(
+          errorOf(await call(tool, { ...first, idempotencyKey: randomUUID() }, agent.key, enabled)),
+        ).toEqual({
+          error: 'series_unavailable',
+        })
+        const second = await request(target, enabled, '10:00')
+        const { handle, slug, idempotencyKey, ...body } = second
+        const response = await enabled.request(`/api/v1/public/${handle}/${slug}/booking-series`, {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${agent.key}`,
+            'content-type': 'application/json',
+            'idempotency-key': idempotencyKey,
+          },
+          body: JSON.stringify(body),
+        })
+        expect(response.status).toBe(201)
+        const { manageToken, ...restCreated } = (await response.json()) as CreateBookingSeriesResult
+        expect(typeof manageToken === 'string').toBe(true)
+        const third = await request(target, enabled, '11:00')
+        const limited = errorOf(await call(tool, third, agent.key, enabled))
+        expect(limited.error).toBe('rate_limited')
+        expect(limited.retryAfterSeconds).toBeGreaterThan(0)
+        const replay = ok<CreateBookingSeriesResult>(await call(tool, first, agent.key, enabled))
+        expect(replay.replayed).toBe(true)
+        expect(replay.manageToken === null).toBe(true)
+        const { manageToken: restReplayToken, ...restReplayed } = ok<CreateBookingSeriesResult>(
+          await call(tool, second, agent.key, enabled),
+        )
+        expect(restReplayToken === null).toBe(true)
+        expect(restReplayed).toEqual({ ...restCreated, replayed: true })
+        const admissions = await db
+          .selectFrom('booking_series_admissions')
+          .select('event_type_id')
+          .where('event_type_id', '=', target.id)
+          .execute()
+        expect(admissions).toHaveLength(2)
+      },
+    )
+
+    it(
+      'charges each series once against the same MCP limiter as a single booking',
+      SERIALIZED,
+      async () => {
+        const target = await makeEvent(false)
+        const limited = appWith({ book: { limit: 2, windowSeconds: 60 } }, false, undefined, {
+          recurringBookingsEnabled: true,
+        })
+        const args = await request(target, limited)
+        const book = {
+          handle: target.handle,
+          slug,
+          start: '2026-11-02T10:00:00Z',
+          invitee,
+        }
+        ok(await call(tool, args, agent.key, limited))
+        ok(await call('create_booking', book, agent.key, limited))
+        expect(errorOf(await call(tool, args, agent.key, limited)).error).toBe('rate_limited')
+      },
+    )
   })
 
   describe('find_available_slots', () => {

@@ -573,6 +573,10 @@ describe('complete public documentation', () => {
         .match(/^### Event-type recurrence\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
         ?.trimEnd()
       expect(recurrencePolicy).toBeDefined()
+      const seriesCreationPolicy = source
+        .match(/^### Create recurring bookings\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
+        ?.trimEnd()
+      expect(seriesCreationPolicy).toBeDefined()
       const fieldPolicy = source.match(/An optional `field` string[\s\S]*?older servers\./)?.[0]
       const scopePolicy = source
         .match(/^### API key scopes\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
@@ -622,6 +626,8 @@ describe('complete public documentation', () => {
           attendancePolicy,
           '',
           recurrencePolicy,
+          '',
+          seriesCreationPolicy,
           '',
           '### Validation error fields',
           '',

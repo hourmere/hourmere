@@ -70,6 +70,52 @@ When present, it contains only `timeZone`, `allowedPatterns` and `maxOccurrences
 MCP `find_available_slots` and CLI `slots` use the same public metadata in `eventType`.
 One-time links omit `recurrence`.
 
+### Create recurring bookings
+
+POST to `/api/v1/public/{handle}/{slug}/booking-series` for a personal link or
+`/api/v1/public/teams/{handle}/{slug}/booking-series` for a team link. Both accept
+anonymous requests and validate any supplied bearer. Use a `bookings` or `full`
+API key to authenticate the request. An invalid key returns 401 and a `read` key returns 403.
+
+Send the ordinary invitee details, the same `firstLocalStart`, `rule` and duration
+choice as the preview request, and the full preview response as `expectedPreview`.
+Provide a fresh random `Idempotency-Key` of 1–255 printable ASCII characters for a
+new request.
+The server compares the event revision, zone, normalized rule, duration and all
+ordered occurrence dates and offsets. It checks current availability independently.
+Fields such as `checkedAt` and `available` may change without invalidating the preview.
+
+A 201 response contains the series ID, ordered occurrences with their booking IDs
+and status, and the private series `manageToken` for the booker. If the response is
+lost, replay with the same key and inputs. Exact replays return 200 with the original
+series, current occurrence bookings and `manageToken: null`. Both responses exclude
+guest and individual booking tokens. Keep the first response private.
+
+| Status | Error code | Meaning |
+| --- | --- | --- |
+| 400 | `recurrence_not_supported` | Recurring booking is off in this release, or the event does not support the requested series. An exact replay can still succeed while admission is off. |
+| 400 | `invalid_recurrence` | An invalid rule, count, offset or horizon. |
+| 400 | `invalid_idempotency_key` | The request key is missing or invalid. |
+| 409 | `series_changed` | Event settings or the submitted dates differ from the current expansion. Get a new preview. |
+| 409 | `series_unavailable` | At least one occurrence or the series could not be booked. The request creates no bookings or confirmation mail. |
+| 409 | `idempotency_key_reused` | The key was used with different input. |
+| 409 | `calendar_sync_unavailable` | Cached calendar data cannot establish availability. |
+| 429 | `rate_limited` | The public booking limit or the series admission cap was reached. See `Retry-After`. |
+| 503 | `series_check_unavailable` | The availability check could not safely finish. |
+
+Each submission uses one request from the public booking limit shared with ordinary
+booking. Only newly committed series count toward the cap of two per rolling hour
+per actor and event. REST uses the supplied API key or the existing rate-limit
+address key for anonymous requests. MCP uses the API key or OAuth consent. Replays
+and conflicts leave the admission cap unchanged.
+
+中文：两条创建 POST 可匿名调用，提供密钥时须为 `bookings` 或 `full`。使用随机
+`Idempotency-Key`，随请求提交预约人信息和完整的 `expectedPreview`。
+首次成功返回 201 和预约人的私密系列令牌。使用相同输入和密钥重放返回 200，
+其中 `manageToken` 为 `null`。所有场次必须一次性预约成功，失败时不会创建预约或排入确认邮件。
+每次提交占一次公开预约请求额度。每个调用者对同一活动一小时内最多成功创建两个系列，
+冲突和重放不占创建配额。当前版本关闭周期预约，新的请求返回 400 `recurrence_not_supported`。
+
 ### Validation error fields
 
 An optional `field` string identifies a stable validation field name. Known values are

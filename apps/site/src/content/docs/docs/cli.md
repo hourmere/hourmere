@@ -127,6 +127,7 @@ for the MCP envelope. The server enforces the tool's full schema and domain rule
 | `schedule` | `get_schedule` | `id` from `schedules` |
 | `slots` | `find_available_slots` | `handle` or `teamSlug`, `slug`, `timeZone`, `startDate`, `endDate`; optional `durationMinutes`, `maxSlots`, `after` |
 | `series preview` | `preview_booking_series` | `handle` or `teamSlug`, `slug`, `firstLocalStart`, `rule`; optional `durationMinutes`; [series preview](#preview-a-booking-series) |
+| `series book` | `create_booking_series` | preview inputs, `expectedPreview`, `invitee`, `idempotencyKey`; [book a series](#book-a-series) |
 | `troubleshoot-availability` | `troubleshoot_availability` | `eventTypeId`, `date`; optional `timeZone`, `durationMinutes` |
 | `open-time-snippet` | `generate_open_time_snippet` | exactly one of `eventTypeId`, `slug`; `from`, `to`; optional `count`, `locale`, `displayTimeZone`, `durationMinutes` |
 | `book` | `create_booking` | `handle` or `teamSlug`, `slug`, `start`, `invitee`, **`idempotencyKey`**; optional `durationMinutes`, `responses`, `guests` |
@@ -461,6 +462,31 @@ While recurring bookings are off, it exits 1 with `recurrence_not_supported`.
 不会占位。个人链接用 `handle`，团队链接用区分大小写的 `teamSlug`，两者均需传入 `slug`、
 带数字 UTC 偏移的 `firstLocalStart` 和包含 `pattern` 与 `count` 的 `rule`。实例关闭周期预约时返回
 `recurrence_not_supported`，日历数据过期且无法判断可用性时返回 `calendar_sync_unavailable`。
+
+## Book a series
+
+`hourmere series book --input FILE|-` accepts a `bookings` or `full` key.
+Use the personal `handle` or exact-case `teamSlug`, `slug`, `firstLocalStart`, `rule`,
+and the same duration choice as `series preview`. Set `expectedPreview` to the
+complete preview response, include the usual `invitee` details, and generate a
+random `idempotencyKey` of 1–255 printable ASCII characters. Retain the input in
+case the response is lost.
+
+```sh
+hourmere series book --input series-request.json --output series-result.json
+```
+
+The first success contains the private series `manageToken`. Stdout redacts it.
+Use `--output` to save the response to a new private file (mode `0600`).
+A repeat with the same key and inputs returns the original series and its current
+occurrence bookings with `manageToken: null`. Failed requests return a safe JSON error
+code on stderr and exit 1. New creates return `recurrence_not_supported` while
+recurring booking is off in this release.
+
+中文：`series book` 需要 `bookings` 或 `full` 密钥。提交完整的 `expectedPreview`、
+预约人信息和随机 `idempotencyKey`。标准输出隐藏系列令牌，可用 `--output`
+将首次成功响应保存到权限为 `0600` 的新文件。重放不会返回令牌。当前版本关闭周期预约，
+新请求返回 `recurrence_not_supported`，退出状态码为 1。
 
 ## Configure meeting lengths
 

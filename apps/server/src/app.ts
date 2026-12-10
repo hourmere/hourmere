@@ -19,6 +19,7 @@ import { embedParent } from '@hourmere/core/embed'
 import { type Db, isConnectionTimeout } from '@hourmere/db'
 import { withAuditRequest } from '@hourmere/db/audit'
 import {
+  BookingSeriesRateLimitError,
   DomainError,
   type DomainErrorKind,
   EventRecurrenceError,
@@ -58,6 +59,7 @@ import { mountScim, type ScimOptions } from './scim.ts'
 import {
   DEFAULT_HSTS_MAX_AGE,
   isPrivateHandoffPath,
+  isPublicSeriesCreationPath,
   securityHeaders,
   strictTransportSecurity,
 } from './security-headers.ts'
@@ -537,6 +539,11 @@ export function createApp({
       )
       return
     }
+    if (isPublicSeriesCreationPath(c.req.path)) {
+      const write = level === 'ERROR' ? console.error : console.warn
+      write(`${new Date().toISOString()} ${level} Public booking series request failed`)
+      return
+    }
     const ssoTrust = c.var.ssoInvitationAcceptance || isSsoTrustPath(c.req.path, c.req.method)
     const text = isMeetingPollPath(c.req.path)
       ? 'private meeting poll request failed'
@@ -605,6 +612,7 @@ export function createApp({
           !isPublicRoutingFormPath(c.req.path) &&
           !isMeetingPollPath(c.req.path) &&
           !isPrivateHandoffPath(c.req.path) &&
+          !isPublicSeriesCreationPath(c.req.path) &&
           !isSlackDestinationPath(c.req.path) &&
           !(isSsoTrustPath(c.req.path, c.req.method) || isCalDavConnectionPath(c.req.path))
           ? { error, message: err.message }
@@ -616,6 +624,10 @@ export function createApp({
       if (err.retryAfterSeconds !== undefined)
         c.header('Retry-After', String(err.retryAfterSeconds))
       return c.json({ error: 'rate_limited' }, 429)
+    }
+    if (err instanceof BookingSeriesRateLimitError) {
+      c.header('Retry-After', String(err.retryAfterSeconds))
+      return c.json({ error: err.code }, 429)
     }
     if (err instanceof OwnershipTransferRateLimitError) {
       c.header('Retry-After', String(err.retryAfterSeconds))
@@ -638,7 +650,7 @@ export function createApp({
     if (err instanceof DomainError && Object.hasOwn(domainStatus, err.kind)) {
       // The lower-level error a service wrapped is for us, not the client.
       if (err.cause !== undefined) logError(c, `${err.code} caused by `, err.cause)
-      if (isPrivateHandoffPath(c.req.path))
+      if (isPrivateHandoffPath(c.req.path) || isPublicSeriesCreationPath(c.req.path))
         return c.json({ error: err.code }, domainStatus[err.kind])
       const errorAlias = errorAliasFor(err.code)
       const privateRouting = isPublicRoutingFormPath(c.req.path)

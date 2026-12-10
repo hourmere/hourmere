@@ -49,6 +49,8 @@ const ungated: Record<string, string> = {
   'mcp:find_available_slots:team': 'public: team booking page slots',
   'mcp:preview_booking_series:personal': 'public: personal booking page series preview',
   'mcp:preview_booking_series:team': 'public: team booking page series preview',
+  'mcp:create_booking_series:personal': 'public: personal booking page series creation',
+  'mcp:create_booking_series:team': 'public: team booking page series creation',
   'mcp:create_booking:personal': 'public: personal booking page',
   'mcp:create_booking:team': 'public: team booking page',
   'mcp:create_booking:oneTimeLink': 'capability link: one-time booking link',

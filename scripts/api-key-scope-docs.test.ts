@@ -375,6 +375,9 @@ describe('published API key scope tables', () => {
     expect(document).toContain(
       'Preview returns `recurrence_not_supported` while recurring booking is off.',
     )
+    expect(document).toContain(
+      'New series requests return `recurrence_not_supported` while recurring booking is off.',
+    )
     expect(document).toContain('| `create_event_type` | — | `create-event` | `full` |')
     expect(document).toContain('| `update_event_type` | — | `update-event` | `full` |')
     for (const mode of ['personal', 'team']) {
@@ -383,6 +386,9 @@ describe('published API key scope tables', () => {
       )
       expect(document).toContain(
         `| \`preview_booking_series\` | \`${mode}\` | \`series preview\` | \`full, read, bookings\` |`,
+      )
+      expect(document).toContain(
+        `| \`create_booking_series\` | \`${mode}\` | \`series book\` | \`full, bookings\` |`,
       )
     }
     if (section === 'all') {
@@ -399,6 +405,9 @@ describe('published API key scope tables', () => {
         )
         expect(document).toContain(
           `| \`POST /api/v1${path}/series-preview\` | Public or manage token; check a supplied key | \`full, read, bookings\` |`,
+        )
+        expect(document).toContain(
+          `| \`POST /api/v1${path}/booking-series\` | Public or manage token; check a supplied key | \`full, bookings\` |`,
         )
       }
     }

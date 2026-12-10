@@ -521,6 +521,121 @@ describe('CLI transport and arguments', () => {
     },
   )
 
+  const seriesBookingInput = {
+    ...seriesPreviewInput,
+    invitee: { name: 'Series invitee', email: 'series@example.test', timeZone: 'America/New_York' },
+    idempotencyKey: 'synthetic-series-request-key',
+    expectedPreview: {
+      canBook: true,
+      timeZone: 'America/New_York',
+      eventRevision: '1',
+      checkedAt: '2027-01-01T14:00:00Z',
+      rule: seriesPreviewInput.rule,
+      durationMinutes: 30,
+      occurrences: ['02', '09'].map((day, index) => ({
+        ordinal: index + 1,
+        localStart: `2027-02-${day}T09:00:00`,
+        start: `2027-02-${day}T14:00:00Z`,
+        end: `2027-02-${day}T14:30:00Z`,
+        offset: '-05:00',
+        available: true,
+      })),
+    },
+  }
+
+  it.each([{ handle: 'ada' }, { teamSlug: 'Public-Team' }])(
+    'books with the unchanged preview and key for %j and redacts the token on stdout',
+    async (target) => {
+      const input = { ...target, ...seriesBookingInput }
+      const created = {
+        seriesId: 'series-id',
+        replayed: false,
+        manageToken: TOKEN,
+        occurrences: [],
+      }
+      const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+        const params = JSON.parse(String(init?.body)).params
+        expect(params.name).toBe('create_booking_series')
+        expect(params.arguments).toEqual(input)
+        return response(created)
+      })
+      const result = await run(['series', 'book', '--input', '-'], input, { fetch: fetcher })
+      expect(result.code).toBe(0)
+      expect(JSON.parse(result.stdout)).toEqual({ ...created, manageToken: '[redacted]' })
+      expect(fetcher).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('retains the initial series capability in a private output file', async () => {
+    const path = join(await dir(), 'series.json')
+    const result = await run(
+      ['series', 'book', '--input', '-', '--output', path],
+      { handle: 'ada', ...seriesBookingInput },
+      { fetch: async () => response({ manageToken: TOKEN }) },
+    )
+    expect(result.code).toBe(0)
+    expect(JSON.parse(result.stdout)).toEqual({ outputWritten: true })
+    expect((await stat(path)).mode & 0o777).toBe(0o600)
+    expect(JSON.parse(await readFile(path, 'utf8')).manageToken === TOKEN).toBe(true)
+  })
+
+  it.each([
+    'recurrence_not_supported',
+    'invalid_recurrence',
+    'series_changed',
+    'series_unavailable',
+    'idempotency_key_reused',
+    'rate_limited',
+    'series_check_unavailable',
+  ])('reports series booking error %s safely without retrying', async (error) => {
+    const fetcher = vi.fn<typeof fetch>(async () =>
+      Response.json({
+        jsonrpc: '2.0',
+        id: 1,
+        result: {
+          isError: true,
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({
+                error,
+                message: `Private server detail ${TOKEN}`,
+                ...(error === 'rate_limited' && { retryAfterSeconds: 20 }),
+              }),
+            },
+          ],
+        },
+      }),
+    )
+    const result = await run(
+      ['series', 'book', '--input', '-'],
+      { handle: 'ada', ...seriesBookingInput },
+      { fetch: fetcher },
+    )
+    expect(result.code).toBe(1)
+    expect(result.stdout).toBe('')
+    expect(JSON.parse(result.stderr)).toEqual({
+      error,
+      ...(error === 'rate_limited' && { retryAfterSeconds: 20 }),
+      outcomeMayBeUnknown: true,
+    })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['', ' '])(
+    'rejects a missing or invalid series request key before contacting MCP',
+    async (idempotencyKey) => {
+      const result = await run(['series', 'book', '--input', '-'], {
+        ...seriesBookingInput,
+        handle: 'ada',
+        idempotencyKey,
+      })
+      expect(result.code).toBe(1)
+      expect(JSON.parse(result.stderr)).toEqual({ error: 'idempotency_key_required' })
+      expect(result.fetcher).not.toHaveBeenCalled()
+    },
+  )
+
   async function verifyRedirectFlags(runner = runCli) {
     for (const command of ['create-event', 'update-event']) {
       const redirect = {
