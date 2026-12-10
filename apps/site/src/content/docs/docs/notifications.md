@@ -740,13 +740,13 @@ successfully committed booking preserve the original result.
 ## Mail suppressed after a bounce or complaint
 
 Instances with [Zoho CPaaS email feedback](/docs/self-hosting#zoho-cpaas-email-feedback)
-enabled stop sending mail to an address after a hard bounce, a complaint, or three distinct
-soft bounces in seven days. Booking notification receipts record a suppressed outcome and
-a mail suppression reason. Sign-in links are skipped for suppressed addresses, and the
-public sign-in response stays the same. If a sign-in link does not arrive, use another
-configured sign-in method or contact the instance operator. An operator can clear a
-suppression after resolving the delivery issue so future requests can send again.
-Existing mail volume limits still apply.
+enabled suppress delivery after a hard bounce, a complaint, or three distinct soft
+bounces in seven days. Booking notification receipts record a suppressed outcome and
+reason. You can still request an email sign-in link or SSO mailbox proof message, subject
+to the usual rate limits. Signing in with an email link or completing SSO mailbox proof
+clears suppression for that address. If the email does not arrive, use another configured
+sign-in method or contact the instance operator. Operators can clear suppression after
+resolving the delivery issue.
 
 ## Email abuse controls
 
@@ -888,8 +888,8 @@ A limited booking message commits `booking_notifications.outcome = 'suppressed'`
 and retries never send it later, even when the rolling window clears or an operator raises
 the cap. A structured WARN log includes booking/kind, reason and recipient hash, never the
 plain email address. Operators can count outcomes and reasons in `booking_notifications`;
-these receipts remain subject to existing booking deletion. Sign-in suppression deletes
-its outbox row rather than creating a booking receipt.
+these receipts remain subject to existing booking deletion. A sign-in email dropped by
+the rate limit has its outbox row deleted.
 
 The hourly `notification-email-cleanup` job purges ledger rows older than two days,
 independently of booking deletion. Migration 0040's unchanged backfill seeds the ledger

@@ -1,9 +1,16 @@
 import { type InterfaceLanguage, resolveAdminLanguage } from '@hourmere/core/language'
-import { createDb, type Db, guardPoolErrors, type PoolOptions, poolTimeouts } from '@hourmere/db'
+import {
+  clearMailSuppression,
+  createDb,
+  type Db,
+  guardPoolErrors,
+  type PoolOptions,
+  poolTimeouts,
+} from '@hourmere/db'
 import { type Mailer, magicLinkEmail } from '@hourmere/mail'
 import { betterAuth } from 'better-auth'
 import type { DBTransactionAdapter } from 'better-auth/adapters'
-import { APIError } from 'better-auth/api'
+import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { magicLink } from 'better-auth/plugins/magic-link'
 import { organization } from 'better-auth/plugins/organization'
 import type { GoogleOptions, MicrosoftOptions } from 'better-auth/social-providers'
@@ -680,6 +687,28 @@ export function createAuth({
           })
         },
       }),
+      {
+        id: 'mail-sign-in-suppression',
+        hooks: {
+          after: [
+            {
+              matcher: (context) => context.path === '/magic-link/verify',
+              handler: createAuthMiddleware(async (context) => {
+                const user = context.context.newSession?.user
+                if (!user?.emailVerified) return
+                try {
+                  await db
+                    .transaction()
+                    .execute((tx) => clearMailSuppression(tx, user.email, secret))
+                } catch {
+                  // Suppression maintenance must not turn a successful verification into a lockout.
+                  console.warn('[auth] Could not clear mail suppression after sign-in')
+                }
+              }),
+            },
+          ],
+        },
+      },
     ],
   })
   auth.handler = teamRolePolicy.handler(

@@ -946,6 +946,7 @@ describe.skipIf(!serverUrl)('invitation sender with PostgreSQL and polling pg-bo
     const now = new Date()
     await recordMailFeedback(db, {
       requestId: randomUUID(),
+      secret,
       events: [
         {
           providerEventId: randomUUID(),

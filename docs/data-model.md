@@ -2120,10 +2120,13 @@ for defaults, reserve and diagnostics.
 ## Transactional mail feedback
 
 Migration 0211 stores ZeptoMail delivery IDs and event IDs separately to deduplicate retries.
-Mail events retain the normalized recipient, event type, occurrence time and a short reason
-code. Active suppressions have their own IDs. Removing a suppression resets the soft-bounce
-count while preserving deduplication. Booking notification receipts record the suppression
-reason and omit the manage-token hash.
+Mail events retain the event type, occurrence time, a short reason code and a normalized
+recipient HMAC-SHA-256 under a purpose-specific key derived from `BETTER_AUTH_SECRET`.
+The recipient hash is used for event deduplication and the seven-day soft-bounce count.
+The hourly notification cleanup removes events after 37 days. Active suppressions retain
+the normalized address for operators. Removing a suppression resets the soft-bounce count
+while preserving event deduplication for the retention period. Booking notification
+receipts record the suppression reason and omit the manage-token hash.
 
 ## Configurable booking mail
 

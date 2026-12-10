@@ -7,6 +7,7 @@ import {
   findMailSuppression,
   listMailSuppressions,
   type MailFeedbackEvent,
+  mailFeedbackRecipientHash,
   recordMailFeedback,
   removeMailSuppression,
 } from './index.ts'
@@ -25,6 +26,7 @@ const serverUrl = process.env.DATABASE_URL
 const migration = '0211_mail_feedback.sql'
 const stamp = '2030-05-12T09:00:00.123456Z'
 const mailbox = 'guest@example.test'
+const secret = 'synthetic-mail-feedback-hash-secret'
 
 async function seedDeliveryHistory(pool: pg.Pool) {
   const tenant = await createTenant(pool)
@@ -92,7 +94,7 @@ async function assertProtections(pool: pg.Pool) {
     insert(pool, 'mail_feedback_events', {
       provider_event_id: providerEventId,
       event_type: 'soft_bounce',
-      recipient: mailbox,
+      recipient_hash: mailFeedbackRecipientHash(mailbox, secret),
       occurred_at: stamp,
       reason: 'relaying-issues',
       ...fields,
@@ -120,7 +122,7 @@ async function assertProtections(pool: pg.Pool) {
     event_type: 'delivered',
     occurred_at: 'infinity',
     reason: 'The address appeared in the SMTP response.',
-    recipient: ' Guest@Example.Test ',
+    recipient_hash: Buffer.from(mailbox),
   }
   for (const [column, value] of Object.entries(invalidEvents)) {
     await expect(event(`invalid-${column}`, { [column]: value })).rejects.toMatchObject({
@@ -128,7 +130,7 @@ async function assertProtections(pool: pg.Pool) {
       constraint: `mail_feedback_events_${column}_check`,
     })
   }
-  for (const column of ['event_type', 'occurred_at', 'recipient', 'cleared']) {
+  for (const column of ['event_type', 'occurred_at', 'recipient_hash', 'cleared']) {
     await expect(event(`null-${column}`, { [column]: null })).rejects.toMatchObject({
       code: '23502',
       column,
@@ -256,15 +258,18 @@ describe.skipIf(!serverUrl)('transactional mail feedback persistence', () => {
           reason: 'relaying-issues',
         })
         const deliver = (requestId: string, ...events: MailFeedbackEvent[]) =>
-          recordMailFeedback(db, { requestId, events, receivedAt })
+          recordMailFeedback(db, { requestId, events, receivedAt, secret })
 
         await expect(deliver('old', soft('old', new Date('2030-05-04T00:00Z')))).resolves.toBe(true)
         await expect(deliver('first', soft('first'))).resolves.toBe(true)
         await expect(deliver('first', soft('would-be-new'))).resolves.toBe(false)
-        await expect(deliver('new-request-id', soft('first'))).resolves.toBe(true)
+        await expect(deliver('new-request-id', soft('first'))).resolves.toBe(false)
         await expect(findMailSuppression(db, mailbox)).resolves.toBeUndefined()
         await expect(
-          Promise.all([deliver('second', soft('second')), deliver('third', soft('third'))]),
+          Promise.all([
+            deliver('second', { ...soft('second'), recipient: ' Guest@Example.Test ' }),
+            deliver('third', soft('third')),
+          ]),
         ).resolves.toEqual([true, true])
         await expect(findMailSuppression(db, ' Guest@Example.Test ')).resolves.toBe(
           'mail_soft_bounce',
@@ -272,18 +277,21 @@ describe.skipIf(!serverUrl)('transactional mail feedback persistence', () => {
         expect(
           (
             await database.pool.query(
-              'SELECT provider_event_id FROM mail_feedback_events ORDER BY 1',
+              'SELECT provider_event_id, recipient_hash FROM mail_feedback_events ORDER BY 1',
             )
           ).rows,
         ).toEqual(
-          ['first', 'old', 'second', 'third'].map((provider_event_id) => ({ provider_event_id })),
+          ['first', 'old', 'second', 'third'].map((provider_event_id) => ({
+            provider_event_id,
+            recipient_hash: mailFeedbackRecipientHash(mailbox, secret),
+          })),
         )
 
         const [suppressed] = await listMailSuppressions(db, { limit: 1 })
         expect(suppressed).toMatchObject({ recipient: mailbox, suppressedAt: receivedAt })
         if (!suppressed) throw new Error('Expected a suppression row')
-        await expect(removeMailSuppression(db, suppressed.id)).resolves.toBe(true)
-        await expect(removeMailSuppression(db, suppressed.id)).resolves.toBe(false)
+        await expect(removeMailSuppression(db, suppressed.id, secret)).resolves.toBe(true)
+        await expect(removeMailSuppression(db, suppressed.id, secret)).resolves.toBe(false)
         await expect(deliver('fourth', soft('fourth'), soft('second'))).resolves.toBe(true)
         await expect(findMailSuppression(db, mailbox)).resolves.toBeUndefined()
 
@@ -296,7 +304,7 @@ describe.skipIf(!serverUrl)('transactional mail feedback persistence', () => {
           deliver('other-hard', { ...soft('other-hard'), type: 'hard_bounce' }),
         ).resolves.toBe(true)
         await expect(findMailSuppression(db, mailbox)).resolves.toBe('mail_complaint')
-        await expect(removeMailSuppression(db, suppressed.id)).resolves.toBe(false)
+        await expect(removeMailSuppression(db, suppressed.id, secret)).resolves.toBe(false)
       } finally {
         await database.drop()
       }
@@ -321,12 +329,14 @@ describe.skipIf(!serverUrl)('transactional mail feedback persistence', () => {
         await recordMailFeedback(db, {
           requestId: 'processed-first',
           receivedAt: lateReceipt,
+          secret,
           events: [event('second', lateReceipt), event('third', lateReceipt)],
         })
         await expect(findMailSuppression(db, mailbox)).resolves.toBeUndefined()
         await recordMailFeedback(db, {
           requestId: 'arrived-first',
           receivedAt: earlyReceipt,
+          secret,
           events: [event('first', earlyReceipt)],
           now: () => lateReceipt.getTime(),
         })

@@ -2,7 +2,7 @@ import { createCipheriv, hkdfSync, randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { createAuth, createAuthPool, type SignupPolicy } from '@hourmere/auth'
-import { createDb, type Db } from '@hourmere/db'
+import { createDb, type Db, findMailSuppression } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { createJobs, type EnqueueOptions } from '@hourmere/jobs'
 import type { MailMessage } from '@hourmere/mail'
@@ -92,6 +92,7 @@ describe.skipIf(!serverUrl)('queued sign-in email', () => {
   beforeEach(async () => {
     await db.deleteFrom('sign_in_emails').execute()
     await db.deleteFrom('notification_email_sends').execute()
+    await db.deleteFrom('mail_suppressions').execute()
     await db.deleteFrom('auth.verification').execute()
     await db.deleteFrom('auth.organization').execute()
     await db.deleteFrom('auth.user').execute()
@@ -362,7 +363,19 @@ describe.skipIf(!serverUrl)('queued sign-in email', () => {
     expect(await rows()).toEqual([])
   })
 
-  it('delivers a real scanner-safe link and keeps sign-in proof usable', async () => {
+  it('delivers a scanner-safe link and clears only the address proven by a successful sign-in', async () => {
+    const email = 'existing@example.com'
+    const otherEmail = 'other@example.com'
+    await db
+      .insertInto('mail_suppressions')
+      .values(
+        [email, otherEmail].map((recipient) => ({
+          recipient,
+          reason: 'mail_complaint',
+          suppressed_at: new Date(),
+        })),
+      )
+      .execute()
     const row = await enqueueExisting()
     const auth = authWith()
     await deliverSignInEmail(deps(), row.id)
@@ -371,6 +384,13 @@ describe.skipIf(!serverUrl)('queued sign-in email', () => {
     expect(link.pathname).toBe('/sign-in/confirm')
     expect(link.search).toBe('')
     expect(link.hash).toContain('token=')
+    const refused = await auth.handler(
+      new Request(`${publicUrl}/api/auth/magic-link/verify?token=invalid`),
+    )
+    expect(new URL(refused.headers.get('location') as string).searchParams.get('error')).toBe(
+      'INVALID_TOKEN',
+    )
+    expect(await findMailSuppression(db, email)).toBe('mail_complaint')
     const query = new URLSearchParams(link.hash.slice(1))
     const response = await auth.handler(
       new Request(`${publicUrl}/api/auth/magic-link/verify?${query}`),
@@ -378,6 +398,8 @@ describe.skipIf(!serverUrl)('queued sign-in email', () => {
     expect(response.status).toBe(302)
     expect(response.headers.getSetCookie().some((c) => c.includes('session_token='))).toBe(true)
     expect(response.headers.get('location')).toBe(`${publicUrl}/app`)
+    expect(await findMailSuppression(db, email)).toBeUndefined()
+    expect(await findMailSuppression(db, otherEmail)).toBe('mail_complaint')
     expect(await rows()).toEqual([])
     await deliverSignInEmail(deps(), row.id)
     expect(sent).toHaveLength(1)

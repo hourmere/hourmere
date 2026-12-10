@@ -405,6 +405,40 @@ describe.skipIf(!process.env.DATABASE_URL)('workflow email attempts', () => {
     })
   })
 
+  it('skips a currently suppressed recipient before reserving budget or reaching SMTP', async () => {
+    const s = await fixture()
+    const taken = await s.claim()
+    await db
+      .insertInto('mail_suppressions')
+      .values({
+        recipient: s.attendee.email,
+        reason: 'mail_hard_bounce',
+        suppressed_at: atDate(s.clock.now),
+      })
+      .execute()
+
+    const execution = s.execution()
+    expect(
+      await attemptWorkflowEmail(
+        { ...execution, budget: { ...execution.budget, mailSuppressionEnabled: true } },
+        taken,
+        s.firstRecipient.id,
+      ),
+    ).toBe('budget_suppressed')
+    expect(smtp.received.connections).toBe(0)
+    expect(await db.selectFrom('notification_email_sends').selectAll().execute()).toEqual([])
+    expect(await db.selectFrom('workflow_mail_reservations').selectAll().execute()).toEqual([])
+    expect(await s.recipient()).toMatchObject({
+      attempts: 0,
+      state: 'skipped',
+      skip_reason: 'budget_suppressed',
+    })
+    expect(await s.savedHistory()).toMatchObject([
+      { outcome: 'skipped', reason: 'budget_suppressed', sent: 0 },
+    ])
+    expect(await s.claimDue()).toEqual([])
+  })
+
   it('does not send when the live attendee address no longer matches the captured recipient', async () => {
     const s = await fixture()
     const taken = await s.claim()

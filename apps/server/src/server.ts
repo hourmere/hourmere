@@ -193,7 +193,10 @@ import { departureHandoffRunRoutes } from './routes/departure-handoff-runs.ts'
 import { type DepartureHandoffs, departureHandoffRoutes } from './routes/departure-handoffs.ts'
 import { eventTypeRoutes } from './routes/event-types.ts'
 import { instanceRoutes } from './routes/instance.ts'
-import { mailSuppressionAdminRoutes } from './routes/mail-suppressions.ts'
+import {
+  type MailSuppressionAdminCredentials,
+  mailSuppressionAdminRoutes,
+} from './routes/mail-suppressions.ts'
 import { meetingPollHostRoutes } from './routes/meeting-poll-host.ts'
 import { meetingPollRoutes } from './routes/meeting-polls.ts'
 import { memberDepartureImpactRoutes } from './routes/member-departure-impact.ts'
@@ -294,7 +297,7 @@ export function productRoutes({
   zoomConference,
   zoomWebhookSecretToken,
   zoomWebhookClientId,
-  mailSuppressionAdminToken,
+  mailSuppressionAdmin,
   enqueueCalendarSync,
   enqueueCalendarWritebackRecovery,
   mcpAuth,
@@ -412,7 +415,7 @@ export function productRoutes({
   zoomConference?: ConferenceDeps['zoom']
   zoomWebhookSecretToken?: string | undefined
   zoomWebhookClientId?: string | undefined
-  mailSuppressionAdminToken?: string | undefined
+  mailSuppressionAdmin?: MailSuppressionAdminCredentials | undefined
   enqueueCalendarSync?: CalendarDeps['enqueueSync']
   enqueueCalendarWritebackRecovery?: CalendarDeps['enqueueWritebackRecovery']
 } & RecurringBookingAdmissionDeps &
@@ -466,7 +469,7 @@ export function productRoutes({
       secretToken: zoomWebhookSecretToken,
       clientId: zoomWebhookClientId,
     }),
-    mailSuppressionAdminRoutes({ db, token: mailSuppressionAdminToken }),
+    mailSuppressionAdminRoutes({ db, credentials: mailSuppressionAdmin }),
     provisioningTokenRoutes({ db, enabled: scimProvisioningEnabled }),
     scimSsoBindingRoutes({
       db,
@@ -988,7 +991,11 @@ export function productionAppOptions({
     smsInbound: createConfiguredSmsInbound(config, db),
     stripeWebhook: { db, config: config.stripe, enabled: config.PAID_BOOKINGS_ENABLED, notify },
     mailFeedback: config.MAIL_WEBHOOK_SECRET
-      ? { db, secret: config.MAIL_WEBHOOK_SECRET }
+      ? {
+          db,
+          secret: config.MAIL_WEBHOOK_SECRET,
+          recipientHashSecret: config.BETTER_AUTH_SECRET,
+        }
       : undefined,
     authHandler: auth.handler,
     resolveCaller,
@@ -1008,6 +1015,7 @@ export function productionAppOptions({
       capabilities: sso,
       ...(customRolesEnabled && { customRolesEnabled }),
       db,
+      mailSuppressionSecret: config.BETTER_AUTH_SECRET,
       queue: mailboxProofQueue,
       ownershipTransferEnabled: ownershipTransfer !== undefined,
     }),
@@ -1085,9 +1093,13 @@ export function productionAppOptions({
       zoomConference,
       zoomWebhookSecretToken: config.ZOOM_WEBHOOK_SECRET_TOKEN,
       zoomWebhookClientId: config.ZOOM_CLIENT_ID,
-      mailSuppressionAdminToken: config.MAIL_WEBHOOK_SECRET
-        ? config.MAIL_SUPPRESSION_ADMIN_TOKEN
-        : undefined,
+      mailSuppressionAdmin:
+        config.MAIL_WEBHOOK_SECRET && config.MAIL_SUPPRESSION_ADMIN_TOKEN
+          ? {
+              token: config.MAIL_SUPPRESSION_ADMIN_TOKEN,
+              recipientHashSecret: config.BETTER_AUTH_SECRET,
+            }
+          : undefined,
       enqueueCalendarSync,
       enqueueCalendarWritebackRecovery,
       routingFormsEnabled,
@@ -1319,7 +1331,7 @@ async function start(
     async send(message) {
       sending += 1
       try {
-        await noticeMailer.send(message)
+        await mailer.send(message)
       } finally {
         sending -= 1
       }
@@ -1584,7 +1596,6 @@ async function start(
       ...signInEmailJobs({
         db,
         mailer,
-        mailSuppressionEnabled,
         publicUrl: config.PUBLIC_URL,
         secret: config.BETTER_AUTH_SECRET,
         signup: config.signup,
@@ -1600,7 +1611,6 @@ async function start(
         ownershipTransferEnabled: config.TEAM_OWNERSHIP_TRANSFER_ENABLED,
         db,
         mailer,
-        mailSuppressionEnabled,
         publicUrl: config.PUBLIC_URL,
         secret: config.BETTER_AUTH_SECRET,
         signInMailMaxPerHour: config.SIGN_IN_MAIL_MAX_PER_HOUR,

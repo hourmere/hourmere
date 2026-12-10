@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import type { CallerResolver, Principal } from '@hourmere/auth'
-import { createDb, createPool, type Db } from '@hourmere/db'
+import { createDb, createPool, type Db, findMailSuppression } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import type { Mailer, MailMessage } from '@hourmere/mail'
 import { mailboxProofRecipientHash } from '@hourmere/notifications'
@@ -154,6 +154,7 @@ function harness(
     ssoMailboxProof: M.mailboxProofRoutes({
       capabilities,
       db: database,
+      mailSuppressionSecret: SECRET,
       limits: { sendsPerSourcePerMinute: 1000, consumesPerSourcePerMinute: 1000, ...limits },
       now,
       queue: {
@@ -993,6 +994,33 @@ describe.skipIf(!databaseUrl)('SSO mailbox proof', () => {
     expect(messages[0]).toEqual(messages[1])
   })
 
+  it('clears suppression only after proof of the suppressed mailbox', async () => {
+    const mailbox = mailboxOf('suppressed-proof')
+    const otherMailbox = mailboxOf('other-suppressed')
+    await db
+      .insertInto('mail_suppressions')
+      .values(
+        [mailbox, otherMailbox].map((recipient) => ({
+          recipient,
+          reason: 'mail_hard_bounce',
+          suppressed_at: new Date(),
+        })),
+      )
+      .execute()
+    const h = harness()
+    const who = browser()
+    const a = await attempt('sign_in', who, { mailbox })
+    const token = await proofToken(h, a, who)
+    expect(h.sent.map(({ to }) => to)).toEqual([mailbox])
+    await expectDenied(h, a, token, browser())
+    await expectDenied(h, a, 'invalid-token', who)
+    expect(await findMailSuppression(db, mailbox)).toBe('mail_hard_bounce')
+
+    await expectProven(h, a, token, who)
+    expect(await findMailSuppression(db, mailbox)).toBeUndefined()
+    expect(await findMailSuppression(db, otherMailbox)).toBe('mail_hard_bounce')
+  })
+
   it('accepts only the strict inputs and never a caller-chosen mailbox', async () => {
     const h = harness()
     const who = browser()
@@ -1118,7 +1146,7 @@ describe.skipIf(!databaseUrl)('SSO mailbox proof', () => {
         send: sendCount,
         delivery: deliveryCount,
         consume: queries.mock.calls.length,
-      }).toEqual({ send: 0, delivery: 14, consume: 9 })
+      }).toEqual({ send: 0, delivery: 14, consume: 11 })
     } finally {
       queries.mockRestore()
     }

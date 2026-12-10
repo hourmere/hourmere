@@ -110,6 +110,7 @@ describe.skipIf(!serverUrl)('durable notification mail limits (real PostgreSQL)'
       const at = new Date(now.epochMilliseconds)
       await recordMailFeedback(db, {
         requestId: randomUUID(),
+        secret: SECRET,
         events: [
           { providerEventId: randomUUID(), type, recipient: email, occurredAt: at, reason: null },
         ],
@@ -140,7 +141,7 @@ describe.skipIf(!serverUrl)('durable notification mail limits (real PostgreSQL)'
         (row) => row.recipient === email,
       )
       expect(entry).toBeDefined()
-      expect(await removeMailSuppression(db, entry?.id as string)).toBe(true)
+      expect(await removeMailSuppression(db, entry?.id as string, SECRET)).toBe(true)
       await sendBookingNotification(options, before.id, 'confirmed')
       expect(sent.filter((message) => message.to === email)).toHaveLength(1)
       const after = await booked(false, email)
@@ -410,6 +411,63 @@ describe.skipIf(!serverUrl)('durable notification mail limits (real PostgreSQL)'
     )
     expect(await ledger()).toHaveLength(0)
     expect((await purgeNotificationEmailSends(db)).numDeletedRows).toBe(0n)
+  })
+
+  it('purges feedback events outside the 37-day retention window and keeps suppressions', async () => {
+    const receivedAt = new Date(now.epochMilliseconds)
+    const cutoff = now.subtract({ hours: 37 * 24 }).epochMilliseconds
+    const requestId = randomUUID()
+    const expired = randomUUID()
+    const atCutoff = randomUUID()
+    const recent = randomUUID()
+    const email = 'feedback-cleanup@example.test'
+    await recordMailFeedback(db, {
+      requestId,
+      receivedAt,
+      secret: SECRET,
+      events: (
+        [
+          { providerEventId: expired, type: 'hard_bounce', occurredAt: new Date(cutoff - 1) },
+          { providerEventId: atCutoff, type: 'soft_bounce', occurredAt: new Date(cutoff) },
+          { providerEventId: recent, type: 'soft_bounce', occurredAt: receivedAt },
+        ] as const
+      ).map((event) => ({ ...event, recipient: email, reason: null })),
+    })
+    const job = notificationEmailCleanupJob({ db, now: () => now })
+    await job.handler(
+      {},
+      { id: 'synthetic-feedback-cleanup', attempt: 1, signal: new AbortController().signal },
+    )
+    expect(
+      (
+        await db
+          .selectFrom('mail_feedback_events')
+          .select('provider_event_id')
+          .where('provider_event_id', 'in', [expired, atCutoff, recent])
+          .execute()
+      ).map((row) => row.provider_event_id),
+    ).toEqual(expect.arrayContaining([atCutoff, recent]))
+    expect(
+      await db
+        .selectFrom('mail_feedback_events')
+        .select('provider_event_id')
+        .where('provider_event_id', '=', expired)
+        .executeTakeFirst(),
+    ).toBeUndefined()
+    expect(
+      await db
+        .selectFrom('mail_feedback_requests')
+        .select('provider_request_id')
+        .where('provider_request_id', '=', requestId)
+        .executeTakeFirst(),
+    ).toBeDefined()
+    expect(
+      await db
+        .selectFrom('mail_suppressions')
+        .select('reason')
+        .where('recipient', '=', email)
+        .executeTakeFirst(),
+    ).toEqual({ reason: 'mail_hard_bounce' })
   })
 
   it('purges recurring admissions strictly older than two days in bounded batches', async () => {

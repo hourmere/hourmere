@@ -90,6 +90,7 @@ export {
   mailboxProofRecipientHash,
   mailSuppressionReason,
   notificationEmailCleanupJob,
+  type SignInMailLimits,
   signInEmailBudget,
   workflowRecipientHash,
 } from './mail-limits.ts'

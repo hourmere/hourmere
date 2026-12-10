@@ -7,6 +7,7 @@ import { MAIL_FEEDBACK_PATH } from './mail-feedback.ts'
 
 const databaseUrl = process.env.DATABASE_URL
 const secret = 'synthetic-test-agent-authentication-key'
+const recipientHashSecret = 'synthetic-test-recipient-hash-key'
 const now = Date.parse('2024-10-29T10:00:00Z')
 
 // Projected from Zoho's hard/soft bounce examples, preserving the array structure,
@@ -97,7 +98,7 @@ describe.skipIf(!databaseUrl)('Zoho CPaaS feedback at the public endpoint', () =
       resolveCaller: async () => ({ ok: false, error: 'unauthorized', setCookie: [] }),
       publicUrl: 'https://hourmere.invalid',
       trustedProxies: ['192.0.2.1'],
-      mailFeedback: key ? { db, secret: key, now: () => now } : undefined,
+      mailFeedback: key ? { db, secret: key, recipientHashSecret, now: () => now } : undefined,
     })
   }
 
@@ -127,15 +128,24 @@ describe.skipIf(!databaseUrl)('Zoho CPaaS feedback at the public endpoint', () =
     const body = JSON.stringify(bounce('hardbounce', 'auth', failed))
     const server = app()
     expect((await post(server, body, '')).status).toBe(401)
+    const signed = signature(body)
+    for (const field of ['ts', 's', 's-algorithm']) {
+      const incomplete = signed
+        .split(';')
+        .filter((part) => !part.startsWith(`${field}=`))
+        .join(';')
+      expect((await post(server, body, incomplete)).status).toBe(401)
+    }
     expect((await post(server, body, signature(body, now, 'a different key'))).status).toBe(401)
     expect((await post(server, `${body}\n`, signature(body))).status).toBe(401)
     expect(await findMailSuppression(db, failed)).toBeUndefined()
     // Leading/trailing whitespace is allowed when it was part of the signed payload.
-    expect((await post(server, ` ${body}\n`)).status).toBe(200)
+    const padded = ` ${body}\n`
+    expect((await post(server, padded, `${signature(padded)};version=2`)).status).toBe(200)
     expect(await findMailSuppression(db, failed)).toBe('mail_hard_bounce')
   })
 
-  it('rejects stale and future signatures and rejects a replay even with a fresh header timestamp', async () => {
+  it('rejects stale and future signatures and acknowledges a duplicate delivery with 200', async () => {
     const failed = 'replay-target@example.com'
     const body = JSON.stringify(bounce('hardbounce', 'replay', failed))
     const server = app()
@@ -144,7 +154,9 @@ describe.skipIf(!databaseUrl)('Zoho CPaaS feedback at the public endpoint', () =
     }
     expect(await findMailSuppression(db, failed)).toBeUndefined()
     expect((await post(server, body)).status).toBe(200)
-    expect((await post(server, body, signature(body, now + 1))).status).toBe(409)
+    const replay = await post(server, body, signature(body, now + 1))
+    expect(replay.status).toBe(200)
+    expect(await replay.json()).toEqual({ duplicate: true })
   })
 
   it('stores one normalized hard bounce per provider email even through two distinct deliveries', async () => {
@@ -152,23 +164,108 @@ describe.skipIf(!databaseUrl)('Zoho CPaaS feedback at the public endpoint', () =
     const payload = bounce('hardbounce', 'hard', ' Nate@ZohoMail.com ')
     const repeated = { ...payload, webhook_request_id: 'synthetic.w1.hard-redelivery' }
     expect((await post(server, JSON.stringify(payload))).status).toBe(200)
-    expect((await post(server, JSON.stringify(repeated))).status).toBe(200)
+    const replay = await post(server, JSON.stringify(repeated))
+    expect(replay.status).toBe(200)
+    expect(await replay.json()).toEqual({ duplicate: true })
     expect(await findMailSuppression(db, 'nate@zohomail.com')).toBe('mail_hard_bounce')
     expect(await findMailSuppression(db, 'nikki@zohomail.com')).toBeUndefined()
+    const key = createHmac('sha256', recipientHashSecret)
+      .update('hourmere/notification-recipient-hash/v1')
+      .digest()
+    const recipientHash = createHmac('sha256', key)
+      .update('mail-feedback\0nate@zohomail.com')
+      .digest()
     expect(
       await db
         .selectFrom('mail_feedback_events')
-        .select(['event_type', 'reason', 'recipient', 'occurred_at'])
-        .where('recipient', '=', 'nate@zohomail.com')
+        .select(['event_type', 'reason', 'recipient_hash', 'occurred_at'])
+        .where('recipient_hash', '=', recipientHash)
         .execute(),
     ).toEqual([
       {
         event_type: 'hard_bounce',
         reason: 'relaying-issues',
-        recipient: 'nate@zohomail.com',
+        recipient_hash: recipientHash,
         occurred_at: new Date('2024-10-29T09:15:19Z'),
       },
     ])
+  })
+
+  it('acknowledges unsigned console probes without writing and refuses unsigned event-shaped bodies', async () => {
+    const server = app()
+    const postUnsigned = (body?: string) =>
+      server.request(MAIL_FEEDBACK_PATH, {
+        method: 'POST',
+        ...(body !== undefined && { body }),
+        headers: { 'Content-Type': 'application/json' },
+      })
+    const countWrites = () =>
+      Promise.all([
+        db
+          .selectFrom('mail_feedback_requests')
+          .select((eb) => eb.fn.countAll().as('count'))
+          .executeTakeFirstOrThrow(),
+        db
+          .selectFrom('mail_feedback_events')
+          .select((eb) => eb.fn.countAll().as('count'))
+          .executeTakeFirstOrThrow(),
+        db
+          .selectFrom('mail_suppressions')
+          .select((eb) => eb.fn.countAll().as('count'))
+          .executeTakeFirstOrThrow(),
+      ])
+    const before = await countWrites()
+    for (const body of [undefined, 'console probe', '{"verify":true}']) {
+      expect((await postUnsigned(body)).status).toBe(200)
+    }
+    for (const body of [
+      JSON.stringify(bounce('hardbounce', 'unsigned', 'unsigned@example.com')),
+      '{"event_message":[null]}',
+    ]) {
+      expect((await postUnsigned(body)).status).toBe(401)
+    }
+    expect(await countWrites()).toEqual(before)
+  })
+
+  it('skips and counts malformed signed details while processing the rest of the batch', async () => {
+    const first = bounce('hardbounce', 'batch-first', 'batch-first@example.com')
+    const last = bounce('hardbounce', 'batch-last', 'batch-last@example.com')
+    first.event_message[0]?.event_data[0]?.details.unshift(
+      {
+        reason: 'relaying-issues',
+        bounced_recipient: 'invalid address',
+        time: '2024-10-29T09:15:19Z',
+        diagnostic_message: 'bad-mailbox',
+      },
+      {
+        reason: 'relaying-issues',
+        bounced_recipient: 'bad-time@example.com',
+        time: 'October 29',
+        diagnostic_message: 'bad-mailbox',
+      },
+    )
+    const body = JSON.stringify({
+      ...first,
+      event_message: [...first.event_message, ...last.event_message],
+    })
+    const server = app()
+    const response = await post(server, body)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ skipped: 2 })
+    expect(await findMailSuppression(db, 'batch-first@example.com')).toBe('mail_hard_bounce')
+    expect(await findMailSuppression(db, 'batch-last@example.com')).toBe('mail_hard_bounce')
+    expect(await findMailSuppression(db, 'bad-time@example.com')).toBeUndefined()
+
+    const repeated = await post(
+      server,
+      JSON.stringify({
+        ...first,
+        webhook_request_id: 'synthetic.w1.mixed-detail-redelivery',
+        event_message: [...first.event_message, ...last.event_message],
+      }),
+    )
+    expect(repeated.status).toBe(200)
+    expect(await repeated.json()).toEqual({ duplicate: true, skipped: 2 })
   })
 
   it('suppresses a feedback-loop complaint only for its identified recipient', async () => {
@@ -195,24 +292,32 @@ describe.skipIf(!databaseUrl)('Zoho CPaaS feedback at the public endpoint', () =
     expect((await post(server, JSON.stringify(second))).status).toBe(200)
     expect(await findMailSuppression(db, failed)).toBeUndefined()
     const batch = { ...third, event_message: [...second.event_message, ...third.event_message] }
-    expect((await post(server, JSON.stringify(batch))).status).toBe(200)
+    const mixed = await post(server, JSON.stringify(batch))
+    expect(mixed.status).toBe(200)
+    expect(await mixed.json()).toEqual({})
     expect(await findMailSuppression(db, failed)).toBe('mail_soft_bounce')
   })
 
-  it('caps the streamed bytes and rate limits malformed requests by the trusted client IP', async () => {
+  it('caps streamed bytes and rate limits only failed signatures by the trusted client IP', async () => {
     const server = app()
     const body = ' '.repeat(64 * 1024 + 1)
     expect((await post(server, body)).status).toBe(413)
 
-    const hit = (address: string, client: string) =>
+    const payload = JSON.stringify(bounce('hardbounce', 'rate-limit', 'rate-limit@example.com'))
+    const hit = (address: string, client: string, signed = 'invalid') =>
       server.request(
         MAIL_FEEDBACK_PATH,
         {
           method: 'POST',
-          headers: { 'X-Forwarded-For': `${address}, ${client}` },
+          body: payload,
+          headers: {
+            'X-Forwarded-For': `${address}, ${client}`,
+            'producer-signature': signed,
+          },
         },
         { incoming: { socket: { remoteAddress: '192.0.2.1' } } },
       )
+    expect((await hit('198.51.100.1', '203.0.113.11', signature(payload))).status).toBe(200)
     for (let i = 0; i < 120; i++) {
       expect((await hit('198.51.100.1', '203.0.113.11')).status).toBe(401)
     }
@@ -220,5 +325,6 @@ describe.skipIf(!databaseUrl)('Zoho CPaaS feedback at the public endpoint', () =
     expect(refused.status).toBe(429)
     expect(refused.headers.get('Retry-After')).toBe('60')
     expect((await hit('198.51.100.2', '203.0.113.12')).status).toBe(401)
+    expect((await hit('198.51.100.2', '203.0.113.11', signature(payload))).status).toBe(200)
   })
 })

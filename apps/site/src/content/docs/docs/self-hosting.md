@@ -355,11 +355,18 @@ start again; Docker cannot resize an existing network. Keep database volumes int
    enter `https://<your-hourmere-host>/api/mail/zeptomail/events`. Use your `PUBLIC_URL` host.
 3. Select **Soft bounces**, **Hard bounces** and **Feedback loop** under the email event
    triggers. Leave the optional Authorization header blank. Use **Verify** and **Send Test**
-   in the console to check setup. Hourmere requires Zoho's `producer-signature` on event POSTs.
+   in the console to check setup. An unsigned **Verify** probe with an empty or non-event
+   body receives HTTP 200 without recording anything. Event POSTs require a valid
+   `producer-signature`. Duplicate callbacks receive HTTP 200, and valid signed batches
+   report any skipped malformed details in `skipped`.
 
 Hard bounces and complaints suppress the affected address immediately. Three distinct soft
 bounces for one address within seven days also suppress it. Suppressed jobs end without
-sending. Sign-in link requests keep their usual neutral response to protect account privacy.
+sending. User-requested sign-in links and SSO mailbox proofs still send within their usual
+limits. Completing either clears the address's suppression. Hourmere keeps hashed feedback
+events for 37 days. Active suppression entries retain the address for operators.
+When a security notice is suppressed, the worker logs `notice_email_suppressed` with the
+reason and omits the recipient address.
 An operator can check the suppression list and remove an entry after resolving the delivery
 problem. See [manage suppressed email addresses](/docs/troubleshooting#manage-suppressed-email-addresses).
 
@@ -369,10 +376,15 @@ problem. See [manage suppressed email addresses](/docs/troubleshooting#manage-su
 在 Zoho CPaaS 中打开发送邮件的 **Agent → Webhooks → Authentication Key**，填写相同的值。
 在 **Configure Webhook** 中填写 `https://<你的 Hourmere 域名>/api/mail/zeptomail/events`，
 勾选 **Soft bounces**、**Hard bounces** 和 **Feedback loop**，可选的 Authorization 请求头留空。
-通过 **Verify** 和 **Send Test** 检查配置。事件回调必须带有 Zoho 的 `producer-signature`。
+通过 **Verify** 和 **Send Test** 检查配置。未签名的 **Verify** 请求如果没有请求体或请求体不含事件字段，
+会收到 HTTP 200，且不会写入记录。事件回调必须带有有效的 Zoho `producer-signature`。
+重复回调也会收到 HTTP 200。已验证的批次会继续处理有效明细，并用 `skipped` 返回跳过的无效明细数量。
 
 硬退信和投诉会立即暂停向对应地址发送邮件。同一地址在七天内有三封不同邮件软退信时也会暂停发送。
-被抑制的邮件任务会结束，登录链接请求仍返回原有的统一答复，以保护账户隐私。
+被抑制的邮件任务会结束。用户主动请求的登录链接和 SSO 邮箱验证邮件仍按原有限额发送。
+用链接登录或完成邮箱验证后，对应地址会解除抑制。反馈事件中的收件地址使用哈希存储，
+并在 37 天后清理。当前抑制记录保留地址供实例管理员查看。
+安全通知被抑制时，工作进程会记录 `notice_email_suppressed` 和抑制原因，省略收件地址。
 实例管理员可以在排除投递问题后[解除抑制](/docs/troubleshooting#manage-suppressed-email-addresses)。
 
 ## Follow-up host notes

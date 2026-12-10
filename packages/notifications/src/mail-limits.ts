@@ -1,5 +1,10 @@
-import { createHmac } from 'node:crypto'
-import { type Db, findMailSuppression, type MailSuppressionReason } from '@hourmere/db'
+import {
+  type Db,
+  findMailSuppression,
+  type MailSuppressionReason,
+  mailRecipientHash,
+  purgeMailFeedbackEvents,
+} from '@hourmere/db'
 import { defineJob } from '@hourmere/jobs'
 import { sql } from 'kysely'
 import { z } from 'zod'
@@ -20,7 +25,7 @@ export interface NotificationMailLimits extends MailSuppressionSettings {
   mailMaxPerHour?: number | undefined
 }
 
-export interface SignInMailLimits extends MailSuppressionSettings {
+export interface SignInMailLimits {
   /** Sign-in mail only; separate from booking recipient budgets. */
   signInMailMaxPerHour?: number | undefined
   signInMailMaxPerDay?: number | undefined
@@ -34,42 +39,26 @@ export type SuppressionReason =
   | 'instance_hourly_limit'
   | MailSuppressionReason
 
-function recipientHash(
-  email: string,
-  secret: string,
-  purpose: 'booking' | 'sign-in' | 'invitation' | 'mailbox-proof' | 'workflow',
-): Buffer {
-  // Derive an independent key: ledger/log digests cannot be matched from an address
-  // dictionary without BETTER_AUTH_SECRET, or reused in another server-secret protocol.
-  const key = createHmac('sha256', secret)
-    .update('hourmere/notification-recipient-hash/v1', 'utf8')
-    .digest()
-  return createHmac('sha256', key)
-    .update(`${purpose}\0`, 'utf8')
-    .update(email.trim().toLowerCase(), 'utf8')
-    .digest()
-}
-
 export function notificationRecipientHash(email: string, secret: string): Buffer {
-  return recipientHash(email, secret, 'booking')
+  return mailRecipientHash(email, secret, 'booking')
 }
 
 export function signInRecipientHash(email: string, secret: string): Buffer {
-  return recipientHash(email, secret, 'sign-in')
+  return mailRecipientHash(email, secret, 'sign-in')
 }
 
 export function invitationRecipientHash(email: string, secret: string): Buffer {
-  return recipientHash(email, secret, 'invitation')
+  return mailRecipientHash(email, secret, 'invitation')
 }
 
 /** Workflow mail has fixed recipient caps independent of core booking mail. */
 export function workflowRecipientHash(email: string, secret: string): Buffer {
-  return recipientHash(email, secret, 'workflow')
+  return mailRecipientHash(email, secret, 'workflow')
 }
 
 /** SSO mailbox proof mail: its own recipient budget, separate from sign-in links. */
 export function mailboxProofRecipientHash(email: string, secret: string): Buffer {
-  return recipientHash(email, secret, 'mailbox-proof')
+  return mailRecipientHash(email, secret, 'mailbox-proof')
 }
 
 /** Whole emails only: a cap of one has no fractional host allowance. */
@@ -138,18 +127,11 @@ export async function notificationEmailBudget(
 }
 
 /** Same lock/ledger as booking mail, with a separate recipient budget and host reserve. */
-export async function signInEmailBudget(
-  db: Db,
-  limits: SignInMailLimits,
-  hash: Buffer,
-  now: Date,
-  email?: string,
-) {
+export async function signInEmailBudget(db: Db, limits: SignInMailLimits, hash: Buffer, now: Date) {
   const cap = limits.mailMaxPerHour ?? 100
   return notificationEmailBudget(
     db,
     {
-      mailSuppressionEnabled: limits.mailSuppressionEnabled,
       mailMaxPerHour: cap === 0 ? 0 : Math.floor(cap * 1.2),
       mailRecipientMaxPerHour: limits.signInMailMaxPerHour ?? 5,
       mailRecipientMaxPerDay: limits.signInMailMaxPerDay ?? 20,
@@ -157,7 +139,6 @@ export async function signInEmailBudget(
     hash,
     true,
     now,
-    email,
   )
 }
 
@@ -206,6 +187,7 @@ export function notificationEmailCleanupJob(deps: {
       const now = new Date((deps.now?.() ?? Temporal.Now.instant()).epochMilliseconds)
       await purgeNotificationEmailSends(deps.db, now)
       await purgeBookingSeriesAdmissions(deps.db, now)
+      await purgeMailFeedbackEvents(deps.db, now)
     },
   })
 }

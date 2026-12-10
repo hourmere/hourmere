@@ -17,11 +17,12 @@ import {
   scheduledBookingEmailJob,
 } from '@hourmere/notifications'
 import { createNotificationSnapshot } from '@hourmere/scheduling/notification-settings'
-import { createFixtures } from '@hourmere/scheduling/testing'
+import { createFixtures, createTestTeam, createTestUser } from '@hourmere/scheduling/testing'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { fakeSmtpServer } from '../../../packages/mail/src/smtp-testing.ts'
+import { ownershipTransferNoticeJob } from './ownership-transfer-notices.ts'
 import { type RunningServer, startServer } from './server.ts'
 import { trickle } from './slow-client-testing.ts'
 
@@ -142,6 +143,86 @@ describe.skipIf(!serverUrl)('startServer', () => {
       for (const spy of spies) spy.mockRestore()
     }
   }
+
+  it('skips a suppressed security notice in the worker and logs only the suppression reason', async () => {
+    const db = createDb(testDb.pool)
+    const suppressed = await createTestUser(db)
+    const deliverable = await createTestUser(db)
+    const team = await createTestTeam(db, [
+      { user: suppressed, role: 'owner' },
+      { user: deliverable, role: 'admin' },
+    ])
+    const reason = 'mail_complaint'
+    await db
+      .insertInto('mail_suppressions')
+      .values({ recipient: suppressed.email, reason, suppressed_at: new Date() })
+      .execute()
+    const publicUrl = 'http://localhost'
+    const smtp = fakeSmtpServer()
+    const producer = createJobs({
+      connectionString: testDb.url,
+      definitions: [
+        ownershipTransferNoticeJob({ db, publicUrl, mailer: { send: async () => {} } }),
+      ],
+      work: false,
+      migrate: true,
+      maxConnections: 2,
+      log: () => {},
+    })
+    smtp.server.listen(0, '127.0.0.1')
+    try {
+      await once(smtp.server, 'listening')
+      const printed = await quietly(async () => {
+        await producer.start()
+        const jobIds = await Promise.all(
+          [suppressed, deliverable].map(({ id: userId }) =>
+            producer.enqueue('ownership-transfer-email', {
+              kind: 'confirmed',
+              organizationId: team.id,
+              userId,
+            }),
+          ),
+        )
+        expect(jobIds).toEqual([expect.any(String), expect.any(String)])
+        await producer.stop()
+        const worker = await startServer({
+          DATABASE_URL: testDb.url,
+          PORT: '0',
+          PUBLIC_URL: publicUrl,
+          BETTER_AUTH_SECRET: randomBytes(32).toString('base64'),
+          HOURMERE_ROLE: 'worker',
+          SMTP_URL: `smtp://127.0.0.1:${(smtp.server.address() as { port: number }).port}`,
+          MAIL_FROM: 'Hourmere <fixture@example.com>',
+          MAIL_WEBHOOK_SECRET: 'synthetic-mail-webhook-secret',
+        })
+        try {
+          await vi.waitFor(
+            async () => {
+              const { rows } = await testDb.pool.query<{ state: string }>(
+                'SELECT state FROM pgboss.job WHERE name = $1 AND id = ANY($2::uuid[])',
+                ['ownership-transfer-email', jobIds],
+              )
+              expect(rows).toEqual([{ state: 'completed' }, { state: 'completed' }])
+            },
+            { timeout: 10_000 },
+          )
+          expect(smtp.received.to).toEqual([`RCPT TO:<${deliverable.email}>`])
+        } finally {
+          await worker.close()
+        }
+      })
+      expect(printed.warn.filter((line) => line.includes('notice_email_suppressed'))).toEqual([
+        JSON.stringify({ event: 'notice_email_suppressed', reason }),
+      ])
+      expect([...printed.warn, ...printed.error].join('\n')).not.toContain(suppressed.email)
+    } finally {
+      for (const socket of smtp.sockets) socket.destroy()
+      await Promise.all([
+        producer.stop(),
+        new Promise<void>((resolve) => smtp.server.close(() => resolve())),
+      ])
+    }
+  }, 20_000)
 
   it('registers every catalog tool in the production MCP composition', async () => {
     const db = createDb(testDb.pool)

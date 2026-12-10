@@ -25,13 +25,18 @@ const errors = {
 const security = [{ mailSuppressionOperator: [] }]
 const digest = (value: string) => createHash('sha256').update(value).digest()
 
+export interface MailSuppressionAdminCredentials {
+  token: string
+  recipientHashSecret: string
+}
+
 /** Operational REST uses a distinct operator credential outside the product account API. */
 export function mailSuppressionAdminRoutes({
   db,
-  token,
+  credentials,
 }: {
   db: Db
-  token?: string | undefined
+  credentials?: MailSuppressionAdminCredentials | undefined
 }): RouteModule {
   const app = new OpenAPIHono({
     defaultHook: (result, c) => {
@@ -43,7 +48,7 @@ export function mailSuppressionAdminRoutes({
     scheme: 'bearer',
     description: 'The instance operator’s dedicated MAIL_SUPPRESSION_ADMIN_TOKEN',
   })
-  const expected = token ? digest(token) : undefined
+  const expected = credentials ? digest(credentials.token) : undefined
   const enabled = createMiddleware(async (c, next) => {
     c.header('Cache-Control', 'no-store')
     c.header('Referrer-Policy', 'no-referrer')
@@ -121,7 +126,14 @@ export function mailSuppressionAdminRoutes({
     }),
     async (c) => {
       try {
-        if (!(await removeMailSuppression(db, c.req.valid('param').id)))
+        if (
+          !credentials ||
+          !(await removeMailSuppression(
+            db,
+            c.req.valid('param').id,
+            credentials.recipientHashSecret,
+          ))
+        )
           return c.json({ error: 'not_found' }, 404)
         return c.body(null, 204)
       } catch {

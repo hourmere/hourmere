@@ -9,7 +9,7 @@ CREATE TABLE mail_feedback_requests (
 CREATE TABLE mail_feedback_events (
   provider_event_id text PRIMARY KEY,
   event_type text NOT NULL CHECK (event_type IN ('hard_bounce', 'soft_bounce', 'complaint')),
-  recipient text NOT NULL CHECK (recipient = lower(btrim(recipient)) AND length(recipient) BETWEEN 3 AND 254),
+  recipient_hash bytea NOT NULL CHECK (octet_length(recipient_hash) = 32),
   occurred_at timestamptz NOT NULL CHECK (isfinite(occurred_at)),
   reason text CHECK (reason ~ '^[a-z0-9][a-z0-9_-]{0,63}$'),
   -- Removal resets the soft-bounce count without making existing events replayable.
@@ -17,7 +17,7 @@ CREATE TABLE mail_feedback_events (
 );
 
 CREATE INDEX mail_feedback_events_soft_bounce_window
-  ON mail_feedback_events (recipient, occurred_at)
+  ON mail_feedback_events (recipient_hash, occurred_at)
   WHERE event_type = 'soft_bounce' AND NOT cleared;
 
 CREATE TABLE mail_suppressions (

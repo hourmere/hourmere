@@ -8,6 +8,7 @@ import { MAIL_SUPPRESSIONS_PATH, mailSuppressionAdminRoutes } from './mail-suppr
 import { openApiDocument } from './test-app.ts'
 
 const token = randomBytes(32).toString('hex')
+const hashSecret = 'synthetic-mail-feedback-hash-secret'
 const operatorHeaders = { authorization: `Bearer ${token}` }
 const productKey = `hm_${randomUUID()}`
 const oauthToken = randomUUID()
@@ -50,7 +51,14 @@ function composition({ db = {} as Db, adminToken }: { db?: Db; adminToken?: stri
     publicUrl: 'https://hourmere.example.test',
     authHandler: async () => new Response(null, { status: 404 }),
     resolveCaller,
-    routes: [mailSuppressionAdminRoutes({ db, token: adminToken })],
+    routes: [
+      mailSuppressionAdminRoutes({
+        db,
+        credentials: adminToken
+          ? { token: adminToken, recipientHashSecret: hashSecret }
+          : undefined,
+      }),
+    ],
   })
 }
 
@@ -137,6 +145,7 @@ describe.skipIf(!databaseUrl)('operator suppression administration with real Pos
     await recordMailFeedback(db, {
       requestId: randomUUID(),
       receivedAt: now,
+      secret: hashSecret,
       events: [
         {
           providerEventId: randomUUID(),

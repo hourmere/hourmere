@@ -49,6 +49,10 @@ is available when both that token and `MAIL_WEBHOOK_SECRET` are configured. Use 
 in the `Authorization: Bearer` header over HTTPS. The list contains private recipient
 addresses across the instance, so run these commands from a private terminal.
 
+Requested email sign-in links and SSO mailbox proof messages remain available within
+their usual rate limits. A successful email-link sign-in or SSO mailbox proof clears
+Hourmere's suppression for the proven address.
+
 In a shell with `MAIL_SUPPRESSION_ADMIN_TOKEN` set, list the first 25 addresses. The
 response includes each recipient's `id`, `reason` and `suppressedAt`. Reasons are
 `mail_hard_bounce` for a permanent bounce, `mail_soft_bounce` for repeated temporary
@@ -77,6 +81,9 @@ printf 'Authorization: Bearer %s\n' "$MAIL_SUPPRESSION_ADMIN_TOKEN" |
 `MAIL_SUPPRESSION_ADMIN_TOKEN` 设为单独生成的随机密钥，例如使用 `openssl rand -hex 32`，
 并同时配置 `MAIL_WEBHOOK_SECRET`。仅通过 HTTPS 在 `Authorization: Bearer` 请求头中
 提交密钥。名单包含整个实例的私密收件地址，请在私密终端运行命令。
+
+收件人仍可在原有频率限制内请求邮件登录链接或 SSO 邮箱验证邮件。通过邮件链接成功登录，
+或完成 SSO 邮箱验证后，Hourmere 会解除对已验证地址的抑制。
 
 列表默认每页 25 条。`mail_hard_bounce` 表示永久退信，`mail_soft_bounce` 表示多次临时退信，
 `mail_complaint` 表示垃圾邮件投诉。若返回 `nextCursor`，请在下一次 GET 请求中传入

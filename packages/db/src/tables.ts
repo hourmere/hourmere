@@ -1032,7 +1032,7 @@ export interface MailFeedbackEvents {
   occurred_at: Timestamp;
   provider_event_id: string;
   reason: string | null;
-  recipient: string;
+  recipient_hash: Buffer;
 }
 
 export interface MailFeedbackRequests {
