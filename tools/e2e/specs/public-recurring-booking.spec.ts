@@ -10,6 +10,20 @@ const waitForPost = (page: Page, url: string) =>
     (response) => response.url() === url && response.request().method() === 'POST',
   )
 
+const interval = ({
+  ordinal,
+  start,
+  end,
+}: {
+  ordinal: number
+  start: string | null
+  end: string | null
+}) => ({
+  ordinal,
+  start: start === null ? null : Temporal.Instant.from(start).toString(),
+  end: end === null ? null : Temporal.Instant.from(end).toString(),
+})
+
 test('the public page hides recurrence when the instance is hard-off', async ({ page, app }) => {
   await app.configureRecurrence()
   const metadata = page.waitForResponse((response) => response.url() === app.url + personalApiPath)
@@ -101,9 +115,7 @@ test.describe('public recurring booking', () => {
       const creationResponse = await pendingCreation
       expect(creationResponse.status()).toBe(kind === 'personal' ? 201 : 200)
       const created: components['schemas']['BookingSeriesCreation'] = await creationResponse.json()
-      expect(created.occurrences.map(({ start }) => start)).toEqual(
-        preview.occurrences.map(({ start }) => start),
-      )
+      expect(created.occurrences.map(interval)).toEqual(preview.occurrences.map(interval))
       expect(await app.rows()).toEqual(
         Array.from({ length: 3 }, () => ({ source: 'web', status: 'confirmed' })),
       )
