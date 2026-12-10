@@ -104,14 +104,35 @@ for (const locale of ['en', 'zh-CN'] as const) {
     expect(await app.scheduled(original.booking.id)).toEqual(originalSchedule)
     expect(app.messages().length).toBe(0)
 
-    // Wait for confirmation to render its private invitee link and follow it in the
-    // browser so the capability stays out of the Playwright navigation arguments.
-    await page
-      .getByLabel(
-        zh ? '用于更改或取消此预约的链接' : 'Your link to change or cancel this booking',
-        { exact: true },
-      )
-      .evaluate((input) => window.location.assign((input as HTMLInputElement).value))
+    const manage = URL.parse(
+      await page
+        .getByLabel(
+          zh ? '用于更改或取消此预约的链接' : 'Your link to change or cancel this booking',
+          { exact: true },
+        )
+        .inputValue(),
+    )
+    if (
+      manage?.origin !== app.url ||
+      manage.pathname !== '/booking' ||
+      manage.username ||
+      manage.password ||
+      manage.search ||
+      !/^#token=[A-Za-z0-9_-]{43}$/.test(manage.hash)
+    )
+      throw new Error('Expected the local booking management page and a private fragment')
+
+    await page.goto(`${app.url}/booking`)
+    await expect(
+      page.getByRole('heading', {
+        name: zh ? '打开预约链接' : 'Open your booking link',
+        exact: true,
+      }),
+    ).toBeVisible()
+    // Apply only the fragment in the browser so the capability stays out of navigation diagnostics.
+    await page.evaluate((hash) => {
+      window.location.hash = hash
+    }, manage.hash)
     await page.getByRole('button', { name: zh ? '改期' : 'Reschedule', exact: true }).click()
     await chooseDay(page, '2030-05-10')
     const moving = page.waitForResponse(

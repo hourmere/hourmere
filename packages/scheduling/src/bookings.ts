@@ -308,6 +308,7 @@ export function canonicalJson(value: unknown): string {
   return JSON.stringify(value) ?? 'null'
 }
 
+/** Stable digest for receipt identifiers, request fingerprints and randomly generated capabilities. */
 export const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest()
 
 /** A new manage-link secret (32 random bytes, base64url) and the SHA-256 that is stored. */
@@ -2488,7 +2489,7 @@ export async function rescheduleManagedBooking(
       false,
       {
         kind: 'capability',
-        hash: groupMoveCapabilityAuthority(hash, origin),
+        hash: groupMoveCapabilityAuthorityDigest(hash, origin),
       },
       parent.meeting_poll_linked,
     )
@@ -2682,11 +2683,15 @@ async function rescheduleLocked(
   return { booking: await loadBooking(trx, id), manageToken }
 }
 
-function groupMoveCapabilityAuthority(hash: Buffer, origin: BookingOrigin): Buffer {
+/** Replay scope uses the manage-token digest and the caller's credential row IDs. */
+function groupMoveCapabilityAuthorityDigest(
+  manageTokenDigest: Buffer,
+  origin: BookingOrigin,
+): Buffer {
   return sha256(
     canonicalJson({
       purpose: 'group-move',
-      tokenHash: hash.toString('hex'),
+      tokenHash: manageTokenDigest.toString('hex'),
       apiKeyId: origin.apiKeyId,
       oauthConsentId: origin.oauthConsentId ?? null,
     }),
@@ -2710,7 +2715,7 @@ async function groupCapabilityMoveReplay(
     .selectFrom('group_booking_move_receipts as r')
     .select(['r.fingerprint', 'r.result_booking_id'])
     .where('r.authority_kind', '=', 'capability')
-    .where('r.authority_hash', '=', groupMoveCapabilityAuthority(hash, origin))
+    .where('r.authority_hash', '=', groupMoveCapabilityAuthorityDigest(hash, origin))
     .where('r.request_key', '=', input.idempotencyKey)
     .where((eb) =>
       eb.or([
@@ -3148,6 +3153,13 @@ export async function rescheduleHostBooking(
       .forUpdate()
       .executeTakeFirst()
     if (!old) throw bookingNotFound()
+    // Scope the receipt to the authenticated principal's database identifier.
+    const credentialId =
+      ctx.principal.kind === 'api_key'
+        ? ctx.principal.apiKeyId
+        : ctx.principal.kind === 'oauth'
+          ? ctx.principal.oauthConsentId
+          : ctx.principal.user.id
     return replayableGroupMove(
       ctx,
       trx,
@@ -3175,12 +3187,7 @@ export async function rescheduleHostBooking(
             purpose: 'group-move',
             userId: ctx.principal.user.id,
             organizationId: ctx.principal.organization.id,
-            credential:
-              ctx.principal.kind === 'api_key'
-                ? ctx.principal.apiKeyId
-                : ctx.principal.kind === 'oauth'
-                  ? ctx.principal.oauthConsentId
-                  : ctx.principal.user.id,
+            credential: credentialId,
           }),
         ),
         sourceId: id,

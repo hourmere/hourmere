@@ -133,10 +133,10 @@ describe('first-run editor production-source negative controls', () => {
         ['30分钟面谈', '30-min'],
         ['Intro call', 'intro-call'],
         ['a'.repeat(64), 'a'.repeat(64)],
-      ]) {
+      ] as const) {
         let calls = 0
-        const save = copy<() => Promise<{ slug: string }>>(
-          `async function save() { const body={slug:${JSON.stringify(slug)}}; const draft={title:${JSON.stringify(title)}}; const headers={}; const slugTouched=false; const setDraft=()=>{}; ${code}; return created }`,
+        const save = copy<(slug: string, title: string) => Promise<{ slug: string }>>(
+          `async function save(slug, title) { const body={slug}; const draft={title}; const headers={}; const slugTouched=false; const setDraft=()=>{}; ${code}; return created }`,
           'save',
           {
             EVENT_TYPE,
@@ -154,11 +154,11 @@ describe('first-run editor production-source negative controls', () => {
         )
         let saved: { slug: string } | undefined
         try {
-          saved = await save()
+          saved = await save(slug, title)
         } catch {
           // Keep the negative control's failure a real user-outcome assertion.
         }
-        expect(saved?.slug).toBe(`${slug?.slice(0, 55)}-1234abcd`)
+        expect(saved?.slug).toBe(`${slug.slice(0, 55)}-1234abcd`)
         expect(calls).toBe(2)
       }
     }
