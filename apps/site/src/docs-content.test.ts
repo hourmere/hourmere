@@ -573,6 +573,10 @@ describe('complete public documentation', () => {
         ?.trimEnd()
       expect(webhookEventPolicy).toBeDefined()
       expect(attendancePolicy).toBeDefined()
+      const calendarReplyPolicy = source
+        .match(/^### Calendar reply visibility\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
+        ?.trimEnd()
+      expect(calendarReplyPolicy).toBeDefined()
       const recurrencePolicy = source
         .match(/^### Event-type recurrence\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
         ?.trimEnd()
@@ -648,6 +652,8 @@ describe('complete public documentation', () => {
           activityPolicy,
           '',
           attendancePolicy,
+          '',
+          calendarReplyPolicy,
           '',
           recurrencePolicy,
           '',
