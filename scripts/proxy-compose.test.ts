@@ -156,6 +156,15 @@ describe.skipIf(!hasCompose)('Caddy deployment (requires Compose CLI)', () => {
     )
   })
 
+  it.each([
+    [undefined, 'app:3000'],
+    ['', 'app:3000'],
+    ['primary-app:3000', 'primary-app:3000'],
+  ])('passes APP_UPSTREAM=%j from .env to the proxy', (upstream, expected) => {
+    const { services } = render(['proxy'], upstream === undefined ? {} : { APP_UPSTREAM: upstream })
+    expect(services.proxy.environment.APP_UPSTREAM).toBe(expected)
+  })
+
   it('moves proxy identity and app trust together when avoiding a network overlap', () => {
     const { services, networks } = render(['proxy'], {
       PROXY_SUBNET: '172.30.63.0/28',
@@ -249,7 +258,7 @@ it('routes the complete public HTTPS origin with Caddy forwarding defaults', () 
 	}
 }
 {$PUBLIC_URL} {
-	reverse_proxy app:3000
+	reverse_proxy {$APP_UPSTREAM:app:3000}
 }`,
   )
 })

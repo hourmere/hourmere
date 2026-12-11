@@ -16,5 +16,5 @@
 {$PUBLIC_URL} {
 	# Preserve Host and set X-Forwarded-For/Proto; Caddy ignores client-supplied
 	# forwarded values by default. Do not trust upstream proxies here without review.
-	reverse_proxy app:3000
+	reverse_proxy {$APP_UPSTREAM:app:3000}
 }

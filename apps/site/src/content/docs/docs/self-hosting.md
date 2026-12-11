@@ -238,6 +238,11 @@ HTTP to HTTPS, and preserves the original Host while setting `X-Forwarded-For` a
 `X-Forwarded-Proto`. The app's `PUBLIC_URL` is the external HTTPS origin used by origin
 checks, redirects and Secure cookies. HTTPS origins also enable the app's HSTS header.
 
+The bundled proxy defaults to `app:3000`. If it shares a Docker network with another
+Hourmere stack, set `APP_UPSTREAM` in `.env` to the intended app's Docker hostname and
+port. Choose a hostname unique across every network the proxy joins, then apply the
+change with `./scripts/compose-up.sh -d --wait`.
+
 Caddy has a fixed address (`PROXY_IP=172.30.62.2`) on a dedicated ingress network
 (`PROXY_SUBNET=172.30.62.0/28`). Dynamic app and one-off app container addresses are allocated from
 `PROXY_DYNAMIC_RANGE=172.30.62.8/29`, keeping Caddy's address outside that range. The worker

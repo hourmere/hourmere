@@ -17,6 +17,7 @@ services:
       io.hourmere.caddyfile-sha256: ${CADDYFILE_SHA256:-}
     environment:
       PUBLIC_URL: ${PUBLIC_URL:?set an https PUBLIC_URL in .env}
+      APP_UPSTREAM: ${APP_UPSTREAM:-app:3000}
     ports:
       - "80:80"
       - "443:443"
