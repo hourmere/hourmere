@@ -146,6 +146,7 @@ export async function signInEmailBudget(db: Db, limits: SignInMailLimits, hash: 
 
 const CLEANUP_RETENTION_MS = 2 * 86_400_000
 const SERIES_ADMISSION_CLEANUP_BATCH = 500
+const CALENDAR_REPLY_SPOOL_CLEANUP_BATCH = 500
 
 export async function purgeNotificationEmailSends(db: Db, now = new Date()) {
   const cutoff = new Date(now.getTime() - CLEANUP_RETENTION_MS)
@@ -175,6 +176,29 @@ async function purgeBookingSeriesAdmissions(db: Db, now: Date) {
     .executeTakeFirst()
 }
 
+async function purgeCalendarReplySpool(db: Db, signal: AbortSignal) {
+  let deleted: bigint
+  do {
+    signal.throwIfAborted()
+    const result = await db
+      .deleteFrom('calendar_reply_spool')
+      .where(
+        'delivery_key',
+        'in',
+        db
+          .selectFrom('calendar_reply_spool')
+          .select('delivery_key')
+          .where('expires_at', '<=', sql<Date>`now()`)
+          .orderBy('expires_at')
+          .limit(CALENDAR_REPLY_SPOOL_CLEANUP_BATCH)
+          .forUpdate()
+          .skipLocked(),
+      )
+      .executeTakeFirst()
+    deleted = result.numDeletedRows
+  } while (deleted === BigInt(CALENDAR_REPLY_SPOOL_CLEANUP_BATCH))
+}
+
 export function notificationEmailCleanupJob(deps: {
   db: Db
   now?: (() => Temporal.Instant) | undefined
@@ -190,6 +214,7 @@ export function notificationEmailCleanupJob(deps: {
       await purgeNotificationEmailSends(deps.db, now)
       await purgeBookingSeriesAdmissions(deps.db, now)
       await purgeMailFeedbackEvents(deps.db, now)
+      await purgeCalendarReplySpool(deps.db, signal)
       let deleted: number
       do {
         signal.throwIfAborted()

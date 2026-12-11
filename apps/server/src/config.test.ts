@@ -11,6 +11,138 @@ const base = {
 }
 
 describe('loadConfig', () => {
+  describe('calendar replies', () => {
+    const enabled = {
+      ...base,
+      CALENDAR_REPLIES_ENABLED: 'true',
+      CALENDAR_REPLY_DOMAIN: 'Replies.Example.Test',
+      CALENDAR_REPLY_INGRESS_SECRET: 'synthetic-current-signing-key-value',
+      CALENDAR_REPLY_TRUSTED_AUTHSERV_ID: 'mx.example.test',
+      SMTP_URL: 'smtp://127.0.0.1:1',
+      MAIL_FROM: 'Hourmere <bookings@example.test>',
+    }
+
+    it('defaults to off and resolves empty Compose values', () => {
+      const defaults = {
+        CALENDAR_REPLIES_ENABLED: false,
+        CALENDAR_REPLY_DOMAIN: undefined,
+        CALENDAR_REPLY_LOCAL_PART: 'rsvp',
+        CALENDAR_REPLY_INGRESS_SECRET: undefined,
+        CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS: undefined,
+        CALENDAR_REPLY_TRUSTED_AUTHSERV_ID: undefined,
+        CALENDAR_REPLY_MAX_BYTES: 1048576,
+        CALENDAR_REPLY_RSVP_TRUE: false,
+      }
+      const empty = Object.fromEntries(Object.keys(defaults).map((key) => [key, '']))
+      for (const config of [loadConfig(base), loadConfig({ ...base, ...empty })]) {
+        for (const key of Object.keys(defaults) as (keyof typeof defaults)[]) {
+          expect(config[key]).toBe(defaults[key])
+        }
+      }
+      expect(
+        loadConfig({ ...enabled, CALENDAR_REPLIES_ENABLED: 'false' }).CALENDAR_REPLIES_ENABLED,
+      ).toBe(false)
+    })
+
+    it.each([
+      'CALENDAR_REPLY_DOMAIN',
+      'CALENDAR_REPLY_INGRESS_SECRET',
+      'CALENDAR_REPLY_TRUSTED_AUTHSERV_ID',
+      'SMTP_URL',
+    ])('requires %s even when a previous secret is configured', (setting) => {
+      for (const missing of [undefined, '']) {
+        expect(() =>
+          loadConfig({
+            ...enabled,
+            CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS: 'synthetic-previous-signing-value',
+            [setting]: missing,
+          }),
+        ).toThrow(`${setting} is required when CALENDAR_REPLIES_ENABLED=true`)
+      }
+    })
+
+    it('normalizes the domain and retains the configured secrets and lower limit', () => {
+      const previous = 'synthetic-previous-signing-value'
+      expect(
+        loadConfig({
+          ...enabled,
+          CALENDAR_REPLY_LOCAL_PART: 'Accept+Reply',
+          CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS: previous,
+          CALENDAR_REPLY_MAX_BYTES: '512',
+          CALENDAR_REPLY_RSVP_TRUE: 'true',
+        }),
+      ).toMatchObject({
+        CALENDAR_REPLIES_ENABLED: true,
+        CALENDAR_REPLY_DOMAIN: 'replies.example.test',
+        CALENDAR_REPLY_LOCAL_PART: 'Accept+Reply',
+        CALENDAR_REPLY_INGRESS_SECRET: enabled.CALENDAR_REPLY_INGRESS_SECRET,
+        CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS: previous,
+        CALENDAR_REPLY_TRUSTED_AUTHSERV_ID: enabled.CALENDAR_REPLY_TRUSTED_AUTHSERV_ID,
+        CALENDAR_REPLY_MAX_BYTES: 512,
+        CALENDAR_REPLY_RSVP_TRUE: true,
+      })
+    })
+
+    it('reserves SMTP address space for the routing token', () => {
+      const env = {
+        ...enabled,
+        CALENDAR_REPLY_LOCAL_PART: 'a'.repeat(41),
+        CALENDAR_REPLY_DOMAIN: [63, 62, 62].map((length) => 'a'.repeat(length)).join('.'),
+      }
+      expect(loadConfig(env).CALENDAR_REPLIES_ENABLED).toBe(true)
+      expect(() => loadConfig({ ...env, CALENDAR_REPLY_LOCAL_PART: 'a'.repeat(42) })).toThrow(
+        /CALENDAR_REPLY_LOCAL_PART must be at most 41 characters/,
+      )
+      expect(() =>
+        loadConfig({
+          ...env,
+          CALENDAR_REPLY_DOMAIN: [63, 63, 62].map((length) => 'a'.repeat(length)).join('.'),
+        }),
+      ).toThrow(/must total at most 230 characters/)
+    })
+
+    it.each(['CALENDAR_REPLY_INGRESS_SECRET', 'CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS'] as const)(
+      'requires 32 to 1024 printable ASCII characters in %s',
+      (setting) => {
+        for (const length of [32, 1024]) {
+          const value = `!${'a'.repeat(length - 2)}~`
+          expect(loadConfig({ ...enabled, [setting]: value })[setting]).toBe(value)
+        }
+        for (const value of [
+          'a'.repeat(31),
+          'a'.repeat(1025),
+          ...[' ', '\t', '\n', '\x00', '\x7f', 'é'].map((char) => 'a'.repeat(32) + char),
+        ]) {
+          expect(() => loadConfig({ ...enabled, [setting]: value })).toThrow(
+            `${setting} must contain 32 to 1024 printable ASCII characters without whitespace`,
+          )
+        }
+      },
+    )
+
+    it('rejects the current secret as the previous secret', () => {
+      expect(() =>
+        loadConfig({
+          ...enabled,
+          CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS: enabled.CALENDAR_REPLY_INGRESS_SECRET,
+        }),
+      ).toThrow(
+        'CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS must be different from CALENDAR_REPLY_INGRESS_SECRET',
+      )
+    })
+
+    it.each([
+      ['CALENDAR_REPLIES_ENABLED', 'yes'],
+      ['CALENDAR_REPLY_DOMAIN', 'https://example.test'],
+      ['CALENDAR_REPLY_TRUSTED_AUTHSERV_ID', ' '],
+      ['CALENDAR_REPLY_MAX_BYTES', '0'],
+      ['CALENDAR_REPLY_MAX_BYTES', '12.5'],
+      ['CALENDAR_REPLY_MAX_BYTES', '1048577'],
+    ])('rejects invalid %s', (setting, value) => {
+      expect(() => loadConfig({ ...enabled, [setting]: value })).toThrow(setting)
+    })
+  })
+
   it('defaults recurring booking admission to off for unset and empty settings', () => {
     expect(loadConfig(base).RECURRING_BOOKINGS_ENABLED).toBe(false)
     expect(loadConfig({ ...base, RECURRING_BOOKINGS_ENABLED: '' }).RECURRING_BOOKINGS_ENABLED).toBe(

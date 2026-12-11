@@ -661,6 +661,14 @@ export interface CalendarReplyDedupe {
   expires_at: Timestamp;
 }
 
+export interface CalendarReplySpool {
+  delivery_key: Buffer;
+  encrypted_payload: Buffer | null;
+  expires_at: Timestamp;
+  outcome: number;
+  received_at: Timestamp;
+}
+
 export interface Calendars {
   access_role: Generated<string>;
   check_conflicts: Generated<boolean>;
@@ -2220,6 +2228,7 @@ export interface DB {
   calendar_microsoft_changes: CalendarMicrosoftChanges;
   calendar_oauth_states: CalendarOauthStates;
   calendar_reply_dedupe: CalendarReplyDedupe;
+  calendar_reply_spool: CalendarReplySpool;
   calendars: Calendars;
   conference_connections: ConferenceConnections;
   conference_oauth_states: ConferenceOauthStates;

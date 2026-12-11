@@ -52,6 +52,11 @@ import { OwnershipTransferRateLimitError } from './ownership-transfer.ts'
 import { pwaStatic } from './pwa-static.ts'
 import { createRateLimiter, rateLimit, routeRateLimits } from './rate-limit.ts'
 import { installRestApiKeyScopes } from './rest-scopes.ts'
+import {
+  CALENDAR_REPLIES_PATH,
+  type CalendarReplyIngressDeps,
+  mountCalendarReplies,
+} from './routes/calendar-replies.ts'
 import { type MailFeedbackDeps, mountMailFeedback } from './routes/mail-feedback.ts'
 import { MAIL_SUPPRESSIONS_PATH } from './routes/mail-suppressions.ts'
 import { isPublicRoutingFormPath, privateRoutingApiPrefix } from './routing-form-privacy.ts'
@@ -89,6 +94,7 @@ export interface AppDeps {
   smsInbound?: ((request: Request) => Promise<Response>) | undefined
   stripeWebhook?: StripeWebhookDeps | undefined
   mailFeedback?: MailFeedbackDeps | undefined
+  calendarReplyIngress?: CalendarReplyIngressDeps | undefined
   /** Minimal confirmation transports for emailed waitlist capabilities. */
   waitlist?:
     | {
@@ -471,6 +477,7 @@ export function createApp({
   smsInbound,
   stripeWebhook,
   mailFeedback,
+  calendarReplyIngress,
   authHandler,
   resolveCaller,
   teamPermissionsDb,
@@ -518,6 +525,11 @@ export function createApp({
     if (isOgImagePath(c.req.path)) {
       const write = level === 'ERROR' ? console.error : console.warn
       write(`${new Date().toISOString()} ${level} ${OG_IMAGE_PREFIX}: image request failed`)
+      return
+    }
+    if (c.req.path === CALENDAR_REPLIES_PATH) {
+      const write = level === 'ERROR' ? console.error : console.warn
+      write(`${new Date().toISOString()} ${level} ${CALENDAR_REPLIES_PATH}: request failed`)
       return
     }
     if (isMailSuppressionPath(c.req.path)) {
@@ -717,6 +729,7 @@ export function createApp({
   )
   const resolveClientIp = clientIp(trustedProxies)
   mountMailFeedback(app, resolveClientIp, mailFeedback)
+  mountCalendarReplies(app, resolveClientIp, calendarReplyIngress)
   // Hard-off answers even precede the general auth credential and body checks.
   ssoOidcSignIn?.mount({ app, publicUrl, requestLogger, clientIp: resolveClientIp })
   ssoSamlSignIn?.mount({ app, publicUrl, requestLogger, clientIp: resolveClientIp })

@@ -2,8 +2,7 @@ import assert from 'node:assert/strict'
 import { createDb } from '@hourmere/db'
 import { createTestDatabase } from '@hourmere/db/testing'
 import { createFixtures } from '@hourmere/scheduling/testing'
-import { describe, expect, it } from 'vitest'
-import { loadConfig } from './config.ts'
+import { expect, it } from 'vitest'
 import { startServer } from './server.ts'
 
 const base = {
@@ -19,60 +18,6 @@ const enabled = {
   SMTP_URL: 'smtp://127.0.0.1:1',
   MAIL_FROM: 'Hourmere <bookings@example.test>',
 }
-
-describe('calendar reply startup configuration', () => {
-  it('defaults to off with no SMTP or ingress configuration', () => {
-    for (const value of [undefined, '', 'false']) {
-      expect(loadConfig({ ...base, CALENDAR_REPLIES_ENABLED: value })).toMatchObject({
-        CALENDAR_REPLIES_ENABLED: false,
-        CALENDAR_REPLY_LOCAL_PART: 'rsvp',
-        CALENDAR_REPLY_MAX_BYTES: 1048576,
-        CALENDAR_REPLY_RSVP_TRUE: false,
-      })
-    }
-    expect(() => loadConfig({ ...base, CALENDAR_REPLIES_ENABLED: 'yes' })).toThrow(
-      /CALENDAR_REPLIES_ENABLED must be true, false or empty/,
-    )
-  })
-
-  it.each([
-    'CALENDAR_REPLY_DOMAIN',
-    'CALENDAR_REPLY_INGRESS_SECRET',
-    'CALENDAR_REPLY_TRUSTED_AUTHSERV_ID',
-    'SMTP_URL',
-    'MAIL_FROM',
-  ])('requires %s before enabling', (key) => {
-    expect(() => loadConfig({ ...enabled, [key]: '' })).toThrow(`${key} is required`)
-  })
-
-  it('normalizes the domain and keeps local-part case', () => {
-    expect(loadConfig({ ...enabled, CALENDAR_REPLY_LOCAL_PART: 'Replies+Calendar' })).toMatchObject(
-      {
-        CALENDAR_REPLIES_ENABLED: true,
-        CALENDAR_REPLY_DOMAIN: 'replies.example.test',
-        CALENDAR_REPLY_LOCAL_PART: 'Replies+Calendar',
-      },
-    )
-  })
-
-  it('reserves address space for the routing token', () => {
-    const env = {
-      ...enabled,
-      CALENDAR_REPLY_LOCAL_PART: 'a'.repeat(41),
-      CALENDAR_REPLY_DOMAIN: [63, 62, 62].map((length) => 'a'.repeat(length)).join('.'),
-    }
-    expect(loadConfig(env).CALENDAR_REPLIES_ENABLED).toBe(true)
-    expect(() => loadConfig({ ...env, CALENDAR_REPLY_LOCAL_PART: 'a'.repeat(42) })).toThrow(
-      /CALENDAR_REPLY_LOCAL_PART must be at most 41 characters/,
-    )
-    expect(() =>
-      loadConfig({
-        ...env,
-        CALENDAR_REPLY_DOMAIN: [63, 63, 62].map((length) => 'a'.repeat(length)).join('.'),
-      }),
-    ).toThrow(/must total at most 230 characters/)
-  })
-})
 
 const databaseUrl = process.env.DATABASE_URL
 

@@ -89,7 +89,8 @@ re-enabling.
 | Self-hosted | Use the reference Cloudflare Worker on the operator's own domain, an MTA pipe (Postfix `pipe` or Exim transport) running `hourmere-inbound-pipe` with Authentication-Results from OpenDMARC or rspamd, or a small relay for a provider that passes raw MIME and the envelope (Mailgun `mime` or SendGrid raw). | Start with push. Self-hosting has no Cloudflare dependency. IMAP polling over TLS with a dedicated mailbox and mailbox-scoped credential is a later option. Its `Delivered-To` envelope evidence is weaker. Use a durable UID/UIDVALIDITY cursor and bounded batches, and acknowledge or remove mail only after a durable outcome. |
 
 Adapters send `POST /api/inbound/calendar-replies` with `Content-Type: message/rfc822`
-and the exact received bytes as the request body. Use the following custom headers.
+and the exact received bytes as the request body. The media type is case-insensitive
+and may include parameters. Use the following custom headers.
 
 | Header | Value |
 | --- | --- |
@@ -98,6 +99,9 @@ and the exact received bytes as the request body. Use the following custom heade
 | `Hourmere-Envelope-To` | Exactly one SMTP RCPT TO. |
 | `Hourmere-Envelope-From` | The SMTP MAIL FROM. May be empty. |
 | `Hourmere-Inbound-Signature` | `v1=<hex>`. |
+
+ASCII envelope addresses only (SMTPUTF8 not supported). The server rejects non-ASCII
+envelope headers with `400` before computing the HMAC.
 
 Compute HMAC-SHA256 with the adapter's `CALENDAR_REPLY_INGRESS_SECRET` over
 `v1\n{timestamp}\n{deliveryId}\n{envelopeTo}\n{envelopeFrom}\n{hex sha256(body)}`,
@@ -112,8 +116,13 @@ mail. Durably spool the encrypted bytes and the receipt, then return `202` for e
 authenticated delivery that passes transport checks, including those with no match.
 Use `401` for failed transport authentication, `413` for an oversize body and `400` for
 invalid transport fields, including a recipient domain mismatch.
-Use `503` or `429` only for transient store failures. The signature proves which adapter
-delivered the bytes. Attendee authorization is a separate check.
+The failure limit allows 120 `400`, `401` or `413` responses per client IP per minute.
+Set `TRUSTED_PROXIES` for the reverse proxies that supply the client IP. Once an IP
+reaches the limit, all further deliveries from it, including authenticated deliveries,
+receive `429` with `Retry-After` before the server reads the body. Adapters treat `429`
+as a temporary failure (SMTP 4xx or pipe exit 75), so the sending MTA retries the mail.
+Transient store failures return `503`. The signature proves which adapter delivered the
+bytes. Attendee authorization is a separate check.
 
 **Optional pull adapter.** Resend's signed `email.received` event can trigger authenticated
 retrieval of the original message and receiver-computed authentication results. Cap webhook
@@ -152,14 +161,16 @@ intact alias, independently of visible recipient headers, and meet the push cont
 | --- | --- |
 | `CALENDAR_REPLIES_ENABLED` | Defaults to off. Use the receipt-time enablement generation for processing. |
 | `CALENDAR_REPLY_DOMAIN` | Dedicated reply domain. |
-| `CALENDAR_REPLY_LOCAL_PART` | Reply address local part before the `+token`. Defaults to `rsvp`. |
-| `CALENDAR_REPLY_INGRESS_SECRET` and `CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS` | Current ingress secret and optional previous secret for rotation. |
+| `CALENDAR_REPLY_LOCAL_PART` | Reply address local part before the `+token`. Defaults to `rsvp`. The local part may use up to 41 ASCII characters, and it and the domain together may use up to 230. |
+| `CALENDAR_REPLY_INGRESS_SECRET` and `CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS` | Current ingress secret and optional previous secret for rotation. Each must use 32–1024 printable ASCII characters without whitespace. The two values must differ. |
 | `CALENDAR_REPLY_TRUSTED_AUTHSERV_ID` | Trusted receiving boundary's Authentication-Results authserv-id. |
 | `CALENDAR_REPLY_MAX_BYTES` | Maximum raw request body in bytes. Defaults to 1048576, also the hard ceiling. |
 | `CALENDAR_REPLY_RSVP_TRUE` | Later, only after real-client acceptance. |
 
-Startup fails if the feature is enabled without the domain, the current ingress secret or
-the trusted authserv-id.
+Startup fails if the feature is enabled without SMTP, the domain, the current ingress secret
+or the trusted authserv-id.
+
+Rotating `BETTER_AUTH_SECRET` makes up to 24 hours of in-flight spool rows unreadable.
 
 ### MIME extraction
 
@@ -273,7 +284,7 @@ Replies after CANCEL follow the cancelled-booking rule.
 | Oversized or malicious MIME and attachment bombs | Cap both encoded stream and decoded bytes, calendar content lines/property sizes, parts, nesting and processing time. Limit the raw request body to 1 MiB and all custom headers to 8 KiB in total. Starting parsing limits are 64 KiB total decoded calendar data, 32 parts, and MIME depth four. Enforce streaming limits with missing or dishonest lengths. Support bounded 7bit, 8bit, quoted-printable and base64. Decode transfer encoding before unfolding calendar lines and require valid UTF-8 with a UTF-8 charset parameter for non-ASCII content. Never expand archives/TNEF, decompress attachments, recurse into attached mail, fetch in-message URLs, or render HTML. Ignore binary attachments within the overall budget. Verify ceilings against real samples before launch. |
 | Injection or roster disclosure | Only normalized enum, persisted attendee identity and safe timestamps reach the host-facing surface. Apply existing escaping to stored display names. Discard mail subjects, free text, URL, HTML, attachment names, calendar `COMMENT`, `DESCRIPTION`, `ATTACH`, `VALARM` and arbitrary parameters. Recheck current host access for display and any notice; no exposure in public, invitee-management or cross-space views. |
 | Loops, bounces and auto-replies | Ignore DSNs, autoresponder/list traffic and unrecognized mail before applying state. Neither the app nor any adapter replies or bounces. Adapters accept and drop unmatched, oversize or invalid mail. Never call `setReject()` or return SMTP 5xx for these deliveries. Temp-fail only when the app returns 5xx or `429`, or is unreachable. The Worker throws (SMTP 4xx) or the pipe exits 75, so the sending MTA retries. An MTA retry gets a new delivery ID, so dedupe by SHA-256 of the body plus the envelope recipient. Queue at most one logical notice per committed status transition, separately from booking lifecycle mail. Any host email goes only to a currently authorized host and carries no calendar attachment. Recheck authorization, revision and current transition before dispatch. A newer same-status watermark leaves the transition current. An SMTP handoff already in flight cannot be recalled and an uncertain handoff can still deliver twice if retried. |
-| Raw mail privacy | Push leaves no provider pointer. Every adapter uses an encrypted, access-controlled raw-mail spool by default. Delete bytes at the terminal outcome, with a 24-hour hard TTL, including failures. The Cloudflare zone keeps no mailbox copy. State Cloudflare's mail processing in the privacy disclosure. Keep redacted outcome codes, counters and opaque correlation IDs for at most 30 days. No bodies, subjects, addresses, raw headers, alias tokens or signed download URLs in general logs, job payloads, failure reports or host messages. Align mailbox/provider retention, backup behavior, operator access and privacy disclosures before enabling. |
+| Raw mail privacy | Push leaves no provider pointer. The ingress stores encrypted raw mail and delivery receipts with a 24-hour expiration. The hourly notification cleanup hard-deletes expired spool rows in bounded batches, including when ingress is disabled. Delete raw bytes at the terminal outcome once the processing worker ships. The Cloudflare zone keeps no mailbox copy. State Cloudflare's mail processing in the privacy disclosure. Keep redacted outcome codes, counters and opaque correlation IDs for at most 30 days. No bodies, subjects, addresses, raw headers, alias tokens or signed download URLs in general logs, job payloads, failure reports or host messages. Align mailbox/provider retention, backup behavior, operator access and privacy disclosures before enabling. |
 
 ## Sample corpus and real-client collection
 

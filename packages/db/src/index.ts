@@ -18,6 +18,7 @@ export {
   recordCalendarReplyDedupe,
   revokeCalendarReplyEligibility,
 } from './calendar-reply-routing.ts'
+export { recordCalendarReplyReceipt } from './calendar-reply-spool.ts'
 export { importedBookingCondition } from './imported-booking-condition.ts'
 export { importedBookingIds, isImportedBooking } from './imported-bookings.ts'
 export {

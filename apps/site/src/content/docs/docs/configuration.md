@@ -185,7 +185,7 @@ the server process trusts. `http://keycloak:8080` is refused even when listed. S
 | `MAIL_FROM` | Unset | Required with SMTP, for example `Hourmere <bookings@example.com>`. Use a sender your SMTP provider accepts that can also receive calendar replies; see the requirements below. |
 | `MAIL_WEBHOOK_SECRET` | Unset | 16–1024 printable ASCII characters without whitespace. Set on web and worker to enable `POST /api/mail/zeptomail/events` and suppression checks. After adding the webhook, enter the same value under **Authentication Key** in the Agent's **Webhooks** tab. Hourmere acknowledges unsigned callbacks without recording them. An empty value disables the endpoint and suppression checks. See [Zoho CPaaS email feedback](/docs/self-hosting#zoho-cpaas-email-feedback). |
 | `MAIL_SUPPRESSION_ADMIN_TOKEN` | Unset | Separate instance operator bearer token for listing and removing suppressed addresses. Use 32–128 URL-safe characters (for example, the output of a separate `openssl rand -hex 32`). Set it on the web or combined process with `MAIL_WEBHOOK_SECRET`. See [manage suppressed email addresses](/docs/troubleshooting#manage-suppressed-email-addresses). |
-| `CALENDAR_REPLIES_ENABLED` | `false` | Give eligible new bookings a dedicated calendar reply organizer for adapter testing. Requires SMTP. Keep it off for live mail until the receiving path is ready and tested. |
+| `CALENDAR_REPLIES_ENABLED` | `false` | Assign dedicated calendar reply organizers to eligible new bookings and spool signed raw email for adapter testing. Requires SMTP. Keep it off for live mail until the receiving path is ready and tested. |
 | `CALENDAR_REPLY_DOMAIN` | Unset | Dedicated envelope recipient domain for calendar responses. Required when enabled. |
 | `CALENDAR_REPLY_LOCAL_PART` | `rsvp` | Mailbox prefix before `+token`, up to 41 ASCII characters. The domain and prefix together must fit within 230 characters. |
 | `CALENDAR_REPLY_INGRESS_SECRET` | Unset | Random adapter signing secret. Use 32–1024 printable ASCII characters without whitespace, such as the output of `openssl rand -hex 32`. Required when ingress is enabled. |
@@ -260,7 +260,7 @@ single-host forwarding option and its multi-host limitation.
 On a test instance with calendar replies enabled, new eligible bookings use dedicated reply
 addresses. Existing bookings keep their organizers. Disabling the setting stops assigning
 new reply addresses. Existing reply organizers still need their receiving domain, valid SMTP
-configuration and the same `BETTER_AUTH_SECRET` so updates and cancellations can reuse them.
+configuration and the same `BETTER_AUTH_SECRET` so updates and cancellations can reuse them. Rotating the auth secret also makes up to 24 hours of in-flight ingress spool rows unreadable.
 
 在启用日历回复的测试实例中，符合条件的新预订使用专用回复地址。已有预订沿用其组织者地址。关闭此设置后，系统停止分配新的回复地址。为确保改期和取消继续使用原地址，请保留接收域名、有效的 SMTP 配置和原有的 `BETTER_AUTH_SECRET`。
 

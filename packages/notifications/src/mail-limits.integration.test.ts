@@ -3,6 +3,7 @@ import {
   createDb,
   type Db,
   listMailSuppressions,
+  recordCalendarReplyReceipt,
   recordMailFeedback,
   removeMailSuppression,
 } from '@hourmere/db'
@@ -513,6 +514,69 @@ describe.skipIf(!serverUrl)('durable notification mail limits (real PostgreSQL)'
         .where('recipient', '=', email)
         .executeTakeFirst(),
     ).toEqual({ reason: 'mail_hard_bounce' })
+  })
+
+  it('purges expired calendar reply mail across batches and accepts the same delivery as new', async () => {
+    const { rows } = await owned.pool.query<{ now: Date }>('SELECT clock_timestamp() AS now')
+    const dbNow = rows[0]?.now
+    if (!dbNow) throw new Error('Database clock unavailable')
+    const expiredAt = new Date(dbNow.getTime() - 3_600_000)
+    const receivedAt = new Date(expiredAt.getTime() - 86_400_000)
+    const deliveryKey = createHash('sha256').update('synthetic-expired-calendar-delivery').digest()
+    const unexpiredKey = createHash('sha256').update('synthetic-live-calendar-delivery').digest()
+    const encryptedPayload = Buffer.from('synthetic calendar reply ciphertext')
+    const expired = {
+      received_at: receivedAt,
+      expires_at: expiredAt,
+      outcome: 202,
+      encrypted_payload: encryptedPayload,
+    }
+    const spool = () => db.selectFrom('calendar_reply_spool').selectAll().execute()
+    await db
+      .insertInto('calendar_reply_spool')
+      .values([
+        { ...expired, delivery_key: deliveryKey },
+        ...Array.from({ length: 500 }, (_, i) => ({
+          ...expired,
+          delivery_key: createHash('sha256').update(`synthetic-calendar-backlog-${i}`).digest(),
+        })),
+      ])
+      .execute()
+    await recordCalendarReplyReceipt(db, {
+      deliveryKey: unexpiredKey,
+      receivedAt: dbNow,
+      outcome: 202,
+      encryptedPayload,
+    })
+
+    const job = notificationEmailCleanupJob({ db })
+    await job.handler(
+      {},
+      { id: 'synthetic-spool-cleanup', attempt: 1, signal: new AbortController().signal },
+    )
+    const live = {
+      delivery_key: unexpiredKey,
+      received_at: dbNow,
+      expires_at: new Date(dbNow.getTime() + 86_400_000),
+      outcome: 202,
+      encrypted_payload: encryptedPayload,
+    }
+    expect(await spool()).toEqual([live])
+
+    await expect(
+      recordCalendarReplyReceipt(db, {
+        deliveryKey,
+        receivedAt: dbNow,
+        outcome: 400,
+        encryptedPayload: null,
+      }),
+    ).resolves.toBe(400)
+    expect(await spool()).toEqual(
+      expect.arrayContaining([
+        live,
+        { ...live, delivery_key: deliveryKey, outcome: 400, encrypted_payload: null },
+      ]),
+    )
   })
 
   it('purges recurring admissions strictly older than two days in bounded batches', async () => {

@@ -1,5 +1,5 @@
 import { Console } from 'node:console'
-import { randomBytes, randomUUID } from 'node:crypto'
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { Server as HttpServer } from 'node:http'
@@ -92,6 +92,13 @@ describe.skipIf(!serverUrl)('startServer', () => {
       try {
         const health = await fetch(`http://127.0.0.1:${server.port}/api/health`)
         expect(await health.json()).toEqual({ status: 'ok', database: 'ok' })
+        const calendarReply = await fetch(
+          `http://127.0.0.1:${server.port}/api/inbound/calendar-replies`,
+          {
+            method: 'POST',
+          },
+        )
+        expect(calendarReply.status).toBe(404)
         const instance = await fetch(`http://127.0.0.1:${server.port}/api/v1/instance`)
         expect(await instance.json()).toMatchObject({
           hostedSignupUrl: 'https://hosted.example/sign-up',
@@ -143,6 +150,56 @@ describe.skipIf(!serverUrl)('startServer', () => {
       for (const spy of spies) spy.mockRestore()
     }
   }
+
+  it('wires optional calendar reply ingress into the running web server', async () => {
+    const previousSecret = randomBytes(32).toString('hex')
+    await quietly(async () => {
+      const server = await startServer({
+        DATABASE_URL: testDb.url,
+        PORT: '0',
+        PUBLIC_URL: 'http://localhost',
+        BETTER_AUTH_SECRET: randomBytes(32).toString('base64'),
+        HOURMERE_ROLE: 'web',
+        CALENDAR_REPLIES_ENABLED: 'true',
+        SMTP_URL: 'smtp://127.0.0.1:1',
+        MAIL_FROM: 'Hourmere <bookings@example.test>',
+        CALENDAR_REPLY_DOMAIN: 'replies.example.test',
+        CALENDAR_REPLY_INGRESS_SECRET: randomBytes(32).toString('hex'),
+        CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS: previousSecret,
+        CALENDAR_REPLY_TRUSTED_AUTHSERV_ID: 'mx.example.test',
+        CALENDAR_REPLY_MAX_BYTES: '128',
+      })
+      try {
+        const body = 'From: attendee@example.test\r\n\r\nSynthetic reply'
+        const to = 'rsvp+test@replies.example.test'
+        const from = 'attendee@example.test'
+        const timestamp = String(Math.floor(Date.now() / 1000))
+        const deliveryId = randomUUID()
+        const digest = createHash('sha256').update(body).digest('hex')
+        const signature = createHmac('sha256', previousSecret)
+          .update(['v1', timestamp, deliveryId, to, from, digest].join('\n'))
+          .digest('hex')
+        const response = await fetch(
+          `http://127.0.0.1:${server.port}/api/inbound/calendar-replies`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'message/rfc822',
+              'Hourmere-Inbound-Timestamp': timestamp,
+              'Hourmere-Inbound-Delivery-Id': deliveryId,
+              'Hourmere-Envelope-To': to,
+              'Hourmere-Envelope-From': from,
+              'Hourmere-Inbound-Signature': `v1=${signature}`,
+            },
+            body,
+          },
+        )
+        expect(response.status).toBe(202)
+      } finally {
+        await server.close()
+      }
+    })
+  })
 
   it('skips a suppressed security notice in the worker and logs only the suppression reason', async () => {
     const db = createDb(testDb.pool)
