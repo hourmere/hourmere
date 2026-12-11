@@ -13,8 +13,8 @@ import { createFixtures, createTestUser } from '@hourmere/scheduling/testing'
 import { webhookBookingNotifier } from '@hourmere/webhooks'
 import { captureWorkflowBooking, createWorkflow } from '@hourmere/workflows'
 import { expect } from 'vitest'
-import { bookingRoutes } from './bookings.ts'
-import { productApp } from './test-app.ts'
+import { bookingRoutes } from '../../src/routes/bookings.ts'
+import { productApp } from '../../src/routes/test-app.ts'
 
 export const seriesHeader = (token: string) => ({ 'x-series-manage-token': token })
 

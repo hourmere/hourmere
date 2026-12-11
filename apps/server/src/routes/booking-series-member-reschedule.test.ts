@@ -14,7 +14,7 @@ import {
   memberEffects,
   post,
   seriesHeader,
-} from './booking-series-member-test-fixture.ts'
+} from '../../test/fixtures/booking-series-member.ts'
 import { bookingRoutes } from './bookings.ts'
 import { openApiDocument, productApp, resolve } from './test-app.ts'
 
