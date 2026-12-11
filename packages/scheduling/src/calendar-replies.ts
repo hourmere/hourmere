@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import {
   type CalendarReplyResult,
+  type CaptureCalendarReplyTransition,
   type Db,
   findCalendarReplyRootByTokenDigest,
   recordCalendarReply,
@@ -40,6 +41,7 @@ export async function processCalendarReply(
   db: Db,
   delivery: CalendarReplyDelivery,
   route: CalendarReplyRoute,
+  captureTransition?: CaptureCalendarReplyTransition,
 ): Promise<CalendarReplyOutcome> {
   const { raw, envelopeRecipient, trustedAuthservId, receivedAt } = delivery
   const [local, domain, extra] = envelopeRecipient.split('@')
@@ -83,15 +85,19 @@ export async function processCalendarReply(
   const { bookingId } = await db
     .selectNoFrom(latestBookingId(root.bookingRootId, root.organizationId).as('bookingId'))
     .executeTakeFirstOrThrow()
-  return recordCalendarReply(db, {
-    ...root,
-    bookingId,
-    tokenDigest,
-    organizer: reply.organizer,
-    attendeeAddress,
-    sequence: reply.sequence,
-    partstat: reply.attendee.partstat,
-    dtstamp: new Date(reply.dtstamp.epochMilliseconds),
-    receivedAt,
-  })
+  return recordCalendarReply(
+    db,
+    {
+      ...root,
+      bookingId,
+      tokenDigest,
+      organizer: reply.organizer,
+      attendeeAddress,
+      sequence: reply.sequence,
+      partstat: reply.attendee.partstat,
+      dtstamp: new Date(reply.dtstamp.epochMilliseconds),
+      receivedAt,
+    },
+    captureTransition,
+  )
 }

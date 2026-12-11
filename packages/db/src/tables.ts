@@ -662,10 +662,14 @@ export interface CalendarReplyDedupe {
 }
 
 export interface CalendarReplySpool {
+  attempt_count: Generated<number>;
   delivery_key: Buffer;
   encrypted_payload: Buffer | null;
   expires_at: Timestamp;
+  failure_reason: string | null;
+  next_attempt_at: Timestamp | null;
   outcome: number;
+  processing_outcome: string | null;
   received_at: Timestamp;
 }
 

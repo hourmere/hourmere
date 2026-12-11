@@ -1,6 +1,5 @@
 // Install the schema extension before scheduling constructs shared response schemas.
 import '@hono/zod-openapi'
-import { hkdfSync } from 'node:crypto'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { serve } from '@hono/node-server'
@@ -71,6 +70,7 @@ import {
   bookingNotificationJob,
   bookingNotifier,
   calendarReplyNoticeJob,
+  captureCalendarReplyNotice,
   conferenceNotificationDispatchJob,
   createDepartureHandoffEmailQueue,
   createInvitationEmailDispatcher,
@@ -140,6 +140,8 @@ import {
 } from '@hourmere/workflows'
 import { sql } from 'kysely'
 import { type AppDeps, createApp } from './app.ts'
+import { calendarReplySpoolEncryptionKey } from './calendar-reply-spool-codec.ts'
+import { CALENDAR_REPLY_WORKER_JOB, calendarReplyWorkerJob } from './calendar-reply-worker.ts'
 import { type Config, loadConfig } from './config.ts'
 import {
   DEPARTURE_HANDOFF_RUN_RECOVERY_JOB,
@@ -1020,16 +1022,7 @@ export function productionAppOptions({
             secret: config.CALENDAR_REPLY_INGRESS_SECRET,
             previousSecret: config.CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS,
             maxBytes: config.CALENDAR_REPLY_MAX_BYTES,
-            // Rotation of an adapter's signing secret must leave the spool readable.
-            encryptionKey: Buffer.from(
-              hkdfSync(
-                'sha256',
-                config.BETTER_AUTH_SECRET,
-                'Hourmere calendar replies',
-                'inbound-spool-v1',
-                32,
-              ),
-            ),
+            encryptionKey: calendarReplySpoolEncryptionKey(config.BETTER_AUTH_SECRET),
           }
         : undefined,
     authHandler: auth.handler,
@@ -1573,6 +1566,24 @@ async function start(
       )
     },
   }
+  const captureCalendarReplyTransition: ReturnType<typeof captureCalendarReplyNotice> = (
+    trx,
+    transition,
+  ) => captureCalendarReplyNotice(jobs, options.calendarRepliesEnabled)(trx, transition)
+  const calendarReplyWorker = calendarReplyWorkerJob(
+    config.CALENDAR_REPLIES_ENABLED &&
+      config.CALENDAR_REPLY_DOMAIN &&
+      config.CALENDAR_REPLY_TRUSTED_AUTHSERV_ID
+      ? {
+          db,
+          domain: config.CALENDAR_REPLY_DOMAIN,
+          ...(config.CALENDAR_REPLY_LOCAL_PART && { localPart: config.CALENDAR_REPLY_LOCAL_PART }),
+          trustedAuthservId: config.CALENDAR_REPLY_TRUSTED_AUTHSERV_ID,
+          encryptionKey: calendarReplySpoolEncryptionKey(config.BETTER_AUTH_SECRET),
+          captureTransition: captureCalendarReplyTransition,
+        }
+      : undefined,
+  )
   const jobs = createJobs({
     connectionString: config.DATABASE_URL,
     disabledSchedules: [
@@ -1580,6 +1591,7 @@ async function start(
       ...(role !== 'web' && !runWorkflowJobs ? ['workflow-repair-v1'] : []),
       ...(bulkCancellationEnabled ? [] : [TEAM_BOOKING_BULK_RECOVERY_JOB]),
       ...(departureHandoffsEnabled ? [] : [DEPARTURE_HANDOFF_RUN_RECOVERY_JOB]),
+      ...(config.CALENDAR_REPLIES_ENABLED ? [] : [CALENDAR_REPLY_WORKER_JOB]),
     ],
     definitions: [
       ...teamBookingBulkCancellationJobs(db, {
@@ -1717,6 +1729,7 @@ async function start(
       conferenceNotificationDispatchJob(notificationDeps),
       seriesNotificationDispatchJob(notificationDeps),
       notificationEmailCleanupJob(notificationDeps),
+      calendarReplyWorker,
       invitationEmailJob({
         ...notificationDeps,
         smtpConfigured: Boolean(config.SMTP_URL && config.MAIL_FROM),

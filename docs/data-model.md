@@ -2149,9 +2149,16 @@ The configured current and previous signing keys represent a single logical adap
 share the delivery-ID namespace. A retry outside the five-minute signature window
 requires a fresh timestamp and signature over the same delivery ID.
 
+Migration 0214 adds the worker receipt fields. The worker uses `next_attempt_at`
+and `attempt_count` to reserve a bounded retry budget. `outcome` is the original transport status. `processing_outcome` and, on
+`failed`, `failure_reason` store the redacted terminal result. The terminal update
+clears `encrypted_payload` and `next_attempt_at` in the same transaction as any
+semantic dedupe, RSVP writes and any host notice enqueue.
+
 中文：日历回复入口默认关闭。通过传输校验的邮件会加密入库，投递 ID 的首次结果
 在 24 小时内复用。入口签名密钥轮换不影响去重。定时通知清理任务会分批永久删除
-过期暂存记录，即使入口已关闭。邮件处理由后续工作提供。
+过期暂存记录，即使入口已关闭。后台保留重试进度，并在处理进入终态时删除加密原文，
+仅记录结果代码和固定失败原因。
 
 ## Configurable booking mail
 

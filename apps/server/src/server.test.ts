@@ -22,6 +22,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { fakeSmtpServer } from '../../../packages/mail/src/smtp-testing.ts'
+import { CALENDAR_REPLY_WORKER_JOB } from './calendar-reply-worker.ts'
 import { ownershipTransferNoticeJob } from './ownership-transfer-notices.ts'
 import { type RunningServer, startServer } from './server.ts'
 import { trickle } from './slow-client-testing.ts'
@@ -59,6 +60,36 @@ describe.skipIf(!serverUrl)('startServer', () => {
             [[cleanup, recovery]],
           )
           expect(rows.map(({ name }) => name)).toEqual(enabled ? [cleanup, recovery] : [cleanup])
+        } finally {
+          await worker.close()
+        }
+      }
+    })
+  })
+
+  it('schedules calendar reply processing only when enabled and keeps TTL cleanup scheduled', async () => {
+    const env = {
+      DATABASE_URL: testDb.url,
+      PORT: '0',
+      PUBLIC_URL: 'http://localhost',
+      BETTER_AUTH_SECRET: randomBytes(32).toString('base64'),
+      HOURMERE_ROLE: 'worker',
+      CALENDAR_REPLY_DOMAIN: 'replies.example.test',
+      CALENDAR_REPLY_INGRESS_SECRET: randomBytes(32).toString('hex'),
+      CALENDAR_REPLY_TRUSTED_AUTHSERV_ID: 'mx.example.test',
+    }
+    const cleanup = 'notification-email-cleanup'
+    await quietly(async () => {
+      for (const enabled of ['true', 'false']) {
+        const worker = await startServer({ ...env, CALENDAR_REPLIES_ENABLED: enabled })
+        try {
+          const { rows } = await testDb.pool.query<{ name: string }>(
+            'SELECT name FROM pgboss.schedule WHERE name = ANY($1::text[]) ORDER BY name',
+            [[CALENDAR_REPLY_WORKER_JOB, cleanup]],
+          )
+          expect(rows.map(({ name }) => name)).toEqual(
+            enabled === 'true' ? [CALENDAR_REPLY_WORKER_JOB, cleanup] : [cleanup],
+          )
         } finally {
           await worker.close()
         }

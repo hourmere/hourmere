@@ -40,14 +40,8 @@ export type CalendarReplyResult =
 
 export type CalendarReplyTransition = Pick<
   CalendarReplyInput,
-  | 'organizationId'
-  | 'bookingRootId'
-  | 'bookingId'
-  | 'attendeeId'
-  | 'sequence'
-  | 'partstat'
-  | 'dtstamp'
-> & { previousPartstat: string | null }
+  'organizationId' | 'bookingRootId' | 'bookingId' | 'sequence' | 'partstat' | 'dtstamp'
+> & { attendeeId: string; previousPartstat: string | null }
 
 export type CaptureCalendarReplyTransition = (
   trx: Db,
@@ -96,7 +90,7 @@ export async function recordCalendarReply(
   const organizerDigest = createHash('sha256').update(organizerAddress).digest('hex')
   const attendeeKey = mailboxKey(attendeeAddress)
 
-  return db.transaction().execute(async (trx) => {
+  const apply = async (trx: Db): Promise<CalendarReplyResult> => {
     // Like cancellation, lock the organization before the booking. RSVP writes have no
     // auth.user or host dependency. Lock a root before its leaf, as with chain traversal.
     const organization = await trx
@@ -244,14 +238,17 @@ export async function recordCalendarReply(
       organizationId,
       bookingRootId,
       bookingId,
-      attendeeId,
+      attendeeId: attendee.id,
       sequence,
       partstat,
       dtstamp,
       previousPartstat: current?.partstat ?? null,
     })
     return 'changed'
-  })
+  }
+
+  // The delivery worker commits the RSVP with dedupe and the terminal receipt.
+  return db.isTransaction ? apply(db) : db.transaction().execute(apply)
 }
 
 /** Read one exact booking revision in a tenant. Callers must authorize the host separately. */

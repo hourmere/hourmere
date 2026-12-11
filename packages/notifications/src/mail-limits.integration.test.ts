@@ -530,6 +530,7 @@ describe.skipIf(!serverUrl)('durable notification mail limits (real PostgreSQL)'
       expires_at: expiredAt,
       outcome: 202,
       encrypted_payload: encryptedPayload,
+      next_attempt_at: receivedAt,
     }
     const spool = () => db.selectFrom('calendar_reply_spool').selectAll().execute()
     await db
@@ -560,6 +561,10 @@ describe.skipIf(!serverUrl)('durable notification mail limits (real PostgreSQL)'
       expires_at: new Date(dbNow.getTime() + 86_400_000),
       outcome: 202,
       encrypted_payload: encryptedPayload,
+      next_attempt_at: dbNow,
+      attempt_count: 0,
+      processing_outcome: null,
+      failure_reason: null,
     }
     expect(await spool()).toEqual([live])
 
@@ -574,7 +579,13 @@ describe.skipIf(!serverUrl)('durable notification mail limits (real PostgreSQL)'
     expect(await spool()).toEqual(
       expect.arrayContaining([
         live,
-        { ...live, delivery_key: deliveryKey, outcome: 400, encrypted_payload: null },
+        {
+          ...live,
+          delivery_key: deliveryKey,
+          outcome: 400,
+          encrypted_payload: null,
+          next_attempt_at: null,
+        },
       ]),
     )
   })
