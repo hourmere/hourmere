@@ -184,6 +184,18 @@ The same secret protects staged and pinned organizers for the life of each eligi
 booking. Replacing it makes those existing organizer values unreadable, so the app
 cannot use them for later sends, including updates and cancellations.
 
+### Upgrading across migration 0214
+
+Before the rollout, pause any live forwarding and hold incoming replies at the receiving
+adapter. Apply `CALENDAR_REPLIES_ENABLED=false` to every running instance before
+migration 0214 runs. The migration requires `next_attempt_at` on spool rows with an
+encrypted payload, and older ingress code omits it on new rows. Once every app and
+worker is running the upgraded code, you can re-enable ingress and replay held mail.
+
+中文：跨迁移 0214 滚动升级前，先暂停现有转发并在接收适配器暂存邮件，再在所有运行中的
+实例上关闭 `CALENDAR_REPLIES_ENABLED`。含加密原文的暂存记录必须写入 `next_attempt_at`，
+旧版入口不会写入该字段。等应用和 worker 全部升级后，可重新启用入口并投递暂存邮件。
+
 ### Host detail and notices
 
 On an eligible confirmed booking revision, the current host can see each attendee's
@@ -198,7 +210,8 @@ Repeated answers that only advance the timestamp
 keep the current notice eligible without creating a new one. The worker waits 60 seconds
 after capture, discards superseded transitions and rechecks the current booking revision,
 root eligibility and each host's access before SMTP. A quick round trip within that window
-is also silent for a host whose last retained delivery receipt is for the final status.
+is also silent when the final status matches the last status emailed to that host or
+returns to a first acceptance or tentative reply that recorded state silently.
 Each eligible verified host receives
 at most one logical delivery per transition. Delivery uses the instance mail budget and
 suppression list, expires 24 hours after capture, and carries only the normalized answer,
@@ -315,6 +328,30 @@ returns `method_mismatch`. Identity checks return `uid_mismatch`,
 for the remaining checks and writes. Missing current issuance returns `unissued`
 before sequence comparison. Store errors propagate to the caller for retry.
 
+### Background processing and receipts
+
+When enabled, the worker checks due spool receipts every minute and claims up to
+20 per run, skipping rows another worker has locked. Each claim reserves an
+attempt before processing. A database error, lock timeout or `issuance_pending`
+leaves the receipt due again after 1, 2, 4 or 8 minutes. The fifth failed attempt
+records `failed` with `retry_exhausted`. An unreadable encrypted payload records
+`failed` with `unreadable_payload` immediately. A worker that loses its connection
+or stops mid-attempt leaves a claim another run can recover after its delay.
+
+The worker checks the SHA-256 digests of the exact body and the lowercased signed
+recipient before matching. A new delivery ID with the same bytes and recipient,
+ignoring recipient case, records `duplicate`. The dedupe key, RSVP state, terminal
+receipt and any host notice enqueue commit together. Each terminal receipt erases
+the encrypted payload, including rejected mail and exhausted retries. A repeated
+delivery ID returns the original transport response and cannot restore erased mail
+during the 24-hour replay window. When processing is disabled, the hourly expiry
+sweep still removes old receipts.
+
+中文：启用后，后台每分钟领取最多 20 条到期的暂存记录，每封邮件最多尝试五次。
+相同正文和签名收件地址的重投会标记为重复，比较收件地址时忽略大小写。处理进入终态后
+立即删除加密原文，只保留不含地址或令牌的结果和固定失败原因。关闭处理后，每小时仍会
+清理超过 24 小时的记录。
+
 Series stay outside c1 because a series confirmation sends one summary with a multi-VEVENT
 snapshot and no METHOD, so the series root members have no issued iTIP REQUEST. Link
 updates keep UID and SEQUENCE. A member moved on its own uses the ordinary per-booking
@@ -334,7 +371,7 @@ Replies after CANCEL follow the cancelled-booking rule.
 | Oversized or malicious MIME and attachment bombs | Cap both encoded stream and decoded bytes, calendar content lines/property sizes, parts, nesting and processing time. Limit the raw request body to 1 MiB and all custom headers to 8 KiB in total. Starting parsing limits are 64 KiB total decoded calendar data, 32 parts, and MIME depth four. Enforce streaming limits with missing or dishonest lengths. Support bounded 7bit, 8bit, quoted-printable and base64. Decode transfer encoding before unfolding calendar lines and require valid UTF-8 with a UTF-8 charset parameter for non-ASCII content. Never expand archives/TNEF, decompress attachments, recurse into attached mail, fetch in-message URLs, or render HTML. Ignore binary attachments within the overall budget. Verify ceilings against real samples before launch. |
 | Injection or roster disclosure | Only normalized enum, persisted attendee identity and safe timestamps reach the host-facing surface. Apply existing escaping to stored display names. Discard mail subjects, free text, URL, HTML, attachment names, calendar `COMMENT`, `DESCRIPTION`, `ATTACH`, `VALARM` and arbitrary parameters. Recheck current host access for display and any notice; no exposure in public, invitee-management or cross-space views. |
 | Loops, bounces and auto-replies | Ignore DSNs, autoresponder/list traffic and unrecognized mail before applying state. Neither the app nor any adapter replies or bounces. Adapters accept and drop unmatched, oversize or invalid mail. Never call `setReject()` or return SMTP 5xx for these deliveries. Temp-fail only when the app returns 5xx or `429`, or is unreachable. The Worker throws (SMTP 4xx) or the pipe exits 75, so the sending MTA retries. An MTA retry gets a new delivery ID, so dedupe by SHA-256 of the body plus the envelope recipient. Queue at most one logical notice per committed status transition, separately from booking lifecycle mail. Any host email goes only to a currently authorized host and carries no calendar attachment. Recheck authorization, revision and current transition before dispatch. A newer same-status watermark leaves the transition current. An SMTP handoff already in flight cannot be recalled and an uncertain handoff can still deliver twice if retried. |
-| Raw mail privacy | Push leaves no provider pointer. The ingress stores encrypted raw mail and delivery receipts with a 24-hour expiration. The hourly notification cleanup hard-deletes expired spool rows in bounded batches, including when ingress is disabled. Delete raw bytes at the terminal outcome once the processing worker ships. The Cloudflare zone keeps no mailbox copy. State Cloudflare's mail processing in the privacy disclosure. Keep redacted outcome codes, counters and opaque correlation IDs for at most 30 days. No bodies, subjects, addresses, raw headers, alias tokens or signed download URLs in general logs, job payloads, failure reports or host messages. Align mailbox/provider retention, backup behavior, operator access and privacy disclosures before enabling. |
+| Raw mail privacy | Push leaves no provider pointer. The ingress stores encrypted raw mail and delivery receipts with a 24-hour expiration. The hourly notification cleanup hard-deletes expired spool rows in bounded batches, including when ingress is disabled. Terminal outcomes erase raw bytes immediately. The Cloudflare zone keeps no mailbox copy. State Cloudflare's mail processing in the privacy disclosure. Keep redacted outcome codes, counters and opaque correlation IDs for at most 30 days. No bodies, subjects, addresses, raw headers, alias tokens or signed download URLs in general logs, job payloads, failure reports or host messages. Align mailbox/provider retention, backup behavior, operator access and privacy disclosures before enabling. |
 
 ## Sample corpus and real-client collection
 

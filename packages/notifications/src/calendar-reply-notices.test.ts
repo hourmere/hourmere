@@ -215,6 +215,7 @@ describe.skipIf(!databaseUrl)('calendar reply host notice', () => {
       'dtstamp',
       'organizationId',
       'partstat',
+      'previousPartstat',
       'sequence',
     ])
     const before = messages.length
@@ -257,6 +258,57 @@ describe.skipIf(!databaseUrl)('calendar reply host notice', () => {
       expect.objectContaining({ to: f.email, text: expect.stringContaining('暂定') }),
     ])
   })
+
+  it('notifies the latest answer after an initial decline that was still pending', async () => {
+    const f = await fixture()
+    await seedReply(f, 'DECLINED', 1, null)
+    await seedReply(f, 'ACCEPTED', 2, 'DECLINED')
+    const [declined, accepted] = await queued(f.bookingId)
+    if (!declined || !accepted) throw new Error('Expected two transition notices')
+    const before = messages.length
+    await run(declined)
+    await run(accepted)
+    expect(messages.slice(before)).toEqual([
+      expect.objectContaining({ to: f.email, text: expect.stringContaining('接受') }),
+    ])
+  })
+
+  it.each(['ACCEPTED', 'TENTATIVE'] as const)(
+    'suppresses a quick return to a silent first %s reply',
+    async (status) => {
+      const f = await fixture()
+      await seedReply(f, status, 1, null)
+      await seedReply(f, 'DECLINED', 2, status)
+      await seedReply(f, status, 3, 'DECLINED')
+      const [intermediate, returned] = await queued(f.bookingId)
+      if (!intermediate || !returned) throw new Error('Expected two transition notices')
+      const before = messages.length
+      await run(returned)
+      await run(intermediate)
+      expect(messages).toHaveLength(before)
+
+      await sql`
+        UPDATE pgboss.job SET created_on = clock_timestamp() - interval '2 minutes'
+        WHERE name = ${job.name} AND data->>'bookingId' = ${f.bookingId}
+      `.execute(db)
+      await seedReply(f, 'DECLINED', 4, status)
+      await seedReply(f, status, 5, 'DECLINED')
+      const [, , secondIntermediate, secondReturn] = await queued(f.bookingId)
+      if (!secondIntermediate || !secondReturn) throw new Error('Expected a second round trip')
+      await run(secondReturn)
+      expect(messages).toHaveLength(before)
+
+      await sql`
+        UPDATE pgboss.job AS prior
+        SET created_on = current_job.created_on - interval '61 seconds'
+        FROM pgboss.job AS current_job
+        WHERE prior.name = ${job.name} AND prior.id = ${secondIntermediate.id}::uuid
+          AND current_job.name = ${job.name} AND current_job.id = ${secondReturn.id}::uuid
+      `.execute(db)
+      await run(secondReturn)
+      expect(messages.slice(before)).toEqual([expect.objectContaining({ to: f.email })])
+    },
+  )
 
   it('suppresses delivery after membership is revoked or the booking is superseded', async () => {
     const revoked = await fixture()

@@ -26,9 +26,17 @@ async function assertProtections(pool: pg.Pool) {
   ) {
     const record = { key: Buffer.alloc(32, 1), received, expires, outcome: 202, payload, ...values }
     return pool.query(
-      `INSERT INTO calendar_reply_spool (delivery_key, received_at, expires_at, outcome, encrypted_payload)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [record.key, record.received, record.expires, record.outcome, record.payload],
+      `INSERT INTO calendar_reply_spool
+         (delivery_key, received_at, expires_at, outcome, encrypted_payload, next_attempt_at)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [
+        record.key,
+        record.received,
+        record.expires,
+        record.outcome,
+        record.payload,
+        record.payload === null ? null : received,
+      ],
     )
   }
 
@@ -65,9 +73,10 @@ async function assertProtections(pool: pg.Pool) {
   }
   await expect(put({ key, outcome: 400, payload: null })).resolves.toMatchObject({ rowCount: 1 })
   await expect(
-    pool.query('UPDATE calendar_reply_spool SET encrypted_payload = NULL WHERE delivery_key = $1', [
-      Buffer.alloc(32, 1),
-    ]),
+    pool.query(
+      'UPDATE calendar_reply_spool SET encrypted_payload = NULL, next_attempt_at = NULL WHERE delivery_key = $1',
+      [Buffer.alloc(32, 1)],
+    ),
   ).resolves.toMatchObject({ rowCount: 1 })
   await expect(
     pool.query(`SELECT to_regclass('public.calendar_reply_spool_expiry_idx')::text AS name`),
@@ -168,6 +177,10 @@ describe.skipIf(!serverUrl)('calendar reply spool', () => {
           expires_at: expires,
           outcome: firstOutcome,
           encrypted_payload: encryptedPayload,
+          next_attempt_at: encryptedPayload ? received : null,
+          attempt_count: 0,
+          processing_outcome: null,
+          failure_reason: null,
         },
       ])
 
@@ -188,6 +201,10 @@ describe.skipIf(!serverUrl)('calendar reply spool', () => {
           expires_at: new Date('2032-03-16T06:59:59.123Z'),
           outcome: nextOutcome,
           encrypted_payload: nextPayload,
+          next_attempt_at: nextPayload ? expires : null,
+          attempt_count: 0,
+          processing_outcome: null,
+          failure_reason: null,
         },
       ])
     } finally {

@@ -389,21 +389,27 @@ describe.skipIf(!databaseUrl)('routing enablement in the running server', () => 
         expect(detail.response.status).toBe(200)
         expect(detail.data).toMatchObject({
           id,
+          attendees: [{ calendarReply: null }],
           routing: {
             versionId: metadata.data.versionId,
             answers: { [topic.id]: privateAnswer },
           },
         })
+        assert(detail.data)
+        const agentDetail = {
+          ...detail.data,
+          attendees: detail.data.attendees.map(({ calendarReply, ...attendee }) => attendee),
+        }
         const rpc = rpcResult<{ structuredContent: unknown }>(
           await mcp(origin, 'tools/call', {
             name: 'get_booking',
             arguments: { bookingId: id },
           }),
         )
-        expect(rpc.structuredContent).toEqual(detail.data)
+        expect(rpc.structuredContent).toEqual(agentDetail)
         const cliDetail = await cli(origin, ['booking'], { bookingId: id })
         expect(cliDetail.code).toBe(0)
-        expect(JSON.parse(cliDetail.stdout)).toEqual(detail.data)
+        expect(JSON.parse(cliDetail.stdout)).toEqual(agentDetail)
         expect(
           (await visitor.GET('/api/v1/bookings/{id}', { params: { path: { id } } })).response
             .status,

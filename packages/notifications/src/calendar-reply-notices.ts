@@ -26,6 +26,7 @@ const payload = z.strictObject({
   sequence: z.number().int().nonnegative(),
   partstat: z.enum(['ACCEPTED', 'DECLINED', 'TENTATIVE']),
   dtstamp: z.iso.datetime(),
+  previousPartstat: z.enum(['ACCEPTED', 'TENTATIVE']).optional(),
 })
 type Notice = z.infer<typeof payload>
 
@@ -46,7 +47,13 @@ export function captureCalendarReplyNotice(
       .executeTakeFirstOrThrow()
     const queued = await queue.enqueue(
       name,
-      { ...scope, dtstamp: dtstamp.toISOString() },
+      {
+        ...scope,
+        dtstamp: dtstamp.toISOString(),
+        ...(previousPartstat === 'ACCEPTED' || previousPartstat === 'TENTATIVE'
+          ? { previousPartstat }
+          : {}),
+      },
       {
         transaction: trx,
         singletonKey: scope.attendeeId,
@@ -143,9 +150,11 @@ async function returnedToLastNotifiedStatus(
   const { rows } = await sql<{
     dtstamp: string
     partstat: Notice['partstat']
+    previous_partstat: Notice['previousPartstat'] | null
     within_quiet_period: boolean
   }>`
     SELECT prior.data->>'dtstamp' AS dtstamp, prior.data->>'partstat' AS partstat,
+      prior.data->>'previousPartstat' AS previous_partstat,
       prior.created_on >= current_job.created_on - make_interval(secs => ${quietSeconds})
         AS within_quiet_period
     FROM pgboss.job AS current_job
@@ -177,9 +186,13 @@ async function returnedToLastNotifiedStatus(
     )
     .orderBy('sent_at', 'desc')
     .executeTakeFirst()
-  return (
-    !!last?.recipient_hash && statuses.get(last.recipient_hash.toString('hex')) === notice.partstat
-  )
+  if (last?.recipient_hash)
+    return statuses.get(last.recipient_hash.toString('hex')) === notice.partstat
+
+  // With no host receipt, compare against the status before this burst of changes.
+  // A first acceptance or tentative reply can record that status silently.
+  const first = rows.findLast(({ within_quiet_period }) => within_quiet_period)
+  return first?.previous_partstat === notice.partstat
 }
 
 export function calendarReplyNoticeJob({

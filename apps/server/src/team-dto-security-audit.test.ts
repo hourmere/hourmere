@@ -494,12 +494,13 @@ describe.skipIf(!adminUrl)('team launch DTO and selector security audit', () => 
     for (const slot of page.data) keys(slot, ['start', 'end'])
     expect(JSON.stringify(page)).not.toContain(privateMarker)
   }
-  function assertHostBooking(item: Json, managed = false) {
+  function assertHostBooking(item: Json, surface: 'list' | 'detail' | 'managed' = 'list') {
+    const managed = surface === 'managed'
     keys(item, managed ? managedBookingKeys : hostBookingKeys)
     keys(item.location, ['kind', 'url'])
     keys(item.responses, ['private'])
     expect(item.responses.private).toBe(privateMarker)
-    for (const attendee of item.attendees)
+    for (const attendee of item.attendees) {
       keys(attendee, [
         'name',
         'email',
@@ -507,7 +508,10 @@ describe.skipIf(!adminUrl)('team launch DTO and selector security audit', () => 
         'locale',
         'isBooker',
         ...(managed ? [] : ['id', 'noShowMarkedAt', 'noShowMarkedBy']),
+        ...(surface === 'detail' ? ['calendarReply'] : []),
       ])
+      if (surface === 'detail') expect(attendee.calendarReply).toBeNull()
+    }
     if (managed) {
       keys(item.eventType, ['title', 'durationMinutes'])
       for (const host of item.hosts) keys(host, ['name'])
@@ -575,7 +579,7 @@ describe.skipIf(!adminUrl)('team launch DTO and selector security audit', () => 
         if (index === 2) {
           const value = await body(response)
           if (path.includes('/slots?')) assertSlots(value)
-          else assertHostBooking(value)
+          else assertHostBooking(value, 'detail')
         } else {
           const denied = await body(response, 404)
           keys(denied, ['error', 'message'])
@@ -631,7 +635,7 @@ describe.skipIf(!adminUrl)('team launch DTO and selector security audit', () => 
         })
       assertHostBooking(
         await body(await request('/api/v1/bookings/manage', fixture.manageToken)),
-        true,
+        'managed',
       )
       assertSlots(
         await body(

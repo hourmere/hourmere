@@ -1,13 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import {
+  type CaptureCalendarReplyTransition,
   calendarReplyEligibilityAtCreation,
   createDb,
   type Db,
   readCalendarReplyState,
 } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   groupFixture,
   insertRecord,
@@ -210,13 +211,43 @@ describe.skipIf(!serverUrl)('calendar reply matching', () => {
     root: Recipient,
     raw = sentReply(root),
     overrides: { envelopeRecipient?: string; receivedAt?: Date } = {},
+    captureTransition?: CaptureCalendarReplyTransition,
   ) {
     return processCalendarReply(
       db,
       { raw, envelopeRecipient: root.alias, trustedAuthservId, receivedAt, ...overrides },
       { domain },
+      captureTransition,
     )
   }
+
+  it('captures the matched guest decline in the RSVP write transaction', async () => {
+    const root = await fixture()
+    const attendeeId = await join(root.bookingId, guest)
+    const raw = sentReply(root, 'outlook')
+    const capture = vi.fn<CaptureCalendarReplyTransition>(async (trx, transition) => {
+      expect(trx.isTransaction).toBe(true)
+      expect(transition).toMatchObject({
+        attendeeId,
+        bookingId: root.bookingId,
+        bookingRootId: root.bookingRootId,
+        organizationId: root.organizationId,
+        partstat: 'DECLINED',
+        previousPartstat: null,
+        sequence: 0,
+      })
+      expect(await readCalendarReplyState(trx, root)).toMatchObject([
+        { attendee_id: attendeeId, partstat: 'DECLINED' },
+      ])
+    })
+
+    expect(await deliver(root, raw, {}, capture)).toBe('unissued')
+    expect(capture).not.toHaveBeenCalled()
+    await issue(root, root.bookingId, attendeeId, guest)
+    expect(await deliver(root, raw, {}, capture)).toBe('changed')
+    expect(await deliver(root, raw, {}, capture)).toBe('duplicate')
+    expect(capture).toHaveBeenCalledTimes(1)
+  })
 
   it('records Gmail acceptance, Outlook guest decline and Apple guest tentative on their own rows', async () => {
     const root = await fixture()

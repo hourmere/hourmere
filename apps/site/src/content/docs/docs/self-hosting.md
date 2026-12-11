@@ -966,6 +966,14 @@ Upgrades with `RECURRING_BOOKINGS_ENABLED` unset or empty use the release defaul
 files include an empty setting. See [recurring bookings for self-hosters](/docs/recurring-bookings#self-hosters)
 for operating the admission switch.
 
+### Disable calendar reply ingress for migration 0214
+
+Before a rolling upgrade across migration 0214, pause any live forwarding and hold incoming
+replies at the receiving adapter. Apply `CALENDAR_REPLIES_ENABLED=false` to every running
+instance before the migration. It requires `next_attempt_at` on spool rows with an encrypted
+payload, and old ingress processes omit it. Once every app and worker process has upgraded,
+you can re-enable ingress and replay held mail.
+
 ### Resolve team address collisions (migration 0194)
 
 Migration 0194 requires team addresses to be unique regardless of case. If existing

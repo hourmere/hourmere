@@ -7,6 +7,7 @@ import { type Db, isConnectionTimeout, recordCalendarReplyReceipt } from '@hourm
 import type { MiddlewareHandler } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { apiBodyLimit, routeBodyLimit } from '../body-limit.ts'
+import { calendarReplySpoolAad } from '../calendar-reply-spool-codec.ts'
 import { CALENDAR_REPLY_MAX_BODY_BYTES } from '../config.ts'
 import { createRateLimiter, rateLimitKey } from '../rate-limit.ts'
 
@@ -203,7 +204,7 @@ export function mountCalendarReplies(
       const encryptedPayload = validEnvelope
         ? encryptCredential(
             encryptionKey,
-            `calendar-reply-spool:v1:${deliveryKey.toString('hex')}`,
+            calendarReplySpoolAad(deliveryKey),
             JSON.stringify({ envelopeTo, envelopeFrom, bodyBase64: body.toString('base64') }),
           )
         : null
