@@ -1,0 +1,14 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Example//Apple Calendar-style reply//EN
+METHOD:reply
+BEGIN:VEVENT
+UID:CaseSensitive\,apple\;test@hourmere
+DTSTAMP:20261211T173236Z
+SEQUENCE:1
+ORGANIZER:mailto:rsvp+fixture@example.com
+ATTENDEE;PARTSTAT=tentative;CN="Camille Exemple":mailto:camille@example.net
+COMMENT:Peut-être\, je confirme de
+ main\nCréneau à revoir\; merci.
+END:VEVENT
+END:VCALENDAR
