@@ -71,6 +71,7 @@ describe.skipIf(!serverUrl)('imported bookings over REST, MCP and CLI', () => {
     expect(detail.status).toBe(200)
     expect(await detail.json()).toMatchObject({
       source: 'import',
+      series: null,
       managementPolicy: 'local_only_read_only',
       questions: [],
     })
@@ -79,6 +80,7 @@ describe.skipIf(!serverUrl)('imported bookings over REST, MCP and CLI', () => {
       expect.objectContaining({
         id: bookingId,
         source: 'import',
+        series: null,
         managementPolicy: 'local_only_read_only',
       }),
     ])

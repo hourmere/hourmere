@@ -10,6 +10,17 @@ closed response validators must add `"import"` before reading imported bookings.
 Regenerate clients from the current OpenAPI document; do not infer write permissions
 from source attribution. Imported booking mutations return `imported_booking_read_only`.
 
+### Booking series metadata
+
+`Booking.series` is null for ordinary and imported bookings. A recurring booking returns
+`{ id, ordinal, count }` with the series UUID, the stable 1-based occurrence number and the
+original occurrence count. A reschedule keeps this metadata on both the predecessor and the
+successor. The field appears in the hosted list and detail, the manage read, and responses
+that return a full booking, including cancellation and nested create and reschedule results.
+
+中文：普通预约和导入的预约返回 `series: null`。系列中的预约返回系列 ID、从 1 开始的
+固定场次序号和原始场次数。改期前后的预约保留相同的系列信息。
+
 ### Webhook event compatibility
 
 `Webhook.events` and `WebhookDelivery.eventType` are open response enums within `/api/v1`.

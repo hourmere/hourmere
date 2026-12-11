@@ -26,6 +26,7 @@ const plenty = { limit: 100_000, windowSeconds: 60 }
 const invitee = { name: 'Recipient', email: 'recipient@example.test', timeZone: 'UTC' }
 const bookingKeys = [
   'id',
+  'series',
   'eventTypeId',
   'status',
   'start',

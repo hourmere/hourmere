@@ -196,18 +196,25 @@ async function captureBookingWebhook(
   if (!trx.isTransaction) throw new Error('Webhook capture requires the booking transaction')
   if (await isImportedBooking(trx, event.bookingId)) return
   const booking = await trx
-    .selectFrom('bookings')
+    .selectFrom('bookings as b')
+    .leftJoin('booking_series_occurrences as o', (join) =>
+      join
+        .onRef('o.organization_id', '=', 'b.organization_id')
+        .onRef('o.id', '=', 'b.series_occurrence_id'),
+    )
     .select([
-      'id',
-      'organization_id',
-      'event_type_id',
-      'start_at',
-      'end_at',
-      'status',
-      'source',
-      'rescheduled_from_id',
+      'b.id',
+      'b.organization_id',
+      'b.event_type_id',
+      'b.start_at',
+      'b.end_at',
+      'b.status',
+      'b.source',
+      'b.rescheduled_from_id',
+      'o.series_id as seriesId',
+      'o.ordinal as seriesOrdinal',
     ])
-    .where('id', '=', event.bookingId)
+    .where('b.id', '=', event.bookingId)
     .executeTakeFirstOrThrow()
   const requestId = 'requestId' in event ? event.requestId : null
   const eventType: WebhookEventType =
@@ -300,11 +307,13 @@ async function captureBookingWebhook(
       status: booking.status,
       source: booking.source,
       rescheduledFromId: booking.rescheduled_from_id,
-      ...(event.type === 'attendee_no_show_changed' && {
-        attendeeId: event.attendeeId,
-        noShowMarkedAt: event.noShowMarkedAt,
-        noShowMarkedBy: event.noShowMarkedBy,
-      }),
+      ...(event.type === 'attendee_no_show_changed'
+        ? {
+            attendeeId: event.attendeeId,
+            noShowMarkedAt: event.noShowMarkedAt,
+            noShowMarkedBy: event.noShowMarkedBy,
+          }
+        : { seriesId: booking.seriesId, seriesOrdinal: booking.seriesOrdinal }),
     },
   })
   for (const endpoint of endpoints) {

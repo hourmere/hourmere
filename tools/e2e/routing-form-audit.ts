@@ -304,6 +304,7 @@ const routedBooking: Schemas['RoutedBookingResult'] = {
   booking: {
     ...continuationSlot,
     id: '72000000-0000-4000-8000-000000000009',
+    series: null,
     eventTypeId: '72000000-0000-4000-8000-000000000010',
     title: AUDIT_TITLE,
     status: 'confirmed',

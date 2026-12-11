@@ -374,6 +374,10 @@ omission includes confirmed and cancelled records. Start time and ID determine o
 (`asc` by default); use `order: "desc"` to reverse both. Follow `nextCursor` as `cursor`
 with unchanged filters. Pages are live, not a snapshot, and export does not accept `q`.
 
+Each booking includes `series`. It is `null` for ordinary and imported bookings and
+`{ id, ordinal, count }` for series members. The one-based ordinal and original series
+size stay the same when a member moves.
+
 `request_reschedule` takes `bookingId`, a UUID `idempotencyKey` and optional plain-text
 `note` (up to 2000 UTF-16 code units). The host needs `bookings` or `full` scope. The same
 key and normalized body replay without another request; a new key replaces it. The original
@@ -394,7 +398,8 @@ See [reschedule requests](https://hourmere.com/docs/request-reschedule) and
 [booking management](https://hourmere.com/docs#review-bookings).
 
 中文：列表只返回当前组织中你主持的预约；姓名、邮箱和当前活动标题支持部分文字搜索，
-但不折叠重音。分页时保留筛选条件。改期请求保留原时段，截止后不会自动取消预约。
+但不折叠重音。分页时保留筛选条件。普通和导入预约的 `series` 为 `null`。系列成员返回
+`{ id, ordinal, count }`，序号从 1 开始，改期后保留原序号及系列总次数。改期请求保留原时段，截止后不会自动取消预约。
 重试请求保留原幂等键和正文；受邀人回答需携带 `rescheduleRequestId` 才有对应的安全重放语义。
 
 ## Generate open-time email snippets
@@ -736,7 +741,8 @@ request; use a suitable API key or the signed-in bookings page to download.
 Required inputs are RFC 3339 `from` (inclusive) and `to` (exclusive), at most 366 days
 apart. Optional inputs are `timeZone` (UTC by default), `bom` (false by default),
 `status`, `eventTypeId`, `hostUserId`, `endAfter`, `endTo` and `order`. Personal owners
-export their own bookings. Team exports require a browser session and are unavailable
+export their own bookings. Personal CSV files end with `series_id` and `series_ordinal`,
+both empty for ordinary and imported bookings. Team exports require a browser session and are unavailable
 to MCP API keys or OAuth grants (`team_management_access_denied`). The pointer pins the
 organization to prevent a browser workspace switch from downloading another workspace.
 Use `hourmere export --input export.json --output bookings.csv` for a streamed private

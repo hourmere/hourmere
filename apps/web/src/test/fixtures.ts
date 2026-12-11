@@ -95,6 +95,7 @@ export function schedule(over: Partial<Schedule> = {}): Schedule {
 export function booking(over: Partial<Booking> = {}): Booking {
   return {
     id: BOOKING_ID,
+    series: null,
     eventTypeId: EVENT_TYPE_ID,
     status: 'confirmed',
     start: '2030-03-04T09:00:00.000Z',

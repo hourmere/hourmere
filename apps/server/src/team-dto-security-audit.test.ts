@@ -115,6 +115,7 @@ const eventKeys = [
 const hostBookingKeys = [
   'canManageNoShow',
   'id',
+  'series',
   'eventTypeId',
   'status',
   'start',

@@ -225,13 +225,27 @@ The JSON is an immutable snapshot captured inside the booking's transaction:
     "end": "2026-11-05T10:30:00.000Z",
     "status": "confirmed",
     "source": "web",
-    "rescheduledFromId": "previous booking UUID or null"
+    "rescheduledFromId": "previous booking UUID or null",
+    "seriesId": "series UUID or null",
+    "seriesOrdinal": 2
   }
 }
 ```
 
-For `booking.attendee_no_show_changed`, `data` additionally contains `attendeeId`,
-`noShowMarkedAt` and `noShowMarkedBy`. Unmarking sets both marker fields to null. Each
+The `booking.created`, `booking.rescheduled`, `booking.cancelled`,
+`booking.reschedule_requested` and `booking.reschedule_request_expired` events include
+`data.seriesId` and `data.seriesOrdinal`. The ordinal is the booking's one-based position in
+the series and stays the same across reschedules. Both fields are null for ordinary
+bookings. Bulk cancellation emits one `booking.cancelled` event per affected occurrence.
+Previously captured snapshots may omit these fields.
+
+中文：预约创建、改期、取消、请求改期和改期请求过期事件包含
+`data.seriesId` 和从 1 开始的 `data.seriesOrdinal`，改期后场次序号保持不变。
+普通预约的两个字段均为 null。批量取消时，每个受影响的场次各触发一次
+`booking.cancelled` 事件。此前保存的快照可能没有这两个字段。
+
+For `booking.attendee_no_show_changed`, `data` omits the series fields and adds
+`attendeeId`, `noShowMarkedAt` and `noShowMarkedBy`. Unmarking sets both marker fields to null. Each
 actual transition has a new event ID; repeating the same state emits no event. The event uses the same
 envelope, `v1` signature and headers as every other event, so one verifier handles all of them.
 See [no-shows](/docs/no-shows).

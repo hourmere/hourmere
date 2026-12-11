@@ -269,6 +269,10 @@ both confirmed and cancelled records are included. Results remain limited to boo
 you host in the key's organization; team-admin status does not broaden that scope.
 See [search rules and limitations](/docs/rest#search-the-booking-list).
 
+`hourmere list --json` includes `series` on every booking. It is `null` for ordinary
+and imported bookings. A series member has `{ id, ordinal, count }`, where `ordinal`
+is one-based and `count` is the original series size. Rescheduling preserves both.
+
 Host booking fields from `list` include optional `rescheduledToId`: the immediate successor
 in the same organization that the caller also hosts, or null when none is available. It is
 returned even when the successor falls outside the current page or filters. Public/manage

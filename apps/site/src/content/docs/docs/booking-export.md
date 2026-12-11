@@ -97,6 +97,12 @@ the existing team-admin booking-read data boundary. A deleted event type has an 
 | `created_at` | UTC creation timestamp. |
 | `cancelled_at` | UTC cancellation timestamp, empty when absent. |
 | `time_zone` | Requested IANA zone, such as `Europe/Berlin`. |
+| `series_id` | Booking series UUID. Empty for ordinary and imported bookings. |
+| `series_ordinal` | One-based occurrence number in the series. Empty for ordinary and imported bookings. |
+
+A rescheduled predecessor and its successor share the same series ID and ordinal.
+When `includeRoutingAnswers=true`, the optional routing columns follow `time_zone`
+and precede the two final series columns.
 
 Answers use one JSON column instead of one column per question because an export can
 span event types with different questions and historical edits. Stable question IDs keep

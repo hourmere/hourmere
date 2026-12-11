@@ -101,6 +101,7 @@ describe.skipIf(!serverUrl)('booking continuation HTTP contract', () => {
       expect(first.status).toBe(201)
       expect(first.headers.get('location')).toBeNull()
       const body = (await first.json()) as Reply
+      expect(body.booking).toHaveProperty('series', null)
       expect(body.successRedirect).toEqual({
         url: 'https://host.example.test/done?campaign=one&campaign=two&eventTypeSlug=call&hostName=Host+%26+Co#thanks',
         allowEmbedParent: false,
@@ -113,13 +114,16 @@ describe.skipIf(!serverUrl)('booking continuation HTTP contract', () => {
       const replay = await s.post(url, { ...input, source: 'embed' }, headers)
       expect(replay.status).toBe(200)
       const replayBody = (await replay.json()) as Reply
+      expect(replayBody.booking).toHaveProperty('series', null)
       expect(replayBody.successRedirect).toEqual(body.successRedirect)
       expect((replayBody.manageToken as string | null) === null).toBe(true)
       const managed = await s.app.request('/api/v1/bookings/manage', {
         headers: { 'x-manage-token': body.manageToken },
       })
       expect(managed.status).toBe(200)
-      expect(await managed.json()).not.toHaveProperty('successRedirect')
+      const managedBody = await managed.json()
+      expect(managedBody).toHaveProperty('series', null)
+      expect(managedBody).not.toHaveProperty('successRedirect')
       const moved = await s.post(
         '/api/v1/bookings/manage/reschedule',
         { start: '2026-11-02T10:00:00Z' },
@@ -127,6 +131,7 @@ describe.skipIf(!serverUrl)('booking continuation HTTP contract', () => {
       )
       expect(moved.status).toBe(200)
       const movedBody = (await moved.json()) as Reply
+      expect(movedBody.booking).toHaveProperty('series', null)
       expect(movedBody).not.toHaveProperty('successRedirect')
       expect(movedBody.booking).not.toHaveProperty('successRedirect')
       const cancelled = await s.post(
@@ -135,7 +140,9 @@ describe.skipIf(!serverUrl)('booking continuation HTTP contract', () => {
         { 'x-manage-token': movedBody.manageToken },
       )
       expect(cancelled.status).toBe(200)
-      expect(await cancelled.json()).not.toHaveProperty('successRedirect')
+      const cancelledBody = await cancelled.json()
+      expect(cancelledBody).toHaveProperty('series', null)
+      expect(cancelledBody).not.toHaveProperty('successRedirect')
     },
   )
 

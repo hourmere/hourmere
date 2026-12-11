@@ -47,6 +47,7 @@ const input = {
 const booked = {
   booking: {
     id: randomUUID(),
+    series: null,
     eventTypeId: randomUUID(),
     status: 'confirmed' as const,
     start: input.start,

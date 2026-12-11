@@ -221,9 +221,32 @@ describe.skipIf(!serverUrl)('series-mode member cancel on PostgreSQL', () => {
         .selectFrom('booking_series_notifications')
         .select('id')
         .where('series_id', '=', f.series.seriesId)
-        .where('kind', '=', 'cancelled')
+        .where('kind', '=', 'cancellation')
         .execute(),
     ).toEqual([])
+  })
+
+  it('checks the revision before returning booking_cancelled for a bulk-cancelled member', async () => {
+    const f = await createMemberFixture(db)
+    const bulk = await f.api.request(
+      '/api/v1/booking-series/manage/cancel',
+      post(
+        {
+          scope: 'following',
+          fromOrdinal: input.ordinal,
+          expectedRevision: input.expectedRevision,
+        },
+        { ...seriesHeader(f.series.manageToken as string), 'idempotency-key': randomUUID() },
+      ),
+    )
+    expect(bulk.status).toBe(200)
+    expect(await bulk.json()).toMatchObject({
+      revision: '2',
+      affected: [{ ordinal: 2, bookingId: f.second.bookingId, status: 'cancelled' }],
+    })
+    await expectError(await f.cancel(input), 409, 'series_changed')
+    await expectError(await f.cancel({ ...input, expectedRevision: '2' }), 409, 'booking_cancelled')
+    expect(await f.revision()).toBe('2')
   })
 
   it('rejects a picked request even with a stale revision and follows the current member for a fresh cancel', async () => {

@@ -1234,7 +1234,7 @@ export interface paths {
         };
         /**
          * Download bookings as CSV
-         * @description Personal owners keep the full column set with a browser session or read/full API key. Team owners/admins require a current verified browser session; API keys and OAuth cannot export teams. Team columns follow the team-admin read whitelist: no booking title, custom answers, location, source, created_at or host email addresses. A repeatable-read snapshot streams 100-row keyset pages; one export per organization across processes, one export per user per process, and BOOKING_EXPORT_MAX_CONCURRENT per process (default 2), a 30-second stalled-reader timeout and five-minute deadline. Required [from,to) start range at most 366 days. UTF-8 without BOM by default; bom=true supports Excel. Personal JSON answers retain stable question IDs. Contains personal data; keep downloaded files private.
+         * @description Personal owners keep the full column set with a browser session or read/full API key. Personal exports end with series_id and series_ordinal, empty for ordinary and imported bookings. Team owners/admins require a current verified browser session; API keys and OAuth cannot export teams. Team columns follow the team-admin read whitelist: no booking title, custom answers, location, source, created_at or host email addresses. A repeatable-read snapshot streams 100-row keyset pages; one export per organization across processes, one export per user per process, and BOOKING_EXPORT_MAX_CONCURRENT per process (default 2), a 30-second stalled-reader timeout and five-minute deadline. Required [from,to) start range at most 366 days. UTF-8 without BOM by default; bom=true supports Excel. Personal JSON answers retain stable question IDs. Contains personal data; keep downloaded files private.
          */
         get: operations["exportBookingsCsv"];
         put?: never;
@@ -7040,6 +7040,13 @@ export interface components {
              */
             rescheduledToId?: string | null;
             responses: components["schemas"]["Responses"];
+            /** @description The recurring series ID, stable 1-based occurrence ordinal and original occurrence count. A rescheduled successor keeps the same series metadata. Null for ordinary and imported bookings. */
+            series: {
+                count: number;
+                /** Format: uuid */
+                id: string;
+                ordinal: number;
+            } | null;
             /**
              * @description How the booking was made; import means a read-only busy record managed in the original system
              * @enum {string}
@@ -9958,6 +9965,13 @@ export interface components {
                  */
                 rescheduledFromId: string | null;
                 responses: components["schemas"]["Responses"];
+                /** @description The recurring series ID, stable 1-based occurrence ordinal and original occurrence count. A rescheduled successor keeps the same series metadata. Null for ordinary and imported bookings. */
+                series: {
+                    count: number;
+                    /** Format: uuid */
+                    id: string;
+                    ordinal: number;
+                } | null;
                 /**
                  * @description How the booking was made; import means a read-only busy record managed in the original system
                  * @enum {string}
@@ -13097,7 +13111,7 @@ export interface operations {
                 /** @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix. */
                 from: string;
                 hostUserId?: string;
-                /** @description Append routing provenance and saved answers to personal exports only. Requires routing forms to be enabled, which is the default. False is equivalent to omitting the option. */
+                /** @description Include routing provenance and saved answers before the final series columns in personal exports. Requires routing forms to be enabled, which is the default. False is equivalent to omitting the option. */
                 includeRoutingAnswers?: "true" | "false";
                 /** @description Order by start time and id: asc (default) or desc. Keep unchanged between pages. */
                 order?: "asc" | "desc";

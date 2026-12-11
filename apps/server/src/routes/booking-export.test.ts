@@ -16,6 +16,9 @@ describe('booking export OpenAPI', () => {
     const doc = await openApiDocument(productApp({} as Db))
     const operation = doc.paths[path]?.get
     expect(operation?.responses['200']?.content?.['text/csv']).toBeTruthy()
+    expect(operation).toMatchObject({
+      description: expect.stringContaining('series_id and series_ordinal'),
+    })
     expect(operation?.responses['403']).toBeTruthy()
     expect(operation?.responses['409']).toBeTruthy()
     expect(operation?.responses['404']).toMatchObject({
@@ -143,9 +146,9 @@ describe.skipIf(!process.env.DATABASE_URL)('booking export REST', () => {
       expect(response.status).toBe(200)
       const [header, row] = (await response.text()).split('\r\n')
       expect(header).toMatch(
-        /,routing_form_id,routing_form_version,routing_matched_rule_id,routing_resolved_rule_id,routing_answers$/,
+        /,routing_form_id,routing_form_version,routing_matched_rule_id,routing_resolved_rule_id,routing_answers,series_id,series_ordinal$/,
       )
-      expect(row).toMatch(/,,,,,$/)
+      expect(row).toMatch(/,,,,,,,$/)
     }
     const denied = await on.request(downloadPath, { headers: { authorization: 'Bearer bookings' } })
     expect(denied.status).toBe(403)

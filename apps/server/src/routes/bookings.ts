@@ -159,6 +159,17 @@ export const Responses = ResponsesSchema.openapi('Responses', {
 export const Booking = z
   .object({
     id: z.uuid(),
+    series: z
+      .object({
+        id: z.uuid(),
+        ordinal: z.int().min(1),
+        count: z.int().min(2),
+      })
+      .nullable()
+      .openapi({
+        description:
+          'The recurring series ID, stable 1-based occurrence ordinal and original occurrence count. A rescheduled successor keeps the same series metadata. Null for ordinary and imported bookings.',
+      }),
     eventTypeId: z.uuid().nullable(),
     status: z.enum(['confirmed', 'cancelled']),
     groupSlotId: z.uuid().optional().openapi({
@@ -1597,7 +1608,7 @@ export function bookingRoutes({
         operationId: 'exportBookingsCsv',
         summary: 'Download bookings as CSV',
         description:
-          'Personal owners keep the full column set with a browser session or read/full API key. Team owners/admins require a current verified browser session; API keys and OAuth cannot export teams. Team columns follow the team-admin read whitelist: no booking title, custom answers, location, source, created_at or host email addresses. A repeatable-read snapshot streams 100-row keyset pages; one export per organization across processes, one export per user per process, and BOOKING_EXPORT_MAX_CONCURRENT per process (default 2), a 30-second stalled-reader timeout and five-minute deadline. Required [from,to) start range at most 366 days. UTF-8 without BOM by default; bom=true supports Excel. Personal JSON answers retain stable question IDs. Contains personal data; keep downloaded files private.',
+          'Personal owners keep the full column set with a browser session or read/full API key. Personal exports end with series_id and series_ordinal, empty for ordinary and imported bookings. Team owners/admins require a current verified browser session; API keys and OAuth cannot export teams. Team columns follow the team-admin read whitelist: no booking title, custom answers, location, source, created_at or host email addresses. A repeatable-read snapshot streams 100-row keyset pages; one export per organization across processes, one export per user per process, and BOOKING_EXPORT_MAX_CONCURRENT per process (default 2), a 30-second stalled-reader timeout and five-minute deadline. Required [from,to) start range at most 366 days. UTF-8 without BOM by default; bom=true supports Excel. Personal JSON answers retain stable question IDs. Contains personal data; keep downloaded files private.',
         security: authenticated,
         middleware: caller,
         request: {
@@ -1612,7 +1623,7 @@ export function bookingRoutes({
               bom: z.enum(['true', 'false']).optional(),
               includeRoutingAnswers: z.enum(['true', 'false']).optional().openapi({
                 description:
-                  'Append routing provenance and saved answers to personal exports only. Requires routing forms to be enabled, which is the default. False is equivalent to omitting the option.',
+                  'Include routing provenance and saved answers before the final series columns in personal exports. Requires routing forms to be enabled, which is the default. False is equivalent to omitting the option.',
               }),
             })
             .strict(),

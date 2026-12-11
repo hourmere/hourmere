@@ -128,7 +128,7 @@ describe.skipIf(!process.env.DATABASE_URL)('booking CSV database stream', () => 
     }
   }
   it.each(['personal', 'team'] as const)(
-    'preserves main’s %s CSV bytes and SQL statement count while routing is off',
+    'pins %s CSV bytes and SQL statement count while routing is off',
     async (scope) => {
       const owner = await createTestUser(db)
       const principal =
@@ -159,8 +159,8 @@ describe.skipIf(!process.env.DATABASE_URL)('booking CSV database stream', () => 
         '2026-05-01T10:00:00+00:00,2026-05-01T11:00:00+00:00,2026-05-01T10:00:00Z,2026-05-01T11:00:00Z'
       const expected =
         scope === 'personal'
-          ? '\uFEFFid,event_type_id,event_type,title,start,end,start_utc,end_utc,status,invitee_name,invitee_email,guests_count,hosts,location_option,answers,source,created_at,cancelled_at,time_zone\r\n' +
-            `${id},,,"预约, ""Review""",${times},confirmed,,,0,[],,"{""q"":""原答案""}",api,2026-04-01T12:00:00.000Z,,UTC\r\n`
+          ? '\uFEFFid,event_type_id,event_type,title,start,end,start_utc,end_utc,status,invitee_name,invitee_email,guests_count,hosts,location_option,answers,source,created_at,cancelled_at,time_zone,series_id,series_ordinal\r\n' +
+            `${id},,,"预约, ""Review""",${times},confirmed,,,0,[],,"{""q"":""原答案""}",api,2026-04-01T12:00:00.000Z,,UTC,,\r\n`
           : '\uFEFFid,event_type_id,event_type,start,end,start_utc,end_utc,status,invitee_name,invitee_email,guests_count,hosts,cancelled_at,time_zone\r\n' +
             `${id},,,${times},confirmed,,,0,[],,UTC\r\n`
       for (const optIn of [{}, { includeRoutingAnswers: false }]) {
@@ -172,6 +172,9 @@ describe.skipIf(!process.env.DATABASE_URL)('booking CSV database stream', () => 
         expect(Buffer.from(await new Response(stream).arrayBuffer())).toEqual(Buffer.from(expected))
         expect(statements).toHaveLength(scope === 'personal' ? 9 : 14)
         expect(statements.join('\n')).not.toMatch(/booking_routing|has_routing_snapshot/u)
+        expect(
+          statements.some((statement) => statement.includes('booking_series_occurrences')),
+        ).toBe(scope === 'personal')
         statements.length = 0
       }
     },
@@ -296,17 +299,19 @@ describe.skipIf(!process.env.DATABASE_URL)('booking CSV database stream', () => 
     const ctx = { ...testContext(db, owner.principal), routingFormsEnabled: true }
     const rows = await read(await exportBookingsCsv(ctx, input))
     expect(rows[0]).toEqual([
-      ...BOOKING_EXPORT_COLUMNS,
+      ...BOOKING_EXPORT_COLUMNS.slice(0, -2),
       'routing_form_id',
       'routing_form_version',
       'routing_matched_rule_id',
       'routing_resolved_rule_id',
       'routing_answers',
+      'series_id',
+      'series_ordinal',
     ])
     expect(rows.slice(1).map((row) => row[0])).toEqual([routed, ordinary])
-    expect(rows[1]?.slice(-5, -1)).toEqual([formId, '3', matchedRuleId, 'fallback'])
-    expect(rows[2]?.slice(-5)).toEqual(['', '', '', '', ''])
-    const json = rows[1]?.at(-1) ?? ''
+    expect(rows[1]?.slice(-7, -3)).toEqual([formId, '3', matchedRuleId, 'fallback'])
+    expect(rows[2]?.slice(-7)).toEqual(['', '', '', '', '', '', ''])
+    const json = rows[1]?.at(-3) ?? ''
     expect(json.startsWith("'{")).toBe(true)
     expect(json).not.toContain(';')
     expect(JSON.parse(json.slice(1))).toEqual({
@@ -544,7 +549,7 @@ describe.skipIf(!process.env.DATABASE_URL)('booking CSV database stream', () => 
     expect(row[9]).toBe("'\t=NAME")
     expect(row[10]).toBe("'+EMAIL@example.com")
     expect(row[4]).toBe('2026-03-29T01:30:00+01:00')
-    expect(row.at(-1)).toBe('Europe/Berlin')
+    expect(row.slice(-3)).toEqual(['Europe/Berlin', '', ''])
     expect(row[5]).toBe('2026-03-29T03:30:00+02:00')
     expect(row[8]).toBe('cancelled')
     expect(row[15]).toBe('api')
@@ -967,7 +972,7 @@ describe.skipIf(!process.env.DATABASE_URL)('booking CSV database stream', () => 
     const first = await reader.read()
     expect(first.done).toBe(false)
     const firstRow = parseCsv(new TextDecoder().decode(first.value))[0]
-    expect(firstRow?.slice(-5)).toEqual([formId, '1', 'fallback', 'fallback', '{}'])
+    expect(firstRow?.slice(-7)).toEqual([formId, '1', 'fallback', 'fallback', '{}', '', ''])
     ids.add(firstRow?.[0] ?? '')
     count++
     await db
@@ -981,7 +986,7 @@ describe.skipIf(!process.env.DATABASE_URL)('booking CSV database stream', () => 
       const row = parseCsv(new TextDecoder().decode(next.value))[0] ?? []
       expect(row[8]).toBe('confirmed')
       if (row[3] === 'row-10005')
-        expect(row.slice(-5)).toEqual([formId, '1', 'fallback', 'fallback', '{}'])
+        expect(row.slice(-7)).toEqual([formId, '1', 'fallback', 'fallback', '{}', '', ''])
       expect(ids.has(row[0] ?? '')).toBe(false)
       ids.add(row[0] ?? '')
       count++

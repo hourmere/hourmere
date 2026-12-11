@@ -178,6 +178,7 @@ describe.skipIf(!serverUrl)('bookings', () => {
       expect(result.manageToken).toMatch(/^[A-Za-z0-9_-]{43}$/)
       expect(result.booking).toEqual({
         id: expect.any(String),
+        series: null,
         eventTypeId: s.eventTypeId,
         status: 'confirmed',
         start: '2026-11-02T09:00:00.000Z',

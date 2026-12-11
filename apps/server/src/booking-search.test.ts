@@ -1,9 +1,11 @@
 // The booking list's search and cancelled view through REST, MCP (as the CLI calls it) and the
 // team route, over a throwaway database: one service, the same rows, bounds and scope.
+import '@hono/zod-openapi'
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { Principal } from '@hourmere/auth'
 import { createDb, type Db } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
+import { createPublicBookingSeries, previewPublicBookingSeries } from '@hourmere/scheduling'
 import { createFixtures, createTestTeam, createTestUser } from '@hourmere/scheduling/testing'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { sql } from 'kysely'
@@ -19,7 +21,14 @@ import { type OpenApiDoc, openApiDocument, syntheticSessionCookie } from './rout
 const serverUrl = process.env.DATABASE_URL
 const PUBLIC_URL = 'http://localhost:3000'
 const NOW = Temporal.Instant.from('2026-11-01T00:00:00Z')
-type Page = { data: { id: string; status: string }[]; nextCursor: string | null }
+type Page = {
+  data: {
+    id: string
+    status: string
+    series?: { id: string; ordinal: number; count: number } | null
+  }[]
+  nextCursor: string | null
+}
 
 describe.skipIf(!serverUrl)('booking search through REST, MCP and CLI', () => {
   let owned: TestDatabase
@@ -187,7 +196,7 @@ describe.skipIf(!serverUrl)('booking search through REST, MCP and CLI', () => {
   }
 
   /** Exercise MCP transport/tool validation directly, separately from the CLI adapter. */
-  async function mcpPages(input: Record<string, unknown>, token = tokens.host) {
+  async function mcpBookingPages(input: Record<string, unknown>, token = tokens.host) {
     const client = new Client({ name: 'search-acceptance', version: '1.0.0' })
     try {
       await client.connect(
@@ -196,7 +205,7 @@ describe.skipIf(!serverUrl)('booking search through REST, MCP and CLI', () => {
           requestInit: { headers: { authorization: `Bearer ${token}` } },
         }),
       )
-      const seen: string[] = []
+      const seen: Page['data'] = []
       let cursor: string | null = null
       do {
         const result = await client.callTool({
@@ -207,8 +216,8 @@ describe.skipIf(!serverUrl)('booking search through REST, MCP and CLI', () => {
         const page = result.structuredContent as Page
         expect(page.data.length).toBeLessThanOrEqual(1)
         for (const row of page.data) {
-          expect(seen).not.toContain(row.id)
-          seen.push(row.id)
+          expect(seen.map(({ id }) => id)).not.toContain(row.id)
+          seen.push(row)
         }
         cursor = page.nextCursor
       } while (cursor)
@@ -218,11 +227,15 @@ describe.skipIf(!serverUrl)('booking search through REST, MCP and CLI', () => {
     }
   }
 
-  async function cli(input: Record<string, unknown>, token = tokens.host) {
+  async function mcpPages(input: Record<string, unknown>, token = tokens.host) {
+    return (await mcpBookingPages(input, token)).map(({ id }) => id)
+  }
+
+  async function runBookingCli(command: string, input: Record<string, unknown>, token: string) {
     let stdout = ''
     let stderr = ''
     const code = await runCli({
-      argv: ['list', '--input', '-'],
+      argv: [command, '--input', '-', ...(command === 'list' ? ['--json'] : [])],
       env: { HOURMERE_URL: PUBLIC_URL, HOURMERE_API_KEY: token },
       stdin: (async function* () {
         yield JSON.stringify(input)
@@ -235,12 +248,112 @@ describe.skipIf(!serverUrl)('booking search through REST, MCP and CLI', () => {
       },
       fetch: async (url, init) => app.request(String(url), init),
     })
+    return { code, stdout, stderr }
+  }
+
+  async function cli(input: Record<string, unknown>, token = tokens.host) {
+    const { code, stdout, stderr } = await runBookingCli('list', input, token)
     return {
       code,
       data: stdout ? (JSON.parse(stdout) as Page) : undefined,
       error: stderr ? (JSON.parse(stderr) as { error: string; message?: string }) : undefined,
     }
   }
+
+  it('returns series metadata through the MCP and CLI lists and personal CSV export', async () => {
+    const principal = principals.get(tokens.host)
+    if (!principal) throw new Error('Missing host principal')
+    const org = principal.organization.id
+    const host = principal.user.id
+    const fixtures = createFixtures(db)
+    const handle = 'series-list-host'
+    const slug = 'series-list'
+    await db.insertInto('profiles').values({ user_id: host, handle, time_zone: 'UTC' }).execute()
+    await fixtures.schedule(host, { timeZone: 'UTC' })
+    const eventId = await fixtures.eventType(org, host, { slug })
+    await db
+      .updateTable('event_types')
+      .set({
+        recurrence: JSON.stringify({
+          timeZone: 'UTC',
+          allowedPatterns: ['weekly'],
+          maxOccurrences: 2,
+        }),
+      })
+      .where('id', '=', eventId)
+      .execute()
+    const admission = { db, now: () => NOW, recurringBookingsEnabled: true }
+    const selector = {
+      handle,
+      slug,
+      firstLocalStart: '2026-11-16T10:00:00+00:00',
+      rule: { pattern: 'weekly', count: 2 },
+    }
+    const series = await createPublicBookingSeries(
+      admission,
+      {
+        ...selector,
+        expectedPreview: await previewPublicBookingSeries(admission, selector),
+        idempotencyKey: randomUUID(),
+        invitee: { name: 'Series invitee', email: 'series@example.test', timeZone: 'UTC' },
+      },
+      { actorDigest: randomBytes(32), recurringBookingsEnabled: true },
+    )
+    const ordinary = await fixtures.booking(
+      org,
+      [host],
+      '2026-11-17T10:00:00Z',
+      '2026-11-17T10:30:00Z',
+    )
+    const imported = await fixtures.booking(
+      org,
+      [host],
+      '2026-11-18T10:00:00Z',
+      '2026-11-18T10:30:00Z',
+      { source: 'import' },
+    )
+    const filters = { from: '2026-11-15T00:00:00Z', to: '2026-12-01T00:00:00Z' }
+    const query = new URLSearchParams(filters)
+    const listed = await rest(`/api/v1/bookings?${query}`, tokens.host)
+    expect(listed.status).toBe(200)
+    expect(listed.body.data.map(({ id, series }) => ({ id, series }))).toEqual([
+      {
+        id: series.occurrences[0]?.bookingId,
+        series: { id: series.seriesId, ordinal: 1, count: 2 },
+      },
+      { id: ordinary, series: null },
+      { id: imported, series: null },
+      {
+        id: series.occurrences[1]?.bookingId,
+        series: { id: series.seriesId, ordinal: 2, count: 2 },
+      },
+    ])
+    expect(await mcpBookingPages(filters)).toEqual(listed.body.data)
+    expect(await cli(filters)).toEqual({ code: 0, data: listed.body, error: undefined })
+    expect(await mcpBookingPages(filters, tokens.stranger)).toEqual([])
+    expect(await cli(filters, tokens.stranger)).toMatchObject({ code: 0, data: { data: [] } })
+
+    const csvResponse = await app.request(`/api/v1/bookings/export.csv?${query}`, {
+      headers: { authorization: `Bearer ${tokens.host}` },
+    })
+    expect(csvResponse.status).toBe(200)
+    const csv = await csvResponse.text()
+    const [header, ...rows] = csv.trimEnd().split('\r\n')
+    expect(header).toBe(
+      'id,event_type_id,event_type,title,start,end,start_utc,end_utc,status,invitee_name,invitee_email,guests_count,hosts,location_option,answers,source,created_at,cancelled_at,time_zone,series_id,series_ordinal',
+    )
+    expect(rows.map((row) => [row.split(',')[0], row.split(',').slice(-2)])).toEqual([
+      [series.occurrences[0]?.bookingId, [series.seriesId, '1']],
+      [ordinary, ['', '']],
+      [imported, ['', '']],
+      [series.occurrences[1]?.bookingId, [series.seriesId, '2']],
+    ])
+    expect(await runBookingCli('export', filters, tokens.host)).toEqual({
+      code: 0,
+      stdout: csv,
+      stderr: '',
+    })
+  })
 
   /** Every page through the CLI (and so MCP list_bookings). */
   async function cliPages(input: Record<string, unknown>, token = tokens.host) {

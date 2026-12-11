@@ -118,6 +118,7 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
       expect(row.request_id).toBe(payload.data.requestId)
       expect(row.workflow_run_id).toBeNull()
       expect(payload.data.status).toBe('confirmed')
+      expect(payload.data).toMatchObject({ seriesId: null, seriesOrdinal: null })
       expect(payload.data).not.toHaveProperty('note')
       expect(payload.data).not.toHaveProperty('manageToken')
     }
@@ -296,27 +297,36 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
     ).toBe(true)
   })
 
-  it('commits an immutable minimal snapshot and an ID-only pg-boss job atomically', async () => {
+  it('commits an immutable snapshot with the published field list and an ID-only job', async () => {
     const { delivery, ctx, webhook } = await captured()
     const payload = JSON.parse(delivery.payload)
     expect(payload).toMatchObject({
       id: delivery.event_id,
       type: 'booking.created',
-      data: { status: 'confirmed', source: 'api' },
+      data: { status: 'confirmed', source: 'api', seriesId: null, seriesOrdinal: null },
     })
     expect(Object.keys(payload).sort()).toEqual(['data', 'id', 'occurredAt', 'type'])
-    expect(Object.keys(payload.data).sort()).toEqual(
-      [
-        'bookingId',
-        'end',
-        'eventTypeId',
-        'organizationId',
-        'rescheduledFromId',
-        'source',
-        'start',
-        'status',
-      ].sort(),
+    const fieldList = [
+      'bookingId',
+      'end',
+      'eventTypeId',
+      'organizationId',
+      'rescheduledFromId',
+      'seriesId',
+      'seriesOrdinal',
+      'source',
+      'start',
+      'status',
+    ]
+    expect(Object.keys(payload.data).sort()).toEqual(fieldList)
+    const publishedDocs = readFileSync(
+      new URL('../../../apps/site/src/content/docs/docs/webhooks.md', import.meta.url),
+      'utf8',
     )
+    const payloadExample = publishedDocs
+      .split('## Payload and signatures')[1]
+      ?.match(/```json\s+([\s\S]*?)```/)?.[1]
+    expect(Object.keys(JSON.parse(payloadExample ?? '{}').data ?? {}).sort()).toEqual(fieldList)
     const queued = await testDb.pool.query(
       "SELECT data FROM pgboss.job WHERE name=$1 AND data->>'deliveryId'=$2",
       [WEBHOOK_DELIVERY_JOB, delivery.id],
@@ -342,7 +352,7 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
     ).toBe(delivery.payload)
   })
 
-  it('keeps ordinary capture and delivery on their existing SQL and transaction paths', async () => {
+  it('keeps capture and delivery bounded to the ordinary SQL and transaction paths', async () => {
     const { bookingId, ctx, webhook, secret } = await fixture()
     await db
       .updateTable('webhooks')
@@ -390,8 +400,11 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
       'begin',
       importProbe,
       compact(`
-        select "id", "organization_id", "event_type_id", "start_at", "end_at", "status",
-          "source", "rescheduled_from_id" from "bookings" where "id" = $1
+        select "b"."id", "b"."organization_id", "b"."event_type_id", "b"."start_at", "b"."end_at", "b"."status",
+          "b"."source", "b"."rescheduled_from_id", "o"."series_id" as "seriesId", "o"."ordinal" as "seriesOrdinal"
+          from "bookings" as "b" left join "booking_series_occurrences" as "o"
+          on "o"."organization_id" = "b"."organization_id" and "o"."id" = "b"."series_occurrence_id"
+          where "b"."id" = $1
       `),
       compact(`
         select "id", "destination_kind" from "webhooks"
@@ -575,6 +588,8 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
     ])
     expect(JSON.stringify(rows).includes(result.manageToken as string)).toBe(false)
     expect(JSON.parse(rows[1]?.payload ?? '{}').data.rescheduledFromId).toBe(result.booking.id)
+    for (const row of rows)
+      expect(JSON.parse(row.payload).data).toMatchObject({ seriesId: null, seriesOrdinal: null })
   })
 
   it('rolls an actual booking back if enqueue fails', async () => {

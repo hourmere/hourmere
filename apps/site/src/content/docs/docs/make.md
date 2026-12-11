@@ -56,9 +56,9 @@ client, then revoke it after setup. Never paste it into Make. See [API keys](/do
 
 Hourmere webhooks deliver the events below. The two event recipes use only
 `booking.created` and `booking.cancelled`; there is no Make recipe for the other events.
-Every event carries the snapshot fields shown in
-[Booking webhooks](/docs/webhooks#payload-and-signatures); the last column lists the
-fields an event adds.
+See [Booking webhooks](/docs/webhooks#payload-and-signatures) for the snapshot field list,
+including the series fields on lifecycle events. The last column lists fields specific
+to each event.
 
 The Make recipes do not offer `workflow.executed`.
 

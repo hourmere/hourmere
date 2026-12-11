@@ -142,6 +142,7 @@ export interface Booking {
   /** Authenticated host reads only: the payment binding prevents booking changes. */
   paidManagementUnavailable?: true
   id: string
+  series: { id: string; ordinal: number; count: number } | null
   isGroupSeat?: boolean
   /** Private occurrence identifier, present only in authenticated host reads. */
   groupSlotId?: string
@@ -533,6 +534,13 @@ const pgError = (err: unknown) =>
 
 const BOOKING_COLUMNS = [
   'b.id',
+  // Each successor keeps its predecessor's occurrence link. The count is fixed at creation.
+  sql<Booking['series']>`(
+    SELECT json_build_object('id', s.id, 'ordinal', o.ordinal, 'count', s.requested_count)
+    FROM booking_series_occurrences AS o
+    JOIN booking_series AS s ON (s.organization_id, s.id) = (o.organization_id, o.series_id)
+    WHERE (o.organization_id, o.id) = (b.organization_id, b.series_occurrence_id)
+  )`.as('series'),
   'b.group_slot_id',
   'b.event_type_id',
   'b.status',
@@ -557,6 +565,7 @@ interface BookingRow {
   paid_successor_id?: string | null
   payment_hold_expires_at: Date | null
   id: string
+  series: Booking['series']
   group_slot_id: string | null
   event_type_id: string | null
   status: string
@@ -839,6 +848,7 @@ async function toBookings(
       createdAt: toIso(toInstant(r.created_at)),
       ...(r.hosts_use_default_schedule &&
         r.required_host_user_ids.length === 1 && { assignedHost: assigned.get(r.id) ?? null }),
+      series: r.series,
     }
   })
 }

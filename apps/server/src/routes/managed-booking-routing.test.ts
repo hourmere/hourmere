@@ -190,6 +190,7 @@ describe.skipIf(!serverUrl)('invitee routing answers over REST', () => {
         cancelReason: null,
         source: 'api',
         createdAt: '2026-11-01T12:00:00.000Z',
+        series: null,
         eventType: hasEvent ? { title: 'Consultation', durationMinutes: 30 } : null,
         hosts: [{ name: 'Host' }],
         changeDeadlines: { rescheduleBy: null, cancelBy: null },

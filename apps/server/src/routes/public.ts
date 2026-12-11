@@ -494,6 +494,7 @@ export const RoutedBookingResult = z
   .object({
     booking: Booking.pick({
       id: true,
+      series: true,
       eventTypeId: true,
       status: true,
       start: true,

@@ -1033,6 +1033,10 @@ uses descending order for the complete paginated history. Optional `endAfter` (s
 after) and `endTo` (at or before) filter by booking end time; Upcoming includes in-progress
 meetings. Keep filters unchanged while paginating.
 
+`list_bookings` includes `series: null` for ordinary and imported bookings. For a
+series member it returns `series: { id, ordinal, count }`, with a one-based ordinal
+and the original series size. A rescheduled successor keeps the same metadata.
+
 `status: "cancelled"` lists only cancelled bookings, including bookings replaced by a
 reschedule (their `rescheduledToId` is set). `q` narrows the list to bookings whose invitee
 name or email, or whose current event type title, contains the text, ignoring case. See
@@ -1178,7 +1182,8 @@ accepted. A private optional ordinary Google copy does not create a second confe
 ready Zoom mail. See [Automatic Zoom for one host](/docs/automatic-zoom) for setup and acceptance limits.
 
 CSV export through API keys is limited to the owner's personal organization (`read` or
-`full`). Team-wide CSV exports retain the existing browser-session-only team-admin access
+`full`). Personal files end with `series_id` and `series_ordinal`, both empty for ordinary
+and imported bookings. Team-wide CSV exports retain the existing browser-session-only team-admin access
 and field rules; a team key, even an owner's `full` key, receives
 `team_management_access_denied`. See [CSV booking export](https://hourmere.com/docs/booking-export).
 
