@@ -183,6 +183,11 @@ Non-ASCII calendar bytes require an explicit UTF-8 charset and valid UTF-8.
 ## Matching and ordering
 
 Process mail using the following gates, with a single outcome for each delivery.
+The internal `processCalendarReply` service in `@hourmere/scheduling/calendar-replies`
+takes the verified envelope recipient, decrypted MIME bytes, trusted authserv-id and
+first receipt time. It first checks the configured alias domain and local part and
+looks up the token digest. A delivery that cannot route to an eligible root stops
+before MIME parsing. The caller enforces receipt-generation enablement.
 
 1. **Extract an unambiguous reply.** Accept a top-level or multipart `text/calendar` entity
    with MIME `method=REPLY` and VCALENDAR `METHOD:REPLY`, case-insensitive for method
@@ -247,12 +252,24 @@ booking and stable attendee ID. Extend the per-recipient delivery evidence in
 `booking_notifications` with the bounded, tenant-scoped issuance snapshot for each eligible
 recipient (pinned identity, revision, address, first issuance, SMTP acceptance marker).
 Series delivery evidence stays in the existing series receipts. Reuse the same identity
-and snapshot on an outbound retry. SMTP acceptance confirms handoff. Use the first trusted
+and snapshot on an outbound retry. Hash the organizer mailbox with SHA-256 after lowercasing
+its domain and preserving its local part. SMTP acceptance confirms handoff. Use the first trusted
 receipt time to apply the late reply cutoff of 24 hours after that revision's scheduled
 end. The booking and issuance checks still apply at processing time. Keep RSVP state with
 the associated booking and delete it with the attendee/booking under normal data
 retention. Hold receipt/dedupe metadata only for the applicable retry/replay period.
 Never use a raw-mail archive as the source of attendance state.
+
+The service returns one redacted outcome code. Routing and booking eligibility
+failures return `ineligible`. Untrusted or unaligned authentication returns
+`unauthenticated`. Invalid extraction or iTIP returns `invalid_mime` or
+`invalid_itip`. A missing or different MIME method on an otherwise valid iTIP reply
+returns `method_mismatch`. Identity checks return `uid_mismatch`,
+`organizer_mismatch` or `unknown_attendee`. The state layer reports
+`inactive_revision`, `future_sequence`, `unissued`, `issuance_pending`,
+`outside_window`, `stale`, `duplicate`, `conflict`, `advanced` or `changed`
+for the remaining checks and writes. Missing current issuance returns `unissued`
+before sequence comparison. Store errors propagate to the caller for retry.
 
 Series stay outside c1 because a series confirmation sends one summary with a multi-VEVENT
 snapshot and no METHOD, so the series root members have no issued iTIP REQUEST. Link

@@ -1,0 +1,97 @@
+import { createHash } from 'node:crypto'
+import {
+  type CalendarReplyResult,
+  type Db,
+  findCalendarReplyRootByTokenDigest,
+  recordCalendarReply,
+} from '@hourmere/db'
+import { parseCalendarReplyMime } from '@hourmere/mail/calendar-reply-mime'
+import { parseItipReply } from '@hourmere/mail/ics'
+import { latestBookingId } from './booking-chain.ts'
+
+export interface CalendarReplyDelivery {
+  raw: Uint8Array
+  envelopeRecipient: string
+  trustedAuthservId: string
+  /** First trusted receipt time, retained on every retry. */
+  receivedAt: Date
+}
+
+export interface CalendarReplyRoute {
+  domain: string
+  localPart?: string
+}
+
+export type CalendarReplyOutcome =
+  | CalendarReplyResult
+  | 'unauthenticated'
+  | 'invalid_mime'
+  | 'invalid_itip'
+  | 'method_mismatch'
+  | 'uid_mismatch'
+
+const dotAtom = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/i
+
+/**
+ * Process one verified, decrypted delivery. The caller owns ingress verification and
+ * receipt-generation enablement. Outcomes contain no mail data.
+ */
+export async function processCalendarReply(
+  db: Db,
+  delivery: CalendarReplyDelivery,
+  route: CalendarReplyRoute,
+): Promise<CalendarReplyOutcome> {
+  const { raw, envelopeRecipient, trustedAuthservId, receivedAt } = delivery
+  const [local, domain, extra] = envelopeRecipient.split('@')
+  const prefix = `${route.localPart ?? 'rsvp'}+`
+  const normalizedDomain = domain?.toLowerCase()
+  if (
+    !local ||
+    !normalizedDomain ||
+    normalizedDomain !== route.domain.toLowerCase() ||
+    extra !== undefined ||
+    envelopeRecipient.length > 254 ||
+    local.length > 64 ||
+    dotAtom.exec(local)?.[0] !== local ||
+    !local.startsWith(prefix) ||
+    local.length === prefix.length
+  ) {
+    return 'ineligible'
+  }
+
+  const tokenDigest = createHash('sha256').update(local.slice(prefix.length)).digest('hex')
+  const root = await findCalendarReplyRootByTokenDigest(db, tokenDigest)
+  if (!root) return 'ineligible'
+
+  const mime = parseCalendarReplyMime(raw, trustedAuthservId)
+  if (mime.kind === 'ignored') {
+    return mime.reason === 'unauthenticated' ? 'unauthenticated' : 'invalid_mime'
+  }
+  const { authenticationResults, from, calendar } = mime
+  if (authenticationResults.dmarc !== 'pass' || authenticationResults.headerFrom !== from.domain) {
+    return 'unauthenticated'
+  }
+
+  const reply = parseItipReply(calendar.bytes)
+  if ('kind' in reply) return 'invalid_itip'
+  if (calendar.method !== reply.method) return 'method_mismatch'
+  if (reply.uid !== `${root.bookingRootId}@hourmere`) return 'uid_mismatch'
+  if (reply.organizer !== `${local}@${normalizedDomain}`) return 'organizer_mismatch'
+  const attendeeAddress = `${from.localPart}@${from.domain}`
+  if (reply.attendee.address !== attendeeAddress) return 'unknown_attendee'
+
+  const { bookingId } = await db
+    .selectNoFrom(latestBookingId(root.bookingRootId, root.organizationId).as('bookingId'))
+    .executeTakeFirstOrThrow()
+  return recordCalendarReply(db, {
+    ...root,
+    bookingId,
+    tokenDigest,
+    organizer: reply.organizer,
+    attendeeAddress,
+    sequence: reply.sequence,
+    partstat: reply.attendee.partstat,
+    dtstamp: new Date(reply.dtstamp.epochMilliseconds),
+    receivedAt,
+  })
+}

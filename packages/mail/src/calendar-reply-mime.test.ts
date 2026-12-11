@@ -1,28 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { parseCalendarReplyMime } from './calendar-reply-mime.ts'
+import {
+  appleReplyPart,
+  entity,
+  gmailReplyPart,
+  multipart,
+  outlookReplyPart,
+  replyType,
+  textPart,
+  wire,
+} from './fixtures/calendar-reply-mime.ts'
 
 const authservId = 'mx.receiver.example'
 const fromHeader = 'From: Invitee <invitee@example.net>'
 const passHeader = `Authentication-Results: ${authservId}; dmarc=pass header.from=example.net`
-const replyType = 'Content-Type: text/calendar; method=REPLY; charset=UTF-8'
-const wire = (...lines: string[]) => lines.join('\r\n')
-
-function entity(headers: string[], body: string) {
-  return wire(...headers, '', body)
-}
-
-function multipart(kind: string, boundary: string, parts: string[]) {
-  return entity(
-    [`Content-Type: multipart/${kind}; boundary="${boundary}"`],
-    wire(
-      'MIME multipart preamble',
-      ...parts.flatMap((part) => [`--${boundary}`, part]),
-      `--${boundary}--`,
-      'MIME multipart epilogue',
-    ),
-  )
-}
-
 function message(part: string, headers = [passHeader, fromHeader]) {
   return Buffer.from(wire(...headers, 'MIME-Version: 1.0', part))
 }
@@ -42,7 +33,6 @@ const ics = wire(
   '',
 )
 const calendar = entity([replyType], ics)
-const textPart = entity(['Content-Type: text/plain; charset=US-ASCII'], 'Response: Accepted')
 
 function parse(raw: Uint8Array) {
   return parseCalendarReplyMime(raw, authservId)
@@ -64,14 +54,7 @@ function expectCalendar(raw: Uint8Array, content: string) {
 
 describe('calendar reply MIME extraction', () => {
   it('extracts a Gmail-style inline reply from nested alternative and related parts', () => {
-    const html = entity(['Content-Type: text/html; charset=UTF-8'], '<p>Accepted</p>')
-    const picture = entity(
-      ['Content-Type: image/png', 'Content-Transfer-Encoding: base64', 'Content-ID: <logo>'],
-      'iVBORw0KGgo=',
-    )
-    const related = multipart('related', 'gmail-image', [html, picture, calendar])
-    const alternative = multipart('alternative', 'gmail-alternative', [textPart, related])
-    const raw = message(alternative, [
+    const raw = message(gmailReplyPart(ics), [
       `Authentication-Results: ${authservId}; dkim=pass header.d=example.net;`,
       '\tdmarc=pass (p=none dis=none) header.from=example.net',
       fromHeader,
@@ -91,18 +74,7 @@ describe('calendar reply MIME extraction', () => {
   })
 
   it('extracts an Outlook-style base64 .ics attachment and prefers its REPLY method', () => {
-    const encoded = Buffer.from(ics).toString('base64')
-    const attachment = entity(
-      [
-        'Content-Type: text/calendar; name="response.ics";',
-        ' method="reply"; charset="UTF-8"',
-        'Content-Disposition: attachment; filename="response.ics"',
-        'Content-Transfer-Encoding: base64',
-      ],
-      wire(encoded.slice(0, 76), encoded.slice(76, 152), encoded.slice(152)),
-    )
-    const nonReply = entity(['Content-Type: text/calendar'], 'BEGIN:VCALENDAR\r\nEND:VCALENDAR')
-    const raw = message(multipart('mixed', 'outlook-mixed', [textPart, nonReply, attachment]))
+    const raw = message(outlookReplyPart(ics))
     expectCalendar(raw, ics)
   })
 
@@ -117,10 +89,10 @@ describe('calendar reply MIME extraction', () => {
       'END:VEVENT',
       wire('COMMENT:Acceptée avec plaisir', ' suite', 'END:VEVENT'),
     )
-    const raw = message(
-      entity([replyType, 'Content-Transfer-Encoding: quoted-printable'], quotedPrintable),
-      [passHeader, 'From: =?UTF-8?Q?Invit=C3=A9e=2C_Exemple?= <Invitee@EXAMPLE.NET>'],
-    )
+    const raw = message(appleReplyPart(quotedPrintable), [
+      passHeader,
+      'From: =?UTF-8?Q?Invit=C3=A9e=2C_Exemple?= <Invitee@EXAMPLE.NET>',
+    ])
     const result = expectCalendar(raw, expected)
     expect(result.from).toEqual({
       address: 'invitee@example.net',
