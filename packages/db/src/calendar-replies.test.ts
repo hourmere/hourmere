@@ -15,7 +15,10 @@ const endAt = new Date('2042-01-02T09:30:00Z')
 const receivedAt = new Date('2042-01-02T08:10:00Z')
 const defaultStamp = new Date('2042-01-02T08:01:00Z')
 const mailbox = 'Attendee@example.test'
+const organizer = 'Organizer@example.test'
 const digest = (value: string) => createHash('sha256').update(value).digest('hex')
+
+type ReplyFixture = CalendarReplyInput & { attendeeId: string }
 
 describe.skipIf(!serverUrl)('calendar reply persistence', () => {
   let owned: TestDatabase
@@ -51,6 +54,8 @@ describe.skipIf(!serverUrl)('calendar reply persistence', () => {
         start_at: startAt,
         end_at: endAt,
         rescheduled_from_id: fields.rootId ?? null,
+        ical_organizer_name: 'Example Organizer',
+        ical_organizer_email: 'Organizer@EXAMPLE.TEST',
         calendar_reply_eligible: fields.tokenDigest !== undefined,
         calendar_reply_token_digest: fields.tokenDigest ?? null,
       })
@@ -73,7 +78,7 @@ describe.skipIf(!serverUrl)('calendar reply persistence', () => {
     return id
   }
 
-  function issuanceId(reply: CalendarReplyInput) {
+  function issuanceId(reply: ReplyFixture) {
     return {
       booking_id: reply.bookingId,
       kind: reply.sequence === 0 ? 'confirmed' : 'rescheduled',
@@ -81,7 +86,7 @@ describe.skipIf(!serverUrl)('calendar reply persistence', () => {
     }
   }
 
-  async function issue(reply: CalendarReplyInput, accepted = true, address = mailbox) {
+  async function issue(reply: ReplyFixture, accepted = true, address = mailbox) {
     await db
       .insertInto('booking_notifications')
       .values({
@@ -89,7 +94,7 @@ describe.skipIf(!serverUrl)('calendar reply persistence', () => {
         calendar_reply_organization_id: reply.organizationId,
         calendar_reply_booking_root_id: reply.bookingRootId,
         calendar_reply_attendee_id: reply.attendeeId,
-        calendar_reply_organizer_digest: digest('organizer@example.test'),
+        calendar_reply_organizer_digest: digest(reply.organizer),
         calendar_reply_sequence: reply.sequence,
         calendar_reply_address: address,
         calendar_reply_issued_at: issuedAt,
@@ -100,15 +105,17 @@ describe.skipIf(!serverUrl)('calendar reply persistence', () => {
 
   async function fixture(
     issuance: 'accepted' | 'pending' | 'none' = 'accepted',
-  ): Promise<CalendarReplyInput> {
+  ): Promise<ReplyFixture> {
     const tokenDigest = digest(randomUUID())
     const bookingId = await booking({ tokenDigest })
-    const reply: CalendarReplyInput = {
+    const reply: ReplyFixture = {
       organizationId,
       bookingRootId: bookingId,
       bookingId,
       attendeeId: await attendee(bookingId),
+      attendeeAddress: mailbox,
       tokenDigest,
+      organizer,
       sequence: 0,
       partstat: 'ACCEPTED',
       dtstamp: defaultStamp,
@@ -197,7 +204,7 @@ describe.skipIf(!serverUrl)('calendar reply persistence', () => {
       .set({ status: 'cancelled', cancelled_at: receivedAt })
       .where('id', '=', root.bookingId)
       .execute()
-    const moved: CalendarReplyInput = {
+    const moved: ReplyFixture = {
       ...root,
       bookingId,
       attendeeId: await attendee(bookingId),
@@ -216,9 +223,9 @@ describe.skipIf(!serverUrl)('calendar reply persistence', () => {
       }),
     ).toBe('stale')
     expect(await recordCalendarReply(db, { ...moved, sequence: 2 })).toBe('future_sequence')
-    expect(await recordCalendarReply(db, { ...moved, attendeeId: root.attendeeId })).toBe(
-      'unknown_attendee',
-    )
+    expect(
+      await recordCalendarReply(db, { ...moved, attendeeAddress: 'former@example.test' }),
+    ).toBe('unknown_attendee')
     expect(await readCalendarReplyState(db, moved)).toEqual([])
     expect(await recordCalendarReply(db, { ...moved, partstat: 'TENTATIVE' })).toBe('changed')
     expect(await readCalendarReplyState(db, moved)).toMatchObject([
@@ -242,15 +249,11 @@ describe.skipIf(!serverUrl)('calendar reply persistence', () => {
     expect(await recordCalendarReply(db, { ...reply, bookingId: otherBooking })).toBe(
       'inactive_revision',
     )
-    expect(
-      await recordCalendarReply(db, { ...reply, attendeeId: await attendee(otherBooking) }),
-    ).toBe('unknown_attendee')
-    expect(
-      await recordCalendarReply(db, {
-        ...reply,
-        attendeeId: await attendee(reply.bookingId, 'guest@example.test'),
-      }),
-    ).toBe('unissued')
+    const guest = { ...reply, attendeeAddress: 'guest@example.test' }
+    await attendee(otherBooking, guest.attendeeAddress)
+    expect(await recordCalendarReply(db, guest)).toBe('unknown_attendee')
+    await attendee(reply.bookingId, guest.attendeeAddress)
+    expect(await recordCalendarReply(db, guest)).toBe('unissued')
     expect(await readCalendarReplyState(db, reply)).toEqual([])
 
     expect(await recordCalendarReply(db, reply)).toBe('changed')
@@ -285,7 +288,10 @@ describe.skipIf(!serverUrl)('calendar reply persistence', () => {
       .set({ email: 'attendee@example.test' })
       .where('id', '=', reply.attendeeId)
       .execute()
-    expect(await recordCalendarReply(db, reply)).toBe('unissued')
+    expect(await recordCalendarReply(db, reply)).toBe('unknown_attendee')
+    expect(
+      await recordCalendarReply(db, { ...reply, attendeeAddress: 'attendee@example.test' }),
+    ).toBe('unissued')
     await db
       .updateTable('booking_attendees')
       .set({ email: 'Attendee@EXAMPLE.TEST' })

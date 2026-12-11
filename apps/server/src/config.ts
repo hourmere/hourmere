@@ -78,6 +78,20 @@ const mailSuppressionAdminToken = optional(
   }),
 )
 
+export const CALENDAR_REPLY_MAX_BODY_BYTES = 1024 * 1024
+
+const calendarReplySecret = (name: string) =>
+  optional(
+    z.string().regex(/^[\x21-\x7e]{32,1024}$/, {
+      error: `${name} must contain 32 to 1024 printable ASCII characters without whitespace`,
+    }),
+  )
+
+const calendarReplyFlag = (name: string) =>
+  optional(z.enum(['true', 'false'], { error: `${name} must be true, false or empty` })).transform(
+    (value) => value === 'true',
+  )
+
 // Policy links describe this instance's operator, so self-hosted installations have no default.
 const policyUrl = (name: string) =>
   optional(
@@ -287,6 +301,54 @@ const schema = z
     MAIL_FROM: optional(z.string()),
     MAIL_WEBHOOK_SECRET: mailWebhookSecret,
     MAIL_SUPPRESSION_ADMIN_TOKEN: mailSuppressionAdminToken,
+    CALENDAR_REPLIES_ENABLED: calendarReplyFlag('CALENDAR_REPLIES_ENABLED'),
+    CALENDAR_REPLY_DOMAIN: optional(
+      z
+        .string()
+        .max(253, 'CALENDAR_REPLY_DOMAIN must be a bare email domain')
+        .regex(
+          /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i,
+          {
+            error: 'CALENDAR_REPLY_DOMAIN must be a bare email domain',
+          },
+        )
+        .toLowerCase(),
+    ),
+    CALENDAR_REPLY_LOCAL_PART: optional(
+      z
+        .string()
+        .max(64, 'CALENDAR_REPLY_LOCAL_PART must be a mailbox local part')
+        .regex(/^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/i, {
+          error: 'CALENDAR_REPLY_LOCAL_PART must be a mailbox local part',
+        }),
+    ).transform((value) => value ?? 'rsvp'),
+    CALENDAR_REPLY_INGRESS_SECRET: calendarReplySecret('CALENDAR_REPLY_INGRESS_SECRET'),
+    CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS: calendarReplySecret(
+      'CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS',
+    ),
+    CALENDAR_REPLY_TRUSTED_AUTHSERV_ID: optional(
+      z.string().refine((value) => isSingleLineText(value) && !/\s/u.test(value), {
+        error:
+          'CALENDAR_REPLY_TRUSTED_AUTHSERV_ID must be a nonempty identifier without whitespace',
+      }),
+    ),
+    CALENDAR_REPLY_MAX_BYTES: optional(
+      z
+        .string()
+        .regex(/^[0-9]+$/, 'CALENDAR_REPLY_MAX_BYTES must be a whole number of bytes')
+        .transform(Number)
+        .pipe(
+          z
+            .int()
+            .min(1, 'CALENDAR_REPLY_MAX_BYTES must be at least 1')
+            .max(
+              CALENDAR_REPLY_MAX_BODY_BYTES,
+              `CALENDAR_REPLY_MAX_BYTES must be at most ${CALENDAR_REPLY_MAX_BODY_BYTES}`,
+            ),
+        ),
+    ).transform((value) => value ?? CALENDAR_REPLY_MAX_BODY_BYTES),
+    // Reserved for a later delivery change. Ingress never changes invitations.
+    CALENDAR_REPLY_RSVP_TRUE: calendarReplyFlag('CALENDAR_REPLY_RSVP_TRUE'),
     RECURRING_BOOKINGS_ENABLED: optional(
       z.enum(['true', 'false'], {
         error: 'RECURRING_BOOKINGS_ENABLED must be true, false or empty',
@@ -706,6 +768,32 @@ const schema = z
         path: ['MAIL_SUPPRESSION_ADMIN_TOKEN'],
         message: 'MAIL_SUPPRESSION_ADMIN_TOKEN must be different from MAIL_WEBHOOK_SECRET',
       })
+    }
+    if (
+      c.CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS &&
+      c.CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS === c.CALENDAR_REPLY_INGRESS_SECRET
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS'],
+        message:
+          'CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS must be different from CALENDAR_REPLY_INGRESS_SECRET',
+      })
+    }
+    if (c.CALENDAR_REPLIES_ENABLED) {
+      for (const key of [
+        'CALENDAR_REPLY_DOMAIN',
+        'CALENDAR_REPLY_INGRESS_SECRET',
+        'CALENDAR_REPLY_TRUSTED_AUTHSERV_ID',
+      ] as const) {
+        if (!c[key]) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: `${key} is required when CALENDAR_REPLIES_ENABLED=true`,
+          })
+        }
+      }
     }
     // Most likely meant to restrict sign-up, which open does not.
     if (c.SIGNUP === 'open' && c.SIGNUP_ALLOWED_DOMAINS?.length) {

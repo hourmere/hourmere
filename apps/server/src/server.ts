@@ -1,5 +1,6 @@
 // Install the schema extension before scheduling constructs shared response schemas.
 import '@hono/zod-openapi'
+import { hkdfSync } from 'node:crypto'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { serve } from '@hono/node-server'
@@ -1009,6 +1010,28 @@ export function productionAppOptions({
           recipientHashSecret: config.BETTER_AUTH_SECRET,
         }
       : undefined,
+    calendarReplyIngress:
+      config.CALENDAR_REPLIES_ENABLED &&
+      config.CALENDAR_REPLY_DOMAIN &&
+      config.CALENDAR_REPLY_INGRESS_SECRET
+        ? {
+            db,
+            domain: config.CALENDAR_REPLY_DOMAIN,
+            secret: config.CALENDAR_REPLY_INGRESS_SECRET,
+            previousSecret: config.CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS,
+            maxBytes: config.CALENDAR_REPLY_MAX_BYTES,
+            // Rotation of an adapter's signing secret must leave the spool readable.
+            encryptionKey: Buffer.from(
+              hkdfSync(
+                'sha256',
+                config.BETTER_AUTH_SECRET,
+                'Hourmere calendar replies',
+                'inbound-spool-v1',
+                32,
+              ),
+            ),
+          }
+        : undefined,
     authHandler: auth.handler,
     resolveCaller,
     teamPermissionsDb: db,
