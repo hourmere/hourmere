@@ -796,25 +796,50 @@ async function openPollAuditPage(
         : state === 'enroll'
           ? fixture.publicToken
           : fixture.voterToken
-  // Give the router the same initial fragment as a voter link, without passing the
-  // capability to goto or depending on a second, same-document navigation.
-  const fragment = token
-    ? await page.addInitScript(
-        ({ url, token }) => {
-          if (window === window.top && window.location.href === url)
-            window.history.replaceState(window.history.state, '', `#${token}`)
-        },
-        { url, token },
-      )
-    : undefined
-  try {
-    await page.goto(url, { waitUntil: 'domcontentloaded' })
-  } finally {
-    await fragment?.dispose()
+  const language = locale === 'zh-CN' ? locale : 'en'
+  const pollSelector = `html[lang="${language}"] .meeting-poll`
+  if (
+    token &&
+    path === '/poll/voter' &&
+    page.url() === url &&
+    (await page.evaluate(
+      ({ locale, pollSelector }) =>
+        navigator.language === locale && document.querySelector(pollSelector) !== null,
+      { locale, pollSelector },
+    ))
+  ) {
+    // Successive voter links differ only in their fragment. Wait for this voter's
+    // read before inspecting the state, even when the previous ballot looks identical.
+    await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.url() === `${app.url}/api/v1/public/meeting-polls/read` &&
+          response.request().postDataJSON()?.token === token,
+      ),
+      page.evaluate((fragment) => {
+        window.location.hash = fragment
+      }, token),
+    ])
+  } else {
+    // On a fresh document the router must see the fragment on its initial render.
+    // Keep capabilities out of navigation arguments and failure diagnostics.
+    const fragment = token
+      ? await page.addInitScript(
+          ({ url, token }) => {
+            if (window === window.top && window.location.href === url)
+              window.history.replaceState(window.history.state, '', `#${token}`)
+          },
+          { url, token },
+        )
+      : undefined
+    try {
+      await page.goto(url, { waitUntil: 'domcontentloaded' })
+    } finally {
+      await fragment?.dispose()
+    }
   }
   if (token) await page.waitForFunction(() => window.location.hash === '')
-  const language = locale === 'zh-CN' ? locale : 'en'
-  await page.locator(`html[lang="${language}"] .meeting-poll`).waitFor()
+  await page.locator(pollSelector).waitFor()
   if (id === 'poll-check-email') {
     const enrollment = page.locator('[data-poll-state="enroll"][aria-busy="false"]')
     await enrollment.getByLabel(/^(Your name|你的姓名)$/).fill('Synthetic voter')

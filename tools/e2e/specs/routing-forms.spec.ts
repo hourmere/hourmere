@@ -144,9 +144,14 @@ test('default routing accepts a public submission and protects saved answers on 
     outcome = (await response.json()) as Schemas['RoutingSubmissionResponse']
     await route.fulfill({ response })
   })
-  const routing = page.waitForResponse(submitUrl)
-  await page.getByRole('button', { name: 'Continue', exact: true }).click()
-  expect((await routing).status()).toBe(200)
+  // The submission navigates to a new document; its heading depends on a second request.
+  const [routing, resolution] = await Promise.all([
+    page.waitForResponse(submitUrl),
+    page.waitForResponse(`${app.url}/api/v1/routing-continuations/resolve`),
+    page.getByRole('button', { name: 'Continue', exact: true }).click(),
+  ])
+  expect(routing.status()).toBe(200)
+  expect(resolution.status()).toBe(200)
   if (outcome?.kind !== 'continuation') throw new Error('The matching rule should offer a booking')
   const { routeToken } = outcome
   const handoff = URL.parse(outcome.continuationUrl)
