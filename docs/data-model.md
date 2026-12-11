@@ -2549,6 +2549,12 @@ the SHA-256 of the exact signed envelope recipient. Each key expires 24 hours af
 first receipt in the window. See [calendar replies by email](calendar-replies.md) for the
 ordering, authorization and retention contract.
 
+The host notice is a pg-boss job inserted in the reply transaction. Its identifiers and
+transition stamp let the worker discard superseded jobs and expire them after 24 hours.
+Successful handoffs use the existing notification mail budget ledger with a purpose-scoped
+hash of the transition and host ID as the idempotency receipt. The ledger's regular
+cleanup drops the receipt after two days.
+
 ## Host requests for another time
 
 Migration 0064 adds `booking_reschedule_requests`. A host of a confirmed future booking

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   type CalendarReplyInput,
   readCalendarReplyState,
@@ -165,6 +165,27 @@ describe.skipIf(!serverUrl)('calendar reply persistence', () => {
     expect(await readCalendarReplyState(db, reply)).toMatchObject([
       { partstat: 'ACCEPTED', dtstamp },
     ])
+  })
+
+  it('captures only committed status changes and rolls back when capture fails', async () => {
+    const reply = await fixture()
+    const abort = new Error('Could not write outbox')
+    await expect(
+      recordCalendarReply(db, reply, async (trx, transition) => {
+        expect(trx.isTransaction).toBe(true)
+        expect(transition).not.toHaveProperty('tokenDigest')
+        expect(await readCalendarReplyState(trx, reply)).toMatchObject([{ partstat: 'ACCEPTED' }])
+        throw abort
+      }),
+    ).rejects.toBe(abort)
+    expect(await readCalendarReplyState(db, reply)).toEqual([])
+
+    const capture = vi.fn(async () => {})
+    expect(await recordCalendarReply(db, reply, capture)).toBe('changed')
+    expect(await recordCalendarReply(db, reply, capture)).toBe('duplicate')
+    const dtstamp = new Date('2042-01-02T08:02:00Z')
+    expect(await recordCalendarReply(db, { ...reply, dtstamp }, capture)).toBe('advanced')
+    expect(capture).toHaveBeenCalledTimes(1)
   })
 
   it('isolates a rescheduled revision and rejects older and future sequences', async () => {

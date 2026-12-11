@@ -117,6 +117,7 @@ export interface AppDeps {
   webDist?: string | undefined
   eventOgImageDb?: Db
   routingFormsEnabled?: boolean | undefined
+  calendarRepliesEnabled?: boolean | undefined
   /** Groups of /api/v1 routes, created by the composition root with their services. */
   routes?: readonly RouteModule[]
   /**
@@ -481,6 +482,7 @@ export function createApp({
   webDist,
   eventOgImageDb,
   routingFormsEnabled,
+  calendarRepliesEnabled = false,
   routes = [],
   mcp,
   waitlist,
@@ -916,9 +918,10 @@ export function createApp({
     )
   })
 
-  for (const register of routes) register({ app, caller, scimResourcesEnabled })
+  const routeContext = { app, caller, scimResourcesEnabled, calendarRepliesEnabled }
+  for (const register of routes) register(routeContext)
   const mappingAdministration = scimResourcesEnabled ? scim?.mappingAdministration : undefined
-  mappingAdministration?.route({ app, caller, scimResourcesEnabled })
+  mappingAdministration?.route(routeContext)
   mcp?.mount({
     app,
     resolveCaller,

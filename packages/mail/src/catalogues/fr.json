@@ -200,5 +200,9 @@
   "bookingHandoff.replacement": "L’hôte a changé. Cette réservation remplace la réservation initiale.",
   "bookingHandoff.sourceTeamsPending": "Le lien Teams de la réservation initiale était toujours en attente au moment de l’annulation.",
   "bookingHandoff.sourceTeamsUnavailable": "Teams était indisponible pour la réservation initiale.",
-  "bookingHandoff.sourceTeamsWritebackFailed": "Le lien Teams de la réservation initiale n’a pas pu être ajouté au calendrier."
+  "bookingHandoff.sourceTeamsWritebackFailed": "Le lien Teams de la réservation initiale n’a pas pu être ajouté au calendrier.",
+  "calendarReply.subject": "Réponse à une invitation de calendrier",
+  "calendarReply.ACCEPTED": "{attendee} a accepté l’invitation de calendrier pour {booking}.",
+  "calendarReply.DECLINED": "{attendee} a refusé l’invitation de calendrier pour {booking}.",
+  "calendarReply.TENTATIVE": "{attendee} a répondu provisoirement à l’invitation de calendrier pour {booking}."
 }

@@ -244,7 +244,7 @@ describe.skipIf(!serverUrl)('host booking routing detail over REST', () => {
     expect(responses).toMatchInlineSnapshot(`
       [
         {
-          "body": "{"id":"db85cf21-4875-4db0-880e-127dd3a0a2cb","eventTypeId":null,"status":"confirmed","start":"2026-11-04T09:00:00.000Z","end":"2026-11-04T09:30:00.000Z","title":"Ordinary booking","eventTypeTitle":null,"location":null,"responses":{"topic":"Booking answer"},"canManageNoShow":false,"attendees":[{"id":"db85cf21-4875-4db0-880e-127dd3a0a2cc","noShowMarkedAt":null,"noShowMarkedBy":null,"name":"Invitee","email":"invitee@example.test","timeZone":"UTC","locale":null,"isBooker":true}],"rescheduledFromId":null,"rescheduledToId":null,"cancelledAt":null,"cancelReason":null,"source":"api","createdAt":"2026-11-01T12:00:00.000Z","series":null}",
+          "body": "{"id":"db85cf21-4875-4db0-880e-127dd3a0a2cb","eventTypeId":null,"status":"confirmed","start":"2026-11-04T09:00:00.000Z","end":"2026-11-04T09:30:00.000Z","title":"Ordinary booking","eventTypeTitle":null,"location":null,"responses":{"topic":"Booking answer"},"canManageNoShow":false,"attendees":[{"id":"db85cf21-4875-4db0-880e-127dd3a0a2cc","noShowMarkedAt":null,"noShowMarkedBy":null,"name":"Invitee","email":"invitee@example.test","timeZone":"UTC","locale":null,"isBooker":true,"calendarReply":null}],"rescheduledFromId":null,"rescheduledToId":null,"cancelledAt":null,"cancelReason":null,"source":"api","createdAt":"2026-11-01T12:00:00.000Z","series":null}",
           "status": 200,
         },
         {

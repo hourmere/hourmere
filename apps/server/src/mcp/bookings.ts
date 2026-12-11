@@ -64,7 +64,7 @@ import {
   CancelGroupOccurrenceResult,
   GroupAttendeesQuery,
   GroupOccurrenceAttendees,
-  HostBooking,
+  HostBookingCore,
   Instant,
   ListBookingSeriesQuery,
   ListBookingsQuery,
@@ -776,7 +776,7 @@ export function bookingTools({
     description:
       'Read a single booking you currently host in the acting organization. A routed booking includes its original form, version, matched and resolved rule IDs, and saved question and answer snapshots, even while routing forms are disabled. Requires a full, read or bookings API key, or an MCP OAuth grant with the same host access.',
     input: z.strictObject({ bookingId: z.uuid() }),
-    output: HostBooking,
+    output: HostBookingCore,
     privateDiagnostics: true,
     annotations: {
       readOnlyHint: true,

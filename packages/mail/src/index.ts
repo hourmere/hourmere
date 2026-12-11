@@ -30,6 +30,7 @@ export function scimMappingEmail(
 
 export * from './booking.ts'
 export * from './branding.ts'
+export { calendarReplyEmail } from './calendar-reply-notice.ts'
 export * from './departure-handoff.ts'
 export * from './ics.ts'
 export { emailLayout } from './layout.ts'

@@ -32,6 +32,22 @@ export type CalendarReplyResult =
   | 'issuance_pending'
   | 'outside_window'
 
+export type CalendarReplyTransition = Pick<
+  CalendarReplyInput,
+  | 'organizationId'
+  | 'bookingRootId'
+  | 'bookingId'
+  | 'attendeeId'
+  | 'sequence'
+  | 'partstat'
+  | 'dtstamp'
+> & { previousPartstat: string | null }
+
+export type CaptureCalendarReplyTransition = (
+  trx: Db,
+  transition: CalendarReplyTransition,
+) => Promise<void>
+
 const FIVE_MINUTES = 5 * 60 * 1_000
 const ONE_DAY = 24 * 60 * 60 * 1_000
 
@@ -49,6 +65,7 @@ function mailboxKey(address: string): string {
 export async function recordCalendarReply(
   db: Db,
   reply: CalendarReplyInput,
+  captureTransition?: CaptureCalendarReplyTransition,
 ): Promise<CalendarReplyResult> {
   const {
     organizationId,
@@ -190,7 +207,18 @@ export async function recordCalendarReply(
           .doUpdateSet({ partstat, dtstamp, received_at: receivedAt }),
       )
       .execute()
-    return current?.partstat === partstat ? 'advanced' : 'changed'
+    if (current?.partstat === partstat) return 'advanced'
+    await captureTransition?.(trx, {
+      organizationId,
+      bookingRootId,
+      bookingId,
+      attendeeId,
+      sequence,
+      partstat,
+      dtstamp,
+      previousPartstat: current?.partstat ?? null,
+    })
+    return 'changed'
   })
 }
 

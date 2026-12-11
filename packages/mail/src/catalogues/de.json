@@ -200,5 +200,9 @@
   "bookingHandoff.replacement": "Der Gastgeber hat gewechselt. Diese Buchung ersetzt die ursprüngliche Buchung.",
   "bookingHandoff.sourceTeamsPending": "Bei der Stornierung lag der Teams-Link für die ursprüngliche Buchung noch nicht vor.",
   "bookingHandoff.sourceTeamsUnavailable": "Teams war für die ursprüngliche Buchung nicht verfügbar.",
-  "bookingHandoff.sourceTeamsWritebackFailed": "Der Teams-Link für die ursprüngliche Buchung konnte nicht zum Kalender hinzugefügt werden."
+  "bookingHandoff.sourceTeamsWritebackFailed": "Der Teams-Link für die ursprüngliche Buchung konnte nicht zum Kalender hinzugefügt werden.",
+  "calendarReply.subject": "Kalenderantwort erhalten",
+  "calendarReply.ACCEPTED": "{attendee} hat die Kalendereinladung für {booking} angenommen.",
+  "calendarReply.DECLINED": "{attendee} hat die Kalendereinladung für {booking} abgelehnt.",
+  "calendarReply.TENTATIVE": "{attendee} hat die Kalendereinladung für {booking} vorläufig angenommen."
 }
