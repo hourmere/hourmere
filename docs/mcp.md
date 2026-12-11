@@ -68,7 +68,7 @@ Series creation is a booking write on REST (both `booking-series` POSTs), MCP (`
 
 Series list and detail are booking reads. While recurring booking is off, they continue to serve existing series. With no visible series, list returns an empty page and detail returns `series_not_found`.
 
-Rescheduling one occurrence with a series capability is a booking write. The primary booker can use `reschedule_booking` (CLI `reschedule`) with `seriesManageToken`, `ordinal` and `expectedRevision` while new series admission is off.
+Rescheduling or cancelling one occurrence with a series capability is a booking write. The primary booker can use `reschedule_booking` or `cancel_booking` (CLI `reschedule` or `cancel`) with `seriesManageToken`, `ordinal` and `expectedRevision` while new series admission is off.
 
 Series cancellation is a booking write on REST (both series cancel POSTs), MCP (`cancel_booking_series`) and CLI (`series cancel`). Hosts and primary bookers can still cancel existing series while new series admission is off. Guest capabilities allow reads only.
 
@@ -148,6 +148,7 @@ Series cancellation is a booking write on REST (both series cancel POSTs), MCP (
 | `cancel_booking` | — | `cancel` | `full, bookings` |
 | `cancel_booking` | `host` | `cancel` | `full, bookings` |
 | `cancel_booking` | `manageToken` | `cancel` | `full, bookings` |
+| `cancel_booking` | `seriesManageToken` | `cancel` | `full, bookings` |
 | `list_bookings` | — | `list` | `full, read, bookings` |
 | `list_booking_series` | — | `series list` | `full, read, bookings` |
 | `get_booking_series` | — | `series get` | `full, read, bookings` |
@@ -380,7 +381,7 @@ booking stays confirmed and blocks its time until moved or cancelled. Expiry is 
 of 48 elapsed hours, the meeting start and its effective invitee reschedule deadline. A new
 request at or after that deadline is refused. Imported records and group seats are unsupported.
 
-Answer with `reschedule_booking` or `cancel_booking`, using `manageToken` and
+Answer with `reschedule_booking` or `cancel_booking`, using either invitee capability and
 `rescheduleRequestId`. An identical answer replays safely; a repeated pick returns its saved
 successor with `manageToken: null`. Preserve the existing emailed link. A different picked time, the
 opposite action, or a replaced or expired request returns `reschedule_request_changed`.
@@ -585,6 +586,26 @@ An expired or replaced request, or a different answer, returns `reschedule_reque
 改期成功后仍使用同一令牌和序号。回应主持人的改期请求时传入 `rescheduleRequestId`，
 同一请求的相同选择可用原版本号安全重放。
 
+### Cancel one occurrence
+
+The primary booker can use `cancel_booking` with a `bookings` or `full` key
+to cancel one occurrence while new series admission is off. Supply the private
+`seriesManageToken`, the occurrence's `ordinal` and the latest `revision` from
+`get_booking_series` as `expectedRevision`. You can include a `reason`.
+The result is the cancelled booking. Other occurrences keep their current status.
+Guest tokens and unknown members return `booking_not_found`. The usual invitee
+cancel deadline and meeting start checks apply.
+
+For a pending host request, include its `pendingReschedule.id` as `rescheduleRequestId`.
+Replaying that cancellation returns the saved booking even with the original revision.
+A picked, replaced or expired request returns `reschedule_request_changed`. For
+`series_changed`, read the latest series before deciding whether to cancel.
+
+预约人通过 `cancel_booking` 传入私密的 `seriesManageToken`、场次序号
+`ordinal` 和最新版本号 `expectedRevision`，只取消该场次。访客令牌返回
+`booking_not_found`。回应主持人的改期请求时传入其 `rescheduleRequestId`，
+即使原版本号已过期，重放同一取消请求仍会返回已取消的预约。
+
 ### Cancel a booking series
 
 `cancel_booking_series` and `series cancel` require a `bookings` or `full` API key.
@@ -679,7 +700,7 @@ time zones, Monday-based weeks, calendar months and cancellation/reschedule beha
 `cancelCutoffMinutes` (whole minutes from 1 to 525600); `get_event_type` returns them.
 Omitted update fields are preserved and explicit null removes a deadline. Each booking
 keeps the values that applied when it was booked. `reschedule_booking` and
-`cancel_booking` called with `manageToken` fail with `booking_reschedule_deadline_passed`
+`cancel_booking` called with `manageToken` or `seriesManageToken` fail with `booking_reschedule_deadline_passed`
 or `booking_cancel_deadline_passed` at or after the booking's deadline; calls with
 `bookingId` are not limited. `request_reschedule` fails with
 `booking_reschedule_deadline_passed` once the invitee can no longer reschedule, and an open

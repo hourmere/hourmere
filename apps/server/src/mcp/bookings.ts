@@ -250,12 +250,17 @@ const CreateBookingOutput = BookingWithToken.extend({
 const hasSeriesManageToken = (args: unknown) =>
   typeof args === 'object' && args !== null && 'seriesManageToken' in args
 
-const RescheduleInput = z
+function bookingMutationMode(args: unknown) {
+  if (hasSeriesManageToken(args)) return 'seriesManageToken'
+  return typeof args === 'object' && args !== null && 'bookingId' in args ? 'host' : 'manageToken'
+}
+
+const BookingMutationInput = z
   .strictObject({
     bookingId: z
       .uuid()
       .optional()
-      .openapi({ description: 'Move a booking you host, by its id (see list_bookings)' }),
+      .openapi({ description: 'The id of a booking you host (see list_bookings)' }),
     manageToken: manageToken.optional(),
     seriesManageToken: z.string().optional().describe('Private primary-booker series capability.'),
     ordinal: CancelBookingSeriesBody.shape.fromOrdinal.openapi({
@@ -264,14 +269,6 @@ const RescheduleInput = z
     }),
     expectedRevision: CancelBookingSeriesBody.shape.expectedRevision.optional(),
     rescheduleRequestId: RescheduleRequestId,
-    durationMinutes: SelectedDurationMinutes.optional().openapi({
-      description:
-        'Optional new length in minutes from the event type’s current allowedDurationsMinutes. Omitted preserves the booking’s original elapsed length, even if that option was removed.',
-    }),
-    start: RescheduleBody.shape.start.openapi({
-      description:
-        'The new start: the exact `start` of a slot from find_available_slots for the same event type',
-    }),
   })
   .refine(
     (v) =>
@@ -290,23 +287,33 @@ const RescheduleInput = z
     message: 'rescheduleRequestId requires an invitee capability',
   })
 
-const CancelInput = CancelBody.extend({
-  rescheduleRequestId: RescheduleRequestId,
-  bookingId: z.uuid().optional().openapi({
-    description: 'Cancel as the host: the id of a booking you host (see list_bookings)',
+function managedBookingSelector({
+  seriesManageToken,
+  ordinal,
+  expectedRevision,
+  manageToken,
+}: z.infer<typeof BookingMutationInput>) {
+  if (seriesManageToken !== undefined && ordinal !== undefined && expectedRevision !== undefined)
+    return { seriesManageToken, ordinal, expectedRevision }
+  return manageToken
+}
+
+const RescheduleInput = BookingMutationInput.safeExtend({
+  durationMinutes: SelectedDurationMinutes.optional().openapi({
+    description:
+      'Optional new length in minutes from the event type’s current allowedDurationsMinutes. Omitted preserves the booking’s original elapsed length, even if that option was removed.',
   }),
-  manageToken: manageToken.optional(),
+  start: RescheduleBody.shape.start.openapi({
+    description:
+      'The new start: the exact `start` of a slot from find_available_slots for the same event type',
+  }),
+})
+
+const CancelInput = BookingMutationInput.safeExtend({
   reason: CancelBody.shape.reason.openapi({
     description: 'Why the booking is cancelled, kept with it; at most 1000 characters',
   }),
 })
-  .refine((v) => (v.bookingId === undefined) !== (v.manageToken === undefined), {
-    message:
-      'Give exactly one of bookingId (to cancel as the host) or manageToken (to cancel as the invitee)',
-  })
-  .refine((v) => v.rescheduleRequestId === undefined || v.manageToken !== undefined, {
-    message: 'rescheduleRequestId requires manageToken',
-  })
 
 const ListBookingsInput = z.strictObject(ListBookingsQuery.shape)
 
@@ -662,12 +669,7 @@ export function bookingTools({
   const rescheduleBooking = defineTool({
     name: 'reschedule_booking',
     scopeModes: ['host', 'manageToken', 'seriesManageToken'],
-    scopeMode: (args) => {
-      if (hasSeriesManageToken(args)) return 'seriesManageToken'
-      return typeof args === 'object' && args !== null && 'bookingId' in args
-        ? 'host'
-        : 'manageToken'
-    },
+    scopeMode: bookingMutationMode,
     title: 'Reschedule a booking',
     description:
       "Moves a booking you host by bookingId, an invitee booking by manageToken, or one occurrence by the primary booker’s seriesManageToken (give exactly one selector). Series mode requires the immutable ordinal and latest expectedRevision from get_booking_series. A stale revision returns series_changed. Guest capabilities return booking_not_found. A series move returns manageToken:null and the same series capability follows the ordinal. Existing series can still be moved while recurring booking admission is off. Cancels the old booking and creates its successor at start with the same location choice, invitee phone, invitee, guests and answers; the new time may overlap the old one. Omitted durationMinutes preserves the original elapsed length; an explicit new length must belong to the event type’s current allowedDurationsMinutes. Host moves return manageToken:null and preserve the invitee's existing token on the successor. Moves by manageToken return a new manageToken; the previous response token stays on the cancelled booking. Email tokens always follow the meeting. Invitee moves have an instance-configured limit across the entire chain (default five); booking_reschedule_limit means contact the host, and cancellation remains available. Host moves are unlimited and do not consume this limit. Invitee moves also stop at the booking's reschedule deadline or its cancel deadline, whichever comes first (the event type's rescheduleCutoffMinutes and cancelCutoffMinutes when it was booked): booking_reschedule_deadline_passed means contact the host; host moves are not limited by it. When answering a host request, pass its pendingReschedule.id as rescheduleRequestId in either invitee mode to fence replacements and safely replay the same pick, including a series pick whose expectedRevision is now stale. A changed answer, or an expired, replaced or already resolved request, fails with reschedule_request_changed (REST 409). Do not retry that answer automatically. Without that request ID, retrying a series move with its original revision returns series_changed. Retrying the old bookingId or ordinary response token fails with booking_cancelled; an occurrence email token would move the meeting again. Never retry automatically. Imported records fail with imported_booking_read_only and remain managed in the original system. Fails with booking_in_past once the meeting has started, and booking_changed if the token's meeting keeps moving while the call waits.",
@@ -692,16 +694,7 @@ export function bookingTools({
           origin(call.caller),
         )
       }
-      const selector =
-        args.seriesManageToken !== undefined &&
-        args.ordinal !== undefined &&
-        args.expectedRevision !== undefined
-          ? {
-              seriesManageToken: args.seriesManageToken,
-              ordinal: args.ordinal,
-              expectedRevision: args.expectedRevision,
-            }
-          : args.manageToken
+      const selector = managedBookingSelector(args)
       return rescheduleManagedBooking(
         publicContext(call.caller),
         selector,
@@ -717,14 +710,16 @@ export function bookingTools({
 
   const cancelBooking = defineTool({
     name: 'cancel_booking',
-    scopeModes: ['host', 'manageToken'],
-    scopeMode: (args) =>
-      typeof args === 'object' && args !== null && 'bookingId' in args ? 'host' : 'manageToken',
+    scopeModes: ['host', 'manageToken', 'seriesManageToken'],
+    scopeMode: bookingMutationMode,
     title: 'Cancel a booking',
     description:
-      "Cancels a booking that has not started yet: either one you host, by bookingId, or one you made as the invitee, by its manageToken (give exactly one). Imported records fail with imported_booking_read_only and remain managed in the original system. Returns the cancelled booking. When answering a host request, pass pendingReschedule.id as rescheduleRequestId with manageToken for safe replay and replacement fencing. A changed answer, or an expired, replaced or already resolved request, fails with reschedule_request_changed (REST 409). Do not retry that answer automatically. Cancelling cannot be undone; a booking that is already cancelled fails with booking_cancelled, one that has started with booking_in_past, and an invitee cancel by manageToken at or after the booking's cancel deadline (the event type's cancelCutoffMinutes when it was booked) with booking_cancel_deadline_passed (hosts are not limited by it) (and booking_changed, try again, if with an email's token the meeting kept being rescheduled while the call waited).",
+      "Cancels a future booking by hosted bookingId, invitee manageToken, or the primary booker's seriesManageToken. Series mode cancels only the occurrence at the supplied ordinal and requires the latest expectedRevision from get_booking_series. Guest capabilities and missing members return booking_not_found. A stale revision returns series_changed. Existing series remain manageable while new series admission is off. Returns the cancelled booking. To answer a host request in either invitee mode, include pendingReschedule.id as rescheduleRequestId. Replaying a cancellation with that ID returns the cancelled booking even if its original series revision is stale. A picked, expired or replaced request returns reschedule_request_changed (REST 409). Imported records return imported_booking_read_only. A started booking returns booking_in_past, and an invitee cancellation at or after the saved deadline returns booking_cancel_deadline_passed. An already cancelled booking returns booking_cancelled. If the booking behind an email token keeps moving while the call waits, it returns booking_changed.",
     input: CancelInput,
     output: Booking,
+    privateInput: hasSeriesManageToken,
+    privateValidationMessage: 'Invalid series cancellation request',
+    privateDiagnostics: hasSeriesManageToken,
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
@@ -743,7 +738,7 @@ export function bookingTools({
       call.rateLimit(manageLimit)
       return cancelManagedBooking(
         publicContext(call.caller),
-        args.manageToken,
+        managedBookingSelector(args),
         { reason: args.reason, rescheduleRequestId: args.rescheduleRequestId },
         origin(call.caller),
       )

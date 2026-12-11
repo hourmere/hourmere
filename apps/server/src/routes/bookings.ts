@@ -540,30 +540,38 @@ export const CancelBookingSeriesBody = z
   })
   .openapi('CancelBookingSeries')
 
-const MemberRescheduleBody = ManagedRescheduleBody.extend({
-  // Resolve malformed ordinals as missing members, like the series-mode manage reads.
-  ordinal: z.unknown().optional().openapi({
-    type: 'integer',
-    minimum: 1,
-    maximum: MAX_RECURRING_OCCURRENCES,
-  }),
-  expectedRevision: CancelBookingSeriesBody.shape.expectedRevision.optional(),
-}).openapi({
-  oneOf: [
-    {
-      // Neither property is nullable in the outer object, so this branch permits only omission.
-      properties: { ordinal: { type: 'null' }, expectedRevision: { type: 'null' } },
-    },
-    {
-      properties: { ordinal: { type: 'integer' }, expectedRevision: { type: 'string' } },
-      required: ['ordinal', 'expectedRevision'],
-    },
-  ],
-})
+function memberMutationBody<Shape extends z.ZodRawShape>(shape: Shape) {
+  return z
+    .strictObject({
+      ...shape,
+      // Resolve malformed ordinals as missing members, like the series-mode manage reads.
+      ordinal: z.unknown().optional().openapi({
+        type: 'integer',
+        minimum: 1,
+        maximum: MAX_RECURRING_OCCURRENCES,
+      }),
+      expectedRevision: CancelBookingSeriesBody.shape.expectedRevision.optional(),
+    })
+    .openapi({
+      oneOf: [
+        {
+          // Neither property is nullable in the outer object, so this branch permits only omission.
+          properties: { ordinal: { type: 'null' }, expectedRevision: { type: 'null' } },
+        },
+        {
+          properties: { ordinal: { type: 'integer' }, expectedRevision: { type: 'string' } },
+          required: ['ordinal', 'expectedRevision'],
+        },
+      ],
+    })
+}
 
-function rescheduleSelector(
+const MemberCancelBody = memberMutationBody(ManagedCancelBody.shape)
+const MemberRescheduleBody = memberMutationBody(ManagedRescheduleBody.shape)
+
+function manageMutationSelector(
   req: HonoRequest,
-  body: z.infer<typeof MemberRescheduleBody>,
+  body: { ordinal?: unknown; expectedRevision?: string | undefined },
 ): ManagedBookingMutationSelector {
   const occurrenceToken = req.header('x-manage-token')
   const seriesManageToken = req.header('x-series-manage-token')
@@ -655,6 +663,12 @@ const ManageToken = z.object({
       "The invitee's secret: the `manageToken` the booking API returned, or the `token` in a link from a booking email (https://<app>/booking#token=…). A missing or unknown token gets 404 `booking_not_found`. After an invitee reschedule, the previous response token shows the cancelled booking; a host reschedule transfers that token's hash to the successor so it keeps working. Email tokens always follow the reschedule chain.",
   }),
 })
+const ManageMutationHeaders = ManageToken.extend({
+  'x-series-manage-token': z.string().optional().openapi({
+    description:
+      'Private primary booker capability. Supply ordinal and expectedRevision in the body and omit X-Manage-Token.',
+  }),
+})
 const SeriesManageToken = z.object({
   'x-series-manage-token': z.string().optional().openapi({
     description:
@@ -702,7 +716,9 @@ export const SeriesCancellationKey = z.string().openapi({
   pattern: '^[\\x21-\\x7e]{1,255}$',
 })
 const seriesManageSecurity: Record<string, string[]>[] = [{}, { apiKey: [] }]
-const manageNotFound = error('Missing or unknown manage token (`booking_not_found`)')
+const manageMutationNotFound = error(
+  'Missing or unknown capability, guest capability, or unavailable series ordinal (`booking_not_found`)',
+)
 const rateLimited = error('Too many requests from this address (`rate_limited`); see Retry-After')
 const seriesNotFound = error('No accessible booking series (`series_not_found`)')
 const hostNotFound = error(
@@ -1372,31 +1388,30 @@ export function bookingRoutes({
         method: 'post',
         path: '/api/v1/bookings/manage/cancel',
         operationId: 'cancelManagedBooking',
-        summary: 'Cancel with the manage token',
+        summary: 'Cancel one booking with an occurrence or series capability',
         description:
-          'Cancelling a paid booking requests a full refund. When answering a host request, pass pendingReschedule.id as rescheduleRequestId. Repeating cancellation returns the cancelled booking without changing the saved reason. A request already answered by a pick, replaced request or expired pending request returns reschedule_request_changed. Without that request ID, retrying a cancelled booking returns booking_cancelled.',
+          'With X-Manage-Token, cancels the booking selected by that token. With the primary booker’s X-Series-Manage-Token, supply the occurrence ordinal and the latest expectedRevision in the body. This cancels only its current booking, advances the series revision once and sends the ordinary occurrence notification. Guest capabilities return 404 booking_not_found. Both headers together return 400 invalid_request. Existing series can be cancelled while admission is off. Cancelling a paid booking requests a full refund. When answering a host request, pass pendingReschedule.id as rescheduleRequestId. Replaying that cancellation returns the cancelled booking with its original reason, even if the series revision has since changed. A picked, replaced or expired request returns reschedule_request_changed. Without that request ID, a stale series revision returns series_changed. An ordinary retry of a cancelled booking returns booking_cancelled.',
         middleware: manageLimit,
         request: {
-          headers: ManageToken,
-          body: { content: json(ManagedCancelBody), required: false },
+          headers: ManageMutationHeaders,
+          body: { content: json(MemberCancelBody), required: false },
         },
         responses: {
           200: { description: 'The cancelled booking', content: json(Booking) },
           400: invalidCancel,
-          404: manageNotFound,
+          404: manageMutationNotFound,
           409: error(
-            "Already cancelled (`booking_cancelled`), already started (`booking_in_past`), the booking's cancel deadline has passed (`booking_cancel_deadline_passed`; the host can still cancel it), the answered `rescheduleRequestId` expired, was replaced or was already resolved (`reschedule_request_changed`; load the booking again), or, with an email's token, the meeting kept being rescheduled while the request waited (`booking_changed`; try again)",
+            "Series revision changed (`series_changed`), already cancelled (`booking_cancelled`), already started (`booking_in_past`), the booking's cancel deadline has passed (`booking_cancel_deadline_passed`; the host can still cancel it), the answered `rescheduleRequestId` expired, was replaced or was already resolved (`reschedule_request_changed`; load the booking again), or, with an email's token, the meeting kept being rescheduled while the request waited (`booking_changed`; try again)",
           ),
           429: rateLimited,
         },
       }),
       async (c) => {
-        const { reason, rescheduleRequestId } =
-          (c.req.valid('json') as z.infer<typeof ManagedCancelBody> | undefined) ?? {}
+        const body = c.req.valid('json') ?? {}
         const booking = await cancelManagedBooking(
           publicContext,
-          c.req.valid('header')['x-manage-token'],
-          { reason, rescheduleRequestId },
+          manageMutationSelector(c.req, body),
+          { reason: body.reason, rescheduleRequestId: body.rescheduleRequestId },
           publicBookingAuditOrigin(c),
         )
         return c.json(booking, 200)
@@ -1413,11 +1428,7 @@ export function bookingRoutes({
           'Cancels the booking and books the new time in one step. The new time may overlap the old one. A paid booking keeps its duration and payment without another charge or a refund. With X-Manage-Token, returns the new booking and its manage token. With the primary booker’s X-Series-Manage-Token, supply the occurrence ordinal and the latest expectedRevision in the body. This moves only that occurrence, advances the series revision and returns manageToken null. Guest capabilities return 404 booking_not_found. Both headers together return 400 invalid_request. Existing series can be moved while admission is off. Invitee moves are limited across the entire chain (default five); reaching the instance limit returns 409 `booking_reschedule_limit`, while cancellation stays available. Host moves do not consume that limit. When answering a host request, pass pendingReschedule.id as rescheduleRequestId: an identical pick replay returns the saved successor with manageToken null even if its expectedRevision is now stale; a changed answer, replaced request or expired request returns reschedule_request_changed. Without that request ID, a stale series revision returns 409 series_changed. In single-booking mode the token returned for the old booking shows the cancelled booking, so a retry after a lost response gets 409 `booking_cancelled`; tokens from booking emails open the new booking (and would move it again). Group seats require an Idempotency-Key; an exact replay returns the same successor seat without a new manage token.',
         middleware: manageLimit,
         request: {
-          headers: ManageToken.extend({
-            'x-series-manage-token': z.string().optional().openapi({
-              description:
-                'Private primary booker capability. Supply ordinal and expectedRevision in the body and omit X-Manage-Token.',
-            }),
+          headers: ManageMutationHeaders.extend({
             'idempotency-key': z.string().optional().openapi({
               description:
                 'Required for group-seat moves. Reuse the same key and request after a lost response; replay returns the same seat without recovering its manage token.',
@@ -1433,9 +1444,7 @@ export function bookingRoutes({
           400: error(
             'Invalid request (`invalid_request`) or length outside the allowed list (`invalid_duration`)',
           ),
-          404: error(
-            'Missing or unknown capability, guest capability, or unavailable series ordinal (`booking_not_found`)',
-          ),
+          404: manageMutationNotFound,
           409: error(
             "Series revision changed (`series_changed`), already cancelled (`booking_cancelled`), the invitee reschedule limit is reached (`booking_reschedule_limit`), the booking's reschedule deadline, or its cancel deadline, has passed (`booking_reschedule_deadline_passed`; the host can still move it), already started (`booking_in_past`), without a host (`booking_has_no_host`), the event type no longer takes bookings (`event_type_unavailable`), the time is not offered (`slot_unavailable`, `slot_taken`), the answered `rescheduleRequestId` expired, was replaced or was already resolved (`reschedule_request_changed`; load the booking again), or, with an email's token, the meeting kept being rescheduled while the request waited (`booking_changed`; try again)",
           ),
@@ -1446,7 +1455,7 @@ export function bookingRoutes({
         const body = c.req.valid('json')
         const result = await rescheduleManagedBooking(
           publicContext,
-          rescheduleSelector(c.req, body),
+          manageMutationSelector(c.req, body),
           {
             start: Temporal.Instant.from(body.start),
             durationMinutes: body.durationMinutes,

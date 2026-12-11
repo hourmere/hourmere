@@ -137,7 +137,7 @@ for the MCP envelope. The server enforces the tool's full schema and domain rule
 | `list` | `list_bookings` | optional `from`, `to`, `status` (`cancelled` for the cancelled view), `q` (search), `order`, `limit`, `cursor` |
 | `booking` | `get_booking` | `bookingId`; single hosted booking in the key's organization; accepts `read`, `bookings` or `full` |
 | `reschedule` | `reschedule_booking` | `start` and one of `bookingId`, `manageToken`, `seriesManageToken`. Series moves also require `ordinal` and `expectedRevision`. Optional `durationMinutes`. |
-| `cancel` | `cancel_booking` | exactly one of `bookingId`, `manageToken`; optional `reason` |
+| `cancel` | `cancel_booking` | One of `bookingId`, `manageToken`, `seriesManageToken`. Series cancellations require `ordinal` and `expectedRevision`. Optional `reason` and invitee `rescheduleRequestId`. |
 | `group-attendees` | `get_group_occurrence_attendees` | `occurrenceId`; private hosted occurrence roster |
 | `cancel-group` | `cancel_group_occurrence` | `occurrenceId`; optional `reason`; cancels all active seats |
 | `booking-activity` | `get_booking_activity` | `startDate`, `endDate` (inclusive `YYYY-MM-DD`, at most 90 dates), `timeZone`; requires `read` or `full` and the personal owner or a team owner/admin |
@@ -531,6 +531,26 @@ An expired or replaced request, or a different answer, returns `reschedule_reque
 最新版本号 `expectedRevision` 和新开始时间 `start`。访客令牌返回 `booking_not_found`。
 改期成功后仍使用同一令牌和序号。回应主持人的改期请求时传入 `rescheduleRequestId`，
 同一请求的相同选择可用原版本号安全重放。
+
+## Cancel one occurrence
+
+The primary booker can use `hourmere cancel --input -` with a `bookings` or `full` key
+to cancel one occurrence while new series admission is off. Supply the private
+`seriesManageToken`, the occurrence's `ordinal` and the latest `revision` from
+`series get` as `expectedRevision`. You can include a `reason`.
+The result is the cancelled booking. Other occurrences keep their current status.
+Guest tokens and unknown members return `booking_not_found`. The usual invitee
+cancel deadline and meeting start checks apply.
+
+For a pending host request, include its `pendingReschedule.id` as `rescheduleRequestId`.
+Replaying that cancellation returns the saved booking even with the original revision.
+A picked, replaced or expired request returns `reschedule_request_changed`. For
+`series_changed`, read the latest series before deciding whether to cancel.
+
+预约人通过 `hourmere cancel --input -` 传入私密的 `seriesManageToken`、场次序号
+`ordinal` 和最新版本号 `expectedRevision`，只取消该场次。访客令牌返回
+`booking_not_found`。回应主持人的改期请求时传入其 `rescheduleRequestId`，
+即使原版本号已过期，重放同一取消请求仍会返回已取消的预约。
 
 ## Cancel a booking series
 

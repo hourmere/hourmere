@@ -101,6 +101,7 @@ it.each([
   ['GET', managePath, 'series_not_found'],
   ['GET', '/api/v1/bookings/manage?ordinal=1', 'booking_not_found'],
   ['GET', '/api/v1/bookings/manage/slots?ordinal=1', 'booking_not_found'],
+  ['POST', '/api/v1/bookings/manage/cancel', 'booking_not_found'],
   ['POST', '/api/v1/bookings/manage/reschedule', 'booking_not_found'],
   ['HEAD', '/api/v1/bookings/manage?ordinal=1', 'booking_not_found'],
 ])(

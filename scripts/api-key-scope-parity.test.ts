@@ -183,20 +183,23 @@ describe('scope interface parity guard', () => {
     }
   })
 
-  it('maps series occurrence rescheduling to the capability-authenticated booking write', () => {
-    const operation = 'POST /api/v1/bookings/manage/reschedule'
-    const allowedScopes = ['full', 'bookings']
-    expect(API_KEY_REST_OPERATIONS.find(({ id }) => id === operation)).toMatchObject({
-      operationClass: 'booking_write',
-      authentication: 'optional_key',
-      allowedScopes,
-    })
-    expect(
-      API_KEY_MCP_OPERATIONS.find(
-        (row) => row.tool === 'reschedule_booking' && row.mode === 'seriesManageToken',
-      ),
-    ).toMatchObject({ operationClass: 'booking_write', allowedScopes, rest: [operation] })
-  })
+  it.each(['reschedule', 'cancel'])(
+    'maps series occurrence %s to the managed booking write',
+    (action) => {
+      const operation = `POST /api/v1/bookings/manage/${action}`
+      const allowedScopes = ['full', 'bookings']
+      expect(API_KEY_REST_OPERATIONS.find(({ id }) => id === operation)).toMatchObject({
+        operationClass: 'booking_write',
+        authentication: 'optional_key',
+        allowedScopes,
+      })
+      expect(
+        API_KEY_MCP_OPERATIONS.find(
+          (row) => row.tool === `${action}_booking` && row.mode === 'seriesManageToken',
+        ),
+      ).toMatchObject({ operationClass: 'booking_write', allowedScopes, rest: [operation] })
+    },
+  )
 
   it('rejects an unclassified REST route', () => verifyMissingRoute(apiKeyScopeParityErrors))
   it('rejects a plain Hono write without OpenAPI registration', () =>

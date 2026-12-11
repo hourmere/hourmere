@@ -198,6 +198,37 @@ notification. A changed pick, replaced request or expired request returns
 传入 `rescheduleRequestId`。响应丢失后，使用相同请求和原版本重试可取回已改期的预约；
 更换所选时段、请求已替换或已过期时返回 `409 reschedule_request_changed`。
 
+### Cancel one occurrence with a series capability
+
+The primary booker sends `POST /api/v1/bookings/manage/cancel` with their private
+`X-Series-Manage-Token` header. The JSON body requires the stable numeric `ordinal`
+and the latest decimal-string `expectedRevision` from series detail. It also accepts
+an optional `reason` and `rescheduleRequestId`.
+
+```json
+{"ordinal": 2, "expectedRevision": "3", "reason": "I cannot attend this occurrence."}
+```
+
+Success returns the cancelled booking and advances the series revision once. The
+ordinary occurrence cancellation email, webhook, calendar updates and workflows apply
+only to that booking, including when the ordinal follows a rescheduled successor.
+The route shares the single-booking manage rate limit and works while admission is off.
+Guest capabilities, unknown capabilities and inaccessible ordinals return
+`404 booking_not_found`. Sending both manage headers returns `400 invalid_request`.
+A stale revision returns `409 series_changed`, a passed cancellation deadline returns
+`409 booking_cancel_deadline_passed`, and a started booking returns `409 booking_in_past`.
+
+To answer a pending host request by cancelling, pass its ID as `rescheduleRequestId`.
+After a lost response, retry with the same ID and original revision to recover the
+cancelled booking without repeating delivery. A picked, replaced or expired request
+returns `409 reschedule_request_changed`.
+
+预约人通过 `X-Series-Manage-Token` 请求头取消单场预约，在请求体中传入固定场次序号
+`ordinal` 和最新版本字符串 `expectedRevision`，也可填写 `reason`。成功后返回已取消的
+预约，系列版本加一，仅该场触发常规取消通知。访客会收到 `404 booking_not_found`。
+回应主持人的改期请求时传入 `rescheduleRequestId`。响应丢失后，可用同一请求 ID 和原版本
+取回已取消的预约。请求已选定新时间、已替换或已过期时返回 `409 reschedule_request_changed`。
+
 ### Cancel recurring bookings
 
 - Hosts send `POST /api/v1/booking-series/{id}/cancel` for a series in the acting

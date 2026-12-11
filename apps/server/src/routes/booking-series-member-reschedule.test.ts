@@ -1,44 +1,26 @@
 import '@hono/zod-openapi'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { calendarBookingNotifier } from '@hourmere/calendars'
 import { createDb, type Db } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
-import { BOOKING_NOTIFICATION_JOB, bookingNotifier } from '@hourmere/notifications'
-import {
-  type BookingNotifier,
-  createPublicBookingSeries,
-  MAX_RECURRING_OCCURRENCES,
-  previewPublicBookingSeries,
-  requestReschedule,
-} from '@hourmere/scheduling'
-import { createFixtures, createTestUser } from '@hourmere/scheduling/testing'
-import { createWebhook, webhookBookingNotifier } from '@hourmere/webhooks'
-import { captureWorkflowBooking, createWorkflow } from '@hourmere/workflows'
+import { BOOKING_NOTIFICATION_JOB } from '@hourmere/notifications'
+import { MAX_RECURRING_OCCURRENCES } from '@hourmere/scheduling'
+import { createWebhook } from '@hourmere/webhooks'
+import { createWorkflow } from '@hourmere/workflows'
 import { afterAll, beforeAll, describe, expect, expectTypeOf, it } from 'vitest'
 import type { operations } from '../../../web/src/api/schema.d.ts'
+import {
+  createMemberFixture,
+  expectError,
+  memberEffects,
+  post,
+  seriesHeader,
+} from './booking-series-member-test-fixture.ts'
 import { bookingRoutes } from './bookings.ts'
 import { openApiDocument, productApp, resolve } from './test-app.ts'
 
 const path = '/api/v1/bookings/manage/reschedule'
 const target = '2027-03-09T11:00:00.000Z'
 const input = { start: target, ordinal: 2, expectedRevision: '1' }
-const seriesHeader = (token: string) => ({ 'x-series-manage-token': token })
-
-function post(body: unknown, headers: Record<string, string> = {}): RequestInit {
-  return {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', ...headers },
-    body: JSON.stringify(body),
-  }
-}
-
-async function expectError(response: Response, status: number, error: string) {
-  expect(response.status).toBe(status)
-  expect(await response.json()).toEqual(
-    error === 'booking_not_found' ? { error, message: 'No such booking' } : { error },
-  )
-}
-
 it('documents the series selector and revision only on managed reschedule', async () => {
   type Body = operations['rescheduleManagedBooking']['requestBody']['content']['application/json']
   expectTypeOf<{ start: string }>().toExtend<Body>()
@@ -116,88 +98,8 @@ describe.skipIf(!serverUrl)('series-mode member reschedule on PostgreSQL', () =>
   })
   afterAll(async () => owned?.drop())
 
-  async function fixture(notify?: BookingNotifier) {
-    let clock = Temporal.Instant.from('2027-03-01T00:00Z')
-    const now = () => clock
-    const host = await createTestUser(db)
-    const handle = `member-move-${randomUUID().slice(0, 8)}`
-    await db.insertInto('profiles').values({ user_id: host.id, handle, time_zone: 'UTC' }).execute()
-    const fixtures = createFixtures(db)
-    await fixtures.schedule(host.id, { timeZone: 'UTC' })
-    const slug = 'series-move'
-    const eventId = await fixtures.eventType(host.principal.organization.id, host.id, {
-      slug,
-      rescheduleCutoffMinutes: 60,
-    })
-    await db
-      .updateTable('event_types')
-      .set({
-        recurrence: JSON.stringify({
-          timeZone: 'UTC',
-          allowedPatterns: ['weekly'],
-          maxOccurrences: 2,
-        }),
-      })
-      .where('id', '=', eventId)
-      .execute()
-    const admission = { db, now, recurringBookingsEnabled: true }
-    const selector = {
-      handle,
-      slug,
-      firstLocalStart: '2027-03-02T09:00+00:00',
-      rule: { pattern: 'weekly', count: 2 },
-    }
-    const series = await createPublicBookingSeries(
-      admission,
-      {
-        ...selector,
-        expectedPreview: await previewPublicBookingSeries(admission, selector),
-        invitee: { email: 'booker@example.test', name: 'Booker', timeZone: 'UTC' },
-        idempotencyKey: randomUUID(),
-      },
-      { recurringBookingsEnabled: true, actorDigest: randomBytes(32) },
-    )
-    const [first, second] = series.occurrences
-    if (!first || !second || !series.manageToken) throw new Error('Missing series fixture')
-    const headers = seriesHeader(series.manageToken)
-    const ctx = { db, now, principal: host.principal }
-    const api = productApp(db, undefined, [
-      bookingRoutes({ db, now, notify, bookingMaxInviteeReschedules: 1 }),
-    ])
-    const move = (body: unknown, auth = headers as Record<string, string>) =>
-      api.request(path, post(body, auth))
-    const ask = async (bookingId = second.bookingId) => {
-      const { pendingReschedule } = await requestReschedule(ctx, bookingId, {
-        idempotencyKey: randomUUID(),
-      })
-      if (!pendingReschedule) throw new Error('Missing reschedule request')
-      return pendingReschedule.id
-    }
-    const revision = async () =>
-      (
-        await db
-          .selectFrom('booking_series')
-          .select('revision')
-          .where('id', '=', series.seriesId)
-          .executeTakeFirstOrThrow()
-      ).revision
-    return {
-      api,
-      series,
-      ctx,
-      first,
-      second,
-      move,
-      ask,
-      revision,
-      advance: (at: string) => {
-        clock = Temporal.Instant.from(at)
-      },
-    }
-  }
-
   it('requires one header, a member of that series, and a decimal expected revision', async () => {
-    const f = await fixture()
+    const f = await createMemberFixture(db)
     await expectError(await f.move(input, {}), 404, 'booking_not_found')
     for (const token of ['malformed', randomBytes(32).toString('base64url')]) {
       await expectError(await f.move(input, seriesHeader(token)), 404, 'booking_not_found')
@@ -229,24 +131,14 @@ describe.skipIf(!serverUrl)('series-mode member reschedule on PostgreSQL', () =>
   })
 
   it('picks the requested member once and replays before checking the old revision', async () => {
-    const queued: { name: string; payload: unknown }[] = []
-    const queue = {
-      enqueue: async (name: string, payload: unknown) => {
-        queued.push({ name, payload })
-        return null
-      },
-    }
-    const webhookSettings = { enabled: true, encryptionKey: randomBytes(32).toString('base64') }
-    const mail = bookingNotifier(queue)
-    const calendar = calendarBookingNotifier(queue)
-    const webhook = webhookBookingNotifier(queue, webhookSettings)
-    const workflowSettings = { workflowsEnabled: true }
-    const f = await fixture(async (trx, event, now) => {
-      await mail(trx, event, now)
-      if (!('requestId' in event)) await calendar(trx, event)
-      await webhook(trx, event, now)
-      await captureWorkflowBooking(trx, event, now, 'synthetic-workflow-secret', workflowSettings)
-    })
+    const effects = memberEffects()
+    const { queued, webhookSettings, workflowSettings } = effects
+    const f = await createMemberFixture(db, effects)
+    const timers = await f.timerRuns()
+    expect(timers.map(({ booking_id, state }) => ({ booking_id, state }))).toEqual([
+      { booking_id: f.first.bookingId, state: 'pending' },
+      { booking_id: f.second.bookingId, state: 'pending' },
+    ])
     const { webhook: destination } = await createWebhook(f.ctx, webhookSettings, {
       url: 'https://hooks.example.com/reschedule',
       events: ['booking.rescheduled'],
@@ -278,6 +170,16 @@ describe.skipIf(!serverUrl)('series-mode member reschedule on PostgreSQL', () =>
     })
     const successor = result.booking.id as string
     expect(successor).not.toBe(f.second.bookingId)
+    expect(await f.timerRuns()).toEqual([
+      timers[0],
+      { ...timers[1], state: 'retired' },
+      {
+        ...timers[1],
+        booking_id: successor,
+        state: 'pending',
+        due_at: new Date('2027-03-09T10:15:00Z'),
+      },
+    ])
     const replay = await f.move(pick)
     expect(replay.status).toBe(200)
     expect(await replay.json()).toEqual(result)
@@ -285,11 +187,6 @@ describe.skipIf(!serverUrl)('series-mode member reschedule on PostgreSQL', () =>
       await f.move({ ...pick, durationMinutes: 45 }),
       409,
       'reschedule_request_changed',
-    )
-    await expectError(
-      await f.move({ ...input, start: '2027-03-09T12:00:00Z', expectedRevision: '3' }),
-      409,
-      'booking_reschedule_limit',
     )
     expect(await f.revision()).toBe('3')
     expect(
@@ -341,8 +238,31 @@ describe.skipIf(!serverUrl)('series-mode member reschedule on PostgreSQL', () =>
     ).toEqual([{ booking_id: successor, trigger: 'booking.rescheduled' }])
   })
 
+  it('counts invitee moves for each occurrence across its own successor chain', async () => {
+    const f = await createMemberFixture(db)
+    const moved = await f.move(input)
+    expect(moved.status).toBe(200)
+    await expectError(
+      await f.move({ ...input, start: '2027-03-09T12:00:00Z', expectedRevision: '2' }),
+      409,
+      'booking_reschedule_limit',
+    )
+    expect(await f.revision()).toBe('2')
+    const sibling = await f.move({
+      ordinal: 1,
+      expectedRevision: '2',
+      start: '2027-03-02T11:00:00Z',
+    })
+    expect(sibling.status).toBe(200)
+    expect(await sibling.json()).toMatchObject({
+      booking: { rescheduledFromId: f.first.bookingId },
+      manageToken: null,
+    })
+    expect(await f.revision()).toBe('3')
+  })
+
   it('fences a sibling, replaced or expired request and enforces the member cutoff', async () => {
-    const f = await fixture()
+    const f = await createMemberFixture(db)
     const firstRequest = await f.ask()
     const replacement = await f.ask()
     const pick = { ...input, expectedRevision: '2', rescheduleRequestId: firstRequest }

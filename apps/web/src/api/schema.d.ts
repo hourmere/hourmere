@@ -1347,8 +1347,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Cancel with the manage token
-         * @description Cancelling a paid booking requests a full refund. When answering a host request, pass pendingReschedule.id as rescheduleRequestId. Repeating cancellation returns the cancelled booking without changing the saved reason. A request already answered by a pick, replaced request or expired pending request returns reschedule_request_changed. Without that request ID, retrying a cancelled booking returns booking_cancelled.
+         * Cancel one booking with an occurrence or series capability
+         * @description With X-Manage-Token, cancels the booking selected by that token. With the primary booker’s X-Series-Manage-Token, supply the occurrence ordinal and the latest expectedRevision in the body. This cancels only its current booking, advances the series revision once and sends the ordinary occurrence notification. Guest capabilities return 404 booking_not_found. Both headers together return 400 invalid_request. Existing series can be cancelled while admission is off. Cancelling a paid booking requests a full refund. When answering a host request, pass pendingReschedule.id as rescheduleRequestId. Replaying that cancellation returns the cancelled booking with its original reason, even if the series revision has since changed. A picked, replaced or expired request returns reschedule_request_changed. Without that request ID, a stale series revision returns series_changed. An ordinary retry of a cancelled booking returns booking_cancelled.
          */
         post: operations["cancelManagedBooking"];
         delete?: never;
@@ -13184,6 +13184,8 @@ export interface operations {
             header?: {
                 /** @description The invitee's secret: the `manageToken` the booking API returned, or the `token` in a link from a booking email (https://<app>/booking#token=…). A missing or unknown token gets 404 `booking_not_found`. After an invitee reschedule, the previous response token shows the cancelled booking; a host reschedule transfers that token's hash to the successor so it keeps working. Email tokens always follow the reschedule chain. */
                 "x-manage-token"?: string;
+                /** @description Private primary booker capability. Supply ordinal and expectedRevision in the body and omit X-Manage-Token. */
+                "x-series-manage-token"?: string;
             };
             path?: never;
             cookie?: never;
@@ -13191,13 +13193,22 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    /** @description The decimal revision from the last series read. */
+                    expectedRevision?: string;
+                    ordinal?: number;
                     reason?: string;
                     /**
                      * Format: uuid
                      * @description The pendingReschedule.id being answered. Fences replaced requests and makes a matching pick or cancellation safe to replay.
                      */
                     rescheduleRequestId?: string;
-                };
+                } & ({
+                    expectedRevision?: null;
+                    ordinal?: null;
+                } | {
+                    expectedRevision: string;
+                    ordinal: number;
+                });
             };
         };
         responses: {
@@ -13237,7 +13248,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Missing or unknown manage token (`booking_not_found`) */
+            /** @description Missing or unknown capability, guest capability, or unavailable series ordinal (`booking_not_found`) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -13246,7 +13257,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Already cancelled (`booking_cancelled`), already started (`booking_in_past`), the booking's cancel deadline has passed (`booking_cancel_deadline_passed`; the host can still cancel it), the answered `rescheduleRequestId` expired, was replaced or was already resolved (`reschedule_request_changed`; load the booking again), or, with an email's token, the meeting kept being rescheduled while the request waited (`booking_changed`; try again) */
+            /** @description Series revision changed (`series_changed`), already cancelled (`booking_cancelled`), already started (`booking_in_past`), the booking's cancel deadline has passed (`booking_cancel_deadline_passed`; the host can still cancel it), the answered `rescheduleRequestId` expired, was replaced or was already resolved (`reschedule_request_changed`; load the booking again), or, with an email's token, the meeting kept being rescheduled while the request waited (`booking_changed`; try again) */
             409: {
                 headers: {
                     [name: string]: unknown;

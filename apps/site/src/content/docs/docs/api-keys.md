@@ -397,7 +397,7 @@ Series creation is a booking write on REST (both `booking-series` POSTs), MCP (`
 
 Series list and detail are booking reads. While recurring booking is off, they continue to serve existing series. With no visible series, list returns an empty page and detail returns `series_not_found`.
 
-Rescheduling one occurrence with a series capability is a booking write. The primary booker can use `reschedule_booking` (CLI `reschedule`) with `seriesManageToken`, `ordinal` and `expectedRevision` while new series admission is off.
+Rescheduling or cancelling one occurrence with a series capability is a booking write. The primary booker can use `reschedule_booking` or `cancel_booking` (CLI `reschedule` or `cancel`) with `seriesManageToken`, `ordinal` and `expectedRevision` while new series admission is off.
 
 Series cancellation is a booking write on REST (both series cancel POSTs), MCP (`cancel_booking_series`) and CLI (`series cancel`). Hosts and primary bookers can still cancel existing series while new series admission is off. Guest capabilities allow reads only.
 
@@ -477,6 +477,7 @@ Series cancellation is a booking write on REST (both series cancel POSTs), MCP (
 | `cancel_booking` | — | `cancel` | `full, bookings` |
 | `cancel_booking` | `host` | `cancel` | `full, bookings` |
 | `cancel_booking` | `manageToken` | `cancel` | `full, bookings` |
+| `cancel_booking` | `seriesManageToken` | `cancel` | `full, bookings` |
 | `list_bookings` | — | `list` | `full, read, bookings` |
 | `list_booking_series` | — | `series list` | `full, read, bookings` |
 | `get_booking_series` | — | `series get` | `full, read, bookings` |

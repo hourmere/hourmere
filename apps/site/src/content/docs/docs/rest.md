@@ -382,6 +382,18 @@ The primary booker sends `POST /api/v1/bookings/manage/reschedule` with their pr
 中文：预约人可用系列请求头、场次序号和最新版本为单场预约改期。回应主持人的请求时，
 带上 `rescheduleRequestId`，以便在响应丢失后重试。访客查询可改期时段或提交改期均返回 404。
 
+## Cancel one occurrence
+
+Send `POST /api/v1/bookings/manage/cancel` with the primary booker's
+`X-Series-Manage-Token` header. Include the occurrence's `ordinal` and the latest
+`expectedRevision` in the JSON body. The response contains the cancelled booking.
+When cancelling in response to a host request, include its `rescheduleRequestId`
+so a retry can recover the result using the original revision.
+[Parameters and errors](/docs/api-conventions#cancel-one-occurrence-with-a-series-capability).
+
+预约人可用系列令牌、场次序号和最新版本取消单场预约。回应主持人的改期请求时一并
+传入 `rescheduleRequestId`。成功后仅该场发送取消通知，访客不能取消。
+
 ## Cancel booking series
 
 To cancel as a host, send `POST /api/v1/booking-series/{id}/cancel`. To cancel

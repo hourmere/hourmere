@@ -647,6 +647,12 @@ export const API_KEY_MCP_OPERATIONS: readonly ApiKeyMcpOperation[] = Object.free
   ]),
   mcp('cancel_booking', 'booking_write', ['POST /api/v1/bookings/{id}/cancel'], 'host'),
   mcp('cancel_booking', 'booking_write', ['POST /api/v1/bookings/manage/cancel'], 'manageToken'),
+  mcp(
+    'cancel_booking',
+    'booking_write',
+    ['POST /api/v1/bookings/manage/cancel'],
+    'seriesManageToken',
+  ),
   mcp('list_bookings', 'booking_read', ['GET /api/v1/bookings']),
   mcp('list_booking_series', 'booking_read', ['GET /api/v1/booking-series']),
   mcp('get_booking_series', 'booking_read', [

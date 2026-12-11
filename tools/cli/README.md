@@ -144,8 +144,8 @@ symlinks are refused. Keep request/result files private and out of Git. Without 
 stdout contains JSON with API keys and management tokens redacted; other private booking
 data can still be present.
 
-Use `reschedule` or `cancel` with `bookingId` for a booking you host, or `manageToken` for
-invitee authority. These commands act immediately and can send notifications. Calls are
+Use `reschedule` or `cancel` with `bookingId` for a booking you host, `manageToken` for
+an invitee booking, or `seriesManageToken`, `ordinal` and `expectedRevision` for one occurrence. These commands act immediately and can send notifications. Calls are
 never automatically retried. After a lost booking response, inspect the instance and reuse
 the retained request and idempotency key. Ordinary rescheduling is not idempotent;
 answers that include `rescheduleRequestId` have the replay contract described below.
@@ -195,7 +195,7 @@ earliest of 48 elapsed hours, the meeting start and the effective invitee change
 Expiry keeps the original booking. Requests after the deadline are refused; imported and
 group-seat bookings do not support them. Saving a request does not guarantee email delivery.
 
-When using `reschedule` or `cancel` to answer with a `manageToken`, include that request's
+When using `reschedule` or `cancel` to answer with a `manageToken` or `seriesManageToken`, include that request's
 `rescheduleRequestId`. Identical answer retries are safe; a replayed pick returns the same
 successor with `manageToken: null`, so retain the existing emailed link. A different picked time, opposite action or
 stale request returns `reschedule_request_changed`. Replaying a cancellation preserves
@@ -449,6 +449,26 @@ An expired or replaced request, or a different answer, returns `reschedule_reque
 最新版本号 `expectedRevision` 和新开始时间 `start`。访客令牌返回 `booking_not_found`。
 改期成功后仍使用同一令牌和序号。回应主持人的改期请求时传入 `rescheduleRequestId`，
 同一请求的相同选择可用原版本号安全重放。
+
+## Cancel one occurrence
+
+The primary booker can use `hourmere cancel --input -` with a `bookings` or `full` key
+to cancel one occurrence while new series admission is off. Supply the private
+`seriesManageToken`, the occurrence's `ordinal` and the latest `revision` from
+`series get` as `expectedRevision`. You can include a `reason`.
+The result is the cancelled booking. Other occurrences keep their current status.
+Guest tokens and unknown members return `booking_not_found`. The usual invitee
+cancel deadline and meeting start checks apply.
+
+For a pending host request, include its `pendingReschedule.id` as `rescheduleRequestId`.
+Replaying that cancellation returns the saved booking even with the original revision.
+A picked, replaced or expired request returns `reschedule_request_changed`. For
+`series_changed`, read the latest series before deciding whether to cancel.
+
+预约人通过 `hourmere cancel --input -` 传入私密的 `seriesManageToken`、场次序号
+`ordinal` 和最新版本号 `expectedRevision`，只取消该场次。访客令牌返回
+`booking_not_found`。回应主持人的改期请求时传入其 `rescheduleRequestId`，
+即使原版本号已过期，重放同一取消请求仍会返回已取消的预约。
 
 ## Cancel a booking series
 

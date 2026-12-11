@@ -292,6 +292,9 @@ reschedule accepts the primary booker's seriesManageToken in private JSON, prefe
 Include start, ordinal and expectedRevision from series get. The move returns manageToken: null.
 To answer a pending host request, include rescheduleRequestId; repeating the same pick returns
 the saved booking even if its expectedRevision is now stale. Guest capabilities cannot move bookings.
+cancel accepts the primary booker's seriesManageToken to cancel just the specified ordinal. Include
+expectedRevision from series get and optionally reason. Include rescheduleRequestId to answer and
+safely replay a pending host request. Guest capabilities cannot cancel.
 series cancel accepts bookings or full keys. Pass seriesId for a series you host or the booker's
 private seriesManageToken in JSON, preferably over stdin. Include scope (all or following),
 fromOrdinal for following only, expectedRevision from series get, and a fresh random idempotencyKey.
@@ -577,13 +580,15 @@ export async function runCli(options: {
     if (routeToken) secrets.push(routeToken)
     let seriesManageToken: string | undefined
     if (
-      ['series get', 'series cancel', 'reschedule'].includes(args.command) &&
+      ['series get', 'series cancel', 'reschedule', 'cancel'].includes(args.command) &&
       Object.hasOwn(input, 'seriesManageToken')
     ) {
       const token = input.seriesManageToken
       if (typeof token !== 'string') throw new CliError('invalid_request')
       if (token.length !== 43 || !/^[A-Za-z0-9_-]{43}$/.test(token))
-        throw new CliError(args.command === 'reschedule' ? 'booking_not_found' : 'series_not_found')
+        throw new CliError(
+          args.command.startsWith('series ') ? 'series_not_found' : 'booking_not_found',
+        )
       seriesManageToken = token
       secrets.push(token)
     }

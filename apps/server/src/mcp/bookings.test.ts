@@ -1756,10 +1756,10 @@ describe.skipIf(!serverUrl)('MCP with real API keys and bookings', () => {
       )
     })
 
-    it(
-      'picks a requested series occurrence and replays the original input with admission off',
+    it.each(['reschedule_booking', 'cancel_booking'])(
+      '%s answers a requested occurrence and replays the original input with admission off',
       SERIALIZED,
-      async () => {
+      async (action) => {
         const target = await makeEvent(false)
         const [host, booker, reader] = await Promise.all([
           createKey(target.hostUserId, 'series host', undefined, 'bookings'),
@@ -1786,64 +1786,75 @@ describe.skipIf(!serverUrl)('MCP with real API keys and bookings', () => {
           seriesManageToken: manageToken,
           ordinal: member.ordinal,
           expectedRevision: revision,
-          start: '2026-11-09T10:00:00Z',
+          ...(action === 'reschedule_booking'
+            ? { start: '2026-11-09T10:00:00Z' }
+            : { reason: 'Plans changed' }),
           rescheduleRequestId: pendingReschedule.id,
         }
-        const move = 'reschedule_booking'
-        expect(errorOf(await call(move, input, reader.key)).error).toBe('insufficient_scope')
+        expect(errorOf(await call(action, input, reader.key)).error).toBe('insufficient_scope')
         for (const invalid of [
           { ...input, expectedRevision: undefined },
+          { ...input, ordinal: undefined },
           { ...input, manageToken },
           { ...input, bookingId: member.bookingId },
           { ...input, [manageToken]: true },
         ]) {
-          const response = await call(move, invalid, booker.key)
+          const response = await call(action, invalid, booker.key)
           expect(JSON.stringify(response).includes(manageToken)).toBe(false)
           expect(errorOf(response).error).toBe('invalid_request')
         }
-        expect(errorOf(await call(move, { ...input, ordinal: 3 }, booker.key))).toEqual({
+        expect(errorOf(await call(action, { ...input, ordinal: 3 }, booker.key))).toEqual({
           error: 'booking_not_found',
         })
-        const result = await call(move, input, booker.key)
+        const result = await call(action, input, booker.key)
         expect(JSON.stringify(result).includes(manageToken)).toBe(false)
-        const moved = ok<Booked>(result)
-        expect(moved).toMatchObject({
-          booking: { rescheduledFromId: member.bookingId },
-          manageToken: null,
-        })
-        expect(ok(await call(move, input, booker.key))).toEqual(moved)
+        const answer = ok(result)
+        if (action === 'reschedule_booking')
+          expect(answer).toMatchObject({
+            booking: { rescheduledFromId: member.bookingId },
+            manageToken: null,
+          })
+        else
+          expect(answer).toMatchObject({
+            id: member.bookingId,
+            status: 'cancelled',
+            cancelReason: 'Plans changed',
+          })
+        expect(ok(await call(action, input, booker.key))).toEqual(answer)
         expect(
-          errorOf(await call(move, { ...input, rescheduleRequestId: undefined }, booker.key)),
+          errorOf(await call(action, { ...input, rescheduleRequestId: undefined }, booker.key)),
         ).toEqual({
           error: 'series_changed',
         })
       },
     )
 
-    it('charges series and ordinary reschedules against the same per-user limit', async () => {
-      const limited = appWith({ manage: { limit: 1, windowSeconds: 60 } })
-      const start = '2026-11-09T10:00:00Z'
-      expect(
-        errorOf(
-          await call(
-            'reschedule_booking',
-            {
-              seriesManageToken: 'invalid',
-              ordinal: 1,
-              expectedRevision: '1',
-              start,
-            },
-            adaKey.key,
-            limited,
-          ),
-        ).error,
-      ).toBe('booking_not_found')
-      expect(
-        errorOf(
-          await call('reschedule_booking', { manageToken: 'invalid', start }, adaKey.key, limited),
-        ).error,
-      ).toBe('rate_limited')
-    })
+    it.each(['reschedule_booking', 'cancel_booking'])(
+      '%s charges series and ordinary invitee modes against the same per-user limit',
+      async (action) => {
+        const limited = appWith({ manage: { limit: 1, windowSeconds: 60 } })
+        const fields = action === 'reschedule_booking' ? { start: '2026-11-09T10:00:00Z' } : {}
+        expect(
+          errorOf(
+            await call(
+              action,
+              {
+                seriesManageToken: 'invalid',
+                ordinal: 1,
+                expectedRevision: '1',
+                ...fields,
+              },
+              adaKey.key,
+              limited,
+            ),
+          ).error,
+        ).toBe('booking_not_found')
+        expect(
+          errorOf(await call(action, { manageToken: 'invalid', ...fields }, adaKey.key, limited))
+            .error,
+        ).toBe('rate_limited')
+      },
+    )
 
     it('shares the single-booking cancellation limit', async () => {
       const limited = appWith({ manage: { limit: 1, windowSeconds: 60 } })

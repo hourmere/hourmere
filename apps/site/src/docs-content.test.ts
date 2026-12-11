@@ -587,6 +587,10 @@ describe('complete public documentation', () => {
         )?.[0]
         ?.trimEnd()
       expect(memberReschedulePolicy).toBeDefined()
+      const memberCancelPolicy = source
+        .match(/^### Cancel one occurrence with a series capability\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
+        ?.trimEnd()
+      expect(memberCancelPolicy).toBeDefined()
       const seriesCancellationPolicy = source
         .match(/^### Cancel recurring bookings\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
         ?.trimEnd()
@@ -646,6 +650,8 @@ describe('complete public documentation', () => {
           seriesReadPolicy,
           '',
           memberReschedulePolicy,
+          '',
+          memberCancelPolicy,
           '',
           seriesCancellationPolicy,
           '',

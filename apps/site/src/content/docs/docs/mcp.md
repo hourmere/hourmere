@@ -90,7 +90,7 @@ Series creation is a booking write on REST (both `booking-series` POSTs), MCP (`
 
 Series list and detail are booking reads. While recurring booking is off, they continue to serve existing series. With no visible series, list returns an empty page and detail returns `series_not_found`.
 
-Rescheduling one occurrence with a series capability is a booking write. The primary booker can use `reschedule_booking` (CLI `reschedule`) with `seriesManageToken`, `ordinal` and `expectedRevision` while new series admission is off.
+Rescheduling or cancelling one occurrence with a series capability is a booking write. The primary booker can use `reschedule_booking` or `cancel_booking` (CLI `reschedule` or `cancel`) with `seriesManageToken`, `ordinal` and `expectedRevision` while new series admission is off.
 
 Series cancellation is a booking write on REST (both series cancel POSTs), MCP (`cancel_booking_series`) and CLI (`series cancel`). Hosts and primary bookers can still cancel existing series while new series admission is off. Guest capabilities allow reads only.
 
@@ -170,6 +170,7 @@ Series cancellation is a booking write on REST (both series cancel POSTs), MCP (
 | `cancel_booking` | — | `cancel` | `full, bookings` |
 | `cancel_booking` | `host` | `cancel` | `full, bookings` |
 | `cancel_booking` | `manageToken` | `cancel` | `full, bookings` |
+| `cancel_booking` | `seriesManageToken` | `cancel` | `full, bookings` |
 | `list_bookings` | — | `list` | `full, read, bookings` |
 | `list_booking_series` | — | `series list` | `full, read, bookings` |
 | `get_booking_series` | — | `series get` | `full, read, bookings` |
@@ -596,6 +597,26 @@ An expired or replaced request, or a different answer, returns `reschedule_reque
 改期成功后仍使用同一令牌和序号。回应主持人的改期请求时传入 `rescheduleRequestId`，
 同一请求的相同选择可用原版本号安全重放。
 
+### Cancel one occurrence
+
+The primary booker can use `cancel_booking` with a `bookings` or `full` key
+to cancel one occurrence while new series admission is off. Supply the private
+`seriesManageToken`, the occurrence's `ordinal` and the latest `revision` from
+`get_booking_series` as `expectedRevision`. You can include a `reason`.
+The result is the cancelled booking. Other occurrences keep their current status.
+Guest tokens and unknown members return `booking_not_found`. The usual invitee
+cancel deadline and meeting start checks apply.
+
+For a pending host request, include its `pendingReschedule.id` as `rescheduleRequestId`.
+Replaying that cancellation returns the saved booking even with the original revision.
+A picked, replaced or expired request returns `reschedule_request_changed`. For
+`series_changed`, read the latest series before deciding whether to cancel.
+
+预约人通过 `cancel_booking` 传入私密的 `seriesManageToken`、场次序号
+`ordinal` 和最新版本号 `expectedRevision`，只取消该场次。访客令牌返回
+`booking_not_found`。回应主持人的改期请求时传入其 `rescheduleRequestId`，
+即使原版本号已过期，重放同一取消请求仍会返回已取消的预约。
+
 ### Cancel a booking series
 
 `cancel_booking_series` and `series cancel` require a `bookings` or `full` API key.
@@ -650,7 +671,7 @@ for update compatibility, editor steps, invitee selection and shared-rule limits
 | `find_available_slots` | A booking page's `handle`, `slug`, `startDate`, `endDate`, `timeZone`; returns event details and slots. Dates span at most 62 days inclusive. |
 | `create_booking` | `handle`, `slug`, a returned slot's `start`, `invitee`, and an optional `idempotencyKey`; returns the booking and manage token. |
 | `reschedule_booking` | New `start` and one of `bookingId`, `manageToken` or `seriesManageToken`. Series moves require `ordinal` and `expectedRevision`. Host and series moves return a null token. |
-| `cancel_booking` | Either a hosted `bookingId` or an invitee `manageToken`; cancels the booking. |
+| `cancel_booking` | One of `bookingId`, `manageToken` or `seriesManageToken`. Series cancellations also require `ordinal` and `expectedRevision`. Returns the cancelled booking. |
 | `get_group_occurrence_attendees` | `occurrenceId`; returns authorized seat holders, answers, status and no-show state. |
 | `cancel_group_occurrence` | `occurrenceId` and optional `reason`; cancels all active seats of a hosted future occurrence. |
 | `list_bookings` | Lists bookings hosted by the key owner in its organization, with pagination. `order` defaults to `asc`; use `desc` for newest first and keep it unchanged between pages. `status: "cancelled"` gives the cancelled view; `q` searches invitee name, invitee email and event type title. |
@@ -805,7 +826,7 @@ connect.
 every MCP request; beyond it, **429** with `Retry-After`. Tools that act on public booking
 pages are also limited per user, all of their keys together, with the numbers the public
 endpoints apply per address: `find_available_slots` 120 a minute, `create_booking` 10,
-`reschedule_booking` (by host ID, manage token or series token) and `cancel_booking` by manage token 30 together. Beyond those, the tool
+`reschedule_booking` (by host ID, manage token or series token) and `cancel_booking` by manage token or series token 30 together. Beyond those, the tool
 answers `rate_limited` (see [Errors](#errors)).
 
 ## OAuth 2.1 connectors
@@ -956,7 +977,7 @@ parts of its link, `https://<host>/<handle>/<slug>`.
 | `generate_open_time_snippet` | Earliest open alternatives with direct booking links and localized text/HTML for an email draft; owner/admin only, no reservation | read-only |
 | `create_booking` | Books a slot for an invitee; returns the booking and its `manageToken` | open world |
 | `reschedule_booking` | Moves a hosted booking (`bookingId`), an invitee booking (`manageToken`), or a booker’s series occurrence (`seriesManageToken`, `ordinal`, `expectedRevision`) | destructive, open world |
-| `cancel_booking` | Cancels a booking you host (`bookingId`) or one you made (`manageToken`) | destructive, idempotent, open world |
+| `cancel_booking` | Cancels a hosted booking (`bookingId`), an invitee booking (`manageToken`), or a booker’s series occurrence (`seriesManageToken`, `ordinal`, `expectedRevision`) | destructive, idempotent, open world |
 | `list_bookings` | Bookings you host in the key's organization, by start time, a page at a time; optional status filter and search | read-only |
 
 Configuration discovery starts with `whoami` and `get_profile`. `list_event_types` includes
@@ -1078,7 +1099,7 @@ fields are those of the REST API (`/api/v1/openapi.json`). Results come as
   booking chain (default five, configured by `BOOKING_MAX_INVITEE_RESCHEDULES`; zero
   disables them). `booking_reschedule_limit` means contact the host to change it again.
   Cancellation remains available. Host moves are unlimited and do not consume the budget.
-- **Change deadlines:** with `manageToken`, `reschedule_booking` and `cancel_booking` fail
+- **Change deadlines:** with `manageToken` or `seriesManageToken`, `reschedule_booking` and `cancel_booking` fail
   with `booking_reschedule_deadline_passed` or `booking_cancel_deadline_passed` from the
   booking's [deadline](/docs/change-deadlines) on; the invitee should contact the host.
   Calls with `bookingId` are not limited.

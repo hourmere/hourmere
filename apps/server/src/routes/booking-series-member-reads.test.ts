@@ -373,7 +373,7 @@ describe.skipIf(!serverUrl)('series-mode member reads on PostgreSQL', () => {
   it('denies guest writes and checks retained membership on the current booking for both reads', async () => {
     const api = app()
     for (const [action, body] of [
-      ['cancel', {}],
+      ['cancel', { ordinal: 2, expectedRevision: '2' }],
       ['reschedule', { start: slotStart, ordinal: 2, expectedRevision: '2' }],
     ] as const) {
       const response = await api.request(`${path}/${action}`, {

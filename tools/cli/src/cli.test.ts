@@ -628,39 +628,47 @@ describe('CLI transport and arguments', () => {
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
-  it.each([false, true])(
-    'passes the series occurrence pick over stdin and redacts its capability (output file %s)',
-    async (file) => {
+  it.each([
+    ['reschedule', false],
+    ['reschedule', true],
+    ['cancel', false],
+    ['cancel', true],
+  ] as const)(
+    'passes a series occurrence %s over stdin and redacts its capability (output file %s)',
+    async (command, file) => {
       const input = {
         ordinal: 2,
         expectedRevision: '7',
-        start: '2026-11-09T10:00:00Z',
+        ...(command === 'reschedule'
+          ? { start: '2026-11-09T10:00:00Z' }
+          : { reason: 'Unavailable' }),
         rescheduleRequestId: '00000000-0000-4000-8000-000000000001',
       }
-      const path = file ? join(await dir(), 'series-pick.json') : undefined
+      const path = file ? join(await dir(), 'series-answer.json') : undefined
       const fetcher = vi.fn<typeof fetch>(async (url, init) => {
         expect(String(url)).toBe('https://hourmere.example/mcp')
         const {
           name,
           arguments: { seriesManageToken, ...args },
         } = JSON.parse(String(init?.body)).params
-        expect(name).toBe('reschedule_booking')
+        expect(name).toBe(`${command}_booking`)
         expect(seriesManageToken === TOKEN).toBe(true)
         expect(args).toEqual(input)
-        return response({ booking: { title: `echo ${TOKEN}` }, manageToken: null })
+        const booking = { title: `echo ${TOKEN}` }
+        return response(command === 'reschedule' ? { booking, manageToken: null } : booking)
       })
       const result = await run(
-        ['reschedule', '--input', '-', ...(path ? ['--output', path] : [])],
+        [command, '--input', '-', ...(path ? ['--output', path] : [])],
         { ...input, seriesManageToken: TOKEN },
         { fetch: fetcher },
       )
       expect(result.code).toBe(0)
       const output = path ? await readFile(path, 'utf8') : result.stdout
       expect(output.includes(TOKEN)).toBe(false)
-      expect(JSON.parse(output)).toEqual({
-        booking: { title: 'echo [redacted]' },
-        manageToken: null,
-      })
+      const booking = { title: 'echo [redacted]' }
+      expect(JSON.parse(output)).toEqual(
+        command === 'reschedule' ? { booking, manageToken: null } : booking,
+      )
       expect(fetcher).toHaveBeenCalledTimes(1)
     },
   )
@@ -718,8 +726,8 @@ describe('CLI transport and arguments', () => {
   it('detects removed cancellation capability redaction in a CLI source copy', async () => {
     const copy = guardCopy(
       sourceCopy([
-        "['series get', 'series cancel', 'reschedule'].includes(args.command)",
-        "['series get', 'reschedule'].includes(args.command)",
+        "['series get', 'series cancel', 'reschedule', 'cancel'].includes(args.command)",
+        "['series get', 'reschedule', 'cancel'].includes(args.command)",
       ]),
     )
     for (const privateFile of [false, true]) {
