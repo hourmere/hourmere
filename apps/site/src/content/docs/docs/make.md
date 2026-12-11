@@ -64,11 +64,11 @@ The Make recipes do not offer `workflow.executed`.
 
 | Event | Make recipe | Additional payload fields |
 | --- | --- | --- |
-| `booking.created` | [Google Sheets row](https://github.com/hourmere/hourmere/blob/main/tools/make-templates/booking-created-sheets.md) | None |
-| `booking.cancelled` | [Slack message](https://github.com/hourmere/hourmere/blob/main/tools/make-templates/booking-cancelled-slack.md) | None |
-| `booking.rescheduled` | None | None |
-| `booking.reschedule_requested` | None | `data.requestId` |
-| `booking.reschedule_request_expired` | None | `data.requestId` |
+| `booking.created` | [Google Sheets row](https://github.com/hourmere/hourmere/blob/main/tools/make-templates/booking-created-sheets.md) | `data.seriesId`, `data.seriesOrdinal` |
+| `booking.cancelled` | [Slack message](https://github.com/hourmere/hourmere/blob/main/tools/make-templates/booking-cancelled-slack.md) | `data.seriesId`, `data.seriesOrdinal` |
+| `booking.rescheduled` | None | `data.seriesId`, `data.seriesOrdinal` |
+| `booking.reschedule_requested` | None | `data.requestId`, `data.seriesId`, `data.seriesOrdinal` |
+| `booking.reschedule_request_expired` | None | `data.requestId`, `data.seriesId`, `data.seriesOrdinal` |
 | `booking.attendee_no_show_changed` | None | `data.attendeeId`, `data.noShowMarkedAt`, `data.noShowMarkedBy` |
 
 To build your own scenario for another event, register only that event, reuse the

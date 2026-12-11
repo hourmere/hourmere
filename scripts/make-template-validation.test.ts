@@ -105,16 +105,20 @@ type BookingRow = {
   status: string
   source: string
   rescheduled_from_id: string | null
+  seriesId: string | null
+  seriesOrdinal: number | null
 }
 async function captureDelivery(row: BookingRow, notify: (trx: Db) => Promise<void>) {
   const deliveries: Row[] = []
   const db = syntheticDb(({ sql, parameters }) => {
     // isImportedBooking: the synthetic booking is not imported.
     if (/^\s*WITH RECURSIVE connected/.test(sql)) return []
-    const select = sql.match(/^select (.+) from "bookings" where "id" = \$1$/)
+    const select = sql.match(
+      /^select (.+) from "bookings" as "b" left join "booking_series_occurrences" as "o" on .+ where "b"\."id" = \$1$/,
+    )
     if (select) {
       // A column the row lacks would read as undefined and vanish from the JSON payload.
-      const columns = (select[1] ?? '').split(', ').map((column) => column.replace(/^"|"$/g, ''))
+      const columns = (select[1] ?? '').split(', ').map((column) => column.match(/"([^"]+)"$/)?.[1])
       if (columns.sort().join() !== Object.keys(row).sort().join())
         throw new Error(
           `Webhook capture selects bookings columns ${columns.join(', ')}; update the Make derivation rows`,
@@ -236,6 +240,8 @@ for (const [change, status, timings, notify] of changes)
               status,
               source,
               rescheduled_from_id: predecessor,
+              seriesId: null,
+              seriesOrdinal: null,
             },
             notify,
           )
@@ -1067,8 +1073,8 @@ describe('Make manual recipe artifacts', () => {
       [
         site,
         site.replace(
-          '| `booking.reschedule_requested` | None | `data.requestId` |',
-          '| `booking.reschedule_requested` | None | `data.attendeeId` |',
+          /^(\| `booking\.reschedule_requested` \| None \| )`data\.requestId`/m,
+          '$1`data.attendeeId`',
         ),
         'unknown webhook payload field',
       ],
