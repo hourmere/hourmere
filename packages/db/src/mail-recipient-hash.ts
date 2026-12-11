@@ -3,7 +3,14 @@ import { createHmac } from 'node:crypto'
 export function mailRecipientHash(
   email: string,
   secret: string,
-  purpose: 'booking' | 'sign-in' | 'invitation' | 'mailbox-proof' | 'workflow' | 'mail-feedback',
+  purpose:
+    | 'booking'
+    | 'sign-in'
+    | 'invitation'
+    | 'mailbox-proof'
+    | 'workflow'
+    | 'mail-feedback'
+    | 'calendar-reply-notice',
 ): Buffer {
   // Keep each purpose separate and derive the key independently from other uses of the auth secret.
   const key = createHmac('sha256', secret)

@@ -883,7 +883,7 @@ export interface paths {
         };
         /**
          * A booking the caller hosts
-         * @description A current host in the booking organization can read the booking and any stored routing snapshot. API keys require read, bookings or full scope. Stored snapshots remain readable while routing forms are off.
+         * @description A current host in the booking organization can read any stored routing snapshot and, when available, attendee calendar replies to the current invitation revision. API keys require read, bookings or full scope. Stored snapshots remain readable while routing forms are off.
          */
         get: operations["getBooking"];
         put?: never;
@@ -8788,6 +8788,13 @@ export interface components {
             status: "ok" | "degraded";
         };
         HostBooking: components["schemas"]["Booking"] & {
+            /** @description The invitee first, then guests */
+            attendees?: components["schemas"]["HostBookingAttendee"][];
+            /**
+             * @description Present when the caller can see calendar replies for this invitation revision.
+             * @enum {boolean}
+             */
+            calendarRepliesEnabled?: true;
             payment?: {
                 amountMinor: number;
                 currency: string;
@@ -8799,6 +8806,19 @@ export interface components {
                 stripeDashboardUrl?: string;
             };
             routing?: components["schemas"]["BookingRouting"];
+        };
+        HostBookingAttendee: components["schemas"]["Attendee"] & {
+            /** @description Calendar RSVP intent. Null when unavailable or no reply is recorded. */
+            calendarReply: {
+                /**
+                 * Format: date-time
+                 * @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix.
+                 * @example 2026-11-02T09:00:00.000Z
+                 */
+                repliedAt: string;
+                /** @enum {string} */
+                status: "accepted" | "declined" | "tentative";
+            } | null;
         };
         Instance: {
             automaticGoogleMeet?: boolean;

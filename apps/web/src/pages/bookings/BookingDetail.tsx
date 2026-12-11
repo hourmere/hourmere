@@ -56,11 +56,19 @@ import { RequestReschedule } from './RequestReschedule.tsx'
 import { RescheduleBooking } from './RescheduleBooking.tsx'
 
 type Question = Schemas['Question']
+type CalendarReply = NonNullable<Schemas['HostBooking']['attendees'][number]['calendarReply']>
+
+const CALENDAR_REPLY_LABELS = {
+  accepted: 'Accepted',
+  declined: 'Declined',
+  tentative: 'Tentative',
+} as const satisfies Record<CalendarReply['status'], string>
 
 interface Loaded {
   booking: Booking
   routing: Schemas['BookingRouting'] | undefined
   payment: Schemas['HostBooking']['payment']
+  calendarReplies: ReadonlyMap<string, CalendarReply> | undefined
   /** The event type's questions, for labelling answers; [] if it is gone. */
   questions: Question[]
   timeZone: string
@@ -189,7 +197,15 @@ function BookingDetail({
       ])
       if (detail === 'missing' || detail === 'resolve') return detail
       // Keep the original snapshot separate from the booking updated by mutation and list responses.
-      const { routing, payment, ...booking } = detail
+      const { routing, payment, calendarRepliesEnabled, ...booking } = detail
+      const calendarReplies = calendarRepliesEnabled ? new Map<string, CalendarReply>() : undefined
+      if (calendarReplies) {
+        for (const attendee of booking.attendees) {
+          if (attendee.id && attendee.calendarReply) {
+            calendarReplies.set(attendee.id, attendee.calendarReply)
+          }
+        }
+      }
       let questions: Question[] = booking.questions ?? []
       if (booking.eventTypeId && !booking.questions) {
         // The event type may have been deleted since, or belong to another organization's
@@ -205,7 +221,7 @@ function BookingDetail({
           if (signal.aborted) throw err
         }
       }
-      return { booking, routing, payment, questions, ...hostZone(profile) }
+      return { booking, routing, payment, calendarReplies, questions, ...hostZone(profile) }
     },
     [id],
   )
@@ -254,6 +270,7 @@ function BookingView({
   booking: initial,
   routing,
   payment: initialPayment,
+  calendarReplies,
   questions,
   timeZone,
   fromProfile,
@@ -302,6 +319,29 @@ function BookingView({
   const cancelled = booking.status === 'cancelled'
   const rescheduled = cancelled && Boolean(booking.rescheduledToId)
   const started = new Date(booking.start).getTime() <= Date.now()
+
+  function attendeeCalendarReply(attendeeId: string | undefined) {
+    if (!calendarReplies || cancelled) return null
+    const reply = attendeeId ? calendarReplies.get(attendeeId) : undefined
+    const time = reply && format.dateTime(reply.repliedAt)
+    return (
+      <>
+        <br />
+        <span className="muted">
+          {reply && time ? (
+            <UserContentMessage
+              message="Calendar reply: {status} ({time})"
+              values={{ time }}
+              otherValues={{ status: t(CALENDAR_REPLY_LABELS[reply.status]) }}
+              renderValues={{ time: <time dateTime={reply.repliedAt}>{time}</time> }}
+            />
+          ) : (
+            t('Calendar reply: no response recorded')
+          )}
+        </span>
+      </>
+    )
+  }
 
   // Answers in the order of the questions, then any the event type no longer asks.
   const labels = new Map(questions.map((q) => [q.id, q.label]))
@@ -560,6 +600,7 @@ function BookingView({
                       ),
                     })}
                 </span>
+                {attendeeCalendarReply(invitee.id)}
               </>
             ) : (
               <span className="muted">{t('Unknown')}</span>
@@ -572,7 +613,7 @@ function BookingView({
             ) : (
               <ul className="plain-list">
                 {guests.map((g) => (
-                  <li key={g.email}>
+                  <li key={g.id ?? g.email}>
                     <bdi>{g.name}</bdi>
                     <span className="muted">
                       <UserContentMessage
@@ -581,6 +622,7 @@ function BookingView({
                         renderValues={{ detail: <bdi dir="ltr">{g.email}</bdi> }}
                       />
                     </span>
+                    {attendeeCalendarReply(g.id)}
                   </li>
                 ))}
               </ul>

@@ -174,4 +174,9 @@ export const bookings = {
     '无法确认取消结果。请重试以查询结果。',
   'This series is unavailable in the current space.': '当前空间无法访问此系列预约。',
   'Could not load the booking series.': '无法加载此系列预约。',
+  // Calendar replies
+  Accepted: '已接受',
+  Tentative: '暂定',
+  'Calendar reply: {status} ({time})': '日历回复：{status}（{time}）',
+  'Calendar reply: no response recorded': '日历回复：暂无回复记录',
 } as const

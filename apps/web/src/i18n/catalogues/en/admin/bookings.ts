@@ -180,4 +180,9 @@ export const bookings = {
   'This series is unavailable in the current space.':
     'This series is unavailable in the current space.',
   'Could not load the booking series.': 'Could not load the booking series.',
+  // Calendar replies
+  Accepted: 'Accepted',
+  Tentative: 'Tentative',
+  'Calendar reply: {status} ({time})': 'Calendar reply: {status} ({time})',
+  'Calendar reply: no response recorded': 'Calendar reply: no response recorded',
 } as const
