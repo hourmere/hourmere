@@ -121,12 +121,14 @@ export function meetingPollHostRoutes(
   deps: ServiceDeps & {
     publicUrl: string
     meetingPollSecret?: string | undefined
+    calendarReplyOrganizer?: MeetingPollHostContext['calendarReplyOrganizer']
     notify?: BookingNotifier | undefined
   },
 ): RouteModule {
   const context = (principal: Principal): MeetingPollHostContext => ({
     ...serviceContext(deps, principal),
     meetingPollSecret: deps.meetingPollSecret ?? '',
+    calendarReplyOrganizer: deps.calendarReplyOrganizer,
     notify: deps.notify,
   })
   const writeContext = (principal: Principal, expectedOrganizationId: string | undefined) => ({

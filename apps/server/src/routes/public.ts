@@ -584,6 +584,7 @@ export interface PublicRoutesDeps extends RecurringBookingAdmissionDeps {
   waitlistSecret?: string | undefined
   publicUrl?: string | undefined
   successRedirectPolicy?: PublicContext['successRedirectPolicy']
+  calendarReplyOrganizer?: PublicContext['calendarReplyOrganizer']
   automaticMeet?: boolean | undefined
   smsRemindersAvailable?: boolean | undefined
   automaticZoom?: boolean | undefined
@@ -618,6 +619,7 @@ export function publicRoutes({
   automaticZoom,
   microsoftCalendarEnabled,
   successRedirectPolicy,
+  calendarReplyOrganizer,
   waitlistSecret,
   smtpConfigured,
   publicUrl = 'http://localhost:3000',
@@ -641,6 +643,7 @@ export function publicRoutes({
     automaticZoom,
     microsoftCalendarEnabled,
     successRedirectPolicy,
+    calendarReplyOrganizer,
     waitlistSecret,
     smtpConfigured,
     recurringBookingsEnabled,

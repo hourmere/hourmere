@@ -139,6 +139,38 @@ describe.skipIf(!serverUrl)('atomic recurring booking creation on PostgreSQL', (
       .executeTakeFirstOrThrow()
   }
 
+  it('does not mark series roots eligible for calendar replies while enabled', async () => {
+    const { page } = await personal()
+    const series = await createPublicBookingSeries(
+      {
+        db,
+        now,
+        calendarReplyOrganizer: {
+          secret: 'synthetic-series-reply-organizer-secret',
+          domain: 'replies.example.test',
+          localPart: 'rsvp',
+        },
+      },
+      seriesRequest(page),
+      recurring,
+    )
+    const roots = await db
+      .selectFrom('bookings')
+      .select(['calendar_reply_eligible', 'calendar_reply_token_digest'])
+      .where(
+        'id',
+        'in',
+        series.occurrences.map(({ bookingId }) => bookingId),
+      )
+      .execute()
+    expect(roots).toEqual(
+      Array.from({ length: 3 }, () => ({
+        calendar_reply_eligible: false,
+        calendar_reply_token_digest: null,
+      })),
+    )
+  })
+
   async function personal(bufferAfterMinutes = 0) {
     const host = await fixtures.host({ timeZone })
     await fixtures.schedule(host.userId, { timeZone })

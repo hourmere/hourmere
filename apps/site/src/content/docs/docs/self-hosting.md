@@ -1325,7 +1325,7 @@ booking through the HTTPS hostname.
 
 Hourmere sends invitations with `RSVP=FALSE` and has no automatic two-way calendar sync.
 Gmail can still offer Yes/No/Maybe and send replies to the pinned calendar organizer,
-`MAIL_FROM` for new bookings. Older bookings keep their original organizer, which may be
+normally `MAIL_FROM` for new bookings. Older bookings keep their original organizer, which may be
 the host's mailbox. Reply-To controls ordinary email replies, not calendar responses.
 Declining in a calendar neither cancels the booking nor automatically notifies its host.
 

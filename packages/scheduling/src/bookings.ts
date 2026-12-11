@@ -4,6 +4,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { parsePersistedApiKeyMetadata } from '@hourmere/auth'
 import {
+  calendarReplyEligibilityAtCreation,
   type Database,
   type Db,
   importedBookingIds,
@@ -32,6 +33,10 @@ import {
 import { latestBookingId } from './booking-chain.ts'
 import { bookingPageQuery, encodeBookingCursor, type ListBookingsInput } from './booking-page.ts'
 import { type HostBookingPayment, readBookingPayment } from './booking-payment-details.ts'
+import {
+  type CalendarReplyOrganizerConfig,
+  stageCalendarReplyOrganizer,
+} from './calendar-reply-organizer.ts'
 import {
   assertInviteeChangeOpen,
   type ChangeCutoffs,
@@ -1070,6 +1075,7 @@ export async function requireOfferedSlot(
 }
 
 interface NewBooking {
+  calendarReplyOrganizer?: CalendarReplyOrganizerConfig | undefined
   paymentHoldExpiresAt?: string | undefined
   groupSlotId?: string | undefined
   id?: string | undefined
@@ -1110,10 +1116,25 @@ export async function insertBooking(
 ): Promise<{ id: string; manageToken: string | null }> {
   const { token, hash } =
     b.manageTokenHash === undefined ? newManageToken() : { token: null, hash: b.manageTokenHash }
+  const replyConfig =
+    !b.seriesOccurrenceId && !b.groupSlotId && !b.rescheduledFromId && b.source !== 'import'
+      ? b.calendarReplyOrganizer
+      : undefined
+  const bookingId =
+    b.id ??
+    (replyConfig &&
+      (await db.selectNoFrom(sql<string>`uuidv7()`.as('id')).executeTakeFirstOrThrow()).id)
+  const replyOrganizer =
+    replyConfig && bookingId
+      ? stageCalendarReplyOrganizer(replyConfig, {
+          bookingRootId: bookingId,
+          organizationId: b.organizationId,
+        })
+      : undefined
   const { id } = await db
     .insertInto('bookings')
     .values({
-      ...(b.id && { id: b.id }),
+      ...(bookingId && { id: bookingId }),
       ...(b.seriesOccurrenceId && { series_occurrence_id: b.seriesOccurrenceId }),
       status: b.paymentHoldExpiresAt ? 'pending_payment' : 'confirmed',
       payment_hold_expires_at: b.paymentHoldExpiresAt ?? null,
@@ -1139,9 +1160,13 @@ export async function insertBooking(
       idempotency_key: b.idempotency?.key ?? null,
       idempotency_fingerprint: b.idempotency?.fingerprint ?? null,
       rescheduled_from_id: b.rescheduledFromId ?? null,
+      ...(replyOrganizer && calendarReplyEligibilityAtCreation(replyOrganizer.tokenDigest)),
       required_host_user_ids: [...b.hostUserIds].sort(),
       hosts_use_default_schedule: b.hostsUseDefaultSchedule,
-      notification_snapshot: JSON.stringify(b.notificationSnapshot),
+      notification_snapshot: JSON.stringify({
+        ...b.notificationSnapshot,
+        ...(replyOrganizer && { calendarReplyOrganizer: replyOrganizer.protectedOrganizer }),
+      }),
       sms_reminders_enabled: b.smsRemindersEnabled ?? false,
       ...cutoffColumns(b.changeCutoffs),
     })
@@ -2109,6 +2134,7 @@ async function createBookingInTransaction(
   const location = groupSlot ? groupSlot.location : choice.location
   const { id, manageToken } = await insertBooking(trx, {
     successRedirect,
+    calendarReplyOrganizer: ctx.calendarReplyOrganizer,
     groupSlotId: groupSlot?.id,
     id: seriesOccurrence?.bookingId,
     seriesOccurrenceId: seriesOccurrence?.occurrenceId,

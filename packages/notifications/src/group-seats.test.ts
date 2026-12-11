@@ -3,6 +3,7 @@ import { createDb, type Db } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import type { MailMessage } from '@hourmere/mail'
 import { createNotificationSnapshot } from '@hourmere/scheduling/notification-settings'
+import ICAL from 'ical.js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   groupFixture,
@@ -21,6 +22,23 @@ import { deliverScheduledBookingEmail, enqueueScheduledBookingEmails } from './s
 
 const serverUrl = process.env.DATABASE_URL
 const now = Temporal.Instant.from('2031-12-30T10:00:00Z')
+
+function expectCalendarOrganizer(
+  message: MailMessage | undefined,
+  method: 'REQUEST' | 'CANCEL',
+  senderEmail: string,
+) {
+  const content = message?.attachments?.[0]?.content
+  if (content === undefined) throw new Error('Missing group seat calendar attachment')
+  const calendar = new ICAL.Component(ICAL.parse(content))
+  expect(calendar.getFirstPropertyValue('method')).toBe(method)
+  expect(
+    calendar.getFirstSubcomponent('vevent')?.getFirstPropertyValue('organizer') ===
+      `mailto:${senderEmail}`,
+    'group seat calendar uses MAIL_FROM',
+  ).toBe(true)
+}
+
 describe.skipIf(!serverUrl)('group seat mail privacy', () => {
   let owned: TestDatabase, db: Db
   beforeAll(async () => {
@@ -79,6 +97,8 @@ describe.skipIf(!serverUrl)('group seat mail privacy', () => {
     expect(JSON.stringify(secondMail)).not.toContain('First attendee private name')
     expect(firstMail?.attachments?.[0]?.content).toContain(`UID:${first}@hourmere`)
     expect(secondMail?.attachments?.[0]?.content).toContain(`UID:${second}@hourmere`)
+    expectCalendarOrganizer(firstMail, 'REQUEST', deps.mailer.senderEmail)
+    expectCalendarOrganizer(secondMail, 'REQUEST', deps.mailer.senderEmail)
     expect(firstMail?.text).toMatch(/#token=/)
     expect(firstMail?.text.match(/#token=([^&]+)/)?.[1]).not.toBe(
       secondMail?.text.match(/#token=([^&]+)/)?.[1],
@@ -99,9 +119,11 @@ describe.skipIf(!serverUrl)('group seat mail privacy', () => {
     await sendBookingNotification(deps, first, 'cancelled')
     expect(messages).toHaveLength(2)
     expect(JSON.stringify(messages)).not.toContain(b?.attendees[0]?.email)
-    expect(
-      messages.find((m) => m.to === a?.attendees[0]?.email)?.attachments?.[0]?.content,
-    ).toContain('METHOD:CANCEL')
+    expectCalendarOrganizer(
+      messages.find((m) => m.to === a?.attendees[0]?.email),
+      'CANCEL',
+      deps.mailer.senderEmail,
+    )
     expect(
       (await owned.pool.query('SELECT state,active_seats FROM group_slots WHERE id=$1', [slot]))
         .rows,

@@ -1,6 +1,7 @@
 import type { Principal } from '@hourmere/auth'
 import type { PaymentProviderAvailability } from '@hourmere/core/payment'
 import type { Db } from '@hourmere/db'
+import type { CalendarReplyOrganizerConfig } from './calendar-reply-organizer.ts'
 import type { RecurringBookingAdmissionDeps } from './recurring-admission.ts'
 import type { SuccessRedirectPolicy } from './success-redirect.ts'
 
@@ -54,6 +55,8 @@ export interface ServiceContext extends RecurringBookingAdmissionDeps {
   requestId?: string | undefined
   /** Explicit operator SMS capability; defaults off. */
   smsRemindersAvailable?: boolean | undefined
+  /** Present only when trusted server configuration enables new reply organizers. */
+  calendarReplyOrganizer?: CalendarReplyOrganizerConfig | undefined
   paidBookingAvailability?: PaymentProviderAvailability | undefined
   /** Host-written follow-up body text; enabled unless the operator explicitly disables it. */
   followUpHostNotesEnabled?: boolean | undefined
@@ -86,6 +89,7 @@ export interface PublicContext extends RecurringBookingAdmissionDeps {
   /** Immutable team IDs the operator has opted into the public homepage catalog. */
   teamPublicHomeOrganizationIds?: readonly string[] | undefined
   smsRemindersAvailable?: boolean | undefined
+  calendarReplyOrganizer?: CalendarReplyOrganizerConfig | undefined
   /** In-process SCIM resource capability. Defaults off. */
   scimResourcesEnabled?: boolean | undefined
   /** Whether trusted server configuration enables SMTP; waitlist enrollment needs mail. */

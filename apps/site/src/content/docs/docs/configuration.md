@@ -185,6 +185,14 @@ the server process trusts. `http://keycloak:8080` is refused even when listed. S
 | `MAIL_FROM` | Unset | Required with SMTP, for example `Hourmere <bookings@example.com>`. Use a sender your SMTP provider accepts that can also receive calendar replies; see the requirements below. |
 | `MAIL_WEBHOOK_SECRET` | Unset | 16–1024 printable ASCII characters without whitespace. Set on web and worker to enable `POST /api/mail/zeptomail/events` and suppression checks. After adding the webhook, enter the same value under **Authentication Key** in the Agent's **Webhooks** tab. Hourmere acknowledges unsigned callbacks without recording them. An empty value disables the endpoint and suppression checks. See [Zoho CPaaS email feedback](/docs/self-hosting#zoho-cpaas-email-feedback). |
 | `MAIL_SUPPRESSION_ADMIN_TOKEN` | Unset | Separate instance operator bearer token for listing and removing suppressed addresses. Use 32–128 URL-safe characters (for example, the output of a separate `openssl rand -hex 32`). Set it on the web or combined process with `MAIL_WEBHOOK_SECRET`. See [manage suppressed email addresses](/docs/troubleshooting#manage-suppressed-email-addresses). |
+| `CALENDAR_REPLIES_ENABLED` | `false` | Give eligible new bookings a dedicated calendar reply organizer for adapter testing. Requires SMTP. Keep it off for live mail until the receiving path is ready and tested. |
+| `CALENDAR_REPLY_DOMAIN` | Unset | Dedicated envelope recipient domain for calendar responses. Required when enabled. |
+| `CALENDAR_REPLY_LOCAL_PART` | `rsvp` | Mailbox prefix before `+token`, up to 41 ASCII characters. The domain and prefix together must fit within 230 characters. |
+| `CALENDAR_REPLY_INGRESS_SECRET` | Unset | Random adapter signing secret. Use 32–1024 printable ASCII characters without whitespace, such as the output of `openssl rand -hex 32`. Required when ingress is enabled. |
+| `CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS` | Unset | Optional previous adapter signing secret during rotation. Use 32–1024 printable ASCII characters without whitespace and a value different from the current secret. |
+| `CALENDAR_REPLY_TRUSTED_AUTHSERV_ID` | Unset | Identifier used by the trusted receiver in its Authentication-Results header. Required when ingress is enabled. |
+| `CALENDAR_REPLY_MAX_BYTES` | `1048576` | Raw email request limit in bytes. Choose a positive whole number up to 1 MiB. |
+| `CALENDAR_REPLY_RSVP_TRUE` | `false` | Reserved for future invitation delivery after real-client acceptance. |
 | `BOOKING_MAX_INVITEE_RESCHEDULES` | `5` | Maximum invitee-initiated reschedules across one booking chain, including through old email links. `0` disables invitee rescheduling. Hosts may still reschedule; cancellation remains available. |
 | `SLOT_SNIPPETS_ENABLED` | `false` | Enable the saved-event open-times picker and [agent snippet generation](/docs/open-time-snippets) through REST, MCP and CLI. Available in full to self-hosters. Enable only after public direct-slot booking pages are deployed on this same instance. Generation creates no reservation. |
 | `FOLLOW_UP_HOST_NOTES_ENABLED` | `true` | Permit host-written follow-up notes. `false` rejects notification writes containing notes and omits notes from all outgoing follow-ups, including existing booking snapshots. Set identically on web and worker. Hourmere Cloud must set `false` until reviewed host-text abuse controls are implemented. |
@@ -238,7 +246,7 @@ delivery attempt before SMTP. A failed or crashed attempt retains that reservati
 Team invitation delivery requires configured SMTP; the sensitive log transport never
 prints the invitation body or usable link and never reports SMTP acceptance.
 
-`MAIL_FROM` is the organizer for new calendar invitations. Avoid a Gmail or Google Workspace
+By default, `MAIL_FROM` is the organizer for new calendar invitations. Avoid a Gmail or Google Workspace
 address, or any other address registered as a Google account: Gmail may treat it as a Google
 organizer (unconfirmed). The mailbox must receive mail because calendar RSVP replies go to
 it, independently of the email's Reply-To; a no-reply address that rejects mail bounces those
@@ -248,6 +256,13 @@ automatically notify its host. Use Cancel booking in Hourmere or the original em
 cancellation link. Keep the mailbox monitored and archive replies for manual host contact;
 see the [calendar-reply runbook](/docs/self-hosting#handle-calendar-replies) for a fixed
 single-host forwarding option and its multi-host limitation.
+
+On a test instance with calendar replies enabled, new eligible bookings use dedicated reply
+addresses. Existing bookings keep their organizers. Disabling the setting stops assigning
+new reply addresses. Existing reply organizers still need their receiving domain, valid SMTP
+configuration and the same `BETTER_AUTH_SECRET` so updates and cancellations can reuse them.
+
+在启用日历回复的测试实例中，符合条件的新预订使用专用回复地址。已有预订沿用其组织者地址。关闭此设置后，系统停止分配新的回复地址。为确保改期和取消继续使用原地址，请保留接收域名、有效的 SMTP 配置和原有的 `BETTER_AUTH_SECRET`。
 
 For missing mail or spam placement, follow [email troubleshooting](/docs/troubleshooting#sign-in-emails-do-not-arrive-or-go-to-spam).
 

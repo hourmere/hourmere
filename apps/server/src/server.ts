@@ -324,6 +324,7 @@ export function productRoutes({
   routingFormsEnabled: routingEnabled = false,
   successRedirectAllowIpHosts = false,
   successRedirectPolicy = { publicUrl, allowIpHosts: successRedirectAllowIpHosts },
+  calendarReplyOrganizer,
   bookingMaxInviteeReschedules,
   bookingExportMaxConcurrent,
   teamBookingBulk,
@@ -386,6 +387,7 @@ export function productRoutes({
   ownershipTransfer?: OwnershipTransferDeps | undefined
   successRedirectAllowIpHosts?: boolean
   successRedirectPolicy?: ServiceContext['successRedirectPolicy']
+  calendarReplyOrganizer?: ServiceContext['calendarReplyOrganizer']
   bookingMaxInviteeReschedules?: number | undefined
   bookingExportMaxConcurrent?: number | undefined
   teamBookingBulk?: {
@@ -545,6 +547,7 @@ export function productRoutes({
       db,
       publicUrl,
       meetingPollSecret,
+      calendarReplyOrganizer,
       notify,
       automaticMeet,
       automaticZoom,
@@ -554,6 +557,7 @@ export function productRoutes({
     publicRoutes({
       db,
       teamPublicHomeOrganizationIds,
+      calendarReplyOrganizer,
       routingFormsEnabled: routingEnabled,
       routingSecret,
       receiptNow: routingBookingReceiptNow,
@@ -584,6 +588,7 @@ export function productRoutes({
     }),
     oneTimeBookingRoutes({
       db,
+      calendarReplyOrganizer,
       smsRemindersAvailable,
       notify,
       automaticMeet,
@@ -695,6 +700,7 @@ export function productTools({
   smsRemindersAvailable = false,
   paidBookingAvailability,
   successRedirectPolicy,
+  calendarReplyOrganizer,
   recurringBookingsEnabled,
   notify,
   notifyAttendeeNoShow,
@@ -729,6 +735,7 @@ export function productTools({
   followUpHostNotesEnabled?: boolean | undefined
   workflowRunCursorSecret?: string | undefined
   successRedirectPolicy?: ServiceContext['successRedirectPolicy']
+  calendarReplyOrganizer?: ServiceContext['calendarReplyOrganizer']
   notifyAttendeeNoShow?: AttendeeNoShowNotifier | undefined
   notify?: BookingNotifier | undefined
   automaticMeet?: boolean | undefined
@@ -750,6 +757,7 @@ export function productTools({
     }),
     ...bookingTools({
       db,
+      calendarReplyOrganizer,
       paidCheckoutAvailable: paidBookingAvailability === 'available',
       waitlistSecret,
       smtpConfigured,
@@ -820,6 +828,7 @@ export function productTools({
       db,
       publicUrl: publicUrl ?? 'http://localhost',
       meetingPollSecret,
+      calendarReplyOrganizer,
       notify,
       automaticMeet,
       automaticZoom,
@@ -951,6 +960,14 @@ export function productionAppOptions({
     publicUrl: config.PUBLIC_URL,
     allowIpHosts: config.SUCCESS_REDIRECT_ALLOW_IP_HOSTS,
   }
+  const calendarReplyOrganizer =
+    config.CALENDAR_REPLIES_ENABLED && config.CALENDAR_REPLY_DOMAIN
+      ? {
+          domain: config.CALENDAR_REPLY_DOMAIN,
+          localPart: config.CALENDAR_REPLY_LOCAL_PART,
+          secret: config.BETTER_AUTH_SECRET,
+        }
+      : undefined
   const ssoConfigurationKey = config.SSO_ENCRYPTION_KEY
     ? Buffer.from(config.SSO_ENCRYPTION_KEY, 'base64')
     : undefined
@@ -1075,6 +1092,7 @@ export function productionAppOptions({
       smsRemindersAvailable: config.SMS_PROVIDER === 'twilio',
       recurringBookingsEnabled,
       seriesAdmissionSecret: config.BETTER_AUTH_SECRET,
+      calendarReplyOrganizer,
       embedAllowedOrigins: config.EMBED_ALLOWED_ORIGINS,
       slotSnippetsEnabled: config.SLOT_SNIPPETS_ENABLED,
       teamPublicHomeOrganizationIds: config.TEAM_PUBLIC_HOME_ORGANIZATION_IDS,
@@ -1141,6 +1159,7 @@ export function productionAppOptions({
         publicUrl: config.PUBLIC_URL,
         followUpHostNotesEnabled: config.FOLLOW_UP_HOST_NOTES_ENABLED,
         successRedirectPolicy,
+        calendarReplyOrganizer,
         recurringBookingsEnabled,
         departureHandoffs: config.DEPARTURE_HANDOFFS_ENABLED
           ? { store: departureHandoffStore }

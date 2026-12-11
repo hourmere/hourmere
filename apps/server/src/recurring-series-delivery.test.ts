@@ -164,7 +164,10 @@ function expectCalendarEvents(
     )
     expect(event.getFirstPropertyValue('rrule')).toBeNull()
     expect(event.getFirstPropertyValue('recurrence-id')).toBeNull()
-    expect(event.getFirstPropertyValue('organizer')).toBe(`mailto:${organizerEmail}`)
+    expect(
+      event.getFirstPropertyValue('organizer') === `mailto:${organizerEmail}`,
+      'calendar event keeps its expected organizer',
+    ).toBe(true)
   }
 }
 
@@ -355,7 +358,11 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
     guestCount = 0,
     hostCount = 1,
     automaticMeet = false,
-    options: { firstLocalStart?: string; slotStepMinutes?: number } = {},
+    options: {
+      firstLocalStart?: string
+      slotStepMinutes?: number
+      calendarReplyOrganizer?: PublicContext['calendarReplyOrganizer']
+    } = {},
   ) {
     const fixtures = createFixtures(db)
     const hosts: (Awaited<ReturnType<typeof createTestUser>> & { locale: 'en' | 'zh-CN' })[] = []
@@ -427,12 +434,16 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
         },
       }
       const create = () =>
-        createPublicTeamBookingSeries(context(automaticMeet), input, {
-          recurringBookingsEnabled: true,
-          actorDigest,
-          notifyMemberEmail: bookingNotifier(jobs),
-          ...(automaticMeet && { notifyMemberConference: conferenceBookingNotifier(jobs) }),
-        })
+        createPublicTeamBookingSeries(
+          { ...context(automaticMeet), calendarReplyOrganizer: options.calendarReplyOrganizer },
+          input,
+          {
+            recurringBookingsEnabled: true,
+            actorDigest,
+            notifyMemberEmail: bookingNotifier(jobs),
+            ...(automaticMeet && { notifyMemberConference: conferenceBookingNotifier(jobs) }),
+          },
+        )
       const result = await create()
       return { ...result, token: required(result.manageToken), hosts, guests, create, team }
     }
@@ -2468,8 +2479,14 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
     }
   })
 
-  it('cancels only delivered entries per recipient, including an ordinary move at depth two', async () => {
-    const f = await seriesFixture(3, 1)
+  it('keeps MAIL_FROM on series confirmations and companion CANCELs for delivered entries', async () => {
+    const f = await seriesFixture(3, 1, 1, false, {
+      calendarReplyOrganizer: {
+        domain: 'replies.example.test',
+        localPart: 'rsvp',
+        secret: deps().secret,
+      },
+    })
     const first = required(f.occurrences[0])
     const guest = required(f.guests[0])
     const selector = { seriesManageToken: f.token, ordinal: 1, expectedRevision: '1' }
@@ -2480,7 +2497,7 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
     await dispatch()
     expect(sent).toHaveLength(2)
     for (const message of sent) {
-      expectSeriesCalendar(message, f.occurrences.slice(1), now(), 'CONFIRMED')
+      expectSeriesCalendar(message, f.occurrences.slice(1), now(), 'CONFIRMED', senderEmail)
     }
     expect(attempts.some(({ to }) => to === guest.email)).toBe(true)
 
@@ -2525,6 +2542,7 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
         sent.filter((copy) => copy.to === message.to && isOccurrenceCancellation(copy)),
         expected,
         now(),
+        senderEmail,
       )
       for (const { start, end } of allCancelled) {
         expect(message.text).toContain(
@@ -2550,6 +2568,12 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
       )?.[1]
       const attachment = required(message.attachments?.[0])
       expect(required(mime.ics).trimEnd()).toBe(unfold(attachment.content).trimEnd())
+      const onWire = new ICAL.Component(ICAL.parse(required(mime.ics)))
+      const event = required(onWire.getFirstSubcomponent('vevent'))
+      expect(
+        event.getFirstPropertyValue('organizer') === `mailto:${senderEmail}`,
+        'companion CANCEL uses MAIL_FROM on the SMTP wire',
+      ).toBe(true)
       expect(Buffer.from(required(encodedAttachment), 'base64').toString('utf8')).toBe(
         attachment.content,
       )

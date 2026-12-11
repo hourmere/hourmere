@@ -515,13 +515,13 @@ including processes on other hosts, then restart every role with the new code. M
 | Host with a pinned provider copy | Ordinary email; provider writeback updates/removes its calendar item | Keep REQUEST/CANCEL to update an existing emailed copy |
 | Reminder, follow-up or conference failure | Ordinary email, no calendar part | Ordinary email, no calendar part |
 
-New invitations use the single mailbox from `MAIL_FROM` as ORGANIZER, with the verified
+By default, new invitations use the single mailbox from `MAIL_FROM` as ORGANIZER, with the verified
 primary host's name as CN. Hosts also appear as attendees; duplicate addresses are collapsed,
 including when the booker is a host or the sending mailbox is the host's own address.
 Host account addresses of a **collective** booking (an event type that requires several hosts,
 or a booking with several required hosts) are private to the hosts. The invitee's and guests'
-copies list only the invitee and guests as attendees; ORGANIZER stays the pinned `MAIL_FROM`
-mailbox, and every host is named in SUMMARY and DESCRIPTION without an address. A legacy (v1)
+copies list only the invitee and guests as attendees. Every host is named in SUMMARY and
+DESCRIPTION without an address. A legacy (v1)
 collective root keeps its pinned ORGANIZER, which may be a host address the invitee already
 received, but lists no other host; an unpinned v1 collective root pins `MAIL_FROM`. Hosts' own
 copies still list every host. Hosts are omitted rather than listed under a non-`mailto:`
@@ -537,7 +537,7 @@ accepting or declining the calendar invitation does not cancel the booking, in t
 language. Invitees are directed to the confirmation email's cancellation link, hosts to open
 the booking in Hourmere, and guests to contact the person who booked or the host. That
 explanation contains no URL or secret.
-No booking answers, private management links or tokens enter calendar data.
+Calendar data excludes booking answers, private management links and management tokens.
 
 Avoid a Gmail or Google Workspace address, or any other address registered as a Google
 account, for `MAIL_FROM`: Gmail may treat that address as a Google organizer (unconfirmed).
@@ -552,6 +552,12 @@ For legacy roots, migration captures the stored conference organizer when availa
 the first surviving verified host/member and its display-name fallback. Historical identity
 changes/deletions that happened before this snapshot cannot be reconstructed. The old
 organizer is retained rather than silently transferring an existing UID to a new mailbox.
+When the calendar-reply test feature is enabled, invitations for eligible new bookings use a
+dedicated reply organizer. The email sender remains `MAIL_FROM` and appears as `SENT-BY` in the
+calendar data. Old bookings, series and group bookings keep their existing organizer rules.
+Disabling the feature stops assigning new reply organizers. Existing reply organizers carry
+through reschedules and cancellations. See [calendar reply settings](/docs/configuration#email-and-registration).
+
 Without SMTP, the log mailer retains the legacy host-based preview and does not invent an
 instance mailbox; it sends no real calendar invitation.
 
@@ -599,7 +605,7 @@ receive only the team-administration detail fields; a link grants no host author
 `NEEDS-ACTION` leaves adding/accepting the invitation to the recipient's calendar. The
 booking itself is already confirmed in Hourmere. `RSVP=FALSE` deliberately does not solicit
 REPLY messages, but it does **not** stop Gmail from offering Yes/No/Maybe or sending calendar
-replies to the pinned ORGANIZER (`MAIL_FROM` for new roots). Legacy roots may still send
+replies to the pinned ORGANIZER (normally `MAIL_FROM` for new roots). Legacy roots may still send
 replies directly to their original host organizer. Hourmere has no inbound calendar-response
 processor or automatic two-way calendar sync: a calendar decline neither cancels a booking
 nor automatically notifies its host. Ordinary email Reply-To does not change that routing.

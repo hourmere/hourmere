@@ -52,6 +52,7 @@ export function oneTimeBookingRoutes({
   automaticZoom,
   microsoftCalendarEnabled,
   successRedirectPolicy,
+  calendarReplyOrganizer,
   rateLimits = {},
 }: PublicRoutesDeps): RouteModule {
   const publicDeps: PublicContext = {
@@ -63,6 +64,7 @@ export function oneTimeBookingRoutes({
     automaticZoom,
     microsoftCalendarEnabled,
     successRedirectPolicy,
+    calendarReplyOrganizer,
   }
   const limit = (group: 'page' | 'slots' | 'book') =>
     rateLimit(createRateLimiter(rateLimits[group] ?? PUBLIC_RATE_LIMITS[group]))
