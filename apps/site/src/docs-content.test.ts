@@ -557,6 +557,10 @@ describe('complete public documentation', () => {
         .match(/^### Booking source compatibility\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
         ?.trimEnd()
       expect(bookingSourcePolicy).toBeDefined()
+      const bookingSeriesPolicy = source
+        .match(/^### Booking series metadata\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
+        ?.trimEnd()
+      expect(bookingSeriesPolicy).toBeDefined()
       const webhookEventPolicy = source
         .match(/^### Webhook event compatibility\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
         ?.trimEnd()
@@ -636,6 +640,8 @@ describe('complete public documentation', () => {
           '[API conventions](https://hourmere.com/docs/api-conventions).',
           '',
           bookingSourcePolicy,
+          '',
+          bookingSeriesPolicy,
           '',
           webhookEventPolicy,
           '',
