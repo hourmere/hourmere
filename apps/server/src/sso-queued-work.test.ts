@@ -341,6 +341,7 @@ it('classifies every production worker by its source of authority', () => {
     'bookingCalendarRecoveryJob',
     'bookingConferenceJob',
     'bookingNotificationJob',
+    'calendarReplyNoticeJob',
     'calDavBookingJob',
     'calDavRecoveryJob',
     'conferenceDispatchJob',
@@ -364,6 +365,8 @@ it('classifies every production worker by its source of authority', () => {
     'calDavDispatchJob',
     'calDavSyncJob',
     'calendarDispatchJob',
+    // The signed inbound adapter supplies the receipt, independent of browser sessions.
+    'calendarReplyWorkerJob',
     'calendarSyncJob',
     'departureHandoffCleanupJob',
     'invitationEmailRepairJob',

@@ -400,10 +400,18 @@ describe.skipIf(!databaseUrl)('routing enablement in the running server', () => 
             arguments: { bookingId: id },
           }),
         )
-        expect(rpc.structuredContent).toEqual(detail.data)
+        assert(detail.data)
+        const sharedDetail = {
+          ...detail.data,
+          attendees: detail.data.attendees.map(({ calendarReply, ...attendee }) => {
+            expect(calendarReply).toBeNull()
+            return attendee
+          }),
+        }
+        expect(rpc.structuredContent).toEqual(sharedDetail)
         const cliDetail = await cli(origin, ['booking'], { bookingId: id })
         expect(cliDetail.code).toBe(0)
-        expect(JSON.parse(cliDetail.stdout)).toEqual(detail.data)
+        expect(JSON.parse(cliDetail.stdout)).toEqual(sharedDetail)
         expect(
           (await visitor.GET('/api/v1/bookings/{id}', { params: { path: { id } } })).response
             .status,

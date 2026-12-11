@@ -1570,10 +1570,10 @@ async function start(
     trx,
     transition,
   ) => captureCalendarReplyNotice(jobs, options.calendarRepliesEnabled)(trx, transition)
-  const calendarReplyWorker = calendarReplyWorkerJob(
+  const calendarReplyWorkerDeps =
     config.CALENDAR_REPLIES_ENABLED &&
-      config.CALENDAR_REPLY_DOMAIN &&
-      config.CALENDAR_REPLY_TRUSTED_AUTHSERV_ID
+    config.CALENDAR_REPLY_DOMAIN &&
+    config.CALENDAR_REPLY_TRUSTED_AUTHSERV_ID
       ? {
           db,
           domain: config.CALENDAR_REPLY_DOMAIN,
@@ -1582,8 +1582,7 @@ async function start(
           encryptionKey: calendarReplySpoolEncryptionKey(config.BETTER_AUTH_SECRET),
           captureTransition: captureCalendarReplyTransition,
         }
-      : undefined,
-  )
+      : undefined
   const jobs = createJobs({
     connectionString: config.DATABASE_URL,
     disabledSchedules: [
@@ -1729,7 +1728,7 @@ async function start(
       conferenceNotificationDispatchJob(notificationDeps),
       seriesNotificationDispatchJob(notificationDeps),
       notificationEmailCleanupJob(notificationDeps),
-      calendarReplyWorker,
+      calendarReplyWorkerJob(calendarReplyWorkerDeps),
       invitationEmailJob({
         ...notificationDeps,
         smtpConfigured: Boolean(config.SMTP_URL && config.MAIL_FROM),
