@@ -130,11 +130,18 @@ export function mountCalendarReplies(
     CALENDAR_REPLIES_PATH,
     resolveClientIp,
     async (c, next) => {
+      const key = rateLimitKey(c.var.clientIp)
+      const wait = failures.peek(key)
+      if (wait !== undefined) {
+        c.header('Retry-After', String(wait))
+        return c.json({ error: 'rate_limited' }, 429)
+      }
+
       await next()
       // Observe the final outcome, including 413 from the streaming body limit.
       const status = c.res.status
       if (status !== 400 && status !== 401 && status !== 413) return
-      const retryAfter = failures.hit(rateLimitKey(c.var.clientIp))
+      const retryAfter = failures.hit(key)
       if (retryAfter === undefined) return
       c.header('Retry-After', String(retryAfter))
       c.res = c.json({ error: 'rate_limited' }, 429)

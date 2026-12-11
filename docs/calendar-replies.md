@@ -117,10 +117,12 @@ authenticated delivery that passes transport checks, including those with no mat
 Use `401` for failed transport authentication, `413` for an oversize body and `400` for
 invalid transport fields, including a recipient domain mismatch.
 The failure limit allows 120 `400`, `401` or `413` responses per client IP per minute.
-Set `TRUSTED_PROXIES` for the reverse proxies that supply the client IP. Failures above
-the limit return `429` with `Retry-After`. Transient store failures return `503`. The
-signature proves which adapter delivered the bytes. Attendee authorization is a
-separate check.
+Set `TRUSTED_PROXIES` for the reverse proxies that supply the client IP. Once an IP
+reaches the limit, all further deliveries from it, including authenticated deliveries,
+receive `429` with `Retry-After` before the server reads the body. Adapters treat `429`
+as a temporary failure (SMTP 4xx or pipe exit 75), so the sending MTA retries the mail.
+Transient store failures return `503`. The signature proves which adapter delivered the
+bytes. Attendee authorization is a separate check.
 
 **Optional pull adapter.** Resend's signed `email.received` event can trigger authenticated
 retrieval of the original message and receiver-computed authentication results. Cap webhook

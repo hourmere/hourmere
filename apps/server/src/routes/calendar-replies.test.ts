@@ -322,7 +322,7 @@ describe.skipIf(!databaseUrl)('calendar replies adapter transport', () => {
 
     const fromClient = (
       original: Headers,
-      body = raw,
+      body: Buffer | ReadableStream<Uint8Array> = raw,
       forwarded = '198.51.100.1, 203.0.113.11',
       peer = '192.0.2.1',
     ) => {
@@ -340,11 +340,21 @@ describe.skipIf(!databaseUrl)('calendar replies adapter transport', () => {
     const refused = await fromClient(unauthorized, raw, '198.51.100.2, 203.0.113.11')
     await expectResponse(refused, 429, { error: 'rate_limited' })
     expect(refused.headers.get('Retry-After')).toBe('60')
+    const pull = vi.fn((controller: ReadableStreamDefaultController<Uint8Array>) => {
+      controller.enqueue(oversized)
+      controller.close()
+    })
+    const body = new ReadableStream<Uint8Array>({ pull }, { highWaterMark: 0 })
+    const refusedStream = await fromClient(streamedTooLarge, body)
+    expect(pull).not.toHaveBeenCalled()
+    await expectResponse(refusedStream, 429, { error: 'rate_limited' })
+    expect(refusedStream.headers.get('Retry-After')).toBe('60')
     expect((await fromClient(unauthorized, raw, '203.0.113.12')).status).toBe(401)
     expect((await fromClient(unauthorized, raw, '203.0.113.12', '203.0.113.11')).status).toBe(429)
+    await expectResponse(await fromClient(signedHeaders(id)), 429, { error: 'rate_limited' })
     expect(await receipt(id)).toBeUndefined()
-    await expectResponse(await fromClient(signedHeaders(id)), 202, {})
     now += 60_000
+    await expectResponse(await fromClient(signedHeaders(id)), 202, {})
     expect((await fromClient(unauthorized)).status).toBe(401)
   })
 
