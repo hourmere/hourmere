@@ -2136,6 +2136,22 @@ the normalized address for operators. Removing a suppression resets the soft-bou
 while preserving event deduplication for the retention period. Booking notification
 receipts record the suppression reason and omit the manage-token hash.
 
+## Calendar reply ingress
+
+Migration 0212 stores an opaque delivery key, first receipt time and transport outcome
+in `calendar_reply_spool`. Accepted deliveries also store the signed envelope and exact
+mail bytes together under the application encryption key. The first outcome and receipt
+time are reused for 24 elapsed hours, including concurrent retries. `expires_at` bounds
+the replay window and indexes the rows that the calendar reply worker will purge. The
+worker and its scheduled purge are separate rollout steps.
+
+The configured current and previous signing keys represent a single logical adapter and
+share the delivery-ID namespace. A retry outside the five-minute signature window
+requires a fresh timestamp and signature over the same delivery ID.
+
+中文：日历回复入口默认关闭。通过传输校验的邮件会加密入库，投递 ID 的首次结果
+在 24 小时内复用。密钥轮换不影响去重。邮件处理和定时清理由后续工作提供。
+
 ## Configurable booking mail
 
 Migration 0049 adds event-type `notifications` settings and the immutable per-booking

@@ -11,6 +11,89 @@ const base = {
 }
 
 describe('loadConfig', () => {
+  describe('calendar reply ingress', () => {
+    const enabled = {
+      ...base,
+      CALENDAR_REPLIES_ENABLED: 'true',
+      CALENDAR_REPLY_DOMAIN: 'Replies.Example.Test',
+      CALENDAR_REPLY_INGRESS_SECRET: 'synthetic-current-signing-value',
+      CALENDAR_REPLY_TRUSTED_AUTHSERV_ID: 'mx.example.test',
+    }
+
+    it('defaults to off and resolves empty Compose values', () => {
+      const defaults = {
+        CALENDAR_REPLIES_ENABLED: false,
+        CALENDAR_REPLY_DOMAIN: undefined,
+        CALENDAR_REPLY_LOCAL_PART: 'rsvp',
+        CALENDAR_REPLY_INGRESS_SECRET: undefined,
+        CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS: undefined,
+        CALENDAR_REPLY_TRUSTED_AUTHSERV_ID: undefined,
+        CALENDAR_REPLY_MAX_BYTES: 1048576,
+        CALENDAR_REPLY_RSVP_TRUE: false,
+      }
+      const empty = Object.fromEntries(Object.keys(defaults).map((key) => [key, '']))
+      for (const config of [loadConfig(base), loadConfig({ ...base, ...empty })]) {
+        for (const key of Object.keys(defaults) as (keyof typeof defaults)[]) {
+          expect(config[key]).toBe(defaults[key])
+        }
+      }
+      expect(
+        loadConfig({ ...enabled, CALENDAR_REPLIES_ENABLED: 'false' }).CALENDAR_REPLIES_ENABLED,
+      ).toBe(false)
+    })
+
+    it.each([
+      'CALENDAR_REPLY_DOMAIN',
+      'CALENDAR_REPLY_INGRESS_SECRET',
+      'CALENDAR_REPLY_TRUSTED_AUTHSERV_ID',
+    ])('requires %s even when a previous secret is configured', (setting) => {
+      for (const missing of [undefined, '']) {
+        expect(() =>
+          loadConfig({
+            ...enabled,
+            CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS: 'synthetic-previous-signing-value',
+            [setting]: missing,
+          }),
+        ).toThrow(`${setting} is required when CALENDAR_REPLIES_ENABLED=true`)
+      }
+    })
+
+    it('normalizes the domain and retains the configured secrets and lower limit', () => {
+      const previous = 'synthetic-previous-signing-value'
+      expect(
+        loadConfig({
+          ...enabled,
+          CALENDAR_REPLY_LOCAL_PART: 'accept.reply',
+          CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS: previous,
+          CALENDAR_REPLY_MAX_BYTES: '512',
+          CALENDAR_REPLY_RSVP_TRUE: 'true',
+        }),
+      ).toMatchObject({
+        CALENDAR_REPLIES_ENABLED: true,
+        CALENDAR_REPLY_DOMAIN: 'replies.example.test',
+        CALENDAR_REPLY_LOCAL_PART: 'accept.reply',
+        CALENDAR_REPLY_INGRESS_SECRET: enabled.CALENDAR_REPLY_INGRESS_SECRET,
+        CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS: previous,
+        CALENDAR_REPLY_TRUSTED_AUTHSERV_ID: enabled.CALENDAR_REPLY_TRUSTED_AUTHSERV_ID,
+        CALENDAR_REPLY_MAX_BYTES: 512,
+        CALENDAR_REPLY_RSVP_TRUE: true,
+      })
+    })
+
+    it.each([
+      ['CALENDAR_REPLIES_ENABLED', 'yes'],
+      ['CALENDAR_REPLY_DOMAIN', 'https://example.test'],
+      ['CALENDAR_REPLY_INGRESS_SECRET', ' '],
+      ['CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS', 'synthetic-invalid\nsecret'],
+      ['CALENDAR_REPLY_TRUSTED_AUTHSERV_ID', ' '],
+      ['CALENDAR_REPLY_MAX_BYTES', '0'],
+      ['CALENDAR_REPLY_MAX_BYTES', '12.5'],
+      ['CALENDAR_REPLY_MAX_BYTES', '1048577'],
+    ])('rejects invalid %s', (setting, value) => {
+      expect(() => loadConfig({ ...enabled, [setting]: value })).toThrow(setting)
+    })
+  })
+
   it('accepts opt-in mail feedback and requires a separate operator credential', () => {
     expect(loadConfig({ ...base, MAIL_WEBHOOK_SECRET: '' }).MAIL_WEBHOOK_SECRET).toBeUndefined()
     expect(

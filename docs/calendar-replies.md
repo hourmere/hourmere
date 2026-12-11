@@ -45,14 +45,22 @@ Invitees and guests normally have `PARTSTAT=NEEDS-ACTION;RSVP=FALSE`. Clients ca
 still offer an RSVP and send one to the organizer. Ordinary email Reply-To has its own
 routing rules and cannot direct an iTIP reply. [iMIP, RFC 6047 §§2–3](https://www.rfc-editor.org/rfc/rfc6047.html#section-2)
 
-For new eligible roots, pin a dedicated inbound address as the iCalendar ORGANIZER for
-the entire UID lifetime. Keep ordinary SMTP From and Reply-To behavior. Use an opaque
-random routing token with at least 128 bits of entropy, for example
-`rsvp+<token>@<dedicated inbound domain>`. A provider that rewrites plus tags can instead
-route short aliases such as `rsvp-<token>@<dedicated inbound domain>` if it preserves
-the original SMTP recipient. Scope the lookup to the authenticated receiving domain and
-instance, then bind the token to one organization, root and pinned organizer. Store a
-lookup digest and keep the address needed for future outbound calendar messages protected.
+Fix the eligibility marker and routing token on each eligible new root in the
+booking-creation transaction. On the first send, the ordinary booking mail path uses
+that marker to select the reply organizer (`rsvp+<token>@CALENDAR_REPLY_DOMAIN` with the
+default local part). It pins the address as the iCalendar ORGANIZER for the entire UID
+lifetime through the existing compare-and-set `pinCalendarOrganizer`. The series and
+group-slot pinning paths keep their existing organizer candidates. Keep ordinary SMTP
+From and Reply-To behavior. The mailer adds
+`SENT-BY` because `MAIL_FROM` differs from the reply organizer. DMARC alignment is
+unaffected because ORGANIZER does not take part in DMARC.
+
+Use an opaque random routing token with at least 128 bits of entropy. Adapters must pass
+the SMTP RCPT TO unchanged, including the `+token`. An adapter that cannot do this is
+unsupported. Scope the lookup to the signed envelope recipient's domain, which must equal
+`CALENDAR_REPLY_DOMAIN`, and to this instance. Bind the token to one organization, root
+and pinned organizer. Store a lookup digest and keep the address needed for future outbound
+calendar messages protected.
 A compact signed alias is an alternative if it fits mail address limits and supports
 key rotation and revocation. Keep booking IDs, emails and booking-management tokens out
 of the alias. A root-wide alias lets all copies preserve the same organizer. Its holders
@@ -63,24 +71,57 @@ lifetimes. Invalidation stops reply writes without changing an issued organizer.
 Set `RSVP=TRUE` on eligible REQUEST attendee entries only in deployments whose receiving
 path has passed real-client acceptance. Issuance does not depend on guessing a recipient's
 client. Leave other entries and existing booking chains on the current invitation
-behavior. Use the issuance snapshot to distinguish recipients accepted by outbound SMTP
-for an eligible REQUEST from addresses that merely appear on a calendar copy. Route-token
-invitations require actual SMTP and sensitive-mail handling that suppresses MIME debug
-logging. If the feature is later turned off, preserve already-issued organizers for normal
-updates and CANCELs, stop soliciting and processing replies, and keep their addresses
-routable for the supported lifetime. Use a receipt-time enablement generation so queued
-mail from a disabled interval cannot be processed after re-enabling.
+behavior. Roots created before enablement or while it is off keep their pinned `MAIL_FROM`
+or host organizer for life. Their replies reach that mailbox and follow the manual runbook.
+There is no backfill or re-invitation. Use the issuance snapshot to distinguish recipients
+accepted by outbound SMTP for an eligible REQUEST from addresses that merely appear on a
+calendar copy. Route-token invitations require actual SMTP and sensitive-mail handling
+that suppresses MIME debug logging. If the feature is later turned off, preserve
+already-issued organizers for normal updates and CANCELs, stop soliciting and processing
+replies, and keep their addresses routable for the supported lifetime. Use a receipt-time
+enablement generation so queued mail from a disabled interval cannot be processed after
+re-enabling.
 
 | Deployment | Options | Recommendation |
 | --- | --- | --- |
-| Self-hosted | A dedicated mailbox with IMAP polling, a provider's signed inbound webhook, or a local receiving MTA that submits through an authenticated private ingress. A plain per-instance mailbox is suitable for the current manual runbook. | For an operator who already has a capable mailbox/MTA, start with IMAP over TLS or the trusted local handoff. Require raw MIME, trusted original envelope-recipient and authentication metadata, and a dedicated mailbox/credential. IMAP must use a durable mailbox UID/UIDVALIDITY cursor, bounded batches, and acknowledge or remove mail only after a durable outcome. A compatible signed webhook avoids polling when the operator already has one. |
-| Hourmere Cloud | Provider inbound webhook on a dedicated Cloud reply subdomain, or a dedicated Cloud-operated MTA if the provider does not meet the receive contract. | Evaluate Resend, already an outbound SMTP option, first. Its signed `email.received` event can trigger authenticated retrieval of the original message and receiver-computed authentication results. Public documentation describes its `received_for` field as derived from `Received` headers. Confirm an authoritative SMTP envelope recipient with the intact alias, independently of visible recipient headers, before choosing the adapter. Use a controlled receiving MTA if the provider cannot meet that contract. |
+| All deployments | Signed raw-MIME push through the ingress contract below. | Required. |
+| Hourmere Cloud | A dedicated reply-only domain on Cloudflare Email Routing, registered separately and configured on a Cloudflare Free zone with catch-all or subaddressing to a reference Email Worker. | Recommended. It cannot be an hourmere&#46;com subdomain because Email Routing needs exclusive control of the root MX and hourmere&#46;com uses Zoho MX. The owner has yet to choose the domain. [Cloudflare Email Routing MX requirements](https://developers.cloudflare.com/email-service/reference/troubleshooting/#conflicts-with-external-mail-providers) |
+| Self-hosted | Use the reference Cloudflare Worker on the operator's own domain, an MTA pipe (Postfix `pipe` or Exim transport) running `hourmere-inbound-pipe` with Authentication-Results from OpenDMARC or rspamd, or a small relay for a provider that passes raw MIME and the envelope (Mailgun `mime` or SendGrid raw). | Start with push. Self-hosting has no Cloudflare dependency. IMAP polling over TLS with a dedicated mailbox and mailbox-scoped credential is a later option. Its `Delivered-To` envelope evidence is weaker. Use a durable UID/UIDVALIDITY cursor and bounded batches, and acknowledge or remove mail only after a durable outcome. |
 
-Ingress should accept only the configured webhook account and event type, authenticate the
-raw request and timestamp before trusting payload fields, and durably queue the provider
-receipt before returning success. The provider adapter uses service credentials to fetch
-bounded raw mail and attributes it to the configured instance. A received mail ID and a
-verified webhook prove who delivered the event. Attendee authorization is a separate check.
+Adapters send `POST /api/inbound/calendar-replies` with `Content-Type: message/rfc822`
+and the exact received bytes as the request body. Use the following custom headers.
+
+| Header | Value |
+| --- | --- |
+| `Hourmere-Inbound-Timestamp` | Unix seconds. |
+| `Hourmere-Inbound-Delivery-Id` | Unique per adapter, at most 128 ASCII characters. |
+| `Hourmere-Envelope-To` | Exactly one SMTP RCPT TO. |
+| `Hourmere-Envelope-From` | The SMTP MAIL FROM. May be empty. |
+| `Hourmere-Inbound-Signature` | `v1=<hex>`. |
+
+Compute HMAC-SHA256 with the adapter's `CALENDAR_REPLY_INGRESS_SECRET` over
+`v1\n{timestamp}\n{deliveryId}\n{envelopeTo}\n{envelopeFrom}\n{hex sha256(body)}`,
+where `\n` is a newline. Compare signatures in constant time. Accept the current secret
+or `CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS`. Reject timestamps more than 300 seconds from
+the current time. Remember delivery IDs per adapter for 24 hours and return the first
+outcome for a replayed ID.
+
+Enforce `CALENDAR_REPLY_MAX_BYTES` (default 1 MiB) while streaming and limit all custom
+headers to 8 KiB in total. Check signature, size and recipient domain before parsing the
+mail. Durably spool the encrypted bytes and the receipt, then return `202` for every
+authenticated delivery that passes transport checks, including those with no match.
+Use `401` for failed transport authentication, `413` for an oversize body and `400` for
+invalid transport fields, including a recipient domain mismatch.
+Use `503` or `429` only for transient store failures. The signature proves which adapter
+delivered the bytes. Attendee authorization is a separate check.
+
+**Optional pull adapter.** Resend's signed `email.received` event can trigger authenticated
+retrieval of the original message and receiver-computed authentication results. Cap webhook
+JSON at 64 KiB and retrieved raw MIME at 1 MiB. Use only authenticated provider metadata to
+retrieve original data from allowlisted HTTPS endpoints with redirects disabled and a bounded
+response. Public documentation describes `received_for` as derived from `Received` headers.
+Use this adapter only if it can supply the authoritative SMTP envelope recipient with the
+intact alias, independently of visible recipient headers, and meet the push contract.
 [Resend inbound mail](https://resend.com/docs/dashboard/receiving/introduction) ·
 [Webhook verification](https://resend.com/docs/webhooks/verify-webhooks-requests) ·
 [Received email fields](https://resend.com/docs/api-reference/emails/retrieve-received-email)
@@ -92,12 +133,9 @@ verified webhook prove who delivered the event. Attendee authorization is a sepa
   Verify address length and exact alias preservation from SMTP reception to the adapter,
   including when header To differs from envelope RCPT TO. Keep the outbound SMTP sender
   verified and check delivery with the new organizer address and `SENT-BY`.
-- For a webhook, provide an HTTPS endpoint and ingress/body limits, enable the inbound
-  event, and provision separate signing and retrieval credentials with rotation and
-  access controls. For IMAP, provide TLS and a mailbox-scoped credential. A trusted
-  receiver must preserve original recipients and supply trustworthy sender authentication
-  on both paths. Where metadata is conveyed via a header, the receiving boundary must
-  strip untrusted copies and attest to which hop inserted its own result.
+- Provide the HTTPS endpoint, one ingress secret per adapter with rotation, and a receiver
+  that prepends its own Authentication-Results under a stable authserv-id and removes
+  incoming copies that claim that id.
 - Approve provider/mailbox retention, deletion, access and applicable data residency
   before live mail. Configure quotas, monitoring, cleanup, and ownership of abuse,
   rotation, outages, and old-domain continuity. For Cloud, approve tenant-scoped rollout
@@ -107,6 +145,21 @@ verified webhook prove who delivered the event. Attendee authorization is a sepa
   transports. Actual delivery, original-recipient provenance, authentication evaluation,
   provider retention, and client organizer handling require owner-provisioned infrastructure.
   Until then keep the feature off and use the existing manual runbook.
+
+### Configuration
+
+| Setting | Purpose |
+| --- | --- |
+| `CALENDAR_REPLIES_ENABLED` | Defaults to off. Use the receipt-time enablement generation for processing. |
+| `CALENDAR_REPLY_DOMAIN` | Dedicated reply domain. |
+| `CALENDAR_REPLY_LOCAL_PART` | Reply address local part before the `+token`. Defaults to `rsvp`. |
+| `CALENDAR_REPLY_INGRESS_SECRET` and `CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS` | Current ingress secret and optional previous secret for rotation. |
+| `CALENDAR_REPLY_TRUSTED_AUTHSERV_ID` | Trusted receiving boundary's Authentication-Results authserv-id. |
+| `CALENDAR_REPLY_MAX_BYTES` | Maximum raw request body in bytes. Defaults to 1048576, also the hard ceiling. |
+| `CALENDAR_REPLY_RSVP_TRUE` | Later, only after real-client acceptance. |
+
+Startup fails if the feature is enabled without the domain, the current ingress secret or
+the trusted authserv-id.
 
 ## Matching and ordering
 
@@ -126,12 +179,13 @@ Process mail using the following gates, with a single outcome for each delivery.
    can justify specific additional representations after review.
    [iTIP VEVENT REPLY, RFC 5546 §3.2.3](https://www.rfc-editor.org/rfc/rfc5546.html#section-3.2.3) ·
    [MIME method binding, RFC 6047 §2.4](https://www.rfc-editor.org/rfc/rfc6047.html#section-2.4)
-2. **Resolve the issued REQUEST.** Use verified SMTP recipients to resolve one
-   unambiguous instance, organization and root. Drop a delivery addressed to multiple
-   eligible routes. Compare UID exactly after iCalendar decoding, and
-   compare ORGANIZER with the actual issued organizer and receiving alias. Match to
-   the current confirmed leaf booking and its exact issued REQUEST sequence and recipient
-   record. An old sequence is stale even with a newer DTSTAMP. A future or unissued
+2. **Resolve the issued REQUEST.** Each POST carries one signed envelope recipient. An
+   adapter POSTs once per RCPT, with distinct delivery IDs sharing a prefix. Evaluate each
+   copy on its own. A token is bound to one root UID and organizer, so at most one copy can
+   match. Header To and Cc never select a route. Compare UID exactly after iCalendar
+   decoding, and compare ORGANIZER with the actual issued organizer and receiving alias.
+   Match to the current confirmed leaf booking and its exact issued REQUEST sequence and
+   recipient record. An old sequence is stale even with a newer DTSTAMP. A future or unissued
    sequence cannot advance the organizer's revision. Ignore replies to cancelled bookings
    and rescheduled predecessors, including after the new REQUEST is delayed. A new booking
    revision starts with no response for that revision. Never transfer a reply to a
@@ -170,27 +224,37 @@ Process mail using the following gates, with a single outcome for each delivery.
    an earlier status. [iTIP message sequencing](https://www.rfc-editor.org/rfc/rfc5546.html#section-2.1.5)
 
 Persist the current normalized status, revision and DTSTAMP keyed to the organization,
-booking and stable attendee ID. Keep a bounded, tenant-scoped issued invitation record for
-each eligible recipient (pinned identity, revision, address, first issuance, SMTP
-acceptance marker). Reuse the same identity and snapshot on an outbound retry. SMTP
-acceptance confirms handoff. Use the first trusted receipt time to apply the late reply
-cutoff of 24 hours after that revision's scheduled end. The booking and issuance checks
-still apply at processing time. Keep RSVP state with the associated booking and
-delete it with the attendee/booking under normal data retention. Hold receipt/dedupe
-metadata only for the applicable retry/replay period. Never use a raw-mail archive as
-the source of attendance state.
+booking and stable attendee ID. Extend the per-recipient delivery evidence in
+`booking_notifications` with the bounded, tenant-scoped issuance snapshot for each eligible
+recipient (pinned identity, revision, address, first issuance, SMTP acceptance marker).
+Series delivery evidence stays in the existing series receipts. Reuse the same identity
+and snapshot on an outbound retry. SMTP acceptance confirms handoff. Use the first trusted
+receipt time to apply the late reply cutoff of 24 hours after that revision's scheduled
+end. The booking and issuance checks still apply at processing time. Keep RSVP state with
+the associated booking and delete it with the attendee/booking under normal data
+retention. Hold receipt/dedupe metadata only for the applicable retry/replay period.
+Never use a raw-mail archive as the source of attendance state.
+
+Series stay outside c1 because a series confirmation sends one summary with a multi-VEVENT
+snapshot and no METHOD, so the series root members have no issued iTIP REQUEST. Link
+updates keep UID and SEQUENCE. A member moved on its own uses the ordinary per-booking
+REQUEST with UID `<root booking ID>@hourmere` and SEQUENCE equal to the chain depth.
+The chain rule resolves a reply to that REQUEST against the current leaf, and the root's
+eligibility still governs processing. Bulk cancellation adds the per-occurrence CANCEL.
+Replies after CANCEL follow the cancelled-booking rule.
+[Calendar attachments](recurring-bookings.md#calendar-attachments)
 
 ## Threat model
 
 | Threat | Design control and remaining limitation |
 | --- | --- |
-| Spoofed sender | Require a trusted receiving MTA/provider result demonstrating SPF pass for the SMTP MAIL FROM domain aligned with the parsed RFC 5322 From domain, or DKIM pass aligned through the signing domain. A trusted DMARC pass for that same From is sufficient evidence of alignment. A bare SPF or DKIM pass, a DMARC policy string, and an inbound message's own Authentication-Results header convey no authority. For provider aggregate results with ambiguous `gray`/null outcomes, require separately attested alignment or ignore. SPF can break through forwarding and DKIM can break when content is rewritten. A DMARC pass also leaves message integrity unproven, for example with SPF-only evaluation or a partial-body DKIM signature. A sender who knows the shared alias and can forge the invited From with valid domain alignment, or controls the invited mailbox, can still change that attendee's RSVP. Enable this status-only profile only with explicit owner acceptance of those risks. This profile lacks the S/MIME origin authentication specified by iMIP. [DMARC](https://www.rfc-editor.org/rfc/rfc9989.html) · [Authentication-Results trust boundary](https://www.rfc-editor.org/rfc/rfc8601.html#section-5) · [DKIM body length](https://www.rfc-editor.org/rfc/rfc6376.html#section-8.2) · [iMIP security](https://www.rfc-editor.org/rfc/rfc6047.html#section-2.2) |
-| Forged or leaked routing token | Verify webhook authenticity separately. Scope high-entropy aliases to the trusted recipient domain/instance and bind them to the issued UID, organization and organizer. Use a uniform response for authenticated non-matches and rate limits per inlet and recipient budget. A leaked alias alone cannot write state. Restrict token access and redact it from diagnostics. |
-| Replay and out-of-order mail | Verify webhook timestamp and delivery IDs, then enforce booking state, exact issued sequence, bounded sent/received times and atomic per-attendee ordering. Duplicate transport delivery, semantic replay and a late/cancelled revision cannot emit another notice. No user-supplied Date or transport arrival time decides which status wins. |
-| Oversized or malicious MIME and attachment bombs | Cap both encoded stream and decoded bytes, calendar content lines/property sizes, parts, nesting and processing time. Starting limits for validation are 64 KiB webhook JSON, 1 MiB raw MIME, 64 KiB total decoded calendar data, 32 parts, and MIME depth four. Enforce streaming limits with missing or dishonest lengths. Support bounded 7bit, 8bit, quoted-printable and base64. Decode transfer encoding before unfolding calendar lines and require valid UTF-8 with a UTF-8 charset parameter for non-ASCII content. Never expand archives/TNEF, decompress attachments, recurse into attached mail, fetch in-message URLs, or render HTML. Use only authenticated provider metadata to retrieve original data from allowlisted HTTPS endpoints with redirects disabled and a bounded response. Ignore binary attachments within the overall budget. Verify ceilings against real samples before launch. |
+| Spoofed sender | Trust only the topmost `Authentication-Results` field in the signed raw bytes, and only when its authserv-id equals `CALENDAR_REPLY_TRUSTED_AUTHSERV_ID`. Require `dmarc=pass` with `header.from` matching the domain of the single parsed From, case-insensitively. Ignore lower Authentication-Results fields, ARC and `Received-SPF`. If the topmost field is missing or its authserv-id differs, treat the mail as unauthenticated and ignore it. SPF can break through forwarding and DKIM can break when content is rewritten. A DMARC pass also leaves message integrity unproven, for example with SPF-only evaluation or a partial-body DKIM signature. A sender who knows the shared alias and can forge the invited From with valid domain alignment, or controls the invited mailbox, can still change that attendee's RSVP. Enable this status-only profile only with explicit owner acceptance of those risks. This profile lacks the S/MIME origin authentication specified by iMIP. [DMARC](https://www.rfc-editor.org/rfc/rfc9989.html) · [Authentication-Results trust boundary](https://www.rfc-editor.org/rfc/rfc8601.html#section-5) · [DKIM body length](https://www.rfc-editor.org/rfc/rfc6376.html#section-8.2) · [iMIP security](https://www.rfc-editor.org/rfc/rfc6047.html#section-2.2) |
+| Forged or leaked routing token | Verify the ingress signature separately. Scope high-entropy aliases to the trusted recipient domain/instance and bind them to the issued UID, organization and organizer. Use a uniform response for authenticated non-matches and rate limits per inlet and recipient budget. A leaked alias alone cannot write state. Restrict token access and redact it from diagnostics. |
+| Replay and out-of-order mail | Verify the signed ingress timestamp and delivery IDs, then enforce booking state, exact issued sequence, bounded sent/received times and atomic per-attendee ordering. Duplicate transport delivery, semantic replay and a late/cancelled revision cannot emit another notice. No user-supplied Date or transport arrival time decides which status wins. |
+| Oversized or malicious MIME and attachment bombs | Cap both encoded stream and decoded bytes, calendar content lines/property sizes, parts, nesting and processing time. Limit the raw request body to 1 MiB and all custom headers to 8 KiB in total. Starting parsing limits are 64 KiB total decoded calendar data, 32 parts, and MIME depth four. Enforce streaming limits with missing or dishonest lengths. Support bounded 7bit, 8bit, quoted-printable and base64. Decode transfer encoding before unfolding calendar lines and require valid UTF-8 with a UTF-8 charset parameter for non-ASCII content. Never expand archives/TNEF, decompress attachments, recurse into attached mail, fetch in-message URLs, or render HTML. Ignore binary attachments within the overall budget. Verify ceilings against real samples before launch. |
 | Injection or roster disclosure | Only normalized enum, persisted attendee identity and safe timestamps reach the host-facing surface. Apply existing escaping to stored display names. Discard mail subjects, free text, URL, HTML, attachment names, calendar `COMMENT`, `DESCRIPTION`, `ATTACH`, `VALARM` and arbitrary parameters. Recheck current host access for display and any notice; no exposure in public, invitee-management or cross-space views. |
-| Loops, bounces and auto-replies | Ignore DSNs, autoresponder/list traffic and unrecognized mail before applying state. Never reply or bounce from the app. Queue at most one logical notice per committed status transition, separately from booking lifecycle mail. Any host email goes only to a currently authorized host and carries no calendar attachment. Recheck authorization, revision and current transition before dispatch. A newer same-status watermark leaves the transition current. An SMTP handoff already in flight cannot be recalled and an uncertain handoff can still deliver twice if retried. |
-| Raw mail privacy | Prefer durable provider pointers and bounded in-memory processing. If an IMAP/MTA path must spool raw bytes for retries, use encrypted, access-controlled temporary storage with deletion on terminal processing and a 24-hour hard TTL, including failures. Keep redacted outcome codes, counters and opaque correlation IDs for at most 30 days. No bodies, subjects, addresses, raw headers, alias tokens or signed download URLs in general logs, job payloads, failure reports or host messages. Align mailbox/provider retention, backup behavior, operator access and privacy disclosures before enabling. |
+| Loops, bounces and auto-replies | Ignore DSNs, autoresponder/list traffic and unrecognized mail before applying state. Neither the app nor any adapter replies or bounces. Adapters accept and drop unmatched, oversize or invalid mail. Never call `setReject()` or return SMTP 5xx for these deliveries. Temp-fail only when the app returns 5xx or `429`, or is unreachable. The Worker throws (SMTP 4xx) or the pipe exits 75, so the sending MTA retries. An MTA retry gets a new delivery ID, so dedupe by SHA-256 of the body plus the envelope recipient. Queue at most one logical notice per committed status transition, separately from booking lifecycle mail. Any host email goes only to a currently authorized host and carries no calendar attachment. Recheck authorization, revision and current transition before dispatch. A newer same-status watermark leaves the transition current. An SMTP handoff already in flight cannot be recalled and an uncertain handoff can still deliver twice if retried. |
+| Raw mail privacy | Push leaves no provider pointer. Every adapter uses an encrypted, access-controlled raw-mail spool by default. Delete bytes at the terminal outcome, with a 24-hour hard TTL, including failures. The Cloudflare zone keeps no mailbox copy. State Cloudflare's mail processing in the privacy disclosure. Keep redacted outcome codes, counters and opaque correlation IDs for at most 30 days. No bodies, subjects, addresses, raw headers, alias tokens or signed download URLs in general logs, job payloads, failure reports or host messages. Align mailbox/provider retention, backup behavior, operator access and privacy disclosures before enabling. |
 
 ## Sample corpus and real-client collection
 
@@ -241,24 +305,24 @@ are met.
 
 | Card | Deliverable | Acceptance tests |
 | --- | --- | --- |
-| Inbound endpoint and auth | Private provider ingress with bounded raw-body signature verification, timestamp, account/domain and event validation. Define the trusted receipt/envelope contract for all adapters. | With fake signed events, valid input durably records one receipt, including on retry. Wrong account or domain, tampered body, old timestamp and unsigned input never queue a job. Spoofed To and authentication headers cannot replace receiver metadata. Return a retryable failure on a transient durable-store error. |
+| Inbound endpoint and auth | Signed raw-MIME push with bounded body and headers, signature verification and rotation, timestamp, delivery ID and recipient domain validation. Use the same receipt/envelope contract for all adapters. | With fake signed requests, valid input durably records one receipt, including on delivery-ID replay. Wrong domain, tampered body, old timestamp and unsigned input never queue a job. Spoofed To and authentication headers cannot replace receiver metadata. Return a retryable failure on a transient durable-store error. |
 | MIME extraction and limits | Stream bounded MIME and decode supported calendar parts. Discard everything outside the reply representation. | Read single-part, multipart, quoted-printable and base64 fixtures. Reject disagreeing methods, multiple candidates, nested attached mail, malformed encodings, unsupported charsets and limits at each boundary. Confirm the reader stops on a streaming overrun and never fetches a calendar URL or expands an archive. |
 | iTIP REPLY parser | Parse the supported single-event iTIP profile into typed fields. | Accept all three statuses and sequence zero with an omitted SEQUENCE. Validate correctly folded UTF-8 and valid mailto encoding. Reject non-REPLY, duplicate or missing identity fields, invalid timestamps, invalid PARTSTAT, delegation and recurrence. Discard all free text, HTML and optional fields. |
 | UID, organizer and attendee matching | Match issued REQUESTs and current booking-attendee rows using trusted recipient and sender evidence. | Booker and distinct issued guest can each update only their own row. Reject a valid alias paired with the wrong UID or organizer, a cross-tenant UID, an unissued or ambiguous guest, a host alias, a forwardee, an unaligned From, and any forged trust header. |
-| RSVP persistence and migration | Tenant-scoped issuance and current RSVP storage, keyed by stable attendee identity and separate from no-show. Reserve a new migration number and ship expectation and constraint coverage. | Upgrade populated predecessor data, verify preserved bookings and no-show rows, fresh install and no-op rerun. Enforce scoped FKs, permitted statuses and uniqueness; prove deletion cleanup and no writes to booking lifecycle fields. |
+| RSVP persistence and migration | Extend `booking_notifications` with tenant-scoped issuance evidence. Store current RSVP state by stable attendee identity, separate from no-show. Reserve a new migration number and ship expectation and constraint coverage. | Upgrade populated predecessor data, verify preserved bookings and no-show rows, fresh install and no-op rerun. Enforce scoped FKs, permitted statuses and uniqueness; prove deletion cleanup and no writes to booking lifecycle fields. |
 | Idempotency and out-of-order handling | Transactional current-revision recheck, ordering watermark and unique transition notice event. | Double delivery, changed Message-ID, delayed older same-sequence response, equal-stamp conflict, later same-status response, future DTSTAMP and old/future sequences converge as specified. Race a reply against cancellation and rescheduling. The successor never inherits the response and a superseded revision cannot start a notice dispatch. |
-| Worker, retry and failure log | Durable leased receipt processing with finite backoff, per-inlet limits and redacted outcomes. | Inject retrieval and database failures, restart after claim and after commit, and verify recovery without duplicate state/notice. A reply racing SMTP acceptance followed by commit failure waits for durable acceptance or expires without a write. Permanent invalid mail stops retrying. Exhausted retries leave a safe reason only. Raw spools expire on schedule. |
+| Worker, retry and failure log | Durable leased receipt processing with finite backoff, per-inlet limits and redacted outcomes. | Inject spool and database failures, restart after claim and after commit, and verify recovery without duplicate state/notice. A reply racing SMTP acceptance followed by commit failure waits for durable acceptance or expires without a write. Permanent invalid mail stops retrying. Exhausted retries leave a safe reason only. Raw spools expire on schedule. |
 | Host notification and display | Show localized RSVP intent in the authorized booking view, with optional host notice from committed status transitions. | Current eligible hosts see only their booking's status in en and zh-CN. Absent reply has neutral wording. Public, invitee, non-host and wrong-space readers see no RSVP fields. Reverse the notice job order and revoke access or supersede a revision before dispatch to prove stale notices are suppressed. No raw mail appears in the UI or notice. |
 | Calendar write-back interplay | Keep Google, Microsoft and CalDAV host copies, conference mirrors and provider responses on their existing paths. Protect host-copy suppression and collective host-address privacy. | With fake providers, a reply causes zero calendar, conference, reminder, payment or booking lifecycle jobs. Existing normal REQUEST/CANCEL and write-back tests still pass, including a host with a provider copy and a collective invite with hidden host addresses. |
 | Feature flag and old bookings | Start off by default and gate issuance and processing. Start rollout with newly created roots using the ordinary individual booking mail path (single-host, round-robin or collective). Exclude imports, group seats, series and departure handoffs initially. Preserve established organizers and UIDs. | Off by default preserves today's emails and blocks RSVP writes. Enable only where the inbound route is ready. Eligible new roots pin once across retries, reschedule and cancellation. No backfill, organizer replacement or unsolicited re-invitation. Disabling preserves pinned organizers, stops solicitation and writes, and prevents disabled-interval deliveries from applying after re-enabling. |
-| Abuse tests | Exercise sender, token, payload, retry, loop and privacy controls using fake receivers and bounded payloads. | Spoofed webhooks, a valid alias with an unaligned spoofed From, and aligned same-domain mail with a different local part cannot set another user's response. Test malicious/oversize inputs, spooled-text deletion, limits, forged headers, auto-replies and repeated invalid mail. Rejected mail cannot mutate bookings or disclose lookup results through responses or logs. |
+| Abuse tests | Exercise sender, token, payload, retry, loop and privacy controls using fake receivers and bounded payloads. | Forged push requests, a valid alias with an unaligned spoofed From, and aligned same-domain mail with a different local part cannot set another user's response. Test malicious/oversize inputs, spooled-text deletion, limits, forged headers, auto-replies and repeated invalid mail. Ignored mail cannot mutate bookings or disclose lookup results through responses or logs. |
 | Real-client acceptance | Qualify Gmail, Outlook and Apple against the staging receive path first. Capture remaining clients for compatibility coverage. | Run the client matrix and document actual accept/decline/tentative routing, sender evidence, booking revision, guest isolation, host visibility and unchanged booking state. Verify update/cancel with the pinned organizer. Keep unvalidated or unsupported deployments off, with their ordinary manual handling documented. |
 
 ## Decisions to confirm before rollout
 
 - Approve the strict alignment and exact-address policy with its expected compatibility
   losses, and the residual same-domain risk for status-only writes.
-- Choose Cloud transport after proving original envelope recipient, bounded raw access,
-  trusted authentication and acceptable retention. Approve the staging domain and accounts.
+- Cloud uses a dedicated reply domain with a Worker. Confirm in staging that `message.to`
+  keeps `+token`, and how a multi-RCPT delivery is invoked.
 - Confirm eligible roots, reply cutoff, timestamp tolerance, storage TTLs and whether
   host notices should be offered. Keep c2 separate.

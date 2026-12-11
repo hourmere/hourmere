@@ -3,6 +3,7 @@ import pg from 'pg'
 import type { DB } from './tables.ts'
 import { trackTransaction } from './transaction-context.ts'
 
+export { recordCalendarReply } from './calendar-reply-spool.ts'
 export { importedBookingCondition } from './imported-booking-condition.ts'
 export { importedBookingIds, isImportedBooking } from './imported-bookings.ts'
 export {

@@ -1,0 +1,14 @@
+{
+  "migration": "0212_calendar_reply_spool.sql",
+  "objects": {
+    "constraint public.calendar_reply_spool.calendar_reply_spool_delivery_key_check": "CHECK ((octet_length(delivery_key) = 32))",
+    "constraint public.calendar_reply_spool.calendar_reply_spool_outcome_check": "CHECK ((outcome = ANY (ARRAY[202, 400])))",
+    "constraint public.calendar_reply_spool.calendar_reply_spool_pkey": "PRIMARY KEY (delivery_key)",
+    "constraint public.calendar_reply_spool.calendar_reply_spool_rejected_payload_check": "CHECK (((outcome = 202) OR (encrypted_payload IS NULL)))",
+    "constraint public.calendar_reply_spool.calendar_reply_spool_ttl_check": "CHECK ((isfinite(received_at) AND (expires_at = (received_at + '24:00:00'::interval))))",
+    "index public.calendar_reply_spool.calendar_reply_spool_expiry_idx": "CREATE INDEX calendar_reply_spool_expiry_idx ON public.calendar_reply_spool USING btree (expires_at)",
+    "not_null public.calendar_reply_spool.expires_at": "NOT NULL",
+    "not_null public.calendar_reply_spool.outcome": "NOT NULL",
+    "not_null public.calendar_reply_spool.received_at": "NOT NULL"
+  }
+}
