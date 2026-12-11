@@ -90,6 +90,8 @@ Series creation is a booking write on REST (both `booking-series` POSTs), MCP (`
 
 Series list and detail are booking reads. While recurring booking is off, they continue to serve existing series. With no visible series, list returns an empty page and detail returns `series_not_found`.
 
+Rescheduling one occurrence with a series capability is a booking write. The primary booker can use `reschedule_booking` (CLI `reschedule`) with `seriesManageToken`, `ordinal` and `expectedRevision` while new series admission is off.
+
 Series cancellation is a booking write on REST (both series cancel POSTs), MCP (`cancel_booking_series`) and CLI (`series cancel`). Hosts and primary bookers can still cancel existing series while new series admission is off. Guest capabilities allow reads only.
 
 | MCP tool | Mode | CLI command | Allowed key scopes |
@@ -164,6 +166,7 @@ Series cancellation is a booking write on REST (both series cancel POSTs), MCP (
 | `reschedule_booking` | — | `reschedule` | `full, bookings` |
 | `reschedule_booking` | `host` | `reschedule` | `full, bookings` |
 | `reschedule_booking` | `manageToken` | `reschedule` | `full, bookings` |
+| `reschedule_booking` | `seriesManageToken` | `reschedule` | `full, bookings` |
 | `cancel_booking` | — | `cancel` | `full, bookings` |
 | `cancel_booking` | `host` | `cancel` | `full, bookings` |
 | `cancel_booking` | `manageToken` | `cancel` | `full, bookings` |
@@ -573,6 +576,26 @@ while recurring booking admission is off. An unknown or inaccessible series retu
 和向预约人收集号码的电话场次只可读取地点类型，链接失败时状态显示为 `none`。
 关闭新系列准入时，已有系列仍可读取。
 
+### Reschedule one occurrence
+
+A primary booker can use `reschedule_booking` with a `bookings` or `full` key to move
+one occurrence of an existing series, including while new series admission is off.
+Pass the private `seriesManageToken`, the occurrence's `ordinal`, the latest
+`revision` from `get_booking_series` as `expectedRevision`, and the new `start`.
+You may include `durationMinutes`. The usual invitee move limit and deadline apply.
+The result contains the replacement booking and `manageToken: null`. The same
+series token continues to select this ordinal. Guest tokens and unknown members
+return `booking_not_found`. For `series_changed`, read the latest series before moving.
+
+To answer a pending host request, include its `rescheduleRequestId`. An identical
+pick replays the saved booking even when the original `expectedRevision` is now stale.
+An expired or replaced request, or a different answer, returns `reschedule_request_changed`.
+
+预约人通过 `reschedule_booking` 传入私密的 `seriesManageToken`、场次序号 `ordinal`、
+最新版本号 `expectedRevision` 和新开始时间 `start`。访客令牌返回 `booking_not_found`。
+改期成功后仍使用同一令牌和序号。回应主持人的改期请求时传入 `rescheduleRequestId`，
+同一请求的相同选择可用原版本号安全重放。
+
 ### Cancel a booking series
 
 `cancel_booking_series` and `series cancel` require a `bookings` or `full` API key.
@@ -626,7 +649,7 @@ for update compatibility, editor steps, invitee selection and shared-rule limits
 | `whoami` | No arguments; shows the key's user, organization, key ID and `apiKeyScope`. |
 | `find_available_slots` | A booking page's `handle`, `slug`, `startDate`, `endDate`, `timeZone`; returns event details and slots. Dates span at most 62 days inclusive. |
 | `create_booking` | `handle`, `slug`, a returned slot's `start`, `invitee`, and an optional `idempotencyKey`; returns the booking and manage token. |
-| `reschedule_booking` | Exactly one of hosted `bookingId` or invitee `manageToken`, plus new `start`; returns a replacement booking, with a new token for invitee moves and null for host moves. |
+| `reschedule_booking` | New `start` and one of `bookingId`, `manageToken` or `seriesManageToken`. Series moves require `ordinal` and `expectedRevision`. Host and series moves return a null token. |
 | `cancel_booking` | Either a hosted `bookingId` or an invitee `manageToken`; cancels the booking. |
 | `get_group_occurrence_attendees` | `occurrenceId`; returns authorized seat holders, answers, status and no-show state. |
 | `cancel_group_occurrence` | `occurrenceId` and optional `reason`; cancels all active seats of a hosted future occurrence. |
@@ -656,9 +679,11 @@ reschedules and cancellation; it does not change `timeZone` or UTC result timest
 
 Keep manage tokens privately to reschedule/cancel. A create retry with the same idempotency
 key and arguments returns the existing booking but no new manage token. A different booking
-needs a new key. Rescheduling is not idempotent. Invitee moves return a new manage token;
+needs a new key. An ordinary invitee move with `manageToken` returns a new manage token;
 the previous API token remains bound to the old cancelled booking. Host moves preserve
 the existing invitee token on the successor. An email token always follows the meeting.
+Series moves return `manageToken: null`. Use the same series capability with the member’s ordinal.
+An identical pick with `rescheduleRequestId` can be replayed.
 
 Tool results include `structuredContent` and a JSON text copy. Tool failures set `isError`
 and return the same stable error codes as REST, such as `slot_unavailable`, `slot_taken`,
@@ -669,9 +694,8 @@ semantics shared by both interfaces.
 ## Reschedule as the host
 
 Use `list_bookings` to find a booking you host, then call `reschedule_booking` with
-`bookingId` and the new `start`. The key must act in that booking's organization. Give
-exactly one of `bookingId` or `manageToken`; both forms share the same availability,
-notification and per-user management limits.
+`bookingId` and the new `start`. The key must act in that booking's organization. Send `bookingId` as the only selector for a host move.
+Host, invitee and series moves share the same per-user management limit.
 
 Host booking fields include optional `rescheduledToId`: the immediate successor in the same
 organization that the caller also hosts, or null when none is available. It is returned even
@@ -781,7 +805,7 @@ connect.
 every MCP request; beyond it, **429** with `Retry-After`. Tools that act on public booking
 pages are also limited per user, all of their keys together, with the numbers the public
 endpoints apply per address: `find_available_slots` 120 a minute, `create_booking` 10,
-`reschedule_booking` (by host ID or manage token) and `cancel_booking` by manage token 30 together. Beyond those, the tool
+`reschedule_booking` (by host ID, manage token or series token) and `cancel_booking` by manage token 30 together. Beyond those, the tool
 answers `rate_limited` (see [Errors](#errors)).
 
 ## OAuth 2.1 connectors
@@ -931,7 +955,7 @@ parts of its link, `https://<host>/<handle>/<slug>`.
 | `troubleshoot_availability` | Every possible start time of one local day with bookable status and plain reason codes; owner/admin and `full` keys only, no calendar or booking details | read-only |
 | `generate_open_time_snippet` | Earliest open alternatives with direct booking links and localized text/HTML for an email draft; owner/admin only, no reservation | read-only |
 | `create_booking` | Books a slot for an invitee; returns the booking and its `manageToken` | open world |
-| `reschedule_booking` | Moves a booking you host (`bookingId`, token is null) or one you made (`manageToken`, returns a new token) | destructive, open world |
+| `reschedule_booking` | Moves a hosted booking (`bookingId`), an invitee booking (`manageToken`), or a booker’s series occurrence (`seriesManageToken`, `ordinal`, `expectedRevision`) | destructive, open world |
 | `cancel_booking` | Cancels a booking you host (`bookingId`) or one you made (`manageToken`) | destructive, idempotent, open world |
 | `list_bookings` | Bookings you host in the key's organization, by start time, a page at a time; optional status filter and search | read-only |
 
@@ -1042,7 +1066,7 @@ fields are those of the REST API (`/api/v1/openapi.json`). Results come as
   replaced it ([API conventions](/docs/api-conventions#public-endpoints)).
 - **Host moves:** pass `bookingId` from `list_bookings` and a new `start` to
   `reschedule_booking`. You must host the booking in the key's current organization.
-  Give exactly one of `bookingId` or `manageToken`. All hosts' current availability is
+  Send `bookingId` as the only selector for a host move. All hosts' current availability is
   checked with the old booking ignored, so the new time may overlap it. A move creates a
   successor and returns `manageToken: null`: manage tokens are the invitee's secret.
   The existing response-token hash moves atomically to the successor, and all earlier

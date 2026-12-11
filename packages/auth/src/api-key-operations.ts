@@ -635,6 +635,12 @@ export const API_KEY_MCP_OPERATIONS: readonly ApiKeyMcpOperation[] = Object.free
     ['POST /api/v1/bookings/manage/reschedule'],
     'manageToken',
   ),
+  mcp(
+    'reschedule_booking',
+    'booking_write',
+    ['POST /api/v1/bookings/manage/reschedule'],
+    'seriesManageToken',
+  ),
   mcp('cancel_booking', 'booking_write', [
     'POST /api/v1/bookings/{id}/cancel',
     'POST /api/v1/bookings/manage/cancel',

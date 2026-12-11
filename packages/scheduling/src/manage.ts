@@ -208,7 +208,7 @@ export async function withManagedSlots<T>(
   read: (list: ManagedSlotRead) => Promise<T>,
 ): Promise<T> {
   if (typeof token === 'object') {
-    const hydrate = await prepareManagedBookingRead(ctx, token)
+    const hydrate = await prepareManagedBookingRead(ctx, token, 'manage')
     return ctx.db
       .transaction()
       .setIsolationLevel('repeatable read')

@@ -363,11 +363,24 @@ Existing series remain readable while admission is off. When the requested serie
 or capability is missing or inaccessible, detail returns `404 series_not_found`.
 
 To read one occurrence, send the same header to `GET /api/v1/bookings/manage?ordinal=2`,
-replacing 2 with the occurrence number. To list that occurrence’s slots, pass the same
+replacing 2 with the occurrence number. The primary booker can list that occurrence’s slots by passing the same
 ordinal, `start` and `end` to `GET /api/v1/bookings/manage/slots`. The range limit
 is 62 days. The ordinal continues to select the current booking after it moves.
-A guest can read their own attendance and permitted meeting details.
+A guest can read their own attendance and permitted meeting details. Guest slot requests return
+`404 booking_not_found`.
 [Parameters and errors](/docs/api-conventions#read-one-occurrence-with-a-series-capability).
+
+## Reschedule one occurrence
+
+The primary booker sends `POST /api/v1/bookings/manage/reschedule` with their private
+`X-Series-Manage-Token` header. Include `ordinal`, `expectedRevision` and the new
+`start` in the JSON body. The response contains the successor booking and
+`manageToken: null`. When picking a time for a pending host request, include its
+`rescheduleRequestId` so an identical retry returns the picked booking.
+[Request and response details](/docs/api-conventions#reschedule-one-occurrence-with-a-series-capability).
+
+中文：预约人可用系列请求头、场次序号和最新版本为单场预约改期。回应主持人的请求时，
+带上 `rescheduleRequestId`，以便在响应丢失后重试。访客查询可改期时段或提交改期均返回 404。
 
 ## Cancel booking series
 

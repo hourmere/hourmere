@@ -2190,10 +2190,15 @@ export async function getManagedBooking(
 }
 
 /** Authorizes and reads the seed row before hydrating its mutable lifecycle and details. */
-export async function prepareManagedBookingRead(ctx: PublicContext, token: ManagedBookingSelector) {
+export async function prepareManagedBookingRead(
+  ctx: PublicContext,
+  token: ManagedBookingSelector,
+  seriesScope: 'read' | 'manage' = 'read',
+) {
   const now = ctx.now()
   // Series authority, the successor and the recipient's projection must share one snapshot.
-  if (typeof token === 'object') return (db: Db) => readManagedSeriesMember(db, token, now)
+  if (typeof token === 'object')
+    return (db: Db) => readManagedSeriesMember(db, token, now, seriesScope)
   const hash = manageTokenHash(token)
   const target = hash && (await resolveManagedTarget(ctx.db, hash))
   if (!target) throw bookingNotFound()
@@ -2205,8 +2210,9 @@ async function readManagedSeriesMember(
   db: Db,
   selector: SeriesMemberSelector,
   now: Temporal.Instant,
+  scope: 'read' | 'manage',
 ) {
-  const member = await resolveSeriesMember(db, selector, { scope: 'read' })
+  const member = await resolveSeriesMember(db, selector, { scope })
   if (!member) throw bookingNotFound()
   const row = await readBookingRow(db, member.bookingId)
   const booking = await hydrateBooking(db, row, now, false)

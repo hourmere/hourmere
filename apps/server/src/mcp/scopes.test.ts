@@ -453,8 +453,15 @@ describe('MCP scoped discovery and dispatch', () => {
           expect(original.scopeMode?.(routed)).toBe('routed')
           inputs.push(routed)
         }
-        if (original.name === 'get_booking_series' || original.name === 'cancel_booking_series') {
-          const host = { seriesId: randomUUID() }
+        if (
+          ['get_booking_series', 'cancel_booking_series', 'reschedule_booking'].includes(
+            original.name,
+          )
+        ) {
+          const host =
+            original.name === 'reschedule_booking'
+              ? { bookingId: randomUUID() }
+              : { seriesId: randomUUID() }
           const managed = { seriesManageToken: 'x'.repeat(43) }
           expect(original.scopeMode?.(host)).toBe('host')
           expect(original.scopeMode?.(managed)).toBe('seriesManageToken')

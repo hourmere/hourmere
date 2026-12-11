@@ -384,6 +384,9 @@ describe('published API key scope tables', () => {
     expect(document).toContain(
       '| `list_booking_series` | — | `series list` | `full, read, bookings` |',
     )
+    expect(document).toContain(
+      '| `reschedule_booking` | `seriesManageToken` | `reschedule` | `full, bookings` |',
+    )
     for (const mode of ['host', 'seriesManageToken']) {
       expect(document).toContain(
         `| \`get_booking_series\` | \`${mode}\` | \`series get\` | \`full, read, bookings\` |`,

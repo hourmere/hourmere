@@ -136,7 +136,7 @@ for the MCP envelope. The server enforces the tool's full schema and domain rule
 | `book` | `create_booking` | `handle` or `teamSlug`, `slug`, `start`, `invitee`, **`idempotencyKey`**; optional `durationMinutes`, `responses`, `guests` |
 | `list` | `list_bookings` | optional `from`, `to`, `status` (`cancelled` for the cancelled view), `q` (search), `order`, `limit`, `cursor` |
 | `booking` | `get_booking` | `bookingId`; single hosted booking in the key's organization; accepts `read`, `bookings` or `full` |
-| `reschedule` | `reschedule_booking` | `start` and exactly one of `bookingId`, `manageToken`; optional `durationMinutes` |
+| `reschedule` | `reschedule_booking` | `start` and one of `bookingId`, `manageToken`, `seriesManageToken`. Series moves also require `ordinal` and `expectedRevision`. Optional `durationMinutes`. |
 | `cancel` | `cancel_booking` | exactly one of `bookingId`, `manageToken`; optional `reason` |
 | `group-attendees` | `get_group_occurrence_attendees` | `occurrenceId`; private hosted occurrence roster |
 | `cancel-group` | `cancel_group_occurrence` | `occurrenceId`; optional `reason`; cancels all active seats |
@@ -511,6 +511,26 @@ series return `series_not_found`.
 `series list` 分页列出当前组织中你主持的系列。`series get` 接受 `seriesId` 或
 `seriesManageToken`。请通过标准输入传入私密令牌。访客对自动 Teams 会议和向预约人收集号码的
 电话场次只可读取地点类型，链接失败时状态显示为 `none`。关闭新系列准入时，已有系列仍可读取。
+
+## Reschedule one occurrence
+
+A primary booker can use `hourmere reschedule --input -` with a `bookings` or `full` key to move
+one occurrence of an existing series, including while new series admission is off.
+Pass the private `seriesManageToken`, the occurrence's `ordinal`, the latest
+`revision` from `series get` as `expectedRevision`, and the new `start`.
+You may include `durationMinutes`. The usual invitee move limit and deadline apply.
+The result contains the replacement booking and `manageToken: null`. The same
+series token continues to select this ordinal. Guest tokens and unknown members
+return `booking_not_found`. For `series_changed`, read the latest series before moving.
+
+To answer a pending host request, include its `rescheduleRequestId`. An identical
+pick replays the saved booking even when the original `expectedRevision` is now stale.
+An expired or replaced request, or a different answer, returns `reschedule_request_changed`.
+
+预约人通过 `hourmere reschedule --input -` 传入私密的 `seriesManageToken`、场次序号 `ordinal`、
+最新版本号 `expectedRevision` 和新开始时间 `start`。访客令牌返回 `booking_not_found`。
+改期成功后仍使用同一令牌和序号。回应主持人的改期请求时传入 `rescheduleRequestId`，
+同一请求的相同选择可用原版本号安全重放。
 
 ## Cancel a booking series
 

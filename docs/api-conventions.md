@@ -154,7 +154,7 @@ join links remain visible to guests and failed links appear as `none`.
 
 For occurrence 2, send `GET /api/v1/bookings/manage?ordinal=2` with the private
 `X-Series-Manage-Token` header. The ordinal follows the current booking after a move.
-Use the same header and ordinal on `GET /api/v1/bookings/manage/slots`, with `start`
+The primary booker uses the same header and ordinal on `GET /api/v1/bookings/manage/slots`, with `start`
 and `end` at most 62 days apart. Both reads use their ordinary per-address rate limits.
 Send the capability only in its header. A single-booking link uses `X-Manage-Token`.
 
@@ -162,13 +162,41 @@ Supplying both headers returns `400 invalid_request`. A missing or unknown capab
 or an invalid, missing or inaccessible series ordinal returns `404 booking_not_found`.
 The detail response includes the selected occurrence’s `linkState` and `location`
 under the same recipient policy as series detail. A guest sees only their own attendee
-record, with empty answers. Reading available slots grants no authority to move the booking.
+record, with empty answers. A guest requesting slots receives `404 booking_not_found`.
 
 要读取第 2 场，在 `X-Series-Manage-Token` 请求头中传入私密令牌，并在查询中传入
 `ordinal=2`。改期后仍使用原序号读取当前预约。可用时段接口还需要 `start` 和 `end`，
 范围最多 62 天。同时传入两个令牌头会返回 `400 invalid_request`。缺少或无法识别令牌，
 或系列序号缺失、无效或不可访问时，返回 `404 booking_not_found`。访客只能看到自己的
-参会信息，查看时段不会授予改期权限。
+参会信息。访客查询可改期时段时会收到 `404 booking_not_found`。
+
+### Reschedule one occurrence with a series capability
+
+The primary booker sends `POST /api/v1/bookings/manage/reschedule` with the private
+`X-Series-Manage-Token` header. The JSON body takes the new `start`, the immutable
+numeric `ordinal`, and the latest decimal-string `expectedRevision` from series detail.
+Omit `durationMinutes` to keep the booked length. For example, to move occurrence 2:
+
+```json
+{"ordinal": 2, "expectedRevision": "3", "start": "2027-03-09T11:00:00Z"}
+```
+
+Success returns the successor booking with `manageToken: null`, advances the series
+revision once and sends the ordinary occurrence reschedule notification. The ordinary
+invitee move limit, cutoff, availability checks and per-address manage rate limit apply.
+Guest capabilities and missing or inaccessible members return `404 booking_not_found`.
+A stale revision returns `409 series_changed`. When answering a pending host request,
+send its `id` as `rescheduleRequestId`. Retry a lost response with the same request ID,
+time, duration and original revision to recover the picked booking without sending another
+notification. A changed pick, replaced request or expired request returns
+`409 reschedule_request_changed`. Existing series support these moves while admission is off.
+
+预约人通过 `X-Series-Manage-Token` 请求头改期，在请求体中传入场次序号 `ordinal`、
+最新版本字符串 `expectedRevision` 和新时间 `start`。成功后该场次发送常规改期通知，
+系列版本加一，返回的新预约中 `manageToken` 为 `null`。访客改期会收到
+`404 booking_not_found`，版本过旧会收到 `409 series_changed`。回应主持人的改期请求时，
+传入 `rescheduleRequestId`。响应丢失后，使用相同请求和原版本重试可取回已改期的预约；
+更换所选时段、请求已替换或已过期时返回 `409 reschedule_request_changed`。
 
 ### Cancel recurring bookings
 

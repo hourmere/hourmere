@@ -628,6 +628,43 @@ describe('CLI transport and arguments', () => {
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
+  it.each([false, true])(
+    'passes the series occurrence pick over stdin and redacts its capability (output file %s)',
+    async (file) => {
+      const input = {
+        ordinal: 2,
+        expectedRevision: '7',
+        start: '2026-11-09T10:00:00Z',
+        rescheduleRequestId: '00000000-0000-4000-8000-000000000001',
+      }
+      const path = file ? join(await dir(), 'series-pick.json') : undefined
+      const fetcher = vi.fn<typeof fetch>(async (url, init) => {
+        expect(String(url)).toBe('https://hourmere.example/mcp')
+        const {
+          name,
+          arguments: { seriesManageToken, ...args },
+        } = JSON.parse(String(init?.body)).params
+        expect(name).toBe('reschedule_booking')
+        expect(seriesManageToken === TOKEN).toBe(true)
+        expect(args).toEqual(input)
+        return response({ booking: { title: `echo ${TOKEN}` }, manageToken: null })
+      })
+      const result = await run(
+        ['reschedule', '--input', '-', ...(path ? ['--output', path] : [])],
+        { ...input, seriesManageToken: TOKEN },
+        { fetch: fetcher },
+      )
+      expect(result.code).toBe(0)
+      const output = path ? await readFile(path, 'utf8') : result.stdout
+      expect(output.includes(TOKEN)).toBe(false)
+      expect(JSON.parse(output)).toEqual({
+        booking: { title: 'echo [redacted]' },
+        manageToken: null,
+      })
+      expect(fetcher).toHaveBeenCalledTimes(1)
+    },
+  )
+
   const seriesCancelInput = { expectedRevision: '7', idempotencyKey: 'synthetic-cancel-key' }
 
   it('cancels a hosted series with the supplied revision and request key', async () => {
@@ -681,8 +718,8 @@ describe('CLI transport and arguments', () => {
   it('detects removed cancellation capability redaction in a CLI source copy', async () => {
     const copy = guardCopy(
       sourceCopy([
-        "(args.command === 'series get' || args.command === 'series cancel')",
-        "args.command === 'series get'",
+        "['series get', 'series cancel', 'reschedule'].includes(args.command)",
+        "['series get', 'reschedule'].includes(args.command)",
       ]),
     )
     for (const privateFile of [false, true]) {

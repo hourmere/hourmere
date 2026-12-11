@@ -430,6 +430,26 @@ visible series. A missing or inaccessible series returns `series_not_found`.
 两条命令均接受 `read`、`bookings` 或 `full` 密钥。当前版本关闭新系列准入，已有系列仍可读取。
 系列不存在或不可访问时返回 `series_not_found`。
 
+## Reschedule one occurrence
+
+A primary booker can use `hourmere reschedule --input -` with a `bookings` or `full` key to move
+one occurrence of an existing series, including while new series admission is off.
+Pass the private `seriesManageToken`, the occurrence's `ordinal`, the latest
+`revision` from `series get` as `expectedRevision`, and the new `start`.
+You may include `durationMinutes`. The usual invitee move limit and deadline apply.
+The result contains the replacement booking and `manageToken: null`. The same
+series token continues to select this ordinal. Guest tokens and unknown members
+return `booking_not_found`. For `series_changed`, read the latest series before moving.
+
+To answer a pending host request, include its `rescheduleRequestId`. An identical
+pick replays the saved booking even when the original `expectedRevision` is now stale.
+An expired or replaced request, or a different answer, returns `reschedule_request_changed`.
+
+预约人通过 `hourmere reschedule --input -` 传入私密的 `seriesManageToken`、场次序号 `ordinal`、
+最新版本号 `expectedRevision` 和新开始时间 `start`。访客令牌返回 `booking_not_found`。
+改期成功后仍使用同一令牌和序号。回应主持人的改期请求时传入 `rescheduleRequestId`，
+同一请求的相同选择可用原版本号安全重放。
+
 ## Cancel a booking series
 
 `hourmere series cancel --input FILE|-` accepts a `bookings` or `full` API key.

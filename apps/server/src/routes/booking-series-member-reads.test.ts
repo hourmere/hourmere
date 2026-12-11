@@ -167,7 +167,6 @@ describe.skipIf(!serverUrl)('series-mode member reads on PostgreSQL', () => {
     const api = app()
     for (const [token, id, slots] of [
       [bookerToken, movedId, [{ start: slotStart, end: slotEnd }]],
-      [guestToken, movedId, [{ start: slotStart, end: slotEnd }]],
       [otherToken, otherId, []],
     ] as const) {
       const member = await api.request(`${path}?ordinal=2`, { headers: header(token) })
@@ -180,6 +179,12 @@ describe.skipIf(!serverUrl)('series-mode member reads on PostgreSQL', () => {
       expect(times.status).toBe(200)
       expect(await times.json()).toMatchObject({ data: slots })
     }
+    const guestSlots = await api.request(`${slotsPath}&ordinal=2`, { headers: header(guestToken) })
+    expect(guestSlots.status).toBe(404)
+    expect(await guestSlots.json()).toEqual({
+      error: 'booking_not_found',
+      message: 'No such booking',
+    })
     const long = await api.request(
       `${path}/slots?ordinal=2&start=${slotStart}&end=2027-06-09T11:00:00.000Z`,
       {
@@ -369,7 +374,7 @@ describe.skipIf(!serverUrl)('series-mode member reads on PostgreSQL', () => {
     const api = app()
     for (const [action, body] of [
       ['cancel', {}],
-      ['reschedule', { start: slotStart }],
+      ['reschedule', { start: slotStart, ordinal: 2, expectedRevision: '2' }],
     ] as const) {
       const response = await api.request(`${path}/${action}`, {
         method: 'POST',

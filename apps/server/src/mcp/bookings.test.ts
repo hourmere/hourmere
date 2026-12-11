@@ -1756,6 +1756,95 @@ describe.skipIf(!serverUrl)('MCP with real API keys and bookings', () => {
       )
     })
 
+    it(
+      'picks a requested series occurrence and replays the original input with admission off',
+      SERIALIZED,
+      async () => {
+        const target = await makeEvent(false)
+        const [host, booker, reader] = await Promise.all([
+          createKey(target.hostUserId, 'series host', undefined, 'bookings'),
+          createKey(agent.userId, 'series booker', undefined, 'bookings'),
+          createKey(agent.userId, 'series reader', undefined, 'read'),
+        ])
+        const enabled = appWith({}, false, undefined, { recurringBookingsEnabled: true })
+        const { manageToken, occurrences } = ok<CreateBookingSeriesResult>(
+          await call(tool, await request(target, enabled), agent.key, enabled),
+        )
+        const member = occurrences[1]
+        if (!member || !manageToken) throw new Error('Series fixture is incomplete')
+        const { pendingReschedule } = ok<{ pendingReschedule: { id: string } }>(
+          await call(
+            'request_reschedule',
+            { bookingId: member.bookingId, idempotencyKey: randomUUID() },
+            host.key,
+          ),
+        )
+        const { revision } = ok<BookingSeriesDetail>(
+          await call('get_booking_series', { seriesManageToken: manageToken }, booker.key),
+        )
+        const input = {
+          seriesManageToken: manageToken,
+          ordinal: member.ordinal,
+          expectedRevision: revision,
+          start: '2026-11-09T10:00:00Z',
+          rescheduleRequestId: pendingReschedule.id,
+        }
+        const move = 'reschedule_booking'
+        expect(errorOf(await call(move, input, reader.key)).error).toBe('insufficient_scope')
+        for (const invalid of [
+          { ...input, expectedRevision: undefined },
+          { ...input, manageToken },
+          { ...input, bookingId: member.bookingId },
+          { ...input, [manageToken]: true },
+        ]) {
+          const response = await call(move, invalid, booker.key)
+          expect(JSON.stringify(response).includes(manageToken)).toBe(false)
+          expect(errorOf(response).error).toBe('invalid_request')
+        }
+        expect(errorOf(await call(move, { ...input, ordinal: 3 }, booker.key))).toEqual({
+          error: 'booking_not_found',
+        })
+        const result = await call(move, input, booker.key)
+        expect(JSON.stringify(result).includes(manageToken)).toBe(false)
+        const moved = ok<Booked>(result)
+        expect(moved).toMatchObject({
+          booking: { rescheduledFromId: member.bookingId },
+          manageToken: null,
+        })
+        expect(ok(await call(move, input, booker.key))).toEqual(moved)
+        expect(
+          errorOf(await call(move, { ...input, rescheduleRequestId: undefined }, booker.key)),
+        ).toEqual({
+          error: 'series_changed',
+        })
+      },
+    )
+
+    it('charges series and ordinary reschedules against the same per-user limit', async () => {
+      const limited = appWith({ manage: { limit: 1, windowSeconds: 60 } })
+      const start = '2026-11-09T10:00:00Z'
+      expect(
+        errorOf(
+          await call(
+            'reschedule_booking',
+            {
+              seriesManageToken: 'invalid',
+              ordinal: 1,
+              expectedRevision: '1',
+              start,
+            },
+            adaKey.key,
+            limited,
+          ),
+        ).error,
+      ).toBe('booking_not_found')
+      expect(
+        errorOf(
+          await call('reschedule_booking', { manageToken: 'invalid', start }, adaKey.key, limited),
+        ).error,
+      ).toBe('rate_limited')
+    })
+
     it('shares the single-booking cancellation limit', async () => {
       const limited = appWith({ manage: { limit: 1, windowSeconds: 60 } })
       const args = {

@@ -96,7 +96,7 @@ export function isManagedSeriesRequest(c: Context): boolean {
   return (
     /^\/api\/v1\/booking-series\/manage(?:\/cancel)?\/?$/i.test(path) ||
     (c.req.raw.headers.has('x-series-manage-token') &&
-      /^\/api\/v1\/bookings\/manage(?:\/slots)?\/?$/i.test(path))
+      /^\/api\/v1\/bookings\/manage(?:\/(?:slots|reschedule))?\/?$/i.test(path))
   )
 }
 

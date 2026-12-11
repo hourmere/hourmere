@@ -47,7 +47,7 @@ const INSTRUCTIONS = `Hourmere schedules meetings. You act as the user in the or
 To book time with someone, call find_available_slots for their event type (handle and slug come from their booking link https://<host>/<handle>/<slug>), then create_booking with the exact start of one of the returned slots.
 Times are RFC 3339: results give each time in UTC (Z) and, where you pass a timeZone, in that IANA time zone too.
 create_booking returns a manageToken once for a new booking (idempotent replays return null): keep it to reschedule or cancel as the invitee. reschedule_booking with manageToken returns a new token; the previous response token stays on the cancelled booking. Tokens from invitee emails follow the meeting.
-For host flows, use bookingId from list_bookings to reschedule or cancel a booking you host in this organization. Host reschedules return manageToken: null and preserve the invitee's existing token on the successor; they never reveal an invitee token. Rescheduling is not idempotent: never retry automatically after a lost response.`
+For host flows, use bookingId from list_bookings to reschedule or cancel a booking you host in this organization. Host reschedules return manageToken: null and preserve the invitee's existing token on the successor; they never reveal an invitee token. For a series occurrence, use the primary booker’s seriesManageToken with ordinal and expectedRevision from get_booking_series. This returns manageToken: null. When answering a host request as the invitee, include rescheduleRequestId to safely replay the same pick. Never automatically retry ordinary reschedules.`
 
 const REFRESH_DISCOVERY =
   'Reconnect or refresh tool discovery when switching API keys; the available tools depend on the key scope.'

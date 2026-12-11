@@ -145,7 +145,9 @@ export async function resolveSeriesMember(
     return undefined
   const authority = scopedAuthority(selector.seriesManageToken, options)
   if (!authority) return undefined
-  const { rows } = await sql<AuthorityRow & { occurrence_id: string; booking_id: string }>`
+  const { rows } = await sql<
+    AuthorityRow & { occurrence_id: string; booking_id: string; manage_token_hash: Buffer }
+  >`
     ${authority.query}, chain (occurrence_id, organization_id, booking_id, depth) AS (
       SELECT o.id, o.organization_id, o.root_booking_id, 0
       FROM booking_series_occurrences o JOIN authority a
@@ -160,12 +162,13 @@ export async function resolveSeriesMember(
       SELECT occurrence_id, booking_id FROM chain WHERE NOT is_cycle
       ORDER BY depth DESC, booking_id LIMIT 1
     )
-    SELECT a.series_id, a.organization_id, a.revision, a.is_booker, a.email,
+    SELECT a.series_id, a.organization_id, a.revision, a.is_booker, a.email, a.manage_token_hash,
       l.occurrence_id, l.booking_id FROM latest l CROSS JOIN authority a
     WHERE EXISTS (
       SELECT 1 FROM booking_attendees attendee WHERE attendee.booking_id = l.booking_id
         AND attendee.is_booker = a.is_booker AND attendee.email = a.email
     )`.execute(db)
   const row = rows[0]
-  return row && { ...toCapability(row), occurrenceId: row.occurrence_id, bookingId: row.booking_id }
+  if (!row || !timingSafeEqual(row.manage_token_hash, authority.hash)) return undefined
+  return { ...toCapability(row), occurrenceId: row.occurrence_id, bookingId: row.booking_id }
 }
