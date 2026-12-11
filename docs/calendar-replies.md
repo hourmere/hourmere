@@ -161,6 +161,25 @@ intact alias, independently of visible recipient headers, and meet the push cont
 Startup fails if the feature is enabled without the domain, the current ingress secret or
 the trusted authserv-id.
 
+### MIME extraction
+
+`parseCalendarReplyMime` from `@hourmere/mail/calendar-reply-mime` takes an in-memory byte
+array and the trusted authserv-id. It returns the lowercased ASCII From mailbox and domain,
+the original local part for exact attendee matching, the topmost trusted
+Authentication-Results verdict, and the decoded calendar bytes with their declared charset
+and MIME method. A successful extraction can carry a DMARC fail or none.
+The consumer must require a pass with aligned `header.from`, verified ingress, and
+agreement between the MIME method and the parsed iTIP method before authorizing writes.
+
+The reader walks mixed, alternative and related multiparts in wire order. Inline
+`text/calendar` and attachments with that media type qualify for selection. A declared
+REPLY takes precedence over the first other candidate. Multiple REPLY parts with
+identical decoded bytes can represent the same reply. Different REPLY bytes produce
+a conflict. The root and all visited parts, including opaque attachments, share the
+32-entity budget. The root is at depth zero and a part may be at most four levels below
+it. All calendar candidates share 64 KiB of decoded data within the 1 MiB raw message cap.
+Non-ASCII calendar bytes require an explicit UTF-8 charset and valid UTF-8.
+
 ## Matching and ordering
 
 Process mail using the following gates, with a single outcome for each delivery.
