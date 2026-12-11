@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { createDb, type Db, findMailSuppression } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../app.ts'
 import { MAIL_FEEDBACK_PATH } from './mail-feedback.ts'
 
@@ -191,14 +191,8 @@ describe.skipIf(!databaseUrl)('Zoho CPaaS feedback at the public endpoint', () =
     ])
   })
 
-  it('acknowledges unsigned console probes without writing and refuses unsigned event-shaped bodies', async () => {
+  it('acknowledges unsigned probes and event-shaped bodies without recording them', async () => {
     const server = app()
-    const postUnsigned = (body?: string) =>
-      server.request(MAIL_FEEDBACK_PATH, {
-        method: 'POST',
-        ...(body !== undefined && { body }),
-        headers: { 'Content-Type': 'application/json' },
-      })
     const countWrites = () =>
       Promise.all([
         db
@@ -215,16 +209,41 @@ describe.skipIf(!databaseUrl)('Zoho CPaaS feedback at the public endpoint', () =
           .executeTakeFirstOrThrow(),
       ])
     const before = await countWrites()
-    for (const body of [undefined, 'console probe', '{"verify":true}']) {
-      expect((await postUnsigned(body)).status).toBe(200)
-    }
-    for (const body of [
+    const probeBodies = [
+      undefined,
+      'console probe',
+      '{"verify":true}',
       JSON.stringify(bounce('hardbounce', 'unsigned', 'unsigned@example.com')),
       '{"event_message":[null]}',
-    ]) {
-      expect((await postUnsigned(body)).status).toBe(401)
+      ' '.repeat(64 * 1024 + 1),
+    ]
+    const log = vi.spyOn(console, 'info').mockImplementation(() => {})
+    try {
+      for (const body of probeBodies) {
+        const response = await server.request(MAIL_FEEDBACK_PATH, {
+          method: 'POST',
+          body,
+          headers: {
+            'Content-Type': 'application/json',
+            ...(body !== undefined && { 'Content-Length': String(body.length) }),
+          },
+        })
+        expect(response.status).toBe(200)
+        expect(await response.json()).toEqual({})
+      }
+      expect(log.mock.calls).toEqual(
+        probeBodies.map(() => ['Mail feedback unsigned request ignored']),
+      )
+    } finally {
+      log.mockRestore()
     }
     expect(await countWrites()).toEqual(before)
+
+    // Both the probes above and these failures have no resolved client IP.
+    for (let i = 0; i < 120; i++) {
+      expect((await post(server, '{}', 'invalid')).status).toBe(401)
+    }
+    expect((await post(server, '{}', 'invalid')).status).toBe(429)
   })
 
   it('skips and counts malformed signed details while processing the rest of the batch', async () => {
@@ -304,7 +323,7 @@ describe.skipIf(!databaseUrl)('Zoho CPaaS feedback at the public endpoint', () =
     expect((await post(server, body)).status).toBe(413)
 
     const payload = JSON.stringify(bounce('hardbounce', 'rate-limit', 'rate-limit@example.com'))
-    const hit = (address: string, client: string, signed = 'invalid') =>
+    const hit = (address: string, client: string, signed: string | null = 'invalid') =>
       server.request(
         MAIL_FEEDBACK_PATH,
         {
@@ -312,7 +331,7 @@ describe.skipIf(!databaseUrl)('Zoho CPaaS feedback at the public endpoint', () =
           body: payload,
           headers: {
             'X-Forwarded-For': `${address}, ${client}`,
-            'producer-signature': signed,
+            ...(signed !== null && { 'producer-signature': signed }),
           },
         },
         { incoming: { socket: { remoteAddress: '192.0.2.1' } } },
@@ -324,6 +343,7 @@ describe.skipIf(!databaseUrl)('Zoho CPaaS feedback at the public endpoint', () =
     const refused = await hit('198.51.100.2', '203.0.113.11')
     expect(refused.status).toBe(429)
     expect(refused.headers.get('Retry-After')).toBe('60')
+    expect((await hit('198.51.100.2', '203.0.113.11', null)).status).toBe(200)
     expect((await hit('198.51.100.2', '203.0.113.12')).status).toBe(401)
     expect((await hit('198.51.100.2', '203.0.113.11', signature(payload))).status).toBe(200)
   })

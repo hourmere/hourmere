@@ -351,19 +351,24 @@ start again; Docker cannot resize an existing network. Keep database volumes int
 
 ## Zoho CPaaS email feedback
 
-1. Set a random `MAIL_WEBHOOK_SECRET` in the deployment environment. For example, use
-   `openssl rand -hex 32` to generate the value and store it in the private `.env`. Recreate
-   the app and any separate worker so both enforce the same suppression list. Keep the
-   existing `SMTP_URL` and `MAIL_FROM` for sending.
-2. In Zoho CPaaS, open the sending Agent's **Webhooks** tab. Under **Authentication Key**,
-   enter the exact value of `MAIL_WEBHOOK_SECRET` and save it. Under **Configure Webhook**,
-   enter `https://<your-hourmere-host>/api/mail/zeptomail/events`. Use your `PUBLIC_URL` host.
-3. Select **Soft bounces**, **Hard bounces** and **Feedback loop** under the email event
-   triggers. Leave the optional Authorization header blank. Use **Verify** and **Send Test**
-   in the console to check setup. An unsigned **Verify** probe with an empty or non-event
-   body receives HTTP 200 without recording anything. Event POSTs require a valid
-   `producer-signature`. Duplicate callbacks receive HTTP 200, and valid signed batches
-   report any skipped malformed details in `skipped`.
+Set a random `MAIL_WEBHOOK_SECRET` in the deployment environment. For example, use
+`openssl rand -hex 32` to generate the value and store it in the private `.env`. Recreate
+the app and any separate worker so both enforce the same suppression list. Keep the
+existing `SMTP_URL` and `MAIL_FROM` for sending.
+
+1. In Zoho CPaaS, open the sending Agent's **Webhooks** tab and choose **Add webhook**.
+   Enter `https://<your-hourmere-host>/api/mail/zeptomail/events` using your `PUBLIC_URL`
+   host. Select **Soft bounces**, **Hard bounces** and **Feedback loop**, and leave the
+   optional Authorization header blank. Click **Verify** and save the webhook. Hourmere
+   returns HTTP 200 to the unsigned probe and ignores its contents.
+2. After saving the webhook, click **Authentication Key** at the top right of the
+   **Webhooks** tab. Enter the exact value of `MAIL_WEBHOOK_SECRET` and save it.
+3. Use **Send Test** to check the setup.
+
+Hourmere acknowledges unsigned callbacks with HTTP 200 without recording them. Set the
+**Authentication Key** for feedback to take effect. Hourmere records feedback only from
+callbacks with a valid `producer-signature`. Duplicate callbacks receive HTTP 200, and
+valid signed batches report any skipped malformed details in `skipped`.
 
 Hard bounces and complaints suppress the affected address immediately. Three distinct soft
 bounces for one address within seven days also suppress it. Suppressed jobs end without
@@ -378,11 +383,17 @@ problem. See [manage suppressed email addresses](/docs/troubleshooting#manage-su
 ### 配置邮件退信和投诉回调
 
 在部署环境中设置随机的 `MAIL_WEBHOOK_SECRET`，然后重新创建应用容器和独立工作进程。
-在 Zoho CPaaS 中打开发送邮件的 **Agent → Webhooks → Authentication Key**，填写相同的值。
-在 **Configure Webhook** 中填写 `https://<你的 Hourmere 域名>/api/mail/zeptomail/events`，
-勾选 **Soft bounces**、**Hard bounces** 和 **Feedback loop**，可选的 Authorization 请求头留空。
-通过 **Verify** 和 **Send Test** 检查配置。未签名的 **Verify** 请求如果没有请求体或请求体不含事件字段，
-会收到 HTTP 200，且不会写入记录。事件回调必须带有有效的 Zoho `producer-signature`。
+
+1. 在 Zoho CPaaS 中打开发送邮件的 Agent 的 **Webhooks** 标签页，选择 **Add webhook**。
+   按 `PUBLIC_URL` 的域名填写 `https://<你的 Hourmere 域名>/api/mail/zeptomail/events`。
+   勾选 **Soft bounces**、**Hard bounces** 和 **Feedback loop**，将可选的 Authorization 请求头留空。
+   点击 **Verify** 并保存 webhook。Hourmere 会向未签名的验证请求返回 HTTP 200，并忽略请求内容。
+2. 保存 webhook 后，点击 **Webhooks** 标签页右上角的 **Authentication Key**，
+   填入与 `MAIL_WEBHOOK_SECRET` 完全相同的值并保存。
+3. 使用 **Send Test** 检查配置。
+
+Hourmere 对未签名的回调返回 HTTP 200，且不会写入记录。配置 **Authentication Key** 后，
+带有有效 Zoho `producer-signature` 的回调才能记录反馈。
 重复回调也会收到 HTTP 200。已验证的批次会继续处理有效明细，并用 `skipped` 返回跳过的无效明细数量。
 
 硬退信和投诉会立即暂停向对应地址发送邮件。同一地址在七天内有三封不同邮件软退信时也会暂停发送。

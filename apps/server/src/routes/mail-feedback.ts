@@ -48,14 +48,6 @@ function providerId(...parts: string[]): string {
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex')
 }
 
-function looksLikeFeedback(value: unknown): boolean {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    Object.keys(envelope.shape).some((key) => Object.hasOwn(value, key))
-  )
-}
-
 function parseFeedback(value: unknown, receivedAt: Date, recipientHashSecret: string) {
   const parsed = envelope.safeParse(value)
   if (!parsed.success) return undefined
@@ -185,6 +177,11 @@ export function mountMailFeedback(
     async (c, next) => {
       c.header('Cache-Control', 'no-store')
       c.header('Referrer-Policy', 'no-referrer')
+      // Zoho Verify can send a sample event before an Authentication Key can be set.
+      if (c.req.header('producer-signature') === undefined) {
+        console.info('Mail feedback unsigned request ignored')
+        return c.json({}, 200)
+      }
       await next()
     },
     resolveClientIp,
@@ -192,15 +189,9 @@ export function mountMailFeedback(
     apiBodyLimit(),
     async (c) => {
       const receivedAt = now()
-      const header = c.req.header('producer-signature')
-      const signature = readSignature(header, receivedAt)
-      if (header && !signature) return unauthorized(c)
+      const signature = readSignature(c.req.header('producer-signature'), receivedAt)
+      if (!signature) return unauthorized(c)
       const body = Buffer.from(await c.req.arrayBuffer())
-      if (!signature) {
-        // Console Verify needs a reachability response. Event-shaped bodies always need auth.
-        if (looksLikeFeedback(readPayload(body))) return unauthorized(c)
-        return c.json({}, 200)
-      }
       // Zoho signs the raw bytes only. Its header timestamp is checked separately.
       const expected = createHmac('sha256', secret).update(body).digest()
       if (!timingSafeEqual(expected, signature)) return unauthorized(c)
