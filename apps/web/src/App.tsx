@@ -36,6 +36,8 @@ import {
   AvailabilityPage,
   BookingDetailPage,
   BookingPage,
+  BookingSeriesDetailPage,
+  BookingSeriesListPage,
   BookingsPage,
   CalendarsPage,
   CheckoutReturnPage,
@@ -112,6 +114,8 @@ export const appRoutes = createRoutesFromElements(
           <Route path="availability/troubleshoot" element={<TroubleshootPage />} />
           <Route path="availability/:id" element={<ScheduleEditorPage />} />
           <Route path="bookings" element={<BookingsPage />} />
+          <Route path="booking-series" element={<BookingSeriesListPage />} />
+          <Route path="booking-series/:id" element={<BookingSeriesDetailPage />} />
           <Route path="meeting-polls" element={<MeetingPollsPage />} />
           <Route path="meeting-polls/new" element={<MeetingPollCreatePage />} />
           <Route path="meeting-polls/:id" element={<HostMeetingPollRoute />} />

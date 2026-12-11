@@ -149,4 +149,35 @@ export const bookings = {
   // Paid booking management
   'Changes are unavailable for this paid booking. Contact your instance operator about cancellation or refunds.':
     'Changes are unavailable for this paid booking. Contact your instance operator about cancellation or refunds.',
+  // Host booking series
+  'Booking series': 'Booking series',
+  'Occurrence {ordinal} of {count}': 'Occurrence {ordinal} of {count}',
+  'Loading booking series…': 'Loading booking series…',
+  'Could not load booking series.': 'Could not load booking series.',
+  'No booking series in this space.': 'No booking series in this space.',
+  'Series created {date}': 'Series created {date}',
+  '{count} occurrences ({zone})': '{count} occurrences ({zone})',
+  'Booking series pages': 'Booking series pages',
+  'Updated separately': 'Updated separately',
+  'Join meeting': 'Join meeting',
+  'Meeting link pending': 'Meeting link pending',
+  'No automatic meeting link': 'No automatic meeting link',
+  'Meeting link status unavailable': 'Meeting link status unavailable',
+  'Cancel this and following': 'Cancel this and following',
+  'Cancel all upcoming': 'Cancel all upcoming',
+  'Confirm series cancellation': 'Confirm series cancellation',
+  'Series cancellation summary': 'Series cancellation summary',
+  'Cancelled: {count}': 'Cancelled: {count}',
+  'Unchanged: {count}': 'Unchanged: {count}',
+  'This cancels confirmed occurrences that have not started.':
+    'This cancels confirmed occurrences that have not started.',
+  'This cancels confirmed occurrences from occurrence {ordinal} onward by series order, if they have not started.':
+    'This cancels confirmed occurrences from occurrence {ordinal} onward by series order, if they have not started.',
+  'This series changed. Review the current occurrences before cancelling.':
+    'This series changed. Review the current occurrences before cancelling.',
+  'The cancellation result could not be confirmed. Try again to check the result.':
+    'The cancellation result could not be confirmed. Try again to check the result.',
+  'This series is unavailable in the current space.':
+    'This series is unavailable in the current space.',
+  'Could not load the booking series.': 'Could not load the booking series.',
 } as const

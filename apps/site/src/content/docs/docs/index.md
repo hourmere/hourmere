@@ -199,6 +199,24 @@ Direct links retain all existing access checks; unavailable bookings show the
 usual error without discarding the retained list. This interface is included in
 self-hosting and does not change REST, MCP or CLI operations.
 
+If you host recurring bookings in the current space, use **Booking series** in
+**Bookings** or follow the occurrence label on a booking. Series detail opens the current
+booking for each occurrence, even after a move. Use that booking's controls to move it,
+ask the invitee to choose a new time, or cancel it individually. Series detail shows ready
+meeting links, including for meetings in progress, and lets the conference organizer retry
+failed links when eligible.
+
+Use **Cancel this and following** to select by the original occurrence order, or
+**Cancel all upcoming** to select the whole series. Only confirmed meetings that have
+yet to start are cancelled. The result shows how many visible occurrences were cancelled
+and how many stayed unchanged.
+
+中文：如果你在当前空间主持系列预约，可通过 **预约** 中的 **系列预约** 或场次标签查看系列。
+每个场次指向当前预约，改期后也一样。可在单场预约中改期、请受邀人另选时间或取消。
+系列详情显示已就绪的会议链接（含已开始的会议），符合条件的会议组织者可重试生成失败的链接。
+取消本场及后续场次按原始序号选择，也可取消所有未开始的场次。只有尚未开始且已确认的场次
+才会被取消。操作结果显示可见场次中已取消和未变更的数量。
+
 ### Cancel or move a booking
 
 Open a future confirmed booking you host, then use **Reschedule**, **Request reschedule**

@@ -40,6 +40,7 @@ import {
   useBookingPanelTitle,
   useCloseBookingPanel,
 } from './BookingPanel.tsx'
+import { BookingSeriesLink } from './BookingSeriesLinks.tsx'
 import { BookingAnswer, BookingTitle } from './BookingUserContent.tsx'
 import {
   bookingTitle,
@@ -332,6 +333,11 @@ function BookingView({
             : 'Review meeting details and manage this booking.',
         )}
       />
+      {booking.series && (
+        <p>
+          <BookingSeriesLink series={booking.series} />
+        </p>
+      )}
       <p className="flash" role="status" tabIndex={-1} ref={statusRef}>
         {ui(status)}
       </p>

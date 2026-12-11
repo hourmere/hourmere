@@ -144,4 +144,34 @@ export const bookings = {
   // Paid booking management
   'Changes are unavailable for this paid booking. Contact your instance operator about cancellation or refunds.':
     '此付费预约暂无法变更。如需取消或退款，请联系实例管理员。',
+  // Host booking series
+  'Booking series': '系列预约',
+  'Occurrence {ordinal} of {count}': '第 {ordinal} 场，共 {count} 场',
+  'Loading booking series…': '正在加载系列预约…',
+  'Could not load booking series.': '无法加载系列预约列表。',
+  'No booking series in this space.': '此空间中没有系列预约。',
+  'Series created {date}': '创建于 {date} 的系列',
+  '{count} occurrences ({zone})': '共 {count} 场（{zone}）',
+  'Booking series pages': '系列预约分页',
+  'Updated separately': '已单独更新',
+  'Join meeting': '加入会议',
+  'Meeting link pending': '正在生成会议链接',
+  'No automatic meeting link': '未能自动生成会议链接',
+  'Meeting link status unavailable': '暂时无法确认会议链接状态',
+  'Cancel this and following': '取消本场及后续场次',
+  'Cancel all upcoming': '取消所有未开始的场次',
+  'Confirm series cancellation': '确认取消系列场次',
+  'Series cancellation summary': '系列取消结果',
+  'Cancelled: {count}': '已取消：{count} 场',
+  'Unchanged: {count}': '未变更：{count} 场',
+  'This cancels confirmed occurrences that have not started.':
+    '此操作将取消已确认且尚未开始的场次。',
+  'This cancels confirmed occurrences from occurrence {ordinal} onward by series order, if they have not started.':
+    '此操作将按系列顺序取消第 {ordinal} 场及之后已确认且尚未开始的场次。',
+  'This series changed. Review the current occurrences before cancelling.':
+    '此系列已变更。请查看当前场次后再取消。',
+  'The cancellation result could not be confirmed. Try again to check the result.':
+    '无法确认取消结果。请重试以查询结果。',
+  'This series is unavailable in the current space.': '当前空间无法访问此系列预约。',
+  'Could not load the booking series.': '无法加载此系列预约。',
 } as const

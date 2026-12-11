@@ -52,6 +52,7 @@ import {
   auditText,
 } from './audit-data.ts'
 import { startFixtureServer } from './fixture-server.ts'
+import { hostSeriesFixture } from './host-series-fixture.ts'
 import { listenOwned, type OwnedListener } from './listeners.ts'
 import { type PollAuditState, seedPollAuditData } from './meeting-poll-audit-data.ts'
 import { type ScreenshotFixtureState, seedScreenshotData } from './screenshot-data.ts'
@@ -83,6 +84,7 @@ export interface FixtureApp {
   configureGroupSeats: () => Promise<void>
   configureDurations: () => Promise<void>
   configureRecurrence: () => Promise<void>
+  hostSeries: ReturnType<typeof hostSeriesFixture>
   configureSuccessRedirect: (allowEmbedParent: boolean) => Promise<void>
   configureWaitlist: (kind: 'personal' | 'team', enabled?: boolean) => Promise<string>
   waitlistIds: () => Promise<{ eventId: string; bookingId: string }>
@@ -796,6 +798,7 @@ export const test = base.extend<{
         url,
         parentUrl,
         personalPath: '/fixture-host/call',
+        hostSeries: hostSeriesFixture(db, f, team, host.userId),
         configureRecurrence: async () => {
           await db
             .updateTable('event_types')

@@ -83,6 +83,13 @@ export const BookingsPage = page(
   () => import('./pages/bookings/Bookings.tsx'),
   (m) => m.BookingsPage,
 )
+export const BookingSeriesListPage = page(
+  () => import('./pages/bookings/BookingSeriesList.tsx'),
+  (m) => m.BookingSeriesListPage,
+)
+export const BookingSeriesDetailPage = lazy(
+  () => import('./pages/bookings/BookingSeriesDetail.tsx'),
+)
 export const MeetingPollsPage = page(
   () => import('./pages/meeting-polls/MeetingPolls.tsx'),
   (m) => m.MeetingPollsPage,
