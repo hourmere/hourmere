@@ -125,6 +125,63 @@ function currentRecipient(
   )
 }
 
+function noticeReceipt(notice: Notice, userId: string, secret: string): Buffer {
+  return mailRecipientHash(
+    [notice.organizationId, notice.bookingId, notice.attendeeId, notice.dtstamp, userId].join(':'),
+    secret,
+    'calendar-reply-notice',
+  )
+}
+
+async function returnedToLastNotifiedStatus(
+  db: Db,
+  notice: Notice,
+  jobId: string,
+  userId: string,
+  secret: string,
+): Promise<boolean> {
+  const { rows } = await sql<{
+    dtstamp: string
+    partstat: Notice['partstat']
+    within_quiet_period: boolean
+  }>`
+    SELECT prior.data->>'dtstamp' AS dtstamp, prior.data->>'partstat' AS partstat,
+      prior.created_on >= current_job.created_on - make_interval(secs => ${quietSeconds})
+        AS within_quiet_period
+    FROM pgboss.job AS current_job
+    JOIN pgboss.job AS prior ON prior.name = current_job.name
+    WHERE current_job.name = ${name} AND current_job.id = ${jobId}::uuid
+      AND prior.singleton_key = ${notice.attendeeId}
+      AND prior.data->>'bookingId' = ${notice.bookingId}
+      AND prior.data->>'organizationId' = ${notice.organizationId}
+      AND prior.data->>'dtstamp' < ${notice.dtstamp}
+    ORDER BY prior.data->>'dtstamp' DESC
+  `.execute(db)
+  if (!rows[0]?.within_quiet_period || rows[0].partstat === notice.partstat) return false
+
+  // The transition journal identifies candidate receipts. Only a receipt for this host
+  // proves that SMTP accepted a previous status, even if a newer job already completed.
+  const statuses = new Map(
+    rows.map(({ dtstamp, partstat }) => [
+      noticeReceipt({ ...notice, dtstamp }, userId, secret).toString('hex'),
+      partstat,
+    ]),
+  )
+  const last = await db
+    .selectFrom('notification_email_sends')
+    .select('recipient_hash')
+    .where(
+      'recipient_hash',
+      'in',
+      Array.from(statuses.keys(), (hash) => Buffer.from(hash, 'hex')),
+    )
+    .orderBy('sent_at', 'desc')
+    .executeTakeFirst()
+  return (
+    !!last?.recipient_hash && statuses.get(last.recipient_hash.toString('hex')) === notice.partstat
+  )
+}
+
 export function calendarReplyNoticeJob({
   db,
   enabled,
@@ -164,17 +221,7 @@ export function calendarReplyNoticeJob({
             await lockNotificationEmailBudget(trx)
             const recipient = await currentRecipient(trx, notice, id, user_id, scimResourcesEnabled)
             if (!recipient) return
-            const receipt = mailRecipientHash(
-              [
-                notice.organizationId,
-                notice.bookingId,
-                notice.attendeeId,
-                notice.dtstamp,
-                user_id,
-              ].join(':'),
-              secret,
-              'calendar-reply-notice',
-            )
+            const receipt = noticeReceipt(notice, user_id, secret)
             if (
               await trx
                 .selectFrom('notification_email_sends')
@@ -183,6 +230,7 @@ export function calendarReplyNoticeJob({
                 .executeTakeFirst()
             )
               return
+            if (await returnedToLastNotifiedStatus(trx, notice, id, user_id, secret)) return
             const { now } = await trx
               .selectNoFrom(sql<Date>`clock_timestamp()`.as('now'))
               .executeTakeFirstOrThrow()

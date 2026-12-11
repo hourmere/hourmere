@@ -317,8 +317,8 @@ const schema = z
     CALENDAR_REPLY_LOCAL_PART: optional(
       z
         .string()
-        // Reserve one octet for '+' and 22 for the 128-bit base64url routing token.
-        .max(41, 'CALENDAR_REPLY_LOCAL_PART must be at most 41 characters')
+        // Reserve one octet for '+' and 26 for the 128-bit base32 routing token.
+        .max(37, 'CALENDAR_REPLY_LOCAL_PART must be at most 37 characters')
         .regex(/^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/i, {
           error: 'CALENDAR_REPLY_LOCAL_PART must be a mailbox local part',
         }),
@@ -805,13 +805,13 @@ const schema = z
     }
     if (
       c.CALENDAR_REPLY_DOMAIN &&
-      c.CALENDAR_REPLY_LOCAL_PART.length + c.CALENDAR_REPLY_DOMAIN.length > 230
+      c.CALENDAR_REPLY_LOCAL_PART.length + c.CALENDAR_REPLY_DOMAIN.length > 226
     ) {
       ctx.addIssue({
         code: 'custom',
         path: ['CALENDAR_REPLY_DOMAIN'],
         message:
-          'CALENDAR_REPLY_DOMAIN and CALENDAR_REPLY_LOCAL_PART must total at most 230 characters',
+          'CALENDAR_REPLY_DOMAIN and CALENDAR_REPLY_LOCAL_PART must total at most 226 characters',
       })
     }
     // Most likely meant to restrict sign-up, which open does not.

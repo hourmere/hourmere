@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto'
 import {
   type CalendarReplyResult,
+  type CaptureCalendarReplyTransition,
   type Db,
   findCalendarReplyRootByTokenDigest,
   recordCalendarReply,
@@ -8,6 +8,10 @@ import {
 import { parseCalendarReplyMime } from '@hourmere/mail/calendar-reply-mime'
 import { parseItipReply } from '@hourmere/mail/ics'
 import { latestBookingId } from './booking-chain.ts'
+import {
+  calendarReplyRoutingTokenDigest,
+  isCalendarReplyRoutingToken,
+} from './calendar-reply-organizer.ts'
 
 export interface CalendarReplyDelivery {
   raw: Uint8Array
@@ -40,10 +44,12 @@ export async function processCalendarReply(
   db: Db,
   delivery: CalendarReplyDelivery,
   route: CalendarReplyRoute,
+  captureTransition?: CaptureCalendarReplyTransition,
 ): Promise<CalendarReplyOutcome> {
   const { raw, envelopeRecipient, trustedAuthservId, receivedAt } = delivery
   const [local, domain, extra] = envelopeRecipient.split('@')
   const prefix = `${route.localPart ?? 'rsvp'}+`
+  const normalizedLocal = local?.toLowerCase()
   const normalizedDomain = domain?.toLowerCase()
   if (
     !local ||
@@ -53,13 +59,14 @@ export async function processCalendarReply(
     envelopeRecipient.length > 254 ||
     local.length > 64 ||
     dotAtom.exec(local)?.[0] !== local ||
-    !local.startsWith(prefix) ||
-    local.length === prefix.length
+    !normalizedLocal?.startsWith(prefix.toLowerCase())
   ) {
     return 'ineligible'
   }
 
-  const tokenDigest = createHash('sha256').update(local.slice(prefix.length)).digest('hex')
+  const token = normalizedLocal.slice(prefix.length)
+  if (!isCalendarReplyRoutingToken(token)) return 'ineligible'
+  const tokenDigest = calendarReplyRoutingTokenDigest(token)
   const root = await findCalendarReplyRootByTokenDigest(db, tokenDigest)
   if (!root) return 'ineligible'
 
@@ -76,22 +83,28 @@ export async function processCalendarReply(
   if ('kind' in reply) return 'invalid_itip'
   if (calendar.method !== reply.method) return 'method_mismatch'
   if (reply.uid !== `${root.bookingRootId}@hourmere`) return 'uid_mismatch'
-  if (reply.organizer !== `${local}@${normalizedDomain}`) return 'organizer_mismatch'
+  if (reply.organizer.toLowerCase() !== `${normalizedLocal}@${normalizedDomain}`)
+    return 'organizer_mismatch'
   const attendeeAddress = `${from.localPart}@${from.domain}`
   if (reply.attendee.address !== attendeeAddress) return 'unknown_attendee'
 
   const { bookingId } = await db
     .selectNoFrom(latestBookingId(root.bookingRootId, root.organizationId).as('bookingId'))
     .executeTakeFirstOrThrow()
-  return recordCalendarReply(db, {
-    ...root,
-    bookingId,
-    tokenDigest,
-    organizer: reply.organizer,
-    attendeeAddress,
-    sequence: reply.sequence,
-    partstat: reply.attendee.partstat,
-    dtstamp: new Date(reply.dtstamp.epochMilliseconds),
-    receivedAt,
-  })
+  return recordCalendarReply(
+    db,
+    {
+      ...root,
+      bookingId,
+      tokenDigest,
+      // Match the exact emitted organizer digest even when the client rewrites alias case.
+      organizer: `${prefix}${token}@${normalizedDomain}`,
+      attendeeAddress,
+      sequence: reply.sequence,
+      partstat: reply.attendee.partstat,
+      dtstamp: new Date(reply.dtstamp.epochMilliseconds),
+      receivedAt,
+    },
+    captureTransition,
+  )
 }

@@ -55,12 +55,16 @@ From and Reply-To behavior. The mailer adds
 `SENT-BY` because `MAIL_FROM` differs from the reply organizer. DMARC alignment is
 unaffected because ORGANIZER does not take part in DMARC.
 
-Use an opaque random routing token with at least 128 bits of entropy. Adapters must pass
-the SMTP RCPT TO unchanged, including the `+token`. An adapter that cannot do this is
-unsupported. Scope the lookup to the signed envelope recipient's domain, which must equal
-`CALENDAR_REPLY_DOMAIN`, and to this instance. Bind the token to one organization, root
+The opaque routing token uses 128 random bits encoded as 26 lowercase base32 characters
+without padding. The matcher accepts case-folded aliases. Adapters must sign the SMTP
+RCPT TO as received, including the `+token`. Scope the lookup to the signed envelope
+recipient's domain, which must equal `CALENDAR_REPLY_DOMAIN`, and to this instance.
+Bind the token to one organization, root
 and pinned organizer. Store a lookup digest and keep the address needed for future outbound
-calendar messages protected.
+calendar messages protected. On eligible roots the staged organizer is stored in
+`bookings.notification_snapshot.calendarReplyOrganizer` as a sealed `crsv1::` value.
+Before SMTP, the worker atomically pins that value in `bookings.ical_organizer_email`
+and removes the staging entry.
 A compact signed alias is an alternative if it fits mail address limits and supports
 key rotation and revocation. Keep booking IDs, emails and booking-management tokens out
 of the alias. A root-wide alias lets all copies preserve the same organizer. Its holders
@@ -81,6 +85,11 @@ already-issued organizers for normal updates and CANCELs, stop soliciting and pr
 replies, and keep their addresses routable for the supported lifetime. Use a receipt-time
 enablement generation so queued mail from a disabled interval cannot be processed after
 re-enabling.
+
+Protected sends require the staged organizer and available SMTP. If either stays
+unavailable, delivery ends after at most 13 attempts, including the initial attempt.
+Diagnostics record `protected_calendar_organizer_missing` or
+`protected_calendar_smtp_unavailable` without exposing the organizer or message.
 
 | Deployment | Options | Recommendation |
 | --- | --- | --- |
@@ -159,9 +168,9 @@ intact alias, independently of visible recipient headers, and meet the push cont
 
 | Setting | Purpose |
 | --- | --- |
-| `CALENDAR_REPLIES_ENABLED` | Defaults to off. Use the receipt-time enablement generation for processing. |
+| `CALENDAR_REPLIES_ENABLED` | Defaults to off. Enables reply ingress, organizer eligibility, host display and host notices. Use the receipt-time enablement generation for processing. |
 | `CALENDAR_REPLY_DOMAIN` | Dedicated reply domain. |
-| `CALENDAR_REPLY_LOCAL_PART` | Reply address local part before the `+token`. Defaults to `rsvp`. The local part may use up to 41 ASCII characters, and it and the domain together may use up to 230. |
+| `CALENDAR_REPLY_LOCAL_PART` | Reply address local part before the `+token`. Defaults to `rsvp`. The local part may use up to 37 ASCII characters, and it and the domain together may use up to 226. |
 | `CALENDAR_REPLY_INGRESS_SECRET` and `CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS` | Current ingress secret and optional previous secret for rotation. Each must use 32–1024 printable ASCII characters without whitespace. The two values must differ. |
 | `CALENDAR_REPLY_TRUSTED_AUTHSERV_ID` | Trusted receiving boundary's Authentication-Results authserv-id. |
 | `CALENDAR_REPLY_MAX_BYTES` | Maximum raw request body in bytes. Defaults to 1048576, also the hard ceiling. |
@@ -171,21 +180,26 @@ Startup fails if the feature is enabled without SMTP, the domain, the current in
 or the trusted authserv-id.
 
 Rotating `BETTER_AUTH_SECRET` makes up to 24 hours of in-flight spool rows unreadable.
+The same secret protects staged and pinned organizers for the life of each eligible
+booking. Replacing it makes those existing organizer values unreadable, so the app
+cannot use them for later sends, including updates and cancellations.
 
 ### Host detail and notices
 
 On an eligible confirmed booking revision, the current host can see each attendee's
-accepted, declined or tentative reply and reply time. An attendee without a reply shows
+accepted, declined or tentative reply and the trusted receipt time. An attendee without a reply shows
 **No response recorded**. The display and notice both use the stored normalized reply.
 The REST detail supplies `attendees[].calendarReply`; booking lists, public and invitee
-views, MCP and the CLI omit the field. Deployed servers keep this feature off pending
-the remaining ingress and rollout work.
+views, MCP and the CLI omit the field. The display and host notices use `CALENDAR_REPLIES_ENABLED`.
 
-The first decline or any subsequent change of answer queues a private email with the
-state change in the same transaction. Repeated answers that only advance the timestamp
+When the inbound processing worker is available, the first decline or any subsequent
+change of answer queues a private email with the state change in the same transaction.
+Repeated answers that only advance the timestamp
 keep the current notice eligible without creating a new one. The worker waits 60 seconds
 after capture, discards superseded transitions and rechecks the current booking revision,
-root eligibility and each host's access before SMTP. Each eligible verified host receives
+root eligibility and each host's access before SMTP. A quick round trip within that window
+is also silent for a host whose last retained delivery receipt is for the final status.
+Each eligible verified host receives
 at most one logical delivery per transition. Delivery uses the instance mail budget and
 suppression list, expires 24 hours after capture, and carries only the normalized answer,
 the stored attendee name and the booking title. An uncertain SMTP handoff can still

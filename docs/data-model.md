@@ -2549,7 +2549,13 @@ legacy compatibility, recipient policy and reply limitations.
 Migration 0213 adds an opt-in marker and a unique SHA-256 lookup digest to booking roots.
 Every existing booking and every new booking without explicit creation-time eligibility
 defaults to ineligible. Revocation keeps the digest reserved and preserves the organizer.
-The persistence helpers are available while processing stays disabled.
+For an eligible root, `bookings.notification_snapshot.calendarReplyOrganizer` holds the staged
+organizer in sealed `crsv1::` form. Before SMTP, the worker atomically pins that value in
+`bookings.ical_organizer_email` and removes the staging entry. The ciphertext binds
+the token to the organization, root, local part and reply domain. The address is opened at
+send time with a key derived from `BETTER_AUTH_SECRET`. Rotating that secret without
+preserving access to the old key makes existing staged and pinned aliases unreadable,
+including for subsequent invitation updates and cancellations.
 
 `booking_attendee_replies` stores normalized RSVP intent for the exact booking revision
 and stable attendee, with the tenant and root recorded separately. Booking and attendee

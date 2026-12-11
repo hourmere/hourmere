@@ -7,6 +7,7 @@ import {
   openCalendarReplyOrganizer,
   stagedCalendarReplyOrganizer,
 } from './calendar-reply-organizer.ts'
+import { derivePurposeKey, sealSecret } from './sealed-secret.ts'
 import { createFixtures } from './testing.ts'
 
 const databaseUrl = process.env.DATABASE_URL
@@ -17,6 +18,23 @@ const calendarReplyOrganizer = {
   localPart: 'rsvp+booking',
   secret: 'synthetic-calendar-reply-creation-secret',
 }
+
+it('preserves a previously sealed base64url organizer and its outbound digest', () => {
+  const { secret, domain, localPart } = calendarReplyOrganizer
+  const scope = { organizationId: 'organization', bookingRootId: 'booking' }
+  const aad = Buffer.from(
+    JSON.stringify([scope.organizationId, scope.bookingRootId, localPart, domain]),
+  )
+  const key = derivePurposeKey(secret, 'hourmere/calendar-replies', 'outbound-organizer')
+  const oldToken = 'AaBbCcDdEeFfGgHhIiJjKQ'
+  const ciphertext = sealSecret(key, aad, oldToken).toString('base64url')
+  expect(
+    openCalendarReplyOrganizer(secret, scope, `crsv1::${localPart}+${ciphertext}@${domain}`),
+  ).toEqual({
+    address: `${localPart}+${oldToken}@${domain}`,
+    tokenDigest: createHash('sha256').update(oldToken).digest('hex'),
+  })
+})
 
 describe.skipIf(!databaseUrl)('calendar reply eligibility at booking creation', () => {
   let owned: TestDatabase
@@ -87,7 +105,7 @@ describe.skipIf(!databaseUrl)('calendar reply eligibility at booking creation', 
       scope,
       encrypted,
     )
-    const token = /^rsvp\+booking\+([A-Za-z0-9_-]{22})@replies\.example\.test$/.exec(address)?.[1]
+    const token = /^rsvp\+booking\+([a-z2-7]{26})@replies\.example\.test$/.exec(address)?.[1]
     if (!token) throw new Error('Expected a 128-bit routing token')
     expect(tokenDigest).toBe(createHash('sha256').update(token).digest('hex'))
     expect(row.calendar_reply_token_digest).toBe(tokenDigest)

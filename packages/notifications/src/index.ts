@@ -141,6 +141,7 @@ export async function hasPendingHandoffCancellation(db: Db, bookingId: string): 
  */
 export const REMINDER_LEAD = { hours: 24 } as const
 const TEAMS_CONFIRMATION_GRACE = { seconds: 20 } as const
+const BOOKING_NOTIFICATION_RETRIES = 12
 
 export { REMINDER_MIN_GAP } from './scheduled.ts'
 
@@ -196,16 +197,31 @@ export function bookingNotificationJob(deps: NotificationDeps) {
     // enqueue while one is pending does nothing. booking_notifications makes sends idempotent.
     policy: 'exclusive',
     // A mail server that is down gets about seven hours: 1 minute, doubling, at most an hour.
-    retry: { limit: 12, delaySeconds: 60, backoff: true, maxDelaySeconds: 3600 },
+    retry: {
+      limit: BOOKING_NOTIFICATION_RETRIES,
+      delaySeconds: 60,
+      backoff: true,
+      maxDelaySeconds: 3600,
+    },
     expireInSeconds: 300,
     concurrency: 2,
-    handler: (payload, { signal }) =>
-      'requestId' in payload
-        ? sendRescheduleRequestNotification(deps, payload, signal)
-        : sendBookingNotification(deps, payload.bookingId, payload.kind, {
-            signal,
-            handoff: 'handoff' in payload ? payload.handoff : undefined,
-          }),
+    handler: async (payload, { attempt, signal }) => {
+      if ('requestId' in payload) return sendRescheduleRequestNotification(deps, payload, signal)
+      try {
+        await sendBookingNotification(deps, payload.bookingId, payload.kind, {
+          signal,
+          handoff: 'handoff' in payload ? payload.handoff : undefined,
+        })
+      } catch (error) {
+        // pg-boss marks the final failed attempt terminal and keeps its error output.
+        if (
+          error instanceof ProtectedCalendarPrerequisiteError &&
+          attempt > BOOKING_NOTIFICATION_RETRIES
+        )
+          throw new ProtectedCalendarDeliveryFailed(error.reason)
+        throw error
+      }
+    },
   })
 }
 
@@ -968,6 +984,25 @@ export class NotificationRetryError extends Error {
   override name = 'NotificationRetryError'
 }
 
+const protectedCalendarFailureMessages = {
+  protected_calendar_organizer_missing: 'The eligible booking has no protected calendar organizer',
+  protected_calendar_smtp_unavailable: 'A protected calendar notification requires SMTP',
+} as const
+type ProtectedCalendarFailure = keyof typeof protectedCalendarFailureMessages
+
+class ProtectedCalendarPrerequisiteError extends NotificationRetryError {
+  readonly reason: ProtectedCalendarFailure
+
+  constructor(reason: ProtectedCalendarFailure) {
+    super(protectedCalendarFailureMessages[reason])
+    this.reason = reason
+  }
+}
+
+class ProtectedCalendarDeliveryFailed extends Error {
+  override name = 'ProtectedCalendarDeliveryFailed'
+}
+
 const codesOf = (err: MailRejectedError) =>
   [err.responseCode, err.enhancedCode].filter(Boolean).join(' ') || 'no code'
 
@@ -1034,6 +1069,26 @@ async function deliverBookingNotification(
           (handoffIntent === 'replacement' || data.departureHandoffReplacement)
         ? 'replacement'
         : undefined
+  let calendarOrganizer: IcsPerson | undefined =
+    data.root.ical_organizer_name && data.root.ical_organizer_email
+      ? { name: data.root.ical_organizer_name, email: data.root.ical_organizer_email }
+      : undefined
+  const plainText = handoff === 'source' && !calendarOrganizer
+  const senderEmail = deps.mailer.senderEmail
+  const modern = data.root.ical_version === 2 && Boolean(calendarOrganizer || senderEmail)
+  const sendsCalendar = !plainText && kind !== 'reminder' && kind !== 'conference_failed'
+  const stagedOrganizer = data.root.calendar_reply_eligible
+    ? stagedCalendarReplyOrganizer(data.root.notification_snapshot)
+    : undefined
+  if (sendsCalendar && data.root.calendar_reply_eligible && !calendarOrganizer && !stagedOrganizer)
+    throw new ProtectedCalendarPrerequisiteError('protected_calendar_organizer_missing')
+  if (
+    sendsCalendar &&
+    (stagedOrganizer ||
+      (calendarOrganizer && isProtectedCalendarReplyOrganizer(calendarOrganizer.email))) &&
+    (!senderEmail || deps.mailer.deliveryAvailable === false)
+  )
+    throw new ProtectedCalendarPrerequisiteError('protected_calendar_smtp_unavailable')
   if (handoff && deps.mailer.deliveryAvailable === false) return 'skipped'
   const { booking, hosts, attendees } = data
   const payment =
@@ -1113,27 +1168,6 @@ async function deliverBookingNotification(
   // Persist before any SMTP call, with a compare-and-set: concurrent jobs and a changed
   // MAIL_FROM must never give the same UID two calendar organizers. The short UPDATE ends
   // before sendOnce opens its delivery transaction, so it holds no booking lock over SMTP.
-  let calendarOrganizer: IcsPerson | undefined =
-    data.root.ical_organizer_name && data.root.ical_organizer_email
-      ? { name: data.root.ical_organizer_name, email: data.root.ical_organizer_email }
-      : undefined
-  const plainText = handoff === 'source' && !calendarOrganizer
-  const senderEmail = deps.mailer.senderEmail
-  const modern = data.root.ical_version === 2 && Boolean(calendarOrganizer || senderEmail)
-  const sendsCalendar = !plainText && kind !== 'reminder' && kind !== 'conference_failed'
-  const stagedOrganizer = data.root.calendar_reply_eligible
-    ? stagedCalendarReplyOrganizer(data.root.notification_snapshot)
-    : undefined
-  if (sendsCalendar && data.root.calendar_reply_eligible && !calendarOrganizer && !stagedOrganizer)
-    throw new NotificationRetryError('The eligible booking has no protected calendar organizer')
-  if (
-    sendsCalendar &&
-    (stagedOrganizer ||
-      (calendarOrganizer && isProtectedCalendarReplyOrganizer(calendarOrganizer.email))) &&
-    (!senderEmail || deps.mailer.deliveryAvailable === false)
-  ) {
-    throw new NotificationRetryError('A protected calendar notification requires SMTP')
-  }
   if (
     sendsCalendar &&
     !calendarOrganizer &&
@@ -1531,10 +1565,11 @@ const conferenceRetryDelay = (attempt: number) => Math.min(60_000 * 2 ** (attemp
 function logConferenceNotificationExhausted(
   deps: NotificationDeps,
   row: { booking_id: string; kind: string },
+  reason?: ProtectedCalendarFailure,
 ) {
   const log = deps.log ?? ((line: string) => console.warn(line))
   log(
-    `WARN conference-notification-dispatch: booking ${row.booking_id} kind ${row.kind} exhausted its delivery budget`,
+    `WARN conference-notification-dispatch: booking ${row.booking_id} kind ${row.kind} exhausted its delivery budget${reason ? ` (${reason})` : ''}`,
   )
 }
 
@@ -1661,6 +1696,7 @@ export async function dispatchConferenceNotifications(
         .where('delivered', '=', false)
         .where('skipped_at', 'is', null)
     let errorCode: 'recipient_retry' | 'delivery_failed' | 'interrupted' | undefined
+    let protectedFailure: ProtectedCalendarFailure | undefined
     let outcome: 'completed' | 'skipped' | undefined
     const timeout = AbortSignal.timeout(CONFERENCE_NOTIFICATION_SEND_MS)
     try {
@@ -1670,9 +1706,11 @@ export async function dispatchConferenceNotifications(
       })
     } catch (error) {
       // Never retain the SMTP/provider/error body: it may contain private recipients.
+      if (!signal?.aborted && error instanceof ProtectedCalendarPrerequisiteError)
+        protectedFailure = error.reason
       errorCode = signal?.aborted
         ? 'interrupted'
-        : error instanceof NotificationRetryError
+        : error instanceof NotificationRetryError && !protectedFailure
           ? 'recipient_retry'
           : 'delivery_failed'
     }
@@ -1688,7 +1726,7 @@ export async function dispatchConferenceNotifications(
       })
       .returning('booking_id')
       .execute()
-    if (exhausted && result.length) logConferenceNotificationExhausted(deps, row)
+    if (exhausted && result.length) logConferenceNotificationExhausted(deps, row, protectedFailure)
     signal?.throwIfAborted()
   }
 }

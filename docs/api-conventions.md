@@ -66,11 +66,11 @@ private and are absent from public and invitee-management responses.
 calendar replies are enabled and the caller currently hosts the eligible invitation
 revision, the response also includes `calendarRepliesEnabled: true`. An attendee with a
 recorded response returns `{ status, repliedAt }`, with `accepted`, `declined`, or
-`tentative` and the reply's UTC timestamp. The field is `null` while the feature is off,
+`tentative` and the trusted receipt time in UTC. The field is `null` while the feature is off,
 when a revision is unavailable, or when no response is recorded. These fields appear
 only on the host REST detail, which supports the host dashboard.
 
-中文：当前主持人可在适用的预约详情中查看每位参与者的日历回复状态和回复时间。功能关闭、
+中文：当前主持人可在适用的预约详情中查看每位参与者的日历回复状态和可信接收时间。功能关闭、
 邀请版本不适用或尚无回复时，`calendarReply` 为 `null`。回复状态和预约状态各自独立。
 
 ### Event-type recurrence

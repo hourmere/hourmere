@@ -735,6 +735,14 @@ export const test = base.extend<{
           SMTP_URL: 'smtp://127.0.0.1:1',
           MAIL_FROM: 'Hourmere Fixture <fixture@hourmere.invalid>',
         }),
+        ...(calendarRepliesEnabled && {
+          CALENDAR_REPLIES_ENABLED: 'true',
+          CALENDAR_REPLY_DOMAIN: 'replies.example.test',
+          CALENDAR_REPLY_INGRESS_SECRET: randomBytes(32).toString('hex'),
+          CALENDAR_REPLY_TRUSTED_AUTHSERV_ID: 'mx.example.test',
+          SMTP_URL: 'smtp://127.0.0.1:1',
+          MAIL_FROM: 'Hourmere Fixture <fixture@hourmere.invalid>',
+        }),
         ...(teamBookingBulkSmtp && {
           TEAM_BOOKING_BULK_CANCELLATION_ENABLED: 'true',
           SMTP_URL: `smtp://127.0.0.1:${teamBookingBulkSmtp.port}`,
@@ -765,7 +773,6 @@ export const test = base.extend<{
           undefined,
           {
             ...(recurringBookingsEnabled && { recurringBookingsEnabled }),
-            ...(calendarRepliesEnabled && { calendarRepliesEnabled }),
             ...(stripe && { stripeTransport: stripe.transport }),
             // Repeated page mounts share one loopback bucket across all apps in a worker.
             ...(uiAudit && { organizationListRateLimitMaxForTests: 20_000 }),

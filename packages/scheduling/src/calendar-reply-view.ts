@@ -7,8 +7,8 @@ import { currentTeamHostMembership } from './hosts.ts'
 const statuses = { ACCEPTED: 'accepted', DECLINED: 'declined', TENTATIVE: 'tentative' } as const
 
 type ReplyRow =
-  | { attendee_id: string; partstat: CalendarReplyPartstat; dtstamp: Date }
-  | { attendee_id: null; partstat: null; dtstamp: null }
+  | { attendee_id: string; partstat: CalendarReplyPartstat; received_at: Date }
+  | { attendee_id: null; partstat: null; received_at: null }
 
 /** Select only responses on the eligible current revision, together with live host access. */
 async function currentHostReplies(
@@ -60,7 +60,7 @@ async function currentHostReplies(
       FROM bookings parent JOIN chain ON parent.id = chain.rescheduled_from_id
       WHERE parent.organization_id = ${organizationId}
     ) CYCLE id SET is_cycle USING path
-    SELECT reply.attendee_id, reply.partstat, reply.dtstamp
+    SELECT reply.attendee_id, reply.partstat, reply.received_at
     FROM chain root LEFT JOIN booking_attendee_replies reply
       ON reply.organization_id = ${organizationId}
       AND reply.booking_id = ${bookingId}
@@ -89,7 +89,7 @@ export async function getHostBookingCalendarReplyDetail(
         : [
             [
               row.attendee_id,
-              { status: statuses[row.partstat], repliedAt: row.dtstamp.toISOString() },
+              { status: statuses[row.partstat], repliedAt: row.received_at.toISOString() },
             ],
           ],
     ),

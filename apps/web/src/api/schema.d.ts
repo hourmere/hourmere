@@ -8812,7 +8812,7 @@ export interface components {
             calendarReply: {
                 /**
                  * Format: date-time
-                 * @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix.
+                 * @description Trusted receipt time of the recorded reply.
                  * @example 2026-11-02T09:00:00.000Z
                  */
                 repliedAt: string;

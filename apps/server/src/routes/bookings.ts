@@ -319,7 +319,10 @@ export const HostBookingCore = Booking.extend({
 
 const HostBookingAttendee = Attendee.extend({
   calendarReply: z
-    .object({ status: z.enum(['accepted', 'declined', 'tentative']), repliedAt: Instant })
+    .object({
+      status: z.enum(['accepted', 'declined', 'tentative']),
+      repliedAt: Instant.openapi({ description: 'Trusted receipt time of the recorded reply.' }),
+    })
     .nullable()
     .openapi({
       description: 'Calendar RSVP intent. Null when unavailable or no reply is recorded.',

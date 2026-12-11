@@ -232,6 +232,32 @@ describe.skipIf(!databaseUrl)('calendar reply host notice', () => {
     expect(messages[before]?.attachments).toBeUndefined()
   })
 
+  it('suppresses a quick return to the last status delivered to the host', async () => {
+    const f = await fixture()
+    const before = messages.length
+    await seedReply(f, 'DECLINED', 1, null)
+    const [first] = await queued(f.bookingId)
+    if (!first) throw new Error('Expected the first decline notice')
+    await run(first)
+    expect(messages.slice(before)).toEqual([expect.objectContaining({ to: f.email })])
+
+    await seedReply(f, 'ACCEPTED', 2, 'DECLINED')
+    await seedReply(f, 'DECLINED', 3, 'ACCEPTED')
+    const [, intermediate, returned] = await queued(f.bookingId)
+    if (!intermediate || !returned) throw new Error('Expected the two transition notices')
+    await run(intermediate)
+    await run(returned)
+    expect(messages).toHaveLength(before + 1)
+
+    await seedReply(f, 'TENTATIVE', 4, 'DECLINED')
+    const latest = (await queued(f.bookingId)).at(-1)
+    if (!latest) throw new Error('Expected the tentative notice')
+    await run(latest)
+    expect(messages.slice(before + 1)).toEqual([
+      expect.objectContaining({ to: f.email, text: expect.stringContaining('暂定') }),
+    ])
+  })
+
   it('suppresses delivery after membership is revoked or the booking is superseded', async () => {
     const revoked = await fixture()
     await seedReply(revoked, 'DECLINED', 1, null)

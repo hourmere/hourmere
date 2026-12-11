@@ -40,14 +40,8 @@ export type CalendarReplyResult =
 
 export type CalendarReplyTransition = Pick<
   CalendarReplyInput,
-  | 'organizationId'
-  | 'bookingRootId'
-  | 'bookingId'
-  | 'attendeeId'
-  | 'sequence'
-  | 'partstat'
-  | 'dtstamp'
-> & { previousPartstat: string | null }
+  'organizationId' | 'bookingRootId' | 'bookingId' | 'sequence' | 'partstat' | 'dtstamp'
+> & { attendeeId: string; previousPartstat: string | null }
 
 export type CaptureCalendarReplyTransition = (
   trx: Db,
@@ -129,9 +123,8 @@ export async function recordCalendarReply(
     if (root.group_slot_id || (root.id === bookingId && root.series_occurrence_id)) {
       return 'ineligible'
     }
-    if (!root.ical_organizer_email || mailboxKey(root.ical_organizer_email) !== organizerAddress) {
-      return 'organizer_mismatch'
-    }
+    // The root stores the sealed organizer. Its plaintext digest is bound by issuance below.
+    if (root.ical_organizer_email === null) return 'organizer_mismatch'
 
     const leaf =
       root.id === bookingId
@@ -244,7 +237,7 @@ export async function recordCalendarReply(
       organizationId,
       bookingRootId,
       bookingId,
-      attendeeId,
+      attendeeId: attendee.id,
       sequence,
       partstat,
       dtstamp,

@@ -86,19 +86,19 @@ describe('loadConfig', () => {
     it('reserves SMTP address space for the routing token', () => {
       const env = {
         ...enabled,
-        CALENDAR_REPLY_LOCAL_PART: 'a'.repeat(41),
+        CALENDAR_REPLY_LOCAL_PART: 'a'.repeat(37),
         CALENDAR_REPLY_DOMAIN: [63, 62, 62].map((length) => 'a'.repeat(length)).join('.'),
       }
       expect(loadConfig(env).CALENDAR_REPLIES_ENABLED).toBe(true)
-      expect(() => loadConfig({ ...env, CALENDAR_REPLY_LOCAL_PART: 'a'.repeat(42) })).toThrow(
-        /CALENDAR_REPLY_LOCAL_PART must be at most 41 characters/,
+      expect(() => loadConfig({ ...env, CALENDAR_REPLY_LOCAL_PART: 'a'.repeat(38) })).toThrow(
+        /CALENDAR_REPLY_LOCAL_PART must be at most 37 characters/,
       )
       expect(() =>
         loadConfig({
           ...env,
           CALENDAR_REPLY_DOMAIN: [63, 63, 62].map((length) => 'a'.repeat(length)).join('.'),
         }),
-      ).toThrow(/must total at most 230 characters/)
+      ).toThrow(/must total at most 226 characters/)
     })
 
     it.each(['CALENDAR_REPLY_INGRESS_SECRET', 'CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS'] as const)(

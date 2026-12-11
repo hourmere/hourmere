@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import {
   calendarReplyEligibilityAtCreation,
@@ -25,6 +25,10 @@ import {
   wire,
 } from '../../mail/src/fixtures/calendar-reply-mime.ts'
 import { processCalendarReply } from './calendar-replies.ts'
+import {
+  openCalendarReplyOrganizer,
+  stageCalendarReplyOrganizer,
+} from './calendar-reply-organizer.ts'
 
 const serverUrl = process.env.DATABASE_URL
 const domain = 'replies.example.test'
@@ -59,7 +63,13 @@ const calendars = Object.fromEntries(
 ) as Record<Client, string>
 
 function invitationRoute(organizationId: string, bookingRootId = randomUUID()): Recipient {
-  const alias = `rsvp+${randomBytes(16).toString('base64url')}@${domain}`
+  const scope = { bookingRootId, organizationId }
+  const secret = 'synthetic-reply-test-secret'
+  const { protectedOrganizer } = stageCalendarReplyOrganizer(
+    { secret, domain, localPart: 'rsvp' },
+    scope,
+  )
+  const { address: alias } = openCalendarReplyOrganizer(secret, scope, protectedOrganizer)
   return { bookingRootId, organizationId, alias }
 }
 
@@ -172,7 +182,7 @@ describe.skipIf(!serverUrl)('calendar reply matching', () => {
   }
 
   async function fixture(
-    options: { organization?: string; imported?: boolean; organizer?: string } = {},
+    options: { organization?: string; imported?: boolean; withoutOrganizer?: boolean } = {},
   ) {
     const root = invitationRoute(options.organization ?? organizationId)
     const bookingId = root.bookingRootId
@@ -180,7 +190,10 @@ describe.skipIf(!serverUrl)('calendar reply matching', () => {
       .insertInto('bookings')
       .values({
         ...rootFields(root),
-        ical_organizer_email: options.organizer ?? root.alias,
+        ...(options.withoutOrganizer && {
+          ical_organizer_name: null,
+          ical_organizer_email: null,
+        }),
         organization_id: root.organizationId,
         title: 'Calendar reply fixture',
         source: options.imported ? 'import' : 'web',
@@ -214,7 +227,7 @@ describe.skipIf(!serverUrl)('calendar reply matching', () => {
     await issue(root, root.bookingId, camille, appleGuest)
 
     expect(
-      await deliver(root, sentReply(root), {
+      await deliver(root, sentReply({ ...root, alias: root.alias.toUpperCase() }), {
         envelopeRecipient: root.alias.replace(domain, domain.toUpperCase()),
       }),
     ).toBe('changed')
@@ -258,6 +271,20 @@ describe.skipIf(!serverUrl)('calendar reply matching', () => {
       .execute()
     expect(await deliver(root)).toBe('ineligible')
     expect(await readCalendarReplyState(db, root)).toEqual([])
+  })
+
+  it('rejects tokens outside the base32 wire format before looking up a booking', async () => {
+    const root = await fixture()
+    for (const token of ['a'.repeat(25), `${'a'.repeat(25)}9`, 'a'.repeat(27)]) {
+      await db
+        .updateTable('bookings')
+        .set({ calendar_reply_token_digest: digest(token) })
+        .where('id', '=', root.bookingId)
+        .execute()
+      expect(
+        await deliver(root, Buffer.alloc(0), { envelopeRecipient: `rsvp+${token}@${domain}` }),
+      ).toBe('ineligible')
+    }
   })
 
   it.each([
@@ -331,10 +358,10 @@ describe.skipIf(!serverUrl)('calendar reply matching', () => {
     expect(await deliver(root)).toBe('organizer_mismatch')
     expect(await readCalendarReplyState(db, root)).toEqual([])
 
-    const hostPinned = await fixture({ organizer: 'host@example.net' })
-    await issue(hostPinned, hostPinned.bookingId, hostPinned.attendeeId, booker)
-    expect(await deliver(hostPinned)).toBe('organizer_mismatch')
-    expect(await readCalendarReplyState(db, hostPinned)).toEqual([])
+    const unpinned = await fixture({ withoutOrganizer: true })
+    await issue(unpinned, unpinned.bookingId, unpinned.attendeeId, booker)
+    expect(await deliver(unpinned)).toBe('organizer_mismatch')
+    expect(await readCalendarReplyState(db, unpinned)).toEqual([])
   })
 
   it.each([

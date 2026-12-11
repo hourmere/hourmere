@@ -862,7 +862,6 @@ export function productTools({
 /** What the running server's app options need beyond the configuration. */
 export interface ProductionAppDeps extends RecurringBookingAdmissionDeps {
   customRolesEnabled?: boolean | undefined
-  calendarRepliesEnabled?: boolean | undefined
   enqueueDepartureHandoffEmail?: EnqueueDepartureHandoffEmail
   enqueueDepartureHandoffRun?: EnqueueDepartureHandoffRun
   enqueueScimInvitation: ReturnType<typeof createInvitationEmailDispatcher>
@@ -917,7 +916,6 @@ export function productionAppOptions({
   ssoOidcTransport,
   customRolesEnabled,
   routingFormsEnabled = false,
-  calendarRepliesEnabled,
   auth,
   resolveCaller,
   resolveMcpOAuth,
@@ -995,7 +993,7 @@ export function productionAppOptions({
     )?.session
   return {
     checkDb,
-    calendarRepliesEnabled,
+    calendarRepliesEnabled: config.CALENDAR_REPLIES_ENABLED,
     scim: {
       db,
       enabled: config.SCIM_PROVISIONING_ENABLED,
@@ -1287,8 +1285,6 @@ interface StartServerOptions
     Pick<AuthConfig, 'organizationListRateLimitMaxForTests'> {
   /** Custom role admission is available only to an explicit in-process acceptance setup. */
   customRolesEnabled?: boolean | undefined
-  /** Calendar replies stay off in deployed configurations until ingress is ready. */
-  calendarRepliesEnabled?: boolean | undefined
   /** In-process transport injection for isolated test-mode acceptance. */
   stripeTransport?: typeof fetch | undefined
 }
@@ -1689,7 +1685,7 @@ async function start(
       ownershipTransferNoticeJob({ db, publicUrl: config.PUBLIC_URL, mailer: noticeMailer }),
       calendarReplyNoticeJob({
         db,
-        enabled: options.calendarRepliesEnabled,
+        enabled: config.CALENDAR_REPLIES_ENABLED,
         mailer: config.SMTP_URL && config.MAIL_FROM ? mailer : undefined,
         limits: { mailMaxPerHour: config.MAIL_MAX_PER_HOUR, mailSuppressionEnabled },
         secret: config.BETTER_AUTH_SECRET,
@@ -1931,7 +1927,6 @@ async function start(
         stripeAccountVerified,
         customRolesEnabled: options.customRolesEnabled,
         routingFormsEnabled,
-        calendarRepliesEnabled: options.calendarRepliesEnabled,
         recurringBookingsEnabled:
           options.recurringBookingsEnabled ?? config.RECURRING_BOOKINGS_ENABLED,
         db,

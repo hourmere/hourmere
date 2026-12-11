@@ -12,7 +12,8 @@ import { PUBLIC_URL, syntheticSessionCookie } from './test-app.ts'
 
 const serverUrl = process.env.DATABASE_URL
 const now = () => Temporal.Instant.from('2026-11-01T12:00:00Z')
-const repliedAt = '2026-11-02T12:34:56.000Z'
+const dtstamp = '2026-11-02T12:34:56.000Z'
+const repliedAt = '2026-11-02T12:35:00.000Z'
 const bookerToken = randomBytes(32).toString('base64url')
 const guestToken = randomBytes(32).toString('base64url')
 const hash = (token: string) => createHash('sha256').update(token).digest()
@@ -105,8 +106,8 @@ describe.skipIf(!serverUrl)('host booking calendar replies over REST', () => {
           booking_root_id: bookingId,
           booking_id: bookingId,
           sequence: 0,
-          dtstamp: repliedAt,
-          received_at: '2026-11-02T12:35:00.000Z',
+          dtstamp,
+          received_at: repliedAt,
         })),
       )
       .execute()
@@ -239,7 +240,7 @@ describe.skipIf(!serverUrl)('host booking calendar replies over REST', () => {
         booking_root_id: formerBooking,
         booking_id: formerBooking,
         sequence: 0,
-        dtstamp: repliedAt,
+        dtstamp,
         received_at: repliedAt,
       })
       .execute()
