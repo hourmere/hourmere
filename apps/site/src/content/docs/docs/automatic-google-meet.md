@@ -17,7 +17,26 @@ The English/Chinese editor requires an explicit automatic-creation checkbox. Exi
 
 Only a ready current booking revision gets the resolved HTTPS Meet URL in protected `booking.location`. Cancelled and superseded booking responses hide that URL, including after remote cleanup. Confirmed/rescheduled emails, REQUEST ICS attachments and reminders are held until that revision is ready. On success the same URL appears in text/HTML email and ICS. An independent durable notification outbox avoids losing release behind an older active exclusive notification job. Dispatch normally runs once a minute. Existing queued jobs also recheck readiness immediately before each recipient send.
 
+For a [recurring booking](/docs/recurring-bookings), the series confirmation and any
+calendar attachment can go out while some links are still pending. The confirmation
+becomes due under the [series conference timing rules](/docs/recurring-bookings#automatic-conferences)
+within 30 minutes of commit. Dispatch polling and mail delivery can add time. The email
+and included calendar entries mark pending members “Meeting link pending” and failed
+members “No automatic meeting link”. Later link and failure changes reach series mail
+through the [link-update rule](/docs/recurring-bookings#link-update-rule)
+only for members that have yet to start. Check the series manage page or host series detail
+for the current state. Hosts can also check their own booking pages and see ready links in
+their provider calendar copies where available. A member's reminder still waits for a ready
+link and carries it if the reminder remains due.
+
 A terminal provisioning failure sends a separate “Meeting link needs attention” notice to the verified host and original invitee, with no REQUEST ICS. The invitee receives the existing safe manage link. The host can inspect the protected booking and request a safe retry with `POST /api/v1/bookings/{id}/conference/retry` and an empty JSON object. This is not a force-create operation. Guests do not receive this logistical failure notice. A later move, cancellation or recovery suppresses an obsolete notice. A failure discovered at meeting start can still send this logistical notice; final invitations and reminders never send after start.
+
+A series member still on its original booking has no separate “Meeting link needs
+attention” (`conference_failed`) notice. Host confirmation copies name failed dates and
+include the repair instructions. Link updates report new failures to the booker and hosts.
+Guests get no failure notices or failure reports in link updates. Moving a member
+separately makes the replacement an ordinary booking, with an invitation held until the
+link is ready and at most one failure notice.
 
 Configured [follow-ups](/docs/reminders-and-follow-ups) use the scheduled end independently
 of conference readiness or attendance. They can still send after conference preparation
@@ -27,6 +46,8 @@ start stops pending follow-ups; declining a calendar invitation does not.
 If the host is deleted or loses verified email status while a team booking remains, the original invitee still gets the no-ICS failure notice using a generic host label. The unavailable/unverified host receives nothing. Failure delivery does not fall back to a guest when the original invitee is absent; its outbox stays pending rather than claiming delivery. Transient mail refusal also retains the outbox for retry.
 
 Cancellation remains available while creation is pending or failed, and its cancellation mail/CANCEL ICS is not held behind provisioning. A cancelled local booking can still report failed remote cleanup if credentials are unavailable; local cancellation does not claim that Google Meet access was revoked. The development log mailer suppresses sensitive meeting-message bodies entirely rather than printing join/manage capabilities; configure SMTP for actual email delivery.
+
+Cancellation mail for series members also proceeds independently of conference readiness.
 
 Old0021 roots still send an honest cancellation email without ICS if their same pinned organizer is no longer verified. New roots can use the immutable logical organizer identity in CANCEL while sending only to current verified original participants and existing invitees. This logistical notice does not automatically remove an event from the invitee's calendar client; the invitee may need to remove it manually. All host recipients are rechecked against their current verified address before sending; an obsolete host recipient is skipped without suppressing the invitee. REQUEST invitations continue to require a verified organizer.
 

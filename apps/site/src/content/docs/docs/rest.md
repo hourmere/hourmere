@@ -321,6 +321,9 @@ The personal and `/api/v1/public/teams/{handle}/{slug}` endpoints share this con
 
 ## Preview recurring dates
 
+See [recurring bookings for agents](/docs/recurring-bookings#for-agents) for the booking
+flow and how to handle the series admission cap.
+
 Use `POST /api/v1/public/{handle}/{slug}/series-preview` for a personal link
 or `POST /api/v1/public/teams/{handle}/{slug}/series-preview` for a team link.
 Send the first local start with its numeric UTC offset, the recurrence rule

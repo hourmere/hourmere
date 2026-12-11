@@ -952,6 +952,20 @@ side by side once scoped keys exist:** old code treats scoped keys as full acces
 Follow backup/restore for rollback; do not simply restart an old binary against scoped
 keys or rewrite them to `full`. See [API keys](/docs/api-keys#upgrade-safely).
 
+### Check legacy series booking addresses
+
+Before upgrading, check whether a personal profile uses the handle `series` and has an
+event with the slug `manage`. The handle `series` is now reserved for new claims. An
+existing profile keeps its handle, but the series management page takes precedence at
+`/series/manage`, making that event unreachable on the web. Change the event slug and
+share its new booking link before upgrading. The route takes precedence even when new
+series admission is off.
+
+Upgrades with `RECURRING_BOOKINGS_ENABLED` unset or empty use the release default, currently
+`false`. Existing Compose installations can keep their private `.env`; freshly generated
+files include an empty setting. See [recurring bookings for self-hosters](/docs/recurring-bookings#self-hosters)
+for operating the admission switch.
+
 ### Resolve team address collisions (migration 0194)
 
 Migration 0194 requires team addresses to be unique regardless of case. If existing

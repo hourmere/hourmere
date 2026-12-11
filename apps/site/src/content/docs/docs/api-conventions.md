@@ -123,11 +123,11 @@ On update, omission keeps the saved value and `null` clears it. The personal own
 or a team owner/admin can write within the current organization. API keys need `full`
 scope and session writes retain the expected-organization check.
 
-Authenticated event-type responses include the saved `recurrence` or `null`. Recurring
-booking is off in this release, so `GET /api/v1/instance` returns
-`recurringBookingsEnabled: false`. A changed non-null recurrence returns
-`400 recurrence_not_supported` with `field: "recurrence"`. Resending the saved
-configuration, clearing it and editing other fields are allowed.
+Authenticated event-type responses include the saved `recurrence` or `null`.
+`GET /api/v1/instance` returns the effective `recurringBookingsEnabled` setting,
+which defaults to `false`. While admission is off, a changed non-null recurrence
+returns `400 recurrence_not_supported` with `field: "recurrence"`. Resending the
+saved configuration, clearing it and editing other fields are allowed.
 
 `GET /api/v1/public/{handle}/{slug}` and `GET /api/v1/public/teams/{handle}/{slug}`
 omit `recurrence` while admission is off or the event has no supported configuration.
@@ -193,7 +193,7 @@ guest and individual booking tokens. Keep the first response private.
 
 | Status | Error code | Meaning |
 | --- | --- | --- |
-| 400 | `recurrence_not_supported` | Recurring booking is off in this release, or the event does not support the requested series. An exact replay can still succeed while admission is off. |
+| 400 | `recurrence_not_supported` | Recurring booking admission is off on the instance, or the event does not support the requested series. An exact replay can still succeed while admission is off. |
 | 400 | `invalid_recurrence` | An invalid rule, count, offset or horizon. |
 | 400 | `invalid_idempotency_key` | The request key is missing or invalid. |
 | 409 | `series_changed` | Event settings or the submitted dates differ from the current expansion. Get a new preview. |
@@ -214,7 +214,7 @@ and conflicts leave the admission cap unchanged.
 首次成功返回 201 和预约人的私密系列令牌。使用相同输入和密钥重放返回 200，
 其中 `manageToken` 为 `null`。所有场次必须一次性预约成功，失败时不会创建预约或排入确认邮件。
 每次提交占一次公开预约请求额度。每个调用者对同一活动一小时内最多成功创建两个系列，
-冲突和重放不占创建配额。当前版本关闭周期预约，新的请求返回 400 `recurrence_not_supported`。
+冲突和重放不占创建配额。实例关闭周期预约时，新的请求返回 400 `recurrence_not_supported`。
 若服务器无法完成可用性检查或验证匿名准入，则返回 503 `series_check_unavailable`。
 
 ### Read recurring bookings

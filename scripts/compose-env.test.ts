@@ -190,6 +190,13 @@ describe('documented Compose configuration', () => {
     expect(compose).toMatch(/^ {6}ZOOM_MEETINGS_ENABLED: \$\{ZOOM_MEETINGS_ENABLED:-false\}$/m)
   })
 
+  it('forwards recurring booking admission with an empty default', () => {
+    const key = 'RECURRING_BOOKINGS_ENABLED'
+    expect(composeAppEnvironment(compose).get(key)).toBe(`\${${key}:-}`)
+    expect(documentedVariable(key)[1]).toBe('`false`')
+    expect(worker).toMatch(/extends:\s+file: docker-compose\.yml\s+service: app/)
+  })
+
   it('forwards the workflow switch and both mail sub-caps with empty defaults', () => {
     const environment = composeAppEnvironment(compose)
     for (const key of [

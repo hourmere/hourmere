@@ -349,6 +349,11 @@ const schema = z
     ).transform((value) => value ?? CALENDAR_REPLY_MAX_BODY_BYTES),
     // Reserved for a later delivery change. Ingress never changes invitations.
     CALENDAR_REPLY_RSVP_TRUE: calendarReplyFlag('CALENDAR_REPLY_RSVP_TRUE'),
+    RECURRING_BOOKINGS_ENABLED: optional(
+      z.enum(['true', 'false'], {
+        error: 'RECURRING_BOOKINGS_ENABLED must be true, false or empty',
+      }),
+    ).transform((value) => (value ?? 'false') === 'true'),
     PAID_BOOKINGS_ENABLED: optional(z.enum(['true', 'false'])).transform(
       (value) => value === 'true',
     ),

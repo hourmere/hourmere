@@ -102,6 +102,37 @@ function legacySsoInstall(method: 'setup' | 'copy', period: 'before settings' | 
   return { ...install, existing, beforeUpgrade }
 }
 
+function renderComposeEnvironments(directory: string, overrides: NodeJS.ProcessEnv = {}) {
+  for (const file of ['docker-compose.yml', 'docker-compose.worker.yml']) {
+    copyFileSync(new URL(`../${file}`, import.meta.url), join(directory, file))
+  }
+  const result = spawnSync(
+    'docker',
+    [
+      'compose',
+      '--env-file',
+      '.env',
+      '-f',
+      'docker-compose.yml',
+      '-f',
+      'docker-compose.worker.yml',
+      'config',
+      '--format',
+      'json',
+    ],
+    {
+      cwd: directory,
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, ...overrides },
+    },
+  )
+  expect(result.status, 'Compose must render the app and worker environments').toBe(0)
+  const { services } = JSON.parse(result.stdout) as {
+    services: Record<'app' | 'worker', { environment: NodeJS.ProcessEnv }>
+  }
+  return [services.app.environment, services.worker.environment]
+}
+
 const legacySsoInstalls = [
   ['setup', 'before settings'],
   ['setup', 'setting window'],
@@ -162,48 +193,43 @@ describe('first-run deployment setup', { timeout: 20_000 }, () => {
     },
   )
 
+  it('writes an empty recurring booking setting and uses the server default', () => {
+    const setup = fixture()
+    expect(setup.run(plainInput).status).toBe(0)
+    const text = setup.text()
+    expect(/^RECURRING_BOOKINGS_ENABLED=$/m.test(text)).toBe(true)
+    const config = loadConfig({
+      ...parseEnv(text),
+      DATABASE_URL: 'postgres://synthetic@localhost:9/setup-test',
+    })
+    expect(config.RECURRING_BOOKINGS_ENABLED).toBe(false)
+  })
+
+  it.skipIf(!hasCompose)('passes the recurring booking setting to both Compose services', () => {
+    const setup = fixture()
+    expect(setup.run(plainInput).status).toBe(0)
+    for (const value of ['', 'true'] as const) {
+      for (const environment of renderComposeEnvironments(setup.directory, {
+        RECURRING_BOOKINGS_ENABLED: value,
+      })) {
+        expect(environment.RECURRING_BOOKINGS_ENABLED).toBe(value)
+        expect(loadConfig(environment).RECURRING_BOOKINGS_ENABLED).toBe(value === 'true')
+      }
+    }
+  })
+
   it.skipIf(!hasCompose).each(legacySsoInstalls)(
     'enables both SSO protocols through Compose from an unchanged %s .env from the %s',
     (method, period) => {
       const { directory, text, beforeUpgrade } = legacySsoInstall(method, period)
-      for (const file of ['docker-compose.yml', 'docker-compose.worker.yml']) {
-        copyFileSync(new URL(`../${file}`, import.meta.url), join(directory, file))
-      }
-      function composeEnvironment(overrides: NodeJS.ProcessEnv = {}) {
-        const result = spawnSync(
-          'docker',
-          [
-            'compose',
-            '--env-file',
-            '.env',
-            '-f',
-            'docker-compose.yml',
-            '-f',
-            'docker-compose.worker.yml',
-            'config',
-            '--format',
-            'json',
-          ],
-          {
-            cwd: directory,
-            encoding: 'utf8',
-            env: {
-              PATH: process.env.PATH,
-              HOME: process.env.HOME,
-              ...(method === 'copy' && {
-                BETTER_AUTH_SECRET: 'synthetic-compose-auth-secret-at-least-32',
-                POSTGRES_PASSWORD: 'synthetic-compose-password',
-              }),
-              ...overrides,
-            },
-          },
-        )
-        expect(result.status, 'Compose must render the app and worker environments').toBe(0)
-        const { services } = JSON.parse(result.stdout) as {
-          services: Record<'app' | 'worker', { environment: NodeJS.ProcessEnv }>
-        }
-        return [services.app.environment, services.worker.environment]
-      }
+      const composeEnvironment = (overrides: NodeJS.ProcessEnv = {}) =>
+        renderComposeEnvironments(directory, {
+          ...(method === 'copy' && {
+            BETTER_AUTH_SECRET: 'synthetic-compose-auth-secret-at-least-32',
+            POSTGRES_PASSWORD: 'synthetic-compose-password',
+          }),
+          ...overrides,
+        })
 
       for (const env of composeEnvironment()) {
         const config = loadConfig(env)

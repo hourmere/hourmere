@@ -1,7 +1,7 @@
 # Data model
 
 [Recurring bookings](recurring-bookings.md) have internal storage for bounded series with
-ordinary booking rows per occurrence. Admission remains hard-off. Replay receipts scope
+ordinary booking rows per occurrence. Admission defaults to off. Replay receipts scope
 the request-key digest to the organization, authority digest and operation. Series
 notification receipts store the outcome and any capability digest, and the same table
 stores durable delivery intents. The hourly email cleanup deletes admission rows older

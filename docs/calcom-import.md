@@ -195,6 +195,15 @@ unimportable future bookings in the private plan. Draft events always remain ina
 even when the source event was merely hidden. Reconnect calendars/conferences separately;
 activation requires a later explicit owner review. Historical booking times are retained
 outside current hours or across buffer and daily/weekly/monthly limit differences, and remain busy.
+
+A Cal.com `recurringEvent` raises the `event_recurring` activation blocker. The draft
+stays inactive until the owner's activation review. The importer never writes Hourmere
+`recurrence` or partially maps Cal.com's yearly rules, intervals of 1–20 or count of up
+to 32. Materialized source occurrences remain independent read-only bookings and require
+the source owner's `recurringOccurrencesComplete` decision. After activation, the owner
+can explicitly configure a supported [Hourmere recurrence rule](https://hourmere.com/docs/recurring-bookings)
+when the instance allows new series.
+
 Limit impacts are advisory per event type and host: weeks start Monday and months are
 calendar months in the host schedule time zone, including daylight-saving transitions.
 Unrelated event types do not consume an imported event’s allowance. Source `PER_WEEK` and

@@ -394,12 +394,16 @@ Use `--output` to save the response to a new private file (mode `0600`).
 A repeat with the same key and inputs returns the original series and its current
 occurrence bookings with `manageToken: null`. Failed requests return a safe JSON error
 code on stderr and exit 1. New creates return `recurrence_not_supported` while
-recurring booking is off in this release.
+recurring booking is off on the instance.
+
+New recurring series are refused unless the operator sets `RECURRING_BOOKINGS_ENABLED=true`,
+and existing series remain readable, manageable and cancellable regardless.
 
 中文：`series book` 需要 `bookings` 或 `full` 密钥。提交完整的 `expectedPreview`、
 预约人信息和随机 `idempotencyKey`。标准输出隐藏系列令牌，可用 `--output`
-将首次成功响应保存到权限为 `0600` 的新文件。重放不会返回令牌。当前版本关闭周期预约，
-新请求返回 `recurrence_not_supported`，退出状态码为 1。
+将首次成功响应保存到权限为 `0600` 的新文件。重放不会返回令牌。运营者须设置
+`RECURRING_BOOKINGS_ENABLED=true` 才能创建新的周期预约系列，已有系列始终可读取、管理和取消。
+实例关闭周期预约时，新请求返回 `recurrence_not_supported`，退出状态码为 1。
 
 ## Read booking series
 
@@ -417,9 +421,10 @@ ready occurrence even after it starts. Guests get only the location kind for aut
 Teams and `askInvitee` phone locations, and see `none` for failed links. Keep detail
 output private.
 
-Both commands accept a `read`, `bookings` or `full` API key. Recurring booking admission
-is off in this release. Existing series remain readable. An empty page has no
-visible series. A missing or inaccessible series returns `series_not_found`.
+Both commands accept a `read`, `bookings` or `full` API key. An empty page has no visible
+series. A missing or inaccessible series returns `series_not_found`.
+New recurring series are refused unless the operator sets `RECURRING_BOOKINGS_ENABLED=true`,
+and existing series remain readable, manageable and cancellable regardless.
 
 中文：`series list` 分页列出你在当前组织主持的系列，可通过 JSON 传入 `limit`（1–100，
 默认 50）和上一页返回的 `nextAfter` 作为 `after`。`series get` 使用 `seriesId` 读取你主持的系列，
@@ -427,7 +432,8 @@ visible series. A missing or inaccessible series returns `series_not_found`.
 当前预约与会议链接状态。已确认且会议已就绪的场次在开始后仍向主持人和预约人提供当前链接。
 访客对自动 Teams 会议和向预约人收集号码的电话场次只可读取地点类型，链接失败时状态显示为
 `none`。请妥善保管详情输出。
-两条命令均接受 `read`、`bookings` 或 `full` 密钥。当前版本关闭新系列准入，已有系列仍可读取。
+两条命令均接受 `read`、`bookings` 或 `full` 密钥。运营者须设置
+`RECURRING_BOOKINGS_ENABLED=true` 才能创建新的周期预约系列，已有系列始终可读取、管理和取消。
 系列不存在或不可访问时返回 `series_not_found`。
 
 ## Reschedule one occurrence

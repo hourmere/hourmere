@@ -308,7 +308,7 @@ describe.skipIf(!serverUrl)('workflow defaults across real server roles', () => 
     }
   }, 40_000)
 
-  it('captures each series timer, captures creation on the first member and carries moved timers', async () => {
+  it('carries series workflow timers after new admission is turned off', async () => {
     const owned = await createTestDatabase(serverUrl as string)
     const db = createDb(owned.pool)
     let web: RunningServer | undefined
@@ -333,22 +333,19 @@ describe.skipIf(!serverUrl)('workflow defaults across real server roles', () => 
           recurrence: { timeZone: 'UTC', allowedPatterns: ['weekly'], maxOccurrences: 3 },
         },
       )
-      web = await startServer(
-        {
-          DATABASE_URL: owned.url,
-          BETTER_AUTH_SECRET: secret,
-          PORT: '0',
-          PUBLIC_URL: publicUrl,
-          SIGNUP: 'closed',
-          HOURMERE_ROLE: 'web',
-          WEBHOOKS_ENABLED: 'true',
-          WEBHOOK_ENCRYPTION_KEY: encryptionKey,
-        },
-        { recurringBookingsEnabled: true },
-      )
-      const api = `http://127.0.0.1:${web.port}/api/v1`
+      const env = {
+        DATABASE_URL: owned.url,
+        BETTER_AUTH_SECRET: secret,
+        PORT: '0',
+        PUBLIC_URL: publicUrl,
+        SIGNUP: 'closed',
+        HOURMERE_ROLE: 'web',
+        WEBHOOKS_ENABLED: 'true',
+        WEBHOOK_ENCRYPTION_KEY: encryptionKey,
+      }
+      web = await startServer({ ...env, RECURRING_BOOKINGS_ENABLED: 'true' })
       const post = (path: string, body: unknown, headers?: Record<string, string>) =>
-        fetch(`${api}${path}`, {
+        fetch(`http://127.0.0.1:${web?.port}/api/v1${path}`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', ...headers },
           body: JSON.stringify(body),
@@ -407,6 +404,9 @@ describe.skipIf(!serverUrl)('workflow defaults across real server roles', () => 
       )
       expect(created.status).toBe(201)
       const { seriesId, occurrences } = BookingSeriesCreation.parse(await created.json())
+      await web.close()
+      web = undefined
+      web = await startServer({ ...env, RECURRING_BOOKINGS_ENABLED: 'false' })
       const [root, member] = occurrences
       if (!root || !member) throw new Error('Expected series occurrences')
       const workflowRuns = () =>

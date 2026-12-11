@@ -57,6 +57,8 @@ The website at hourmere.com is separate from your Hourmere instance.
   rosters and test the rollback procedure.
 
 - [Marking no-shows](/docs/no-shows): record private attendance per invitee or guest.
+- [Recurring bookings](/docs/recurring-bookings) covers booking and managing a series,
+  event-owner settings and self-hosted admission.
 - [Booking waitlists](/docs/booking-waitlist): let invitees confirm an empty period and
   receive notification when a matching time opens; manage entries in the editor, REST,
   MCP or CLI. Available in full to self-hosters.

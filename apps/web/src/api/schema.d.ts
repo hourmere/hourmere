@@ -689,8 +689,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List hosted series (new series booking is disabled on the instance)
-         * @description Lists series hosted by the caller in their current organization, ordered by descending series ID. API keys require read, bookings or full scope. Existing series remain readable while admission is off.
+         * List hosted series
+         * @description Lists series hosted by the caller in their current organization, ordered by descending series ID. API keys require read, bookings or full scope. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless.
          */
         get: operations["listBookingSeries"];
         put?: never;
@@ -709,8 +709,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Read a hosted series (new series booking is disabled on the instance)
-         * @description A current host in the series organization can read the series and the current members they host. API keys require read, bookings or full scope. Existing series remain readable while admission is off.
+         * Read a hosted series
+         * @description A current host in the series organization can read the series and the current members they host. API keys require read, bookings or full scope. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless.
          */
         get: operations["getHostBookingSeries"];
         put?: never;
@@ -732,7 +732,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel a hosted series
-         * @description Atomically cancels eligible confirmed occurrences that have not started. Following is determined by immutable ordinals. A no-op advances the revision without sending mail. Exact retries reuse the saved affected IDs and return current state. Existing series can be cancelled while new series booking is off. The caller must host every targeted occurrence in the acting organization. Hosts can cancel after the booker cancellation deadline. API keys require bookings or full scope.
+         * @description Atomically cancels eligible confirmed occurrences that have not started. Following is determined by immutable ordinals. A no-op advances the revision without sending mail. Exact retries reuse the saved affected IDs and return current state. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless. The caller must host every targeted occurrence in the acting organization. Hosts can cancel after the booker cancellation deadline. API keys require bookings or full scope.
          */
         post: operations["cancelHostBookingSeries"];
         delete?: never;
@@ -749,8 +749,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Read a series by token (new series booking is disabled on the instance)
-         * @description A valid booker or guest capability in X-Series-Manage-Token is required. An optional bearer API key requires read, bookings or full scope and cannot substitute for the token. Existing series remain readable while admission is off.
+         * Read a series by token
+         * @description A valid booker or guest capability in X-Series-Manage-Token is required. An optional bearer API key requires read, bookings or full scope and cannot substitute for the token. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless.
          */
         get: operations["getManagedBookingSeries"];
         put?: never;
@@ -772,7 +772,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel a series with the primary booker capability
-         * @description Atomically cancels eligible confirmed occurrences that have not started. Following is determined by immutable ordinals. A no-op advances the revision without sending mail. Exact retries reuse the saved affected IDs and return current state. Existing series can be cancelled while new series booking is off. Supply the private primary booker capability in X-Series-Manage-Token. Guest capabilities cannot cancel. An optional bearer API key requires bookings or full scope and cannot substitute for the capability. The entire action fails if a selected upcoming occurrence has passed its booker cancellation deadline.
+         * @description Atomically cancels eligible confirmed occurrences that have not started. Following is determined by immutable ordinals. A no-op advances the revision without sending mail. Exact retries reuse the saved affected IDs and return current state. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless. Supply the private primary booker capability in X-Series-Manage-Token. Guest capabilities cannot cancel. An optional bearer API key requires bookings or full scope and cannot substitute for the capability. The entire action fails if a selected upcoming occurrence has passed its booker cancellation deadline.
          */
         post: operations["cancelManagedBookingSeries"];
         delete?: never;
@@ -1254,7 +1254,7 @@ export interface paths {
         };
         /**
          * Read a booking with an occurrence or series capability
-         * @description Send one capability header. X-Manage-Token selects an ordinary booking or occurrence. X-Series-Manage-Token with ordinal selects the current booking for that occurrence, including after a move. Both headers together return 400 invalid_request. Existing series remain readable while admission is off. Series guests see only their own attendee record and permitted location details.
+         * @description Send one capability header. X-Manage-Token selects an ordinary booking or occurrence. X-Series-Manage-Token with ordinal selects the current booking for that occurrence, including after a move. Both headers together return 400 invalid_request. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless. Series guests see only their own attendee record and permitted location details.
          */
         get: {
             parameters: {
@@ -1348,7 +1348,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel one booking with an occurrence or series capability
-         * @description With X-Manage-Token, cancels the booking selected by that token. With the primary booker’s X-Series-Manage-Token, supply the occurrence ordinal and the latest expectedRevision in the body. This cancels only its current booking, advances the series revision once and sends the ordinary occurrence notification. Guest capabilities return 404 booking_not_found. Both headers together return 400 invalid_request. Existing series can be cancelled while admission is off. Cancelling a paid booking requests a full refund. When answering a host request, pass pendingReschedule.id as rescheduleRequestId. Replaying that cancellation returns the cancelled booking with its original reason, even if the series revision has since changed. A picked, replaced or expired request returns reschedule_request_changed. Without that request ID, a stale series revision returns series_changed. An ordinary retry of a cancelled booking returns booking_cancelled.
+         * @description With X-Manage-Token, cancels the booking selected by that token. With the primary booker’s X-Series-Manage-Token, supply the occurrence ordinal and the latest expectedRevision in the body. This cancels only its current booking, advances the series revision once and sends the ordinary occurrence notification. Guest capabilities return 404 booking_not_found. Both headers together return 400 invalid_request. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless. Cancelling a paid booking requests a full refund. When answering a host request, pass pendingReschedule.id as rescheduleRequestId. Replaying that cancellation returns the cancelled booking with its original reason, even if the series revision has since changed. A picked, replaced or expired request returns reschedule_request_changed. Without that request ID, a stale series revision returns series_changed. An ordinary retry of a cancelled booking returns booking_cancelled.
          */
         post: operations["cancelManagedBooking"];
         delete?: never;
@@ -1368,7 +1368,7 @@ export interface paths {
         put?: never;
         /**
          * Reschedule one booking with an occurrence or series capability
-         * @description Cancels the booking and books the new time in one step. The new time may overlap the old one. A paid booking keeps its duration and payment without another charge or a refund. With X-Manage-Token, returns the new booking and its manage token. With the primary booker’s X-Series-Manage-Token, supply the occurrence ordinal and the latest expectedRevision in the body. This moves only that occurrence, advances the series revision and returns manageToken null. Guest capabilities return 404 booking_not_found. Both headers together return 400 invalid_request. Existing series can be moved while admission is off. Invitee moves are limited across the entire chain (default five); reaching the instance limit returns 409 `booking_reschedule_limit`, while cancellation stays available. Host moves do not consume that limit. When answering a host request, pass pendingReschedule.id as rescheduleRequestId: an identical pick replay returns the saved successor with manageToken null even if its expectedRevision is now stale; a changed answer, replaced request or expired request returns reschedule_request_changed. Without that request ID, a stale series revision returns 409 series_changed. In single-booking mode the token returned for the old booking shows the cancelled booking, so a retry after a lost response gets 409 `booking_cancelled`; tokens from booking emails open the new booking (and would move it again). Group seats require an Idempotency-Key; an exact replay returns the same successor seat without a new manage token.
+         * @description Cancels the booking and books the new time in one step. The new time may overlap the old one. A paid booking keeps its duration and payment without another charge or a refund. With X-Manage-Token, returns the new booking and its manage token. With the primary booker’s X-Series-Manage-Token, supply the occurrence ordinal and the latest expectedRevision in the body. This moves only that occurrence, advances the series revision and returns manageToken null. Guest capabilities return 404 booking_not_found. Both headers together return 400 invalid_request. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless. Invitee moves are limited across the entire chain (default five); reaching the instance limit returns 409 `booking_reschedule_limit`, while cancellation stays available. Host moves do not consume that limit. When answering a host request, pass pendingReschedule.id as rescheduleRequestId: an identical pick replay returns the saved successor with manageToken null even if its expectedRevision is now stale; a changed answer, replaced request or expired request returns reschedule_request_changed. Without that request ID, a stale series revision returns 409 series_changed. In single-booking mode the token returned for the old booking shows the cancelled booking, so a retry after a lost response gets 409 `booking_cancelled`; tokens from booking emails open the new booking (and would move it again). Group seats require an Idempotency-Key; an exact replay returns the same successor seat without a new manage token.
          */
         post: operations["rescheduleManagedBooking"];
         delete?: never;
@@ -1386,7 +1386,7 @@ export interface paths {
         };
         /**
          * Times the booking can move to
-         * @description Send one capability header. X-Manage-Token selects an ordinary booking or occurrence. X-Series-Manage-Token with ordinal selects the current booking for that occurrence, including after a move. Both headers together return 400 invalid_request. Existing series remain readable while admission is off. Series guest capabilities return 404 booking_not_found. Returns slots fully inside [start, end] with the booking itself ignored, so they may overlap its current time. Paid bookings keep their original duration. The same range limits as public slots (at most 62 days).
+         * @description Send one capability header. X-Manage-Token selects an ordinary booking or occurrence. X-Series-Manage-Token with ordinal selects the current booking for that occurrence, including after a move. Both headers together return 400 invalid_request. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless. Series guest capabilities return 404 booking_not_found. Returns slots fully inside [start, end] with the booking itself ignored, so they may overlap its current time. Paid bookings keep their original duration. The same range limits as public slots (at most 62 days).
          */
         get: {
             parameters: {
@@ -3592,8 +3592,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Book a series (unavailable until recurring bookings are enabled)
-         * @description Books every date in the supplied preview atomically. An optional bearer API key requires bookings or full scope. New requests return recurrence_not_supported while recurring bookings are off. An exact authorized replay returns current lifecycle state and no manage capability, even while off.
+         * Book a series
+         * @description Books every date in the supplied preview atomically. An optional bearer API key requires bookings or full scope. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless. New requests return recurrence_not_supported while admission is off. An exact authorized replay returns current lifecycle state and no manage capability, even while off.
          */
         post: operations["createPublicBookingSeries"];
         delete?: never;
@@ -3652,8 +3652,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Preview recurring dates (unavailable until recurring bookings are enabled)
-         * @description Checks all requested dates against cached availability without reserving them. Uses the event’s saved time zone. An optional bearer API key requires read, bookings or full scope. Returns recurrence_not_supported while recurring bookings are off.
+         * Preview recurring dates
+         * @description Checks all requested dates against cached availability without reserving them. Uses the event’s saved time zone. An optional bearer API key requires read, bookings or full scope. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless. Preview returns recurrence_not_supported while admission is off.
          */
         post: operations["createPublicBookingSeriesPreview"];
         delete?: never;
@@ -4083,8 +4083,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Book a series (unavailable until recurring bookings are enabled)
-         * @description Books every date in the supplied preview atomically. An optional bearer API key requires bookings or full scope. New requests return recurrence_not_supported while recurring bookings are off. An exact authorized replay returns current lifecycle state and no manage capability, even while off.
+         * Book a series
+         * @description Books every date in the supplied preview atomically. An optional bearer API key requires bookings or full scope. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless. New requests return recurrence_not_supported while admission is off. An exact authorized replay returns current lifecycle state and no manage capability, even while off.
          */
         post: operations["createPublicTeamBookingSeries"];
         delete?: never;
@@ -4123,8 +4123,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Preview recurring dates (unavailable until recurring bookings are enabled)
-         * @description Checks all requested dates against cached availability without reserving them. Uses the event’s saved time zone. An optional bearer API key requires read, bookings or full scope. Returns recurrence_not_supported while recurring bookings are off.
+         * Preview recurring dates
+         * @description Checks all requested dates against cached availability without reserving them. Uses the event’s saved time zone. An optional bearer API key requires read, bookings or full scope. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless. Preview returns recurrence_not_supported while admission is off.
          */
         post: operations["createPublicTeamBookingSeriesPreview"];
         delete?: never;
@@ -8828,7 +8828,7 @@ export interface components {
              * @description The public origin of this instance, configured by its operator
              */
             publicUrl: string;
-            /** @description Whether recurring booking admission is enabled. Currently off. Absent on older servers. */
+            /** @description Whether recurring booking admission is enabled. Absent on older servers. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless. */
             recurringBookingsEnabled?: boolean;
             /** @description Effective state of routing forms. ROUTING_FORMS_ENABLED defaults to true. A legacy personal route handle keeps routing forms off. Absent when unknown. */
             routingFormsEnabled?: boolean;

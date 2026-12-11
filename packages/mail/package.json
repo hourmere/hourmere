@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./calendar-reply-mime": "./src/calendar-reply-mime.ts",
     "./catalogue": "./src/catalogue.ts",
     "./ics": "./src/ics.ts",
     "./text": "./src/text.ts"

@@ -1,0 +1,18 @@
+BEGIN:VCALENDAR
+METHOD:REPLY
+PRODID:-//Example//Outlook-style reply//EN
+VERSION:2.0
+BEGIN:VEVENT
+DTSTAMP:20261211T173235Z
+UID:Outlook-Example@hourmere
+SEQUENCE:7
+ORGANIZER;CN="Calendar RSVPs";
+ SENT-BY="mailto:sender@example.com":mailto:rsvp+fixture@example.com
+ATTENDEE;CN="Example; Robin: Accounts";PARTSTAT="DECLINED";
+ ROLE=REQ-PARTICIPANT:mailto:Robin@example.net
+X-MICROSOFT-CDO-REPLYTIME:20261211T173200Z
+X-MS-OLK-AUTOFILLLOCATION:FALSE
+X-ALT-DESC;FMTTYPE=text/html:<p>Optional client metadata</p>
+SUMMARY:Declined: Synthetic booking
+END:VEVENT
+END:VCALENDAR

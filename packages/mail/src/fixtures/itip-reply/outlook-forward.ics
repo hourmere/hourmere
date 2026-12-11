@@ -1,0 +1,14 @@
+BEGIN:VCALENDAR
+METHOD:REQUEST
+PRODID:-//Example//Synthetic Outlook-style forward notification//EN
+VERSION:2.0
+BEGIN:VEVENT
+DTSTAMP:20261211T173238Z
+UID:Outlook-Example@hourmere
+SEQUENCE:7
+ORGANIZER:mailto:rsvp+fixture@example.com
+ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:Robin@example.net
+X-MS-OLK-FORCEINSPECTOROPEN:TRUE
+SUMMARY:Meeting Forward Notification: Synthetic booking
+END:VEVENT
+END:VCALENDAR

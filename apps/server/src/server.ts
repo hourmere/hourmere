@@ -109,7 +109,6 @@ import {
   expirePaymentHolds,
   purgeAuditEvents,
   type RecurringBookingAdmissionDeps,
-  recurringBookingAdmissionEnabled,
   removeWaitlist,
   scanWaitlists,
   verifyWaitlist,
@@ -1899,7 +1898,8 @@ async function start(
         stripeAccountVerified,
         customRolesEnabled: options.customRolesEnabled,
         routingFormsEnabled,
-        recurringBookingsEnabled: recurringBookingAdmissionEnabled(options),
+        recurringBookingsEnabled:
+          options.recurringBookingsEnabled ?? config.RECURRING_BOOKINGS_ENABLED,
         db,
         auth,
         resolveCaller: createCallerResolver({
