@@ -200,5 +200,9 @@
   "bookingHandoff.replacement": "The host has changed. This booking replaces the original booking.",
   "bookingHandoff.sourceTeamsPending": "The Teams link for the original booking was still pending at cancellation.",
   "bookingHandoff.sourceTeamsUnavailable": "Teams was unavailable for the original booking.",
-  "bookingHandoff.sourceTeamsWritebackFailed": "The Teams link for the original booking could not be added to the calendar."
+  "bookingHandoff.sourceTeamsWritebackFailed": "The Teams link for the original booking could not be added to the calendar.",
+  "calendarReply.subject": "Calendar reply received",
+  "calendarReply.ACCEPTED": "{attendee} accepted the calendar invitation for {booking}.",
+  "calendarReply.DECLINED": "{attendee} declined the calendar invitation for {booking}.",
+  "calendarReply.TENTATIVE": "{attendee} replied tentatively to the calendar invitation for {booking}."
 }

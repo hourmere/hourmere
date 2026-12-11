@@ -751,8 +751,9 @@ context. See [CSV exports](https://hourmere.com/docs/booking-export).
 
 ## Read one booking
 
-`get_booking` takes `{ "bookingId": "<booking UUID>" }` and returns the same detail as
-`GET /api/v1/bookings/{id}` for a current booking host in the credential's organization.
+`get_booking` takes `{ "bookingId": "<booking UUID>" }` and returns booking detail for a
+current booking host in the credential's organization. Calendar reply fields are available
+only through the host dashboard and `GET /api/v1/bookings/{id}`.
 Use an MCP OAuth grant or a `read`, `bookings` or `full` API key. Missing and unavailable
 bookings both return `booking_not_found`.
 

@@ -172,6 +172,25 @@ the trusted authserv-id.
 
 Rotating `BETTER_AUTH_SECRET` makes up to 24 hours of in-flight spool rows unreadable.
 
+### Host detail and notices
+
+On an eligible confirmed booking revision, the current host can see each attendee's
+accepted, declined or tentative reply and reply time. An attendee without a reply shows
+**No response recorded**. The display and notice both use the stored normalized reply.
+The REST detail supplies `attendees[].calendarReply`; booking lists, public and invitee
+views, MCP and the CLI omit the field. Deployed servers keep this feature off pending
+the remaining ingress and rollout work.
+
+The first decline or any subsequent change of answer queues a private email with the
+state change in the same transaction. Repeated answers that only advance the timestamp
+keep the current notice eligible without creating a new one. The worker waits 60 seconds
+after capture, discards superseded transitions and rechecks the current booking revision,
+root eligibility and each host's access before SMTP. Each eligible verified host receives
+at most one logical delivery per transition. Delivery uses the instance mail budget and
+suppression list, expires 24 hours after capture, and carries only the normalized answer,
+the stored attendee name and the booking title. An uncertain SMTP handoff can still
+produce a duplicate if retried.
+
 ### MIME extraction
 
 `parseCalendarReplyMime` from `@hourmere/mail/calendar-reply-mime` takes an in-memory byte

@@ -13,7 +13,7 @@ import {
   DomainError,
   exportBookingsCsv,
   getGroupOccurrenceAttendees,
-  getHostBookingDetail,
+  getHostBookingCalendarReplyDetail,
   getHostBookingSeries,
   getManagedBookingDetails,
   getManagedBookingSeries,
@@ -310,10 +310,28 @@ const BookingPayment = z.object({
   }),
 })
 
-export const HostBooking = Booking.extend({
+export const HostBookingCore = Booking.extend({
   payment: BookingPayment.extend({ stripeDashboardUrl: z.url().optional() }).optional(),
   routing: BookingRouting.optional().openapi({
     description: 'The original stored routing provenance and question and answer snapshots.',
+  }),
+})
+
+const HostBookingAttendee = Attendee.extend({
+  calendarReply: z
+    .object({ status: z.enum(['accepted', 'declined', 'tentative']), repliedAt: Instant })
+    .nullable()
+    .openapi({
+      description: 'Calendar RSVP intent. Null when unavailable or no reply is recorded.',
+    }),
+}).openapi('HostBookingAttendee')
+
+export const HostBooking = HostBookingCore.extend({
+  attendees: z
+    .array(HostBookingAttendee)
+    .openapi({ description: 'The invitee first, then guests' }),
+  calendarRepliesEnabled: z.literal(true).optional().openapi({
+    description: 'Present when the caller can see calendar replies for this invitation revision.',
   }),
 }).openapi('HostBooking')
 
@@ -830,7 +848,7 @@ export function bookingRoutes({
   const hostManageLimit = hostLimit(hostRateLimits.manage ?? PUBLIC_RATE_LIMITS.manage)
   const hostSlotsLimit = hostLimit(hostRateLimits.slots ?? PUBLIC_RATE_LIMITS.slots)
 
-  return ({ app, caller, scimResourcesEnabled }) => {
+  return ({ app, caller, scimResourcesEnabled, calendarRepliesEnabled }) => {
     const publicContext: PublicContext = scimResourcesEnabled
       ? { ...publicDeps, scimResourcesEnabled: true }
       : publicDeps
@@ -1713,7 +1731,7 @@ export function bookingRoutes({
         operationId: 'getBooking',
         summary: 'A booking the caller hosts',
         description:
-          'A current host in the booking organization can read the booking and any stored routing snapshot. API keys require read, bookings or full scope. Stored snapshots remain readable while routing forms are off.',
+          'A current host in the booking organization can read any stored routing snapshot and, when available, attendee calendar replies to the current invitation revision. API keys require read, bookings or full scope. Stored snapshots remain readable while routing forms are off.',
         security: authenticated,
         middleware: caller,
         request: { params: z.object({ id: z.uuid() }) },
@@ -1726,7 +1744,14 @@ export function bookingRoutes({
         },
       }),
       async (c) =>
-        c.json(await getHostBookingDetail(context(c.var.principal), c.req.valid('param').id), 200),
+        c.json(
+          await getHostBookingCalendarReplyDetail(
+            context(c.var.principal),
+            c.req.valid('param').id,
+            calendarRepliesEnabled,
+          ),
+          200,
+        ),
     )
 
     app.openapi(

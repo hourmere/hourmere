@@ -85,6 +85,7 @@ export interface FixtureApp {
   configureDurations: () => Promise<void>
   configureRecurrence: () => Promise<void>
   hostSeries: ReturnType<typeof hostSeriesFixture>
+  seedCalendarReplies: () => Promise<{ bookingId: string; repliedAt: string }>
   configureSuccessRedirect: (allowEmbedParent: boolean) => Promise<void>
   configureWaitlist: (kind: 'personal' | 'team', enabled?: boolean) => Promise<string>
   waitlistIds: () => Promise<{ eventId: string; bookingId: string }>
@@ -179,6 +180,7 @@ export const test = base.extend<{
   paidStripe: boolean
   teamPublicHome: boolean
   recurringBookingsEnabled: boolean
+  calendarRepliesEnabled: boolean
   teamBookingBulkEnabled: boolean
   teamBookingBulkSmtp: OwnedListener | undefined
 }>({
@@ -193,6 +195,7 @@ export const test = base.extend<{
   paidStripe: [false, { option: true }],
   teamPublicHome: [false, { option: true }],
   recurringBookingsEnabled: [false, { option: true }],
+  calendarRepliesEnabled: [false, { option: true }],
   teamBookingBulkEnabled: [false, { option: true }],
   teamBookingBulkSmtp: async ({ teamBookingBulkEnabled }, use) => {
     const smtp = teamBookingBulkEnabled ? await listenOwned(fakeSmtpServer().server) : undefined
@@ -230,6 +233,7 @@ export const test = base.extend<{
       paidStripe,
       teamPublicHome,
       recurringBookingsEnabled,
+      calendarRepliesEnabled,
       teamBookingBulkSmtp,
     },
     use,
@@ -761,6 +765,7 @@ export const test = base.extend<{
           undefined,
           {
             ...(recurringBookingsEnabled && { recurringBookingsEnabled }),
+            ...(calendarRepliesEnabled && { calendarRepliesEnabled }),
             ...(stripe && { stripeTransport: stripe.transport }),
             // Repeated page mounts share one loopback bucket across all apps in a worker.
             ...(uiAudit && { organizationListRateLimitMaxForTests: 20_000 }),
@@ -799,6 +804,62 @@ export const test = base.extend<{
         parentUrl,
         personalPath: '/fixture-host/call',
         hostSeries: hostSeriesFixture(db, f, team, host.userId),
+        seedCalendarReplies: async () => {
+          const repliedAt = new Date().toISOString()
+          const start = Temporal.Instant.from(repliedAt).add({ hours: 24 })
+          const bookingId = await f.booking(
+            host.organizationId,
+            [host.userId],
+            start.toString(),
+            start.add({ minutes: 30 }).toString(),
+            { attendee: null },
+          )
+          await db.transaction().execute(async (trx) => {
+            await trx
+              .updateTable('bookings')
+              .set({
+                calendar_reply_eligible: true,
+                calendar_reply_token_digest: randomBytes(32).toString('hex'),
+              })
+              .where('id', '=', bookingId)
+              .execute()
+            const attendees = [
+              ['Fixture RSVP Booker', 'booker@hourmere.invalid', true, 'ACCEPTED'],
+              ['Fixture Guest One', 'first-guest@hourmere.invalid', false, 'DECLINED'],
+              ['Fixture Guest Two', 'second-guest@hourmere.invalid', false, 'TENTATIVE'],
+              ['Fixture Guest Three', 'third-guest@hourmere.invalid', false, null],
+            ] as const
+            for (const [name, email, isBooker, partstat] of attendees) {
+              const { id } = await trx
+                .insertInto('booking_attendees')
+                .values({
+                  booking_id: bookingId,
+                  name,
+                  email,
+                  time_zone: 'UTC',
+                  is_booker: isBooker,
+                })
+                .returning('id')
+                .executeTakeFirstOrThrow()
+              if (partstat) {
+                await trx
+                  .insertInto('booking_attendee_replies')
+                  .values({
+                    organization_id: host.organizationId,
+                    booking_root_id: bookingId,
+                    booking_id: bookingId,
+                    attendee_id: id,
+                    sequence: 0,
+                    partstat,
+                    dtstamp: repliedAt,
+                    received_at: repliedAt,
+                  })
+                  .execute()
+              }
+            }
+          })
+          return { bookingId, repliedAt }
+        },
         configureRecurrence: async () => {
           await db
             .updateTable('event_types')

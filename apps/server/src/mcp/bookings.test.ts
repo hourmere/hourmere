@@ -14,6 +14,7 @@ import type {
   BookingSeriesDetail,
   CancelBookingSeriesResult,
   CreateBookingSeriesResult,
+  HostBookingDetail,
 } from '@hourmere/scheduling'
 import { createFixtures, type Fixtures } from '@hourmere/scheduling/testing'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
@@ -253,14 +254,17 @@ describe.skipIf(!serverUrl)('MCP with real API keys and bookings', () => {
       })
       .execute()
     for (const { key } of keys) {
-      const detail = ok<{ routing: unknown }>(await call('get_booking', args, key))
+      const detail = ok<HostBookingDetail>(await call('get_booking', args, key))
       expect(detail.routing).toEqual(routing)
 
       const rest = await app.request(`/api/v1/bookings/${bookingId}`, {
         headers: { authorization: `Bearer ${key}` },
       })
       expect(rest.status).toBe(200)
-      expect(detail).toEqual(await rest.json())
+      expect(await rest.json()).toEqual({
+        ...detail,
+        attendees: detail.attendees.map((attendee) => ({ ...attendee, calendarReply: null })),
+      })
 
       const page = ok<{ data: { id: string }[] }>(await call('list_bookings', {}, key))
       const listed = page.data.find((booking) => booking.id === bookingId)

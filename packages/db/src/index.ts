@@ -7,6 +7,8 @@ export {
   type CalendarReplyInput,
   type CalendarReplyPartstat,
   type CalendarReplyResult,
+  type CalendarReplyTransition,
+  type CaptureCalendarReplyTransition,
   readCalendarReplyState,
   recordCalendarReply,
 } from './calendar-replies.ts'

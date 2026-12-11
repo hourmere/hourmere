@@ -200,5 +200,9 @@
   "bookingHandoff.replacement": "O anfitrião mudou. Esta reserva substitui a reserva original.",
   "bookingHandoff.sourceTeamsPending": "O link do Teams para a reserva original ainda estava pendente no momento do cancelamento.",
   "bookingHandoff.sourceTeamsUnavailable": "O Teams estava indisponível para a reserva original.",
-  "bookingHandoff.sourceTeamsWritebackFailed": "Não foi possível adicionar ao calendário o link do Teams para a reserva original."
+  "bookingHandoff.sourceTeamsWritebackFailed": "Não foi possível adicionar ao calendário o link do Teams para a reserva original.",
+  "calendarReply.subject": "Resposta ao convite de calendário",
+  "calendarReply.ACCEPTED": "{attendee} aceitou o convite de calendário para {booking}.",
+  "calendarReply.DECLINED": "{attendee} recusou o convite de calendário para {booking}.",
+  "calendarReply.TENTATIVE": "{attendee} respondeu provisoriamente ao convite de calendário para {booking}."
 }

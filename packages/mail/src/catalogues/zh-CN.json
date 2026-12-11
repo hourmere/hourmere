@@ -200,5 +200,9 @@
   "bookingHandoff.replacement": "主持人已更换。此预约取代原预约。",
   "bookingHandoff.sourceTeamsPending": "原预约取消时，Teams 链接尚未生成。",
   "bookingHandoff.sourceTeamsUnavailable": "原预约无法使用 Teams。",
-  "bookingHandoff.sourceTeamsWritebackFailed": "原预约的 Teams 链接未能添加到日历。"
+  "bookingHandoff.sourceTeamsWritebackFailed": "原预约的 Teams 链接未能添加到日历。",
+  "calendarReply.subject": "收到日历邀请回复",
+  "calendarReply.ACCEPTED": "{attendee}已接受「{booking}」的日历邀请。",
+  "calendarReply.DECLINED": "{attendee}已拒绝「{booking}」的日历邀请。",
+  "calendarReply.TENTATIVE": "{attendee}对「{booking}」的日历邀请回复为暂定。"
 }

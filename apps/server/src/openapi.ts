@@ -70,6 +70,7 @@ export type RouteModule = (shared: {
   app: OpenAPIHono
   caller: CallerMiddleware
   scimResourcesEnabled: boolean
+  calendarRepliesEnabled: boolean
 }) => void
 
 /** What a route module needs to call the service layer; server.ts provides it. */
