@@ -97,44 +97,59 @@ it('charges failed series reads to the existing single-booking manage budget per
   await expectNotFound(await app.request(managePath, undefined, address('192.0.2.20')))
 })
 
-it('keeps a series manage header out of diagnostics and the response on failure', async () => {
-  const db = {} as Db
-  const token = randomBytes(32).toString('base64url')
-  const app = createApp({
-    checkDb: async () => {},
-    authHandler: async () => new Response(null, { status: 404 }),
-    resolveCaller: async (headers) => {
-      const capability = headers.get('x-series-manage-token')
-      throw new DomainError('not_found', 'series_not_found', `Detail ${capability}`, {
-        cause: new Error(`Diagnostic ${capability}`),
-      })
-    },
-    publicUrl: 'https://app.example.test',
-    routes: [bookingRoutes({ db })],
-  })
-  const diagnostics = vi.spyOn(console, 'error').mockImplementation(() => {})
-  const requestLogs = vi.spyOn(console, 'log').mockImplementation(() => {})
-  try {
-    const response = await app.request(`${managePath}?token=${token}`, {
-      headers: { ...seriesHeader(token), authorization: 'Bearer synthetic-key' },
+it.each([
+  ['GET', managePath, 'series_not_found'],
+  ['GET', '/api/v1/bookings/manage?ordinal=1', 'booking_not_found'],
+  ['GET', '/api/v1/bookings/manage/slots?ordinal=1', 'booking_not_found'],
+  ['HEAD', '/api/v1/bookings/manage?ordinal=1', 'booking_not_found'],
+])(
+  'keeps the capability out of diagnostics and the response for %s %s',
+  async (method, path, code) => {
+    const db = {} as Db
+    const token = randomBytes(32).toString('base64url')
+    const app = createApp({
+      checkDb: async () => {},
+      authHandler: async () => new Response(null, { status: 404 }),
+      resolveCaller: async (headers) => {
+        const capability = headers.get('x-series-manage-token')
+        throw new DomainError('not_found', code, `Detail ${capability}`, {
+          cause: new Error(`Diagnostic ${capability}`),
+        })
+      },
+      publicUrl: 'https://app.example.test',
+      routes: [bookingRoutes({ db })],
     })
-    expect(response.status).toBe(404)
-    const body = await response.text()
-    expect(body.includes(token)).toBe(false)
-    expect(JSON.parse(body)).toEqual({ error: 'series_not_found' })
-    expect(response.headers.get('cache-control')).toBe('no-store')
-    expect(response.headers.get('referrer-policy')).toBe('no-referrer')
-    expect(JSON.stringify([diagnostics.mock.calls, requestLogs.mock.calls]).includes(token)).toBe(
-      false,
-    )
-    expect(diagnostics).toHaveBeenCalledWith(
-      expect.stringContaining('series manage request failed'),
-    )
-  } finally {
-    diagnostics.mockRestore()
-    requestLogs.mockRestore()
-  }
-})
+    const diagnostics = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const requestLogs = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const response = await app.request(path === managePath ? `${path}?token=${token}` : path, {
+        method,
+        headers: { ...seriesHeader(token), authorization: 'Bearer synthetic-key' },
+      })
+      expect(response.status).toBe(404)
+      const body = await response.text()
+      expect(body.includes(token)).toBe(false)
+      if (method === 'HEAD') expect(body).toBe('')
+      else
+        expect(JSON.parse(body)).toEqual(
+          code === 'booking_not_found'
+            ? { error: code, message: 'No such booking' }
+            : { error: code },
+        )
+      expect(response.headers.get('cache-control')).toBe('no-store')
+      expect(response.headers.get('referrer-policy')).toBe('no-referrer')
+      expect(JSON.stringify([diagnostics.mock.calls, requestLogs.mock.calls]).includes(token)).toBe(
+        false,
+      )
+      expect(diagnostics).toHaveBeenCalledWith(
+        expect.stringContaining('series manage request failed'),
+      )
+    } finally {
+      diagnostics.mockRestore()
+      requestLogs.mockRestore()
+    }
+  },
+)
 
 describe.skipIf(!serverUrl)('booking series reads on PostgreSQL', () => {
   let owned: TestDatabase

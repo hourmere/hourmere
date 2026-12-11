@@ -1252,13 +1252,21 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The booking behind an invitee's manage token */
+        /**
+         * Read a booking with an occurrence or series capability
+         * @description Send one capability header. X-Manage-Token selects an ordinary booking or occurrence. X-Series-Manage-Token with ordinal selects the current booking for that occurrence, including after a move. Both headers together return 400 invalid_request. Existing series remain readable while admission is off. Series guests see only their own attendee record and permitted location details.
+         */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Stable occurrence number within the authorized series, starting at 1. Required with X-Series-Manage-Token. */
+                    ordinal?: number;
+                };
                 header?: {
                     /** @description The invitee's secret: the `manageToken` the booking API returned, or the `token` in a link from a booking email (https://<app>/booking#token=…). A missing or unknown token gets 404 `booking_not_found`. After an invitee reschedule, the previous response token shows the cancelled booking; a host reschedule transfers that token's hash to the successor so it keeps working. Email tokens always follow the reschedule chain. */
                     "x-manage-token"?: string;
+                    /** @description Private booker or guest capability for a series. Supply the ordinal query parameter with this header. */
+                    "x-series-manage-token"?: string;
                 };
                 path?: never;
                 cookie?: never;
@@ -1272,6 +1280,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ManagedBooking"];
+                    };
+                };
+                /** @description Both capability headers supplied (`invalid_request`) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
                     };
                 };
                 /** @description The supplied API key is invalid */
@@ -1292,7 +1309,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Missing or unknown manage token (`booking_not_found`) */
+                /** @description Missing or unknown capability, or missing, invalid or inaccessible series ordinal (`booking_not_found`) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1369,7 +1386,7 @@ export interface paths {
         };
         /**
          * Times the booking can move to
-         * @description The slots the booking behind the manage token can be rescheduled to, fully inside [start, end]: its event type's slots with the booking itself ignored, so they may overlap its current time. Paid bookings keep their original duration. The same range limits as public slots (at most 62 days).
+         * @description Send one capability header. X-Manage-Token selects an ordinary booking or occurrence. X-Series-Manage-Token with ordinal selects the current booking for that occurrence, including after a move. Both headers together return 400 invalid_request. Existing series remain readable while admission is off. Returns slots fully inside [start, end] with the booking itself ignored, so they may overlap its current time. Paid bookings keep their original duration. The same range limits as public slots (at most 62 days).
          */
         get: {
             parameters: {
@@ -1377,12 +1394,16 @@ export interface paths {
                     durationMinutes?: number;
                     /** @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix. */
                     end: string;
+                    /** @description Stable occurrence number within the authorized series, starting at 1. Required with X-Series-Manage-Token. */
+                    ordinal?: number;
                     /** @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix. */
                     start: string;
                 };
                 header?: {
                     /** @description The invitee's secret: the `manageToken` the booking API returned, or the `token` in a link from a booking email (https://<app>/booking#token=…). A missing or unknown token gets 404 `booking_not_found`. After an invitee reschedule, the previous response token shows the cancelled booking; a host reschedule transfers that token's hash to the successor so it keeps working. Email tokens always follow the reschedule chain. */
                     "x-manage-token"?: string;
+                    /** @description Private booker or guest capability for a series. Supply the ordinal query parameter with this header. */
+                    "x-series-manage-token"?: string;
                 };
                 path?: never;
                 cookie?: never;
@@ -1400,7 +1421,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Invalid parameters (`invalid_request`), a length outside the allowed list (`invalid_duration`), end not after start (`invalid_range`), or a range that is too long (`range_too_long`) */
+                /** @description Both capability headers supplied or invalid parameters (`invalid_request`), a length outside the allowed list (`invalid_duration`), end not after start (`invalid_range`), or a range that is too long (`range_too_long`) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1427,7 +1448,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Missing or unknown manage token (`booking_not_found`) */
+                /** @description Missing or unknown capability, or missing, invalid or inaccessible series ordinal (`booking_not_found`) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -8883,6 +8904,11 @@ export interface components {
             hosts: {
                 name: string;
             }[];
+            /**
+             * @description Series-mode reads report the selected occurrence’s conference link state for the recipient. Guests see none for failed links.
+             * @enum {string}
+             */
+            linkState?: "none" | "pending" | "ready" | "failed";
             payment?: {
                 amountMinor: number;
                 currency: string;

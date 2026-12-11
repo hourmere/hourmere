@@ -361,7 +361,13 @@ get only the location kind for automatic Teams and `askInvitee` phone locations,
 see `none` for failed links.
 Existing series remain readable while admission is off. When the requested series
 or capability is missing or inaccessible, detail returns `404 series_not_found`.
-See [API conventions](/docs/api-conventions#read-recurring-bookings).
+
+To read one occurrence, send the same header to `GET /api/v1/bookings/manage?ordinal=2`,
+replacing 2 with the occurrence number. To list that occurrence’s slots, pass the same
+ordinal, `start` and `end` to `GET /api/v1/bookings/manage/slots`. The range limit
+is 62 days. The ordinal continues to select the current booking after it moves.
+A guest can read their own attendance and permitted meeting details.
+[Parameters and errors](/docs/api-conventions#read-one-occurrence-with-a-series-capability).
 
 ## Cancel booking series
 

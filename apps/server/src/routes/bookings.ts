@@ -10,6 +10,7 @@ import {
   cancelManagedBooking,
   cancelManagedBookingSeries,
   DEFAULT_PAGE_SIZE,
+  DomainError,
   exportBookingsCsv,
   getGroupOccurrenceAttendees,
   getHostBookingDetail,
@@ -21,11 +22,12 @@ import {
   listBookingSeries,
   listHostBookingSlots,
   listHostBookings,
-  listManagedSlots,
   MAX_PAGE_SIZE,
   MAX_RECURRING_OCCURRENCES,
   MAX_SEARCH_LENGTH,
   MAX_SLOT_RANGE_DAYS,
+  type ManagedBookingSelector,
+  type ManagedSlotRead,
   MIN_RECURRING_OCCURRENCES,
   type PublicContext,
   RescheduleRequestNoteSchema,
@@ -36,8 +38,9 @@ import {
   resolveBookingOrganization,
   type ServiceContext,
   setAttendeeNoShow,
+  withManagedSlots,
 } from '@hourmere/scheduling'
-import type { MiddlewareHandler } from 'hono'
+import type { HonoRequest, MiddlewareHandler } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import type { CallerEnv } from '../caller.ts'
 import { localeDescription } from '../i18n/locale-description.ts'
@@ -302,7 +305,13 @@ export const HostBooking = Booking.extend({
   }),
 }).openapi('HostBooking')
 
+const SeriesMemberLinkState = z.enum(['none', 'pending', 'ready', 'failed'])
+
 export const ManagedBooking = Booking.extend({
+  linkState: SeriesMemberLinkState.optional().openapi({
+    description:
+      'Series-mode reads report the selected occurrence’s conference link state for the recipient. Guests see none for failed links.',
+  }),
   branding: PublicBranding.optional(),
   payment: BookingPayment.optional(),
   eventType: z
@@ -497,7 +506,7 @@ const BookingSeriesOccurrence = z
     end: Instant,
     status: z.enum(['confirmed', 'cancelled']),
     updatedSeparately: z.boolean(),
-    linkState: z.enum(['none', 'pending', 'ready', 'failed']),
+    linkState: SeriesMemberLinkState,
     location: BookingLocation.nullable(),
   })
   .openapi('BookingSeriesOccurrence', {
@@ -610,6 +619,40 @@ const SeriesManageToken = z.object({
       'Private booker token returned on series creation or booker/guest token from a series email. A missing or unknown token returns 404 series_not_found.',
   }),
 })
+function manageReadSelector(req: HonoRequest): ManagedBookingSelector {
+  const occurrenceToken = req.header('x-manage-token')
+  const seriesManageToken = req.header('x-series-manage-token')
+  if (occurrenceToken !== undefined && seriesManageToken !== undefined)
+    throw new DomainError('invalid', 'invalid_request')
+
+  const ordinals = req.queries('ordinal')
+  if (occurrenceToken !== undefined && !ordinals) return occurrenceToken
+  const ordinal = ordinals?.length === 1 ? ordinals[0] : undefined
+  if (seriesManageToken !== undefined && ordinal && /^[1-9]\d*$/.test(ordinal))
+    return { seriesManageToken, ordinal: Number(ordinal) }
+  throw new DomainError('not_found', 'booking_not_found', 'No such booking')
+}
+const ManageReadHeaders = ManageToken.extend({
+  'x-series-manage-token': z.string().optional().openapi({
+    description:
+      'Private booker or guest capability for a series. Supply the ordinal query parameter with this header.',
+  }),
+})
+const SeriesMemberQuery = z.object({
+  // The capability selector handles malformed and repeated ordinals with the same 404 as an unknown member.
+  ordinal: z.unknown().optional().openapi({
+    type: 'integer',
+    minimum: 1,
+    maximum: MAX_RECURRING_OCCURRENCES,
+    description:
+      'Stable occurrence number within the authorized series, starting at 1. Required with X-Series-Manage-Token.',
+  }),
+})
+const manageReadSelectorDescription =
+  'Send one capability header. X-Manage-Token selects an ordinary booking or occurrence. X-Series-Manage-Token with ordinal selects the current booking for that occurrence, including after a move. Both headers together return 400 invalid_request. Existing series remain readable while admission is off.'
+const manageReadNotFound = error(
+  'Missing or unknown capability, or missing, invalid or inaccessible series ordinal (`booking_not_found`)',
+)
 export const SeriesCancellationKey = z.string().openapi({
   description: 'A fresh random key for each cancellation. Retry with the same key and input.',
   minLength: 1,
@@ -721,6 +764,17 @@ export function bookingRoutes({
     const publicContext: PublicContext = scimResourcesEnabled
       ? { ...publicDeps, scimResourcesEnabled: true }
       : publicDeps
+    type SlotReadEnv = { Variables: { managedSlots: ManagedSlotRead } }
+    const selectSlotMember = createMiddleware<SlotReadEnv>(async (c, next) => {
+      await withManagedSlots(publicContext, manageReadSelector(c.req), async (list) => {
+        c.set('managedSlots', list)
+        await next()
+      })
+    })
+    const readSlots: [MiddlewareHandler<SlotReadEnv>, typeof selectSlotMember] = [
+      manageSlotsLimit,
+      selectSlotMember,
+    ]
     // Tuples preserve caller's principal type through createRoute's middleware inference.
     const hostManage: [typeof caller, MiddlewareHandler<CallerEnv>] = [caller, hostManageLimit]
     const hostSlots: [typeof caller, MiddlewareHandler<CallerEnv>] = [caller, hostSlotsLimit]
@@ -1214,23 +1268,22 @@ export function bookingRoutes({
       createRoute({
         method: 'get',
         path: '/api/v1/bookings/manage',
-        summary: "The booking behind an invitee's manage token",
+        summary: 'Read a booking with an occurrence or series capability',
+        description: `${manageReadSelectorDescription} Series guests see only their own attendee record and permitted location details.`,
         middleware: manageLimit,
-        request: { headers: ManageToken },
+        request: { headers: ManageReadHeaders, query: SeriesMemberQuery },
         responses: {
           200: {
             description: 'The booking, with its event type, hosts and any saved routing answers',
             content: json(ManagedBooking),
           },
-          404: manageNotFound,
+          400: error('Both capability headers supplied (`invalid_request`)'),
+          404: manageReadNotFound,
           429: rateLimited,
         },
       }),
       async (c) => {
-        const booking = await getManagedBookingDetails(
-          publicContext,
-          c.req.valid('header')['x-manage-token'],
-        )
+        const booking = await getManagedBookingDetails(publicContext, manageReadSelector(c.req))
         return c.json(booking, 200)
       },
     )
@@ -1240,11 +1293,11 @@ export function bookingRoutes({
         method: 'get',
         path: '/api/v1/bookings/manage/slots',
         summary: 'Times the booking can move to',
-        description: `The slots the booking behind the manage token can be rescheduled to, fully inside [start, end]: its event type's slots with the booking itself ignored, so they may overlap its current time. Paid bookings keep their original duration. The same range limits as public slots (at most ${MAX_SLOT_RANGE_DAYS} days).`,
-        middleware: manageSlotsLimit,
+        description: `${manageReadSelectorDescription} Returns slots fully inside [start, end] with the booking itself ignored, so they may overlap its current time. Paid bookings keep their original duration. The same range limits as public slots (at most ${MAX_SLOT_RANGE_DAYS} days).`,
+        middleware: readSlots,
         request: {
-          headers: ManageToken,
-          query: SlotRange,
+          headers: ManageReadHeaders,
+          query: SlotRange.extend(SeriesMemberQuery.shape),
         },
         responses: {
           200: {
@@ -1252,9 +1305,9 @@ export function bookingRoutes({
             content: json(z.object({ data: z.array(Slot) })),
           },
           400: error(
-            'Invalid parameters (`invalid_request`), a length outside the allowed list (`invalid_duration`), end not after start (`invalid_range`), or a range that is too long (`range_too_long`)',
+            'Both capability headers supplied or invalid parameters (`invalid_request`), a length outside the allowed list (`invalid_duration`), end not after start (`invalid_range`), or a range that is too long (`range_too_long`)',
           ),
-          404: manageNotFound,
+          404: manageReadNotFound,
           409: error(
             'Already cancelled (`booking_cancelled`), the invitee reschedule limit is reached (`booking_reschedule_limit`), the reschedule deadline of the booking, or its cancel deadline, has passed (`booking_reschedule_deadline_passed`), already started (`booking_in_past`), the event type no longer takes bookings (`event_type_unavailable`) or the booking has no host (`booking_has_no_host`)',
           ),
@@ -1263,15 +1316,11 @@ export function bookingRoutes({
       }),
       async (c) => {
         const { start, end, durationMinutes } = c.req.valid('query')
-        const slots = await listManagedSlots(
-          publicContext,
-          c.req.valid('header')['x-manage-token'],
-          {
-            start: Temporal.Instant.from(start),
-            end: Temporal.Instant.from(end),
-            durationMinutes,
-          },
-        )
+        const slots = await c.var.managedSlots({
+          start: Temporal.Instant.from(start),
+          end: Temporal.Instant.from(end),
+          durationMinutes,
+        })
         return c.json({ data: slots }, 200)
       },
     )

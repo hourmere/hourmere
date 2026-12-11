@@ -3,7 +3,7 @@
 
 import { isIP } from 'node:net'
 import { embedParent } from '@hourmere/core/embed'
-import type { MiddlewareHandler } from 'hono'
+import type { Context, MiddlewareHandler } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { isOneTimeLinkPath } from './one-time-link-privacy.ts'
 import {
@@ -88,11 +88,16 @@ export function isPublicSeriesCreationPath(path: string): boolean {
   return /^\/api\/v1\/public\/(?:teams\/)?[^/]+\/[^/]+\/booking-series\/?$/i.test(path)
 }
 
-export function isManagedSeriesPath(path: string): boolean {
+export function isManagedSeriesRequest(c: Context): boolean {
+  let path = c.req.path
   try {
     path = decodeURIComponent(path)
   } catch {}
-  return /^\/api\/v1\/booking-series\/manage(?:\/cancel)?\/?$/i.test(path)
+  return (
+    /^\/api\/v1\/booking-series\/manage(?:\/cancel)?\/?$/i.test(path) ||
+    (c.req.raw.headers.has('x-series-manage-token') &&
+      /^\/api\/v1\/bookings\/manage(?:\/slots)?\/?$/i.test(path))
+  )
 }
 
 export interface SecurityHeadersOptions {
@@ -137,7 +142,7 @@ export function securityHeaders({
       (!c.var.isOgEventAddress && isOneTimeLinkPath(c.req.path)) ||
       isPublicRoutingFormPath(c.req.path) ||
       isPublicSeriesCreationPath(c.req.path) ||
-      isManagedSeriesPath(c.req.path)
+      isManagedSeriesRequest(c)
     ) {
       headers.set('Referrer-Policy', 'no-referrer')
       headers.set('Cache-Control', 'no-store')

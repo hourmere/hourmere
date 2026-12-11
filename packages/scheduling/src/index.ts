@@ -202,6 +202,8 @@ export {
   listHostBookingSlots,
   listManagedSlots,
   type ManagedBooking,
+  type ManagedSlotRead,
+  withManagedSlots,
 } from './manage.ts'
 export {
   type MeetingPollOwnBallot,

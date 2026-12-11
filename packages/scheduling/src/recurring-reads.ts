@@ -3,13 +3,18 @@ import { sql } from 'kysely'
 import { type Location, parseLocation } from './availability.ts'
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './booking-page.ts'
 import type { BookingStatus } from './bookings.ts'
-import { automaticConference, bookingConferenceViews, unresolvedLocation } from './conferences.ts'
+import {
+  automaticConference,
+  bookingConferenceViews,
+  type ConferenceStatus,
+  unresolvedLocation,
+} from './conferences.ts'
 import type { PublicContext, ServiceContext } from './context.ts'
 import { DomainError } from './errors.ts'
 import { isUuid, timestamp } from './internal.ts'
 import { resolveSeriesCapability } from './recurring-capabilities.ts'
 import { MAX_RECURRING_OCCURRENCES } from './recurring-rules.ts'
-import { readTeamsMeetingLocations } from './teams-meeting-locations.ts'
+import { readTeamsMeetingLocations, type TeamsMeetingLocation } from './teams-meeting-locations.ts'
 
 export interface ListBookingSeriesInput {
   limit?: number | undefined
@@ -206,6 +211,29 @@ function guestLocation(location: Location | null, option: Json | null): Location
   return location
 }
 
+/** Shared by series detail and the selected member's manage read. */
+export function seriesMemberMeeting(
+  row: { status: string; location: Json | null; location_option: Json | null },
+  conference: ConferenceStatus | undefined,
+  teams: TeamsMeetingLocation | undefined,
+  isGuest: boolean,
+): Pick<BookingSeriesOccurrence, 'linkState' | 'location'> {
+  if (row.status !== 'confirmed') return { linkState: 'none', location: null }
+  const linkState = teams
+    ? teams.status === 'ready'
+      ? 'ready'
+      : teams.status === 'join_url_pending'
+        ? 'pending'
+        : 'failed'
+    : (conference?.status ?? (automaticConference(row.location) ? 'pending' : 'none'))
+  const location =
+    teams ?? parseLocation(linkState === 'ready' ? row.location : unresolvedLocation(row.location))
+  return {
+    linkState: isGuest && linkState === 'failed' ? 'none' : linkState,
+    location: isGuest ? guestLocation(location, row.location_option) : location,
+  }
+}
+
 async function readSeriesDetail(
   db: Db,
   seriesId: string,
@@ -249,22 +277,8 @@ async function readSeriesDetail(
     requireCurrentMapping: true,
   })
   const isGuest = access === 'guest'
-  const occurrences = rows.map((row): BookingSeriesOccurrence => {
-    const view = conferences.get(row.id)
-    const teamsLocation = teams.get(row.id)
-    const linkState = teamsLocation
-      ? teamsLocation.status === 'ready'
-        ? 'ready'
-        : teamsLocation.status === 'join_url_pending'
-          ? 'pending'
-          : 'failed'
-      : (view?.conference?.status ?? (automaticConference(row.location) ? 'pending' : 'none'))
-    const location =
-      row.status !== 'confirmed'
-        ? null
-        : (teamsLocation ??
-          parseLocation(linkState === 'ready' ? row.location : unresolvedLocation(row.location)))
-    return {
+  const occurrences = rows.map(
+    (row): BookingSeriesOccurrence => ({
       id: row.occurrence_id,
       ordinal: row.ordinal,
       bookingId: row.id,
@@ -273,10 +287,8 @@ async function readSeriesDetail(
       end: timestamp(row.end_at),
       status: row.status as BookingStatus,
       updatedSeparately: row.id !== row.root_booking_id,
-      linkState:
-        row.status !== 'confirmed' || (isGuest && linkState === 'failed') ? 'none' : linkState,
-      location: isGuest ? guestLocation(location, row.location_option) : location,
-    }
-  })
+      ...seriesMemberMeeting(row, conferences.get(row.id)?.conference, teams.get(row.id), isGuest),
+    }),
+  )
   return { ...seriesSummary(series), access, occurrences }
 }

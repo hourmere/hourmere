@@ -34,10 +34,13 @@ import {
 import type { PublicContext, ServiceContext } from './context.ts'
 import { DomainError } from './errors.ts'
 import { bookingHostIds, resolvedBookingHosts } from './hosts.ts'
+import type { BookingSeriesOccurrence } from './recurring-reads.ts'
 import { readManagedRoutingAnswers } from './routing-booking.ts'
 
 /** The booking behind a manage token, with what the invitee needs to recognize it. */
 export interface ManagedBooking extends Booking {
+  /** Recipient-visible state of a series member's meeting link. */
+  linkState?: BookingSeriesOccurrence['linkState']
   branding?: PublicBranding
   payment?: BookingPaymentSummary
   /** The current event type, with the purchased duration for paid bookings. */
@@ -183,18 +186,46 @@ async function readManagedBookingDetails(
  * `booking_in_past`, `booking_reschedule_limit`, `event_type_unavailable` and
  * `booking_has_no_host` as for rescheduling.
  */
-export async function listManagedSlots(
+export function listManagedSlots(
   ctx: PublicContext,
   token: ManagedBookingSelector,
-  {
-    start,
-    end,
-    durationMinutes,
-  }: { start: Temporal.Instant; end: Temporal.Instant; durationMinutes?: number },
+  range: { start: Temporal.Instant; end: Temporal.Instant; durationMinutes?: number },
 ): Promise<SlotView[]> {
-  checkSlotRange(start, end)
-  const booking = await getManagedBooking(ctx, token)
-  return listBookingSlots(ctx, booking, { start, end, durationMinutes }, true)
+  return withManagedSlots(ctx, token, (list) => list(range))
+}
+
+export type ManagedSlotRead = (range: {
+  start: Temporal.Instant
+  end: Temporal.Instant
+  durationMinutes?: number
+}) => Promise<SlotView[]>
+
+/** Authorize a series member before validating slot parameters, then exclude the
+ * selected booking from availability in that same snapshot, even if it moves again. */
+export async function withManagedSlots<T>(
+  ctx: PublicContext,
+  token: ManagedBookingSelector,
+  read: (list: ManagedSlotRead) => Promise<T>,
+): Promise<T> {
+  if (typeof token === 'object') {
+    const hydrate = await prepareManagedBookingRead(ctx, token)
+    return ctx.db
+      .transaction()
+      .setIsolationLevel('repeatable read')
+      .setAccessMode('read only')
+      .execute(async (db) => {
+        const member = await hydrate(db)
+        return read(async (range) => {
+          checkSlotRange(range.start, range.end)
+          return listBookingSlots({ ...ctx, db }, member, range, true)
+        })
+      })
+  }
+  // Occurrence tokens keep their range-first validation and ordinary availability read.
+  return read(async (range) => {
+    checkSlotRange(range.start, range.end)
+    return listBookingSlots(ctx, await getManagedBooking(ctx, token), range, true)
+  })
 }
 
 /** The same reschedule slots, scoped to a booking the caller hosts in their organization. */

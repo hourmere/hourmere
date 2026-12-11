@@ -150,6 +150,26 @@ join links remain visible to guests and failed links appear as `none`.
 当前链接。访客对自动 Teams 会议和向预约人收集号码的电话场次只可读取地点类型，仍可读取
 其他允许的入会链接，链接失败时状态显示为 `none`。
 
+#### Read one occurrence with a series capability
+
+For occurrence 2, send `GET /api/v1/bookings/manage?ordinal=2` with the private
+`X-Series-Manage-Token` header. The ordinal follows the current booking after a move.
+Use the same header and ordinal on `GET /api/v1/bookings/manage/slots`, with `start`
+and `end` at most 62 days apart. Both reads use their ordinary per-address rate limits.
+Send the capability only in its header. A single-booking link uses `X-Manage-Token`.
+
+Supplying both headers returns `400 invalid_request`. A missing or unknown capability
+or an invalid, missing or inaccessible series ordinal returns `404 booking_not_found`.
+The detail response includes the selected occurrence’s `linkState` and `location`
+under the same recipient policy as series detail. A guest sees only their own attendee
+record, with empty answers. Reading available slots grants no authority to move the booking.
+
+要读取第 2 场，在 `X-Series-Manage-Token` 请求头中传入私密令牌，并在查询中传入
+`ordinal=2`。改期后仍使用原序号读取当前预约。可用时段接口还需要 `start` 和 `end`，
+范围最多 62 天。同时传入两个令牌头会返回 `400 invalid_request`。缺少或无法识别令牌，
+或系列序号缺失、无效或不可访问时，返回 `404 booking_not_found`。访客只能看到自己的
+参会信息，查看时段不会授予改期权限。
+
 ### Cancel recurring bookings
 
 - Hosts send `POST /api/v1/booking-series/{id}/cancel` for a series in the acting

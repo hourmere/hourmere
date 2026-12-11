@@ -90,6 +90,7 @@ import {
   bookingSeriesOccurrence,
   lockBookingSeries,
 } from './recurring-members.ts'
+import { seriesMemberMeeting } from './recurring-reads.ts'
 import { assignRoundRobinHost, lockRoundRobinState } from './round-robin.ts'
 import {
   consumeRoutingBookingReceipt,
@@ -842,10 +843,11 @@ async function toBookings(
   })
 }
 
-function readBookingRow(db: Db, id: string): Promise<BookingRow> {
+function readBookingRow(db: Db, id: string) {
   return db
     .selectFrom('bookings as b')
     .select(BOOKING_COLUMNS)
+    .select('b.location_option')
     .where('b.id', '=', id)
     .executeTakeFirstOrThrow()
 }
@@ -2178,37 +2180,52 @@ export async function getManagedBooking(
   token: ManagedBookingSelector,
 ): Promise<Booking> {
   const hydrate = await prepareManagedBookingRead(ctx, token)
+  if (typeof token === 'object')
+    return ctx.db
+      .transaction()
+      .setIsolationLevel('repeatable read')
+      .setAccessMode('read only')
+      .execute(hydrate)
   return hydrate(ctx.db)
 }
 
 /** Authorizes and reads the seed row before hydrating its mutable lifecycle and details. */
 export async function prepareManagedBookingRead(ctx: PublicContext, token: ManagedBookingSelector) {
-  let id: string
-  let guestEmail: string | undefined
-  if (token && typeof token === 'object') {
-    const member = await resolveSeriesMember(ctx.db, token, { scope: 'read' })
-    if (!member) throw bookingNotFound()
-    id = member.bookingId
-    guestEmail = member.guestEmail
-  } else {
-    const hash = manageTokenHash(token)
-    const target = hash && (await resolveManagedTarget(ctx.db, hash))
-    if (!target) throw bookingNotFound()
-    id = target.id
-  }
   const now = ctx.now()
-  const row = await readBookingRow(ctx.db, id)
-  return async (db: Db): Promise<Booking> => {
-    const booking = await hydrateBooking(db, row, now)
-    if (guestEmail === undefined) return booking
+  // Series authority, the successor and the recipient's projection must share one snapshot.
+  if (typeof token === 'object') return (db: Db) => readManagedSeriesMember(db, token, now)
+  const hash = manageTokenHash(token)
+  const target = hash && (await resolveManagedTarget(ctx.db, hash))
+  if (!target) throw bookingNotFound()
+  const row = await readBookingRow(ctx.db, target.id)
+  return (db: Db) => hydrateBooking(db, row, now)
+}
+
+async function readManagedSeriesMember(
+  db: Db,
+  selector: SeriesMemberSelector,
+  now: Temporal.Instant,
+) {
+  const member = await resolveSeriesMember(db, selector, { scope: 'read' })
+  if (!member) throw bookingNotFound()
+  const row = await readBookingRow(db, member.bookingId)
+  const booking = await hydrateBooking(db, row, now, false)
+  const teams = await readTeamsMeetingLocations(db, row.status === 'confirmed' ? [row] : [], {
+    activeOnly: true,
+    requireCurrentMapping: true,
+  })
+  const isGuest = member.guestEmail !== undefined
+  const meeting = seriesMemberMeeting(row, booking.conference, teams.get(row.id), isGuest)
+  if (meeting.linkState === 'none') delete booking.conference
+  if (isGuest) {
     delete booking.pendingReschedule
-    return {
-      ...booking,
-      attendees: booking.attendees.filter((a) => !a.isBooker && a.email === guestEmail),
-      responses: {},
-      cancelReason: null,
-    }
+    booking.attendees = booking.attendees.filter(
+      (a) => !a.isBooker && a.email === member.guestEmail,
+    )
+    booking.responses = {}
+    booking.cancelReason = null
   }
+  return { ...booking, ...meeting }
 }
 
 /** Reload the selector after the series lock, then lock only its current member. */

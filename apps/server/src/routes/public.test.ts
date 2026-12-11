@@ -1053,9 +1053,21 @@ describe.skipIf(!serverUrl)('public routes', () => {
     expect(doc.paths['/api/v1/bookings/manage']?.get?.security).toBeUndefined()
     for (const path of ['/api/v1/bookings/manage', '/api/v1/bookings/manage/slots']) {
       expect(doc.paths[path]?.get?.security).toBeUndefined()
-      expect(doc.paths[path]?.get?.parameters).toContainEqual(
-        expect.objectContaining({ name: 'x-manage-token', in: 'header' }),
+      const operation = doc.paths[path]?.get
+      expect(operation?.parameters).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: 'x-manage-token', in: 'header', required: false }),
+          expect.objectContaining({ name: 'x-series-manage-token', in: 'header', required: false }),
+          expect.objectContaining({
+            name: 'ordinal',
+            in: 'query',
+            required: false,
+            schema: expect.objectContaining({ type: 'integer', minimum: 1, maximum: 12 }),
+          }),
+        ]),
       )
+      expect(operation?.responses?.['400']?.description).toContain('invalid_request')
+      expect(operation?.responses?.['404']?.description).toContain('booking_not_found')
     }
     expect(doc.paths['/api/v1/public/{handle}']?.get?.security).toBeUndefined()
     expect(Object.keys(doc.paths).filter((p) => p.includes('{token}'))).toEqual([])
