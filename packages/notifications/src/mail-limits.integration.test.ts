@@ -3,7 +3,7 @@ import {
   createDb,
   type Db,
   listMailSuppressions,
-  recordCalendarReply,
+  recordCalendarReplyReceipt,
   recordMailFeedback,
   removeMailSuppression,
 } from '@hourmere/db'
@@ -414,6 +414,51 @@ describe.skipIf(!serverUrl)('durable notification mail limits (real PostgreSQL)'
     expect((await purgeNotificationEmailSends(db)).numDeletedRows).toBe(0n)
   })
 
+  it('purges expired calendar reply dedupe keys in batches and stops between batches on abort', async () => {
+    const recipientDigest = 'a'.repeat(64)
+    await db
+      .insertInto('calendar_reply_dedupe')
+      .values(
+        Array.from({ length: 503 }, (_, index) => ({
+          body_digest: index.toString(16).padStart(64, '0'),
+          envelope_recipient_digest: recipientDigest,
+          expires_at: new Date(now.epochMilliseconds + (index < 501 ? -1 : index - 501)),
+        })),
+      )
+      .execute()
+    const keys = () =>
+      db
+        .selectFrom('calendar_reply_dedupe')
+        .select('body_digest')
+        .where('envelope_recipient_digest', '=', recipientDigest)
+        .orderBy('body_digest')
+        .execute()
+
+    const controller = new AbortController()
+    const stoppedDb = db.withPlugin({
+      transformQuery: ({ node }) => node,
+      async transformResult({ result }) {
+        if (result.numAffectedRows === 500n) controller.abort()
+        return result
+      },
+    })
+    const stoppedJob = notificationEmailCleanupJob({ db: stoppedDb, now: () => now })
+    await expect(
+      stoppedJob.handler(
+        {},
+        { id: 'synthetic-dedupe-cleanup', attempt: 1, signal: controller.signal },
+      ),
+    ).rejects.toMatchObject({ name: 'AbortError' })
+    expect(await keys()).toHaveLength(3)
+
+    const job = notificationEmailCleanupJob({ db, now: () => now })
+    await job.handler(
+      {},
+      { id: 'synthetic-dedupe-cleanup', attempt: 2, signal: new AbortController().signal },
+    )
+    expect(await keys()).toEqual([{ body_digest: (502).toString(16).padStart(64, '0') }])
+  })
+
   it('purges feedback events outside the 37-day retention window and keeps suppressions', async () => {
     const receivedAt = new Date(now.epochMilliseconds)
     const cutoff = now.subtract({ hours: 37 * 24 }).epochMilliseconds
@@ -497,7 +542,7 @@ describe.skipIf(!serverUrl)('durable notification mail limits (real PostgreSQL)'
         })),
       ])
       .execute()
-    await recordCalendarReply(db, {
+    await recordCalendarReplyReceipt(db, {
       deliveryKey: unexpiredKey,
       receivedAt: dbNow,
       outcome: 202,
@@ -519,7 +564,7 @@ describe.skipIf(!serverUrl)('durable notification mail limits (real PostgreSQL)'
     expect(await spool()).toEqual([live])
 
     await expect(
-      recordCalendarReply(db, {
+      recordCalendarReplyReceipt(db, {
         deliveryKey,
         receivedAt: dbNow,
         outcome: 400,

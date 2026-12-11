@@ -282,6 +282,18 @@ export interface AuthVerification {
   value: string;
 }
 
+export interface BookingAttendeeReplies {
+  attendee_id: string;
+  booking_id: string;
+  booking_root_id: string;
+  comment: string | null;
+  dtstamp: Timestamp;
+  organization_id: string;
+  partstat: string;
+  received_at: Timestamp;
+  sequence: number;
+}
+
 export interface BookingAttendees {
   booking_id: string;
   email: string;
@@ -402,6 +414,14 @@ export interface BookingNotificationConferenceContext {
 export interface BookingNotifications {
   booking_id: string;
   calendar_attached: boolean | null;
+  calendar_reply_address: string | null;
+  calendar_reply_attendee_id: string | null;
+  calendar_reply_booking_root_id: string | null;
+  calendar_reply_issued_at: Timestamp | null;
+  calendar_reply_organization_id: string | null;
+  calendar_reply_organizer_digest: string | null;
+  calendar_reply_sequence: number | null;
+  calendar_reply_smtp_accepted_at: Timestamp | null;
   created_at: Generated<Timestamp>;
   kind: string;
   manage_token_hash: Buffer | null;
@@ -438,6 +458,8 @@ export interface BookingRouting {
 
 export interface Bookings {
   api_key_id: string | null;
+  calendar_reply_eligible: Generated<boolean>;
+  calendar_reply_token_digest: string | null;
   cancel_cutoff_minutes: number | null;
   cancel_reason: string | null;
   cancelled_api_key_id: string | null;
@@ -631,6 +653,12 @@ export interface CalendarOauthStates {
   state_hash: string;
   user_id: string;
   verifier: Buffer;
+}
+
+export interface CalendarReplyDedupe {
+  body_digest: string;
+  envelope_recipient_digest: string;
+  expires_at: Timestamp;
 }
 
 export interface CalendarReplySpool {
@@ -2176,6 +2204,7 @@ export interface DB {
   "auth.session": AuthSession;
   "auth.user": AuthUser;
   "auth.verification": AuthVerification;
+  booking_attendee_replies: BookingAttendeeReplies;
   booking_attendees: BookingAttendees;
   booking_calendar_events: BookingCalendarEvents;
   booking_calendar_targets: BookingCalendarTargets;
@@ -2198,6 +2227,7 @@ export interface DB {
   calendar_connections: CalendarConnections;
   calendar_microsoft_changes: CalendarMicrosoftChanges;
   calendar_oauth_states: CalendarOauthStates;
+  calendar_reply_dedupe: CalendarReplyDedupe;
   calendar_reply_spool: CalendarReplySpool;
   calendars: Calendars;
   conference_connections: ConferenceConnections;

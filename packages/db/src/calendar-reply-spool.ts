@@ -9,7 +9,7 @@ interface CalendarReplyReceipt {
 }
 
 /** Spool and return the first authenticated outcome for this delivery in the replay window. */
-export async function recordCalendarReply(
+export async function recordCalendarReplyReceipt(
   db: Db,
   { deliveryKey, receivedAt, outcome, encryptedPayload }: CalendarReplyReceipt,
 ): Promise<202 | 400> {

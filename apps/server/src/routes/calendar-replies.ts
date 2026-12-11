@@ -3,7 +3,7 @@ import { isIP } from 'node:net'
 import type { HttpBindings } from '@hono/node-server'
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import { encryptCredential } from '@hourmere/calendars'
-import { type Db, isConnectionTimeout, recordCalendarReply } from '@hourmere/db'
+import { type Db, isConnectionTimeout, recordCalendarReplyReceipt } from '@hourmere/db'
 import type { MiddlewareHandler } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { apiBodyLimit, routeBodyLimit } from '../body-limit.ts'
@@ -208,7 +208,7 @@ export function mountCalendarReplies(
           )
         : null
       try {
-        const outcome = await recordCalendarReply(db, {
+        const outcome = await recordCalendarReplyReceipt(db, {
           deliveryKey,
           receivedAt,
           outcome: validEnvelope ? 202 : 400,

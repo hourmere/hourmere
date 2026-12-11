@@ -3,7 +3,22 @@ import pg from 'pg'
 import type { DB } from './tables.ts'
 import { trackTransaction } from './transaction-context.ts'
 
-export { recordCalendarReply } from './calendar-reply-spool.ts'
+export {
+  type CalendarReplyInput,
+  type CalendarReplyPartstat,
+  type CalendarReplyResult,
+  readCalendarReplyState,
+  recordCalendarReply,
+} from './calendar-replies.ts'
+export {
+  CALENDAR_REPLY_DEDUPE_PURGE_BATCH,
+  calendarReplyEligibilityAtCreation,
+  findCalendarReplyRootByTokenDigest,
+  purgeExpiredCalendarReplyDedupe,
+  recordCalendarReplyDedupe,
+  revokeCalendarReplyEligibility,
+} from './calendar-reply-routing.ts'
+export { recordCalendarReplyReceipt } from './calendar-reply-spool.ts'
 export { importedBookingCondition } from './imported-booking-condition.ts'
 export { importedBookingIds, isImportedBooking } from './imported-bookings.ts'
 export {

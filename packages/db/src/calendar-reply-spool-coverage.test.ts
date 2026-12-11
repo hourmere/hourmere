@@ -2,7 +2,7 @@ import { copyFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type pg from 'pg'
 import { describe, expect, it } from 'vitest'
-import { createDb, recordCalendarReply } from './index.ts'
+import { createDb, recordCalendarReplyReceipt } from './index.ts'
 import { migrationsDir, runMigrations } from './migrate.ts'
 import { createSeries, createTenant } from './recurring-series-protections.ts'
 import { checkConstraintCoverage } from './testing/constraint-coverage.ts'
@@ -147,14 +147,14 @@ describe.skipIf(!serverUrl)('calendar reply spool', () => {
       const deliveryKey = Buffer.alloc(32, 3)
       const initial = { deliveryKey, receivedAt: received }
       const results = await Promise.all([
-        recordCalendarReply(db, { ...initial, outcome: 202, encryptedPayload: payload }),
-        recordCalendarReply(db, { ...initial, outcome: 400, encryptedPayload: null }),
+        recordCalendarReplyReceipt(db, { ...initial, outcome: 202, encryptedPayload: payload }),
+        recordCalendarReplyReceipt(db, { ...initial, outcome: 400, encryptedPayload: null }),
       ])
       const firstOutcome = results[0]
       expect(results).toEqual([firstOutcome, firstOutcome])
       const encryptedPayload = firstOutcome === 202 ? payload : null
       await expect(
-        recordCalendarReply(db, {
+        recordCalendarReplyReceipt(db, {
           deliveryKey,
           receivedAt: new Date(expires.getTime() - 1),
           outcome: 202,
@@ -174,7 +174,7 @@ describe.skipIf(!serverUrl)('calendar reply spool', () => {
       const nextOutcome = firstOutcome === 202 ? 400 : 202
       const nextPayload = nextOutcome === 202 ? payload : null
       await expect(
-        recordCalendarReply(db, {
+        recordCalendarReplyReceipt(db, {
           deliveryKey,
           receivedAt: expires,
           outcome: nextOutcome,
