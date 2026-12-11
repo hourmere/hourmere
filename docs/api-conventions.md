@@ -179,9 +179,10 @@ the booker's cancellation deadline, the whole booker request returns
 
 API keys need `bookings` or `full` scope. The manage route validates any supplied
 bearer, uses the ordinary manage rate limit and returns `Retry-After` on 429.
-Cancellation remains available for existing series while admission is off. Each
-recipient gets one cancellation summary and a separate iMIP CANCEL for each
-eligible calendar entry previously delivered to them.
+Cancellation remains available for existing series while admission is off. The
+worker sends one cancellation summary per recipient subject to ordinary mail limits.
+After delivering a summary, it sends a separate iMIP CANCEL for each eligible
+calendar entry previously delivered to that recipient.
 
 中文：主持人可取消当前组织内自己主持的系列。预约人通过请求头
 `X-Series-Manage-Token` 取消，访客令牌只可读取。两个接口都需要新的随机

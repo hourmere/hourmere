@@ -581,6 +581,10 @@ describe('complete public documentation', () => {
         .match(/^### Read recurring bookings\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
         ?.trimEnd()
       expect(seriesReadPolicy).toBeDefined()
+      const seriesCancellationPolicy = source
+        .match(/^### Cancel recurring bookings\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
+        ?.trimEnd()
+      expect(seriesCancellationPolicy).toBeDefined()
       const fieldPolicy = source.match(/An optional `field` string[\s\S]*?older servers\./)?.[0]
       const scopePolicy = source
         .match(/^### API key scopes\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
@@ -634,6 +638,8 @@ describe('complete public documentation', () => {
           seriesCreationPolicy,
           '',
           seriesReadPolicy,
+          '',
+          seriesCancellationPolicy,
           '',
           '### Validation error fields',
           '',
