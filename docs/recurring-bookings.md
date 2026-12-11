@@ -428,6 +428,23 @@ both API and successful notification digests, role, retained ownership and revoc
 Booker and guest receipts use the recipient's retained booking-attendee ID from the same
 series. Delivery can use the attendee ID from the first root across message kinds.
 
+Open the private series link from your confirmation to see every occurrence. If a date has
+been moved, its row shows the current time and any meeting link available to you. The
+booker can move or cancel one occurrence, cancel it and following occurrences in series
+order, or cancel every upcoming occurrence. A pending request appears on the affected
+occurrence with its deadline. Choose a new time or cancel the occurrence to answer it.
+If the series or the request changes while you are acting, review the refreshed details
+before trying again.
+Guests can view their permitted details and meeting links. The address bar is cleared of
+the private token when the page opens. After a browser reload, reopen your original link.
+
+中文：打开确认通知中的私密系列链接，即可查看每场预约。已改期的场次会显示当前时间和
+你可用的会议链接。预约人可以改期或取消单场预约，按系列顺序取消本场及后续场次，或取消
+所有尚未开始的场次。待处理的改期请求及其截止时间会显示在对应场次。选择新时间或取消该场
+即可回应请求。如果操作时系列或请求发生变更，请查看更新后的信息再重试。来宾可查看
+权限范围内的预约信息和会议链接。页面打开时会从地址栏移除私密令牌，刷新浏览器后请
+重新打开原链接。
+
 Ordinary per-occurrence mail for a series member keeps today's per-booking pipeline:
 reminders, follow-ups and the one email of a single-occurrence move or cancel. The booker's
 copy carries an occurrence link (`/booking#token=…`) minted at send time and stored in

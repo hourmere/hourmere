@@ -17,6 +17,9 @@ export type CreateBooking = Schemas['CreateBooking']
 export type BookingSeriesPreview = Schemas['BookingSeriesPreview']
 export type CreateBookingSeries = Schemas['CreateBookingSeries']
 export type BookingSeriesCreation = Schemas['BookingSeriesCreation']
+export type ManagedSeries = Schemas['BookingSeriesDetail']
+export type SeriesCancellation = Schemas['BookingSeriesCancellation']
+export type CancelSeries = Schemas['CancelBookingSeries']
 export type SeriesPreviewInput = Pick<CreateBookingSeries, 'firstLocalStart' | 'rule'> & {
   durationMinutes: number
 }
@@ -132,6 +135,86 @@ const privateRoutingRequest = {
   cache: 'no-store',
   referrerPolicy: 'no-referrer',
 } as const
+
+function seriesRequest(token: string) {
+  return {
+    ...privateRoutingRequest,
+    params: { header: { 'x-series-manage-token': token } },
+  }
+}
+
+export async function getManagedSeries(token: string, signal: AbortSignal): Promise<ManagedSeries> {
+  const { data } = await call(
+    () => api.GET('/api/v1/booking-series/manage', { ...seriesRequest(token), signal }),
+    signal,
+    true,
+  )
+  return data
+}
+
+export async function getManagedSeriesMember(token: string, ordinal: number, signal: AbortSignal) {
+  const options = seriesRequest(token)
+  const { data } = await call(
+    () =>
+      api.GET('/api/v1/bookings/manage', {
+        ...options,
+        params: { ...options.params, query: { ordinal } },
+        signal,
+      }),
+    signal,
+    true,
+  )
+  return data
+}
+
+export async function cancelManagedSeries(token: string, body: CancelSeries, key: string) {
+  const options = seriesRequest(token)
+  const { data } = await call(
+    () =>
+      api.POST('/api/v1/booking-series/manage/cancel', {
+        ...options,
+        params: { header: { ...options.params.header, 'idempotency-key': key } },
+        body,
+      }),
+    undefined,
+    true,
+  )
+  return data
+}
+
+type SeriesMemberChange = {
+  ordinal: number
+  expectedRevision: string
+  rescheduleRequestId?: string
+}
+
+export async function cancelManagedSeriesMember(token: string, body: SeriesMemberChange) {
+  const { data } = await call(
+    () => api.POST('/api/v1/bookings/manage/cancel', { ...seriesRequest(token), body }),
+    undefined,
+    true,
+  )
+  return data
+}
+
+export async function rescheduleManagedSeriesMember(
+  token: string,
+  body: SeriesMemberChange & { start: string },
+  key: string,
+) {
+  const options = seriesRequest(token)
+  const { data } = await call(
+    () =>
+      api.POST('/api/v1/bookings/manage/reschedule', {
+        ...options,
+        params: { header: { ...options.params.header, 'idempotency-key': key } },
+        body,
+      }),
+    undefined,
+    true,
+  )
+  return data
+}
 
 export async function getRoutingForm(address: RoutingFormAddress, signal: AbortSignal) {
   const options = { ...privateRoutingRequest, signal }
@@ -364,15 +447,20 @@ export function eventSlots(
   }
 }
 
-export function rescheduleSlots(token: string): SlotLoader {
+export function rescheduleSlots(token: string, seriesOrdinal?: number): SlotLoader {
   return async (start, end, signal) => {
+    const options = seriesOrdinal === undefined ? undefined : seriesRequest(token)
     const { data } = await call(
       () =>
         api.GET('/api/v1/bookings/manage/slots', {
-          params: { header: { 'x-manage-token': token }, query: { start, end } },
+          ...options,
+          params: options
+            ? { ...options.params, query: { start, end, ordinal: seriesOrdinal } }
+            : { header: { 'x-manage-token': token }, query: { start, end } },
           signal,
         }),
       signal,
+      options !== undefined,
     )
     return data.data
   }

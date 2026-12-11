@@ -126,4 +126,43 @@ export const bookingManagement = {
     'Muitas tentativas. Aguarde um momento antes de consultar a proposta novamente.',
   'departureHandoff.currentUntilComplete':
     'Seu agendamento atual continua confirmado até a equipe concluir a transferência.',
+  // Public series management
+  'seriesManage.title': 'Sua série de agendamentos',
+  'seriesManage.openLink': 'Abrir o link da sua série',
+  'seriesManage.linkHelp':
+    'Abra o link da série no e-mail de confirmação ou o que você salvou ao agendar. Se recarregar esta página, abra o link novamente.',
+  'seriesManage.loading': 'Carregando a série de agendamentos…',
+  'seriesManage.loadError': 'Não foi possível carregar a série de agendamentos.',
+  'seriesManage.readOnly': 'Convidados podem apenas consultar os agendamentos.',
+  'seriesManage.occurrence': 'Ocorrência {ordinal} de {count}',
+  'seriesManage.updatedSeparately': 'Atualizada separadamente',
+  'seriesManage.join': 'Participar da reunião',
+  'seriesManage.linkPending': 'Link da reunião pendente',
+  'seriesManage.noAutomaticLink': 'Nenhum link de reunião automático',
+  'seriesManage.requestPending':
+    'Seu anfitrião pediu que você escolha outro horário até {deadline}.',
+  'seriesManage.cancelFollowing': 'Cancelar esta ocorrência e as seguintes',
+  'seriesManage.cancelAll': 'Cancelar todas as próximas ocorrências',
+  'seriesManage.confirmCancel': 'Confirmar o cancelamento das ocorrências',
+  'seriesManage.cancelSummary': 'Resumo do cancelamento',
+  'seriesManage.cancelledCount': 'Canceladas: {count}',
+  'seriesManage.unchangedCount': 'Sem alterações: {count}',
+  'seriesManage.cancelAllDescription':
+    'Isso cancela as ocorrências confirmadas que ainda não começaram.',
+  'seriesManage.cancelFollowingDescription':
+    'Isso cancela as ocorrências confirmadas a partir da ocorrência {ordinal}, na ordem da série, se ainda não tiverem começado.',
+  'seriesManage.changed':
+    'A série mudou. Confira os agendamentos atualizados antes de tentar novamente.',
+  'seriesManage.requestChanged':
+    'A solicitação expirou ou mudou. Confira os agendamentos atualizados antes de tentar novamente.',
+  'seriesManage.memberUnavailable':
+    'Não foi possível carregar esta ocorrência. Atualize a série para tentar novamente.',
+  'seriesManage.mutationError':
+    'Não foi possível confirmar a alteração. Confira os agendamentos atualizados antes de tentar novamente.',
+  'seriesManage.cancelOne': 'Cancelar agendamento…',
+  'seriesManage.cancelOneDescription': 'Isso cancela apenas a ocorrência {ordinal}.',
+  'seriesManage.cancelled': 'Cancelada',
+  'seriesManage.refresh': 'Atualizar',
+  'seriesManage.linkUnknown': 'Status do link da reunião indisponível',
+  'seriesManage.back': 'Voltar à série',
 } as const

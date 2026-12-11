@@ -66,6 +66,7 @@ import {
   RoutingFormPage,
   RoutingFormsPage,
   ScheduleEditorPage,
+  SeriesManagePage,
   SessionLayout,
   SettingsPage,
   SignInPage,
@@ -159,6 +160,7 @@ export const appRoutes = createRoutesFromElements(
     <Route path="/poll/reminder-opt-out" element={<MeetingPollPage entry="optOut" />} />
     <Route path="/booking/handoff" element={<DepartureHandoffOfferPage />} />
     <Route path="/booking" element={<ManageBookingPage />} />
+    <Route path="/series/manage" element={<SeriesManagePage />} />
     <Route path={CHECKOUT_RETURN_PATH} element={<CheckoutReturnPage />} />
     <Route
       path="/team/:teamSlug/:slug/waitlist/:waitlistToken/:suggestedStart/:previewExpiresAt"

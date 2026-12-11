@@ -125,4 +125,42 @@ export const bookingManagement = {
     'Demasiados intentos. Espere un momento antes de volver a consultar la propuesta.',
   'departureHandoff.currentUntilComplete':
     'Su reserva actual sigue confirmada hasta que el equipo complete el traspaso.',
+  // Public series management
+  'seriesManage.title': 'Su serie de reservas',
+  'seriesManage.openLink': 'Abrir el enlace de su serie',
+  'seriesManage.linkHelp':
+    'Abra el enlace de la serie en su correo de confirmación o el que guardó al reservar. Si recarga esta página, vuelva a abrir el enlace.',
+  'seriesManage.loading': 'Cargando la serie de reservas…',
+  'seriesManage.loadError': 'No se pudo cargar la serie de reservas.',
+  'seriesManage.readOnly': 'Los invitados solo pueden consultar las reservas.',
+  'seriesManage.occurrence': 'Sesión {ordinal} de {count}',
+  'seriesManage.updatedSeparately': 'Actualizada por separado',
+  'seriesManage.join': 'Unirse a la reunión',
+  'seriesManage.linkPending': 'Enlace de reunión pendiente',
+  'seriesManage.noAutomaticLink': 'No hay enlace de reunión automático',
+  'seriesManage.requestPending': 'Su anfitrión le pide que elija otra hora antes de {deadline}.',
+  'seriesManage.cancelFollowing': 'Cancelar esta sesión y las siguientes',
+  'seriesManage.cancelAll': 'Cancelar todas las sesiones próximas',
+  'seriesManage.confirmCancel': 'Confirmar la cancelación de las sesiones',
+  'seriesManage.cancelSummary': 'Resumen de la cancelación',
+  'seriesManage.cancelledCount': 'Canceladas: {count}',
+  'seriesManage.unchangedCount': 'Sin cambios: {count}',
+  'seriesManage.cancelAllDescription':
+    'Se cancelan las sesiones confirmadas que aún no han empezado.',
+  'seriesManage.cancelFollowingDescription':
+    'Se cancelan las sesiones confirmadas a partir de la sesión {ordinal}, en el orden de la serie, siempre que aún no hayan empezado.',
+  'seriesManage.changed':
+    'La serie ha cambiado. Revise las reservas actualizadas antes de volver a intentarlo.',
+  'seriesManage.requestChanged':
+    'La solicitud ha caducado o ha cambiado. Revise las reservas actualizadas antes de volver a intentarlo.',
+  'seriesManage.memberUnavailable':
+    'No se pudo cargar esta sesión. Actualice la serie para volver a intentarlo.',
+  'seriesManage.mutationError':
+    'No se pudo confirmar el cambio. Revise las reservas actualizadas antes de volver a intentarlo.',
+  'seriesManage.cancelOne': 'Cancelar la reserva…',
+  'seriesManage.cancelOneDescription': 'Se cancela solo la sesión {ordinal}.',
+  'seriesManage.cancelled': 'Cancelada',
+  'seriesManage.refresh': 'Actualizar',
+  'seriesManage.linkUnknown': 'Estado del enlace de reunión no disponible',
+  'seriesManage.back': 'Volver a la serie',
 } as const

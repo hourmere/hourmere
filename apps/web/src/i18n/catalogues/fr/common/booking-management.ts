@@ -126,4 +126,43 @@ export const bookingManagement = {
     'Trop de tentatives. Patientez un instant avant de vérifier à nouveau la proposition.',
   'departureHandoff.currentUntilComplete':
     'Votre réservation actuelle reste confirmée jusqu’à ce que l’équipe termine le transfert.',
+  // Public series management
+  'seriesManage.title': 'Votre série de réservations',
+  'seriesManage.openLink': 'Ouvrir le lien de votre série',
+  'seriesManage.linkHelp':
+    'Ouvrez le lien de la série figurant dans votre e-mail de confirmation ou celui que vous avez enregistré lors de la réservation. Si vous rechargez cette page, ouvrez de nouveau le lien.',
+  'seriesManage.loading': 'Chargement de la série de réservations…',
+  'seriesManage.loadError': 'Impossible de charger la série de réservations.',
+  'seriesManage.readOnly': 'Les invités peuvent uniquement consulter les réservations.',
+  'seriesManage.occurrence': 'Occurrence {ordinal} sur {count}',
+  'seriesManage.updatedSeparately': 'Modifiée séparément',
+  'seriesManage.join': 'Rejoindre la réunion',
+  'seriesManage.linkPending': 'Lien de réunion en cours de création',
+  'seriesManage.noAutomaticLink': 'Aucun lien de réunion automatique',
+  'seriesManage.requestPending':
+    'Votre hôte vous demande de choisir un autre créneau avant {deadline}.',
+  'seriesManage.cancelFollowing': 'Annuler cette occurrence et les suivantes',
+  'seriesManage.cancelAll': 'Annuler toutes les occurrences à venir',
+  'seriesManage.confirmCancel': 'Confirmer l’annulation des occurrences',
+  'seriesManage.cancelSummary': 'Récapitulatif de l’annulation',
+  'seriesManage.cancelledCount': 'Annulées : {count}',
+  'seriesManage.unchangedCount': 'Inchangées : {count}',
+  'seriesManage.cancelAllDescription':
+    'Cette action annule les occurrences confirmées qui n’ont pas encore commencé.',
+  'seriesManage.cancelFollowingDescription':
+    'Cette action annule, dans l’ordre de la série, les occurrences confirmées à partir de l’occurrence {ordinal} si elles n’ont pas encore commencé.',
+  'seriesManage.changed':
+    'Cette série a changé. Consultez les réservations à jour avant de réessayer.',
+  'seriesManage.requestChanged':
+    'Cette demande a expiré ou a changé. Consultez les réservations à jour avant de réessayer.',
+  'seriesManage.memberUnavailable':
+    'Impossible de charger cette occurrence. Actualisez la série pour réessayer.',
+  'seriesManage.mutationError':
+    'Impossible de confirmer la modification. Consultez les réservations à jour avant de réessayer.',
+  'seriesManage.cancelOne': 'Annuler la réservation…',
+  'seriesManage.cancelOneDescription': 'Cette action annule uniquement l’occurrence {ordinal}.',
+  'seriesManage.cancelled': 'Annulée',
+  'seriesManage.refresh': 'Actualiser',
+  'seriesManage.linkUnknown': 'Statut du lien de réunion indisponible',
+  'seriesManage.back': 'Retour à la série',
 } as const

@@ -179,6 +179,10 @@ export const ManageBookingPage = page(
   () => import('./public/ManageBookingPage.tsx'),
   (m) => m.ManageBookingPage,
 )
+export const SeriesManagePage = page(
+  () => import('./public/SeriesManagePage.tsx'),
+  (m) => m.SeriesManagePage,
+)
 
 export const CheckoutReturnPage = page(
   () => import('./public/CheckoutReturnPage.tsx'),

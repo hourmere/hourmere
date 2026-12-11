@@ -124,4 +124,40 @@ export const bookingManagement = {
     'Too many attempts. Wait a moment before checking the offer again.',
   'departureHandoff.currentUntilComplete':
     'Your current booking stays confirmed until the team completes the handoff.',
+  // Public series management
+  'seriesManage.title': 'Your booking series',
+  'seriesManage.openLink': 'Open your series link',
+  'seriesManage.linkHelp':
+    'Open the series link from your confirmation email or the one you saved when you booked. If you reload this page, open the link again.',
+  'seriesManage.loading': 'Loading booking series…',
+  'seriesManage.loadError': 'Could not load the booking series.',
+  'seriesManage.readOnly': 'Guest access is read-only.',
+  'seriesManage.occurrence': 'Occurrence {ordinal} of {count}',
+  'seriesManage.updatedSeparately': 'Updated separately',
+  'seriesManage.join': 'Join meeting',
+  'seriesManage.linkPending': 'Meeting link pending',
+  'seriesManage.noAutomaticLink': 'No automatic meeting link',
+  'seriesManage.requestPending': 'A host asked you to choose a new time by {deadline}.',
+  'seriesManage.cancelFollowing': 'Cancel this and following',
+  'seriesManage.cancelAll': 'Cancel all upcoming',
+  'seriesManage.confirmCancel': 'Confirm series cancellation',
+  'seriesManage.cancelSummary': 'Series cancellation summary',
+  'seriesManage.cancelledCount': 'Cancelled: {count}',
+  'seriesManage.unchangedCount': 'Unchanged: {count}',
+  'seriesManage.cancelAllDescription': 'This cancels confirmed occurrences that have not started.',
+  'seriesManage.cancelFollowingDescription':
+    'This cancels confirmed occurrences from occurrence {ordinal} onward by series order, if they have not started.',
+  'seriesManage.changed': 'This series changed. Review the latest bookings before trying again.',
+  'seriesManage.requestChanged':
+    'This request expired or changed. Review the latest bookings before trying again.',
+  'seriesManage.memberUnavailable':
+    'Could not load this occurrence. Refresh the series to try again.',
+  'seriesManage.mutationError':
+    'Could not confirm the change. Check the latest bookings before trying again.',
+  'seriesManage.cancelOne': 'Cancel booking…',
+  'seriesManage.cancelOneDescription': 'This cancels only occurrence {ordinal}.',
+  'seriesManage.cancelled': 'Cancelled',
+  'seriesManage.refresh': 'Refresh',
+  'seriesManage.linkUnknown': 'Meeting link status unavailable',
+  'seriesManage.back': 'Back to series',
 } as const

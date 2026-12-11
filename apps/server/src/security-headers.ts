@@ -68,6 +68,14 @@ const NO_REFERRER_PAGES = /^\/booking(\/|$)/i
 
 const HTML = /^text\/html/i
 
+function isSeriesManagePage(path: string): boolean {
+  try {
+    return /^\/series\/manage\/*$/i.test(decodeURIComponent(path))
+  } catch {
+    return false
+  }
+}
+
 function isPollPage(path: string): boolean {
   try {
     return /^\/poll(?:\/|$)/i.test(decodeURIComponent(path))
@@ -173,7 +181,11 @@ export function securityHeaders({
       headers.set('Referrer-Policy', 'no-referrer')
       headers.set('Cache-Control', 'no-store')
     }
-    if (isPollPage(c.req.path) || isPrivateHandoffPath(c.req.path)) {
+    if (
+      isPollPage(c.req.path) ||
+      isPrivateHandoffPath(c.req.path) ||
+      isSeriesManagePage(c.req.path)
+    ) {
       headers.set('Referrer-Policy', 'no-referrer')
       headers.set('Cache-Control', 'no-store')
       headers.set('X-Robots-Tag', 'noindex, nofollow')

@@ -142,6 +142,23 @@ test.describe('public recurring booking', () => {
         expect(Boolean(created.manageToken) && href.hash.slice(1) === created.manageToken).toBe(
           true,
         )
+        const managed = page.waitForResponse(
+          (response) => response.url() === `${app.url}/api/v1/booking-series/manage`,
+        )
+        await manage.click()
+        const managedResult = await managed
+        expect(managedResult.status()).toBe(200)
+        const detail: components['schemas']['BookingSeriesDetail'] = await managedResult.json()
+        expect(detail.seriesId).toBe(created.seriesId)
+        expect(detail.occurrences.map(({ bookingId }) => bookingId)).toEqual(
+          created.occurrences.map(({ bookingId }) => bookingId),
+        )
+        await expect.poll(() => page.url() === `${app.url}/series/manage`).toBe(true)
+        for (const { ordinal } of created.occurrences) {
+          await expect(
+            page.getByRole('heading', { name: `Occurrence ${ordinal} of 3`, exact: true }),
+          ).toBeVisible()
+        }
       }
     })
   }

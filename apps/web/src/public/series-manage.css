@@ -1,0 +1,5 @@
+.series-manage .form-actions .button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

@@ -127,4 +127,43 @@ export const bookingManagement = {
     'Zu viele Versuche. Warten Sie einen Moment, bevor Sie den Vorschlag erneut prüfen.',
   'departureHandoff.currentUntilComplete':
     'Ihr aktueller Termin bleibt bestätigt, bis das Team die Übergabe abgeschlossen hat.',
+  // Public series management
+  'seriesManage.title': 'Ihre Buchungsserie',
+  'seriesManage.openLink': 'Link zur Buchungsserie öffnen',
+  'seriesManage.linkHelp':
+    'Öffnen Sie den Serienlink aus Ihrer Bestätigungs-E-Mail oder den Link, den Sie bei der Buchung gespeichert haben. Öffnen Sie den Link nach dem Neuladen dieser Seite erneut.',
+  'seriesManage.loading': 'Buchungsserie wird geladen…',
+  'seriesManage.loadError': 'Die Buchungsserie konnte nicht geladen werden.',
+  'seriesManage.readOnly': 'Gäste können die Buchungen nur ansehen.',
+  'seriesManage.occurrence': 'Termin {ordinal} von {count}',
+  'seriesManage.updatedSeparately': 'Separat geändert',
+  'seriesManage.join': 'Am Meeting teilnehmen',
+  'seriesManage.linkPending': 'Meetinglink wird erstellt',
+  'seriesManage.noAutomaticLink': 'Kein automatischer Meetinglink',
+  'seriesManage.requestPending':
+    'Ihr Gastgeber bittet Sie, bis {deadline} eine neue Zeit zu wählen.',
+  'seriesManage.cancelFollowing': 'Diesen und folgende Termine stornieren',
+  'seriesManage.cancelAll': 'Alle anstehenden Termine stornieren',
+  'seriesManage.confirmCancel': 'Stornierung der Serientermine bestätigen',
+  'seriesManage.cancelSummary': 'Ergebnis der Serienstornierung',
+  'seriesManage.cancelledCount': 'Storniert: {count}',
+  'seriesManage.unchangedCount': 'Unverändert: {count}',
+  'seriesManage.cancelAllDescription':
+    'Damit stornieren Sie bestätigte Termine, die noch nicht begonnen haben.',
+  'seriesManage.cancelFollowingDescription':
+    'Damit stornieren Sie ab Termin {ordinal} alle bestätigten Termine in der Reihenfolge der Serie, sofern sie noch nicht begonnen haben.',
+  'seriesManage.changed':
+    'Diese Serie wurde geändert. Prüfen Sie die aktuellen Buchungen, bevor Sie es erneut versuchen.',
+  'seriesManage.requestChanged':
+    'Diese Anfrage ist abgelaufen oder wurde geändert. Prüfen Sie die aktuellen Buchungen, bevor Sie es erneut versuchen.',
+  'seriesManage.memberUnavailable':
+    'Dieser Termin konnte nicht geladen werden. Laden Sie die Serie neu und versuchen Sie es erneut.',
+  'seriesManage.mutationError':
+    'Die Änderung konnte nicht bestätigt werden. Prüfen Sie die aktuellen Buchungen, bevor Sie es erneut versuchen.',
+  'seriesManage.cancelOne': 'Buchung stornieren…',
+  'seriesManage.cancelOneDescription': 'Damit stornieren Sie nur Termin {ordinal}.',
+  'seriesManage.cancelled': 'Storniert',
+  'seriesManage.refresh': 'Aktualisieren',
+  'seriesManage.linkUnknown': 'Status des Meetinglinks nicht verfügbar',
+  'seriesManage.back': 'Zurück zur Serie',
 } as const
