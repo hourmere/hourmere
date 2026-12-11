@@ -29,13 +29,13 @@ const invitee = { name: 'Invitee', email: 'invitee@example.test', timeZone: 'UTC
 const plenty = { limit: 100_000, windowSeconds: 60 }
 type App = ReturnType<typeof createApp>
 type Result = { booking: scheduling.Booking; manageToken: string }
-type Change = readonly [string, string]
+type Change = readonly [string | RegExp, string]
 
 /** Compile a changed copy of the real route module without editing shared source files. */
 function routeCopy<T>(file: 'public' | 'bookings', returned: string, change?: Change): T {
   let source = readFileSync(`apps/server/src/routes/${file}.ts`, 'utf8')
   if (change) {
-    expect(source.includes(change[0]), 'mutation must match source').toBe(true)
+    expect(source, 'mutation must match source').toMatch(change[0])
     source = source.replaceAll(...change)
   }
   source = stripTypeScriptTypes(
@@ -385,7 +385,7 @@ describe.skipIf(!serverUrl)('REST meeting length selection', () => {
       await expect(
         verifyManageSlots(
           bookingCopy([
-            'end: Temporal.Instant.from(end),\n            durationMinutes,',
+            /end: Temporal\.Instant\.from\(end\),\n +durationMinutes,/g,
             'end: Temporal.Instant.from(end),',
           ]),
           host,

@@ -31,6 +31,7 @@ import * as PaymentRefunds from './payment-refunds.ts'
 import * as Questions from './questions.ts'
 import * as RecurringCapabilities from './recurring-capabilities.ts'
 import * as RecurringMembers from './recurring-members.ts'
+import * as RecurringReads from './recurring-reads.ts'
 import * as RoundRobin from './round-robin.ts'
 import * as RoutingBooking from './routing-booking.ts'
 import * as SuccessRedirect from './success-redirect.ts'
@@ -73,6 +74,7 @@ const dependencies: Record<string, object> = {
   './questions.ts': Questions,
   './recurring-capabilities.ts': RecurringCapabilities,
   './recurring-members.ts': RecurringMembers,
+  './recurring-reads.ts': RecurringReads,
   './round-robin.ts': RoundRobin,
   './routing-booking.ts': RoutingBooking,
   './success-redirect.ts': SuccessRedirect,
