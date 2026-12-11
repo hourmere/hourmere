@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { copyFile } from 'node:fs/promises'
+import { copyFile, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type pg from 'pg'
 import { describe, expect, it } from 'vitest'
@@ -309,6 +309,24 @@ async function bookingData(pool: pg.Pool) {
   `)
   return rows
 }
+
+it('adds existing-table checks and foreign keys before validating them', async () => {
+  const sql = await readFile(join(migrationsDir, migration), 'utf8')
+  const constraints = [
+    ['bookings', 'bookings_calendar_reply_token_check'],
+    ['booking_notifications', 'booking_notifications_calendar_reply_snapshot_check'],
+    ['booking_notifications', 'booking_notifications_calendar_reply_booking_fkey'],
+    ['booking_notifications', 'booking_notifications_calendar_reply_root_fkey'],
+    ['booking_notifications', 'booking_notifications_calendar_reply_attendee_fkey'],
+  ]
+  for (const [table, name] of constraints) {
+    const add = new RegExp(`ADD CONSTRAINT ${name}\\s+[^;]*?(?=,\\s*ADD CONSTRAINT|;)`).exec(sql)
+    expect(add?.[0] ?? '', name).toMatch(/\bNOT VALID\s*$/)
+    expect(sql.indexOf(`ALTER TABLE ${table} VALIDATE CONSTRAINT ${name};`), name).toBeGreaterThan(
+      add?.index ?? -1,
+    )
+  }
+})
 
 describe.skipIf(!serverUrl)('calendar reply state migration', () => {
   const replay = useMigrationReplay(serverUrl as string, migration)

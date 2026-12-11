@@ -10,7 +10,10 @@ ALTER TABLE bookings
     AND (calendar_reply_token_digest IS NULL OR (
       rescheduled_from_id IS NULL AND calendar_reply_token_digest ~ '^[0-9a-f]{64}$'
     ))
-  );
+  ) NOT VALID;
+
+-- Validation is explicit, but this file's transaction retains the locks taken by ADD.
+ALTER TABLE bookings VALIDATE CONSTRAINT bookings_calendar_reply_token_check;
 
 CREATE UNIQUE INDEX bookings_calendar_reply_token_digest
   ON bookings (calendar_reply_token_digest) WHERE calendar_reply_token_digest IS NOT NULL;
@@ -90,18 +93,24 @@ ALTER TABLE booking_notifications
         AND calendar_reply_smtp_accepted_at >= calendar_reply_issued_at
       ))
     )
-  ),
+  ) NOT VALID,
   ADD CONSTRAINT booking_notifications_calendar_reply_booking_fkey
     FOREIGN KEY (booking_id, calendar_reply_organization_id)
-    REFERENCES bookings (id, organization_id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
+    REFERENCES bookings (id, organization_id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED
+    NOT VALID,
   ADD CONSTRAINT booking_notifications_calendar_reply_root_fkey
     FOREIGN KEY (calendar_reply_booking_root_id, calendar_reply_organization_id)
     REFERENCES bookings (id, organization_id) ON DELETE SET NULL (calendar_reply_booking_root_id)
-    DEFERRABLE INITIALLY DEFERRED,
+    DEFERRABLE INITIALLY DEFERRED NOT VALID,
   ADD CONSTRAINT booking_notifications_calendar_reply_attendee_fkey
     FOREIGN KEY (booking_id, calendar_reply_attendee_id)
     REFERENCES booking_attendees (booking_id, id) ON DELETE SET NULL (calendar_reply_attendee_id)
-    DEFERRABLE INITIALLY DEFERRED;
+    DEFERRABLE INITIALLY DEFERRED NOT VALID;
+
+ALTER TABLE booking_notifications VALIDATE CONSTRAINT booking_notifications_calendar_reply_snapshot_check;
+ALTER TABLE booking_notifications VALIDATE CONSTRAINT booking_notifications_calendar_reply_booking_fkey;
+ALTER TABLE booking_notifications VALIDATE CONSTRAINT booking_notifications_calendar_reply_root_fkey;
+ALTER TABLE booking_notifications VALIDATE CONSTRAINT booking_notifications_calendar_reply_attendee_fkey;
 
 -- Deleting an attendee or root removes its private issuance evidence. Retain
 -- the existing delivery receipt and its manage-link hash with the surviving booking.

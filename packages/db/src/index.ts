@@ -11,6 +11,7 @@ export {
   recordCalendarReply,
 } from './calendar-replies.ts'
 export {
+  CALENDAR_REPLY_DEDUPE_PURGE_BATCH,
   calendarReplyEligibilityAtCreation,
   findCalendarReplyRootByTokenDigest,
   purgeExpiredCalendarReplyDedupe,

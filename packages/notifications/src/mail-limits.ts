@@ -1,8 +1,10 @@
 import {
+  CALENDAR_REPLY_DEDUPE_PURGE_BATCH,
   type Db,
   findMailSuppression,
   type MailSuppressionReason,
   mailRecipientHash,
+  purgeExpiredCalendarReplyDedupe,
   purgeMailFeedbackEvents,
 } from '@hourmere/db'
 import { defineJob } from '@hourmere/jobs'
@@ -183,11 +185,16 @@ export function notificationEmailCleanupJob(deps: {
     policy: 'exclusive',
     concurrency: 1,
     schedule: { cron: '17 * * * *', payload: {} },
-    handler: async () => {
+    handler: async (_, { signal }) => {
       const now = new Date((deps.now?.() ?? Temporal.Now.instant()).epochMilliseconds)
       await purgeNotificationEmailSends(deps.db, now)
       await purgeBookingSeriesAdmissions(deps.db, now)
       await purgeMailFeedbackEvents(deps.db, now)
+      let deleted: number
+      do {
+        signal.throwIfAborted()
+        deleted = await purgeExpiredCalendarReplyDedupe(deps.db, now)
+      } while (deleted === CALENDAR_REPLY_DEDUPE_PURGE_BATCH)
     },
   })
 }

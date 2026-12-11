@@ -3,6 +3,7 @@ import { sql } from 'kysely'
 import type { Db } from './index.ts'
 
 const DEDUPE_TTL_MS = 24 * 60 * 60 * 1000
+export const CALENDAR_REPLY_DEDUPE_PURGE_BATCH = 500
 
 export function isCalendarReplyDigest(digest: string): boolean {
   return digest.length === 64 && !/[^0-9a-f]/.test(digest)
@@ -87,7 +88,7 @@ export async function purgeExpiredCalendarReplyDedupe(db: Db, now: Date): Promis
       FROM calendar_reply_dedupe
       WHERE expires_at <= ${now}
       ORDER BY expires_at, body_digest, envelope_recipient_digest
-      LIMIT 500
+      LIMIT ${CALENDAR_REPLY_DEDUPE_PURGE_BATCH}
       FOR UPDATE SKIP LOCKED
     )
     DELETE FROM calendar_reply_dedupe d USING expired e
