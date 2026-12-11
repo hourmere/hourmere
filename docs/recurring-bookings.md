@@ -877,7 +877,7 @@ containing the files. All addresses and links use a reserved `.invalid` domain.
 
 ## REST, MCP and CLI proposal
 
-The Configure, Discover allowed rules, Preview, Create and series-read rows describe the implemented interfaces.
+The Configure, Discover allowed rules, Preview, Create, series-read and tail/all cancellation rows describe the implemented interfaces.
 Recurring booking remains hard-off. Use `/api/v1`, shared scheduling services and
 OpenAPI `app.openapi()` operations. Responses remain additive/open; clients
 ignore unknown fields and reason strings. Register authorization and interface parity
@@ -970,6 +970,12 @@ policy. For automatic Teams and phone locations collected via `askInvitee`, only
 location kind is returned to guests. Guests retain other permitted join links and see
 `linkState: 'none'` for failed links. See
 [the series read contract](api-conventions.md#read-recurring-bookings).
+
+Tail/all cancellation takes the latest series revision as `expectedRevision` and a
+random request key (`Idempotency-Key` on REST and `idempotencyKey` on MCP and CLI).
+An exact replay preserves its affected IDs without queuing more mail. Existing series
+remain cancellable while admission is off. See
+[the cancellation contract](api-conventions.md#cancel-recurring-bookings).
 
 An agent asked to book weekly coaching for a client calls `find_available_slots` (CLI
 `slots`) for the event. Its `eventType.recurrence` lists the allowed patterns, maximum count

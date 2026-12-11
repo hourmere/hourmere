@@ -92,7 +92,7 @@ export function isManagedSeriesPath(path: string): boolean {
   try {
     path = decodeURIComponent(path)
   } catch {}
-  return /^\/api\/v1\/booking-series\/manage\/?$/i.test(path)
+  return /^\/api\/v1\/booking-series\/manage(?:\/cancel)?\/?$/i.test(path)
 }
 
 export interface SecurityHeadersOptions {

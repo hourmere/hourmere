@@ -221,6 +221,8 @@ return `403 session_required` on refresh.
 | `GET /api/v1/booking-series` | Session or API key | `full, read, bookings` |
 | `GET /api/v1/booking-series/{id}` | Session or API key | `full, read, bookings` |
 | `GET /api/v1/booking-series/manage` | Private series manage token required. Validate any supplied key. | `full, read, bookings` |
+| `POST /api/v1/booking-series/{id}/cancel` | Session or API key | `full, bookings` |
+| `POST /api/v1/booking-series/manage/cancel` | Private primary booker series token required. Validate any supplied key. | `full, bookings` |
 | `GET /api/v1/calendar-connections` | Session or API key | `full, read` |
 | `DELETE /api/v1/calendar-connections/{id}` | Browser session only | — |
 | `POST /api/v1/calendar-connections/{id}/refresh` | Session or API key | `full` |
@@ -387,6 +389,8 @@ Series creation is a booking write on REST (both `booking-series` POSTs), MCP (`
 
 Series list and detail are booking reads. While recurring booking is off, they continue to serve existing series. With no visible series, list returns an empty page and detail returns `series_not_found`.
 
+Series cancellation is a booking write on REST (both series cancel POSTs), MCP (`cancel_booking_series`) and CLI (`series cancel`). Hosts and primary bookers can still cancel existing series while new series admission is off. Guest capabilities allow reads only.
+
 | MCP tool | Mode | CLI command | Allowed key scopes |
 | --- | --- | --- | --- |
 | `create_meeting_poll` | — | `polls create` | `full, bookings` |
@@ -467,6 +471,9 @@ Series list and detail are booking reads. While recurring booking is off, they c
 | `get_booking_series` | — | `series get` | `full, read, bookings` |
 | `get_booking_series` | `host` | `series get` | `full, read, bookings` |
 | `get_booking_series` | `seriesManageToken` | `series get` | `full, read, bookings` |
+| `cancel_booking_series` | — | `series cancel` | `full, bookings` |
+| `cancel_booking_series` | `host` | `series cancel` | `full, bookings` |
+| `cancel_booking_series` | `seriesManageToken` | `series cancel` | `full, bookings` |
 | `get_booking` | — | `booking` | `full, read, bookings` |
 | `set_attendee_no_show` | — | `set-no-show` | `full, bookings` |
 | `get_booking_attendees` | — | `booking-attendees` | `full, read, bookings` |

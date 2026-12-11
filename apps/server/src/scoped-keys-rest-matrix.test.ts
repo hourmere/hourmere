@@ -128,6 +128,8 @@ const classes = {
     'POST /api/v1/bookings/{id}/request-reschedule',
     'POST /api/v1/bookings/manage/cancel',
     'POST /api/v1/bookings/manage/reschedule',
+    'POST /api/v1/booking-series/{id}/cancel',
+    'POST /api/v1/booking-series/manage/cancel',
     'POST /api/v1/public/{handle}/{slug}/bookings',
     'POST /api/v1/public/{handle}/{slug}/booking-series',
     'POST /api/v1/public/{handle}/{slug}/checkout',
@@ -576,6 +578,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
       if (template.startsWith('/api/v1/booking-series/')) {
         id = randomUUID()
         expectedStatus = 404
+        if (method === 'POST') {
+          headers['idempotency-key'] = randomUUID()
+          payload = { scope: 'all', expectedRevision: '1' }
+        }
       }
       if (kind === 'session_only') {
         if (template === scimSsoBindingPath && method === 'PUT') {
@@ -1301,6 +1307,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
             expect(await response.json()).toEqual({ data: [], nextAfter: null })
           } else if (operation.startsWith('GET /api/v1/booking-series/')) {
             expect(await response.json()).toEqual({ error: 'series_not_found' })
+          } else if (operation.startsWith('POST /api/v1/booking-series/')) {
+            expect(await response.json()).toMatchObject({ error: 'series_not_found' })
           } else if (operation.includes(' /api/v1/workflows')) {
             const error =
               fixture.method === 'GET' || fixture.method === 'DELETE'

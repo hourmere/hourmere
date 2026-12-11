@@ -68,6 +68,8 @@ Series creation is a booking write on REST (both `booking-series` POSTs), MCP (`
 
 Series list and detail are booking reads. While recurring booking is off, they continue to serve existing series. With no visible series, list returns an empty page and detail returns `series_not_found`.
 
+Series cancellation is a booking write on REST (both series cancel POSTs), MCP (`cancel_booking_series`) and CLI (`series cancel`). Hosts and primary bookers can still cancel existing series while new series admission is off. Guest capabilities allow reads only.
+
 | MCP tool | Mode | CLI command | Allowed key scopes |
 | --- | --- | --- | --- |
 | `create_meeting_poll` | — | `polls create` | `full, bookings` |
@@ -148,6 +150,9 @@ Series list and detail are booking reads. While recurring booking is off, they c
 | `get_booking_series` | — | `series get` | `full, read, bookings` |
 | `get_booking_series` | `host` | `series get` | `full, read, bookings` |
 | `get_booking_series` | `seriesManageToken` | `series get` | `full, read, bookings` |
+| `cancel_booking_series` | — | `series cancel` | `full, bookings` |
+| `cancel_booking_series` | `host` | `series cancel` | `full, bookings` |
+| `cancel_booking_series` | `seriesManageToken` | `series cancel` | `full, bookings` |
 | `get_booking` | — | `booking` | `full, read, bookings` |
 | `set_attendee_no_show` | — | `set-no-show` | `full, bookings` |
 | `get_booking_attendees` | — | `booking-attendees` | `full, read, bookings` |
@@ -556,6 +561,32 @@ while recurring booking admission is off. An unknown or inaccessible series retu
 已确认且会议已就绪的场次在开始后仍向主持人和预约人提供当前链接。访客对自动 Teams 会议
 和向预约人收集号码的电话场次只可读取地点类型，链接失败时状态显示为 `none`。
 关闭新系列准入时，已有系列仍可读取。
+
+### Cancel a booking series
+
+`cancel_booking_series` and `series cancel` require a `bookings` or `full` API key.
+Use exactly one of `seriesId` for a series you host in the acting organization or
+`seriesManageToken` for the primary booker's private capability. Guest
+capabilities are read-only. In the CLI, pass the token with `--input FILE|-`.
+
+Send the revision from `get_booking_series` as the string `expectedRevision`
+and a fresh random `idempotencyKey`. Use `scope: "all"` or `scope: "following"`
+with `fromOrdinal`. Ordinals stay fixed when dates move. You may include a
+`reason`. Cancellation affects only confirmed occurrences that have not started.
+A primary booker request fails in full if any selected upcoming occurrence has
+reached its cancellation deadline.
+
+The tool returns the current revision and visible affected and unchanged
+occurrences. An exact retry with the same key returns `replayed: true` with the
+saved affected IDs and sends no additional mail. For `series_changed`, reload
+the series before selecting a new action. Existing series can still be cancelled
+while new series admission is off.
+
+中文：`cancel_booking_series` 和 `series cancel` 需要 `bookings` 或 `full`
+密钥。主持人传 `seriesId`，预约人传私密的 `seriesManageToken`，访客只可读取。
+传入最新的 `expectedRevision` 和新的随机 `idempotencyKey`。可取消全部未开始的已确认
+场次，也可用 `following` 和 `fromOrdinal` 按原始序号选择。相同请求重试不会重复发送邮件。
+新系列准入关闭时仍可取消已有系列。
 
 ## Configure meeting lengths
 

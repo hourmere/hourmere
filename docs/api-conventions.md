@@ -150,6 +150,46 @@ join links remain visible to guests and failed links appear as `none`.
 当前链接。访客对自动 Teams 会议和向预约人收集号码的电话场次只可读取地点类型，仍可读取
 其他允许的入会链接，链接失败时状态显示为 `none`。
 
+### Cancel recurring bookings
+
+- Hosts send `POST /api/v1/booking-series/{id}/cancel` for a series in the acting
+  organization. The caller must host every targeted occurrence.
+- Primary bookers send `POST /api/v1/booking-series/manage/cancel` with the private
+  `X-Series-Manage-Token` header. The capability alone is sufficient. Keep the
+  token out of URLs and the request body. Guest capabilities are read-only.
+  A missing, invalid or unauthorized capability returns `404 series_not_found`.
+
+Both routes require a fresh random `Idempotency-Key` (1–255 visible ASCII
+characters) and a JSON body with `scope` (`all` or `following`) and the latest
+series revision as a string in `expectedRevision`. Include `fromOrdinal` only
+for `following`. The immutable ordinal determines which occurrences follow,
+even after a move. An optional `reason` accepts up to 1000 characters.
+
+A successful response returns `seriesId`, the current `revision`, `replayed` and
+the visible `affected` and `unchanged` occurrences. Each entry contains its stable
+`id` and `ordinal`, current `bookingId`, times and status. Only confirmed
+occurrences that have not started can be cancelled. An empty eligible set advances
+the revision and sends no mail. Retry with identical input and key to recover the
+saved affected IDs without another cancellation or notification. The original
+revision still works for that replay. A new action at a stale revision returns
+`409 series_changed`. A key reused with different inputs returns
+`409 idempotency_key_reused`. If any selected upcoming occurrence has reached
+the booker's cancellation deadline, the whole booker request returns
+`409 booking_cancel_deadline_passed`. Hosts can cancel past that deadline.
+
+API keys need `bookings` or `full` scope. The manage route validates any supplied
+bearer, uses the ordinary manage rate limit and returns `Retry-After` on 429.
+Cancellation remains available for existing series while admission is off. Each
+recipient gets one cancellation summary and a separate iMIP CANCEL for each
+eligible calendar entry previously delivered to them.
+
+中文：主持人可取消当前组织内自己主持的系列。预约人通过请求头
+`X-Series-Manage-Token` 取消，访客令牌只可读取。两个接口都需要新的随机
+`Idempotency-Key` 和最新的字符串形式 `expectedRevision`。选择 `all` 取消全部未开始
+的已确认场次，或用 `following` 和 `fromOrdinal` 按原始序号选择后续场次。
+空操作推进版本并且不发邮件。用相同请求和密钥重试会返回已保存的取消记录，不会重复发送。
+预约人选中的任一未开始场次已到取消截止时间时，整个请求失败。新系列准入关闭时仍可取消已有系列。
+
 ### Validation error fields
 
 An optional `field` string identifies a stable validation field name. Known values are

@@ -53,6 +53,7 @@ it('attaches the team proof middleware to every private team read in the server 
     'POST /api/v1/routing-continuations/resolve',
     'POST /api/v1/routing-continuations/slots',
     'POST /api/v1/routing-continuations/bookings',
+    'POST /api/v1/booking-series/manage/cancel',
   ])
     expect(teamReadRoutes).not.toContain(route)
 })
@@ -197,6 +198,7 @@ it('attaches the team proof middleware to every private team write in the server
       'POST /api/v1/bookings/:id/calendar-copy/retry',
       'POST /api/v1/bookings/:id/reschedule',
       'POST /api/v1/bookings/:id/cancel',
+      'POST /api/v1/booking-series/:id/cancel',
       'POST /api/v1/team/bookings/:id/cancel',
       'POST /api/v1/team/bookings/:id/handoff-offers',
       'POST /api/v1/team/bookings/:id/handoff-offers/:offerId/withdraw',

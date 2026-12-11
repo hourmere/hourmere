@@ -363,6 +363,19 @@ Existing series remain readable while admission is off. When the requested serie
 or capability is missing or inaccessible, detail returns `404 series_not_found`.
 See [API conventions](/docs/api-conventions#read-recurring-bookings).
 
+## Cancel booking series
+
+To cancel as a host, send `POST /api/v1/booking-series/{id}/cancel`. To cancel
+as the primary booker, send `POST /api/v1/booking-series/manage/cancel` with your
+private `X-Series-Manage-Token` header. Guest tokens allow reads only. Attach an
+`Idempotency-Key`, pass the latest `expectedRevision` and select `all` or
+`following` with `fromOrdinal` in the JSON body. Series cancellation stays
+available while new series booking is off.
+[Request and response details](/docs/api-conventions#cancel-recurring-bookings).
+
+中文：主持人或持有私密系列令牌的预约人可取消整个系列或从指定序号开始的后续场次。
+访客令牌只可读取。新系列准入关闭时仍可取消已有系列。
+
 ## Create and manage one booking
 
 For reporting, [export bookings as CSV](/docs/booking-export) using

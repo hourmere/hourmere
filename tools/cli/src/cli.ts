@@ -79,6 +79,7 @@ export const COMMANDS = {
   'series book': 'create_booking_series',
   'series list': 'list_booking_series',
   'series get': 'get_booking_series',
+  'series cancel': 'cancel_booking_series',
   'open-time-snippet': 'generate_open_time_snippet',
   'troubleshoot-availability': 'troubleshoot_availability',
   book: 'create_booking',
@@ -129,7 +130,7 @@ export const REST_COMMANDS = { 'branding upload': 'POST /api/v1/branding/logo' }
 
 export const HELP = `Usage: hourmere COMMAND [--input FILE|-] [--output FILE] [--url ORIGIN]
        hourmere slots|book|reschedule [--duration-minutes MINUTES] [other options]
-       hourmere series preview|book --input FILE|- [--output FILE] [--url ORIGIN]
+       hourmere series preview|book|cancel --input FILE|- [--output FILE] [--url ORIGIN]
        hourmere series list|get [--input FILE|-] [--output FILE] [--url ORIGIN]
        hourmere polls list|get|results|close|cancel|delete|finalize --input -
        hourmere polls create|invite|resend-invitation|remove-voter|remove-unverified|rotate-link --input -
@@ -287,6 +288,11 @@ seriesManageToken for a booker or guest. Pass the token through JSON input, pref
 Both commands accept read, bookings or full keys. Recurring booking admission is off in this release.
 Existing series remain readable. An empty page has no visible series. Missing or inaccessible series
 return series_not_found.
+series cancel accepts bookings or full keys. Pass seriesId for a series you host or the booker's
+private seriesManageToken in JSON, preferably over stdin. Include scope (all or following),
+fromOrdinal for following only, expectedRevision from series get, and a fresh random idempotencyKey.
+reason is optional. Replay a lost response with the same input and key. Recurring booking admission
+is off in this release. Existing series can still be cancelled by their host or booker.
 After booking: create-event/update-event accept --success-redirect-url URL,
                --success-redirect-parameters NAME,... (empty string clears the list),
                --success-redirect-include-invitee-personal-data true|false,
@@ -566,7 +572,10 @@ export async function runCli(options: {
         : ''
     if (routeToken) secrets.push(routeToken)
     let seriesManageToken: string | undefined
-    if (args.command === 'series get' && Object.hasOwn(input, 'seriesManageToken')) {
+    if (
+      (args.command === 'series get' || args.command === 'series cancel') &&
+      Object.hasOwn(input, 'seriesManageToken')
+    ) {
       const token = input.seriesManageToken
       if (typeof token !== 'string') throw new CliError('invalid_request')
       if (token.length !== 43 || !/^[A-Za-z0-9_-]{43}$/.test(token))
@@ -650,19 +659,18 @@ export async function runCli(options: {
         throw new CliError('invalid_waitlist_token')
       secrets.push(input.waitlistToken)
     }
+    const seriesWrite = args.command === 'series book' || args.command === 'series cancel'
+    const requestKey = input.idempotencyKey
     if (
-      ['book', 'series book', 'one-time-links create'].includes(args.command) &&
-      (typeof input.idempotencyKey !== 'string' ||
-        !/^[\x20-\x7e]{1,255}$/.test(input.idempotencyKey))
+      args.command === 'book' &&
+      (typeof requestKey !== 'string' || !/^[\x20-\x7e]{1,255}$/.test(requestKey))
     )
       throw new CliError('idempotency_key_required')
-    if (
-      ['series book', 'one-time-links create'].includes(args.command) &&
-      !/^[\x21-\x7e]{1,255}$/.test(input.idempotencyKey as string)
-    )
-      throw new CliError('idempotency_key_required')
-    if (args.command === 'series book' && typeof input.idempotencyKey === 'string')
-      idempotencyKey = input.idempotencyKey
+    if (seriesWrite || args.command === 'one-time-links create') {
+      if (typeof requestKey !== 'string' || !/^[\x21-\x7e]{1,255}$/.test(requestKey))
+        throw new CliError('idempotency_key_required')
+      if (seriesWrite) idempotencyKey = requestKey
+    }
     // Reserve private output before calling the server, so path errors cannot lose a one-time value.
     if (args.command === 'export') exportOutputPath = args.output
     if (args.output) output = await open(args.output, 'wx', 0o600)
@@ -718,7 +726,7 @@ export async function runCli(options: {
         printable(
           result,
           [key, oneTimeToken, waitlistToken, slackUrl].concat(routeToken, seriesManageToken ?? ''),
-          args.command === 'series book' ? idempotencyKey : undefined,
+          seriesWrite ? idempotencyKey : undefined,
         ),
       )
       await output.sync()

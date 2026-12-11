@@ -1,5 +1,7 @@
+import '@hono/zod-openapi'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { createDb, type Db } from '@hourmere/db'
+import { hasTeamWriteOrganizationLock, withTeamWriteCheck } from '@hourmere/db/team-write'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { createJobs } from '@hourmere/jobs'
 import { bookingNotificationJob, bookingNotifier } from '@hourmere/notifications'
@@ -10,6 +12,7 @@ import {
   cancelManagedBooking,
   cancelManagedBookingSeries,
   createPublicTeamBookingSeries,
+  DomainError,
   expandRecurringRule,
   requestReschedule,
   rescheduleHostBooking,
@@ -19,6 +22,8 @@ import { createFixtures, createTestTeam, createTestUser } from '@hourmere/schedu
 import { createWebhook, webhookBookingNotifier, webhookDeliveryJob } from '@hourmere/webhooks'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { BookingSeriesCancellation, bookingRoutes } from './routes/bookings.ts'
+import { PUBLIC_URL, productApp, syntheticSessionCookie } from './routes/test-app.ts'
 
 const serverUrl = process.env.DATABASE_URL
 const now = () => Temporal.Instant.from('2026-11-01T00:00Z')
@@ -166,6 +171,35 @@ describe.skipIf(!serverUrl)('recurring series cancellation on PostgreSQL', () =>
     }
   }
   type Fixture = Awaited<ReturnType<typeof fixture>>
+
+  function cancellationRequests(f: Fixture, clock = now) {
+    const credential = randomUUID()
+    const app = productApp(db, new Map([[credential, f.hostCtx.principal]]), [
+      bookingRoutes({ db, now: clock }),
+    ])
+    const send = async (
+      path: string,
+      { idempotencyKey, ...body }: CancelBookingSeriesInput,
+      headers: Record<string, string>,
+    ) => {
+      const response = await app.request(`/api/v1/booking-series/${path}/cancel`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': idempotencyKey,
+          ...headers,
+        },
+        body: JSON.stringify(body),
+      })
+      return { status: response.status, body: await response.json() }
+    }
+    return {
+      host: (input: CancelBookingSeriesInput) =>
+        send(f.seriesId, input, { cookie: syntheticSessionCookie(credential), origin: PUBLIC_URL }),
+      booker: (input: CancelBookingSeriesInput) =>
+        send('manage', input, { 'X-Series-Manage-Token': f.token }),
+    }
+  }
 
   const revision = async (f: Fixture) =>
     (
@@ -448,18 +482,36 @@ describe.skipIf(!serverUrl)('recurring series cancellation on PostgreSQL', () =>
     const clock = () => deadline
     const request = all()
     const ids = [f.first.bookingId, f.second.bookingId, f.third.bookingId]
-    await expect(
-      cancelManagedBookingSeries({ db, now: clock }, f.token, request),
-    ).rejects.toMatchObject({ code: 'booking_cancel_deadline_passed' })
+    const cancel = cancellationRequests(f, clock)
+    expect(await cancel.booker(request)).toEqual({
+      status: 409,
+      body: { error: 'booking_cancel_deadline_passed' },
+    })
     expect(await statuses(ids)).toEqual(ids.toSorted().map((id) => ({ id, status: 'confirmed' })))
     expect(await revision(f)).toBe('1')
     expect(await receipts(f)).toEqual([])
     expect(await outbox(f)).toEqual([])
-    await expect(
-      cancelHostBookingSeries({ ...f.hostCtx, now: clock }, f.seriesId, request),
-    ).resolves.toMatchObject({
+    const cancelled = await cancel.host(request)
+    expect(cancelled.status).toBe(200)
+    expect(BookingSeriesCancellation.parse(cancelled.body)).toMatchObject({
+      revision: '2',
       affected: ids.map((bookingId) => ({ bookingId, status: 'cancelled' })),
     })
+    expect(await cancel.host(all())).toMatchObject({
+      status: 409,
+      body: { error: 'series_changed' },
+    })
+    const noOp = all('2')
+    const empty = await cancel.host(noOp)
+    expect(empty).toMatchObject({
+      status: 200,
+      body: { revision: '3', replayed: false, affected: [] },
+    })
+    expect(await cancel.host(noOp)).toEqual({
+      status: 200,
+      body: { ...BookingSeriesCancellation.parse(empty.body), replayed: true },
+    })
+    expect(await outbox(f)).toHaveLength(1)
 
     const earlier = await fixture(60)
     await expect(
@@ -475,6 +527,33 @@ describe.skipIf(!serverUrl)('recurring series cancellation on PostgreSQL', () =>
       })),
       unchanged: [],
     })
+  })
+
+  it('rolls the host interface back when the team write proof expires before commit', async () => {
+    const f = await fixture()
+    const expired = (): never => {
+      throw new DomainError('forbidden', 'sso_required')
+    }
+    const lockProof = vi.fn(async (trx: Db) => {
+      expect(hasTeamWriteOrganizationLock(trx, f.organizationId)).toBe(true)
+      await expect(
+        trx
+          .selectFrom('booking_series')
+          .select('revision')
+          .where('id', '=', f.seriesId)
+          .executeTakeFirst(),
+      ).resolves.toEqual({ revision: '2' })
+      return expired()
+    })
+    const response = await withTeamWriteCheck(
+      { organizationId: f.organizationId, identity: null, lockProof, expired },
+      () => cancellationRequests(f).host(all()),
+    )
+    expect(response).toMatchObject({ status: 403, body: { error: 'sso_required' } })
+    expect(lockProof).toHaveBeenCalledTimes(1)
+    expect(await revision(f)).toBe('1')
+    expect(await receipts(f)).toEqual([])
+    expect(await outbox(f)).toEqual([])
   })
 
   it('preserves replay and current unchanged members after event deletion; organization deletion removes access and receipts', async () => {

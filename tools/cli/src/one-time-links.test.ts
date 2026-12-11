@@ -205,15 +205,12 @@ describe('one-time link CLI administration', () => {
     ],
     [
       'retained idempotency requirement',
-      [
-        "['book', 'series book', 'one-time-links create'].includes(args.command)",
-        "['book', 'series book'].includes(args.command)",
-      ],
+      ["seriesWrite || args.command === 'one-time-links create'", 'seriesWrite'],
       verifyIdempotency,
     ],
     [
       'visible idempotency characters',
-      ['!/^[\\x21-\\x7e]{1,255}$/.test(input.idempotencyKey as string)', 'false'],
+      ['!/^[\\x21-\\x7e]{1,255}$/.test(requestKey)', 'false'],
       verifyNoSpaces,
     ],
   ])('kills removed %s with a real assertion failure', async (_name, change, verify) => {

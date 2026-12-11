@@ -29,6 +29,7 @@ const all = [
   'get_booking',
   'list_booking_series',
   'get_booking_series',
+  'cancel_booking_series',
   'export_bookings',
   'retry_conference',
   'retry_calendar_copy',
@@ -182,6 +183,7 @@ const writes = new Set([
   'reschedule_booking',
   'request_reschedule',
   'cancel_booking',
+  'cancel_booking_series',
   'cancel_group_occurrence',
   'retry_conference',
   'retry_calendar_copy',
@@ -451,7 +453,7 @@ describe('MCP scoped discovery and dispatch', () => {
           expect(original.scopeMode?.(routed)).toBe('routed')
           inputs.push(routed)
         }
-        if (original.name === 'get_booking_series') {
+        if (original.name === 'get_booking_series' || original.name === 'cancel_booking_series') {
           const host = { seriesId: randomUUID() }
           const managed = { seriesManageToken: 'x'.repeat(43) }
           expect(original.scopeMode?.(host)).toBe('host')
@@ -579,6 +581,7 @@ describe('CLI scope parity', () => {
     ['series book', 'create_booking_series'],
     ['series list', 'list_booking_series'],
     ['series get', 'get_booking_series'],
+    ['series cancel', 'cancel_booking_series'],
     ['book', 'create_booking'],
     ['list', 'list_bookings'],
     ['booking', 'get_booking'],

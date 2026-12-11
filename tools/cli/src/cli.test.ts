@@ -628,6 +628,119 @@ describe('CLI transport and arguments', () => {
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
+  const seriesCancelInput = { expectedRevision: '7', idempotencyKey: 'synthetic-cancel-key' }
+
+  it('cancels a hosted series with the supplied revision and request key', async () => {
+    const seriesId = '00000000-0000-4000-8000-000000000001'
+    const input = { ...seriesCancelInput, seriesId, scope: 'all', reason: 'Scheduling change' }
+    const cancelled = { seriesId, revision: '8', replayed: false, affected: [], unchanged: [] }
+    const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+      expect(JSON.parse(String(init?.body)).params).toMatchObject({
+        name: 'cancel_booking_series',
+        arguments: input,
+      })
+      return response(cancelled)
+    })
+    const result = await run(['series', 'cancel', '--input', '-'], input, { fetch: fetcher })
+    expect(result.code).toBe(0)
+    expect(JSON.parse(result.stdout)).toEqual(cancelled)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
+  async function verifySeriesCancelPrivacy(runner: typeof runCli, privateFile: boolean) {
+    const input = { ...seriesCancelInput, scope: 'following', fromOrdinal: 2 }
+    const path = privateFile ? join(await dir(), 'series-cancel.json') : undefined
+    const fetcher = vi.fn<typeof fetch>(async (url, init) => {
+      expect(String(url)).toBe('https://hourmere.example/mcp')
+      const {
+        name,
+        arguments: { seriesManageToken, ...args },
+      } = JSON.parse(String(init?.body)).params
+      expect(name).toBe('cancel_booking_series')
+      expect(seriesManageToken === TOKEN).toBe(true)
+      expect(args).toEqual(input)
+      return response({ revision: '8', replayed: true, echo: `prefix ${TOKEN}` })
+    })
+    const result = await run(
+      ['series', 'cancel', '--input', '-', ...(path ? ['--output', path] : [])],
+      { ...input, seriesManageToken: TOKEN },
+      { runner, fetch: fetcher },
+    )
+    expect(result.code).toBe(0)
+    if (path) expect((await stat(path)).mode & 0o777).toBe(0o600)
+    const output = path ? await readFile(path, 'utf8') : result.stdout
+    expect(output.includes(TOKEN)).toBe(false)
+    expect(JSON.parse(output)).toEqual({ revision: '8', replayed: true, echo: 'prefix [redacted]' })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  }
+
+  it.each([false, true])('redacts a series cancellation capability (output file %s)', (file) =>
+    verifySeriesCancelPrivacy(runCli, file),
+  )
+
+  it('detects removed cancellation capability redaction in a CLI source copy', async () => {
+    const copy = guardCopy(
+      sourceCopy([
+        "(args.command === 'series get' || args.command === 'series cancel')",
+        "args.command === 'series get'",
+      ]),
+    )
+    for (const privateFile of [false, true]) {
+      await verifySeriesCancelPrivacy(sourceCopy(), privateFile)
+      await expectKilled(copy, (runner) => verifySeriesCancelPrivacy(runner, privateFile), {
+        outcome: { actual: true, expected: false },
+      })
+    }
+  })
+
+  it('refuses a series cancellation capability supplied as a flag', async () => {
+    const result = await run(
+      ['series', 'cancel', '--series-manage-token', TOKEN],
+      seriesCancelInput,
+    )
+    expect(JSON.parse(result.stderr)).toEqual({ error: 'invalid_options' })
+    expect(result.code).toBe(1)
+    expect(result.fetcher).not.toHaveBeenCalled()
+  })
+
+  it.each([undefined, 'embedded space'])(
+    'requires a valid series cancellation request key',
+    async (idempotencyKey) => {
+      const result = await run(['series', 'cancel', '--input', '-'], {
+        ...seriesCancelInput,
+        idempotencyKey,
+        seriesManageToken: TOKEN,
+        scope: 'all',
+      })
+      expect(JSON.parse(result.stderr)).toEqual({ error: 'idempotency_key_required' })
+      expect(result.code).toBe(1)
+      expect(result.fetcher).not.toHaveBeenCalled()
+    },
+  )
+
+  it('returns the series cancellation cutoff error without repeating the write', async () => {
+    const error = 'booking_cancel_deadline_passed'
+    const fetcher = vi.fn<typeof fetch>(async () =>
+      Response.json({
+        jsonrpc: '2.0',
+        id: 1,
+        result: {
+          isError: true,
+          content: [{ type: 'text', text: JSON.stringify({ error, message: TOKEN }) }],
+        },
+      }),
+    )
+    const result = await run(
+      ['series', 'cancel', '--input', '-'],
+      { ...seriesCancelInput, seriesManageToken: TOKEN, scope: 'all' },
+      { fetch: fetcher },
+    )
+    expect(result.code).toBe(1)
+    expect(result.stdout).toBe('')
+    expect(JSON.parse(result.stderr)).toEqual({ error, outcomeMayBeUnknown: true })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
   it.each([{ handle: 'ada' }, { teamSlug: 'Public-Team' }])(
     'books with the unchanged preview and key for %j and redacts the token on stdout',
     async (target) => {

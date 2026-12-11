@@ -721,6 +721,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/booking-series/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a hosted series
+         * @description Atomically cancels eligible confirmed occurrences that have not started. Following is determined by immutable ordinals. A no-op advances the revision without sending mail. Exact retries reuse the saved affected IDs and return current state. Existing series can be cancelled while new series booking is off. The caller must host every targeted occurrence in the acting organization. Hosts can cancel after the booker cancellation deadline. API keys require bookings or full scope.
+         */
+        post: operations["cancelHostBookingSeries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/booking-series/manage": {
         parameters: {
             query?: never;
@@ -735,6 +755,26 @@ export interface paths {
         get: operations["getManagedBookingSeries"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/booking-series/manage/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a series with the primary booker capability
+         * @description Atomically cancels eligible confirmed occurrences that have not started. Following is determined by immutable ordinals. A no-op advances the revision without sending mail. Exact retries reuse the saved affected IDs and return current state. Existing series can be cancelled while new series booking is off. Supply the private primary booker capability in X-Series-Manage-Token. Guest capabilities cannot cancel. An optional bearer API key requires bookings or full scope and cannot substitute for the capability. The entire action fails if a selected upcoming occurrence has passed its booker cancellation deadline.
+         */
+        post: operations["cancelManagedBookingSeries"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7083,6 +7123,42 @@ export interface components {
             versionId: string;
             versionNumber: number;
         };
+        BookingSeriesCancellation: {
+            affected: components["schemas"]["BookingSeriesCancellationMember"][];
+            replayed: boolean;
+            /** @description Decimal series revision */
+            revision: string;
+            /** Format: uuid */
+            seriesId: string;
+            unchanged: components["schemas"]["BookingSeriesCancellationMember"][];
+        };
+        BookingSeriesCancellationMember: {
+            /**
+             * Format: uuid
+             * @description Current booking at this ordinal
+             */
+            bookingId: string;
+            /**
+             * Format: date-time
+             * @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix.
+             * @example 2026-11-02T09:00:00.000Z
+             */
+            end: string;
+            /**
+             * Format: uuid
+             * @description Stable occurrence identifier
+             */
+            id: string;
+            ordinal: number;
+            /**
+             * Format: date-time
+             * @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix.
+             * @example 2026-11-02T09:00:00.000Z
+             */
+            start: string;
+            /** @enum {string} */
+            status: "confirmed" | "cancelled";
+        };
         BookingSeriesCreation: {
             /** @description Private booker series capability, returned only on first creation. */
             manageToken: string | null;
@@ -7313,6 +7389,18 @@ export interface components {
         };
         CancelBooking: {
             reason?: string;
+        };
+        CancelBookingSeries: {
+            /** @description The decimal revision from the last series read. */
+            expectedRevision: string;
+            /** @description The first immutable ordinal to select. Required for following and omitted for all. */
+            fromOrdinal?: number;
+            reason?: string;
+            /**
+             * @description Select all occurrences or start at the given ordinal and include later ordinals.
+             * @enum {string}
+             */
+            scope: "all" | "following";
         };
         CancelGroupOccurrenceResult: {
             cancelledSeatCount: number;
@@ -12126,6 +12214,93 @@ export interface operations {
             };
         };
     };
+    cancelHostBookingSeries: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A fresh random key for each cancellation. Retry with the same key and input. */
+                "idempotency-key": string;
+                /** @description Browser host actions bind this to the organization where the action opened. When supplied by a browser session, mismatched, removed or stale organization context returns 409 organization_context_changed. Optional for older clients and ignored for API keys. */
+                "x-expected-organization-id"?: string;
+            };
+            path: {
+                /** @description Series UUID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelBookingSeries"];
+            };
+        };
+        responses: {
+            /** @description Affected and unchanged visible occurrences and the current series revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingSeriesCancellation"];
+                };
+            };
+            /** @description Invalid request, request key, selection or reason (`invalid_request`, `invalid_idempotency_key`, `invalid_series_scope`, `invalid_reason`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session or API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No accessible booking series (`series_not_found`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Series revision changed (`series_changed`), key reused with different input (`idempotency_key_reused`), or browser organization context changed (`organization_context_changed`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The caller's per-user limit or the API key's rate limit is used up (`rate_limited`); see Retry-After */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     getManagedBookingSeries: {
         parameters: {
             query?: never;
@@ -12167,6 +12342,90 @@ export interface operations {
             };
             /** @description No accessible booking series (`series_not_found`) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests from this address (`rate_limited`); see Retry-After */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cancelManagedBookingSeries: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A fresh random key for each cancellation. Retry with the same key and input. */
+                "idempotency-key": string;
+                /** @description Private primary booker capability. A missing or unauthorized capability returns 404 series_not_found. */
+                "x-series-manage-token"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelBookingSeries"];
+            };
+        };
+        responses: {
+            /** @description Affected and unchanged visible occurrences and the current series revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingSeriesCancellation"];
+                };
+            };
+            /** @description Invalid request, request key, selection or reason (`invalid_request`, `invalid_idempotency_key`, `invalid_series_scope`, `invalid_reason`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The supplied API key is invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No accessible booking series (`series_not_found`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Series revision changed (`series_changed`), key reused with different input (`idempotency_key_reused`), or a selected occurrence reached the booker cancellation deadline (`booking_cancel_deadline_passed`) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

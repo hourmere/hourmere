@@ -51,6 +51,8 @@
   "listBookingSeries": { "mcp": "list_booking_series", "cli": "series list" },
   "getHostBookingSeries": { "mcp": "get_booking_series", "cli": "series get" },
   "getManagedBookingSeries": { "mcp": "get_booking_series", "cli": "series get" },
+  "cancelHostBookingSeries": { "mcp": "cancel_booking_series", "cli": "series cancel" },
+  "cancelManagedBookingSeries": { "mcp": "cancel_booking_series", "cli": "series cancel" },
   "exportBookingsCsv": { "mcp": "export_bookings", "cli": "export" },
   "getGroupOccurrenceAttendees": {
     "mcp": "get_group_occurrence_attendees",

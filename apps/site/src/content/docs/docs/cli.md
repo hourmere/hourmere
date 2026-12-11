@@ -130,6 +130,7 @@ for the MCP envelope. The server enforces the tool's full schema and domain rule
 | `series book` | `create_booking_series` | preview inputs, `expectedPreview`, `invitee`, `idempotencyKey`; [book a series](#book-a-series) |
 | `series list` | `list_booking_series` | optional `limit` and `after`; [read booking series](#read-booking-series) |
 | `series get` | `get_booking_series` | `seriesId` or `seriesManageToken` in JSON; [read booking series](#read-booking-series) |
+| `series cancel` | `cancel_booking_series` | `seriesId` or `seriesManageToken`, `scope`, `expectedRevision`, `idempotencyKey`; [cancel a booking series](#cancel-a-booking-series) |
 | `troubleshoot-availability` | `troubleshoot_availability` | `eventTypeId`, `date`; optional `timeZone`, `durationMinutes` |
 | `open-time-snippet` | `generate_open_time_snippet` | exactly one of `eventTypeId`, `slug`; `from`, `to`; optional `count`, `locale`, `displayTimeZone`, `durationMinutes` |
 | `book` | `create_booking` | `handle` or `teamSlug`, `slug`, `start`, `invitee`, **`idempotencyKey`**; optional `durationMinutes`, `responses`, `guests` |
@@ -510,6 +511,33 @@ series return `series_not_found`.
 `series list` 分页列出当前组织中你主持的系列。`series get` 接受 `seriesId` 或
 `seriesManageToken`。请通过标准输入传入私密令牌。访客对自动 Teams 会议和向预约人收集号码的
 电话场次只可读取地点类型，链接失败时状态显示为 `none`。关闭新系列准入时，已有系列仍可读取。
+
+## Cancel a booking series
+
+`hourmere series cancel --input FILE|-` accepts a `bookings` or `full` API key.
+Supply exactly one of `seriesId` for a series you host or the primary booker's
+`seriesManageToken`. Pass the token in private JSON, preferably over stdin.
+Guest capabilities return `series_not_found`.
+
+Set `scope` to `all` to cancel every upcoming confirmed occurrence, or set it to
+`following` and give `fromOrdinal` to start at that occurrence's stable ordinal.
+Include `expectedRevision` from the latest `series get` and a fresh random
+`idempotencyKey` of 1–255 printable ASCII characters without spaces. `reason` is optional.
+
+The result lists `affected` and `unchanged` occurrences and the current `revision`.
+A booker's request is refused in full with `booking_cancel_deadline_passed` if
+any selected occurrence has reached its cancellation deadline. For `series_changed`,
+read the latest series and review the occurrences before submitting a new request.
+After a lost response, resend the same input and request key. A replay returns
+`replayed: true` and queues no additional mail. Existing series can still be cancelled
+while recurring booking admission is off.
+
+中文：`series cancel` 接受 `bookings` 或 `full` 密钥。主持人使用 `seriesId`，预约人通过
+私密 JSON（建议使用标准输入）传入 `seriesManageToken`。访客令牌返回 `series_not_found`。
+传入 `scope: "all"` 取消全部尚未开始且已确认的场次，或传入 `scope: "following"` 与
+`fromOrdinal`，从指定的固定场次序号起取消。还需传入 `series get` 返回的最新版本号
+`expectedRevision` 和随机的 `idempotencyKey`。若任一选中场次已过预约人的取消截止时间，
+整次请求会被拒绝。用相同输入和密钥重放不会重复发送邮件。关闭新系列准入时仍可取消已有系列。
 
 ## Configure meeting lengths
 

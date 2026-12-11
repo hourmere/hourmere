@@ -118,9 +118,9 @@ export async function resolveSeriesBookerBookingIds(
 ): Promise<string[]> {
   const authority = scopedAuthority(token, { scope: 'manage', organizationId, seriesId })
   if (!authority) return []
-  const { rows } = await sql<{ id: string }>`
+  const { rows } = await sql<{ id: string; manage_token_hash: Buffer }>`
     ${authority.query}
-    SELECT b.id FROM authority a
+    SELECT b.id, a.manage_token_hash FROM authority a
     JOIN booking_series_occurrences o
       ON o.series_id = a.series_id AND o.organization_id = a.organization_id
     JOIN bookings b ON b.series_occurrence_id = o.id AND b.organization_id = o.organization_id
@@ -129,6 +129,8 @@ export async function resolveSeriesBookerBookingIds(
         SELECT 1 FROM booking_attendees attendee WHERE attendee.booking_id = b.id
           AND attendee.is_booker AND attendee.email = a.email
       )`.execute(db)
+  const candidate = rows[0]
+  if (!candidate || !timingSafeEqual(candidate.manage_token_hash, authority.hash)) return []
   return rows.map(({ id }) => id)
 }
 

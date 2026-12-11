@@ -1,3 +1,4 @@
+import '@hono/zod-openapi'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
@@ -51,6 +52,8 @@ import { GOOGLE_CALENDAR_SYNC_SCOPES } from '../../../packages/calendars/src/goo
 import { fakeGoogle, TEST_CALENDAR_KEY } from '../../../packages/calendars/src/testing.ts'
 import { fakeSmtpServer } from '../../../packages/mail/src/smtp-testing.ts'
 import { decodeMime, unfold } from '../../../packages/notifications/src/testing/raw-mime.ts'
+import { BookingSeriesCancellation, bookingRoutes } from './routes/bookings.ts'
+import { productApp } from './routes/test-app.ts'
 
 const serverUrl = process.env.DATABASE_URL
 // pg-boss accounts for job retention using PostgreSQL wall time.
@@ -2027,14 +2030,43 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
       )
 
       const request = { ...all(), ...(scope === 'following' ? { scope, fromOrdinal } : {}) }
-      const cancel = () => cancelManagedBookingSeries(context(), f.token, request)
-      const cancelled = await cancel()
+      const { idempotencyKey, ...body } = request
+      const bookerToken =
+        scope === 'following'
+          ? deliveredToken(required(sent.find(({ to }) => to === booker.email)))
+          : f.token
+      const guestToken = deliveredToken(required(sent.find(({ to }) => to === guestAt(0).email)))
+      const app = productApp(db, undefined, [bookingRoutes(context())])
+      const cancel = (token: string, reason?: string) =>
+        app.request('/api/v1/booking-series/manage/cancel', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Idempotency-Key': idempotencyKey,
+            'X-Series-Manage-Token': token,
+          },
+          body: JSON.stringify({ ...body, reason }),
+        })
+      const refused = await cancel(guestToken)
+      expect(refused.status).toBe(404)
+      expect(await refused.json()).toEqual({ error: 'series_not_found' })
+      const privateReason = await cancel(bookerToken, bookerToken)
+      expect(privateReason.status).toBe(400)
+      expect(await privateReason.json()).toEqual({ error: 'invalid_reason' })
+      const response = await cancel(bookerToken)
+      expect(response.status).toBe(200)
+      const result = await response.text()
+      expect(result.includes(bookerToken)).toBe(false)
+      const cancelled = BookingSeriesCancellation.parse(JSON.parse(result))
       expect(cancelled.affected.map(({ ordinal }) => ordinal)).toEqual(
         f.occurrences.slice(fromOrdinal - 1).map(({ ordinal }) => ordinal),
       )
-      await expect(cancel()).resolves.toEqual({ ...cancelled, replayed: true })
       await dispatch()
       await runBookingMail(bookingIds, 'cancelled')
+      const replayed = await cancel(bookerToken)
+      expect(replayed.status).toBe(200)
+      expect(await replayed.json()).toEqual({ ...cancelled, replayed: true })
+      await dispatch()
       const cancelledOccurrences = f.occurrences.slice(fromOrdinal - 1)
       const cancellationCopies = sent.slice(19)
       const summaries = cancellationCopies.filter((message) => !isOccurrenceCancellation(message))

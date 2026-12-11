@@ -52,6 +52,8 @@ const ungated: Record<string, string> = {
   'mcp:create_booking_series:personal': 'public: personal booking page series creation',
   'mcp:create_booking_series:team': 'public: team booking page series creation',
   'mcp:get_booking_series:seriesManageToken': 'capability link: booker or guest series capability',
+  'mcp:cancel_booking_series:seriesManageToken':
+    'capability link: primary-booker series capability',
   'mcp:create_booking:personal': 'public: personal booking page',
   'mcp:create_booking:team': 'public: team booking page',
   'mcp:create_booking:oneTimeLink': 'capability link: one-time booking link',
@@ -254,7 +256,7 @@ describe.skipIf(!process.env.DATABASE_URL)('MCP team SSO gate', () => {
     for (const unit of gated) {
       const args =
         unit.mode === 'host'
-          ? unit.tool === 'get_booking_series'
+          ? unit.tool === 'get_booking_series' || unit.tool === 'cancel_booking_series'
             ? { seriesId: teamId }
             : { bookingId: teamId }
           : {}
@@ -267,13 +269,14 @@ describe.skipIf(!process.env.DATABASE_URL)('MCP team SSO gate', () => {
     // The exceptions still reach their handlers on the same enforced team.
     const profile = await mcpResult(await mcpCall(gatedApp, key, 'get_profile', {}))
     expect(profile.content[0]?.text).toContain('"error":"handler_reached"')
-    const series = await mcpResult(
-      await mcpCall(gatedApp, key, 'get_booking_series', {
-        seriesManageToken: 'invalid',
-      }),
-    )
-    expect(series.content[0]?.text).toContain('"error":"handler_reached"')
-    expect(ran).toEqual(['get_profile', 'get_booking_series'])
+    const capabilityTools = ['get_booking_series', 'cancel_booking_series']
+    for (const tool of capabilityTools) {
+      const result = await mcpResult(
+        await mcpCall(gatedApp, key, tool, { seriesManageToken: 'invalid' }),
+      )
+      expect(result.content[0]?.text).toContain('"error":"handler_reached"')
+    }
+    expect(ran).toEqual(['get_profile', ...capabilityTools])
     ran.length = 0
   })
 

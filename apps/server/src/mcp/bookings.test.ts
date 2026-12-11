@@ -10,7 +10,11 @@ import {
 } from '@hourmere/auth'
 import { createDb, type Db } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
-import type { BookingSeriesDetail, CreateBookingSeriesResult } from '@hourmere/scheduling'
+import type {
+  BookingSeriesDetail,
+  CancelBookingSeriesResult,
+  CreateBookingSeriesResult,
+} from '@hourmere/scheduling'
 import { createFixtures, type Fixtures } from '@hourmere/scheduling/testing'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import type pg from 'pg'
@@ -1680,6 +1684,95 @@ describe.skipIf(!serverUrl)('MCP with real API keys and bookings', () => {
         )
       },
     )
+
+    it('cancels a series through both MCP modes while admission is off', SERIALIZED, async () => {
+      const target = await makeEvent(false)
+      const [host, booker, reader] = await Promise.all([
+        createKey(target.hostUserId, 'series host', undefined, 'bookings'),
+        createKey(agent.userId, 'series booker', undefined, 'bookings'),
+        createKey(agent.userId, 'series reader', undefined, 'read'),
+      ])
+      const enabled = appWith({}, false, undefined, { recurringBookingsEnabled: true })
+      const { seriesId, manageToken, occurrences } = ok<CreateBookingSeriesResult>(
+        await call(tool, await request(target, enabled), agent.key, enabled),
+      )
+      if (!manageToken) throw new Error('Series creation did not issue a capability')
+      const { revision } = ok<BookingSeriesDetail>(
+        await call('get_booking_series', { seriesId }, host.key),
+      )
+      const cancel = 'cancel_booking_series'
+      const following = {
+        scope: 'following',
+        fromOrdinal: 2,
+        expectedRevision: revision,
+        idempotencyKey: randomUUID(),
+      }
+      const managed = { ...following, seriesManageToken: manageToken }
+      expect(errorOf(await call(cancel, managed, reader.key)).error).toBe('insufficient_scope')
+      expect(errorOf(await call(cancel, { ...following, seriesId }, booker.key))).toEqual({
+        error: 'series_not_found',
+      })
+      const ambiguous = await call(cancel, { ...managed, seriesId }, booker.key)
+      expect(errorOf(ambiguous)).toEqual({
+        error: 'invalid_request',
+        message: 'Invalid series cancellation request',
+      })
+      expect(JSON.stringify(ambiguous).includes(manageToken)).toBe(false)
+      const extra = await call(
+        cancel,
+        { ...managed, [manageToken]: 'unexpected field' },
+        booker.key,
+      )
+      expect(JSON.stringify(extra).includes(manageToken)).toBe(false)
+      expect(errorOf(extra).error).toBe('invalid_request')
+
+      const result = await call(cancel, managed, booker.key)
+      const tail = ok<CancelBookingSeriesResult>(result)
+      expect(JSON.stringify(result).includes(manageToken)).toBe(false)
+      expect(tail).toEqual({
+        seriesId,
+        revision: (BigInt(revision) + 1n).toString(),
+        replayed: false,
+        affected: [{ ...occurrences[1], status: 'cancelled' }],
+        unchanged: [occurrences[0]],
+      })
+      expect(ok(await call(cancel, managed, booker.key))).toEqual({ ...tail, replayed: true })
+
+      const all = {
+        seriesId,
+        scope: 'all',
+        expectedRevision: revision,
+        idempotencyKey: randomUUID(),
+      }
+      expect(errorOf(await call(cancel, all, host.key))).toEqual({ error: 'series_changed' })
+      expect(ok(await call(cancel, { ...all, expectedRevision: tail.revision }, host.key))).toEqual(
+        {
+          seriesId,
+          revision: (BigInt(tail.revision) + 1n).toString(),
+          replayed: false,
+          affected: [{ ...occurrences[0], status: 'cancelled' }],
+          unchanged: tail.affected,
+        },
+      )
+    })
+
+    it('shares the single-booking cancellation limit', async () => {
+      const limited = appWith({ manage: { limit: 1, windowSeconds: 60 } })
+      const args = {
+        seriesManageToken: 'invalid',
+        scope: 'all',
+        expectedRevision: '1',
+        idempotencyKey: randomUUID(),
+      }
+      expect(errorOf(await call('cancel_booking_series', args, adaKey.key, limited))).toEqual({
+        error: 'series_not_found',
+      })
+      const result = errorOf(
+        await call('cancel_booking', { manageToken: 'invalid' }, adaKey.key, limited),
+      )
+      expect(result.error).toBe('rate_limited')
+      expect(result.retryAfterSeconds).toBeGreaterThan(0)
+    })
   })
 
   describe('find_available_slots', () => {

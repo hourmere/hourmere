@@ -6,7 +6,9 @@ import {
   type BookingNotifier,
   cancelGroupOccurrence,
   cancelHostBooking,
+  cancelHostBookingSeries,
   cancelManagedBooking,
+  cancelManagedBookingSeries,
   DEFAULT_PAGE_SIZE,
   exportBookingsCsv,
   getGroupOccurrenceAttendees,
@@ -41,7 +43,7 @@ import type { CallerEnv } from '../caller.ts'
 import { localeDescription } from '../i18n/locale-description.ts'
 import { authenticated, ErrorBody, json, Question, type RouteModule } from '../openapi.ts'
 import { createRateLimiter, PUBLIC_RATE_LIMITS, type RateLimit, rateLimit } from '../rate-limit.ts'
-import { publicBookingAuditOrigin } from '../rest-scopes.ts'
+import { credentialBoundBookingOrigin, publicBookingAuditOrigin } from '../rest-scopes.ts'
 import { restTeamReadAccess } from '../sso-read-routes.ts'
 import { requireTeamRead } from '../sso-team-reads.ts'
 import { bookingWriteAccess, EXPECTED_ORGANIZATION_HEADER } from '../team-management.ts'
@@ -508,6 +510,45 @@ export const BookingSeriesDetail = BookingSeriesSummary.extend({
   occurrences: z.array(BookingSeriesOccurrence).max(MAX_RECURRING_OCCURRENCES),
 }).openapi('BookingSeriesDetail')
 
+export const CancelBookingSeriesBody = z
+  .strictObject({
+    scope: z.enum(['all', 'following']).openapi({
+      description:
+        'Select all occurrences or start at the given ordinal and include later ordinals.',
+    }),
+    fromOrdinal: BookingSeriesOccurrence.shape.ordinal.optional().openapi({
+      description:
+        'The first immutable ordinal to select. Required for following and omitted for all.',
+    }),
+    expectedRevision: z
+      .string()
+      .regex(/^\d{1,19}$/)
+      .openapi({
+        description: 'The decimal revision from the last series read.',
+      }),
+    reason: CancelBody.shape.reason,
+  })
+  .openapi('CancelBookingSeries')
+
+const BookingSeriesCancellationMember = BookingSeriesOccurrence.pick({
+  id: true,
+  ordinal: true,
+  bookingId: true,
+  start: true,
+  end: true,
+  status: true,
+}).openapi('BookingSeriesCancellationMember')
+
+export const BookingSeriesCancellation = z
+  .object({
+    seriesId: z.uuid(),
+    revision: BookingSeriesSummary.shape.revision,
+    replayed: z.boolean(),
+    affected: z.array(BookingSeriesCancellationMember).max(MAX_RECURRING_OCCURRENCES),
+    unchanged: z.array(BookingSeriesCancellationMember).max(MAX_RECURRING_OCCURRENCES),
+  })
+  .openapi('BookingSeriesCancellation')
+
 export const ListBookingSeriesQuery = z.object({
   limit: z.coerce
     .number()
@@ -569,6 +610,12 @@ const SeriesManageToken = z.object({
       'Private booker token returned on series creation or booker/guest token from a series email. A missing or unknown token returns 404 series_not_found.',
   }),
 })
+export const SeriesCancellationKey = z.string().openapi({
+  description: 'A fresh random key for each cancellation. Retry with the same key and input.',
+  minLength: 1,
+  maxLength: 255,
+  pattern: '^[\\x21-\\x7e]{1,255}$',
+})
 const seriesManageSecurity: Record<string, string[]>[] = [{}, { apiKey: [] }]
 const manageNotFound = error('Missing or unknown manage token (`booking_not_found`)')
 const rateLimited = error('Too many requests from this address (`rate_limited`); see Retry-After')
@@ -590,6 +637,15 @@ const invalidId = error('The id is not a UUID (`invalid_request`)')
 const invalidCancel = error(
   'Invalid request (`invalid_request`), or a reason over 1000 characters or with control characters (`invalid_reason`)',
 )
+const invalidSeriesCancel = error(
+  'Invalid request, request key, selection or reason (`invalid_request`, `invalid_idempotency_key`, `invalid_series_scope`, `invalid_reason`)',
+)
+const seriesCancelResult = {
+  description: 'Affected and unchanged visible occurrences and the current series revision',
+  content: json(BookingSeriesCancellation),
+}
+const seriesCancelBehavior =
+  'Atomically cancels eligible confirmed occurrences that have not started. Following is determined by immutable ordinals. A no-op advances the revision without sending mail. Exact retries reuse the saved affected IDs and return current state. Existing series can be cancelled while new series booking is off.'
 
 export interface BookingRoutesDeps {
   db: Db
@@ -766,6 +822,111 @@ export function bookingRoutes({
       }),
       async (c) =>
         c.json(await getHostBookingSeries(context(c.var.principal), c.req.valid('param').id), 200),
+    )
+
+    app.openapi(
+      createRoute({
+        method: 'post',
+        path: '/api/v1/booking-series/manage/cancel',
+        operationId: 'cancelManagedBookingSeries',
+        summary: 'Cancel a series with the primary booker capability',
+        description: `${seriesCancelBehavior} Supply the private primary booker capability in X-Series-Manage-Token. Guest capabilities cannot cancel. An optional bearer API key requires bookings or full scope and cannot substitute for the capability. The entire action fails if a selected upcoming occurrence has passed its booker cancellation deadline.`,
+        security: seriesManageSecurity,
+        middleware: manageLimit,
+        request: {
+          headers: z.object({
+            'x-series-manage-token': z.string().optional().openapi({
+              description:
+                'Private primary booker capability. A missing or unauthorized capability returns 404 series_not_found.',
+            }),
+            'idempotency-key': SeriesCancellationKey,
+          }),
+          body: { content: json(CancelBookingSeriesBody), required: true },
+        },
+        responses: {
+          200: seriesCancelResult,
+          400: invalidSeriesCancel,
+          401: unauthorized,
+          404: seriesNotFound,
+          409: error(
+            'Series revision changed (`series_changed`), key reused with different input (`idempotency_key_reused`), or a selected occurrence reached the booker cancellation deadline (`booking_cancel_deadline_passed`)',
+          ),
+          429: {
+            ...rateLimited,
+            headers: { 'Retry-After': { schema: { type: 'integer', minimum: 1 } } },
+          },
+        },
+      }),
+      async (c) => {
+        const headers = c.req.valid('header')
+        return c.json(
+          await cancelManagedBookingSeries(
+            publicContext,
+            headers['x-series-manage-token'] ?? '',
+            { ...c.req.valid('json'), idempotencyKey: headers['idempotency-key'] },
+            credentialBoundBookingOrigin(c),
+          ),
+          200,
+        )
+      },
+      (result, c) => {
+        if (!result.success)
+          return c.json(
+            { error: result.target === 'header' ? 'invalid_idempotency_key' : 'invalid_request' },
+            400,
+          )
+      },
+    )
+
+    app.openapi(
+      createRoute({
+        method: 'post',
+        path: '/api/v1/booking-series/{id}/cancel',
+        operationId: 'cancelHostBookingSeries',
+        summary: 'Cancel a hosted series',
+        description: `${seriesCancelBehavior} The caller must host every targeted occurrence in the acting organization. Hosts can cancel after the booker cancellation deadline. API keys require bookings or full scope.`,
+        security: authenticated,
+        middleware: hostManage,
+        request: {
+          params: z.object({ id: z.string().openapi({ description: 'Series UUID' }) }),
+          headers: ExpectedOrganizationHeaders.extend({
+            'idempotency-key': SeriesCancellationKey,
+          }),
+          body: { content: json(CancelBookingSeriesBody), required: true },
+        },
+        responses: {
+          200: seriesCancelResult,
+          400: invalidSeriesCancel,
+          401: unauthorized,
+          403: crossOrigin,
+          404: seriesNotFound,
+          409: error(
+            'Series revision changed (`series_changed`), key reused with different input (`idempotency_key_reused`), or browser organization context changed (`organization_context_changed`)',
+          ),
+          429: {
+            ...hostRateLimited,
+            headers: { 'Retry-After': { schema: { type: 'integer', minimum: 1 } } },
+          },
+        },
+      }),
+      async (c) => {
+        const headers = c.req.valid('header')
+        return c.json(
+          await cancelHostBookingSeries(
+            context(c.var.principal, headers['x-expected-organization-id']),
+            c.req.valid('param').id,
+            { ...c.req.valid('json'), idempotencyKey: headers['idempotency-key'] },
+          ),
+          200,
+        )
+      },
+      (result, c) => {
+        if (!result.success)
+          return c.json(
+            { error: result.target === 'header' ? 'invalid_idempotency_key' : 'invalid_request' },
+            400,
+          )
+      },
     )
 
     app.openapi(

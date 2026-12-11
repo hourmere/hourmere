@@ -10,7 +10,9 @@ import {
   type BookingOrigin,
   cancelGroupOccurrence,
   cancelHostBooking,
+  cancelHostBookingSeries,
   cancelManagedBooking,
+  cancelManagedBookingSeries,
   createOneTimeBooking,
   createPublicBooking,
   createPublicBookingSeries,
@@ -53,10 +55,12 @@ import {
   Booking,
   BookingAttendees,
   BookingPage,
+  BookingSeriesCancellation,
   BookingSeriesDetail,
   BookingSeriesPage,
   BookingWithToken,
   CancelBody,
+  CancelBookingSeriesBody,
   CancelGroupOccurrenceResult,
   GroupAttendeesQuery,
   GroupOccurrenceAttendees,
@@ -68,6 +72,7 @@ import {
   RescheduleBody,
   RescheduleRequestId,
   SelectedDurationMinutes,
+  SeriesCancellationKey,
 } from '../routes/bookings.ts'
 import {
   BookingSeriesCreation,
@@ -305,17 +310,17 @@ export interface BookingToolsDeps extends RecurringBookingAdmissionDeps {
   automaticZoom?: boolean | undefined
   microsoftCalendarEnabled?: boolean | undefined
   /**
-   * Per-user limits for discovery, booking and both reschedule modes; defaults to the public
-   * endpoints' per-address limits (PUBLIC_RATE_LIMITS). Replaced in tests.
+   * Per-user limits for discovery, booking and management; defaults to the public endpoints'
+   * per-address limits (PUBLIC_RATE_LIMITS). Replaced in tests.
    */
   rateLimits?: Partial<Record<keyof typeof PUBLIC_RATE_LIMITS, RateLimit>>
 }
 
 /**
  * Tools for booking someone's public event type (as the invitee, like the booking page)
- * and for the bookings the caller hosts. Public-page actions and host reschedules are limited per
- * user (all of their API keys together) with the numbers the public endpoints apply per
- * address: an agent behind a shared address (a hosted assistant) is not throttled by other
+ * and for the bookings the caller hosts. Public-page actions, host reschedules and series
+ * cancellation use the public endpoints' per-address limits, counted per user across their keys.
+ * An agent behind a shared address (a hosted assistant) is not throttled by other
  * people's agents, and a person gets no more through agents than the booking page gives.
  */
 export function bookingTools({
@@ -818,6 +823,51 @@ export function bookingTools({
     },
   })
 
+  const cancelSeries = defineTool({
+    name: 'cancel_booking_series',
+    scopeModes: ['host', 'seriesManageToken'],
+    scopeMode: (args) =>
+      typeof args === 'object' && args !== null && 'seriesId' in args
+        ? 'host'
+        : 'seriesManageToken',
+    title: 'Cancel a booking series',
+    description:
+      'Atomically cancels future confirmed occurrences. Give exactly one of seriesId for a series you host in the acting organization or seriesManageToken for the primary booker. Guest capabilities are read-only. Use scope all for the whole series or following with fromOrdinal for that ordinal and higher ordinals, even if a date moved. Pass the latest revision from get_booking_series as expectedRevision and a fresh random idempotencyKey. An exact replay returns the saved affected occurrences and current state without another cancellation or notification. A stale revision returns series_changed. A booker request fails in full with booking_cancel_deadline_passed if any selected future occurrence is past its cancel deadline. Recurring booking admission is off in this release. Existing series can still be cancelled.',
+    input: CancelBookingSeriesBody.extend({
+      seriesId: z.string().optional().describe('The seriesId from list_booking_series.'),
+      seriesManageToken: z.string().optional().describe('The private primary-booker capability.'),
+      idempotencyKey: SeriesCancellationKey,
+    }).refine((args) => (args.seriesId === undefined) !== (args.seriesManageToken === undefined)),
+    output: BookingSeriesCancellation,
+    privateInput: () => true,
+    privateValidationMessage: 'Invalid series cancellation request',
+    privateDiagnostics: true,
+    invalidInputError(issues = []) {
+      if (issues.some(({ path }) => path[0] === 'idempotencyKey'))
+        return { error: 'invalid_idempotency_key' }
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
+    checkRateLimit(call) {
+      call.rateLimit(manageLimit)
+    },
+    async run({ seriesId, seriesManageToken, ...input }, call) {
+      const source = origin(call.caller)
+      if (seriesId !== undefined)
+        return cancelHostBookingSeries(context(call.caller), seriesId, input, source)
+      return cancelManagedBookingSeries(
+        publicContext(call.caller),
+        seriesManageToken ?? '',
+        input,
+        source,
+      )
+    },
+  })
+
   const getGroupAttendees = defineTool({
     name: 'get_group_occurrence_attendees',
     title: 'Read group occurrence attendees',
@@ -1001,6 +1051,7 @@ export function bookingTools({
     getBooking,
     listSeries,
     getSeries,
+    cancelSeries,
     exportBookings,
     retryConference,
     retryCalendarCopy,
