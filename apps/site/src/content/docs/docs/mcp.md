@@ -665,6 +665,8 @@ for update compatibility, editor steps, invitee selection and shared-rule limits
 
 ## Book and manage time
 
+For booking several dates together, see [recurring bookings for agents](/docs/recurring-bookings#for-agents).
+
 | Tool | Input and result |
 |---|---|
 | `whoami` | No arguments; shows the key's user, organization, key ID and `apiKeyScope`. |

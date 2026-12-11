@@ -37,6 +37,11 @@ are sent separately; someone who is both a host and invitee can receive two copi
 If a setting is refused, the editor identifies the affected rule and field. Correct it and
 save again. Saving settings never sends an email immediately.
 
+For [recurring events](/docs/recurring-bookings#for-event-owners-and-hosts), reminders run
+per occurrence. Avoid offsets that differ by a series interval, such as 24 hours and
+8 days for weekly meetings. They can send together for adjacent dates and use the same
+recipient mail budget. A single offset avoids this overlap.
+
 ## Which bookings change
 
 Changes apply only to **new bookings made after the save**. Existing bookings keep the

@@ -35,6 +35,9 @@ and Simplified Chinese.
 即使设置组处于折叠状态，标题下方也会显示当前设置摘要。
 团队活动的首屏会显示角色检查进度，检查失败时可在此重试。
 
+See [recurring event settings](/docs/recurring-bookings#for-event-owners-and-hosts)
+to offer weekly, fortnightly or monthly bookings when your instance allows new series.
+
 ## Book on a phone
 
 Personal, team and one-time booking links use the full screen width on phones. The

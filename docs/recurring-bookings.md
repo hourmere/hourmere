@@ -895,7 +895,7 @@ containing the files. All addresses and links use a reserved `.invalid` domain.
 ## REST, MCP and CLI proposal
 
 The Configure, Discover allowed rules, Preview, Create, series-read and tail/all cancellation rows describe the implemented interfaces.
-Recurring booking remains hard-off. Use `/api/v1`, shared scheduling services and
+Recurring booking admission is off by default. Use `/api/v1`, shared scheduling services and
 OpenAPI `app.openapi()` operations. Responses remain additive/open; clients
 ignore unknown fields and reason strings. Register authorization and interface parity
 mappings together, generate web API types, and preserve existing error shapes from
@@ -1182,9 +1182,15 @@ those series: a recipient's rolling day takes 20 invitee units, so when one acto
 cancels a pair of series for the same booker every 65 minutes, within the admission cap, the
 sixth pair's mail, cancellations included, is suppressed. Configurable reminder offsets that
 differ by the series interval coincide across members. The admission cap is shared by
-invitees behind one NAT address and by all clients of one agent key. The team export and
-team-admin booking list gain no series fields initially. Atomic local admission cannot
-guarantee provider delivery or protect against an external calendar change not yet
-synchronized. The narrower combinations and rejection policy are deliberate first-release
-decisions; future expansion must separately specify accounting, capabilities, races and
+invitees behind one NAT address and by all clients of one agent key. The series manage
+page loads one member read per upcoming occurrence. Those reads share the 30-per-minute
+public manage limiter, so repeated refreshes or a shared NAT can briefly show an
+unavailable member in place of its controls until the window resets. The personal
+handle `series` is reserved for new handles. An existing holder keeps the handle but
+loses web access to an event with slug `manage` because `/series/manage` takes
+precedence. Self-hosters should check for that combination before upgrading.
+The team export and team-admin booking list gain no series fields initially. Atomic local
+admission cannot guarantee provider delivery or protect against an external calendar
+change not yet synchronized. The narrower combinations and rejection policy are deliberate
+first-release decisions; future expansion must separately specify accounting, capabilities, races and
 compatibility.

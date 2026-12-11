@@ -394,7 +394,6 @@ export {
 } from './readiness.ts'
 export {
   assertRecurringBookingAdmission,
-  RECURRING_BOOKINGS_ENABLED,
   type RecurringBookingAdmissionDeps,
   recurringBookingAdmissionEnabled,
 } from './recurring-admission.ts'

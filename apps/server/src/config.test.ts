@@ -11,6 +11,25 @@ const base = {
 }
 
 describe('loadConfig', () => {
+  it('defaults recurring booking admission to off for unset and empty settings', () => {
+    expect(loadConfig(base).RECURRING_BOOKINGS_ENABLED).toBe(false)
+    expect(loadConfig({ ...base, RECURRING_BOOKINGS_ENABLED: '' }).RECURRING_BOOKINGS_ENABLED).toBe(
+      false,
+    )
+    expect(
+      loadConfig({ ...base, RECURRING_BOOKINGS_ENABLED: 'false' }).RECURRING_BOOKINGS_ENABLED,
+    ).toBe(false)
+  })
+
+  it('allows explicit recurring booking admission and rejects invalid values', () => {
+    expect(
+      loadConfig({ ...base, RECURRING_BOOKINGS_ENABLED: 'true' }).RECURRING_BOOKINGS_ENABLED,
+    ).toBe(true)
+    expect(() => loadConfig({ ...base, RECURRING_BOOKINGS_ENABLED: 'yes' })).toThrow(
+      'RECURRING_BOOKINGS_ENABLED must be true, false or empty',
+    )
+  })
+
   it('accepts opt-in mail feedback and requires a separate operator credential', () => {
     expect(loadConfig({ ...base, MAIL_WEBHOOK_SECRET: '' }).MAIL_WEBHOOK_SECRET).toBeUndefined()
     expect(

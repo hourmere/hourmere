@@ -1005,6 +1005,19 @@ delivery and management capabilities. Global configuration defaults off; see
 
 For explicitly automatic Google Meet bookings, confirmed/rescheduled invitations and reminders wait for current-revision readiness through a durable outbox. Old generic jobs gate again before each send. Terminal failures generate a separately labelled `conference_failed` notice to host/booker without REQUEST ICS; cancellation messages remain independent. Sensitive meeting messages are omitted from the development log mailer. See [Automatic Google Meet](/docs/automatic-google-meet).
 
+For [recurring bookings](/docs/recurring-bookings) with automatic conferences, the series
+confirmation and any calendar attachment can go out while some links are still pending. The
+confirmation becomes due under the [series conference timing rules](/docs/recurring-bookings#automatic-conferences)
+within 30 minutes of commit. Dispatch polling and mail delivery can add time. The email
+and included calendar entries mark pending members “Meeting link pending” and failed
+members “No automatic meeting link”. A member still on its original booking has no
+separate “Meeting link needs attention”
+(`conference_failed`) notice. Host confirmation copies name failed dates and include repair
+instructions. Members' reminders still wait for a ready link and carry it if the reminder
+remains due. Cancellation mail proceeds independently of conference readiness. Moving a
+member separately makes the replacement an ordinary booking, with an invitation held until
+the link is ready and at most one failure notice.
+
 ### Conference outbox delivery budget
 
 Migration0024 gives each conference outbox row one initial attempt and at most twelve
@@ -1016,6 +1029,15 @@ remain deduplicated. Missing original booker or a temporarily unverified organiz
 fabricate a delivered invitation; a restored eligible identity can release the pending
 notice when it is next due. REQUEST/reminder notices still stop when the meeting starts.
 A terminal conference failure may have a finite logistical retry after start.
+
+For series mail, a link or failure that changes after the confirmation is reported only
+under the [link-update rule](/docs/recurring-bookings#link-update-rule) and only before
+that member starts. Link-update mail reports failures to the booker and hosts. Guests get
+no failure notices or failure reports in link updates. Check the series manage page or host
+series detail for the current state. Hosts can also check their own booking pages and see
+ready links in their provider calendar copies where available. Link updates use the same
+13-attempt retry budget. Waiting for an earlier summary to finish, for the 60-minute spacing
+or for the rolling-day cap to clear consumes no attempt.
 
 Each attempt commits a random ten-minute lease and increments its counter before SMTP,
 without holding a booking/outbox row lock during network I/O. Sends receive a four-minute

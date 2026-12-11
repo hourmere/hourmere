@@ -446,6 +446,8 @@ There is currently no event-type deletion MCP tool or CLI command. See
 
 ## Preview a booking series
 
+For the complete booking and management flow, see [recurring bookings for agents](/docs/recurring-bookings#for-agents).
+
 `hourmere series preview --input FILE|-` accepts a `read`, `bookings` or `full` key.
 Use `handle` and `slug` from a personal booking link, or the exact-case `teamSlug` and
 `slug` from a team link. When available, `slots` reports the event's `eventType.recurrence`
@@ -488,11 +490,11 @@ Use `--output` to save the response to a new private file (mode `0600`).
 A repeat with the same key and inputs returns the original series and its current
 occurrence bookings with `manageToken: null`. Failed requests return a safe JSON error
 code on stderr and exit 1. New creates return `recurrence_not_supported` while
-recurring booking is off in this release.
+recurring booking admission is off on the instance.
 
 中文：`series book` 需要 `bookings` 或 `full` 密钥。提交完整的 `expectedPreview`、
 预约人信息和随机 `idempotencyKey`。标准输出隐藏系列令牌，可用 `--output`
-将首次成功响应保存到权限为 `0600` 的新文件。重放不会返回令牌。当前版本关闭周期预约，
+将首次成功响应保存到权限为 `0600` 的新文件。重放不会返回令牌。实例关闭周期预约时，
 新请求返回 `recurrence_not_supported`，退出状态码为 1。
 
 ## Read booking series
@@ -508,8 +510,8 @@ read the join URL in `location` for a confirmed, ready occurrence even after it 
 Guests get only the location kind for automatic Teams and `askInvitee` phone locations,
 and see `none` for failed links. Keep detail output private.
 
-Both commands accept `read`, `bookings` or `full` keys. Recurring booking admission
-is off in this release. Existing series remain readable. Missing or inaccessible
+Both commands accept `read`, `bookings` or `full` keys and continue to serve existing
+series while new admission is off. Missing or inaccessible
 series return `series_not_found`.
 
 `series list` 分页列出当前组织中你主持的系列。`series get` 接受 `seriesId` 或

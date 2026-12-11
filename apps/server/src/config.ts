@@ -287,6 +287,11 @@ const schema = z
     MAIL_FROM: optional(z.string()),
     MAIL_WEBHOOK_SECRET: mailWebhookSecret,
     MAIL_SUPPRESSION_ADMIN_TOKEN: mailSuppressionAdminToken,
+    RECURRING_BOOKINGS_ENABLED: optional(
+      z.enum(['true', 'false'], {
+        error: 'RECURRING_BOOKINGS_ENABLED must be true, false or empty',
+      }),
+    ).transform((value) => (value ?? 'false') === 'true'),
     PAID_BOOKINGS_ENABLED: optional(z.enum(['true', 'false'])).transform(
       (value) => value === 'true',
     ),
