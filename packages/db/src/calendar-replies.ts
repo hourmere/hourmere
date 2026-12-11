@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto'
 import { sql } from 'kysely'
 import { isCalendarReplyDigest } from './calendar-reply-routing.ts'
+import { isImportedBooking } from './imported-bookings.ts'
 import type { Db } from './index.ts'
 
 export type CalendarReplyPartstat = 'ACCEPTED' | 'DECLINED' | 'TENTATIVE'
@@ -7,9 +9,12 @@ export type CalendarReplyPartstat = 'ACCEPTED' | 'DECLINED' | 'TENTATIVE'
 export interface CalendarReplyInput {
   organizationId: string
   bookingRootId: string
-  /** The exact REQUEST revision matched by the caller. */
+  /** The current leaf resolved by the caller and rechecked under lock. */
   bookingId: string
-  attendeeId: string
+  /** From and ATTENDEE, already matched by the caller. */
+  attendeeAddress: string
+  /** ORGANIZER and the signed receiving alias, already matched by the caller. */
+  organizer: string
   tokenDigest: string
   sequence: number
   partstat: CalendarReplyPartstat
@@ -27,6 +32,7 @@ export type CalendarReplyResult =
   | 'ineligible'
   | 'inactive_revision'
   | 'future_sequence'
+  | 'organizer_mismatch'
   | 'unknown_attendee'
   | 'unissued'
   | 'issuance_pending'
@@ -35,15 +41,15 @@ export type CalendarReplyResult =
 const FIVE_MINUTES = 5 * 60 * 1_000
 const ONE_DAY = 24 * 60 * 60 * 1_000
 
-/** Compare a stored attendee address with the issuance snapshot. */
+/** Keep the mailbox local part exact while comparing domains case-insensitively. */
 function mailboxKey(address: string): string {
   const separator = address.lastIndexOf('@')
   return address.slice(0, separator + 1) + address.slice(separator + 1).toLowerCase()
 }
 
 /**
- * Takes only a reply that has passed transport and attendee authorization. The transaction
- * rechecks the mutable booking and issuance scope. A changed result denotes a status
+ * Takes only a reply that has passed the transport and message identity checks. The
+ * transaction checks the mutable booking and issuance scope. A changed result denotes a status
  * transition; advancing the watermark for the same status is a separate result.
  */
 export async function recordCalendarReply(
@@ -54,7 +60,8 @@ export async function recordCalendarReply(
     organizationId,
     bookingRootId,
     bookingId,
-    attendeeId,
+    attendeeAddress,
+    organizer,
     tokenDigest,
     sequence,
     partstat,
@@ -68,6 +75,9 @@ export async function recordCalendarReply(
   if (!Number.isFinite(dtstamp.getTime()) || !Number.isFinite(receivedAt.getTime())) {
     return 'outside_window'
   }
+  const organizerAddress = mailboxKey(organizer)
+  const organizerDigest = createHash('sha256').update(organizerAddress).digest('hex')
+  const attendeeKey = mailboxKey(attendeeAddress)
 
   return db.transaction().execute(async (trx) => {
     // Like cancellation, lock the organization before the booking. RSVP writes have no
@@ -82,7 +92,14 @@ export async function recordCalendarReply(
 
     const booking = trx
       .selectFrom('bookings')
-      .select(['id', 'status', 'end_at'])
+      .select([
+        'id',
+        'status',
+        'end_at',
+        'ical_organizer_email',
+        'group_slot_id',
+        'series_occurrence_id',
+      ])
       .where('organization_id', '=', organization.id)
     const root = await booking
       .where('id', '=', bookingRootId)
@@ -92,12 +109,19 @@ export async function recordCalendarReply(
       .forUpdate()
       .executeTakeFirst()
     if (!root) return 'ineligible'
+    if (root.group_slot_id || (root.id === bookingId && root.series_occurrence_id)) {
+      return 'ineligible'
+    }
+    if (!root.ical_organizer_email || mailboxKey(root.ical_organizer_email) !== organizerAddress) {
+      return 'organizer_mismatch'
+    }
 
     const leaf =
       root.id === bookingId
         ? root
         : await booking.where('id', '=', bookingId).forUpdate().executeTakeFirst()
     if (leaf?.status !== 'confirmed') return 'inactive_revision'
+    if (leaf.group_slot_id) return 'ineligible'
 
     const { rows } = await sql<{ depth: number }>`
       WITH RECURSIVE chain(id, rescheduled_from_id, depth) AS (
@@ -113,17 +137,21 @@ export async function recordCalendarReply(
     `.execute(trx)
     const revision = rows[0]
     if (!revision) return 'inactive_revision'
-    if (sequence < revision.depth) return 'stale'
-    if (sequence > revision.depth) return 'future_sequence'
-
-    const attendee = await trx
+    if (await isImportedBooking(trx, root.id)) return 'ineligible'
+    const roster = await trx
       .selectFrom('booking_attendees')
       .select(['id', 'email'])
       .where('booking_id', '=', leaf.id)
-      .where('id', '=', attendeeId)
       .forShare()
-      .executeTakeFirst()
-    if (!attendee) return 'unknown_attendee'
+      .execute()
+    // Invitations deduplicate case-insensitively. Refuse to attribute such a collision
+    // to one row even when its local part happens to match the From mailbox exactly.
+    const [attendee, ambiguous] = roster.filter(
+      ({ email }) => email.toLowerCase() === attendeeKey.toLowerCase(),
+    )
+    if (!attendee || ambiguous || mailboxKey(attendee.email) !== attendeeKey) {
+      return 'unknown_attendee'
+    }
 
     // Only a committed, accepted REQUEST receipt can authorize a write. Read without
     // locking the receipt because SMTP transactions can take booking FK locks at commit.
@@ -132,25 +160,29 @@ export async function recordCalendarReply(
       .select([
         'outcome',
         'calendar_reply_address',
+        'calendar_reply_organizer_digest',
         'calendar_reply_issued_at',
         'calendar_reply_smtp_accepted_at',
       ])
       .where('booking_id', '=', leaf.id)
-      .where('kind', '=', sequence === 0 ? 'confirmed' : 'rescheduled')
+      .where('kind', '=', revision.depth === 0 ? 'confirmed' : 'rescheduled')
       .where('message_key', '=', '')
       .where('recipient', '=', `attendee:${attendee.id}`)
       .where('calendar_reply_organization_id', '=', organization.id)
       .where('calendar_reply_booking_root_id', '=', root.id)
       .where('calendar_reply_attendee_id', '=', attendee.id)
-      .where('calendar_reply_sequence', '=', sequence)
+      .where('calendar_reply_sequence', '=', revision.depth)
       .executeTakeFirst()
     if (
       issuance?.outcome !== 'sent' ||
       !issuance.calendar_reply_issued_at ||
       !issuance.calendar_reply_address ||
-      mailboxKey(issuance.calendar_reply_address) !== mailboxKey(attendee.email)
+      mailboxKey(issuance.calendar_reply_address) !== attendeeKey
     )
       return 'unissued'
+    if (issuance.calendar_reply_organizer_digest !== organizerDigest) return 'organizer_mismatch'
+    if (sequence < revision.depth) return 'stale'
+    if (sequence > revision.depth) return 'future_sequence'
     if (!issuance.calendar_reply_smtp_accepted_at) return 'issuance_pending'
     if (
       receivedAt.getTime() - leaf.end_at.getTime() > ONE_DAY ||
