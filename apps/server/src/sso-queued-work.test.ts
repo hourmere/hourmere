@@ -343,6 +343,8 @@ it('classifies every production worker by its source of authority', () => {
     'bookingNotificationJob',
     'calDavBookingJob',
     'calDavRecoveryJob',
+    // Delivery belongs to a committed reply transition and rechecks current host access.
+    'calendarReplyNoticeJob',
     'conferenceDispatchJob',
     'conferenceMirrorDispatchJob',
     'conferenceNotificationDispatchJob',
