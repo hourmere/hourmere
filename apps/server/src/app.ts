@@ -729,7 +729,7 @@ export function createApp({
   )
   const resolveClientIp = clientIp(trustedProxies)
   mountMailFeedback(app, resolveClientIp, mailFeedback)
-  mountCalendarReplies(app, calendarReplyIngress)
+  mountCalendarReplies(app, resolveClientIp, calendarReplyIngress)
   // Hard-off answers even precede the general auth credential and body checks.
   ssoOidcSignIn?.mount({ app, publicUrl, requestLogger, clientIp: resolveClientIp })
   ssoSamlSignIn?.mount({ app, publicUrl, requestLogger, clientIp: resolveClientIp })

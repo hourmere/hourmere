@@ -60,7 +60,7 @@ function post(
   app: ReturnType<typeof createApp>,
   headers: Headers,
   body: Buffer | ReadableStream<Uint8Array> = raw,
-  rawHeaders?: string[],
+  { rawHeaders, peer }: { rawHeaders?: string[]; peer?: string } = {},
 ) {
   return app.request(
     new Request(`https://hourmere.invalid${CALENDAR_REPLIES_PATH}`, {
@@ -70,7 +70,7 @@ function post(
       duplex: 'half',
     }),
     undefined,
-    rawHeaders && { incoming: { rawHeaders } },
+    { incoming: { rawHeaders, socket: { remoteAddress: peer } } },
   )
 }
 
@@ -103,6 +103,7 @@ describe.skipIf(!databaseUrl)('calendar replies adapter transport', () => {
   function app(overrides: Partial<CalendarReplyIngressDeps> = {}) {
     return createApp({
       ...appDeps,
+      trustedProxies: ['192.0.2.1'],
       calendarReplyIngress: {
         db,
         domain: 'replies.example.test',
@@ -217,6 +218,26 @@ describe.skipIf(!databaseUrl)('calendar replies adapter transport', () => {
     }
   })
 
+  it.each([envelopeHeader, 'Hourmere-Envelope-From'])(
+    'rejects non-ASCII %s before verifying the signature',
+    async (field) => {
+      const id = `non-ascii-${field}`
+      const headers = signedHeaders(id)
+      // The changed address no longer matches the signature. Field validation wins.
+      headers.set(field, 'caf\u00e9@replies.example.test')
+      await expectResponse(await post(app(), headers), 400, { error: 'invalid_request' })
+      expect(await receipt(id)).toBeUndefined()
+    },
+  )
+
+  it('accepts a case-insensitive message/rfc822 media type with parameters', async () => {
+    const id = 'content-type-parameters'
+    const headers = signedHeaders(id)
+    headers.set('Content-Type', 'Message/RFC822 ; name="reply.eml"')
+    await expectResponse(await post(app(), headers), 202, {})
+    expect(await receipt(id)).toMatchObject({ outcome: 202 })
+  })
+
   it('accepts exactly the 1 MiB default limit', async () => {
     const body = Buffer.alloc(cap, 0xff)
     await expectResponse(await post(app(), signedHeaders('at-cap', { body }), body), 202, {})
@@ -272,14 +293,59 @@ describe.skipIf(!databaseUrl)('calendar replies adapter transport', () => {
     const repeated = Array.from({ length: 30 }, () => ['Hourmere-Inbound-Test', 'x'.repeat(250)])
     headers.set('Hourmere-Inbound-Test', repeated.map(([, value]) => value).join(', '))
     await expectResponse(await post(app(), headers), 202, {})
-    await expectResponse(await post(app(), headers, undefined, [...raw, ...repeated.flat()]), 400, {
-      error: 'invalid_request',
-    })
     await expectResponse(
-      await post(app(), headers, undefined, [...raw, 'Hourmere-Inbound-Delivery-Id', id]),
+      await post(app(), headers, undefined, { rawHeaders: [...raw, ...repeated.flat()] }),
       400,
       { error: 'invalid_request' },
     )
+    await expectResponse(
+      await post(app(), headers, undefined, {
+        rawHeaders: [...raw, 'Hourmere-Inbound-Delivery-Id', id],
+      }),
+      400,
+      { error: 'invalid_request' },
+    )
+  })
+
+  it('charges 400, 401 and both kinds of 413 to the trusted client IP failure limit', async () => {
+    let now = time
+    const server = app({ maxBytes: raw.length, now: () => now })
+    const id = 'limited-delivery'
+    const malformed = signedHeaders(id)
+    malformed.set('Content-Type', 'text/plain')
+    const unauthorized = signedHeaders(id)
+    unauthorized.delete(signatureHeader)
+    const declaredTooLarge = signedHeaders(id)
+    declaredTooLarge.set('Content-Length', String(raw.length + 1))
+    const streamedTooLarge = signedHeaders(id)
+    const oversized = Buffer.concat([raw, Buffer.from('x')])
+
+    const fromClient = (
+      original: Headers,
+      body = raw,
+      forwarded = '198.51.100.1, 203.0.113.11',
+      peer = '192.0.2.1',
+    ) => {
+      const headers = new Headers(original)
+      headers.set('X-Forwarded-For', forwarded)
+      return post(server, headers, body, { peer })
+    }
+    for (let i = 0; i < 30; i++) {
+      expect((await fromClient(malformed)).status).toBe(400)
+      expect((await fromClient(unauthorized)).status).toBe(401)
+      expect((await fromClient(declaredTooLarge)).status).toBe(413)
+      expect((await fromClient(streamedTooLarge, oversized)).status).toBe(413)
+    }
+
+    const refused = await fromClient(unauthorized, raw, '198.51.100.2, 203.0.113.11')
+    await expectResponse(refused, 429, { error: 'rate_limited' })
+    expect(refused.headers.get('Retry-After')).toBe('60')
+    expect((await fromClient(unauthorized, raw, '203.0.113.12')).status).toBe(401)
+    expect((await fromClient(unauthorized, raw, '203.0.113.12', '203.0.113.11')).status).toBe(429)
+    expect(await receipt(id)).toBeUndefined()
+    await expectResponse(await fromClient(signedHeaders(id)), 202, {})
+    now += 60_000
+    expect((await fromClient(unauthorized)).status).toBe(401)
   })
 
   it('keeps transient store errors retryable and redacts diagnostics', async () => {

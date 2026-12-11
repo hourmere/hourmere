@@ -4,13 +4,16 @@ import type { HttpBindings } from '@hono/node-server'
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import { encryptCredential } from '@hourmere/calendars'
 import { type Db, isConnectionTimeout, recordCalendarReply } from '@hourmere/db'
+import type { MiddlewareHandler } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { apiBodyLimit, routeBodyLimit } from '../body-limit.ts'
 import { CALENDAR_REPLY_MAX_BODY_BYTES } from '../config.ts'
+import { createRateLimiter, rateLimitKey } from '../rate-limit.ts'
 
 export const CALENDAR_REPLIES_PATH = '/api/inbound/calendar-replies'
 const MAX_CUSTOM_HEADER_BYTES = 8 * 1024
 const MAX_CLOCK_SKEW_SECONDS = 300
+const nonAscii = /\P{ASCII}/u
 
 // SMTP envelope mailboxes, including quoted local parts. Header display names and
 // address lists are not envelope addresses. Only RCPT TO must be on the configured domain.
@@ -105,7 +108,11 @@ export interface CalendarReplyIngressDeps {
 }
 
 /** Private adapter transport, outside the public REST API and browser authentication. */
-export function mountCalendarReplies(app: OpenAPIHono, deps?: CalendarReplyIngressDeps): void {
+export function mountCalendarReplies(
+  app: OpenAPIHono,
+  resolveClientIp: MiddlewareHandler,
+  deps: CalendarReplyIngressDeps | undefined,
+): void {
   app.use(CALENDAR_REPLIES_PATH, async (c, next) => {
     c.header('Cache-Control', 'no-store')
     c.header('Referrer-Policy', 'no-referrer')
@@ -117,9 +124,21 @@ export function mountCalendarReplies(app: OpenAPIHono, deps?: CalendarReplyIngre
   }
   const { db, encryptionKey, secret, previousSecret, now = Date.now } = deps
   const domain = deps.domain.toLowerCase()
+  const failures = createRateLimiter({ limit: 120, windowSeconds: 60 }, { now })
 
   app.post(
     CALENDAR_REPLIES_PATH,
+    resolveClientIp,
+    async (c, next) => {
+      await next()
+      // Observe the final outcome, including 413 from the streaming body limit.
+      const status = c.res.status
+      if (status !== 400 && status !== 401 && status !== 413) return
+      const retryAfter = failures.hit(rateLimitKey(c.var.clientIp))
+      if (retryAfter === undefined) return
+      c.header('Retry-After', String(retryAfter))
+      c.res = c.json({ error: 'rate_limited' }, 429)
+    },
     checkCustomHeaders,
     routeBodyLimit(Math.min(deps.maxBytes, CALENDAR_REPLY_MAX_BODY_BYTES)),
     apiBodyLimit(),
@@ -141,11 +160,14 @@ export function mountCalendarReplies(app: OpenAPIHono, deps?: CalendarReplyIngre
       const deliveryId = c.req.header('hourmere-inbound-delivery-id') ?? ''
       const envelopeTo = c.req.header('hourmere-envelope-to')
       const envelopeFrom = c.req.header('hourmere-envelope-from')
+      const mediaType = c.req.header('content-type')?.split(';', 1)[0]?.trim().toLowerCase()
       if (
         !/^[\x20-\x7e]{1,128}$/.test(deliveryId) ||
         envelopeTo === undefined ||
+        nonAscii.test(envelopeTo) ||
         envelopeFrom === undefined ||
-        c.req.header('content-type')?.toLowerCase() !== 'message/rfc822'
+        nonAscii.test(envelopeFrom) ||
+        mediaType !== 'message/rfc822'
       ) {
         return c.json({ error: 'invalid_request' }, 400)
       }

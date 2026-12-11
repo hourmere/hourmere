@@ -16,7 +16,7 @@ describe('loadConfig', () => {
       ...base,
       CALENDAR_REPLIES_ENABLED: 'true',
       CALENDAR_REPLY_DOMAIN: 'Replies.Example.Test',
-      CALENDAR_REPLY_INGRESS_SECRET: 'synthetic-current-signing-value',
+      CALENDAR_REPLY_INGRESS_SECRET: 'synthetic-current-signing-key-value',
       CALENDAR_REPLY_TRUSTED_AUTHSERV_ID: 'mx.example.test',
     }
 
@@ -80,11 +80,39 @@ describe('loadConfig', () => {
       })
     })
 
+    it.each(['CALENDAR_REPLY_INGRESS_SECRET', 'CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS'] as const)(
+      'requires 32 to 1024 printable ASCII characters in %s',
+      (setting) => {
+        for (const length of [32, 1024]) {
+          const value = `!${'a'.repeat(length - 2)}~`
+          expect(loadConfig({ ...enabled, [setting]: value })[setting]).toBe(value)
+        }
+        for (const value of [
+          'a'.repeat(31),
+          'a'.repeat(1025),
+          ...[' ', '\t', '\n', '\x00', '\x7f', 'é'].map((char) => 'a'.repeat(32) + char),
+        ]) {
+          expect(() => loadConfig({ ...enabled, [setting]: value })).toThrow(
+            `${setting} must contain 32 to 1024 printable ASCII characters without whitespace`,
+          )
+        }
+      },
+    )
+
+    it('rejects the current secret as the previous secret', () => {
+      expect(() =>
+        loadConfig({
+          ...enabled,
+          CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS: enabled.CALENDAR_REPLY_INGRESS_SECRET,
+        }),
+      ).toThrow(
+        'CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS must be different from CALENDAR_REPLY_INGRESS_SECRET',
+      )
+    })
+
     it.each([
       ['CALENDAR_REPLIES_ENABLED', 'yes'],
       ['CALENDAR_REPLY_DOMAIN', 'https://example.test'],
-      ['CALENDAR_REPLY_INGRESS_SECRET', ' '],
-      ['CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS', 'synthetic-invalid\nsecret'],
       ['CALENDAR_REPLY_TRUSTED_AUTHSERV_ID', ' '],
       ['CALENDAR_REPLY_MAX_BYTES', '0'],
       ['CALENDAR_REPLY_MAX_BYTES', '12.5'],

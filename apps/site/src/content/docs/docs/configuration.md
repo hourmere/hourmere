@@ -187,8 +187,8 @@ the server process trusts. `http://keycloak:8080` is refused even when listed. S
 | `CALENDAR_REPLIES_ENABLED` | `false` | Enable the signed raw-email ingestion endpoint for adapter testing. This stage stores deliveries for later processing. Keep it off for live mail. |
 | `CALENDAR_REPLY_DOMAIN` | Unset | Dedicated envelope recipient domain. Required when ingress is enabled. |
 | `CALENDAR_REPLY_LOCAL_PART` | `rsvp` | Reserved for the prefix of future calendar reply addresses. |
-| `CALENDAR_REPLY_INGRESS_SECRET` | Unset | Random adapter signing secret, such as the output of `openssl rand -hex 32`. Required when ingress is enabled. |
-| `CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS` | Unset | Optional previous adapter signing secret during rotation. |
+| `CALENDAR_REPLY_INGRESS_SECRET` | Unset | Random adapter signing secret. Use 32–1024 printable ASCII characters without whitespace, such as the output of `openssl rand -hex 32`. Required when ingress is enabled. |
+| `CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS` | Unset | Optional previous adapter signing secret during rotation. Use 32–1024 printable ASCII characters without whitespace and a value different from the current secret. Rotating `BETTER_AUTH_SECRET` makes up to 24 hours of in-flight spool rows unreadable. |
 | `CALENDAR_REPLY_TRUSTED_AUTHSERV_ID` | Unset | Identifier used by the trusted receiver in its Authentication-Results header. Required when ingress is enabled. |
 | `CALENDAR_REPLY_MAX_BYTES` | `1048576` | Raw email request limit in bytes. Choose a positive whole number up to 1 MiB. |
 | `CALENDAR_REPLY_RSVP_TRUE` | `false` | Reserved for future invitation delivery after real-client acceptance. |

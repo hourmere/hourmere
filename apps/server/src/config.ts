@@ -82,8 +82,8 @@ export const CALENDAR_REPLY_MAX_BODY_BYTES = 1024 * 1024
 
 const calendarReplySecret = (name: string) =>
   optional(
-    z.string().refine((value) => value.trim().length > 0 && isSingleLineText(value), {
-      error: `${name} must be a nonempty single-line value`,
+    z.string().regex(/^[\x21-\x7e]{32,1024}$/, {
+      error: `${name} must contain 32 to 1024 printable ASCII characters without whitespace`,
     }),
   )
 
@@ -762,6 +762,17 @@ const schema = z
         code: 'custom',
         path: ['MAIL_SUPPRESSION_ADMIN_TOKEN'],
         message: 'MAIL_SUPPRESSION_ADMIN_TOKEN must be different from MAIL_WEBHOOK_SECRET',
+      })
+    }
+    if (
+      c.CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS &&
+      c.CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS === c.CALENDAR_REPLY_INGRESS_SECRET
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS'],
+        message:
+          'CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS must be different from CALENDAR_REPLY_INGRESS_SECRET',
       })
     }
     if (c.CALENDAR_REPLIES_ENABLED) {
