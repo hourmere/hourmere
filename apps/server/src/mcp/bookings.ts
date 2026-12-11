@@ -68,6 +68,7 @@ import {
   Instant,
   ListBookingSeriesQuery,
   ListBookingsQuery,
+  RECURRING_BOOKING_ADMISSION_DESCRIPTION,
   RequestRescheduleBody,
   RescheduleBody,
   RescheduleRequestId,
@@ -485,8 +486,7 @@ export function bookingTools({
     scopeMode: (args) =>
       typeof args === 'object' && args !== null && 'teamSlug' in args ? 'team' : 'personal',
     title: 'Preview a booking series',
-    description:
-      'Checks every date in a recurring booking request without placing a hold. Give exactly one of handle or teamSlug from the event booking link, together with slug. Use eventType.recurrence from find_available_slots for the allowed patterns, maximum count and governing time zone. Include the numeric UTC offset for firstLocalStart in that time zone. Review all returned dates and availability before proceeding. Returns recurrence_not_supported while recurring bookings are disabled on the instance.',
+    description: `Checks every date in a recurring booking request without placing a hold. Give exactly one of handle or teamSlug from the event booking link, together with slug. Use eventType.recurrence from find_available_slots for the allowed patterns, maximum count and governing time zone. Include the numeric UTC offset for firstLocalStart in that time zone. Review all returned dates and availability before proceeding. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION} Preview returns recurrence_not_supported while admission is off.`,
     input: PreviewSeriesInput,
     output: BookingSeriesPreview,
     privateInput: () => true,
@@ -605,8 +605,7 @@ export function bookingTools({
     scopeMode: (args) =>
       typeof args === 'object' && args !== null && 'teamSlug' in args ? 'team' : 'personal',
     title: 'Create a booking series',
-    description:
-      'Books every date in a personal or team series together. Give exactly one of handle or teamSlug with slug, and send the same firstLocalStart, rule and durationMinutes used with preview_booking_series. Confirm every date and its time zone with the invitee before passing the preview unchanged as expectedPreview together with the invitee details. Use a fresh random idempotencyKey for each new request. After a lost response, send identical input and key to recover the current bookings with replayed: true and manageToken: null. Keep the first response’s series manageToken private. If dates are unavailable or the series changed, preview again and confirm the dates before sending a new request. Returns recurrence_not_supported for new bookings while recurring bookings are disabled on the instance.',
+    description: `Books every date in a personal or team series together. Give exactly one of handle or teamSlug with slug, and send the same firstLocalStart, rule and durationMinutes used with preview_booking_series. Confirm every date and its time zone with the invitee before passing the preview unchanged as expectedPreview together with the invitee details. Use a fresh random idempotencyKey for each new request. After a lost response, send identical input and key to recover the current bookings with replayed: true and manageToken: null. Keep the first response’s series manageToken private. If dates are unavailable or the series changed, preview again and confirm the dates before sending a new request. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION} New bookings return recurrence_not_supported while admission is off.`,
     input: CreateSeriesInput,
     output: BookingSeriesCreation,
     privateInput: () => true,
@@ -671,8 +670,7 @@ export function bookingTools({
     scopeModes: ['host', 'manageToken', 'seriesManageToken'],
     scopeMode: bookingMutationMode,
     title: 'Reschedule a booking',
-    description:
-      "Moves a booking you host by bookingId, an invitee booking by manageToken, or one occurrence by the primary booker’s seriesManageToken (give exactly one selector). Series mode requires the immutable ordinal and latest expectedRevision from get_booking_series. A stale revision returns series_changed. Guest capabilities return booking_not_found. A series move returns manageToken:null and the same series capability follows the ordinal. Existing series can still be moved while recurring booking admission is off. Cancels the old booking and creates its successor at start with the same location choice, invitee phone, invitee, guests and answers; the new time may overlap the old one. Omitted durationMinutes preserves the original elapsed length; an explicit new length must belong to the event type’s current allowedDurationsMinutes. Host moves return manageToken:null and preserve the invitee's existing token on the successor. Moves by manageToken return a new manageToken; the previous response token stays on the cancelled booking. Email tokens always follow the meeting. Invitee moves have an instance-configured limit across the entire chain (default five); booking_reschedule_limit means contact the host, and cancellation remains available. Host moves are unlimited and do not consume this limit. Invitee moves also stop at the booking's reschedule deadline or its cancel deadline, whichever comes first (the event type's rescheduleCutoffMinutes and cancelCutoffMinutes when it was booked): booking_reschedule_deadline_passed means contact the host; host moves are not limited by it. When answering a host request, pass its pendingReschedule.id as rescheduleRequestId in either invitee mode to fence replacements and safely replay the same pick, including a series pick whose expectedRevision is now stale. A changed answer, or an expired, replaced or already resolved request, fails with reschedule_request_changed (REST 409). Do not retry that answer automatically. Without that request ID, retrying a series move with its original revision returns series_changed. Retrying the old bookingId or ordinary response token fails with booking_cancelled; an occurrence email token would move the meeting again. Never retry automatically. Imported records fail with imported_booking_read_only and remain managed in the original system. Fails with booking_in_past once the meeting has started, and booking_changed if the token's meeting keeps moving while the call waits.",
+    description: `Moves a booking you host by bookingId, an invitee booking by manageToken, or one occurrence by the primary booker’s seriesManageToken (give exactly one selector). Series mode requires the immutable ordinal and latest expectedRevision from get_booking_series. A stale revision returns series_changed. Guest capabilities return booking_not_found. A series move returns manageToken:null and the same series capability follows the ordinal. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION} Cancels the old booking and creates its successor at start with the same location choice, invitee phone, invitee, guests and answers; the new time may overlap the old one. Omitted durationMinutes preserves the original elapsed length; an explicit new length must belong to the event type’s current allowedDurationsMinutes. Host moves return manageToken:null and preserve the invitee's existing token on the successor. Moves by manageToken return a new manageToken; the previous response token stays on the cancelled booking. Email tokens always follow the meeting. Invitee moves have an instance-configured limit across the entire chain (default five); booking_reschedule_limit means contact the host, and cancellation remains available. Host moves are unlimited and do not consume this limit. Invitee moves also stop at the booking's reschedule deadline or its cancel deadline, whichever comes first (the event type's rescheduleCutoffMinutes and cancelCutoffMinutes when it was booked): booking_reschedule_deadline_passed means contact the host; host moves are not limited by it. When answering a host request, pass its pendingReschedule.id as rescheduleRequestId in either invitee mode to fence replacements and safely replay the same pick, including a series pick whose expectedRevision is now stale. A changed answer, or an expired, replaced or already resolved request, fails with reschedule_request_changed (REST 409). Do not retry that answer automatically. Without that request ID, retrying a series move with its original revision returns series_changed. Retrying the old bookingId or ordinary response token fails with booking_cancelled; an occurrence email token would move the meeting again. Never retry automatically. Imported records fail with imported_booking_read_only and remain managed in the original system. Fails with booking_in_past once the meeting has started, and booking_changed if the token's meeting keeps moving while the call waits.`,
     input: RescheduleInput,
     output: BookingWithToken,
     privateInput: hasSeriesManageToken,
@@ -713,8 +711,7 @@ export function bookingTools({
     scopeModes: ['host', 'manageToken', 'seriesManageToken'],
     scopeMode: bookingMutationMode,
     title: 'Cancel a booking',
-    description:
-      "Cancels a future booking by hosted bookingId, invitee manageToken, or the primary booker's seriesManageToken. Series mode cancels only the occurrence at the supplied ordinal and requires the latest expectedRevision from get_booking_series. Guest capabilities and missing members return booking_not_found. A stale revision returns series_changed. Existing series remain manageable while new series admission is off. Returns the cancelled booking. To answer a host request in either invitee mode, include pendingReschedule.id as rescheduleRequestId. Replaying a cancellation with that ID returns the cancelled booking even if its original series revision is stale. A picked, expired or replaced request returns reschedule_request_changed (REST 409). Imported records return imported_booking_read_only. A started booking returns booking_in_past, and an invitee cancellation at or after the saved deadline returns booking_cancel_deadline_passed. An already cancelled booking returns booking_cancelled. If the booking behind an email token keeps moving while the call waits, it returns booking_changed.",
+    description: `Cancels a future booking by hosted bookingId, invitee manageToken, or the primary booker's seriesManageToken. Series mode cancels only the occurrence at the supplied ordinal and requires the latest expectedRevision from get_booking_series. Guest capabilities and missing members return booking_not_found. A stale revision returns series_changed. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION} Returns the cancelled booking. To answer a host request in either invitee mode, include pendingReschedule.id as rescheduleRequestId. Replaying a cancellation with that ID returns the cancelled booking even if its original series revision is stale. A picked, expired or replaced request returns reschedule_request_changed (REST 409). Imported records return imported_booking_read_only. A started booking returns booking_in_past, and an invitee cancellation at or after the saved deadline returns booking_cancel_deadline_passed. An already cancelled booking returns booking_cancelled. If the booking behind an email token keeps moving while the call waits, it returns booking_changed.`,
     input: CancelInput,
     output: Booking,
     privateInput: hasSeriesManageToken,
@@ -795,8 +792,7 @@ export function bookingTools({
   const listSeries = defineTool({
     name: 'list_booking_series',
     title: 'List booking series you host',
-    description:
-      'Lists booking series you host in the acting organization. Pass nextAfter as after to read the next page. Recurring booking admission is off in this release. Existing series remain readable, and an empty result has no visible series on that page.',
+    description: `Lists booking series you host in the acting organization. Pass nextAfter as after to read the next page. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION} An empty result has no visible series on that page.`,
     input: z.strictObject({
       limit: z
         .number()
@@ -827,8 +823,7 @@ export function bookingTools({
         ? 'host'
         : 'seriesManageToken',
     title: 'Read a booking series',
-    description:
-      'Give exactly one of seriesId for a series you host in the acting organization or seriesManageToken for a booker or guest series capability. Each occurrence shows its current booking and meeting-link state. Hosts and bookers receive ready join URLs for confirmed occurrences, including after they start. Guest locations omit automatic Teams URLs and collected invitee phone numbers. Guests see none for failed link states. Recurring booking admission is off in this release. Existing series remain readable. Missing or inaccessible series return series_not_found.',
+    description: `Give exactly one of seriesId for a series you host in the acting organization or seriesManageToken for a booker or guest series capability. Each occurrence shows its current booking and meeting-link state. Hosts and bookers receive ready join URLs for confirmed occurrences, including after they start. Guest locations omit automatic Teams URLs and collected invitee phone numbers. Guests see none for failed link states. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION} Missing or inaccessible series return series_not_found.`,
     input: z
       .strictObject({
         seriesId: z.string().optional().describe('The seriesId from list_booking_series.'),
@@ -861,8 +856,7 @@ export function bookingTools({
         ? 'host'
         : 'seriesManageToken',
     title: 'Cancel a booking series',
-    description:
-      'Atomically cancels future confirmed occurrences. Give exactly one of seriesId for a series you host in the acting organization or seriesManageToken for the primary booker. Guest capabilities are read-only. Use scope all for the whole series or following with fromOrdinal for that ordinal and higher ordinals, even if a date moved. Pass the latest revision from get_booking_series as expectedRevision and a fresh random idempotencyKey. An exact replay returns the saved affected occurrences and current state without another cancellation or notification. A stale revision returns series_changed. A booker request fails in full with booking_cancel_deadline_passed if any selected future occurrence is past its cancel deadline. Recurring booking admission is off in this release. Existing series can still be cancelled.',
+    description: `Atomically cancels future confirmed occurrences. Give exactly one of seriesId for a series you host in the acting organization or seriesManageToken for the primary booker. Guest capabilities are read-only. Use scope all for the whole series or following with fromOrdinal for that ordinal and higher ordinals, even if a date moved. Pass the latest revision from get_booking_series as expectedRevision and a fresh random idempotencyKey. An exact replay returns the saved affected occurrences and current state without another cancellation or notification. A stale revision returns series_changed. A booker request fails in full with booking_cancel_deadline_passed if any selected future occurrence is past its cancel deadline. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION}`,
     input: CancelBookingSeriesBody.extend({
       seriesId: z.string().optional().describe('The seriesId from list_booking_series.'),
       seriesManageToken: z.string().optional().describe('The private primary-booker capability.'),

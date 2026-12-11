@@ -58,6 +58,7 @@ import {
   BookingWithToken,
   Instant,
   LocationKind,
+  RECURRING_BOOKING_ADMISSION_DESCRIPTION,
   Responses,
   SelectedDurationMinutes,
   Slot,
@@ -963,9 +964,8 @@ export function publicRoutes({
             ? 'createPublicTeamBookingSeriesPreview'
             : 'createPublicBookingSeriesPreview',
           tags: ['Public'],
-          summary: 'Preview recurring dates (unavailable until recurring bookings are enabled)',
-          description:
-            'Checks all requested dates against cached availability without reserving them. Uses the event’s saved time zone. An optional bearer API key requires read, bookings or full scope. Returns recurrence_not_supported while recurring bookings are off.',
+          summary: 'Preview recurring dates',
+          description: `Checks all requested dates against cached availability without reserving them. Uses the event’s saved time zone. An optional bearer API key requires read, bookings or full scope. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION} Preview returns recurrence_not_supported while admission is off.`,
           security: routedSecurity,
           middleware: [slotsLimit, routeBodyLimit(SERIES_PREVIEW_BODY_LIMIT), seriesPreviewGate],
           request: {
@@ -1007,9 +1007,8 @@ export function publicRoutes({
           path: `${target.prefix}/{handle}/{slug}/booking-series`,
           operationId: target.team ? 'createPublicTeamBookingSeries' : 'createPublicBookingSeries',
           tags: ['Public'],
-          summary: 'Book a series (unavailable until recurring bookings are enabled)',
-          description:
-            'Books every date in the supplied preview atomically. An optional bearer API key requires bookings or full scope. New requests return recurrence_not_supported while recurring bookings are off. An exact authorized replay returns current lifecycle state and no manage capability, even while off.',
+          summary: 'Book a series',
+          description: `Books every date in the supplied preview atomically. An optional bearer API key requires bookings or full scope. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION} New requests return recurrence_not_supported while admission is off. An exact authorized replay returns current lifecycle state and no manage capability, even while off.`,
           security: routedSecurity,
           middleware: [bookLimit, routeBodyLimit(BOOKING_BODY_LIMIT)],
           request: {

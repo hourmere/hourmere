@@ -274,6 +274,7 @@ Pricing: create-event/update-event accept payment {currency,prices: [{durationMi
 For recurrence, create-event/update-event accept {timeZone,allowedPatterns,maxOccurrences} or null in JSON.
 maxOccurrences defaults to 12. A changed non-null value returns recurrence_not_supported while
 recurring bookings are disabled. slots includes eventType.recurrence when the event offers recurring bookings.
+New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless.
 series preview takes JSON with slug, exactly one of handle or teamSlug, firstLocalStart with a numeric
 UTC offset, rule {pattern,count,ordinal?,weekday?} and optional durationMinutes. It checks all dates
 without reserving time. Accepts read, bookings or full keys. While recurring bookings are off on the
@@ -285,9 +286,8 @@ recurrence_not_supported while recurring bookings are off.
 series list reads series you host in the acting organization. Pass optional JSON limit and after
 from nextAfter. series get takes exactly one of seriesId for a series you host or a private
 seriesManageToken for a booker or guest. Pass the token through JSON input, preferably stdin.
-Both commands accept read, bookings or full keys. Recurring booking admission is off in this release.
-Existing series remain readable. An empty page has no visible series. Missing or inaccessible series
-return series_not_found.
+Both commands accept read, bookings or full keys. An empty page has no visible series.
+Missing or inaccessible series return series_not_found.
 reschedule accepts the primary booker's seriesManageToken in private JSON, preferably over stdin.
 Include start, ordinal and expectedRevision from series get. The move returns manageToken: null.
 To answer a pending host request, include rescheduleRequestId; repeating the same pick returns
@@ -298,8 +298,7 @@ safely replay a pending host request. Guest capabilities cannot cancel.
 series cancel accepts bookings or full keys. Pass seriesId for a series you host or the booker's
 private seriesManageToken in JSON, preferably over stdin. Include scope (all or following),
 fromOrdinal for following only, expectedRevision from series get, and a fresh random idempotencyKey.
-reason is optional. Replay a lost response with the same input and key. Recurring booking admission
-is off in this release. Existing series can still be cancelled by their host or booker.
+reason is optional. Replay a lost response with the same input and key.
 After booking: create-event/update-event accept --success-redirect-url URL,
                --success-redirect-parameters NAME,... (empty string clears the list),
                --success-redirect-include-invitee-personal-data true|false,

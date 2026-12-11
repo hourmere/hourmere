@@ -715,8 +715,10 @@ const SeriesMemberQuery = z.object({
       'Stable occurrence number within the authorized series, starting at 1. Required with X-Series-Manage-Token.',
   }),
 })
-const manageReadSelectorDescription =
-  'Send one capability header. X-Manage-Token selects an ordinary booking or occurrence. X-Series-Manage-Token with ordinal selects the current booking for that occurrence, including after a move. Both headers together return 400 invalid_request. Existing series remain readable while admission is off.'
+export const RECURRING_BOOKING_ADMISSION_DESCRIPTION =
+  'New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless.'
+
+const manageReadSelectorDescription = `Send one capability header. X-Manage-Token selects an ordinary booking or occurrence. X-Series-Manage-Token with ordinal selects the current booking for that occurrence, including after a move. Both headers together return 400 invalid_request. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION}`
 const manageReadNotFound = error(
   'Missing or unknown capability, or missing, invalid or inaccessible series ordinal (`booking_not_found`)',
 )
@@ -756,8 +758,7 @@ const seriesCancelResult = {
   description: 'Affected and unchanged visible occurrences and the current series revision',
   content: json(BookingSeriesCancellation),
 }
-const seriesCancelBehavior =
-  'Atomically cancels eligible confirmed occurrences that have not started. Following is determined by immutable ordinals. A no-op advances the revision without sending mail. Exact retries reuse the saved affected IDs and return current state. Existing series can be cancelled while new series booking is off.'
+const seriesCancelBehavior = `Atomically cancels eligible confirmed occurrences that have not started. Following is determined by immutable ordinals. A no-op advances the revision without sending mail. Exact retries reuse the saved affected IDs and return current state. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION}`
 
 export interface BookingRoutesDeps {
   db: Db
@@ -871,9 +872,8 @@ export function bookingRoutes({
         method: 'get',
         path: '/api/v1/booking-series',
         operationId: 'listBookingSeries',
-        summary: 'List hosted series (new series booking is disabled on the instance)',
-        description:
-          'Lists series hosted by the caller in their current organization, ordered by descending series ID. API keys require read, bookings or full scope. Existing series remain readable while admission is off.',
+        summary: 'List hosted series',
+        description: `Lists series hosted by the caller in their current organization, ordered by descending series ID. API keys require read, bookings or full scope. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION}`,
         security: authenticated,
         middleware: caller,
         request: { query: ListBookingSeriesQuery },
@@ -894,9 +894,8 @@ export function bookingRoutes({
         method: 'get',
         path: '/api/v1/booking-series/manage',
         operationId: 'getManagedBookingSeries',
-        summary: 'Read a series by token (new series booking is disabled on the instance)',
-        description:
-          'A valid booker or guest capability in X-Series-Manage-Token is required. An optional bearer API key requires read, bookings or full scope and cannot substitute for the token. Existing series remain readable while admission is off.',
+        summary: 'Read a series by token',
+        description: `A valid booker or guest capability in X-Series-Manage-Token is required. An optional bearer API key requires read, bookings or full scope and cannot substitute for the token. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION}`,
         security: seriesManageSecurity,
         middleware: manageLimit,
         request: { headers: SeriesManageToken },
@@ -927,9 +926,8 @@ export function bookingRoutes({
         method: 'get',
         path: '/api/v1/booking-series/{id}',
         operationId: 'getHostBookingSeries',
-        summary: 'Read a hosted series (new series booking is disabled on the instance)',
-        description:
-          'A current host in the series organization can read the series and the current members they host. API keys require read, bookings or full scope. Existing series remain readable while admission is off.',
+        summary: 'Read a hosted series',
+        description: `A current host in the series organization can read the series and the current members they host. API keys require read, bookings or full scope. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION}`,
         security: authenticated,
         middleware: caller,
         request: { params: z.object({ id: z.string().openapi({ description: 'Series UUID' }) }) },
@@ -1400,8 +1398,7 @@ export function bookingRoutes({
         path: '/api/v1/bookings/manage/cancel',
         operationId: 'cancelManagedBooking',
         summary: 'Cancel one booking with an occurrence or series capability',
-        description:
-          'With X-Manage-Token, cancels the booking selected by that token. With the primary booker’s X-Series-Manage-Token, supply the occurrence ordinal and the latest expectedRevision in the body. This cancels only its current booking, advances the series revision once and sends the ordinary occurrence notification. Guest capabilities return 404 booking_not_found. Both headers together return 400 invalid_request. Existing series can be cancelled while admission is off. Cancelling a paid booking requests a full refund. When answering a host request, pass pendingReschedule.id as rescheduleRequestId. Replaying that cancellation returns the cancelled booking with its original reason, even if the series revision has since changed. A picked, replaced or expired request returns reschedule_request_changed. Without that request ID, a stale series revision returns series_changed. An ordinary retry of a cancelled booking returns booking_cancelled.',
+        description: `With X-Manage-Token, cancels the booking selected by that token. With the primary booker’s X-Series-Manage-Token, supply the occurrence ordinal and the latest expectedRevision in the body. This cancels only its current booking, advances the series revision once and sends the ordinary occurrence notification. Guest capabilities return 404 booking_not_found. Both headers together return 400 invalid_request. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION} Cancelling a paid booking requests a full refund. When answering a host request, pass pendingReschedule.id as rescheduleRequestId. Replaying that cancellation returns the cancelled booking with its original reason, even if the series revision has since changed. A picked, replaced or expired request returns reschedule_request_changed. Without that request ID, a stale series revision returns series_changed. An ordinary retry of a cancelled booking returns booking_cancelled.`,
         middleware: manageLimit,
         request: {
           headers: ManageMutationHeaders,
@@ -1435,8 +1432,7 @@ export function bookingRoutes({
         path: '/api/v1/bookings/manage/reschedule',
         operationId: 'rescheduleManagedBooking',
         summary: 'Reschedule one booking with an occurrence or series capability',
-        description:
-          'Cancels the booking and books the new time in one step. The new time may overlap the old one. A paid booking keeps its duration and payment without another charge or a refund. With X-Manage-Token, returns the new booking and its manage token. With the primary booker’s X-Series-Manage-Token, supply the occurrence ordinal and the latest expectedRevision in the body. This moves only that occurrence, advances the series revision and returns manageToken null. Guest capabilities return 404 booking_not_found. Both headers together return 400 invalid_request. Existing series can be moved while admission is off. Invitee moves are limited across the entire chain (default five); reaching the instance limit returns 409 `booking_reschedule_limit`, while cancellation stays available. Host moves do not consume that limit. When answering a host request, pass pendingReschedule.id as rescheduleRequestId: an identical pick replay returns the saved successor with manageToken null even if its expectedRevision is now stale; a changed answer, replaced request or expired request returns reschedule_request_changed. Without that request ID, a stale series revision returns 409 series_changed. In single-booking mode the token returned for the old booking shows the cancelled booking, so a retry after a lost response gets 409 `booking_cancelled`; tokens from booking emails open the new booking (and would move it again). Group seats require an Idempotency-Key; an exact replay returns the same successor seat without a new manage token.',
+        description: `Cancels the booking and books the new time in one step. The new time may overlap the old one. A paid booking keeps its duration and payment without another charge or a refund. With X-Manage-Token, returns the new booking and its manage token. With the primary booker’s X-Series-Manage-Token, supply the occurrence ordinal and the latest expectedRevision in the body. This moves only that occurrence, advances the series revision and returns manageToken null. Guest capabilities return 404 booking_not_found. Both headers together return 400 invalid_request. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION} Invitee moves are limited across the entire chain (default five); reaching the instance limit returns 409 \`booking_reschedule_limit\`, while cancellation stays available. Host moves do not consume that limit. When answering a host request, pass pendingReschedule.id as rescheduleRequestId: an identical pick replay returns the saved successor with manageToken null even if its expectedRevision is now stale; a changed answer, replaced request or expired request returns reschedule_request_changed. Without that request ID, a stale series revision returns 409 series_changed. In single-booking mode the token returned for the old booking shows the cancelled booking, so a retry after a lost response gets 409 \`booking_cancelled\`; tokens from booking emails open the new booking (and would move it again). Group seats require an Idempotency-Key; an exact replay returns the same successor seat without a new manage token.`,
         middleware: manageLimit,
         request: {
           headers: ManageMutationHeaders.extend({

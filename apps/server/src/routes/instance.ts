@@ -12,6 +12,7 @@ import { workflowsEnabled as areWorkflowsEnabled, type WorkflowSettings } from '
 import { createMiddleware } from 'hono/factory'
 import type { CallerEnv } from '../caller.ts'
 import { errorResponses, json, type RouteModule } from '../openapi.ts'
+import { RECURRING_BOOKING_ADMISSION_DESCRIPTION } from './bookings.ts'
 
 const PublicUrl = z.url().openapi({
   description: 'The public origin of this instance, configured by its operator',
@@ -73,10 +74,12 @@ const Instance = z
     followUpHostNotesEnabled: z.boolean().optional().openapi({
       description: 'Whether hosts may add plain-text notes to follow-up emails',
     }),
-    recurringBookingsEnabled: z.boolean().optional().openapi({
-      description:
-        'Whether recurring booking admission is enabled. Currently off. Absent on older servers.',
-    }),
+    recurringBookingsEnabled: z
+      .boolean()
+      .optional()
+      .openapi({
+        description: `Whether recurring booking admission is enabled. Absent on older servers. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION}`,
+      }),
     customRolesAvailable: z.literal(true).optional(),
     customRoleRenewalAvailable: z.literal(true).optional(),
     workflowsEnabled: z.boolean().optional().openapi({
