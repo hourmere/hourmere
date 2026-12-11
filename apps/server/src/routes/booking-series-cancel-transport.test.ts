@@ -33,7 +33,9 @@ it('publishes both cancellation writes with a private header and bounded respons
     expect(doc.paths[path]?.post).toMatchObject({
       operationId,
       security,
-      description: expect.stringContaining('while new series booking is off'),
+      description: expect.stringContaining(
+        'New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless.',
+      ),
       parameters: expect.arrayContaining([
         expect.objectContaining({ name: 'idempotency-key', in: 'header', required: true }),
       ]),
