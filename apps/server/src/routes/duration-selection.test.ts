@@ -398,7 +398,12 @@ describe.skipIf(!serverUrl)('REST meeting length selection', () => {
     async (host) => {
       await expect(
         verifyReschedule(
-          bookingCopy(["durationMinutes: c.req.valid('json').durationMinutes,", '']),
+          bookingCopy([
+            host
+              ? "durationMinutes: c.req.valid('json').durationMinutes,"
+              : 'durationMinutes: body.durationMinutes,',
+            '',
+          ]),
           host,
         ),
       ).rejects.toMatchObject({ name: 'AssertionError' })

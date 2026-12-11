@@ -581,6 +581,12 @@ describe('complete public documentation', () => {
         .match(/^### Read recurring bookings\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
         ?.trimEnd()
       expect(seriesReadPolicy).toBeDefined()
+      const memberReschedulePolicy = source
+        .match(
+          /^### Reschedule one occurrence with a series capability\n[\s\S]*?(?=\n#{1,3} )/m,
+        )?.[0]
+        ?.trimEnd()
+      expect(memberReschedulePolicy).toBeDefined()
       const seriesCancellationPolicy = source
         .match(/^### Cancel recurring bookings\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
         ?.trimEnd()
@@ -638,6 +644,8 @@ describe('complete public documentation', () => {
           seriesCreationPolicy,
           '',
           seriesReadPolicy,
+          '',
+          memberReschedulePolicy,
           '',
           seriesCancellationPolicy,
           '',
