@@ -3,6 +3,20 @@ import pg from 'pg'
 import type { DB } from './tables.ts'
 import { trackTransaction } from './transaction-context.ts'
 
+export {
+  type CalendarReplyInput,
+  type CalendarReplyPartstat,
+  type CalendarReplyResult,
+  readCalendarReplyState,
+  recordCalendarReply,
+} from './calendar-replies.ts'
+export {
+  calendarReplyEligibilityAtCreation,
+  findCalendarReplyRootByTokenDigest,
+  purgeExpiredCalendarReplyDedupe,
+  recordCalendarReplyDedupe,
+  revokeCalendarReplyEligibility,
+} from './calendar-reply-routing.ts'
 export { importedBookingCondition } from './imported-booking-condition.ts'
 export { importedBookingIds, isImportedBooking } from './imported-bookings.ts'
 export {

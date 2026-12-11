@@ -2527,6 +2527,28 @@ sending mailbox before its first SMTP invitation; later versions reuse that iden
 See [calendar invitations](https://hourmere.com/docs/notifications#calendar-invitations) for the coordinated upgrade,
 legacy compatibility, recipient policy and reply limitations.
 
+### Calendar reply persistence
+
+Migration 0213 adds an opt-in marker and a unique SHA-256 lookup digest to booking roots.
+Every existing booking and every new booking without explicit creation-time eligibility
+defaults to ineligible. Revocation keeps the digest reserved and preserves the organizer.
+The persistence helpers are available while processing stays disabled.
+
+`booking_attendee_replies` stores normalized RSVP intent for the exact booking revision
+and stable attendee, with the tenant and root recorded separately. Booking and attendee
+deletion remove the corresponding state. The receipt time is the trusted inbound time.
+The optional comment column must remain null under the current privacy policy.
+`booking_notifications` can hold a private issuance snapshot for an individual REQUEST
+recipient. It records organizer identity by digest, the invited address, the first issuance
+stamp and a separate timestamp for durable SMTP acceptance. Existing receipts have no
+issuance evidence for calendar replies. Deleting the root or attendee clears the snapshot
+from any surviving notification receipt, preserving its ordinary delivery history.
+
+`calendar_reply_dedupe` keys replay records by the SHA-256 of the exact MIME bytes and
+the SHA-256 of the exact signed envelope recipient. Each key expires 24 hours after its
+first receipt in the window. See [calendar replies by email](calendar-replies.md) for the
+ordering, authorization and retention contract.
+
 ## Host requests for another time
 
 Migration 0064 adds `booking_reschedule_requests`. A host of a confirmed future booking
