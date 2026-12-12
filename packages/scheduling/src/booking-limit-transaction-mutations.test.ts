@@ -15,6 +15,7 @@ import * as Availability from './availability.ts'
 import * as BookingChain from './booking-chain.ts'
 import * as BookingPage from './booking-page.ts'
 import * as BookingPaymentDetails from './booking-payment-details.ts'
+import * as CalendarReplyOrganizer from './calendar-reply-organizer.ts'
 import * as ChangeDeadlines from './change-deadlines.ts'
 import * as Conferences from './conferences.ts'
 import type { PublicContext } from './context.ts'
@@ -59,6 +60,7 @@ const dependencies: Record<string, object> = {
   './booking-chain.ts': BookingChain,
   './booking-page.ts': BookingPage,
   './booking-payment-details.ts': BookingPaymentDetails,
+  './calendar-reply-organizer.ts': CalendarReplyOrganizer,
   './change-deadlines.ts': ChangeDeadlines,
   './conferences.ts': Conferences,
   './errors.ts': Errors,
