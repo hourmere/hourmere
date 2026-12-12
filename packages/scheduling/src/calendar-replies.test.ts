@@ -359,6 +359,24 @@ describe.skipIf(!serverUrl)('calendar reply matching', () => {
     expect(await readCalendarReplyState(db, root)).toEqual([])
   })
 
+  it('uses the authenticated From mailbox even when the display name claims the invited address', async () => {
+    const root = await fixture()
+    await issue(root, root.bookingId, root.attendeeId, booker)
+    const raw = Buffer.from(
+      wire(
+        pass,
+        `From: "${booker}" <uninvited@example.net>`,
+        'MIME-Version: 1.0',
+        gmailReplyPart(calendar(root)),
+      ),
+    )
+    const capture = vi.fn<CaptureCalendarReplyTransition>()
+    expect(await deliver(root, raw, {}, capture)).toBe('unknown_attendee')
+    expect(await readCalendarReplyState(db, root)).toEqual([])
+    expect(capture).not.toHaveBeenCalled()
+    expect(await deliver(root)).toBe('changed')
+  })
+
   it('requires REPLY in both MIME and iTIP and rejects a recurring event', async () => {
     const root = await fixture()
     await issue(root, root.bookingId, root.attendeeId, booker)

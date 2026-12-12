@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { inspect } from 'node:util'
 import {
   type CaptureCalendarReplyTransition,
   calendarReplyEligibilityAtCreation,
@@ -63,13 +64,15 @@ function message(
   {
     from = attendeeAddress,
     authservId = trustedAuthservId,
-  }: { from?: string; authservId?: string } = {},
+    messageId,
+  }: { from?: string; authservId?: string; messageId?: string } = {},
 ) {
   return Buffer.from(
     wire(
       `Authentication-Results: ${authservId}; dmarc=pass header.from=example.net`,
       `From: <${from}>`,
       'To: unrelated@example.test',
+      ...(messageId ? [`Message-ID: <${messageId}>`] : []),
       'MIME-Version: 1.0',
       part,
     ),
@@ -78,6 +81,39 @@ function message(
 
 function reply(booking: Parameters<typeof calendar>[0]) {
   return message(gmailReplyPart(calendar(booking)))
+}
+
+function hasMailLeak(value: string, sensitive: string[]) {
+  const lower = value.toLowerCase()
+  return sensitive.some((marker) => lower.includes(marker.toLowerCase()))
+}
+
+async function findMailLeaks(db: Db, sensitive: string[]) {
+  const { rows: tables } = await sql<{ schemaname: string; tablename: string }>`
+    SELECT schemaname, tablename FROM pg_tables
+    WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
+  `.execute(db)
+  const locations = new Set<string>()
+  for (const { schemaname, tablename } of tables) {
+    const { rows } = await sql<{ fields: Record<string, unknown> }>`
+      SELECT to_jsonb(stored) AS fields FROM ${sql.id(schemaname, tablename)} AS stored
+    `.execute(db)
+    for (const { fields } of rows) {
+      for (const [column, value] of Object.entries(fields)) {
+        const location = `${schemaname}.${tablename}.${column}`
+        // The pre-reply roster and REQUEST issuance already contain this exact address.
+        if (
+          value === attendeeAddress &&
+          (location === 'public.booking_attendees.email' ||
+            location === 'public.booking_notifications.calendar_reply_address')
+        ) {
+          continue
+        }
+        if (hasMailLeak(JSON.stringify(value), sensitive)) locations.add(location)
+      }
+    }
+  }
+  return [...locations].sort()
 }
 
 describe.skipIf(!databaseUrl)('calendar reply worker', () => {
@@ -179,10 +215,16 @@ describe.skipIf(!databaseUrl)('calendar reply worker', () => {
     return { alias, bookingId, organizationId, attendeeId }
   }
 
-  function signedDelivery(raw: Buffer, envelope: string, id: string, time: Date): RequestInit {
+  function signedDelivery(
+    raw: Buffer,
+    envelope: string,
+    id: string,
+    time: Date,
+    envelopeFrom = '',
+  ): RequestInit {
     const timestamp = String(Math.floor(time.getTime() / 1_000))
     const signature = createHmac('sha256', ingressSecret)
-      .update(['v1', timestamp, id, envelope, '', sha256(raw).toString('hex')].join('\n'))
+      .update(['v1', timestamp, id, envelope, envelopeFrom, sha256(raw).toString('hex')].join('\n'))
       .digest('hex')
     return {
       method: 'POST',
@@ -191,14 +233,20 @@ describe.skipIf(!databaseUrl)('calendar reply worker', () => {
         'Hourmere-Inbound-Timestamp': timestamp,
         'Hourmere-Inbound-Delivery-Id': id,
         'Hourmere-Envelope-To': envelope,
-        'Hourmere-Envelope-From': '',
+        'Hourmere-Envelope-From': envelopeFrom,
         'Hourmere-Inbound-Signature': `v1=${signature}`,
       },
       body: raw,
     }
   }
 
-  async function spool(raw: Buffer, envelope: string, id = randomUUID(), time = receivedAt) {
+  async function spool(
+    raw: Buffer,
+    envelope: string,
+    id = randomUUID(),
+    time = receivedAt,
+    envelopeFrom = '',
+  ) {
     const app = createApp({
       checkDb: async () => {},
       authHandler: async () => new Response(null, { status: 404 }),
@@ -215,7 +263,7 @@ describe.skipIf(!databaseUrl)('calendar reply worker', () => {
     })
     const response = await app.request(
       CALENDAR_REPLIES_PATH,
-      signedDelivery(raw, envelope, id, time),
+      signedDelivery(raw, envelope, id, time, envelopeFrom),
     )
     expect(response.status).toBe(202)
     expect(await response.json()).toEqual({})
@@ -295,6 +343,32 @@ describe.skipIf(!databaseUrl)('calendar reply worker', () => {
     expect(await readCalendarReplyState(db, other)).toMatchObject([
       { partstat: 'ACCEPTED', received_at: at(86_400) },
     ])
+  })
+
+  it('rejects a signed alias and organizer paired with another root UID in the same space', async () => {
+    const routed = await fixture()
+    const other = await fixture()
+    const raw = reply({ bookingId: other.bookingId, alias: routed.alias })
+    const id = await spool(raw, routed.alias)
+
+    await run()
+
+    await expectTerminal(id, 'uid_mismatch')
+    expect(await readCalendarReplyState(db, routed)).toEqual([])
+    expect(await readCalendarReplyState(db, other)).toEqual([])
+  })
+
+  it('rejects an aligned sender whose matching attendee address was never on the roster', async () => {
+    const booking = await fixture()
+    const uninvited = 'uninvited@example.net'
+    const ics = calendar(booking).replace('Ada%2Btag@example.net', uninvited)
+    const raw = message(gmailReplyPart(ics), { from: uninvited })
+    const id = await spool(raw, booking.alias)
+
+    await run()
+
+    await expectTerminal(id, 'unknown_attendee')
+    expect(await readCalendarReplyState(db, booking)).toEqual([])
   })
 
   it.each([
@@ -477,7 +551,7 @@ describe.skipIf(!databaseUrl)('calendar reply worker', () => {
     expect(await readCalendarReplyState(db, booking)).toEqual([])
   })
 
-  it('deduplicates MTA resends across recipient case without another write or notice', async () => {
+  it('deduplicates delivery replays and MTA resends without another state write or notice', async () => {
     const booking = await fixture()
     const userId = randomUUID()
     const hostEmail = 'calendar-worker-host@example.test'
@@ -519,15 +593,47 @@ describe.skipIf(!databaseUrl)('calendar reply worker', () => {
       migrate: true,
       work: false,
     })
-    await queue.start()
+    const logSpies = (['debug', 'info', 'log', 'warn', 'error'] as const).map((method) =>
+      vi.spyOn(console, method).mockImplementation(() => {}),
+    )
     try {
+      await queue.start()
       const captureTransition = captureCalendarReplyNotice(queue, true)
-      const raw = message(gmailReplyPart(calendar(booking).replace('ACCEPTED', 'DECLINED')))
-      const original = await spool(raw, booking.alias)
+      const envelopeFrom = 'private-calendar-envelope@example.test'
+      const privateText = 'private-calendar-reply-body-canary'
+      const ics = calendar(booking)
+        .replace('ACCEPTED', 'DECLINED')
+        .replace('END:VEVENT', `COMMENT:${privateText}\r\nEND:VEVENT`)
+      const part = gmailReplyPart(ics)
+      const raw = message(part, { messageId: 'original@example.net' })
+      const token = booking.alias.slice('rsvp+'.length, booking.alias.indexOf('@'))
+      const markers = [token, attendeeAddress, envelopeFrom, privateText]
+      const sensitive = [
+        ...markers,
+        ...[...markers, token.toUpperCase()].map((marker) => Buffer.from(marker).toString('hex')),
+        raw.toString('base64'),
+      ]
+      const original = await spool(
+        raw,
+        booking.alias.toUpperCase(),
+        randomUUID(),
+        receivedAt,
+        envelopeFrom,
+      )
+      expect((await receipt(original)).encrypted_payload).toBeInstanceOf(Buffer)
+      expect(await findMailLeaks(db, sensitive)).toEqual([])
       await run({ captureTransition })
       await expectTerminal(original, 'changed')
-      const before = await readCalendarReplyState(db, booking)
-      expect(before).toMatchObject([{ partstat: 'DECLINED' }])
+
+      const readStateRow = () =>
+        db
+          .selectFrom('booking_attendee_replies')
+          .selectAll()
+          .select(sql<string>`xmin::text`.as('row_version'))
+          .where('booking_id', '=', booking.bookingId)
+          .executeTakeFirstOrThrow()
+      const before = await readStateRow()
+      expect(before).toMatchObject({ attendee_id: booking.attendeeId, partstat: 'DECLINED' })
 
       const queuedNotices = async () =>
         (
@@ -547,10 +653,25 @@ describe.skipIf(!databaseUrl)('calendar reply worker', () => {
       }
       expect(messages.map(({ to }) => to)).toEqual([hostEmail])
 
+      const terminal = await receipt(original)
+      await spool(raw, booking.alias.toUpperCase(), original, at(1), envelopeFrom)
+      await run({ time: at(1), captureTransition })
+      expect(await receipt(original)).toEqual(terminal)
+      expect(await readStateRow()).toEqual(before)
+      expect(await queuedNotices()).toEqual(queued)
+
       const resend = await spool(raw, booking.alias, randomUUID(), at(1))
       await run({ time: at(1), captureTransition })
       await expectTerminal(resend, 'duplicate')
-      expect(await readCalendarReplyState(db, booking)).toEqual(before)
+      expect(await readStateRow()).toEqual(before)
+      expect(await queuedNotices()).toEqual(queued)
+
+      // A new Message-ID changes the body digest and reaches the RSVP ordering check.
+      const rebuilt = message(part, { messageId: 'resend@example.net' })
+      const semanticResend = await spool(rebuilt, booking.alias, randomUUID(), at(2))
+      await run({ time: at(2), captureTransition })
+      await expectTerminal(semanticResend, 'duplicate')
+      expect(await readStateRow()).toEqual(before)
       expect(await queuedNotices()).toEqual(queued)
 
       // Revoking the route proves dedupe runs before matching and the RSVP watermark.
@@ -559,13 +680,33 @@ describe.skipIf(!databaseUrl)('calendar reply worker', () => {
         .set({ calendar_reply_eligible: false })
         .where('id', '=', booking.bookingId)
         .execute()
-      const afterRevocation = await spool(raw, booking.alias.toUpperCase(), randomUUID(), at(2))
-      await run({ time: at(2), captureTransition })
+      const afterRevocation = await spool(raw, booking.alias.toUpperCase(), randomUUID(), at(3))
+      await run({ time: at(3), captureTransition })
       await expectTerminal(afterRevocation, 'duplicate')
-      expect(await readCalendarReplyState(db, booking)).toEqual(before)
+      expect(await readStateRow()).toEqual(before)
       expect(await queuedNotices()).toEqual(queued)
+
+      const finalSensitive = [...sensitive, rebuilt.toString('base64')]
+      expect(await findMailLeaks(db, finalSensitive)).toEqual([])
+      expect(hasMailLeak(inspect(messages, { depth: null }), finalSensitive)).toBe(false)
+      expect(
+        logSpies.some((spy) =>
+          spy.mock.calls.some((args) => {
+            const logged = args.map((arg) => (Buffer.isBuffer(arg) ? arg.toString('utf8') : arg))
+            return hasMailLeak(
+              inspect(logged, { depth: null, maxStringLength: null }),
+              finalSensitive,
+            )
+          }),
+        ),
+        'calendar reply data appeared in application logs',
+      ).toBe(false)
     } finally {
-      await queue.stop()
+      try {
+        await queue.stop()
+      } finally {
+        for (const spy of logSpies) spy.mockRestore()
+      }
     }
   })
 

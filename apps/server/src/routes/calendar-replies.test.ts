@@ -230,6 +230,20 @@ describe.skipIf(!databaseUrl)('calendar replies adapter transport', () => {
     },
   )
 
+  it.each(['to', 'from'] as const)(
+    'rejects signed envelope %s containing an injected header continuation',
+    async (field) => {
+      const id = `envelope-injection-${field}`
+      // Model a folded header after transport unfolding. Sign the exact field so
+      // signature verification alone cannot prevent the injected content from spooling.
+      const injected = `${mailbox}\tBcc: copy@replies.example.test`
+      await expectResponse(await post(app(), signedHeaders(id, { [field]: injected })), 400, {
+        error: 'invalid_request',
+      })
+      expect(await receipt(id)).toMatchObject({ outcome: 400, encrypted_payload: null })
+    },
+  )
+
   it('accepts a case-insensitive message/rfc822 media type with parameters', async () => {
     const id = 'content-type-parameters'
     const headers = signedHeaders(id)
@@ -341,17 +355,16 @@ describe.skipIf(!databaseUrl)('calendar replies adapter transport', () => {
     await expectResponse(refused, 429, { error: 'rate_limited' })
     expect(refused.headers.get('Retry-After')).toBe('60')
     const pull = vi.fn((controller: ReadableStreamDefaultController<Uint8Array>) => {
-      controller.enqueue(oversized)
+      controller.enqueue(raw)
       controller.close()
     })
     const body = new ReadableStream<Uint8Array>({ pull }, { highWaterMark: 0 })
-    const refusedStream = await fromClient(streamedTooLarge, body)
+    const refusedStream = await fromClient(signedHeaders(id), body)
     expect(pull).not.toHaveBeenCalled()
     await expectResponse(refusedStream, 429, { error: 'rate_limited' })
     expect(refusedStream.headers.get('Retry-After')).toBe('60')
     expect((await fromClient(unauthorized, raw, '203.0.113.12')).status).toBe(401)
     expect((await fromClient(unauthorized, raw, '203.0.113.12', '203.0.113.11')).status).toBe(429)
-    await expectResponse(await fromClient(signedHeaders(id)), 429, { error: 'rate_limited' })
     expect(await receipt(id)).toBeUndefined()
     now += 60_000
     await expectResponse(await fromClient(signedHeaders(id)), 202, {})
