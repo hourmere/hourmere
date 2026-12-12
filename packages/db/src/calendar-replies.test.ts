@@ -236,6 +236,37 @@ describe.skipIf(!serverUrl)('calendar reply persistence', () => {
     ])
   })
 
+  it('keeps the last response when its booking is cancelled and ignores subsequent replies', async () => {
+    const reply = await fixture()
+    expect(await recordCalendarReply(db, reply)).toBe('changed')
+    await db
+      .updateTable('bookings')
+      .set({ status: 'cancelled', cancelled_at: receivedAt })
+      .where('id', '=', reply.bookingId)
+      .execute()
+
+    const capture = vi.fn(async () => {})
+    const later = { ...reply, partstat: 'DECLINED' as const, dtstamp: receivedAt }
+    expect(await recordCalendarReply(db, later, capture)).toBe('inactive_revision')
+    expect(capture).not.toHaveBeenCalled()
+    expect(await readCalendarReplyState(db, reply)).toMatchObject([
+      { partstat: 'ACCEPTED', dtstamp: reply.dtstamp },
+    ])
+  })
+
+  it('removes RSVP state with its attendee and requires fresh issuance for a replacement row', async () => {
+    const reply = await fixture()
+    expect(await recordCalendarReply(db, reply)).toBe('changed')
+    await db.deleteFrom('booking_attendees').where('id', '=', reply.attendeeId).execute()
+    expect(await readCalendarReplyState(db, reply)).toEqual([])
+
+    const later = { ...reply, partstat: 'DECLINED' as const, dtstamp: receivedAt }
+    expect(await recordCalendarReply(db, later)).toBe('unknown_attendee')
+    await attendee(reply.bookingId)
+    expect(await recordCalendarReply(db, later)).toBe('unissued')
+    expect(await readCalendarReplyState(db, reply)).toEqual([])
+  })
+
   it('requires the exact eligible tenant root and an issued attendee', async () => {
     const reply = await fixture()
     const otherBooking = await booking()
@@ -317,9 +348,17 @@ describe.skipIf(!serverUrl)('calendar reply persistence', () => {
     expect(await readCalendarReplyState(db, reply)).toEqual([])
     expect(await recordCalendarReply(db, { ...reply, dtstamp: earliest })).toBe('changed')
     expect(await recordCalendarReply(db, { ...reply, dtstamp: latest })).toBe('advanced')
-    expect(await recordCalendarReply(db, { ...reply, dtstamp: cutoff, receivedAt: cutoff })).toBe(
-      'advanced',
-    )
+    expect(
+      await recordCalendarReply(db, {
+        ...reply,
+        partstat: 'TENTATIVE',
+        dtstamp: cutoff,
+        receivedAt: cutoff,
+      }),
+    ).toBe('changed')
+    expect(await readCalendarReplyState(db, reply)).toMatchObject([
+      { partstat: 'TENTATIVE', dtstamp: cutoff, received_at: cutoff },
+    ])
   })
 
   it('converges concurrent writes for the same attendee to the newest valid reply', async () => {

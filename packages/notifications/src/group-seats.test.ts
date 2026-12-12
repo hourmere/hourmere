@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { createDb, type Db } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import type { MailMessage } from '@hourmere/mail'
+import { createPublicBooking } from '@hourmere/scheduling'
 import { createNotificationSnapshot } from '@hourmere/scheduling/notification-settings'
+import { createFixtures } from '@hourmere/scheduling/testing'
 import ICAL from 'ical.js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -49,31 +51,45 @@ describe.skipIf(!serverUrl)('group seat mail privacy', () => {
     await owned?.drop()
   })
   it('sends independent confirmations, cancellation and reminders with seat-only ICS and capabilities', async () => {
-    const f = await groupFixture(owned.pool)
-    await owned.pool.query(
-      'INSERT INTO auth.member ("organizationId","userId",role,"createdAt") VALUES ($1,$2,\'owner\',now())',
-      [f.organization, f.host],
-    )
-    const { slot, bookings } = await occupiedSlot(f, 2)
-    const [first, second] = bookings as [string, string]
-    await owned.pool.query('UPDATE booking_attendees SET name=$2 WHERE booking_id=$1', [
-      first,
-      'First attendee private name',
-    ])
-    await owned.pool.query('UPDATE booking_attendees SET name=$2 WHERE booking_id=$1', [
-      second,
-      'Second attendee private name',
-    ])
+    const f = createFixtures(db)
+    const host = await f.host({ timeZone: 'UTC' })
+    await f.schedule(host.userId, { timeZone: 'UTC' })
+    const slug = 'group'
+    const event = await f.eventType(host.organizationId, host.userId, { slug })
+    await db
+      .updateTable('event_types')
+      .set({ booking_mode: 'group', group_capacity: 3 })
+      .where('id', '=', event)
+      .execute()
+    const secret = 'group-seat-test-secret'
+    const enabled = {
+      db,
+      now: () => now,
+      calendarReplyOrganizer: { domain: 'replies.example.test', localPart: 'rsvp', secret },
+    }
+    async function seat(name: string, email: string) {
+      const { booking } = await createPublicBooking(enabled, {
+        handle: host.handle,
+        slug,
+        start: Temporal.Instant.from('2032-01-02T10:00:00Z'),
+        invitee: { name, email, timeZone: 'UTC' },
+      })
+      return booking.id
+    }
+    const first = await seat('First attendee private name', 'first-group-seat@example.test')
+    const second = await seat('Second attendee private name', 'second-group-seat@example.test')
     const a = await loadNotificationData(db, first)
     const b = await loadNotificationData(db, second)
-    expect(a?.hosts.map((h) => h.id)).toEqual([f.host])
-    expect(a?.booking.groupSlotId).toBe(slot)
+    const slot = a?.booking.groupSlotId
+    expect(slot).toEqual(expect.any(String))
+    expect(b?.booking.groupSlotId).toBe(slot)
+    expect(a?.hosts.map((h) => h.id)).toEqual([host.userId])
     expect(a?.attendees).toHaveLength(1)
     const messages: MailMessage[] = []
     const deps = {
       db,
       now: () => now,
-      secret: 'group-seat-test-secret',
+      secret,
       publicUrl: 'https://example.test',
       mailer: {
         senderEmail: 'sender@example.test',
@@ -99,6 +115,14 @@ describe.skipIf(!serverUrl)('group seat mail privacy', () => {
     expect(secondMail?.attachments?.[0]?.content).toContain(`UID:${second}@hourmere`)
     expectCalendarOrganizer(firstMail, 'REQUEST', deps.mailer.senderEmail)
     expectCalendarOrganizer(secondMail, 'REQUEST', deps.mailer.senderEmail)
+    expect(
+      await db
+        .selectFrom('booking_notifications')
+        .select('recipient')
+        .where('booking_id', 'in', [first, second])
+        .where('calendar_reply_attendee_id', 'is not', null)
+        .execute(),
+    ).toEqual([])
     expect(firstMail?.text).toMatch(/#token=/)
     expect(firstMail?.text.match(/#token=([^&]+)/)?.[1]).not.toBe(
       secondMail?.text.match(/#token=([^&]+)/)?.[1],

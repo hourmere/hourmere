@@ -212,12 +212,16 @@ describe.skipIf(!serverUrl)('host booking calendar replies over REST', () => {
     }
   })
 
-  it('suppresses reply state if the host membership has been lost after credential resolution', async () => {
-    const guest = await createTestUser(db, 'Former host')
-    const formerTeam = await createTestTeam(db, [{ user: guest, role: 'owner' }])
+  it('rechecks host membership and assignment when deciding who can see the response', async () => {
+    const formerHost = await createTestUser(db, 'Former host')
+    const currentHost = await createTestUser(db, 'Replacement host')
+    const formerTeam = await createTestTeam(db, [
+      { user: formerHost, role: 'member' },
+      { user: currentHost, role: 'owner' },
+    ])
     const formerBooking = await createFixtures(db).booking(
       formerTeam.id,
-      [guest.id],
+      [formerHost.id],
       '2026-11-04T10:00:00Z',
       '2026-11-04T10:30:00Z',
     )
@@ -244,17 +248,34 @@ describe.skipIf(!serverUrl)('host booking calendar replies over REST', () => {
         received_at: repliedAt,
       })
       .execute()
-    principals.set('former-host', formerTeam.as(guest))
+    principals.set('former-host', formerTeam.as(formerHost))
+    principals.set('replacement-host', formerTeam.as(currentHost))
     expect(await (await read(on, 'former-host', formerBooking)).json()).toMatchObject({
       calendarRepliesEnabled: true,
       attendees: [{ calendarReply: { status: 'declined', repliedAt } }],
     })
 
-    await db.deleteFrom('auth.member').where('organizationId', '=', formerTeam.id).execute()
+    expect((await read(on, 'replacement-host', formerBooking)).status).toBe(404)
+    await db
+      .deleteFrom('auth.member')
+      .where('organizationId', '=', formerTeam.id)
+      .where('userId', '=', formerHost.id)
+      .execute()
     const response = await read(on, 'former-host', formerBooking)
     expect(response.status).toBe(200)
     const body = HostBooking.parse(await response.json())
     expect(body.calendarRepliesEnabled).toBeUndefined()
     expect(body.attendees.map((attendee) => attendee.calendarReply)).toEqual([null])
+
+    await db
+      .updateTable('booking_hosts')
+      .set({ user_id: currentHost.id })
+      .where('booking_id', '=', formerBooking)
+      .execute()
+    expect((await read(on, 'former-host', formerBooking)).status).toBe(404)
+    expect(await (await read(on, 'replacement-host', formerBooking)).json()).toMatchObject({
+      calendarRepliesEnabled: true,
+      attendees: [{ calendarReply: { status: 'declined', repliedAt } }],
+    })
   })
 })

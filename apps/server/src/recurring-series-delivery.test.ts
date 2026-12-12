@@ -2480,17 +2480,17 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
   })
 
   it('keeps MAIL_FROM on series confirmations and companion CANCELs for delivered entries', async () => {
-    const f = await seriesFixture(3, 1, 1, false, {
-      calendarReplyOrganizer: {
-        domain: 'replies.example.test',
-        localPart: 'rsvp',
-        secret: deps().secret,
-      },
-    })
+    const calendarReplyOrganizer = {
+      domain: 'replies.example.test',
+      localPart: 'rsvp',
+      secret: deps().secret,
+    }
+    const enabled = { ...context(), calendarReplyOrganizer }
+    const f = await seriesFixture(3, 1, 1, false, { calendarReplyOrganizer })
     const first = required(f.occurrences[0])
     const guest = required(f.guests[0])
     const selector = { seriesManageToken: f.token, ordinal: 1, expectedRevision: '1' }
-    await rescheduleManagedBooking(context(), selector, {
+    await rescheduleManagedBooking(enabled, selector, {
       start: Temporal.Instant.from(first.start).add({ hours: 2 }),
     })
     refuseAddress = guest.email
@@ -2505,7 +2505,7 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
     sent.length = 0
     clock = now().add({ seconds: 10 })
     const moved = await rescheduleManagedBooking(
-      context(),
+      enabled,
       { ...selector, expectedRevision: '2' },
       { start: Temporal.Instant.from(first.start).add({ hours: 3 }) },
     )
@@ -2521,12 +2521,23 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
       const { calendar, events } = parseCalendar(message)
       expect(calendar.getFirstPropertyValue('method')).toBe('REQUEST')
       expectCalendarEvents(events, [movedOccurrence], now(), 'CONFIRMED')
+      for (const attendee of required(events[0]).getAllProperties('attendee')) {
+        expect(attendee.getParameter('rsvp')).toBe('FALSE')
+      }
     }
+    expect(
+      await db
+        .selectFrom('booking_notifications')
+        .select('recipient')
+        .where('booking_id', '=', moved.booking.id)
+        .where('calendar_reply_attendee_id', 'is not', null)
+        .execute(),
+    ).toEqual([])
 
     // Bulk cancel before the refused confirmation can retry. The guest gets calendar
     // cancellations only for the moved entry, and the summary lists every cancelled date.
     clock = now().add({ seconds: 10 })
-    await cancelManagedBookingSeries(context(), f.token, { ...all(), expectedRevision: '3' })
+    await cancelManagedBookingSeries(enabled, f.token, { ...all(), expectedRevision: '3' })
     sent.length = 0
     await startSmtp()
     await dispatch()

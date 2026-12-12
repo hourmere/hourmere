@@ -1,7 +1,8 @@
 # Calendar replies by email
 
-This is a proposed design. Today Hourmere sends calendar invitations but does not process
-calendar replies. Declining in a calendar leaves the Hourmere booking confirmed. Invitees
+Hourmere sends calendar invitations. Processing email replies is off by default and
+available for eligible invitations when enabled. Declining in a calendar leaves the
+Hourmere booking confirmed. Invitees
 cancel or reschedule through the private Hourmere management page or the email's management
 links. Existing operator guidance remains applicable.
 [Notifications](../apps/site/src/content/docs/docs/notifications.md#calendar-invitations) ·
@@ -217,6 +218,17 @@ at most one logical delivery per transition. Delivery uses the instance mail bud
 suppression list, expires 24 hours after capture, and carries only the normalized answer,
 the stored attendee name and the booking title. An uncertain SMTP handoff can still
 produce a duplicate if retried.
+
+### Connected host calendars
+
+An email reply updates Hourmere's RSVP record. Google Calendar, Microsoft Calendar
+and CalDAV copies continue to follow booking creation, rescheduling and cancellation.
+Reply processing queues no provider writes, so the response shown on a connected
+calendar may differ from the response Hourmere records.
+
+中文：邮件回复更新 Hourmere 中的出席意向。Google、Microsoft 和 CalDAV 日历副本继续随预约
+创建、改期和取消而更新。处理回复不会向连接的日历写入出席意向，因此日历上显示的状态可能
+与 Hourmere 记录的状态不同。
 
 ### MIME extraction
 

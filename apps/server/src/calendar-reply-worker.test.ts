@@ -314,10 +314,13 @@ describe.skipIf(!databaseUrl)('calendar reply worker', () => {
     const booking = await fixture(outcome === 'unissued' ? 'missing' : 'accepted')
     const ics = calendar(booking)
     let raw = reply(booking)
-    let envelope = booking.alias
     switch (outcome) {
       case 'ineligible':
-        envelope = `rsvp+unknown-route@${domain}`
+        await db
+          .updateTable('bookings')
+          .set({ calendar_reply_eligible: false })
+          .where('id', '=', booking.bookingId)
+          .execute()
         break
       case 'unauthenticated':
         raw = message(gmailReplyPart(ics), { authservId: 'mail.untrusted.example' })
@@ -355,10 +358,12 @@ describe.skipIf(!databaseUrl)('calendar reply worker', () => {
         break
     }
 
-    const id = await spool(raw, envelope)
-    await run()
+    const id = await spool(raw, booking.alias)
+    const captureTransition = vi.fn<CaptureCalendarReplyTransition>()
+    await run({ captureTransition })
     await expectTerminal(id, outcome)
     expect(await readCalendarReplyState(db, booking)).toEqual([])
+    expect(captureTransition).not.toHaveBeenCalled()
   })
 
   it('records a safe terminal failure for unreadable ciphertext', async () => {
@@ -627,7 +632,7 @@ describe.skipIf(!databaseUrl)('calendar reply worker', () => {
     expect(await readCalendarReplyState(db, second)).toHaveLength(1)
   })
 
-  it('queues a host notice when the running server enables calendar replies in its environment', async () => {
+  it('queues only a host notice with Google, Microsoft and CalDAV write-back enabled', async () => {
     const server = await startServer({
       DATABASE_URL: database.url,
       PORT: '0',
@@ -640,6 +645,11 @@ describe.skipIf(!databaseUrl)('calendar reply worker', () => {
       CALENDAR_REPLY_TRUSTED_AUTHSERV_ID: trustedAuthservId,
       SMTP_URL: 'smtp://127.0.0.1:1',
       MAIL_FROM: 'Hourmere <bookings@example.test>',
+      GOOGLE_CALENDAR_CLIENT_ID: 'synthetic-google-client',
+      GOOGLE_CALENDAR_CLIENT_SECRET: 'synthetic-google-secret',
+      MICROSOFT_CALENDAR_CLIENT_ID: 'synthetic-microsoft-client',
+      MICROSOFT_CALENDAR_CLIENT_SECRET: 'synthetic-microsoft-secret',
+      CALENDAR_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
     })
     const queue = createJobs({
       connectionString: database.url,
@@ -651,6 +661,73 @@ describe.skipIf(!databaseUrl)('calendar reply worker', () => {
       await queue.start()
       const now = new Date()
       const booking = await fixture('accepted', now)
+      for (const provider of ['google', 'microsoft', 'caldav']) {
+        const userId = randomUUID()
+        await db
+          .insertInto('auth.user')
+          .values({
+            id: userId,
+            name: provider,
+            email: `${userId}@example.test`,
+            emailVerified: false,
+          })
+          .execute()
+        await db
+          .insertInto('booking_hosts')
+          .values({ booking_id: booking.bookingId, user_id: userId })
+          .execute()
+        const connection = await db
+          .insertInto('calendar_connections')
+          .values({
+            user_id: userId,
+            provider,
+            external_account_id: provider,
+            // This fixture exercises the outbox. Unreadable credentials keep an
+            // accidental job from reaching any external transport.
+            credentials: Buffer.from('synthetic offline connection'),
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow()
+        const target = await db
+          .insertInto('calendars')
+          .values({
+            connection_id: connection.id,
+            external_id: provider,
+            name: provider,
+            access_role: provider === 'caldav' ? 'writer' : 'owner',
+            check_conflicts: false,
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow()
+        await db
+          .insertInto('booking_calendar_targets')
+          .values({ root_booking_id: booking.bookingId, user_id: userId, calendar_id: target.id })
+          .execute()
+        await db
+          .insertInto('booking_calendar_events')
+          .values({
+            booking_id: booking.bookingId,
+            calendar_id: target.id,
+            external_event_id: provider,
+          })
+          .execute()
+      }
+      const calendarState = () =>
+        Promise.all([
+          db
+            .selectFrom('booking_calendar_targets')
+            .selectAll()
+            .where('root_booking_id', '=', booking.bookingId)
+            .orderBy('calendar_id')
+            .execute(),
+          db
+            .selectFrom('booking_calendar_events')
+            .selectAll()
+            .where('booking_id', '=', booking.bookingId)
+            .orderBy('calendar_id')
+            .execute(),
+        ])
+      const originalCalendarState = await calendarState()
       const stamp = now
         .toISOString()
         .replace(/[-:]/g, '')
@@ -665,13 +742,20 @@ describe.skipIf(!databaseUrl)('calendar reply worker', () => {
       await response.json()
       await queue.enqueue(CALENDAR_REPLY_WORKER_JOB, {})
       await vi.waitFor(() => expectTerminal(id, 'changed'), { timeout: 10_000 })
-      const { rows } = await sql<{ data: { attendeeId: string; partstat: string } }>`
-        SELECT data FROM pgboss.job
-        WHERE name = 'calendar-reply-notice-v1' AND data->>'bookingId' = ${booking.bookingId}
+      const { rows } = await sql<{ name: string; data: { attendeeId: string; partstat: string } }>`
+        SELECT name, data FROM pgboss.job
+        WHERE data->>'bookingId' = ${booking.bookingId}
+           OR data->>'rootBookingId' = ${booking.bookingId}
+           OR data->>'bookingRootId' = ${booking.bookingId}
+           OR singleton_key = ${booking.bookingId}
       `.execute(db)
       expect(rows).toMatchObject([
-        { data: { attendeeId: booking.attendeeId, partstat: 'DECLINED' } },
+        {
+          name: 'calendar-reply-notice-v1',
+          data: { attendeeId: booking.attendeeId, partstat: 'DECLINED' },
+        },
       ])
+      expect(await calendarState()).toEqual(originalCalendarState)
     } finally {
       await queue.stop().finally(() => server.close())
     }
@@ -681,9 +765,11 @@ describe.skipIf(!databaseUrl)('calendar reply worker', () => {
     const booking = await fixture()
     const id = await spool(reply(booking), booking.alias)
     const pending = await receipt(id)
-    await run({ enabled: false })
+    const captureTransition = vi.fn<CaptureCalendarReplyTransition>()
+    await run({ enabled: false, captureTransition })
     expect(await receipt(id)).toEqual(pending)
     expect(await readCalendarReplyState(db, booking)).toEqual([])
+    expect(captureTransition).not.toHaveBeenCalled()
 
     const expired = await spool(reply(booking), booking.alias, randomUUID(), new Date(0))
     await notificationEmailCleanupJob({ db }).handler(

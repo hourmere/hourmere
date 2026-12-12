@@ -295,20 +295,25 @@ describe.skipIf(!process.env.DATABASE_URL)('slot host communications', () => {
   })
   it('keeps MAIL_FROM on shared host ICS until the last seat exits and cancels it', async () => {
     const f = await fixture()
-    const expectHostCalendar = (index: number, method: 'REQUEST' | 'CANCEL') => {
+    const nextSender = 'updated@sender.example.test'
+    const expectHostCalendar = (index: number, method: 'REQUEST' | 'CANCEL', sentBy?: string) => {
       const content = must(f.sent[index]?.attachments?.[0]?.content)
       const calendar = new ICAL.Component(ICAL.parse(content))
       const event = must(calendar.getAllSubcomponents('vevent')[0])
+      const organizer = must(event.getFirstProperty('organizer') ?? undefined)
       expect(calendar.getFirstPropertyValue('method')).toBe(method)
+      expect(event.getFirstPropertyValue('uid')).toBe(`group-${f.slot}@hourmere`)
       expect(
-        event.getFirstPropertyValue('organizer') === `mailto:${senderEmail}`,
+        organizer.getFirstValue() === `mailto:${senderEmail}`,
         'shared slot calendar uses MAIL_FROM',
       ).toBe(true)
+      expect(organizer.getParameter('sent-by')).toBe(sentBy)
     }
     for (const booking of f.bookings) await enqueueGroupHostMail(db, booking, f.now)
     const calendar = must((await rows(f.slot)).find((r) => r.kind === 'calendar'))
     await deliverGroupHostMail(f.deps, calendar.id)
     expectHostCalendar(0, 'REQUEST')
+    f.deps.mailer = { ...f.deps.mailer, senderEmail: nextSender }
     await db
       .updateTable('bookings')
       .set({ status: 'cancelled', cancelled_at: new Date(f.now.epochMilliseconds) })
@@ -316,7 +321,7 @@ describe.skipIf(!process.env.DATABASE_URL)('slot host communications', () => {
       .execute()
     await enqueueGroupHostMail(db, must(f.bookings[0]), f.now)
     await deliverGroupHostMail(f.deps, calendar.id)
-    expectHostCalendar(1, 'REQUEST')
+    expectHostCalendar(1, 'REQUEST', `mailto:${nextSender}`)
     expect((await rows(f.slot)).find((r) => r.kind === 'reminder')?.state).toBe('pending')
     await db
       .updateTable('bookings')
@@ -325,7 +330,7 @@ describe.skipIf(!process.env.DATABASE_URL)('slot host communications', () => {
       .execute()
     await enqueueGroupHostMail(db, must(f.bookings[1]), f.now)
     await deliverGroupHostMail(f.deps, calendar.id)
-    expectHostCalendar(2, 'CANCEL')
+    expectHostCalendar(2, 'CANCEL', `mailto:${nextSender}`)
     expect(
       (await rows(f.slot)).filter((r) => r.kind !== 'calendar').every((r) => r.state === 'skipped'),
     ).toBe(true)
