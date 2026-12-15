@@ -14,8 +14,8 @@ with that runtime; it does not import Hourmere's Node.js 26 server packages. Rep
 development and the generated-OpenAPI contract test still use Node.js 26. Test the runtime
 under Node.js 22 before uploading a version.
 
-Both `zapier-platform-core` and `zapier-platform-cli` are pinned to **19.3.0** (released
-October 30, 2026). This core release includes the multipart header fix in `form-data`
+`zapier-platform-cli` is pinned to **19.4.0** and `zapier-platform-core` to **19.3.0**
+(released October 30, 2026). This core release includes the multipart header fix in `form-data`
 4.0.6. CLI 19 uses `zapier-platform`; it removed the older `zapier` command. Dependencies are recorded in
 this package's committed `package-lock.json`. It is outside the root npm workspaces;
 root installs do not download Zapier's Platform Agreement–licensed dependencies.

@@ -1,8 +1,9 @@
 import { createRequire, registerHooks } from 'node:module'
 import { pathToFileURL } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
 
 // The n8n lint packages bundle their own TypeScript copies. Resolve every `typescript`
-// import to this package's pinned compiler; keep the official n8n rules unchanged.
+// import to this package's pinned compiler.
 const require = createRequire(import.meta.url)
 const compilerUrl = pathToFileURL(require.resolve('typescript')).href
 registerHooks({
@@ -14,8 +15,17 @@ registerHooks({
 })
 const { config } = await import('@n8n/node-cli/eslint')
 
-// The full n8n rules are active. The CLI's manifest strict flag requires the
-// unmodified scaffold config, which cannot load the compiler hook or license rule override.
+// The CLI pins rimraf 6.0.1 and brings in several minimatch 10 consumers.
+// Allow only these dev-tool fixes in the private manifest. Release packing removes them.
+const manifest = require('./package.json')
+const devPinsOnly =
+  manifest.private === true &&
+  !Object.hasOwn(manifest, 'resolutions') &&
+  isDeepStrictEqual(manifest.overrides, {
+    '@n8n/node-cli': { rimraf: '6.1.5' },
+    'minimatch@^10': '11.0.13',
+  })
+
 export default [
   ...config,
   { ignores: ['**/*.test.ts', 'scripts/**'] },
@@ -24,6 +34,7 @@ export default [
     rules: {
       // This repository's code is AGPL-3.0-only; publishing cannot relicense it to MIT.
       'n8n-nodes-base/community-package-json-license-not-default': 'off',
+      '@n8n/community-nodes/no-overrides-field': devPinsOnly ? 'off' : 'error',
     },
   },
 ]

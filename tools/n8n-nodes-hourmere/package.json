@@ -60,5 +60,11 @@
   },
   "publishConfig": {
     "registry": "https://registry.invalid/"
+  },
+  "overrides": {
+    "@n8n/node-cli": {
+      "rimraf": "6.1.5"
+    },
+    "minimatch@^10": "11.0.13"
   }
 }

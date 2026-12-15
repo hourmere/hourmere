@@ -45,6 +45,7 @@ try {
       await copyFile(join(packageDirectory, file), join(packDirectory, file))
     }
     delete manifest.private
+    delete manifest.overrides
     delete manifest.scripts.prepublishOnly
     manifest.publishConfig = { registry: 'https://registry.npmjs.org/' }
     await writeFile(join(packDirectory, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`)
@@ -86,6 +87,7 @@ try {
   const installed = join(hostModules, 'n8n-nodes-hourmere')
   const installedManifest = JSON.parse(await readFile(join(installed, 'package.json'), 'utf8'))
   assert.deepEqual(installedManifest, manifest)
+  if (releaseTarball) assert(!Object.hasOwn(installedManifest, 'overrides'))
   assert.deepEqual(installedManifest.peerDependencies, { 'n8n-workflow': '*' })
   const script = `
     const assert = require('node:assert/strict');

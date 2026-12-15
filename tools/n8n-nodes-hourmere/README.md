@@ -123,6 +123,8 @@ There is no exactly-once guarantee or historical replay. Events may arrive out o
 The package has no runtime dependencies and uses n8n's `n8n-workflow` peer. It pins
 `2.45.1` for development. The build uses `n8n-node`. Lint uses the full official
 ESLint preset with the MIT license rule disabled and warnings treated as errors.
+The private manifest allows only the reviewed development tool overrides for
+rimraf and minimatch. Release packaging removes those overrides.
 Unit tests mock HTTP and OpenAPI contract tests detect incompatible Hourmere API changes.
 [n8n node tooling](https://docs.n8n.io/connect/create-nodes/build-your-node/using-the-n8n-node-tool.md).
 
