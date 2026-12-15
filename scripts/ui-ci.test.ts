@@ -316,7 +316,9 @@ describe('UI measurement CI contract', () => {
     ['cli-compatibility', 'e6baff5e1cbf2e5b3339c961747ed5be373cc5d0b7874200d54b903f13a3e194'],
     // Shards preserve the fixture and privacy gates; the stable required job aggregates them.
     ['e2e', 'cb4f31c9aa29924d293ef531c8014df4987124efc79c905b186ca73c72298709'],
-    ['e2e-shard', 'a6b1fdd39bd8206fdb6678738a3f627bb524ac6e375a829d2ab97f8f80935033'],
+    // 20-minute limit: shard 3 needs just over 12 minutes on hosted runners (owner-approved
+    // reduction of GitHub reruns, 2026-12-15).
+    ['e2e-shard', 'f2b59ebe35156ef0846717b82c898ab69eec756912ab9c7f4ee7be8fff520c81'],
     // The running Compose app must report routing and both SSO protocols on with empty settings.
     ['docker', '5f2df25ad791f209cbc8cb2ac06e52911fcaa1c82ca6df6c7d425f69c54fee52'],
   ])('preserves required job %s and its behavior', (id, digest) => {
@@ -611,7 +613,7 @@ describe('required browser shards', () => {
     expect(job).toBeDefined()
     expect(job?.if).toBeUndefined()
     expect(job?.['continue-on-error']).toBeUndefined()
-    expect(job?.['timeout-minutes']).toBe(12)
+    expect(job?.['timeout-minutes']).toBe(20)
     expect(job?.strategy).toEqual({ 'fail-fast': false, matrix: { shard: [1, 2, 3, 4, 5, 6] } })
     expect(functionalConfig.fullyParallel).toBe(true)
     expect(job?.services?.postgres.options).not.toContain('max_connections')
