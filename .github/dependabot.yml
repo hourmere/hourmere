@@ -5,11 +5,15 @@
 # a compromised or broken release time to be caught and pulled first.
 # Not covered on purpose: the postgres image in the compose files and CI. A Postgres major
 # upgrade needs a data migration, so it is a deliberate change, not a bot pull request.
+# Version-update pull requests are switched off (open-pull-requests-limit: 0) to keep GitHub
+# Actions use low (owner decision 2026-12-15). Security alerts stay on; fixes and upgrades
+# go through the local merge gate instead. Raise the limits to switch the updates back on.
 version: 2
 updates:
   # The root covers every workspace in apps/* and packages/* through package-lock.json.
   - package-ecosystem: npm
     directory: /
+    open-pull-requests-limit: 0
     schedule:
       interval: weekly
     cooldown:
@@ -31,6 +35,7 @@ updates:
   # Standalone packages outside the root workspaces, each with its own package-lock.json.
   - package-ecosystem: npm
     directory: /tools/n8n-nodes-hourmere
+    open-pull-requests-limit: 0
     schedule:
       interval: weekly
     cooldown:
@@ -49,6 +54,7 @@ updates:
 
   - package-ecosystem: npm
     directory: /tools/zapier-hourmere
+    open-pull-requests-limit: 0
     schedule:
       interval: weekly
     cooldown:
@@ -60,6 +66,7 @@ updates:
   # Actions in .github/workflows, pinned to commit SHAs with the version in a comment.
   - package-ecosystem: github-actions
     directory: /
+    open-pull-requests-limit: 0
     schedule:
       interval: weekly
     cooldown:
@@ -72,6 +79,7 @@ updates:
   # proposes new majors only: move .node-version, engines and the image together, or close it.
   - package-ecosystem: docker
     directory: /
+    open-pull-requests-limit: 0
     schedule:
       interval: weekly
     cooldown:

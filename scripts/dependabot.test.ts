@@ -4,7 +4,7 @@ import { dirname, resolve } from 'node:path'
 import { expect, it } from 'vitest'
 import { parse } from 'yaml'
 
-// Dependabot must keep opening version updates in every npm directory. A configuration whose
+// Version updates are off by a zero pull request limit only (see below). A configuration whose
 // result is zero updates counts as updates off, whichever setting causes it. updatesOff()
 // judges each npm entry, and each fixture is the real configuration with one such change.
 // It rejects:
@@ -300,8 +300,12 @@ it('updates every committed npm lockfile on the root schedule and grouping', () 
   for (const update of npm) expect(policy(update), update.directory).toEqual(rootPolicy)
 })
 
-it('keeps version updates switched on in every npm directory', () => {
-  expect(updatesOff(config)).toEqual([])
+// Owner decision 2026-12-15: version-update pull requests stay off (limit 0) to keep GitHub
+// Actions use low; the local merge gate handles upgrades. Only the limit may switch them off.
+it('keeps version updates switched off only by the pull request limit', () => {
+  expect(updatesOff(config)).toEqual(
+    npm.map((update) => `${update.directory}: pull request limit is not positive`),
+  )
 })
 
 it.each(fixtures)('counts $name as updates off', ({ change, reason }) => {
