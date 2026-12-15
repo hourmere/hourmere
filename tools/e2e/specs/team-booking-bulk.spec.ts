@@ -223,6 +223,49 @@ test.describe('team booking bulk cancellation enabled', () => {
     expect(await app.teamBookingBulk.statuses(ids)).toEqual(['cancelled', 'cancelled', 'confirmed'])
   })
 
+  test('shows the effective end filter and each paid or departed-host exclusion', async ({
+    app,
+    page,
+  }) => {
+    const [eligible, paid] = await app.teamBookingBulk.seed(['Current host', 'Paid successor'], {
+      paidIndex: 1,
+    })
+    if (!eligible || !paid) throw new Error('Two bulk targets are required')
+    const departed = await app.teamBookingBulk.seedDepartedHost('Former host appointment')
+    const ids = [eligible.id, paid.id, departed.id]
+    await app.authorizeTeamSession()
+    const params = new URLSearchParams({
+      tab: 'past',
+      endAfter: Temporal.Now.instant().add({ hours: 24 }).toString({ smallestUnit: 'second' }),
+      status: 'confirmed',
+    })
+    await page.goto(`${app.url}${teamBookings}?${params}`)
+    await page.getByRole('button', { name: 'Select bookings to cancel' }).click()
+    await page.getByRole('button', { name: 'Select this page' }).click()
+    await page.getByRole('button', { name: 'Review cancellation' }).click()
+    const preview = page.getByRole('dialog', { name: 'Review bulk cancellation' })
+    await expect(preview).toContainText('3 selected. 1 eligible to cancel.')
+    await expect(preview).toContainText('Ends after')
+    await expect(preview).toContainText('Confirmed')
+    await expect(preview.getByText('Past', { exact: true })).toHaveCount(0)
+    const checkExclusions = async () => {
+      const entries = page.getByRole('dialog').getByRole('listitem')
+      await expect(entries.filter({ hasText: paid.title })).toContainText('Unsupported booking')
+      await expect(entries.filter({ hasText: 'Former host appointment' })).toContainText(
+        'A required host left the team',
+      )
+    }
+    await checkExclusions()
+    expect(await app.teamBookingBulk.statuses(ids)).toEqual(['confirmed', 'confirmed', 'confirmed'])
+    await preview.getByRole('button', { name: 'Cancel 1 booking', exact: true }).click()
+    const results = page.getByRole('dialog', { name: 'Bulk cancellation status' })
+    await expect(results.getByRole('status')).toContainText(
+      '1 cancelled, 0 pending, 2 skipped or failed.',
+    )
+    await checkExclusions()
+    expect(await app.teamBookingBulk.statuses(ids)).toEqual(['cancelled', 'confirmed', 'confirmed'])
+  })
+
   test('keeps selection on the newest page and abandons an old preview when filters change', async ({
     app,
     page,

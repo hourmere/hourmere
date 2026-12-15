@@ -471,15 +471,16 @@ function BookingList({
   const loadedSnapshot = useRef<LoadedBookingPages | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshError, setRefreshError] = useState<UiText | null>(null)
+  const endAfter = instant(params.get('endAfter'))
+  const endTo = instant(params.get('endTo'))
+  const customEndRange = !!(endAfter || endTo)
   const [query] = useState<Query>(() => {
     const now = new Date().toISOString()
-    const endAfter = instant(params.get('endAfter'))
-    const endTo = instant(params.get('endTo'))
     const status = params.get('status')
     return {
       from: instant(params.get('from')),
       to: instant(params.get('to')),
-      ...(endAfter || endTo
+      ...(customEndRange
         ? { endAfter, endTo }
         : tab === 'upcoming'
           ? { endAfter: now }
@@ -674,7 +675,6 @@ function BookingList({
   const source = readySource
   const shown = readyShown
   const appliedFilters: [MessageKey, string][] = [
-    ['Bookings', t(tab === 'past' ? 'Past' : tab === 'all' ? 'All bookings' : 'Upcoming')],
     [
       'Status',
       t(
@@ -687,6 +687,12 @@ function BookingList({
     ],
     ['Order', t(query.order === 'desc' ? 'Newest first' : 'Oldest first')],
   ]
+  if (!customEndRange) {
+    appliedFilters.unshift([
+      'Bookings',
+      t(tab === 'past' ? 'Past' : tab === 'all' ? 'All bookings' : 'Upcoming'),
+    ])
+  }
   for (const { name, label } of TIME_FILTERS) {
     const value = instant(params.get(name))
     if (value) appliedFilters.push([label, format.dateTime(value)])

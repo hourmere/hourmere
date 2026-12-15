@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { sql } from 'kysely'
 import type { Db } from '../../packages/db/src/index.ts'
 import type { Fixtures } from '../../packages/scheduling/src/testing.ts'
@@ -62,6 +62,29 @@ export function teamBookingBulkFixture(
         }
       }
       return rows
+    },
+    async seedDepartedHost(title: string) {
+      // Preserve the immutable host snapshot without a current team membership.
+      const departed = await fixtures.user('Former host')
+      const eventTypeId = await fixtures.eventType(team, null, {
+        title,
+        hosts: [{ userId: manager }],
+      })
+      const start = Temporal.Now.instant().add({ hours: 60 })
+      return db
+        .insertInto('bookings')
+        .values({
+          organization_id: team,
+          event_type_id: eventTypeId,
+          title,
+          source: 'api',
+          required_host_user_ids: [departed],
+          start_at: start.toString(),
+          end_at: start.add({ minutes: 30 }).toString(),
+          manage_token_hash: randomBytes(32),
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow()
     },
     async blockCancellation(id: string) {
       // A CHECK violation causes the actual worker's item transaction to roll back. The
