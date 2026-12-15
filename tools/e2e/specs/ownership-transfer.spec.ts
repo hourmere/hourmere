@@ -1,6 +1,5 @@
 import type { Locator, Page, Route } from '@playwright/test'
 import { scanA11y } from '../a11y.ts'
-import { clickPrivate } from '../keycloak/browser.ts'
 import { expect, ownerName, recipientName, test } from '../ownership-transfer-fixtures.ts'
 
 const labels = {
@@ -27,6 +26,7 @@ const labels = {
     newRole: `${recipientName} will become the team owner.`,
     boundary:
       'Personal spaces, calendars and provider connections stay with their current accounts. API keys and agent authorizations are not transferred.',
+    proof: 'Verify your identity for this ownership transfer.',
     sendMail: 'Send verification email',
     mailLink: 'Email verification link',
     verify: 'Verify email link',
@@ -55,6 +55,7 @@ const labels = {
     ownRole: '收件人接受后，你将成为管理员。',
     newRole: `${recipientName} 将成为团队所有者。`,
     boundary: '个人空间、日历和服务商连接仍归当前账户所有。API 密钥和代理授权不会转移。',
+    proof: '请验证身份以继续此次所有权转移。',
     sendMail: '发送验证邮件',
     mailLink: '邮箱验证链接',
     verify: '验证邮箱链接',
@@ -89,13 +90,26 @@ async function proveMailbox(
 ) {
   const submit = button(scope, text.continue)
   await expect(submit).toBeDisabled()
-  await button(scope, text.sendMail).click()
+  const keyboard = scope.page().keyboard
+  await expect(scope.getByRole('heading', { name: text.proof, level: 4 })).toBeFocused()
+  await keyboard.press('Tab')
+  await expect(button(scope, text.sendMail)).toBeFocused()
+  await keyboard.press('Enter')
   const input = scope.getByLabel(text.mailLink, { exact: true })
   await expect(input).toBeEnabled()
+  await expect(input).toBeFocused()
   await pasteLink(input)
-  await clickPrivate(button(scope, text.verify))
+  // Keep the pasted verification link out of any failure diagnostics.
+  try {
+    await keyboard.press('Tab')
+    await expect(button(scope, text.verify)).toBeFocused()
+    await keyboard.press('Enter')
+  } catch {
+    throw new Error('Could not reach and submit the email verification button by keyboard')
+  }
   await expect(scope.getByRole('status').filter({ hasText: text.verified })).toBeVisible()
   await expect(submit).toBeEnabled()
+  await expect(submit).toBeFocused()
   return submit
 }
 
@@ -120,6 +134,21 @@ async function auditPanel(page: Page, scope: Locator) {
   expect(
     scan.violations.filter((violation) => ['serious', 'critical'].includes(violation.impact ?? '')),
   ).toEqual([])
+}
+
+async function auditNarrowPanel(page: Page, scope: Locator) {
+  const viewport = page.viewportSize()
+  const scheme = (await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches))
+    ? 'dark'
+    : 'light'
+  await page.setViewportSize({ width: 320, height: 900 })
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expect(scope).toHaveCSS('color-scheme', colorScheme)
+    await auditPanel(page, scope)
+  }
+  await page.emulateMedia({ colorScheme: scheme })
+  if (viewport) await page.setViewportSize(viewport)
 }
 
 test('owner and recipient explicitly verify and see ownership change in their existing sessions', async ({
@@ -153,8 +182,11 @@ test('owner and recipient explicitly verify and see ownership change in their ex
     await expect(ownerPanel.getByText(text.ownRole, { exact: true })).toBeVisible()
     await expect(ownerPanel.getByRole('listitem').filter({ hasText: text.newRole })).toBeVisible()
     await expect(ownerPanel.getByText(text.boundary, { exact: true })).toBeVisible()
-    await auditPanel(owner, ownerPanel)
-    await button(ownerPanel, text.send).click()
+    if (ownerViewport.width > 320) await auditPanel(owner, ownerPanel)
+    await auditNarrowPanel(owner, ownerPanel)
+    await owner.keyboard.press('Tab')
+    await expect(button(ownerPanel, text.send)).toBeFocused()
+    await owner.keyboard.press('Enter')
     const send = await proveMailbox(ownerPanel, text, (field) =>
       transfer.pasteMailboxLink('owner', field),
     )
@@ -178,9 +210,12 @@ test('owner and recipient explicitly verify and see ownership change in their ex
     await expect(button(recipientPanel, text.decline)).toBeEnabled()
     await expect(button(recipientPanel, text.revoke)).toHaveCount(0)
     expect(await transfer.roles()).toEqual(originalRoles)
-    await auditPanel(recipient, recipientPanel)
+    await auditNarrowPanel(recipient, recipientPanel)
 
-    await button(recipientPanel, text.accept).press('Enter')
+    await recipientPanel.getByRole('heading', { name: text.region, level: 3 }).focus()
+    await recipient.keyboard.press('Tab')
+    await expect(button(recipientPanel, text.accept)).toBeFocused()
+    await recipient.keyboard.press('Enter')
     const confirm = await proveMailbox(recipientPanel, text, (field) =>
       transfer.pasteMailboxLink('recipient', field),
     )
