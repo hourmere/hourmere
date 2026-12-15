@@ -27,6 +27,8 @@ const base = 'docker-compose.yml'
 const proxy = 'docker-compose.proxy.yml'
 const image = 'docker-compose.image.yml'
 const worker = 'docker-compose.worker.yml'
+const versionWarning =
+  'Warning: HOURMERE_VERSION is set without docker-compose.image.yml in COMPOSE_FILE. Clear the version for a source install or restore the image overlay before starting.'
 const composeKeys = ['COMPOSE_FILE-EXTRA', 'COMPOSE_FILE.EXTRA', '9OTHER', 'OTHER[0]', '变量']
 const prefix =
   "# Keep these exact bytes, including quoting and whitespace.\nBETTER_AUTH_SECRET='synthetic-$literal-value'\nSMTP_URL='smtps://synthetic:pass@smtp.example.test'\n  OTHER_KEY = value # comment\n# COMPOSE_FILE=ignored.yml\n"
@@ -44,8 +46,8 @@ afterAll(() => {
   for (const directory of directories) rmSync(directory, { recursive: true, force: true })
 })
 
-function fixture(contents?: string) {
-  const directory = mkdtempSync(join(tmpdir(), 'hourmere-worker-mode-'))
+function fixture(contents?: string, directoryPrefix = 'hourmere-worker-mode-') {
+  const directory = mkdtempSync(join(tmpdir(), directoryPrefix))
   directories.push(directory)
   const scripts = join(directory, 'scripts')
   mkdirSync(scripts)
@@ -373,6 +375,7 @@ describe('private worker overlay configuration', () => {
     const setup = fixture(`COMPOSE_FILE='${base}'\n`)
     const enabled = setup.run()
     expect(enabled.status).toBe(0)
+    expect(enabled.stderr).toBe('')
     expect(enabled.stdout).toContain('unset COMPOSE_FILE HOURMERE_VERSION')
     expect(enabled.stdout).toContain(
       '# Bundled HTTPS only; omit this check in plain mode.\n  docker compose config --services | grep -qx proxy &&\n  docker compose config --services | grep -qx worker',
@@ -386,6 +389,35 @@ describe('private worker overlay configuration', () => {
     expect(disabled.stdout).toContain('./scripts/compose-up.sh -d --build --wait --remove-orphans')
   })
 
+  it.each([
+    { from: '.env', settings: "export HOURMERE_VERSION='9.8.7' # old image\n", env: {} },
+    { from: 'the shell environment', settings: '', env: { HOURMERE_VERSION: '9.8.7' } },
+  ])('warns about the version from $from for source installs', ({ settings, env }) => {
+    const setup = fixture(`${settings}COMPOSE_FILE='${base}'\n`)
+    for (const mode of ['on', 'off'] as const) {
+      const result = setup.run(mode, env)
+      expect(result.status).toBe(0)
+      expect(result.stderr).toBe(`${versionWarning}\n`)
+      expect(result.stdout).toContain('./scripts/compose-up.sh -d --build --wait')
+      expect(result.stdout).not.toContain('9.8.7')
+      expect(setup.text()).toBe(
+        `${settings}COMPOSE_FILE='${base}${mode === 'on' ? `:${worker}` : ''}'\n`,
+      )
+    }
+  })
+
+  it.each([
+    'HOURMERE_VERSION= # unset\n',
+    "HOURMERE_VERSION='9.8.7'\nHOURMERE_VERSION='' # cleared\n",
+    'HOURMERE_VERSION=""\r\n',
+    "OTHER='first\nHOURMERE_VERSION=9.8.7\nlast'\n",
+  ])('does not warn for an empty or unrelated version setting (%j)', (settings) => {
+    const setup = fixture(`${settings}COMPOSE_FILE='${base}'\n`)
+    const result = setup.run()
+    expect(result.status).toBe(0)
+    expect(result.stderr).toBe('')
+  })
+
   it.each([image, `./${image}`])(
     'omits source builds when enabling and disabling an image selection (%s)',
     (imageFile) => {
@@ -394,14 +426,26 @@ describe('private worker overlay configuration', () => {
       )
       const enabled = setup.run()
       expect(enabled.status).toBe(0)
+      expect(enabled.stderr).toBe('')
       expect(enabled.stdout).toContain('./scripts/compose-up.sh -d --wait')
       expect(enabled.stdout).not.toContain('--build')
       const disabled = setup.run('off')
       expect(disabled.status).toBe(0)
+      expect(disabled.stderr).toBe('')
       expect(disabled.stdout).toContain('./scripts/compose-up.sh -d --wait --remove-orphans')
       expect(disabled.stdout).not.toContain('--build')
     },
   )
+
+  it('detects the image overlay in a checkout path with a literal backslash', () => {
+    const setup = fixture(`COMPOSE_FILE='${base}:${image}'\n`, 'hourmere-worker-mode-\\newline-')
+    const enabled = setup.run()
+    expect(enabled.status).toBe(0)
+    expect(enabled.stderr).toBe('')
+    expect(enabled.stdout).toContain('./scripts/compose-up.sh -d --wait')
+    expect(setup.text()).toBe(`COMPOSE_FILE='${base}:${image}:${worker}'\n`)
+    expect(setup.noStaging()).toBe(true)
+  })
 
   it('decides the startup hint from the selection rather than unrelated multiline values', () => {
     const setup = fixture(

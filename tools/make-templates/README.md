@@ -28,11 +28,11 @@ the last column lists the fields an event adds to it.
 
 | Event | Make recipe | Additional payload fields |
 | --- | --- | --- |
-| `booking.created` | [Google Sheets row](booking-created-sheets.md) | None |
-| `booking.cancelled` | [Slack message](booking-cancelled-slack.md) | None |
-| `booking.rescheduled` | None | None |
-| `booking.reschedule_requested` | None | `data.requestId` |
-| `booking.reschedule_request_expired` | None | `data.requestId` |
+| `booking.created` | [Google Sheets row](booking-created-sheets.md) | `data.seriesId`, `data.seriesOrdinal` |
+| `booking.cancelled` | [Slack message](booking-cancelled-slack.md) | `data.seriesId`, `data.seriesOrdinal` |
+| `booking.rescheduled` | None | `data.seriesId`, `data.seriesOrdinal` |
+| `booking.reschedule_requested` | None | `data.requestId`, `data.seriesId`, `data.seriesOrdinal` |
+| `booking.reschedule_request_expired` | None | `data.requestId`, `data.seriesId`, `data.seriesOrdinal` |
 | `booking.attendee_no_show_changed` | None | `data.attendeeId`, `data.noShowMarkedAt`, `data.noShowMarkedBy` |
 
 To build your own scenario for another event, register only that event, reuse the

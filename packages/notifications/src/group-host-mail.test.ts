@@ -14,6 +14,7 @@ import {
 } from '@hourmere/mail'
 import { emailUserText } from '@hourmere/mail/text'
 import { getEmailBranding } from '@hourmere/scheduling'
+import ICAL from 'ical.js'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
@@ -35,6 +36,8 @@ function must<T>(value: T | undefined): T {
   if (value === undefined) throw new Error('Missing fixture')
   return value
 }
+
+const senderEmail = 'sender@example.test'
 
 function sourceCopy(change?: [string, string], bindings: Record<string, unknown> = {}) {
   let source = readFileSync('packages/notifications/src/group-host-mail.ts', 'utf8')
@@ -131,7 +134,7 @@ describe.skipIf(!process.env.DATABASE_URL)('slot host communications', () => {
       now: () => now,
       mailMaxPerHour: 0,
       mailer: {
-        senderEmail: 'sender@example.test',
+        senderEmail,
         send: async (message) => {
           sent.push(message)
         },
@@ -290,11 +293,27 @@ describe.skipIf(!process.env.DATABASE_URL)('slot host communications', () => {
     expect(f.sent).toHaveLength(2)
     expect(f.sent[1]?.attachments).toBeUndefined()
   })
-  it('survives the first seat cancellation and cancels host ICS only after the last exit', async () => {
+  it('keeps MAIL_FROM on shared host ICS until the last seat exits and cancels it', async () => {
     const f = await fixture()
+    const nextSender = 'updated@sender.example.test'
+    const expectHostCalendar = (index: number, method: 'REQUEST' | 'CANCEL', sentBy?: string) => {
+      const content = must(f.sent[index]?.attachments?.[0]?.content)
+      const calendar = new ICAL.Component(ICAL.parse(content))
+      const event = must(calendar.getAllSubcomponents('vevent')[0])
+      const organizer = must(event.getFirstProperty('organizer') ?? undefined)
+      expect(calendar.getFirstPropertyValue('method')).toBe(method)
+      expect(event.getFirstPropertyValue('uid')).toBe(`group-${f.slot}@hourmere`)
+      expect(
+        organizer.getFirstValue() === `mailto:${senderEmail}`,
+        'shared slot calendar uses MAIL_FROM',
+      ).toBe(true)
+      expect(organizer.getParameter('sent-by')).toBe(sentBy)
+    }
     for (const booking of f.bookings) await enqueueGroupHostMail(db, booking, f.now)
     const calendar = must((await rows(f.slot)).find((r) => r.kind === 'calendar'))
     await deliverGroupHostMail(f.deps, calendar.id)
+    expectHostCalendar(0, 'REQUEST')
+    f.deps.mailer = { ...f.deps.mailer, senderEmail: nextSender }
     await db
       .updateTable('bookings')
       .set({ status: 'cancelled', cancelled_at: new Date(f.now.epochMilliseconds) })
@@ -302,7 +321,7 @@ describe.skipIf(!process.env.DATABASE_URL)('slot host communications', () => {
       .execute()
     await enqueueGroupHostMail(db, must(f.bookings[0]), f.now)
     await deliverGroupHostMail(f.deps, calendar.id)
-    expect(f.sent[1]?.attachments?.[0]?.content).toContain('METHOD:REQUEST')
+    expectHostCalendar(1, 'REQUEST', `mailto:${nextSender}`)
     expect((await rows(f.slot)).find((r) => r.kind === 'reminder')?.state).toBe('pending')
     await db
       .updateTable('bookings')
@@ -311,7 +330,7 @@ describe.skipIf(!process.env.DATABASE_URL)('slot host communications', () => {
       .execute()
     await enqueueGroupHostMail(db, must(f.bookings[1]), f.now)
     await deliverGroupHostMail(f.deps, calendar.id)
-    expect(f.sent[2]?.attachments?.[0]?.content).toContain('METHOD:CANCEL')
+    expectHostCalendar(2, 'CANCEL', `mailto:${nextSender}`)
     expect(
       (await rows(f.slot)).filter((r) => r.kind !== 'calendar').every((r) => r.state === 'skipped'),
     ).toBe(true)

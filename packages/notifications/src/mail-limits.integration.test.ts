@@ -1,5 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { createDb, type Db } from '@hourmere/db'
+import {
+  createDb,
+  type Db,
+  listMailSuppressions,
+  recordCalendarReplyReceipt,
+  recordMailFeedback,
+  removeMailSuppression,
+} from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import type { Mailer, MailMessage } from '@hourmere/mail'
 import {
@@ -96,6 +103,56 @@ describe.skipIf(!serverUrl)('durable notification mail limits (real PostgreSQL)'
       .orderBy('recipient')
       .execute()
   const ledger = () => db.selectFrom('notification_email_sends').selectAll().execute()
+
+  it.each(['hard_bounce', 'complaint'] as const)(
+    'records %s suppression and delivers new booking mail after removal',
+    async (type) => {
+      const email = `${type}@example.test`
+      const at = new Date(now.epochMilliseconds)
+      await recordMailFeedback(db, {
+        requestId: randomUUID(),
+        secret: SECRET,
+        events: [
+          { providerEventId: randomUUID(), type, recipient: email, occurredAt: at, reason: null },
+        ],
+        receivedAt: at,
+      })
+      const before = await booked(false, email.toUpperCase())
+      const options = deps({ mailSuppressionEnabled: true })
+      await sendBookingNotification(options, before.id, 'confirmed')
+      expect(sent).toHaveLength(1)
+      expect(sent[0]?.to).not.toBe(email)
+      expect(await ledger()).toHaveLength(1)
+      expect(
+        (await receipts(before.id)).find((row) => row.recipient.startsWith('attendee:')),
+      ).toMatchObject({
+        outcome: 'suppressed',
+        suppression_reason: `mail_${type}`,
+        manage_token_hash: null,
+      })
+      expect(logs).toHaveLength(1)
+      expect(logs[0]).toContain(`mail_${type}`)
+      expect(logs[0]).not.toContain(email)
+
+      const disabled = await booked(false, email)
+      await sendBookingNotification(deps(), disabled.id, 'confirmed')
+      expect(sent.filter((message) => message.to === email)).toHaveLength(1)
+
+      const entry = (await listMailSuppressions(db, { limit: 10 })).find(
+        (row) => row.recipient === email,
+      )
+      expect(entry).toBeDefined()
+      expect(await removeMailSuppression(db, entry?.id as string, SECRET)).toBe(true)
+      await sendBookingNotification(options, before.id, 'confirmed')
+      expect(sent.filter((message) => message.to === email)).toHaveLength(1)
+      const after = await booked(false, email)
+      await sendBookingNotification(options, after.id, 'confirmed')
+      expect(sent.filter((message) => message.to === email)).toHaveLength(2)
+      expect(
+        (await receipts(after.id)).find((row) => row.recipient.startsWith('attendee:')),
+      ).toMatchObject({ outcome: 'sent', suppression_reason: null })
+    },
+  )
 
   it('sends the fifth normalized recipient email, then suppresses the sixth across bookings', async () => {
     await history(4, '  ADA@EXAMPLE.TEST ')
@@ -355,6 +412,182 @@ describe.skipIf(!serverUrl)('durable notification mail limits (real PostgreSQL)'
     )
     expect(await ledger()).toHaveLength(0)
     expect((await purgeNotificationEmailSends(db)).numDeletedRows).toBe(0n)
+  })
+
+  it('purges expired calendar reply dedupe keys in batches and stops between batches on abort', async () => {
+    const recipientDigest = 'a'.repeat(64)
+    await db
+      .insertInto('calendar_reply_dedupe')
+      .values(
+        Array.from({ length: 503 }, (_, index) => ({
+          body_digest: index.toString(16).padStart(64, '0'),
+          envelope_recipient_digest: recipientDigest,
+          expires_at: new Date(now.epochMilliseconds + (index < 501 ? -1 : index - 501)),
+        })),
+      )
+      .execute()
+    const keys = () =>
+      db
+        .selectFrom('calendar_reply_dedupe')
+        .select('body_digest')
+        .where('envelope_recipient_digest', '=', recipientDigest)
+        .orderBy('body_digest')
+        .execute()
+
+    const controller = new AbortController()
+    const stoppedDb = db.withPlugin({
+      transformQuery: ({ node }) => node,
+      async transformResult({ result }) {
+        if (result.numAffectedRows === 500n) controller.abort()
+        return result
+      },
+    })
+    const stoppedJob = notificationEmailCleanupJob({ db: stoppedDb, now: () => now })
+    await expect(
+      stoppedJob.handler(
+        {},
+        { id: 'synthetic-dedupe-cleanup', attempt: 1, signal: controller.signal },
+      ),
+    ).rejects.toMatchObject({ name: 'AbortError' })
+    expect(await keys()).toHaveLength(3)
+
+    const job = notificationEmailCleanupJob({ db, now: () => now })
+    await job.handler(
+      {},
+      { id: 'synthetic-dedupe-cleanup', attempt: 2, signal: new AbortController().signal },
+    )
+    expect(await keys()).toEqual([{ body_digest: (502).toString(16).padStart(64, '0') }])
+  })
+
+  it('purges feedback events outside the 37-day retention window and keeps suppressions', async () => {
+    const receivedAt = new Date(now.epochMilliseconds)
+    const cutoff = now.subtract({ hours: 37 * 24 }).epochMilliseconds
+    const requestId = randomUUID()
+    const expired = randomUUID()
+    const atCutoff = randomUUID()
+    const recent = randomUUID()
+    const email = 'feedback-cleanup@example.test'
+    await recordMailFeedback(db, {
+      requestId,
+      receivedAt,
+      secret: SECRET,
+      events: (
+        [
+          { providerEventId: expired, type: 'hard_bounce', occurredAt: new Date(cutoff - 1) },
+          { providerEventId: atCutoff, type: 'soft_bounce', occurredAt: new Date(cutoff) },
+          { providerEventId: recent, type: 'soft_bounce', occurredAt: receivedAt },
+        ] as const
+      ).map((event) => ({ ...event, recipient: email, reason: null })),
+    })
+    const job = notificationEmailCleanupJob({ db, now: () => now })
+    await job.handler(
+      {},
+      { id: 'synthetic-feedback-cleanup', attempt: 1, signal: new AbortController().signal },
+    )
+    expect(
+      (
+        await db
+          .selectFrom('mail_feedback_events')
+          .select('provider_event_id')
+          .where('provider_event_id', 'in', [expired, atCutoff, recent])
+          .execute()
+      ).map((row) => row.provider_event_id),
+    ).toEqual(expect.arrayContaining([atCutoff, recent]))
+    expect(
+      await db
+        .selectFrom('mail_feedback_events')
+        .select('provider_event_id')
+        .where('provider_event_id', '=', expired)
+        .executeTakeFirst(),
+    ).toBeUndefined()
+    expect(
+      await db
+        .selectFrom('mail_feedback_requests')
+        .select('provider_request_id')
+        .where('provider_request_id', '=', requestId)
+        .executeTakeFirst(),
+    ).toBeDefined()
+    expect(
+      await db
+        .selectFrom('mail_suppressions')
+        .select('reason')
+        .where('recipient', '=', email)
+        .executeTakeFirst(),
+    ).toEqual({ reason: 'mail_hard_bounce' })
+  })
+
+  it('purges expired calendar reply mail across batches and accepts the same delivery as new', async () => {
+    const { rows } = await owned.pool.query<{ now: Date }>('SELECT clock_timestamp() AS now')
+    const dbNow = rows[0]?.now
+    if (!dbNow) throw new Error('Database clock unavailable')
+    const expiredAt = new Date(dbNow.getTime() - 3_600_000)
+    const receivedAt = new Date(expiredAt.getTime() - 86_400_000)
+    const deliveryKey = createHash('sha256').update('synthetic-expired-calendar-delivery').digest()
+    const unexpiredKey = createHash('sha256').update('synthetic-live-calendar-delivery').digest()
+    const encryptedPayload = Buffer.from('synthetic calendar reply ciphertext')
+    const expired = {
+      received_at: receivedAt,
+      expires_at: expiredAt,
+      outcome: 202,
+      encrypted_payload: encryptedPayload,
+      next_attempt_at: receivedAt,
+    }
+    const spool = () => db.selectFrom('calendar_reply_spool').selectAll().execute()
+    await db
+      .insertInto('calendar_reply_spool')
+      .values([
+        { ...expired, delivery_key: deliveryKey },
+        ...Array.from({ length: 500 }, (_, i) => ({
+          ...expired,
+          delivery_key: createHash('sha256').update(`synthetic-calendar-backlog-${i}`).digest(),
+        })),
+      ])
+      .execute()
+    await recordCalendarReplyReceipt(db, {
+      deliveryKey: unexpiredKey,
+      receivedAt: dbNow,
+      outcome: 202,
+      encryptedPayload,
+    })
+
+    const job = notificationEmailCleanupJob({ db })
+    await job.handler(
+      {},
+      { id: 'synthetic-spool-cleanup', attempt: 1, signal: new AbortController().signal },
+    )
+    const live = {
+      delivery_key: unexpiredKey,
+      received_at: dbNow,
+      expires_at: new Date(dbNow.getTime() + 86_400_000),
+      outcome: 202,
+      encrypted_payload: encryptedPayload,
+      next_attempt_at: dbNow,
+      attempt_count: 0,
+      processing_outcome: null,
+      failure_reason: null,
+    }
+    expect(await spool()).toEqual([live])
+
+    await expect(
+      recordCalendarReplyReceipt(db, {
+        deliveryKey,
+        receivedAt: dbNow,
+        outcome: 400,
+        encryptedPayload: null,
+      }),
+    ).resolves.toBe(400)
+    expect(await spool()).toEqual(
+      expect.arrayContaining([
+        live,
+        {
+          ...live,
+          delivery_key: deliveryKey,
+          outcome: 400,
+          encrypted_payload: null,
+          next_attempt_at: null,
+        },
+      ]),
+    )
   })
 
   it('purges recurring admissions strictly older than two days in bounded batches', async () => {

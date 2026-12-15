@@ -12,7 +12,7 @@ import { serialize } from 'hono/utils/cookie'
 import { z } from 'zod'
 import { apiBodyLimit } from './body-limit.ts'
 import { createRateLimiter, rateLimitKey } from './rate-limit.ts'
-import { requireSsoEnabled, type SsoCapabilities } from './sso.ts'
+import { requireScimClaimEnabled, requireSsoEnabled, type SsoCapabilities } from './sso.ts'
 import { openSsoProviderConfiguration } from './sso-configuration.ts'
 import { delegationProofCookie, sealDelegationProof } from './sso-delegation-proof.ts'
 import { type FreshProofDeps, runWithFreshProof } from './sso-fresh-proof.ts'
@@ -20,6 +20,7 @@ import {
   bindingCookieName,
   browserBindingDigest,
   MAILBOX_PROOF_CONFIRM_PATH,
+  readBindingCookie,
   sha256,
 } from './sso-mailbox-proof.ts'
 import {
@@ -44,6 +45,9 @@ import {
 import {
   completeOidcSignIn,
   expiresDuringOidcWrite,
+  isOidcCompletionEnvelope,
+  openOidcCompletion,
+  sealOidcCompletion,
   stageOidcCompletion,
 } from './sso-oidc-completion.ts'
 import { fetchOidcDiscovery, OidcJwksCache } from './sso-oidc-jwks.ts'
@@ -69,10 +73,12 @@ import { providerRecoveryAuthority, ssoWriteContextAccess } from './sso-recovery
 import { SamlStartRefused, startSamlSignIn } from './sso-saml-start.ts'
 import {
   samlLinkOperation,
+  samlScimClaimOperation,
   samlStateCookie,
   type samlTestBinding,
   sealSamlState,
 } from './sso-saml-state.ts'
+import { lockScimClaimCandidate } from './sso-scim-claim.ts'
 import { EXPECTED_ORGANIZATION_HEADER } from './team-management.ts'
 
 export const OIDC_SIGN_IN_PATH = '/api/auth/sign-in/sso'
@@ -377,8 +383,43 @@ export async function testSsoProvider(
   })
 }
 
-export const LinkSsoAccountInput = z.strictObject({ proofAttemptId: z.uuid().optional() })
-const linkInput = z.strictObject({ providerId: providerIdSchema, revision: z.int().positive() })
+const scimClaimInput = {
+  claimIntent: z.literal('scim_enrollment').optional(),
+  scimUserId: z.uuid().optional(),
+}
+export const LinkSsoAccountInput = z.strictObject({
+  proofAttemptId: z.uuid().optional(),
+  ...scimClaimInput,
+})
+const linkInput = z.strictObject({
+  providerId: providerIdSchema,
+  revision: z.int().positive(),
+  ...scimClaimInput,
+})
+
+const claimProofSnapshot = z.strictObject({ digest: z.hex().length(64) })
+
+function claimProofCookieName(publicUrl: string, attemptId: string) {
+  const prefix = new URL(publicUrl).protocol === 'https:' ? '__Host-' : ''
+  return `${prefix}hourmere-sso-claim-${attemptId}`
+}
+
+/** Bind eligibility at challenge issuance, including an explicit absence of a candidate. */
+function claimProofDigest(
+  context: Awaited<ReturnType<typeof lockOidcLinkActor>>,
+  domain: Awaited<ReturnType<typeof lockOidcLinkDomain>>,
+  scim: Awaited<ReturnType<typeof lockScimClaimCandidate>>,
+) {
+  return sha256(
+    JSON.stringify([
+      context.member.id,
+      context.mailbox,
+      domain.id,
+      domain.generation,
+      scim?.binding ?? null,
+    ]),
+  )
+}
 
 export async function linkSsoAccount(
   deps: OidcProviderTestDeps,
@@ -405,22 +446,55 @@ export async function linkSsoAccount(
   const { db, configurationKey, publicUrl } = deps
   const snapshot = await findProvider(db, providerId, organizationId)
   const protocol = snapshot?.protocol === 'saml' ? 'saml' : 'oidc'
+  const scimResourcesEnabled = deps.capabilities.scimResourcesEnabled === true
+  const attachClaim = input.claimIntent === 'scim_enrollment'
+  if (input.scimUserId !== undefined && input.claimIntent === undefined)
+    throw new DomainError('invalid', 'invalid_request')
+  if (attachClaim) requireScimClaimEnabled(deps.capabilities, protocol)
+  const invalidClaim = () => new DomainError('invalid', completionInvalid.error)
+  const browserCookieName = bindingCookieName(publicUrl)
+  const browserDigest = () => browserBindingDigest(readBindingCookie(headers, browserCookieName))
   let authorized:
     | {
         context: Awaited<ReturnType<typeof lockOidcLinkActor>>
         claim: Awaited<ReturnType<typeof lockOidcLinkDomain>>
+        scim?: Awaited<ReturnType<typeof lockScimClaimCandidate>>
       }
     | undefined
   let endpoints: Awaited<ReturnType<typeof providerEndpoints>> | undefined
+  const requireClaimProof = (proofAttemptId: string | undefined) => {
+    const digest = browserDigest()
+    if (!authorized?.scim || !configurationKey || !snapshot || !proofAttemptId || !digest)
+      throw invalidClaim()
+    const name = claimProofCookieName(publicUrl, proofAttemptId)
+    const envelope = readBindingCookie(headers, name)
+    if (!isOidcCompletionEnvelope(envelope)) throw invalidClaim()
+    let frozen: unknown
+    try {
+      frozen = openOidcCompletion(configurationKey, snapshot, proofAttemptId, digest, envelope)
+    } catch {
+      throw invalidClaim()
+    }
+    const { context, claim, scim } = authorized
+    if (
+      claimProofSnapshot.safeParse(frozen).data?.digest !== claimProofDigest(context, claim, scim)
+    )
+      throw invalidClaim()
+  }
   try {
-    return await runWithFreshProof(
+    const result = await runWithFreshProof(
       deps,
       {
         headers,
         userId: actor.userId,
         sessionId: actor.id,
         organizationId,
-        operation: protocol === 'saml' ? samlLinkOperation : LINK_SSO_ACCOUNT,
+        operation:
+          protocol === 'saml'
+            ? attachClaim
+              ? samlScimClaimOperation
+              : samlLinkOperation
+            : LINK_SSO_ACCOUNT,
         proofMode: 'mailbox',
         input: { ...input, providerId, revision: snapshot?.revision ?? 1 },
         schema: linkInput,
@@ -431,21 +505,36 @@ export async function linkSsoAccount(
             trx,
             organizationId,
             actor,
-            deps.capabilities.scimResourcesEnabled === true,
+            scimResourcesEnabled,
+            attachClaim,
           ).catch((error) => {
             if (error instanceof OidcAttemptRefused) throw denied()
             throw error
           })
+          if (attachClaim && context.member.role !== 'member') throw denied()
           const current = await findProvider(trx, providerId, organizationId)
           if (!current || current.retiredAt) throw missing()
           requireSsoEnabled(deps.capabilities, current.protocol === 'saml' ? 'saml' : 'oidc')
           if (!current.enabled) throw missing()
           if (current.revision !== snapshot?.revision) throw changed()
           const claim = await lockOidcLinkDomain(trx, current, context.mailbox)
-          authorized = { context, claim }
+          const scim = attachClaim
+            ? await lockScimClaimCandidate(
+                trx,
+                current,
+                {
+                  userId: context.user.id,
+                  mailbox: context.mailbox,
+                  signInSource: context.session.sign_in_source,
+                },
+                input.scimUserId,
+              )
+            : undefined
+          authorized = { context, claim, scim }
         },
         ...(protocol === 'oidc' && {
           prepare: async () => {
+            if (attachClaim) requireClaimProof(input.proofAttemptId?.toLowerCase())
             if (!snapshot || !configurationKey) throw missing()
             try {
               endpoints = await providerEndpoints(snapshot, configurationKey, {
@@ -457,10 +546,10 @@ export async function linkSsoAccount(
             }
           },
         }),
-        mutate: async (trx, _input, browserBinding, mailboxProof) => {
+        mutate: async (trx, _input, browserBinding, mailboxProof, proofAttemptId) => {
           if (!snapshot || !configurationKey || !authorized || !mailboxProof)
             throw new OidcAttemptRefused()
-          const { context, claim } = authorized
+          const { context, claim, scim } = authorized
           if (context.mailbox !== mailboxProof.mailbox) throw new OidcAttemptRefused()
           const binding = {
             memberId: context.member.id,
@@ -469,14 +558,23 @@ export async function linkSsoAccount(
             mailboxDigest: sha256(mailboxProof.mailbox),
             provenAt: mailboxProof.provenAt,
             proofExpiresAt: mailboxProof.expiresAt,
+            ...(scim && { scimClaim: scim.binding }),
           }
+          if (attachClaim) requireClaimProof(proofAttemptId)
           const setCookie = authorizationBindingCookie(publicUrl, browserBinding)
           if (protocol === 'saml') {
             const { id, url } = await startSamlSignIn(
               { db: trx, configurationKey, privateTargets: deps.privateTargets ?? [], publicUrl },
               snapshot,
               browserBinding,
-              { kind: 'link', actor, deadline: mailboxProof.expiresAt },
+              scim
+                ? {
+                    kind: 'scim_enrollment',
+                    actor,
+                    deadline: mailboxProof.expiresAt,
+                    claimBinding: { ...binding, scimClaim: scim.binding },
+                  }
+                : { kind: 'link', actor, deadline: mailboxProof.expiresAt },
             )
             const cookie = samlStateCookie(publicUrl, 'link', id)
             return {
@@ -516,6 +614,36 @@ export async function linkSsoAccount(
         },
       },
     )
+    if (
+      attachClaim &&
+      result.status === 'proof_required' &&
+      result.body.attemptId !== input.proofAttemptId &&
+      configurationKey &&
+      snapshot &&
+      authorized
+    ) {
+      const { attemptId, expiresAt } = result.body
+      const name = claimProofCookieName(publicUrl, attemptId)
+      const digest = result.setCookie
+        ? browserBindingDigest(
+            result.setCookie.slice(result.setCookie.indexOf('=') + 1).split(';')[0],
+          )
+        : browserDigest()
+      if (!digest) throw new OidcAttemptRefused()
+      const { context, claim, scim } = authorized
+      const envelope = sealOidcCompletion(configurationKey, snapshot, attemptId, digest, {
+        digest: claimProofDigest(context, claim, scim),
+      })
+      const claimCookie = serialize(name, envelope, {
+        httpOnly: true,
+        sameSite: 'Strict',
+        secure: new URL(publicUrl).protocol === 'https:',
+        path: '/',
+        expires: new Date(expiresAt),
+      })
+      return { ...result, claimCookie }
+    }
+    return result
   } catch (error) {
     if (error instanceof OidcLinkDomainUnverified)
       throw new DomainError('conflict', 'sso_domain_unverified')
@@ -937,7 +1065,7 @@ export function oidcSignInRoutes(deps: OidcSignInDeps): OidcSignInModule {
         const name = resultCookieName(id)
         const pending = { id, browserBinding: getCookie(c, cookie), envelope: getCookie(c, name) }
         const link = await completeOidcLink(
-          { db, configurationKey, scimResourcesEnabled, scimClaims },
+          { db, configurationKey, scimResourcesEnabled },
           pending,
           () => deps.readSession(c.req.raw.headers),
         )

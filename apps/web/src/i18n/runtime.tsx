@@ -194,7 +194,7 @@ function useLanguagePreference(override?: {
   }
 }
 
-/** An initial wait covers both profile resolution and the catalogue it selects. */
+/** Wait for profile settings, with a bounded wait for the initial translation catalogue. */
 export function CatalogueBoundary({
   children,
   fallback,
@@ -244,7 +244,7 @@ export function CatalogueBoundary({
     return () => clearTimeout(timeout)
   }, [revealed])
   const value = { locale, pending: status === 'pending' }
-  const content = revealed || !waiting ? children : fallback
+  const content = !awaitingProfile && (revealed || !waiting) ? children : fallback
   return import.meta.env.HOURMERE_E2E_PSEUDO === '1' ? (
     <PseudoLocaleBoundary value={value}>{content}</PseudoLocaleBoundary>
   ) : (

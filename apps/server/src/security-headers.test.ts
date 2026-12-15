@@ -230,6 +230,23 @@ describe('security headers', () => {
     }
   })
 
+  it('keeps the series manage page private', async () => {
+    for (const path of [
+      '/series/manage',
+      '/SERIES/manage/',
+      '/series/manage//',
+      '/%73eries/%6danage',
+    ]) {
+      const response = await app.request(path)
+      expect(securityHeadersOf(response)).toEqual({ ...APP_PAGE, referrer: 'no-referrer' })
+      expect(response.headers.get('Cache-Control')).toBe('no-store')
+      expect(response.headers.get('X-Robots-Tag')).toBe('noindex, nofollow')
+    }
+    expect((await app.request('/series/intro')).headers.get('Referrer-Policy')).toBe(
+      'strict-origin-when-cross-origin',
+    )
+  })
+
   it('keeps the default referrer policy for join and sign-in navigation', async () => {
     const invitationId = '00000000-0000-4000-8000-000000000071'
     const next = `/app/join?invitationId=${invitationId}`

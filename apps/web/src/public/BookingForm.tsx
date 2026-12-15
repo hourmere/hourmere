@@ -57,6 +57,7 @@ interface BookingFormProps {
   /** Visible explanation when a preview has disabled submission. */
   submissionDisabledBy?: string
   paid?: boolean
+  series?: boolean
 }
 
 /** Client-side checks, by field id; empty when the form may be sent. */
@@ -113,6 +114,7 @@ export function BookingForm({
   onSubmit,
   submissionDisabledBy,
   paid = false,
+  series = false,
 }: BookingFormProps) {
   const { t, ui, uiText, locale } = useI18n()
 
@@ -397,7 +399,9 @@ export function BookingForm({
         >
           {paid
             ? t(submitting ? 'Starting Checkout…' : 'Continue to payment')
-            : t(submitting ? 'Booking…' : 'Confirm booking')}
+            : series
+              ? t(submitting ? 'Booking series…' : 'Confirm series')
+              : t(submitting ? 'Booking…' : 'Confirm booking')}
         </button>
       </BookingFormActions>
     </form>

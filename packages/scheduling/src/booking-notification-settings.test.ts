@@ -1126,7 +1126,10 @@ describe.skipIf(!serverUrl)('booking notification settings storage', () => {
 
   it('detects removal of root snapshot persistence with a real assertion failure', async () => {
     const copy = await sourceCopy<BookingModule>('bookings.ts', BOOKING_EXPORTS, [
-      'notification_snapshot: JSON.stringify(b.notificationSnapshot),',
+      `notification_snapshot: JSON.stringify({
+        ...b.notificationSnapshot,
+        ...(replyOrganizer && { calendarReplyOrganizer: replyOrganizer.protectedOrganizer }),
+      }),`,
       'notification_snapshot: null,',
     ])
     await expect(verifySnapshotAndReplay(copy)).rejects.toMatchObject({ name: 'AssertionError' })

@@ -28,7 +28,7 @@ function safeUrl(value: unknown): string | undefined {
   }
 }
 
-function bookingLocationUrl(location: NonNullable<Booking['location']>): string | undefined {
+export function bookingLocationUrl(location: NonNullable<Booking['location']>): string | undefined {
   switch (location.kind) {
     case 'microsoft_teams':
       return location.status === 'ready'

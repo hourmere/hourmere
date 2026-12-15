@@ -97,6 +97,110 @@ describe('scope interface parity guard', () => {
     expect(apiKeyScopeParityErrors(inventory())).toEqual([])
   })
 
+  it('classifies both series preview POSTs and MCP modes as booking reads', () => {
+    for (const [mode, path] of [
+      ['personal', '/api/v1/public/{handle}/{slug}/series-preview'],
+      ['team', '/api/v1/public/teams/{handle}/{slug}/series-preview'],
+    ]) {
+      expect(API_KEY_REST_OPERATIONS.find((row) => row.id === `POST ${path}`)).toMatchObject({
+        operationClass: 'booking_read',
+        authentication: 'optional_key',
+        allowedScopes: ['full', 'read', 'bookings'],
+      })
+      expect(
+        API_KEY_MCP_OPERATIONS.find(
+          (row) => row.tool === 'preview_booking_series' && row.mode === mode,
+        ),
+      ).toMatchObject({
+        operationClass: 'booking_read',
+        allowedScopes: ['full', 'read', 'bookings'],
+      })
+    }
+  })
+
+  it('classifies both series creation POSTs and MCP modes as booking writes', () => {
+    for (const [mode, path] of [
+      ['personal', '/api/v1/public/{handle}/{slug}/booking-series'],
+      ['team', '/api/v1/public/teams/{handle}/{slug}/booking-series'],
+    ]) {
+      expect(API_KEY_REST_OPERATIONS.find((row) => row.id === `POST ${path}`)).toMatchObject({
+        operationClass: 'booking_write',
+        authentication: 'optional_key',
+        allowedScopes: ['full', 'bookings'],
+      })
+      expect(
+        API_KEY_MCP_OPERATIONS.find(
+          (row) => row.tool === 'create_booking_series' && row.mode === mode,
+        ),
+      ).toMatchObject({
+        operationClass: 'booking_write',
+        allowedScopes: ['full', 'bookings'],
+        rest: [`POST ${path}`],
+      })
+    }
+  })
+
+  it('classifies series reads and preserves the managed route capability boundary', () => {
+    for (const [tool, mode, path, authentication] of [
+      ['list_booking_series', undefined, '/api/v1/booking-series', 'key'],
+      ['get_booking_series', 'host', '/api/v1/booking-series/{id}', 'key'],
+      ['get_booking_series', 'seriesManageToken', '/api/v1/booking-series/manage', 'optional_key'],
+    ] as const) {
+      const operation = `GET ${path}`
+      const allowedScopes = ['full', 'read', 'bookings']
+      expect(API_KEY_REST_OPERATIONS.find(({ id }) => id === operation)).toMatchObject({
+        operationClass: 'booking_read',
+        authentication,
+        allowedScopes,
+      })
+      expect(
+        API_KEY_MCP_OPERATIONS.find((row) => row.tool === tool && row.mode === mode),
+      ).toMatchObject({
+        operationClass: 'booking_read',
+        allowedScopes,
+        rest: [operation],
+      })
+    }
+  })
+
+  it('classifies both series cancellation POSTs and MCP modes as booking writes', () => {
+    for (const [mode, path, authentication] of [
+      ['host', '/api/v1/booking-series/{id}/cancel', 'key'],
+      ['seriesManageToken', '/api/v1/booking-series/manage/cancel', 'optional_key'],
+    ]) {
+      const operation = `POST ${path}`
+      const allowedScopes = ['full', 'bookings']
+      expect(API_KEY_REST_OPERATIONS.find(({ id }) => id === operation)).toMatchObject({
+        operationClass: 'booking_write',
+        authentication,
+        allowedScopes,
+      })
+      expect(
+        API_KEY_MCP_OPERATIONS.find(
+          (row) => row.tool === 'cancel_booking_series' && row.mode === mode,
+        ),
+      ).toMatchObject({ operationClass: 'booking_write', allowedScopes, rest: [operation] })
+    }
+  })
+
+  it.each(['reschedule', 'cancel'])(
+    'maps series occurrence %s to the managed booking write',
+    (action) => {
+      const operation = `POST /api/v1/bookings/manage/${action}`
+      const allowedScopes = ['full', 'bookings']
+      expect(API_KEY_REST_OPERATIONS.find(({ id }) => id === operation)).toMatchObject({
+        operationClass: 'booking_write',
+        authentication: 'optional_key',
+        allowedScopes,
+      })
+      expect(
+        API_KEY_MCP_OPERATIONS.find(
+          (row) => row.tool === `${action}_booking` && row.mode === 'seriesManageToken',
+        ),
+      ).toMatchObject({ operationClass: 'booking_write', allowedScopes, rest: [operation] })
+    },
+  )
+
   it('rejects an unclassified REST route', () => verifyMissingRoute(apiKeyScopeParityErrors))
   it('rejects a plain Hono write without OpenAPI registration', () =>
     verifyUndocumentedWrite(apiKeyScopeParityErrors))

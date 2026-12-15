@@ -383,7 +383,12 @@ function Shell() {
               </ul>
               <IntegrationNav pathname={pathname} />
             </nav>
-            <AccountMenu user={me.user} confirmLeave={confirmLeave} onSignOut={handleSignOut} />
+            <AccountMenu
+              user={me.user}
+              compact={compact}
+              confirmLeave={confirmLeave}
+              onSignOut={handleSignOut}
+            />
           </div>
         </div>
         <main

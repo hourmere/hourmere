@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { EVENT_TYPE_RULE_BOUNDS, getAvailableSlots } from '@hourmere/core'
 import { createDb, type Db } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
@@ -9,9 +10,13 @@ import {
   type EventTypeInput,
   getEventType,
   listEventTypes,
+  setEventTypeNotifications,
   updateEventType,
 } from './event-types.ts'
 import { DEFAULT_NOTIFICATIONS } from './notification-settings.ts'
+import { createPublicBookingSeries } from './recurring-creation.ts'
+import type { EventRecurrenceInput } from './recurring-event-settings.ts'
+import { expandRecurringRule, type RecurringRule } from './recurring-rules.ts'
 import { createSchedule, deleteSchedule } from './schedules.ts'
 import {
   createTestTeam,
@@ -74,6 +79,155 @@ describe.skipIf(!serverUrl)('event type service', () => {
       .select(['user_id', 'schedule_id'])
       .where('event_type_id', '=', eventTypeId)
       .execute()
+
+  describe('recurring booking settings', () => {
+    const recurrence: EventRecurrenceInput = {
+      timeZone: 'UTC',
+      allowedPatterns: ['weekly', 'monthly_weekday'],
+    }
+    const saved = { ...recurrence, maxOccurrences: 12 }
+    const revision = async (id: string) =>
+      (
+        await db
+          .selectFrom('event_types')
+          .select('recurrence_revision')
+          .where('id', '=', id)
+          .executeTakeFirstOrThrow()
+      ).recurrence_revision
+
+    it('preserves normalized settings on equivalent and cosmetic edits and advances only under changed admission policy', async () => {
+      const owner = personal(await createTestUser(db))
+      const enabled = { ...owner, recurringBookingsEnabled: true }
+      const created = await createEventType(enabled, input({ recurrence }))
+      expect(created.recurrence).toEqual(saved)
+      const original = BigInt(await revision(created.id))
+
+      expect(
+        await updateEventType(owner, created.id, {
+          title: 'New name',
+          recurrence: { timeZone: 'utc', allowedPatterns: ['monthly_weekday', 'weekly'] },
+          durationMinutes: created.durationMinutes,
+        }),
+      ).toMatchObject({ recurrence: saved, title: 'New name' })
+      expect(BigInt(await revision(created.id))).toBe(original)
+
+      await updateEventType(owner, created.id, { minimumNoticeMinutes: 30 })
+      expect(BigInt(await revision(created.id))).toBe(original + 1n)
+      await setEventTypeNotifications(owner, created.id, { reminders: [], followUps: [] })
+      expect(BigInt(await revision(created.id))).toBe(original + 2n)
+      const cleared = await updateEventType(owner, created.id, { recurrence: null })
+      expect(cleared.recurrence).toBeNull()
+      expect(BigInt(await revision(created.id))).toBe(original + 3n)
+
+      await updateEventType(owner, created.id, { recurrence: null })
+      expect(BigInt(await revision(created.id))).toBe(original + 3n)
+    })
+
+    it('rejects invalid recurrence and incompatible paid and group settings without changing a saved event', async () => {
+      const owner = personal(await createTestUser(db))
+      const enabled = {
+        ...owner,
+        recurringBookingsEnabled: true,
+        paidBookingAvailability: 'available' as const,
+      }
+      const event = await createEventType(enabled, input({ recurrence }))
+      const group = input({ bookingMode: 'group', groupCapacity: 6, slug: 'group' })
+      const payment = {
+        currency: 'usd' as const,
+        prices: [{ durationMinutes: 30, amountMinor: 1000 }],
+      }
+      const paid = input({ payment, slug: 'paid' })
+      for (const unsupported of [paid, group]) {
+        await expect(
+          createEventType(enabled, { ...unsupported, recurrence }),
+        ).rejects.toMatchObject({
+          code: 'recurrence_not_supported',
+          field: 'recurrence',
+        })
+        // An explicit null remains compatible with non-series events.
+        const ordinary = await createEventType(
+          { ...enabled, recurringBookingsEnabled: false },
+          { ...unsupported, recurrence: null },
+        )
+        expect(ordinary.recurrence).toBeNull()
+        await expect(updateEventType(enabled, ordinary.id, { recurrence })).rejects.toMatchObject({
+          code: 'recurrence_not_supported',
+          field: 'recurrence',
+        })
+      }
+      for (const bad of [
+        { ...recurrence, timeZone: '+01:00' },
+        { ...recurrence, allowedPatterns: ['weekly', 'weekly'] as const },
+        { ...recurrence, maxOccurrences: 13 },
+      ]) {
+        await expect(
+          updateEventType(enabled, event.id, {
+            recurrence: { ...bad, allowedPatterns: [...bad.allowedPatterns] },
+          }),
+        ).rejects.toMatchObject({ code: 'invalid_recurrence', field: 'recurrence' })
+      }
+      expect(await getEventType(owner, event.id)).toEqual(event)
+      const converted = await updateEventType(enabled, event.id, { payment, recurrence: null })
+      expect(converted).toMatchObject({ payment, recurrence: null })
+    })
+
+    it('rejects committing the preview of a series after a configuration edit', async () => {
+      const user = await createTestUser(db)
+      const now = () => Temporal.Instant.from('2026-11-01T00:00Z')
+      const ctx = { ...testContext(db, user.principal, now), recurringBookingsEnabled: true }
+      const handle = 'recurrence-revision'
+      await db
+        .insertInto('profiles')
+        .values({ user_id: user.id, handle, time_zone: 'UTC' })
+        .execute()
+      await createSchedule(ctx, {
+        name: 'Series hours',
+        timeZone: 'UTC',
+        weeklyHours: { monday: [{ start: '09:00', end: '17:00' }] },
+      })
+      const event = await createEventType(ctx, input({ recurrence }))
+      const firstLocalStart = '2026-11-02T09:00+00:00'
+      const rule = { pattern: 'weekly', count: 2 } satisfies RecurringRule
+      const occurrences = expandRecurringRule({
+        firstLocalStart,
+        rule,
+        timeZone: 'UTC',
+        durationMinutes: 30,
+        now: now(),
+      }).map(({ ordinal, localStart, start, end, offset }) => ({
+        ordinal,
+        localStart,
+        start: start?.toString() ?? null,
+        end: end?.toString() ?? null,
+        offset,
+      }))
+      const expectedPreview = {
+        eventRevision: await revision(event.id),
+        timeZone: 'UTC',
+        rule,
+        durationMinutes: 30,
+        occurrences,
+      }
+
+      await updateEventType(ctx, event.id, { minimumNoticeMinutes: 30 })
+      const error = await domainError(() =>
+        createPublicBookingSeries(
+          ctx,
+          {
+            handle,
+            slug: event.slug,
+            rule,
+            firstLocalStart,
+            invitee: { name: 'Invitee', email: 'series@example.test', timeZone: 'UTC' },
+            idempotencyKey: randomUUID(),
+            expectedPreview,
+          },
+          { recurringBookingsEnabled: true, actorDigest: Buffer.alloc(32, 1) },
+        ),
+      )
+      expect(error).toMatchObject({ code: 'series_changed' })
+    })
+  })
 
   describe('booking limits', () => {
     it('persists all limits on create, read and list, preserves omitted fields and clears nulls', async () => {
@@ -367,6 +521,7 @@ describe.skipIf(!serverUrl)('event type service', () => {
         waitlist: { enabled: false },
         payment: null,
         paymentAvailability: 'stripe_not_configured',
+        recurrence: null,
         isActive: true,
         isHidden: false,
         allowGuests: false,

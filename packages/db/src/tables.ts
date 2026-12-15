@@ -256,6 +256,7 @@ export interface AuthSession {
   expiresAt: Timestamp;
   id: Generated<string>;
   ipAddress: string | null;
+  sign_in_source: Generated<string>;
   token: string;
   updatedAt: Timestamp;
   userAgent: string | null;
@@ -279,6 +280,18 @@ export interface AuthVerification {
   identifier: string;
   updatedAt: Generated<Timestamp>;
   value: string;
+}
+
+export interface BookingAttendeeReplies {
+  attendee_id: string;
+  booking_id: string;
+  booking_root_id: string;
+  comment: string | null;
+  dtstamp: Timestamp;
+  organization_id: string;
+  partstat: string;
+  received_at: Timestamp;
+  sequence: number;
 }
 
 export interface BookingAttendees {
@@ -401,6 +414,14 @@ export interface BookingNotificationConferenceContext {
 export interface BookingNotifications {
   booking_id: string;
   calendar_attached: boolean | null;
+  calendar_reply_address: string | null;
+  calendar_reply_attendee_id: string | null;
+  calendar_reply_booking_root_id: string | null;
+  calendar_reply_issued_at: Timestamp | null;
+  calendar_reply_organization_id: string | null;
+  calendar_reply_organizer_digest: string | null;
+  calendar_reply_sequence: number | null;
+  calendar_reply_smtp_accepted_at: Timestamp | null;
   created_at: Generated<Timestamp>;
   kind: string;
   manage_token_hash: Buffer | null;
@@ -437,6 +458,8 @@ export interface BookingRouting {
 
 export interface Bookings {
   api_key_id: string | null;
+  calendar_reply_eligible: Generated<boolean>;
+  calendar_reply_token_digest: string | null;
   cancel_cutoff_minutes: number | null;
   cancel_reason: string | null;
   cancelled_api_key_id: string | null;
@@ -630,6 +653,24 @@ export interface CalendarOauthStates {
   state_hash: string;
   user_id: string;
   verifier: Buffer;
+}
+
+export interface CalendarReplyDedupe {
+  body_digest: string;
+  envelope_recipient_digest: string;
+  expires_at: Timestamp;
+}
+
+export interface CalendarReplySpool {
+  attempt_count: Generated<number>;
+  delivery_key: Buffer;
+  encrypted_payload: Buffer | null;
+  expires_at: Timestamp;
+  failure_reason: string | null;
+  next_attempt_at: Timestamp | null;
+  outcome: number;
+  processing_outcome: string | null;
+  received_at: Timestamp;
 }
 
 export interface Calendars {
@@ -1023,6 +1064,26 @@ export interface InvitationEmailRequests {
   recipient_hash: Buffer;
   requested_at: Timestamp;
   user_id: string | null;
+}
+
+export interface MailFeedbackEvents {
+  cleared: Generated<boolean>;
+  event_type: string;
+  occurred_at: Timestamp;
+  provider_event_id: string;
+  reason: string | null;
+  recipient_hash: Buffer;
+}
+
+export interface MailFeedbackRequests {
+  provider_request_id: string;
+}
+
+export interface MailSuppressions {
+  id: Generated<string>;
+  reason: string;
+  recipient: string;
+  suppressed_at: Timestamp;
 }
 
 export interface McpOauthClientActivity {
@@ -1427,6 +1488,8 @@ export interface ScimConnections {
   created_at: Generated<Timestamp>;
   id: Generated<string>;
   organization_id: string;
+  sso_binding_revision: Generated<number>;
+  sso_provider_id: string | null;
 }
 
 export interface ScimGroups {
@@ -1544,12 +1607,14 @@ export interface ScimUserClaims {
   invalidated_at: Timestamp | null;
   invitation_id: string | null;
   organization_id: string;
+  purpose: string | null;
   scim_user_id: string;
   work_email: string;
 }
 
 export interface ScimUsers {
   active: Generated<boolean>;
+  admission_revision: Generated<number>;
   connection_id: string;
   cost_center: string | null;
   created_at: Generated<Timestamp>;
@@ -2143,6 +2208,7 @@ export interface DB {
   "auth.session": AuthSession;
   "auth.user": AuthUser;
   "auth.verification": AuthVerification;
+  booking_attendee_replies: BookingAttendeeReplies;
   booking_attendees: BookingAttendees;
   booking_calendar_events: BookingCalendarEvents;
   booking_calendar_targets: BookingCalendarTargets;
@@ -2165,6 +2231,8 @@ export interface DB {
   calendar_connections: CalendarConnections;
   calendar_microsoft_changes: CalendarMicrosoftChanges;
   calendar_oauth_states: CalendarOauthStates;
+  calendar_reply_dedupe: CalendarReplyDedupe;
+  calendar_reply_spool: CalendarReplySpool;
   calendars: Calendars;
   conference_connections: ConferenceConnections;
   conference_oauth_states: ConferenceOauthStates;
@@ -2194,6 +2262,9 @@ export interface DB {
   import_sources: ImportSources;
   invitation_deliveries: InvitationDeliveries;
   invitation_email_requests: InvitationEmailRequests;
+  mail_feedback_events: MailFeedbackEvents;
+  mail_feedback_requests: MailFeedbackRequests;
+  mail_suppressions: MailSuppressions;
   mcp_oauth_client_activity: McpOauthClientActivity;
   mcp_oauth_grants: McpOauthGrants;
   mcp_oauth_intents: McpOauthIntents;

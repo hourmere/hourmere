@@ -23,6 +23,7 @@ import { dateTimeFormatter } from '../../time-preferences.ts'
 import type * as eventFunctions from './event-type-form.ts'
 import * as notificationFunctions from './notifications-form.ts'
 import * as paymentFunctions from './payment-form.ts'
+import * as recurrenceFunctions from './recurrence-form.ts'
 import type { WaitlistEditor } from './WaitlistEditor.tsx'
 
 const form = readFileSync('apps/web/src/pages/event-types/event-type-form.ts', 'utf8')
@@ -67,6 +68,7 @@ const buildForm = (source: string) =>
       singleLineProblem,
       ...notificationFunctions,
       ...paymentFunctions,
+      ...recurrenceFunctions,
       isPaidEventSupported,
     },
   )
@@ -410,9 +412,11 @@ describe('waitlist editor production-source mutation controls', () => {
     ['en', eligibilityMessage],
     ['zh-CN', '候补名单仅适用于只有一位主持人的一对一活动类型（不含轮询和集体活动）。'],
   ])('detects incomplete eligibility guidance in the %s catalogue', (locale, expected) => {
-    const source = readFileSync(`apps/web/src/i18n/catalogues/${locale}/admin.ts`, 'utf8')
+    const source = readFileSync(`apps/web/src/i18n/catalogues/${locale}/admin/waitlist.ts`, 'utf8')
     const assertCatalogue = (source: string) =>
-      expect(copy<Record<string, string>>(source, 'admin', {})[eligibilityMessage]).toBe(expected)
+      expect(copy<Record<string, string>>(source, 'waitlist', {})[eligibilityMessage]).toBe(
+        expected,
+      )
     assertCatalogue(source)
     expect(() =>
       assertCatalogue(

@@ -5,8 +5,9 @@ import {
   type CalDavPrivateTarget,
   type CalDavRequest,
   type CalDavTransport,
-  calDavUrl,
+  calDavCredentialScope,
   redactCalDavRequest,
+  resolveCalDavUrl,
   sendCalDav,
 } from './caldav-transport.ts'
 
@@ -46,7 +47,7 @@ export function createCalDavWriteClient(
     allowedOrigins?: readonly string[]
   } = {},
 ): CalDavWriteClient {
-  const privateTargets = (options.privateTargets ?? []).map((target) =>
+  const configuredTargets = (options.privateTargets ?? []).map((target) =>
     Object.freeze({ ...target }),
   )
   const allowedOrigins = [...(options.allowedOrigins ?? [])]
@@ -62,20 +63,14 @@ export function createCalDavWriteClient(
       ...(outerSignal ? [outerSignal] : []),
       AbortSignal.timeout(30_000),
     ])
-    const server = calDavUrl(credentials.serverUrl, privateTargets)
-    const origins = new Set([new URL(server).origin, ...allowedOrigins])
-    function resolve(value: string, base: string) {
-      try {
-        if (!value.isWellFormed() || /[\s\\]/.test(value)) throw new Error()
-        const url = calDavUrl(new URL(value, base).href, privateTargets)
-        if (!origins.has(new URL(url).origin)) throw new Error()
-        return url
-      } catch {
-        throw new CalDavError('destination_refused')
-      }
-    }
-    const collection = new URL(resolve(input.calendarUrl, server))
-    const resource = new URL(resolve(input.resourceUrl, collection.href))
+    const { server, origins, privateTargets, destinationError } = calDavCredentialScope(
+      credentials,
+      configuredTargets,
+      allowedOrigins,
+    )
+    const collection = new URL(resolveCalDavUrl(input.calendarUrl, server, privateTargets))
+    if (!origins.has(collection.origin)) throw destinationError(collection.origin)
+    const resource = new URL(resolveCalDavUrl(input.resourceUrl, collection.href, privateTargets))
     // Never let a caller's mapping mutate a sibling calendar or an encoded path traversal.
     const prefix = `${collection.pathname.replace(/\/$/, '')}/`
     let suffix: string
@@ -142,8 +137,13 @@ export function createCalDavWriteClient(
     if (Buffer.byteLength(response.body) > CALDAV_MAX_RESPONSE_BYTES)
       throw new CalDavError('invalid_response')
     // Mutating redirects are refused: identity and preconditions must remain pinned.
-    if ([301, 302, 303, 307, 308].includes(response.status))
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      if (response.location) {
+        const target = new URL(resolveCalDavUrl(response.location, resource.href, privateTargets))
+        if (!origins.has(target.origin)) throw destinationError(target.origin)
+      }
       throw new CalDavError('destination_refused')
+    }
     if (![200, 201, 204, 404, 412].includes(response.status))
       throw new CalDavError(
         response.status === 401

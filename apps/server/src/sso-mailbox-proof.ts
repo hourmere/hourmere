@@ -6,17 +6,18 @@
 // on the attempt itself; it never issues a session. Both endpoints answer `404 sso_disabled`
 // while every protocol is off, before any other check. A bounded job deletes expired and
 // consumed attempts with their tokens. This module owns that data access to `sso_attempts` and
-// `sso_mailbox_tokens` and only reads `sso_providers` and the session table.
+// `sso_mailbox_tokens`. Completed proofs also clear mail suppression for the proven mailbox.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import type { CallerResolver } from '@hourmere/auth'
 import { type InterfaceLanguage, localeCodes, resolveAdminLanguage } from '@hourmere/core/language'
-import type { Db } from '@hourmere/db'
+import { clearMailSuppression, type Db } from '@hourmere/db'
 import { defineJob, type EnqueueOptions } from '@hourmere/jobs'
 import { type Mailer, mailboxProofEmail } from '@hourmere/mail'
 import {
   lockNotificationEmailBudget,
   mailboxProofRecipientHash,
+  type SignInMailLimits,
   signInEmailBudget,
 } from '@hourmere/notifications'
 import type { Context } from 'hono'
@@ -38,6 +39,7 @@ import {
   samlAdmissionOperation,
   samlLinkOperation,
   samlMailboxOperation,
+  samlScimClaimOperation,
 } from './sso-saml-state.ts'
 import { ssoStorageDiagnostic } from './sso-storage-errors.ts'
 
@@ -205,7 +207,7 @@ function jobError(error: unknown, label: string): Error {
   return new Error(diagnostic ? `${label}: ${diagnostic}` : label)
 }
 
-export interface MailboxProofDeliveryDeps {
+export interface MailboxProofDeliveryDeps extends SignInMailLimits {
   capabilities: SsoCapabilities
   /** Enabled with SCIM resources to deliver mailbox proof for mapping consent. */
   scimMappingConsentEnabled?: boolean
@@ -217,9 +219,6 @@ export interface MailboxProofDeliveryDeps {
   publicUrl: string
   /** BETTER_AUTH_SECRET, for the recipient budget's keyed address digest. */
   secret: string
-  signInMailMaxPerHour?: number | undefined
-  signInMailMaxPerDay?: number | undefined
-  mailMaxPerHour?: number | undefined
   limits?: Partial<MailboxProofLimits> | undefined
   now?: MailboxProofClock | undefined
   log?: ((line: string) => void) | undefined
@@ -238,6 +237,8 @@ function attemptEnabled(
     'capabilities' | 'scimMappingConsentEnabled' | 'ownershipTransferEnabled' | 'customRolesEnabled'
   >,
 ) {
+  if (attempt.operation === samlScimClaimOperation)
+    return capabilities.ssoSamlEnabled === true && capabilities.scimResourcesEnabled === true
   if (
     attempt.operation === samlLinkOperation ||
     attempt.operation === samlMailboxOperation ||
@@ -291,16 +292,7 @@ export async function deliverMailboxProof(
       const recheck = await lockAttempt(trx, attempt.id, at)
       if (!recheck || !usable(recheck, presenter) || recheck.mailbox === null) return
       const recipientHash = mailboxProofRecipientHash(recheck.mailbox, deps.secret)
-      const reason = await signInEmailBudget(
-        trx,
-        {
-          signInMailMaxPerHour: deps.signInMailMaxPerHour,
-          signInMailMaxPerDay: deps.signInMailMaxPerDay,
-          mailMaxPerHour: deps.mailMaxPerHour,
-        },
-        recipientHash,
-        new Date(Date.parse(at)),
-      )
+      const reason = await signInEmailBudget(trx, deps, recipientHash, new Date(Date.parse(at)))
       if (reason)
         return JSON.stringify({
           level: 'warn',
@@ -352,6 +344,8 @@ export interface MailboxProofConsumeDeps {
   ownershipTransferEnabled?: boolean
   customRolesEnabled?: boolean
   db: Db
+  /** BETTER_AUTH_SECRET, used to clear suppression after proof in the running server. */
+  mailSuppressionSecret?: string | undefined
   limits?: Partial<MailboxProofLimits> | undefined
   now?: MailboxProofClock | undefined
   /** Wrong tokens per attempt, counted only for the attempt's own browser and session. */
@@ -403,6 +397,8 @@ export async function consumeMailboxProof(
       FROM sso_mailbox_tokens t WHERE t.attempt_id = a.id AND a.id = ${attempt.id}::uuid`.execute(
       trx,
     )
+    if (deps.mailSuppressionSecret && attempt.mailbox !== null)
+      await clearMailSuppression(trx, attempt.mailbox, deps.mailSuppressionSecret)
     return true
   })
 }
@@ -484,6 +480,7 @@ export function mailboxProofRoutes(deps: {
   ownershipTransferEnabled?: boolean
   customRolesEnabled?: boolean
   db: Db
+  mailSuppressionSecret?: string | undefined
   queue: MailboxProofQueue
   limits?: Partial<MailboxProofLimits> | undefined
   now?: MailboxProofClock | undefined

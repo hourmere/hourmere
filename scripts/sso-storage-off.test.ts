@@ -55,6 +55,11 @@ const DATA_OWNERS: Readonly<Record<string, readonly string[]>> = {
     'sso_domains',
     'sso_policies',
   ],
+  // Connection binding validates the selected provider and its verified domain.
+  'apps/server/src/scim-sso-binding.ts': ['sso_providers', 'sso_provider_domains', 'sso_domains'],
+  // Claim status reads domain availability for the team's bound OIDC provider.
+  'apps/server/src/scim-claim-status.ts': ['sso_providers', 'sso_provider_domains', 'sso_domains'],
+  'apps/server/src/scim-claim-renewal.ts': ['sso_providers'],
   'apps/server/src/sso-policy.ts': [
     'sso_policies',
     'sso_providers',
@@ -63,7 +68,13 @@ const DATA_OWNERS: Readonly<Record<string, readonly string[]>> = {
   ],
   'apps/server/src/sso-operator-recovery.ts': ['sso_policies'],
   'apps/server/src/sso-mailbox-proof.ts': ['sso_attempts', 'sso_mailbox_tokens', 'sso_providers'],
-  'apps/server/src/sso-me.ts': ['sso_attempts', 'sso_identity_links', 'sso_providers'],
+  // Enrollment controls also exclude sessions with existing SSO sign-in evidence.
+  'apps/server/src/sso-me.ts': [
+    'sso_attempts',
+    'sso_identity_links',
+    'sso_providers',
+    'sso_browser_proofs',
+  ],
   'packages/auth/src/team-sso.ts': [
     'sso_browser_proofs',
     'sso_domains',
@@ -114,6 +125,8 @@ const DATA_OWNERS: Readonly<Record<string, readonly string[]>> = {
     'sso_browser_proofs',
   ],
   'apps/server/src/sso-oidc-sign-in.ts': ['sso_providers'],
+  // Explicit SCIM claim enrollment checks the session, trust generation and reusable link.
+  'apps/server/src/sso-scim-claim.ts': ['sso_browser_proofs', 'sso_policies', 'sso_identity_links'],
   'apps/server/src/sso-saml-replay.ts': ['sso_replay_cache'],
   'apps/server/src/sso-saml-sign-in.ts': ['sso_attempts', 'sso_identity_links', 'sso_providers'],
   'apps/server/src/sso-saml-start.ts': ['sso_attempts'],
@@ -164,6 +177,8 @@ const DATA_OWNERS: Readonly<Record<string, readonly string[]>> = {
     'sso_policies',
     'sso_providers',
   ],
+  // The migration fixture exercises the provider-to-connection SET NULL cascade.
+  'packages/db/src/scim-identity-protections.ts': ['sso_providers'],
   'packages/db/src/scim-suspension.ts': ['sso_browser_proofs'],
   'packages/db/src/audit.ts': ['sso_providers'],
 }

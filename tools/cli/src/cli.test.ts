@@ -445,6 +445,440 @@ describe('CLI transport and arguments', () => {
     ).rejects.toMatchObject({ name: 'AssertionError' })
   })
 
+  const seriesPreviewInput = {
+    slug: 'coaching',
+    firstLocalStart: '2027-02-02T09:00:00-05:00',
+    rule: { pattern: 'weekly', count: 2 },
+    durationMinutes: 30,
+  }
+
+  it.each([{ handle: 'ada' }, { teamSlug: 'Public-Team' }])(
+    'previews every occurrence using the MCP arguments for %j',
+    async (target) => {
+      const input = { ...target, ...seriesPreviewInput }
+      const preview = {
+        canBook: false,
+        timeZone: 'America/New_York',
+        eventRevision: '1',
+        checkedAt: '2027-01-01T14:00:00Z',
+        occurrences: [
+          {
+            ordinal: 1,
+            localStart: '2027-02-02T09:00:00',
+            start: '2027-02-02T14:00:00Z',
+            end: '2027-02-02T14:30:00Z',
+            offset: '-05:00',
+            available: true,
+          },
+          {
+            ordinal: 2,
+            localStart: '2027-02-09T09:00:00',
+            start: '2027-02-09T14:00:00Z',
+            end: '2027-02-09T14:30:00Z',
+            offset: '-05:00',
+            available: false,
+            reason: 'unavailable',
+          },
+        ],
+      }
+      const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+        expect(JSON.parse(String(init?.body)).params).toMatchObject({
+          name: 'preview_booking_series',
+          arguments: input,
+        })
+        return response(preview)
+      })
+      const result = await run(['series', 'preview', '--input', '-'], input, { fetch: fetcher })
+      expect(result.code).toBe(0)
+      expect(JSON.parse(result.stdout)).toEqual(preview)
+      expect(fetcher).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it.each(['recurrence_not_supported', 'calendar_sync_unavailable'])(
+    'reports the safe series preview error %s',
+    async (error) => {
+      const fetcher = vi.fn<typeof fetch>(async () =>
+        Response.json({
+          jsonrpc: '2.0',
+          id: 1,
+          result: {
+            isError: true,
+            content: [{ type: 'text', text: JSON.stringify({ error, message: 'Private text' }) }],
+          },
+        }),
+      )
+      const result = await run(
+        ['series', 'preview', '--input', '-'],
+        { handle: 'ada', ...seriesPreviewInput },
+        { fetch: fetcher },
+      )
+      expect(result.code).toBe(1)
+      expect(result.stdout).toBe('')
+      expect(JSON.parse(result.stderr)).toMatchObject({ error })
+      expect(result.stderr).not.toContain('Private text')
+      expect(fetcher).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  const seriesBookingInput = {
+    ...seriesPreviewInput,
+    invitee: { name: 'Series invitee', email: 'series@example.test', timeZone: 'America/New_York' },
+    idempotencyKey: 'synthetic-series-request-key',
+    expectedPreview: {
+      canBook: true,
+      timeZone: 'America/New_York',
+      eventRevision: '1',
+      checkedAt: '2027-01-01T14:00:00Z',
+      rule: seriesPreviewInput.rule,
+      durationMinutes: 30,
+      occurrences: ['02', '09'].map((day, index) => ({
+        ordinal: index + 1,
+        localStart: `2027-02-${day}T09:00:00`,
+        start: `2027-02-${day}T14:00:00Z`,
+        end: `2027-02-${day}T14:30:00Z`,
+        offset: '-05:00',
+        available: true,
+      })),
+    },
+  }
+
+  it('lists series and passes the previous page cursor to MCP', async () => {
+    const input = { limit: 1, after: '00000000-0000-4000-8000-000000000001' }
+    const page = { data: [], nextAfter: null }
+    const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+      expect(JSON.parse(String(init?.body)).params).toMatchObject({
+        name: 'list_booking_series',
+        arguments: input,
+      })
+      return response(page)
+    })
+    const result = await run(['series', 'list', '--input', '-'], input, { fetch: fetcher })
+    expect(result.code).toBe(0)
+    expect(JSON.parse(result.stdout)).toEqual(page)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads a hosted series by ID', async () => {
+    const input = { seriesId: '00000000-0000-4000-8000-000000000001' }
+    const detail = { ...input, access: 'host' }
+    const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+      expect(JSON.parse(String(init?.body)).params).toMatchObject({
+        name: 'get_booking_series',
+        arguments: input,
+      })
+      return response(detail)
+    })
+    const result = await run(['series', 'get', '--input', '-'], input, { fetch: fetcher })
+    expect(result.code).toBe(0)
+    expect(JSON.parse(result.stdout)).toEqual(detail)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([false, true])(
+    'keeps series capabilities out of CLI results (output file %s)',
+    async (file) => {
+      const input = { seriesManageToken: TOKEN }
+      const detail = { access: 'guest', reflect: { value: `prefix ${TOKEN}` } }
+      const path = file ? join(await dir(), 'series-detail.json') : undefined
+      const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+        const { name, arguments: args } = JSON.parse(String(init?.body)).params
+        expect(name).toBe('get_booking_series')
+        expect(args.seriesManageToken === TOKEN).toBe(true)
+        return response(detail)
+      })
+      const result = await run(
+        ['series', 'get', '--input', '-', ...(path ? ['--output', path] : [])],
+        input,
+        { fetch: fetcher },
+      )
+      expect(result.code).toBe(0)
+      if (path) expect((await stat(path)).mode & 0o777).toBe(0o600)
+      const output = path ? await readFile(path, 'utf8') : result.stdout
+      expect(output.includes(TOKEN)).toBe(false)
+      expect(JSON.parse(output)).toEqual({
+        access: 'guest',
+        reflect: { value: 'prefix [redacted]' },
+      })
+      expect(fetcher).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('reports series_not_found from MCP without displaying server details', async () => {
+    const fetcher = vi.fn<typeof fetch>(async () =>
+      Response.json({
+        jsonrpc: '2.0',
+        id: 1,
+        result: {
+          isError: true,
+          content: [
+            { type: 'text', text: JSON.stringify({ error: 'series_not_found', message: TOKEN }) },
+          ],
+        },
+      }),
+    )
+    const result = await run(
+      ['series', 'get', '--input', '-'],
+      { seriesManageToken: TOKEN },
+      { fetch: fetcher },
+    )
+    expect(result.code).toBe(1)
+    expect(result.stdout).toBe('')
+    expect(JSON.parse(result.stderr)).toMatchObject({ error: 'series_not_found' })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['reschedule', false],
+    ['reschedule', true],
+    ['cancel', false],
+    ['cancel', true],
+  ] as const)(
+    'passes a series occurrence %s over stdin and redacts its capability (output file %s)',
+    async (command, file) => {
+      const input = {
+        ordinal: 2,
+        expectedRevision: '7',
+        ...(command === 'reschedule'
+          ? { start: '2026-11-09T10:00:00Z' }
+          : { reason: 'Unavailable' }),
+        rescheduleRequestId: '00000000-0000-4000-8000-000000000001',
+      }
+      const path = file ? join(await dir(), 'series-answer.json') : undefined
+      const fetcher = vi.fn<typeof fetch>(async (url, init) => {
+        expect(String(url)).toBe('https://hourmere.example/mcp')
+        const {
+          name,
+          arguments: { seriesManageToken, ...args },
+        } = JSON.parse(String(init?.body)).params
+        expect(name).toBe(`${command}_booking`)
+        expect(seriesManageToken === TOKEN).toBe(true)
+        expect(args).toEqual(input)
+        const booking = { title: `echo ${TOKEN}` }
+        return response(command === 'reschedule' ? { booking, manageToken: null } : booking)
+      })
+      const result = await run(
+        [command, '--input', '-', ...(path ? ['--output', path] : [])],
+        { ...input, seriesManageToken: TOKEN },
+        { fetch: fetcher },
+      )
+      expect(result.code).toBe(0)
+      const output = path ? await readFile(path, 'utf8') : result.stdout
+      expect(output.includes(TOKEN)).toBe(false)
+      const booking = { title: 'echo [redacted]' }
+      expect(JSON.parse(output)).toEqual(
+        command === 'reschedule' ? { booking, manageToken: null } : booking,
+      )
+      expect(fetcher).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  const seriesCancelInput = { expectedRevision: '7', idempotencyKey: 'synthetic-cancel-key' }
+
+  it('cancels a hosted series with the supplied revision and request key', async () => {
+    const seriesId = '00000000-0000-4000-8000-000000000001'
+    const input = { ...seriesCancelInput, seriesId, scope: 'all', reason: 'Scheduling change' }
+    const cancelled = { seriesId, revision: '8', replayed: false, affected: [], unchanged: [] }
+    const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+      expect(JSON.parse(String(init?.body)).params).toMatchObject({
+        name: 'cancel_booking_series',
+        arguments: input,
+      })
+      return response(cancelled)
+    })
+    const result = await run(['series', 'cancel', '--input', '-'], input, { fetch: fetcher })
+    expect(result.code).toBe(0)
+    expect(JSON.parse(result.stdout)).toEqual(cancelled)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
+  async function verifySeriesCancelPrivacy(runner: typeof runCli, privateFile: boolean) {
+    const input = { ...seriesCancelInput, scope: 'following', fromOrdinal: 2 }
+    const path = privateFile ? join(await dir(), 'series-cancel.json') : undefined
+    const fetcher = vi.fn<typeof fetch>(async (url, init) => {
+      expect(String(url)).toBe('https://hourmere.example/mcp')
+      const {
+        name,
+        arguments: { seriesManageToken, ...args },
+      } = JSON.parse(String(init?.body)).params
+      expect(name).toBe('cancel_booking_series')
+      expect(seriesManageToken === TOKEN).toBe(true)
+      expect(args).toEqual(input)
+      return response({ revision: '8', replayed: true, echo: `prefix ${TOKEN}` })
+    })
+    const result = await run(
+      ['series', 'cancel', '--input', '-', ...(path ? ['--output', path] : [])],
+      { ...input, seriesManageToken: TOKEN },
+      { runner, fetch: fetcher },
+    )
+    expect(result.code).toBe(0)
+    if (path) expect((await stat(path)).mode & 0o777).toBe(0o600)
+    const output = path ? await readFile(path, 'utf8') : result.stdout
+    expect(output.includes(TOKEN)).toBe(false)
+    expect(JSON.parse(output)).toEqual({ revision: '8', replayed: true, echo: 'prefix [redacted]' })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  }
+
+  it.each([false, true])('redacts a series cancellation capability (output file %s)', (file) =>
+    verifySeriesCancelPrivacy(runCli, file),
+  )
+
+  it('detects removed cancellation capability redaction in a CLI source copy', async () => {
+    const copy = guardCopy(
+      sourceCopy([
+        "['series get', 'series cancel', 'reschedule', 'cancel'].includes(args.command)",
+        "['series get', 'reschedule', 'cancel'].includes(args.command)",
+      ]),
+    )
+    for (const privateFile of [false, true]) {
+      await verifySeriesCancelPrivacy(sourceCopy(), privateFile)
+      await expectKilled(copy, (runner) => verifySeriesCancelPrivacy(runner, privateFile), {
+        outcome: { actual: true, expected: false },
+      })
+    }
+  })
+
+  it('refuses a series cancellation capability supplied as a flag', async () => {
+    const result = await run(
+      ['series', 'cancel', '--series-manage-token', TOKEN],
+      seriesCancelInput,
+    )
+    expect(JSON.parse(result.stderr)).toEqual({ error: 'invalid_options' })
+    expect(result.code).toBe(1)
+    expect(result.fetcher).not.toHaveBeenCalled()
+  })
+
+  it.each([undefined, 'embedded space'])(
+    'requires a valid series cancellation request key',
+    async (idempotencyKey) => {
+      const result = await run(['series', 'cancel', '--input', '-'], {
+        ...seriesCancelInput,
+        idempotencyKey,
+        seriesManageToken: TOKEN,
+        scope: 'all',
+      })
+      expect(JSON.parse(result.stderr)).toEqual({ error: 'idempotency_key_required' })
+      expect(result.code).toBe(1)
+      expect(result.fetcher).not.toHaveBeenCalled()
+    },
+  )
+
+  it('returns the series cancellation cutoff error without repeating the write', async () => {
+    const error = 'booking_cancel_deadline_passed'
+    const fetcher = vi.fn<typeof fetch>(async () =>
+      Response.json({
+        jsonrpc: '2.0',
+        id: 1,
+        result: {
+          isError: true,
+          content: [{ type: 'text', text: JSON.stringify({ error, message: TOKEN }) }],
+        },
+      }),
+    )
+    const result = await run(
+      ['series', 'cancel', '--input', '-'],
+      { ...seriesCancelInput, seriesManageToken: TOKEN, scope: 'all' },
+      { fetch: fetcher },
+    )
+    expect(result.code).toBe(1)
+    expect(result.stdout).toBe('')
+    expect(JSON.parse(result.stderr)).toEqual({ error, outcomeMayBeUnknown: true })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([{ handle: 'ada' }, { teamSlug: 'Public-Team' }])(
+    'books with the unchanged preview and key for %j and redacts the token on stdout',
+    async (target) => {
+      const input = { ...target, ...seriesBookingInput }
+      const created = {
+        seriesId: 'series-id',
+        replayed: false,
+        manageToken: TOKEN,
+        occurrences: [],
+      }
+      const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+        const params = JSON.parse(String(init?.body)).params
+        expect(params.name).toBe('create_booking_series')
+        expect(params.arguments).toEqual(input)
+        return response(created)
+      })
+      const result = await run(['series', 'book', '--input', '-'], input, { fetch: fetcher })
+      expect(result.code).toBe(0)
+      expect(JSON.parse(result.stdout)).toEqual({ ...created, manageToken: '[redacted]' })
+      expect(fetcher).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('retains the initial series capability in a private output file', async () => {
+    const path = join(await dir(), 'series.json')
+    const result = await run(
+      ['series', 'book', '--input', '-', '--output', path],
+      { handle: 'ada', ...seriesBookingInput },
+      { fetch: async () => response({ manageToken: TOKEN }) },
+    )
+    expect(result.code).toBe(0)
+    expect(JSON.parse(result.stdout)).toEqual({ outputWritten: true })
+    expect((await stat(path)).mode & 0o777).toBe(0o600)
+    expect(JSON.parse(await readFile(path, 'utf8')).manageToken === TOKEN).toBe(true)
+  })
+
+  it.each([
+    'recurrence_not_supported',
+    'invalid_recurrence',
+    'series_changed',
+    'series_unavailable',
+    'idempotency_key_reused',
+    'rate_limited',
+    'series_check_unavailable',
+  ])('reports series booking error %s safely without retrying', async (error) => {
+    const fetcher = vi.fn<typeof fetch>(async () =>
+      Response.json({
+        jsonrpc: '2.0',
+        id: 1,
+        result: {
+          isError: true,
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({
+                error,
+                message: `Private server detail ${TOKEN}`,
+                ...(error === 'rate_limited' && { retryAfterSeconds: 20 }),
+              }),
+            },
+          ],
+        },
+      }),
+    )
+    const result = await run(
+      ['series', 'book', '--input', '-'],
+      { handle: 'ada', ...seriesBookingInput },
+      { fetch: fetcher },
+    )
+    expect(result.code).toBe(1)
+    expect(result.stdout).toBe('')
+    expect(JSON.parse(result.stderr)).toEqual({
+      error,
+      ...(error === 'rate_limited' && { retryAfterSeconds: 20 }),
+      outcomeMayBeUnknown: true,
+    })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['', ' '])(
+    'rejects a missing or invalid series request key before contacting MCP',
+    async (idempotencyKey) => {
+      const result = await run(['series', 'book', '--input', '-'], {
+        ...seriesBookingInput,
+        handle: 'ada',
+        idempotencyKey,
+      })
+      expect(result.code).toBe(1)
+      expect(JSON.parse(result.stderr)).toEqual({ error: 'idempotency_key_required' })
+      expect(result.fetcher).not.toHaveBeenCalled()
+    },
+  )
+
   async function verifyRedirectFlags(runner = runCli) {
     for (const command of ['create-event', 'update-event']) {
       const redirect = {

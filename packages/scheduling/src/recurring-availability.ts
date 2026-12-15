@@ -29,6 +29,7 @@ import { eligibleHostIds, hasValidHostShape } from './hosts.ts'
 import {
   type RecurringAvailabilityBudget,
   type RecurringAvailabilityMetrics,
+  seriesCheckUnavailable,
   withRecurringAvailabilityBudget,
 } from './recurring-availability-budget.ts'
 import {
@@ -41,6 +42,8 @@ import {
 export interface RecurringAvailabilityInput {
   eventTypeId: string
   organizationId: string
+  /** When a preview starts from an earlier public policy read, require that same revision. */
+  eventRevision?: string
   occurrences: readonly RecurringOccurrence[]
   now: Temporal.Instant
   durationMinutes?: number
@@ -128,6 +131,7 @@ async function checkBatch(
       .select([
         'et.scheduling_type',
         'et.booking_mode',
+        'et.recurrence_revision',
         'et.duration_minutes',
         'et.allowed_durations_minutes',
         'et.slot_step_minutes',
@@ -156,6 +160,8 @@ async function checkBatch(
       ),
   )
   if (!event) throw eventTypeNotFound()
+  if (input.eventRevision !== undefined && event.recurrence_revision !== input.eventRevision)
+    throw seriesCheckUnavailable()
   if (event.booking_mode === 'group')
     throw new DomainError(
       'invalid',

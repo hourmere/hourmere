@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import { relative } from 'node:path'
-import { inspect } from 'node:util'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { createRoute, type Hook, OpenAPIHono, z } from '@hono/zod-openapi'
 import {
@@ -8,9 +7,11 @@ import {
   type CallerResolver,
   escapeControlCharacters,
   InvalidApiKeyError,
+  inspectLogDetails,
   MCP_OAUTH_SCOPE,
   MCP_OAUTH_SCOPES,
   redactLogDetails,
+  redactWebhookSigningSecrets,
   ScimTokenError,
   withScimResources,
 } from '@hourmere/auth'
@@ -18,8 +19,10 @@ import { embedParent } from '@hourmere/core/embed'
 import { type Db, isConnectionTimeout } from '@hourmere/db'
 import { withAuditRequest } from '@hourmere/db/audit'
 import {
+  BookingSeriesRateLimitError,
   DomainError,
   type DomainErrorKind,
+  EventRecurrenceError,
   InvalidBookingAnswerError,
   MeetingPollKeyMismatchError,
   MeetingPollRateLimitError,
@@ -49,11 +52,20 @@ import { OwnershipTransferRateLimitError } from './ownership-transfer.ts'
 import { pwaStatic } from './pwa-static.ts'
 import { createRateLimiter, rateLimit, routeRateLimits } from './rate-limit.ts'
 import { installRestApiKeyScopes } from './rest-scopes.ts'
+import {
+  CALENDAR_REPLIES_PATH,
+  type CalendarReplyIngressDeps,
+  mountCalendarReplies,
+} from './routes/calendar-replies.ts'
+import { type MailFeedbackDeps, mountMailFeedback } from './routes/mail-feedback.ts'
+import { MAIL_SUPPRESSIONS_PATH } from './routes/mail-suppressions.ts'
 import { isPublicRoutingFormPath, privateRoutingApiPrefix } from './routing-form-privacy.ts'
 import { mountScim, type ScimOptions } from './scim.ts'
 import {
   DEFAULT_HSTS_MAX_AGE,
+  isManagedSeriesRequest,
   isPrivateHandoffPath,
+  isPublicSeriesCreationPath,
   securityHeaders,
   strictTransportSecurity,
 } from './security-headers.ts'
@@ -81,6 +93,8 @@ export interface AppDeps {
   scim?: ScimOptions | undefined
   smsInbound?: ((request: Request) => Promise<Response>) | undefined
   stripeWebhook?: StripeWebhookDeps | undefined
+  mailFeedback?: MailFeedbackDeps | undefined
+  calendarReplyIngress?: CalendarReplyIngressDeps | undefined
   /** Minimal confirmation transports for emailed waitlist capabilities. */
   waitlist?:
     | {
@@ -109,6 +123,7 @@ export interface AppDeps {
   webDist?: string | undefined
   eventOgImageDb?: Db
   routingFormsEnabled?: boolean | undefined
+  calendarRepliesEnabled?: boolean | undefined
   /** Groups of /api/v1 routes, created by the composition root with their services. */
   routes?: readonly RouteModule[]
   /**
@@ -187,6 +202,8 @@ function isSsoTrustPath(path: string, method: string): boolean {
     (method === 'PUT' && /^\/api\/v1\/team\/sso\/policy\/?$/i.test(path)) ||
     /^\/api\/v1\/team\/sso\/(?:providers|domains|delegations|recovery)(?:\/|$)/i.test(path) ||
     /^\/api\/v1\/scim\/team-mappings(?:\/|$)/i.test(path) ||
+    /^\/api\/v1\/organizations\/[^/]+\/provisioning\/sso-binding\/?$/i.test(path) ||
+    /^\/api\/v1\/organizations\/[^/]+\/provisioning\/users\/[^/]+\/renew-claim\/?$/i.test(path) ||
     /^\/api\/v1\/teams\/[^/]+\/ownership-transfer(?:\/|$)/i.test(path) ||
     /^\/api\/auth\/(?:sign-in\/sso|sso\/(?:callback|oidc\/complete|saml2\/(?:complete|sp\/(?:acs|metadata))))(?:\/|$)/i.test(
       path,
@@ -224,6 +241,7 @@ const validationHook: Hook<unknown, Env, string, unknown> = (result, c) => {
     return c.json({ error: 'invalid_request' }, 400)
   if (isWaitlistAdmissionPath(c.req.path)) return c.json({ error: 'invalid_request' }, 400)
   if (isPublicRoutingFormPath(c.req.path)) return c.json({ error: 'invalid_request' }, 400)
+  if (isManagedSeriesRequest(c)) return c.json({ error: 'invalid_request' }, 400)
   if (isOneTimeLinkPath(c.req.path) || isSlackDestinationPath(c.req.path))
     return c.json({ error: 'invalid_request' }, 400)
   if (c.req.path.includes('/provisioning-tokens')) return c.json({ error: 'invalid_request' }, 400)
@@ -231,7 +249,14 @@ const validationHook: Hook<unknown, Env, string, unknown> = (result, c) => {
     .map((i) => (i.path.length ? `${i.path.join('.')}: ${i.message}` : i.message))
     .join('; ')
   const field = successRedirectIssueField(result.error.issues)
-  return c.json({ error: 'invalid_request', message, ...(field && { field }) }, 400)
+  return c.json(
+    {
+      error: 'invalid_request',
+      message: redactWebhookSigningSecrets(message),
+      ...(field && { field }),
+    },
+    400,
+  )
 }
 
 /**
@@ -398,7 +423,12 @@ function isMeetingPollPath(path: string): boolean {
 }
 
 const requestLineLogger = logger((line, ...rest) =>
-  console.log(escapeControlCharacters(line.replace(/\?\S*/, '').replace(COLORS, '')), ...rest),
+  console.log(
+    escapeControlCharacters(
+      redactWebhookSigningSecrets(line.replace(/\?\S*/, '').replace(COLORS, '')),
+    ),
+    ...rest,
+  ),
 )
 
 // Use the decoded path to catch encoded route segments too. Confirmation transports
@@ -413,11 +443,19 @@ const ordinaryRequestLogger = createMiddleware((c, next) =>
 
 const isOgImagePath = (path: string) => path.startsWith(`${OG_IMAGE_PREFIX}/`)
 
+const isMailSuppressionPath = (path: string) =>
+  path === MAIL_SUPPRESSIONS_PATH || path.startsWith(`${MAIL_SUPPRESSIONS_PATH}/`)
+
 // Keep one-time capabilities and public routing addresses out of URL logs.
 const requestLogger = createMiddleware(async (c, next) => {
   if (isOneTimeCapabilityPath(c.req.path)) return next()
   if (isPublicRoutingFormPath(c.req.path)) return next()
   if (isOgImagePath(c.req.path)) return next()
+  if (isMailSuppressionPath(c.req.path)) {
+    await next()
+    console.log(`--> ${c.req.method} ${MAIL_SUPPRESSIONS_PATH} ${c.res.status}`)
+    return
+  }
   if (c.req.path.includes('/provisioning-tokens')) {
     await next()
     const managementRoute = routePath(c)
@@ -439,6 +477,8 @@ export function createApp({
   scim,
   smsInbound,
   stripeWebhook,
+  mailFeedback,
+  calendarReplyIngress,
   authHandler,
   resolveCaller,
   teamPermissionsDb,
@@ -449,6 +489,7 @@ export function createApp({
   webDist,
   eventOgImageDb,
   routingFormsEnabled,
+  calendarRepliesEnabled = false,
   routes = [],
   mcp,
   waitlist,
@@ -488,6 +529,16 @@ export function createApp({
       write(`${new Date().toISOString()} ${level} ${OG_IMAGE_PREFIX}: image request failed`)
       return
     }
+    if (c.req.path === CALENDAR_REPLIES_PATH) {
+      const write = level === 'ERROR' ? console.error : console.warn
+      write(`${new Date().toISOString()} ${level} ${CALENDAR_REPLIES_PATH}: request failed`)
+      return
+    }
+    if (isMailSuppressionPath(c.req.path)) {
+      const write = level === 'ERROR' ? console.error : console.warn
+      write(`${new Date().toISOString()} ${level} ${MAIL_SUPPRESSIONS_PATH}: request failed`)
+      return
+    }
     // Driver messages and disconnect causes can echo contact values and malformed keys.
     const routingPrefix = privateRoutingApiPrefix(c.req.path)
     if (routingPrefix) {
@@ -502,6 +553,16 @@ export function createApp({
       write(
         `${new Date().toISOString()} ${level} ${c.req.method} /api/v1/booking-handoffs/[redacted]: private handoff request failed`,
       )
+      return
+    }
+    if (isPublicSeriesCreationPath(c.req.path)) {
+      const write = level === 'ERROR' ? console.error : console.warn
+      write(`${new Date().toISOString()} ${level} Public booking series request failed`)
+      return
+    }
+    if (isManagedSeriesRequest(c)) {
+      const write = level === 'ERROR' ? console.error : console.warn
+      write(`${new Date().toISOString()} ${level} Booking series manage request failed`)
       return
     }
     const ssoTrust = c.var.ssoInvitationAcceptance || isSsoTrustPath(c.req.path, c.req.method)
@@ -544,7 +605,7 @@ export function createApp({
     logLine(c, 'ERROR', () =>
       isSlackDestinationPath(c.req.path) || isMeetingPollPath(c.req.path)
         ? ''
-        : `${label}${ssoStorageDiagnostic(detail) ?? inspect(detail, { breakLength: Number.POSITIVE_INFINITY })}`,
+        : `${label}${ssoStorageDiagnostic(detail) ?? inspectLogDetails(detail)}`,
     )
 
   // Unexpected errors (including Better Auth's, which it rethrows) are logged and answered
@@ -572,6 +633,8 @@ export function createApp({
           !isPublicRoutingFormPath(c.req.path) &&
           !isMeetingPollPath(c.req.path) &&
           !isPrivateHandoffPath(c.req.path) &&
+          !isPublicSeriesCreationPath(c.req.path) &&
+          !isManagedSeriesRequest(c) &&
           !isSlackDestinationPath(c.req.path) &&
           !(isSsoTrustPath(c.req.path, c.req.method) || isCalDavConnectionPath(c.req.path))
           ? { error, message: err.message }
@@ -583,6 +646,10 @@ export function createApp({
       if (err.retryAfterSeconds !== undefined)
         c.header('Retry-After', String(err.retryAfterSeconds))
       return c.json({ error: 'rate_limited' }, 429)
+    }
+    if (err instanceof BookingSeriesRateLimitError) {
+      c.header('Retry-After', String(err.retryAfterSeconds))
+      return c.json({ error: err.code }, 429)
     }
     if (err instanceof OwnershipTransferRateLimitError) {
       c.header('Retry-After', String(err.retryAfterSeconds))
@@ -605,12 +672,19 @@ export function createApp({
     if (err instanceof DomainError && Object.hasOwn(domainStatus, err.kind)) {
       // The lower-level error a service wrapped is for us, not the client.
       if (err.cause !== undefined) logError(c, `${err.code} caused by `, err.cause)
-      if (isPrivateHandoffPath(c.req.path))
+      if (isManagedSeriesRequest(c) && err.code === 'booking_not_found')
+        return c.json({ error: 'booking_not_found', message: 'No such booking' }, 404)
+      if (
+        isPrivateHandoffPath(c.req.path) ||
+        isPublicSeriesCreationPath(c.req.path) ||
+        isManagedSeriesRequest(c)
+      )
         return c.json({ error: err.code }, domainStatus[err.kind])
       const errorAlias = errorAliasFor(err.code)
       const privateRouting = isPublicRoutingFormPath(c.req.path)
       const field =
-        privateRouting && err instanceof InvalidBookingAnswerError
+        err instanceof EventRecurrenceError ||
+        (privateRouting && err instanceof InvalidBookingAnswerError)
           ? err.field
           : successRedirectErrorField(err.code, err.detail)
       const body = {
@@ -656,6 +730,8 @@ export function createApp({
     }),
   )
   const resolveClientIp = clientIp(trustedProxies)
+  mountMailFeedback(app, resolveClientIp, mailFeedback)
+  mountCalendarReplies(app, resolveClientIp, calendarReplyIngress)
   // Hard-off answers even precede the general auth credential and body checks.
   ssoOidcSignIn?.mount({ app, publicUrl, requestLogger, clientIp: resolveClientIp })
   ssoSamlSignIn?.mount({ app, publicUrl, requestLogger, clientIp: resolveClientIp })
@@ -671,13 +747,16 @@ export function createApp({
       !c.req.path.startsWith('/scim/v2/')
     ) {
       c.header('Cache-Control', 'no-store')
-      // Match registered route templates so the handoff session boundary returns its
-      // uniform denial without letting a provisioning credential reach any resolver.
+      // Match registered route templates so these session-only writes return uniform
+      // denial without letting a provisioning credential reach any resolver.
       if (
-        matchedRoutes(c).some(({ path }) =>
-          /^\/api\/v1\/team\/bookings\/(?::id\/handoff-(?:offers|preview)|handoff-runs)(?:\/|$)/.test(
-            path,
-          ),
+        matchedRoutes(c).some(
+          ({ path }) =>
+            path ===
+              '/api/v1/organizations/:organizationId/provisioning/users/:scimUserId/renew-claim' ||
+            /^\/api\/v1\/team\/bookings\/(?::id\/handoff-(?:offers|preview)|handoff-runs)(?:\/|$)/.test(
+              path,
+            ),
         )
       )
         return c.json({ error: 'team_management_access_denied' }, 403)
@@ -852,9 +931,10 @@ export function createApp({
     )
   })
 
-  for (const register of routes) register({ app, caller, scimResourcesEnabled })
+  const routeContext = { app, caller, scimResourcesEnabled, calendarRepliesEnabled }
+  for (const register of routes) register(routeContext)
   const mappingAdministration = scimResourcesEnabled ? scim?.mappingAdministration : undefined
-  mappingAdministration?.route({ app, caller, scimResourcesEnabled })
+  mappingAdministration?.route(routeContext)
   mcp?.mount({
     app,
     resolveCaller,

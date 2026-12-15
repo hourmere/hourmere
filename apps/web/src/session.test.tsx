@@ -1,10 +1,12 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { useAdminTimePreferences } from './admin-time-preferences.ts'
 import type { Schemas } from './api/client.ts'
+import { INITIAL_LOCALE_WAIT_MS } from './i18n/catalogue-loader.ts'
 import { chooseLanguage } from './i18n/store.ts'
-import { SessionProvider, useSession } from './session.tsx'
+import { RequireSession, SessionProvider, useSession } from './session.tsx'
 import { openAccountMenu } from './test/account-menu.ts'
 import {
   emptyAccount,
@@ -32,6 +34,11 @@ function ProfileStatus() {
   const { clock, weekStart } = useAdminTimePreferences()
   if (state.status !== 'signed-in') return null
   return <output>{profilePending ? 'Profile pending' : `${clock} ${weekStart}`}</output>
+}
+
+function SignedInPreferences() {
+  const { clock, weekStart } = useAdminTimePreferences()
+  return <h1>{`${clock} ${weekStart}`}</h1>
 }
 
 describe('the session gate', () => {
@@ -160,6 +167,42 @@ describe('the session gate', () => {
       else pending.resolve(json(200, { ...PROFILE, clock: '24h', weekStart: 'sunday' }))
     })
     expect(screen.getByRole('status').textContent).toBe(expected)
+  })
+
+  it.each([
+    { label: 'automatic', english: false },
+    { label: 'explicit', english: true },
+  ])('waits for saved time preferences with an $label interface language', async ({ english }) => {
+    const pending = Promise.withResolvers<Response>()
+    const api = fakeApi({ ...signedIn, 'GET /api/v1/profile': () => pending.promise })
+    if (english) chooseLanguage('en')
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        render(
+          <MemoryRouter>
+            <SessionProvider>
+              <Routes>
+                <Route element={<RequireSession />}>
+                  <Route index element={<SignedInPreferences />} />
+                </Route>
+              </Routes>
+            </SessionProvider>
+          </MemoryRouter>,
+        )
+      })
+      expect(api.to('GET /api/v1/profile')).toHaveLength(1)
+      expect(screen.queryByRole('heading')).toBeNull()
+      await act(() => vi.advanceTimersByTimeAsync(INITIAL_LOCALE_WAIT_MS))
+      expect(screen.queryByRole('heading')).toBeNull()
+
+      await act(async () => {
+        pending.resolve(json(200, { ...PROFILE, clock: '24h', weekStart: 'saturday' }))
+      })
+      expect(screen.getByRole('heading').textContent).toBe('24h saturday')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('goes to sign-in, without a page to return to, after signing out', async () => {

@@ -255,6 +255,7 @@ export async function captureBookingWorkflows(
       { row, capturedRevision: row.revision, retained: false },
     ]
   })
+  const capturesCreated = event.type === 'created' && (!event.series || event.series.ordinal === 1)
   for (const { row, capturedRevision, retained } of captures) {
     const revision = await trx
       .selectFrom('workflow_revisions')
@@ -268,7 +269,7 @@ export async function captureBookingWorkflows(
     const timer = trigger === 'before_start' || trigger === 'after_end'
     if (
       event.type === 'created'
-        ? !timer && trigger !== 'booking.created'
+        ? !timer && !(capturesCreated && trigger === 'booking.created')
         : event.type === 'cancelled'
           ? trigger !== 'booking.cancelled'
           : retained

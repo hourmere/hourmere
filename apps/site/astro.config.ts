@@ -16,6 +16,8 @@ export default defineConfig({
   // 'preserve' keeps Starlight's links free of ".html".
   build: { format: 'preserve' },
   trailingSlash: 'never',
+  // Keep the zero-specificity scope Starlight used to configure for the whole site.
+  scopedStyleStrategy: 'where',
   // Astro's HTML compression drops the space at a line break next to an inline element
   // ("the\n<a>" renders as "the<a>"), which glues words together in the legal pages.
   compressHTML: false,
@@ -93,6 +95,7 @@ export default defineConfig({
             { label: 'Round-robin scheduling', link: '/docs/round-robin-scheduling' },
             { label: 'Collective scheduling', link: '/docs/collective-scheduling' },
             { label: 'Group events', link: '/docs/group-events' },
+            { label: 'Recurring bookings', link: '/docs/recurring-bookings' },
             { label: 'Multiple meeting lengths', link: '/docs/multiple-durations' },
             { label: 'Meeting location choices', link: '/docs/location-choices' },
             { label: 'Booking limits', link: '/docs/booking-limits' },

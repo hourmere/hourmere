@@ -372,24 +372,37 @@ describe.skipIf(!process.env.DATABASE_URL)(
         expect(original.includes(before)).toBe(true)
         const replacement =
           protection === 'origin' ? "{ source: body.source ?? 'web', apiKeyId: null }" : 'next()'
-        // A natively imported copy would otherwise get its own instance of the module that
-        // carries the protected state, losing it with or without the mutation. Share the
-        // test's instance so the unmodified copy and the mutant differ only by the mutation.
-        const sharedSpecifier = protection === 'origin' ? '../rest-scopes.ts' : '@hourmere/db/audit'
+        // A natively imported copy would otherwise get its own instances of the modules
+        // that carry audit state and register middleware identities.
         const sharedKey = `__hourmereAuditControl_${protection}`
-        const namespace: Record<string, unknown> =
+        const modules: [string, Record<string, unknown>][] =
           protection === 'origin'
-            ? await import('./rest-scopes.ts')
-            : await import('@hourmere/db/audit')
-        ;(globalThis as Record<string, unknown>)[sharedKey] = namespace
-        const shared = `data:text/javascript;base64,${Buffer.from(
-          `export const { ${Object.keys(namespace).join(', ')} } = globalThis[${JSON.stringify(sharedKey)}]`,
-        ).toString('base64')}`
+            ? [
+                ['../rest-scopes.ts', await import('./rest-scopes.ts')],
+                ['../rate-limit.ts', await import('./rate-limit.ts')],
+                ['../body-limit.ts', await import('./body-limit.ts')],
+              ]
+            : [['@hourmere/db/audit', await import('@hourmere/db/audit')]]
+        ;(globalThis as Record<string, unknown>)[sharedKey] = Object.fromEntries(modules)
+        const shared = new Map(
+          modules.map(([specifier, namespace]) => [
+            specifier,
+            `data:text/javascript;base64,${Buffer.from(
+              `export const { ${Object.keys(namespace).join(', ')} } = globalThis[${JSON.stringify(sharedKey)}][${JSON.stringify(specifier)}]`,
+            ).toString('base64')}`,
+          ]),
+        )
         const book = async (text: string, start: string) => {
           const source = stripTypeScriptTypes(text).replace(
             /from '([^']+)'/g,
-            (_, specifier: string) =>
-              `from '${specifier === sharedSpecifier ? shared : specifier.startsWith('.') ? new URL(specifier, location).href : import.meta.resolve(specifier)}'`,
+            (_, specifier: string) => {
+              const resolved =
+                shared.get(specifier) ??
+                (specifier.startsWith('.')
+                  ? new URL(specifier, location).href
+                  : import.meta.resolve(specifier))
+              return `from '${resolved}'`
+            },
           )
           const changed = await import(
             `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`

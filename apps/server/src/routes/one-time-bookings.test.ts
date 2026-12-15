@@ -199,12 +199,14 @@ describe.skipIf(!serverUrl)('one-time booking HTTP contract', () => {
         'location',
         'rescheduledFromId',
         'responses',
+        'series',
         'source',
         'start',
         'status',
         'title',
       ])
       privateAddressesAbsent(result)
+      expect(result.booking.series).toBeNull()
       expect(result.booking.attendees).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ name: 'Edited invitee', email: 'edited@example.test' }),

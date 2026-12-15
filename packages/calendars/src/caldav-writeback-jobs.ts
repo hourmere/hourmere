@@ -27,7 +27,7 @@ export function calDavBookingJob(deps: CalDavWritebackDeps) {
       } catch (error) {
         if (
           error instanceof CalDavError &&
-          ['unauthorized', 'forbidden', 'conflict'].includes(error.code)
+          (error.requiresReconnect || ['forbidden', 'conflict'].includes(error.code))
         )
           return
         throw error

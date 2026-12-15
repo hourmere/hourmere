@@ -234,6 +234,13 @@ describe.skipIf(!serverUrl)('sign-in token minimisation', () => {
       await owned.pool.query('DELETE FROM auth.account WHERE id = $1', [first.id])
       await f.redirect()
       expect((await f.stored()).userId).toBe(first.userId)
+      await expect(
+        owned.pool.query('SELECT sign_in_source FROM auth.session WHERE "userId" = $1', [
+          first.userId,
+        ]),
+      ).resolves.toMatchObject({
+        rows: Array.from({ length: 3 }, () => ({ sign_in_source: provider })),
+      })
       expect(f.fetch).toHaveBeenCalledTimes(3)
     },
   )
@@ -251,6 +258,17 @@ describe.skipIf(!serverUrl)('sign-in token minimisation', () => {
       expect((await f.stored()).id).toBe(first.id)
     },
   )
+
+  it('stores unknown session provenance for trusted ID-token sign-in', async () => {
+    const f = fixture('google', 'direct-session-source')
+    expect((await f.direct()).status).toBe(200)
+    const { userId } = await f.account()
+    const { rows } = await owned.pool.query(
+      'SELECT sign_in_source FROM auth.session WHERE "userId" = $1',
+      [userId],
+    )
+    expect(rows).toEqual([{ sign_in_source: 'unknown' }])
+  })
 
   it.each(providers)(
     'discards %s direct ID tokens on sign-in, repeat sign-in, link and relink',

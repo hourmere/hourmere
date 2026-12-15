@@ -8,6 +8,8 @@ import {
   type WebhookPrivateTarget,
 } from '@hourmere/webhooks/private-targets'
 
+import type { CalDavCredentials } from './caldav-credentials.ts'
+import { ICLOUD_CALDAV_BOOTSTRAP, icloudShardOriginPattern } from './caldav-icloud.ts'
 import { redactCalDavField } from './caldav-redaction.ts'
 
 export type CalDavPrivateTarget = WebhookPrivateTarget
@@ -19,6 +21,7 @@ export class CalDavError extends Error {
     | 'timeout'
     | 'invalid_response'
     | 'unauthorized'
+    | 'shard_changed'
     | 'forbidden'
     | 'rate_limited'
     | 'unavailable'
@@ -26,6 +29,9 @@ export class CalDavError extends Error {
   constructor(code: CalDavError['code']) {
     super(`CalDAV ${code}`)
     this.code = code
+  }
+  get requiresReconnect(): boolean {
+    return this.code === 'unauthorized' || this.code === 'shard_changed'
   }
 }
 /** Pass redacted requests directly to the transport; spread omits authorization and body. */
@@ -64,6 +70,46 @@ export function calDavUrl(
   )
     throw new CalDavError('destination_refused')
   return normalized
+}
+
+export function resolveCalDavUrl(
+  value: string,
+  base: string,
+  privateTargets: readonly CalDavPrivateTarget[],
+): string {
+  try {
+    if (!value.isWellFormed() || /[\s\\]/.test(value)) throw new CalDavError('destination_refused')
+    return calDavUrl(new URL(value, base).href, privateTargets)
+  } catch {
+    throw new CalDavError('destination_refused')
+  }
+}
+
+export function calDavCredentialScope(
+  credentials: CalDavCredentials,
+  configuredTargets: readonly CalDavPrivateTarget[],
+  configuredOrigins: readonly string[],
+) {
+  const server = calDavUrl(credentials.serverUrl, configuredTargets)
+  const icloud = server === ICLOUD_CALDAV_BOOTSTRAP ? credentials.icloud : undefined
+  const origins = new Set([new URL(server).origin])
+  if (icloud) {
+    if (icloud.shardOrigin && icloudShardOriginPattern.test(icloud.shardOrigin))
+      origins.add(icloud.shardOrigin)
+  } else {
+    for (const origin of configuredOrigins) origins.add(origin)
+  }
+  const destinationError = (origin: string) =>
+    new CalDavError(
+      icloud && icloudShardOriginPattern.test(origin) ? 'shard_changed' : 'destination_refused',
+    )
+  return {
+    server,
+    icloud,
+    origins,
+    privateTargets: icloud ? [] : configuredTargets,
+    destinationError,
+  }
 }
 /** No redirects/proxies; validate every DNS answer and pin the selected address to TLS. */
 export const sendCalDav: CalDavTransport = async (input) => {

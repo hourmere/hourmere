@@ -4,6 +4,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { parsePersistedApiKeyMetadata } from '@hourmere/auth'
 import {
+  calendarReplyEligibilityAtCreation,
   type Database,
   type Db,
   importedBookingIds,
@@ -33,6 +34,10 @@ import { latestBookingId } from './booking-chain.ts'
 import { bookingPageQuery, encodeBookingCursor, type ListBookingsInput } from './booking-page.ts'
 import { type HostBookingPayment, readBookingPayment } from './booking-payment-details.ts'
 import {
+  type CalendarReplyOrganizerConfig,
+  stageCalendarReplyOrganizer,
+} from './calendar-reply-organizer.ts'
+import {
   assertInviteeChangeOpen,
   type ChangeCutoffs,
   changeDeadline,
@@ -54,7 +59,7 @@ import {
   unresolvedLocation,
   withLocationAvailability,
 } from './conferences.ts'
-import type { BookingNotifier, PublicContext, ServiceContext } from './context.ts'
+import type { BookingEvent, BookingNotifier, PublicContext, ServiceContext } from './context.ts'
 import { DomainError } from './errors.ts'
 import { admitGroupSlot, lockGroupBooking } from './group-seat-admission.ts'
 import { bookingHostIds, lockOrganization, resolvedBookingHosts } from './hosts.ts'
@@ -90,6 +95,7 @@ import {
   bookingSeriesOccurrence,
   lockBookingSeries,
 } from './recurring-members.ts'
+import { seriesMemberMeeting } from './recurring-reads.ts'
 import { assignRoundRobinHost, lockRoundRobinState } from './round-robin.ts'
 import {
   consumeRoutingBookingReceipt,
@@ -141,6 +147,7 @@ export interface Booking {
   /** Authenticated host reads only: the payment binding prevents booking changes. */
   paidManagementUnavailable?: true
   id: string
+  series: { id: string; ordinal: number; count: number } | null
   isGroupSeat?: boolean
   /** Private occurrence identifier, present only in authenticated host reads. */
   groupSlotId?: string
@@ -308,6 +315,7 @@ export function canonicalJson(value: unknown): string {
   return JSON.stringify(value) ?? 'null'
 }
 
+/** Stable digest for receipt identifiers, request fingerprints and randomly generated capabilities. */
 export const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest()
 
 /** A new manage-link secret (32 random bytes, base64url) and the SHA-256 that is stored. */
@@ -531,6 +539,13 @@ const pgError = (err: unknown) =>
 
 const BOOKING_COLUMNS = [
   'b.id',
+  // Each successor keeps its predecessor's occurrence link. The count is fixed at creation.
+  sql<Booking['series']>`(
+    SELECT json_build_object('id', s.id, 'ordinal', o.ordinal, 'count', s.requested_count)
+    FROM booking_series_occurrences AS o
+    JOIN booking_series AS s ON (s.organization_id, s.id) = (o.organization_id, o.series_id)
+    WHERE (o.organization_id, o.id) = (b.organization_id, b.series_occurrence_id)
+  )`.as('series'),
   'b.group_slot_id',
   'b.event_type_id',
   'b.status',
@@ -555,6 +570,7 @@ interface BookingRow {
   paid_successor_id?: string | null
   payment_hold_expires_at: Date | null
   id: string
+  series: Booking['series']
   group_slot_id: string | null
   event_type_id: string | null
   status: string
@@ -837,14 +853,16 @@ async function toBookings(
       createdAt: toIso(toInstant(r.created_at)),
       ...(r.hosts_use_default_schedule &&
         r.required_host_user_ids.length === 1 && { assignedHost: assigned.get(r.id) ?? null }),
+      series: r.series,
     }
   })
 }
 
-function readBookingRow(db: Db, id: string): Promise<BookingRow> {
+function readBookingRow(db: Db, id: string) {
   return db
     .selectFrom('bookings as b')
     .select(BOOKING_COLUMNS)
+    .select('b.location_option')
     .where('b.id', '=', id)
     .executeTakeFirstOrThrow()
 }
@@ -1057,6 +1075,7 @@ export async function requireOfferedSlot(
 }
 
 interface NewBooking {
+  calendarReplyOrganizer?: CalendarReplyOrganizerConfig | undefined
   paymentHoldExpiresAt?: string | undefined
   groupSlotId?: string | undefined
   id?: string | undefined
@@ -1097,10 +1116,25 @@ export async function insertBooking(
 ): Promise<{ id: string; manageToken: string | null }> {
   const { token, hash } =
     b.manageTokenHash === undefined ? newManageToken() : { token: null, hash: b.manageTokenHash }
+  const replyConfig =
+    !b.seriesOccurrenceId && !b.groupSlotId && !b.rescheduledFromId && b.source !== 'import'
+      ? b.calendarReplyOrganizer
+      : undefined
+  const bookingId =
+    b.id ??
+    (replyConfig &&
+      (await db.selectNoFrom(sql<string>`uuidv7()`.as('id')).executeTakeFirstOrThrow()).id)
+  const replyOrganizer =
+    replyConfig && bookingId
+      ? stageCalendarReplyOrganizer(replyConfig, {
+          bookingRootId: bookingId,
+          organizationId: b.organizationId,
+        })
+      : undefined
   const { id } = await db
     .insertInto('bookings')
     .values({
-      ...(b.id && { id: b.id }),
+      ...(bookingId && { id: bookingId }),
       ...(b.seriesOccurrenceId && { series_occurrence_id: b.seriesOccurrenceId }),
       status: b.paymentHoldExpiresAt ? 'pending_payment' : 'confirmed',
       payment_hold_expires_at: b.paymentHoldExpiresAt ?? null,
@@ -1126,9 +1160,13 @@ export async function insertBooking(
       idempotency_key: b.idempotency?.key ?? null,
       idempotency_fingerprint: b.idempotency?.fingerprint ?? null,
       rescheduled_from_id: b.rescheduledFromId ?? null,
+      ...(replyOrganizer && calendarReplyEligibilityAtCreation(replyOrganizer.tokenDigest)),
       required_host_user_ids: [...b.hostUserIds].sort(),
       hosts_use_default_schedule: b.hostsUseDefaultSchedule,
-      notification_snapshot: JSON.stringify(b.notificationSnapshot),
+      notification_snapshot: JSON.stringify({
+        ...b.notificationSnapshot,
+        ...(replyOrganizer && { calendarReplyOrganizer: replyOrganizer.protectedOrganizer }),
+      }),
       sms_reminders_enabled: b.smsRemindersEnabled ?? false,
       ...cutoffColumns(b.changeCutoffs),
     })
@@ -1942,6 +1980,7 @@ async function createBookingInTransaction(
         seriesOccurrence: {
           bookingId: string
           occurrenceId: string
+          series: NonNullable<Extract<BookingEvent, { type: 'created' }>['series']>
           hostUserIds: string[]
           now: Temporal.Instant
         }
@@ -2095,6 +2134,7 @@ async function createBookingInTransaction(
   const location = groupSlot ? groupSlot.location : choice.location
   const { id, manageToken } = await insertBooking(trx, {
     successRedirect,
+    calendarReplyOrganizer: ctx.calendarReplyOrganizer,
     groupSlotId: groupSlot?.id,
     id: seriesOccurrence?.bookingId,
     seriesOccurrenceId: seriesOccurrence?.occurrenceId,
@@ -2153,7 +2193,7 @@ async function createBookingInTransaction(
       bookingId: id,
       start: input.start,
       ...(location?.kind === 'microsoft_teams' && { teamsMeeting: true }),
-      ...(seriesOccurrence && { seriesAction: 'create' as const }),
+      ...(seriesOccurrence && { series: seriesOccurrence.series }),
     },
     now,
   )
@@ -2176,37 +2216,58 @@ export async function getManagedBooking(
   token: ManagedBookingSelector,
 ): Promise<Booking> {
   const hydrate = await prepareManagedBookingRead(ctx, token)
+  if (typeof token === 'object')
+    return ctx.db
+      .transaction()
+      .setIsolationLevel('repeatable read')
+      .setAccessMode('read only')
+      .execute(hydrate)
   return hydrate(ctx.db)
 }
 
 /** Authorizes and reads the seed row before hydrating its mutable lifecycle and details. */
-export async function prepareManagedBookingRead(ctx: PublicContext, token: ManagedBookingSelector) {
-  let id: string
-  let guestEmail: string | undefined
-  if (token && typeof token === 'object') {
-    const member = await resolveSeriesMember(ctx.db, token, { scope: 'read' })
-    if (!member) throw bookingNotFound()
-    id = member.bookingId
-    guestEmail = member.guestEmail
-  } else {
-    const hash = manageTokenHash(token)
-    const target = hash && (await resolveManagedTarget(ctx.db, hash))
-    if (!target) throw bookingNotFound()
-    id = target.id
-  }
+export async function prepareManagedBookingRead(
+  ctx: PublicContext,
+  token: ManagedBookingSelector,
+  seriesScope: 'read' | 'manage' = 'read',
+) {
   const now = ctx.now()
-  const row = await readBookingRow(ctx.db, id)
-  return async (db: Db): Promise<Booking> => {
-    const booking = await hydrateBooking(db, row, now)
-    if (guestEmail === undefined) return booking
+  // Series authority, the successor and the recipient's projection must share one snapshot.
+  if (typeof token === 'object')
+    return (db: Db) => readManagedSeriesMember(db, token, now, seriesScope)
+  const hash = manageTokenHash(token)
+  const target = hash && (await resolveManagedTarget(ctx.db, hash))
+  if (!target) throw bookingNotFound()
+  const row = await readBookingRow(ctx.db, target.id)
+  return (db: Db) => hydrateBooking(db, row, now)
+}
+
+async function readManagedSeriesMember(
+  db: Db,
+  selector: SeriesMemberSelector,
+  now: Temporal.Instant,
+  scope: 'read' | 'manage',
+) {
+  const member = await resolveSeriesMember(db, selector, { scope })
+  if (!member) throw bookingNotFound()
+  const row = await readBookingRow(db, member.bookingId)
+  const booking = await hydrateBooking(db, row, now, false)
+  const teams = await readTeamsMeetingLocations(db, row.status === 'confirmed' ? [row] : [], {
+    activeOnly: true,
+    requireCurrentMapping: true,
+  })
+  const isGuest = member.guestEmail !== undefined
+  const meeting = seriesMemberMeeting(row, booking.conference, teams.get(row.id), isGuest)
+  if (meeting.linkState === 'none') delete booking.conference
+  if (isGuest) {
     delete booking.pendingReschedule
-    return {
-      ...booking,
-      attendees: booking.attendees.filter((a) => !a.isBooker && a.email === guestEmail),
-      responses: {},
-      cancelReason: null,
-    }
+    booking.attendees = booking.attendees.filter(
+      (a) => !a.isBooker && a.email === member.guestEmail,
+    )
+    booking.responses = {}
+    booking.cancelReason = null
   }
+  return { ...booking, ...meeting }
 }
 
 /** Reload the selector after the series lock, then lock only its current member. */
@@ -2488,7 +2549,7 @@ export async function rescheduleManagedBooking(
       false,
       {
         kind: 'capability',
-        hash: groupMoveCapabilityAuthority(hash, origin),
+        hash: groupMoveCapabilityAuthorityDigest(hash, origin),
       },
       parent.meeting_poll_linked,
     )
@@ -2682,11 +2743,15 @@ async function rescheduleLocked(
   return { booking: await loadBooking(trx, id), manageToken }
 }
 
-function groupMoveCapabilityAuthority(hash: Buffer, origin: BookingOrigin): Buffer {
+/** Replay scope uses the manage-token digest and the caller's credential row IDs. */
+function groupMoveCapabilityAuthorityDigest(
+  manageTokenDigest: Buffer,
+  origin: BookingOrigin,
+): Buffer {
   return sha256(
     canonicalJson({
       purpose: 'group-move',
-      tokenHash: hash.toString('hex'),
+      tokenHash: manageTokenDigest.toString('hex'),
       apiKeyId: origin.apiKeyId,
       oauthConsentId: origin.oauthConsentId ?? null,
     }),
@@ -2710,7 +2775,7 @@ async function groupCapabilityMoveReplay(
     .selectFrom('group_booking_move_receipts as r')
     .select(['r.fingerprint', 'r.result_booking_id'])
     .where('r.authority_kind', '=', 'capability')
-    .where('r.authority_hash', '=', groupMoveCapabilityAuthority(hash, origin))
+    .where('r.authority_hash', '=', groupMoveCapabilityAuthorityDigest(hash, origin))
     .where('r.request_key', '=', input.idempotencyKey)
     .where((eb) =>
       eb.or([
@@ -3148,6 +3213,13 @@ export async function rescheduleHostBooking(
       .forUpdate()
       .executeTakeFirst()
     if (!old) throw bookingNotFound()
+    // Scope the receipt to the authenticated principal's database identifier.
+    const credentialId =
+      ctx.principal.kind === 'api_key'
+        ? ctx.principal.apiKeyId
+        : ctx.principal.kind === 'oauth'
+          ? ctx.principal.oauthConsentId
+          : ctx.principal.user.id
     return replayableGroupMove(
       ctx,
       trx,
@@ -3175,12 +3247,7 @@ export async function rescheduleHostBooking(
             purpose: 'group-move',
             userId: ctx.principal.user.id,
             organizationId: ctx.principal.organization.id,
-            credential:
-              ctx.principal.kind === 'api_key'
-                ? ctx.principal.apiKeyId
-                : ctx.principal.kind === 'oauth'
-                  ? ctx.principal.oauthConsentId
-                  : ctx.principal.user.id,
+            credential: credentialId,
           }),
         ),
         sourceId: id,

@@ -13,6 +13,7 @@ import {
   createCallerResolver,
   createMcpOAuthResolver,
   recordSsoAdmissionRemoval,
+  type SignupPolicy,
   scimClaimAdmissionOnly,
   scimClaimCompletion,
   withScimResources,
@@ -68,6 +69,8 @@ import { createLogMailer, createSmtpMailer, type Mailer } from '@hourmere/mail'
 import {
   bookingNotificationJob,
   bookingNotifier,
+  calendarReplyNoticeJob,
+  captureCalendarReplyNotice,
   conferenceNotificationDispatchJob,
   createDepartureHandoffEmailQueue,
   createInvitationEmailDispatcher,
@@ -81,6 +84,7 @@ import {
   type InvitationEmailQueue,
   invitationEmailJob,
   invitationEmailRepairJob,
+  mailSuppressionReason,
   meetingPollEmailJob,
   notificationEmailCleanupJob,
   queuedSignInEmail,
@@ -106,7 +110,6 @@ import {
   expirePaymentHolds,
   purgeAuditEvents,
   type RecurringBookingAdmissionDeps,
-  recurringBookingAdmissionEnabled,
   removeWaitlist,
   scanWaitlists,
   verifyWaitlist,
@@ -137,6 +140,8 @@ import {
 } from '@hourmere/workflows'
 import { sql } from 'kysely'
 import { type AppDeps, createApp } from './app.ts'
+import { calendarReplySpoolEncryptionKey } from './calendar-reply-spool-codec.ts'
+import { CALENDAR_REPLY_WORKER_JOB, calendarReplyWorkerJob } from './calendar-reply-worker.ts'
 import { type Config, loadConfig } from './config.ts'
 import {
   DEPARTURE_HANDOFF_RUN_RECOVERY_JOB,
@@ -191,6 +196,10 @@ import { departureHandoffRunRoutes } from './routes/departure-handoff-runs.ts'
 import { type DepartureHandoffs, departureHandoffRoutes } from './routes/departure-handoffs.ts'
 import { eventTypeRoutes } from './routes/event-types.ts'
 import { instanceRoutes } from './routes/instance.ts'
+import {
+  type MailSuppressionAdminCredentials,
+  mailSuppressionAdminRoutes,
+} from './routes/mail-suppressions.ts'
 import { meetingPollHostRoutes } from './routes/meeting-poll-host.ts'
 import { meetingPollRoutes } from './routes/meeting-polls.ts'
 import { memberDepartureImpactRoutes } from './routes/member-departure-impact.ts'
@@ -207,6 +216,8 @@ import { readinessRoutes } from './routes/readiness.ts'
 import { routingContinuationRoutes } from './routes/routing-continuations.ts'
 import { routingFormRoutes } from './routes/routing-forms.ts'
 import { scheduleRoutes } from './routes/schedules.ts'
+import { scimClaimRenewalRoutes } from './routes/scim-claim-renewal.ts'
+import { scimSsoBindingRoutes } from './routes/scim-sso-binding.ts'
 import { slackDestinationRoutes } from './routes/slack-destinations.ts'
 import { ssoRoutes } from './routes/sso.ts'
 import { ssoDelegationRoutes } from './routes/sso-delegation.ts'
@@ -270,7 +281,7 @@ export function productionSsoCapabilities(
   )
 }
 
-// Production completes SCIM claims through invitation acceptance only.
+// Keep ordinary admission wired to invitations. Explicit claims use the browser link transaction.
 const productionScimClaims = { invitation: scimClaimCompletion.invitation }
 
 /**
@@ -289,6 +300,7 @@ export function productRoutes({
   zoomConference,
   zoomWebhookSecretToken,
   zoomWebhookClientId,
+  mailSuppressionAdmin,
   enqueueCalendarSync,
   enqueueCalendarWritebackRecovery,
   mcpAuth,
@@ -302,9 +314,11 @@ export function productRoutes({
   embedAllowedOrigins,
   scimProvisioningEnabled = false,
   scimResourcesEnabled,
+  scimSignup,
   slotSnippetsEnabled = false,
   teamPublicHomeOrganizationIds,
   ssoConfigurationKey,
+  ssoOidcTransport,
   ssoPrivateTargets,
   ssoLinkRemovalQueue,
   ssoRecoveryEnrollmentQueue,
@@ -314,6 +328,7 @@ export function productRoutes({
   routingFormsEnabled: routingEnabled = false,
   successRedirectAllowIpHosts = false,
   successRedirectPolicy = { publicUrl, allowIpHosts: successRedirectAllowIpHosts },
+  calendarReplyOrganizer,
   bookingMaxInviteeReschedules,
   bookingExportMaxConcurrent,
   teamBookingBulk,
@@ -331,6 +346,7 @@ export function productRoutes({
   workflowsEnabled,
   smtpConfigured,
   recurringBookingsEnabled,
+  seriesAdmissionSecret,
   paidBookingAvailability,
   paymentProvider,
   paymentStatusSecret,
@@ -351,10 +367,13 @@ export function productRoutes({
   embedAllowedOrigins?: readonly string[]
   scimProvisioningEnabled?: boolean
   scimResourcesEnabled?: boolean | undefined
+  /** Instance address eligibility for directory claim renewal. */
+  scimSignup?: SignupPolicy | undefined
   slotSnippetsEnabled?: boolean
   teamPublicHomeOrganizationIds?: readonly string[] | undefined
   /** Operator-managed key for encrypted provider configuration; does not enable SSO. */
   ssoConfigurationKey?: Buffer | undefined
+  ssoOidcTransport?: OidcProviderTestDeps['send']
   ssoPrivateTargets?: OidcProviderTestDeps['privateTargets']
   ssoLinkRemovalQueue?: SsoLinkRemovalQueue | undefined
   ssoRecoveryEnrollmentQueue?: SsoRecoveryEnrollmentQueue | undefined
@@ -372,6 +391,7 @@ export function productRoutes({
   ownershipTransfer?: OwnershipTransferDeps | undefined
   successRedirectAllowIpHosts?: boolean
   successRedirectPolicy?: ServiceContext['successRedirectPolicy']
+  calendarReplyOrganizer?: ServiceContext['calendarReplyOrganizer']
   bookingMaxInviteeReschedules?: number | undefined
   bookingExportMaxConcurrent?: number | undefined
   teamBookingBulk?: {
@@ -385,6 +405,7 @@ export function productRoutes({
   waitlistSecret?: string | undefined
   meetingPollSecret?: string | undefined
   routingSecret?: string | undefined
+  seriesAdmissionSecret?: string | undefined
   workflowRunCursorSecret?: string | undefined
   smtpConfigured?: boolean | undefined
   webhooks?: import('@hourmere/webhooks').WebhookSettings
@@ -401,6 +422,7 @@ export function productRoutes({
   zoomConference?: ConferenceDeps['zoom']
   zoomWebhookSecretToken?: string | undefined
   zoomWebhookClientId?: string | undefined
+  mailSuppressionAdmin?: MailSuppressionAdminCredentials | undefined
   enqueueCalendarSync?: CalendarDeps['enqueueSync']
   enqueueCalendarWritebackRecovery?: CalendarDeps['enqueueWritebackRecovery']
 } & RecurringBookingAdmissionDeps &
@@ -438,6 +460,7 @@ export function productRoutes({
       ssoSamlEnabled: samlEnabled,
       routingFormsEnabled: routingEnabled,
       workflowsEnabled,
+      recurringBookingsEnabled,
     }),
     calendarRoutes({
       db,
@@ -454,7 +477,20 @@ export function productRoutes({
       secretToken: zoomWebhookSecretToken,
       clientId: zoomWebhookClientId,
     }),
+    mailSuppressionAdminRoutes({ db, credentials: mailSuppressionAdmin }),
     provisioningTokenRoutes({ db, enabled: scimProvisioningEnabled }),
+    scimSsoBindingRoutes({
+      db,
+      publicUrl,
+      capabilities: ssoCapabilities,
+      signup: scimSignup,
+    }),
+    scimClaimRenewalRoutes({
+      db,
+      publicUrl,
+      capabilities: ssoCapabilities,
+      signup: scimSignup,
+    }),
     profileRoutes({ db }),
     scheduleRoutes({ db }),
     webhookRoutes({ db, ...webhooks, workflowsEnabled }),
@@ -476,6 +512,7 @@ export function productRoutes({
       db,
       publicUrl,
       configurationKey: ssoConfigurationKey,
+      send: ssoOidcTransport,
       privateTargets: ssoPrivateTargets,
       capabilities: ssoCapabilities,
     }),
@@ -514,6 +551,7 @@ export function productRoutes({
       db,
       publicUrl,
       meetingPollSecret,
+      calendarReplyOrganizer,
       notify,
       automaticMeet,
       automaticZoom,
@@ -523,9 +561,12 @@ export function productRoutes({
     publicRoutes({
       db,
       teamPublicHomeOrganizationIds,
+      calendarReplyOrganizer,
       routingFormsEnabled: routingEnabled,
       routingSecret,
       receiptNow: routingBookingReceiptNow,
+      recurringBookingsEnabled,
+      seriesAdmissionSecret,
       smsRemindersAvailable,
       waitlistSecret,
       smtpConfigured,
@@ -551,6 +592,7 @@ export function productRoutes({
     }),
     oneTimeBookingRoutes({
       db,
+      calendarReplyOrganizer,
       smsRemindersAvailable,
       notify,
       automaticMeet,
@@ -662,6 +704,8 @@ export function productTools({
   smsRemindersAvailable = false,
   paidBookingAvailability,
   successRedirectPolicy,
+  calendarReplyOrganizer,
+  recurringBookingsEnabled,
   notify,
   notifyAttendeeNoShow,
   automaticMeet,
@@ -695,6 +739,7 @@ export function productTools({
   followUpHostNotesEnabled?: boolean | undefined
   workflowRunCursorSecret?: string | undefined
   successRedirectPolicy?: ServiceContext['successRedirectPolicy']
+  calendarReplyOrganizer?: ServiceContext['calendarReplyOrganizer']
   notifyAttendeeNoShow?: AttendeeNoShowNotifier | undefined
   notify?: BookingNotifier | undefined
   automaticMeet?: boolean | undefined
@@ -704,7 +749,8 @@ export function productTools({
   microsoftCalendar?: CalendarDeps['microsoft']
   caldavCalendar?: CalendarDeps['caldav']
   zoomConference?: ConferenceDeps['zoom']
-} & WorkflowSettings): Tool[] {
+} & RecurringBookingAdmissionDeps &
+  WorkflowSettings): Tool[] {
   const microsoftCalendarEnabled = microsoftCalendar !== undefined
   return [
     whoamiTool,
@@ -715,6 +761,7 @@ export function productTools({
     }),
     ...bookingTools({
       db,
+      calendarReplyOrganizer,
       paidCheckoutAvailable: paidBookingAvailability === 'available',
       waitlistSecret,
       smtpConfigured,
@@ -725,6 +772,7 @@ export function productTools({
       automaticZoom,
       microsoftCalendarEnabled,
       bookingMaxInviteeReschedules,
+      recurringBookingsEnabled,
       routingFormsEnabled: routingEnabled,
       routingSecret,
       receiptNow: routingBookingReceiptNow,
@@ -746,6 +794,7 @@ export function productTools({
       paidBookingAvailability,
       followUpHostNotesEnabled,
       successRedirectPolicy,
+      recurringBookingsEnabled,
     }),
     ...oneTimeLinkTools({ db, publicUrl }),
     ...slackDestinationTools({ db, ...webhooks, queue: webhookQueue }),
@@ -783,6 +832,7 @@ export function productTools({
       db,
       publicUrl: publicUrl ?? 'http://localhost',
       meetingPollSecret,
+      calendarReplyOrganizer,
       notify,
       automaticMeet,
       automaticZoom,
@@ -821,6 +871,8 @@ export interface ProductionAppDeps extends RecurringBookingAdmissionDeps {
   db: Db
   stripeTransport?: typeof fetch | undefined
   stripeAccountVerified?: boolean | undefined
+  /** Test-only OIDC transport injection, unavailable through configuration. */
+  ssoOidcTransport?: OidcProviderTestDeps['send']
   /** Effective state after the startup namespace check. */
   routingFormsEnabled?: boolean
   /** Better Auth session reads are used by the provider-test callback. */
@@ -863,6 +915,7 @@ export function productionAppOptions({
   db,
   stripeTransport,
   stripeAccountVerified = false,
+  ssoOidcTransport,
   customRolesEnabled,
   routingFormsEnabled = false,
   auth,
@@ -911,6 +964,14 @@ export function productionAppOptions({
     publicUrl: config.PUBLIC_URL,
     allowIpHosts: config.SUCCESS_REDIRECT_ALLOW_IP_HOSTS,
   }
+  const calendarReplyOrganizer =
+    config.CALENDAR_REPLIES_ENABLED && config.CALENDAR_REPLY_DOMAIN
+      ? {
+          domain: config.CALENDAR_REPLY_DOMAIN,
+          localPart: config.CALENDAR_REPLY_LOCAL_PART,
+          secret: config.BETTER_AUTH_SECRET,
+        }
+      : undefined
   const ssoConfigurationKey = config.SSO_ENCRYPTION_KEY
     ? Buffer.from(config.SSO_ENCRYPTION_KEY, 'base64')
     : undefined
@@ -934,6 +995,7 @@ export function productionAppOptions({
     )?.session
   return {
     checkDb,
+    calendarRepliesEnabled: config.CALENDAR_REPLIES_ENABLED,
     scim: {
       db,
       enabled: config.SCIM_PROVISIONING_ENABLED,
@@ -958,6 +1020,26 @@ export function productionAppOptions({
     },
     smsInbound: createConfiguredSmsInbound(config, db),
     stripeWebhook: { db, config: config.stripe, enabled: config.PAID_BOOKINGS_ENABLED, notify },
+    mailFeedback: config.MAIL_WEBHOOK_SECRET
+      ? {
+          db,
+          secret: config.MAIL_WEBHOOK_SECRET,
+          recipientHashSecret: config.BETTER_AUTH_SECRET,
+        }
+      : undefined,
+    calendarReplyIngress:
+      config.CALENDAR_REPLIES_ENABLED &&
+      config.CALENDAR_REPLY_DOMAIN &&
+      config.CALENDAR_REPLY_INGRESS_SECRET
+        ? {
+            db,
+            domain: config.CALENDAR_REPLY_DOMAIN,
+            secret: config.CALENDAR_REPLY_INGRESS_SECRET,
+            previousSecret: config.CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS,
+            maxBytes: config.CALENDAR_REPLY_MAX_BYTES,
+            encryptionKey: calendarReplySpoolEncryptionKey(config.BETTER_AUTH_SECRET),
+          }
+        : undefined,
     authHandler: auth.handler,
     resolveCaller,
     teamPermissionsDb: db,
@@ -976,6 +1058,7 @@ export function productionAppOptions({
       capabilities: sso,
       ...(customRolesEnabled && { customRolesEnabled }),
       db,
+      mailSuppressionSecret: config.BETTER_AUTH_SECRET,
       queue: mailboxProofQueue,
       ownershipTransferEnabled: ownershipTransfer !== undefined,
     }),
@@ -984,6 +1067,7 @@ export function productionAppOptions({
       db,
       configurationKey: ssoConfigurationKey,
       privateTargets: ssoPrivateTargets,
+      send: ssoOidcTransport,
       signup: config.signup,
       scimClaims: config.SCIM_PROVISIONING_ENABLED ? productionScimClaims : scimClaimAdmissionOnly,
       session: { secret: config.BETTER_AUTH_SECRET },
@@ -1001,7 +1085,9 @@ export function productionAppOptions({
     routes: productRoutes({
       ...sso,
       customRolesEnabled,
+      scimSignup: config.signup,
       ssoConfigurationKey,
+      ssoOidcTransport,
       ssoPrivateTargets,
       ssoLinkRemovalQueue,
       ssoRecoveryEnrollmentQueue,
@@ -1023,6 +1109,8 @@ export function productionAppOptions({
       followUpHostNotesEnabled: config.FOLLOW_UP_HOST_NOTES_ENABLED,
       smsRemindersAvailable: config.SMS_PROVIDER === 'twilio',
       recurringBookingsEnabled,
+      seriesAdmissionSecret: config.BETTER_AUTH_SECRET,
+      calendarReplyOrganizer,
       embedAllowedOrigins: config.EMBED_ALLOWED_ORIGINS,
       slotSnippetsEnabled: config.SLOT_SNIPPETS_ENABLED,
       teamPublicHomeOrganizationIds: config.TEAM_PUBLIC_HOME_ORGANIZATION_IDS,
@@ -1050,6 +1138,13 @@ export function productionAppOptions({
       zoomConference,
       zoomWebhookSecretToken: config.ZOOM_WEBHOOK_SECRET_TOKEN,
       zoomWebhookClientId: config.ZOOM_CLIENT_ID,
+      mailSuppressionAdmin:
+        config.MAIL_WEBHOOK_SECRET && config.MAIL_SUPPRESSION_ADMIN_TOKEN
+          ? {
+              token: config.MAIL_SUPPRESSION_ADMIN_TOKEN,
+              recipientHashSecret: config.BETTER_AUTH_SECRET,
+            }
+          : undefined,
       enqueueCalendarSync,
       enqueueCalendarWritebackRecovery,
       routingFormsEnabled,
@@ -1082,6 +1177,8 @@ export function productionAppOptions({
         publicUrl: config.PUBLIC_URL,
         followUpHostNotesEnabled: config.FOLLOW_UP_HOST_NOTES_ENABLED,
         successRedirectPolicy,
+        calendarReplyOrganizer,
+        recurringBookingsEnabled,
         departureHandoffs: config.DEPARTURE_HANDOFFS_ENABLED
           ? { store: departureHandoffStore }
           : undefined,
@@ -1259,15 +1356,29 @@ async function start(
     }
     mailer = createLogMailer()
   }
+  const mailSuppressionEnabled = Boolean(config.MAIL_WEBHOOK_SECRET)
+  // Jobs with a delivery ledger check suppression in their own transaction.
+  const noticeMailer: Mailer = mailSuppressionEnabled
+    ? {
+        async send(message, options) {
+          options?.signal?.throwIfAborted()
+          const reason = await mailSuppressionReason(db, { mailSuppressionEnabled }, message.to)
+          if (reason) {
+            console.warn(JSON.stringify({ event: 'notice_email_suppressed', reason }))
+            return
+          }
+          await mailer.send(message, options)
+        },
+      }
+    : mailer
   // Sign-in emails go out after the request is answered, and shutdown does not wait for them;
   // the count is for saying how many it drops.
   let sending = 0
-  const sender = mailer
   const countingMailer: Mailer = {
     async send(message) {
       sending += 1
       try {
-        await sender.send(message)
+        await mailer.send(message)
       } finally {
         sending -= 1
       }
@@ -1390,6 +1501,7 @@ async function start(
     ssoCapabilities: sso,
     followUpHostNotesEnabled: config.FOLLOW_UP_HOST_NOTES_ENABLED,
     mailer,
+    mailSuppressionEnabled,
     publicUrl: config.PUBLIC_URL,
     secret: config.BETTER_AUTH_SECRET,
     mailRecipientMaxPerHour: config.MAIL_RECIPIENT_MAX_PER_HOUR,
@@ -1469,6 +1581,23 @@ async function start(
       )
     },
   }
+  const captureCalendarReplyTransition: ReturnType<typeof captureCalendarReplyNotice> = (
+    trx,
+    transition,
+  ) => captureCalendarReplyNotice(jobs, config.CALENDAR_REPLIES_ENABLED)(trx, transition)
+  const calendarReplyWorkerDeps =
+    config.CALENDAR_REPLIES_ENABLED &&
+    config.CALENDAR_REPLY_DOMAIN &&
+    config.CALENDAR_REPLY_TRUSTED_AUTHSERV_ID
+      ? {
+          db,
+          domain: config.CALENDAR_REPLY_DOMAIN,
+          ...(config.CALENDAR_REPLY_LOCAL_PART && { localPart: config.CALENDAR_REPLY_LOCAL_PART }),
+          trustedAuthservId: config.CALENDAR_REPLY_TRUSTED_AUTHSERV_ID,
+          encryptionKey: calendarReplySpoolEncryptionKey(config.BETTER_AUTH_SECRET),
+          captureTransition: captureCalendarReplyTransition,
+        }
+      : undefined
   const jobs = createJobs({
     connectionString: config.DATABASE_URL,
     disabledSchedules: [
@@ -1476,6 +1605,7 @@ async function start(
       ...(role !== 'web' && !runWorkflowJobs ? ['workflow-repair-v1'] : []),
       ...(bulkCancellationEnabled ? [] : [TEAM_BOOKING_BULK_RECOVERY_JOB]),
       ...(departureHandoffsEnabled ? [] : [DEPARTURE_HANDOFF_RUN_RECOVERY_JOB]),
+      ...(config.CALENDAR_REPLIES_ENABLED ? [] : [CALENDAR_REPLY_WORKER_JOB]),
     ],
     definitions: [
       ...teamBookingBulkCancellationJobs(db, {
@@ -1555,21 +1685,29 @@ async function start(
       ssoLinkRemovalEmailJob({
         db,
         capabilities: sso,
-        mailer,
+        mailer: noticeMailer,
       }),
       ssoRecoveryEnrollmentEmailJob({
         db,
         capabilities: sso,
         publicUrl: config.PUBLIC_URL,
-        mailer,
+        mailer: noticeMailer,
       }),
-      ownershipTransferNoticeJob({ db, publicUrl: config.PUBLIC_URL, mailer }),
+      ownershipTransferNoticeJob({ db, publicUrl: config.PUBLIC_URL, mailer: noticeMailer }),
+      calendarReplyNoticeJob({
+        db,
+        enabled: config.CALENDAR_REPLIES_ENABLED,
+        mailer: config.SMTP_URL && config.MAIL_FROM ? mailer : undefined,
+        limits: { mailMaxPerHour: config.MAIL_MAX_PER_HOUR, mailSuppressionEnabled },
+        secret: config.BETTER_AUTH_SECRET,
+        scimResourcesEnabled: config.SCIM_PROVISIONING_ENABLED,
+      }),
       ssoOperatorRecoveryEmailJob(
         db,
-        config.SMTP_URL && config.MAIL_FROM ? mailer : undefined,
+        config.SMTP_URL && config.MAIL_FROM ? noticeMailer : undefined,
         config.SCIM_PROVISIONING_ENABLED,
       ),
-      scimMappingNoticeJob(db, mailer),
+      scimMappingNoticeJob(db, noticeMailer),
       bookingNotificationJob(notificationDeps),
       departureHandoffEmailJob(departureHandoffsEnabled ? notificationDeps : undefined),
       ...departureHandoffRunJobs(
@@ -1605,6 +1743,7 @@ async function start(
       conferenceNotificationDispatchJob(notificationDeps),
       seriesNotificationDispatchJob(notificationDeps),
       notificationEmailCleanupJob(notificationDeps),
+      calendarReplyWorkerJob(calendarReplyWorkerDeps),
       invitationEmailJob({
         ...notificationDeps,
         smtpConfigured: Boolean(config.SMTP_URL && config.MAIL_FROM),
@@ -1630,6 +1769,7 @@ async function start(
                   scimResourcesEnabled: config.SCIM_PROVISIONING_ENABLED,
                   budget: {
                     secret: config.BETTER_AUTH_SECRET,
+                    mailSuppressionEnabled,
                     mailMaxPerHour: config.MAIL_MAX_PER_HOUR,
                     workflowMailMaxPerHour: config.WORKFLOW_MAIL_MAX_PER_HOUR,
                     workflowOwnerMailMaxPerHour: config.WORKFLOW_OWNER_MAIL_MAX_PER_HOUR,
@@ -1799,7 +1939,8 @@ async function start(
         stripeAccountVerified,
         customRolesEnabled: options.customRolesEnabled,
         routingFormsEnabled,
-        recurringBookingsEnabled: recurringBookingAdmissionEnabled(options),
+        recurringBookingsEnabled:
+          options.recurringBookingsEnabled ?? config.RECURRING_BOOKINGS_ENABLED,
         db,
         auth,
         resolveCaller: createCallerResolver({

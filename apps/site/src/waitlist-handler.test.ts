@@ -508,7 +508,7 @@ describe('waitlist privacy and abuse protections', () => {
     })
     expect(rules.get('body')).toMatchObject({ background: '#fff', color: '#0e1015' })
     expect(rules.get('body dark')).toMatchObject({ background: '#0e1015', color: '#e9edf7' })
-    expect(rules.get('a')).toMatchObject({ 'min-height': '44px', color: '#1f4fd8' })
+    expect(rules.get('a')).toMatchObject({ 'min-height': '2.75rem', color: '#1f4fd8' })
     expect(rules.get('a dark')).toMatchObject({ color: '#8faeff' })
   })
 

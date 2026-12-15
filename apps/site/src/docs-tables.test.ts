@@ -214,7 +214,7 @@ const publishedTablePages = [
   ['webhooks', 4],
   ['cli', 1],
   ['notifications', 4],
-  ['api-conventions', 7],
+  ['api-conventions', 8],
   ['api-keys', 4],
   ['google-calendar', 1],
   ['mcp', 4],

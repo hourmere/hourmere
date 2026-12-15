@@ -3,8 +3,46 @@ import pg from 'pg'
 import type { DB } from './tables.ts'
 import { trackTransaction } from './transaction-context.ts'
 
+export {
+  type CalendarReplyInput,
+  type CalendarReplyPartstat,
+  type CalendarReplyResult,
+  type CalendarReplyTransition,
+  type CaptureCalendarReplyTransition,
+  readCalendarReplyState,
+  recordCalendarReply,
+} from './calendar-replies.ts'
+export {
+  CALENDAR_REPLY_DEDUPE_PURGE_BATCH,
+  calendarReplyEligibilityAtCreation,
+  findCalendarReplyRootByTokenDigest,
+  purgeExpiredCalendarReplyDedupe,
+  recordCalendarReplyDedupe,
+  revokeCalendarReplyEligibility,
+} from './calendar-reply-routing.ts'
+export {
+  type CalendarReplySpoolClaim,
+  claimCalendarReplySpool,
+  failCalendarReplySpoolAttempt,
+  finishCalendarReplySpool,
+  lockCalendarReplySpool,
+  recordCalendarReplyReceipt,
+} from './calendar-reply-spool.ts'
 export { importedBookingCondition } from './imported-booking-condition.ts'
 export { importedBookingIds, isImportedBooking } from './imported-bookings.ts'
+export {
+  clearMailSuppression,
+  findMailSuppression,
+  listMailSuppressions,
+  type MailFeedbackEvent,
+  type MailSuppression,
+  type MailSuppressionReason,
+  mailFeedbackRecipientHash,
+  purgeMailFeedbackEvents,
+  recordMailFeedback,
+  removeMailSuppression,
+} from './mail-feedback.ts'
+export { mailRecipientHash } from './mail-recipient-hash.ts'
 export type * from './meeting-poll-types.ts'
 export { runMigrations } from './migrate.ts'
 export {

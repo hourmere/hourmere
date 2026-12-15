@@ -6,6 +6,7 @@ import { DomainError } from '@hourmere/scheduling'
 import { HTTPException } from 'hono/http-exception'
 import { sql } from 'kysely'
 import { z } from 'zod'
+import { journalScimSsoBindingChange } from './scim-sso-binding.ts'
 import {
   enabledSsoProtocols,
   requireSsoEnabled,
@@ -615,6 +616,12 @@ export async function deleteSsoProvider(
         const old = await provider(db, p.organization.id, providerId)
         if (old.retired_at) return { deleted: true as const }
         await requireUsableReplacement(db, deps.capabilities, old)
+        const binding = await db
+          .selectFrom('scim_connections')
+          .select('id')
+          .where('organization_id', '=', p.organization.id)
+          .where('sso_provider_id', '=', providerId)
+          .executeTakeFirst()
         const configuration = openSsoProviderConfiguration(
           configurationKey(deps),
           { organizationId: p.organization.id, providerId, revision: old.revision },
@@ -637,6 +644,7 @@ export async function deleteSsoProvider(
           .executeTakeFirstOrThrow()
         await changeTrust(db, p.organization.id)
         await audit(db, p, row, 'sso_provider.deleted')
+        if (binding) await journalScimSsoBindingChange(db, p, p.organization.id, binding.id)
         return { deleted: true as const }
       },
     },

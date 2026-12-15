@@ -34,6 +34,35 @@ const MEMBER: OrganizationMember = {
   role: 'admin',
   createdAt: '2026-10-27T10:00:00.000Z',
 }
+const BINDING = `GET /api/v1/organizations/${TEAM_ME.organization.id}/provisioning/sso-binding`
+
+function renderClaimSettings(role: string, manageClaims: boolean) {
+  const api = fakeApi({
+    ...signedInAs({
+      ...TEAM_ME,
+      sso: {
+        requireSso: false,
+        providers: [],
+        links: [],
+        proofs: [],
+        attempts: [],
+        ...(manageClaims && { scimClaimManagement: true }),
+      },
+    }),
+    ...emptyTeamLists,
+    ...profile(PROFILE),
+    'GET /api/auth/organization/get-active-member': () => json(200, { ...MEMBER, role }),
+    [BINDING]: () =>
+      json(200, {
+        connectionId: '00000000-0000-7000-8000-000000000020',
+        providerId: null,
+        revision: 1,
+        claims: { items: [], nextCursor: null, providerAvailable: false },
+      }),
+  })
+  renderApp(PATHS.settings)
+  return api
+}
 
 function StateProbe({ observe }: { observe: (location: ReturnType<typeof useLocation>) => void }) {
   const location = useLocation()
@@ -274,5 +303,28 @@ describe('team context in account settings', () => {
     expect(within(account).queryByText('Owner')).toBeNull()
     expect(within(account).queryByText('Last confirmed role')).toBeNull()
     await waitFor(() => expect(view.state()).toBeNull())
+  })
+})
+
+describe('directory claim management in Settings', () => {
+  it('loads directory claims for an admin with read-only controls', async () => {
+    const api = renderClaimSettings('admin', true)
+    const panel = within(await screen.findByRole('region', { name: 'Directory claims' }))
+    await panel.findByText('No directory claims on this page.')
+    expect(api.to(BINDING)).toHaveLength(1)
+    expect(panel.queryByRole('combobox', { name: 'SSO connection' })).toBeNull()
+    expect(panel.queryByRole('button', { name: 'Save binding' })).toBeNull()
+  })
+
+  it.each([
+    { role: 'owner', label: 'Owner', manageClaims: false },
+    { role: 'member', label: 'Member', manageClaims: true },
+  ])('leaves directory claims off for $role with management=$manageClaims', async (testCase) => {
+    const { role, label, manageClaims } = testCase
+    const api = renderClaimSettings(role, manageClaims)
+    const account = within(await screen.findByRole('region', { name: 'Account' }))
+    await account.findByText(label)
+    expect(screen.queryByRole('region', { name: 'Directory claims' })).toBeNull()
+    expect(api.to(BINDING)).toHaveLength(0)
   })
 })

@@ -144,8 +144,8 @@ symlinks are refused. Keep request/result files private and out of Git. Without 
 stdout contains JSON with API keys and management tokens redacted; other private booking
 data can still be present.
 
-Use `reschedule` or `cancel` with `bookingId` for a booking you host, or `manageToken` for
-invitee authority. These commands act immediately and can send notifications. Calls are
+Use `reschedule` or `cancel` with `bookingId` for a booking you host, `manageToken` for
+an invitee booking, or `seriesManageToken`, `ordinal` and `expectedRevision` for one occurrence. These commands act immediately and can send notifications. Calls are
 never automatically retried. After a lost booking response, inspect the instance and reuse
 the retained request and idempotency key. Ordinary rescheduling is not idempotent;
 answers that include `rescheduleRequestId` have the replay contract described below.
@@ -195,7 +195,7 @@ earliest of 48 elapsed hours, the meeting start and the effective invitee change
 Expiry keeps the original booking. Requests after the deadline are refused; imported and
 group-seat bookings do not support them. Saving a request does not guarantee email delivery.
 
-When using `reschedule` or `cancel` to answer with a `manageToken`, include that request's
+When using `reschedule` or `cancel` to answer with a `manageToken` or `seriesManageToken`, include that request's
 `rescheduleRequestId`. Identical answer retries are safe; a replayed pick returns the same
 successor with `manageToken: null`, so retain the existing emailed link. A different picked time, opposite action or
 stale request returns `reschedule_request_changed`. Replaying a cancellation preserves
@@ -342,6 +342,171 @@ price and availability. Invitees use the public page to go to Stripe Checkout. S
 中文：三个接口均需明确传入创建字段，不套用网页的链接建议或已连接会议服务默认值。
 用 `isActive` 启停不会取消已有预约；删除仅支持网页确认或 REST，目前没有 MCP／CLI 删除命令。
 
+### Event-type recurrence
+
+`create-event` and `update-event` accept `recurrence` in the `--input` JSON
+with a `full` API key and existing event-type write permissions. The object takes an
+IANA `timeZone`, a nonempty list of distinct `allowedPatterns` from `weekly`,
+`fortnightly` and `monthly_weekday`, and `maxOccurrences` from 2 to 12 (default 12).
+Omit the field to preserve the setting on update or send `null` to clear it.
+`event` reads the saved value. While recurring booking is off, a changed non-null
+value fails with `recurrence_not_supported`, and `slots` omits `eventType.recurrence`.
+
+中文：`create-event` 和 `update-event` 的 JSON 输入接受 `recurrence`。省略会保留设置，
+传入 `null` 会清除设置。实例关闭周期预约时，修改为不同的非空值会返回
+`recurrence_not_supported`，`slots` 会省略 `eventType.recurrence`。
+
+### Preview a booking series
+
+`hourmere series preview --input FILE|-` uses an existing personal or team booking link
+and accepts `read`, `bookings` or `full` API keys. Pass `handle` for a personal link or
+the exact-case `teamSlug` for a team link, plus `slug`, `firstLocalStart` with a numeric
+UTC offset and `rule` with `pattern` and `count`. For `monthly_weekday`, also pass `ordinal`
+(`1`–`4` or `"last"`) and ISO `weekday` (`1`–`7`). Set `durationMinutes` in the JSON to
+choose an offered length. Use `slots` to read the event's allowed patterns, count limit
+and governing time zone when available.
+
+The response lists every requested date and its availability in the event's recurrence
+zone, with no reservation. While recurring bookings are off on the instance, the command
+returns `recurrence_not_supported` on stderr and exits 1. If cached calendar data is stale
+and availability cannot be determined, it returns `calendar_sync_unavailable`.
+
+中文：`series preview --input FILE|-` 使用个人或团队预约链接，返回周期内所有日期的可用性，
+不会占位。传入 `handle` 或区分大小写的 `teamSlug`、活动 `slug`、带数字 UTC 偏移的
+`firstLocalStart`，以及包含 `pattern` 和 `count` 的 `rule`。实例关闭周期预约时，命令向标准错误输出
+`recurrence_not_supported` 并以状态码 1 退出。
+
+## Book a series
+
+`hourmere series book --input FILE|-` accepts a `bookings` or `full` key.
+Use the personal `handle` or exact-case `teamSlug`, `slug`, `firstLocalStart`, `rule`,
+and the same duration choice as `series preview`. Set `expectedPreview` to the
+complete preview response, include the usual `invitee` details, and generate a
+random `idempotencyKey` of 1–255 printable ASCII characters. Retain the input in
+case the response is lost.
+
+```sh
+hourmere series book --input series-request.json --output series-result.json
+```
+
+The first success contains the private series `manageToken`. Stdout redacts it.
+Use `--output` to save the response to a new private file (mode `0600`).
+A repeat with the same key and inputs returns the original series and its current
+occurrence bookings with `manageToken: null`. Failed requests return a safe JSON error
+code on stderr and exit 1. New creates return `recurrence_not_supported` while
+recurring booking is off on the instance.
+
+New recurring series are refused unless the operator sets `RECURRING_BOOKINGS_ENABLED=true`,
+and existing series remain readable, manageable and cancellable regardless.
+
+中文：`series book` 需要 `bookings` 或 `full` 密钥。提交完整的 `expectedPreview`、
+预约人信息和随机 `idempotencyKey`。标准输出隐藏系列令牌，可用 `--output`
+将首次成功响应保存到权限为 `0600` 的新文件。重放不会返回令牌。运营者须设置
+`RECURRING_BOOKINGS_ENABLED=true` 才能创建新的周期预约系列，已有系列始终可读取、管理和取消。
+实例关闭周期预约时，新请求返回 `recurrence_not_supported`，退出状态码为 1。
+
+## Read booking series
+
+`hourmere series list` lists series you host in the acting organization. Pass
+`--input FILE|-` with `limit` (1–100, default 50) and `after` set to the previous
+page's `nextAfter` to continue. A null `nextAfter` marks the last page.
+
+`hourmere series get --input FILE|-` takes exactly one of `seriesId` for a series
+you host or `seriesManageToken` for a booker or guest capability. For a series
+created with `series book`, use its returned `manageToken` as `seriesManageToken`.
+To keep the token out of shell history and process arguments, send the JSON over
+stdin from a trusted source. Each occurrence shows its current booking and link
+state. Hosts and bookers can read the current join URL in `location` for a confirmed,
+ready occurrence even after it starts. Guests get only the location kind for automatic
+Teams and `askInvitee` phone locations, and see `none` for failed links. Keep detail
+output private.
+
+Both commands accept a `read`, `bookings` or `full` API key. An empty page has no visible
+series. A missing or inaccessible series returns `series_not_found`.
+New recurring series are refused unless the operator sets `RECURRING_BOOKINGS_ENABLED=true`,
+and existing series remain readable, manageable and cancellable regardless.
+
+中文：`series list` 分页列出你在当前组织主持的系列，可通过 JSON 传入 `limit`（1–100，
+默认 50）和上一页返回的 `nextAfter` 作为 `after`。`series get` 使用 `seriesId` 读取你主持的系列，
+或用 `seriesManageToken` 以预约人或访客身份读取系列。请通过标准输入传入令牌。每个场次显示
+当前预约与会议链接状态。已确认且会议已就绪的场次在开始后仍向主持人和预约人提供当前链接。
+访客对自动 Teams 会议和向预约人收集号码的电话场次只可读取地点类型，链接失败时状态显示为
+`none`。请妥善保管详情输出。
+两条命令均接受 `read`、`bookings` 或 `full` 密钥。运营者须设置
+`RECURRING_BOOKINGS_ENABLED=true` 才能创建新的周期预约系列，已有系列始终可读取、管理和取消。
+系列不存在或不可访问时返回 `series_not_found`。
+
+## Reschedule one occurrence
+
+A primary booker can use `hourmere reschedule --input -` with a `bookings` or `full` key to move
+one occurrence of an existing series, including while new series admission is off.
+Pass the private `seriesManageToken`, the occurrence's `ordinal`, the latest
+`revision` from `series get` as `expectedRevision`, and the new `start`.
+You may include `durationMinutes`. The usual invitee move limit and deadline apply.
+The result contains the replacement booking and `manageToken: null`. The same
+series token continues to select this ordinal. Guest tokens and unknown members
+return `booking_not_found`. For `series_changed`, read the latest series before moving.
+
+To answer a pending host request, include its `rescheduleRequestId`. An identical
+pick replays the saved booking even when the original `expectedRevision` is now stale.
+An expired or replaced request, or a different answer, returns `reschedule_request_changed`.
+
+预约人通过 `hourmere reschedule --input -` 传入私密的 `seriesManageToken`、场次序号 `ordinal`、
+最新版本号 `expectedRevision` 和新开始时间 `start`。访客令牌返回 `booking_not_found`。
+改期成功后仍使用同一令牌和序号。回应主持人的改期请求时传入 `rescheduleRequestId`，
+同一请求的相同选择可用原版本号安全重放。
+
+## Cancel one occurrence
+
+The primary booker can use `hourmere cancel --input -` with a `bookings` or `full` key
+to cancel one occurrence while new series admission is off. Supply the private
+`seriesManageToken`, the occurrence's `ordinal` and the latest `revision` from
+`series get` as `expectedRevision`. You can include a `reason`.
+The result is the cancelled booking. Other occurrences keep their current status.
+Guest tokens and unknown members return `booking_not_found`. The usual invitee
+cancel deadline and meeting start checks apply.
+
+For a pending host request, include its `pendingReschedule.id` as `rescheduleRequestId`.
+Replaying that cancellation returns the saved booking even with the original revision.
+A picked, replaced or expired request returns `reschedule_request_changed`. For
+`series_changed`, read the latest series before deciding whether to cancel.
+
+预约人通过 `hourmere cancel --input -` 传入私密的 `seriesManageToken`、场次序号
+`ordinal` 和最新版本号 `expectedRevision`，只取消该场次。访客令牌返回
+`booking_not_found`。回应主持人的改期请求时传入其 `rescheduleRequestId`，
+即使原版本号已过期，重放同一取消请求仍会返回已取消的预约。
+
+## Cancel a booking series
+
+`hourmere series cancel --input FILE|-` accepts a `bookings` or `full` API key.
+Supply exactly one of `seriesId` for a series you host or the primary booker's
+`seriesManageToken`. Pass the token in private JSON, preferably over stdin.
+Guest capabilities return `series_not_found`.
+
+Set `scope` to `all` to cancel every upcoming confirmed occurrence, or set it to
+`following` and give `fromOrdinal` to start at that occurrence's stable ordinal.
+Include `expectedRevision` from the latest `series get` and a fresh random
+`idempotencyKey` of 1–255 printable ASCII characters without spaces. `reason` is optional.
+
+```sh
+hourmere series cancel --input series-cancel.json
+```
+
+The result lists `affected` and `unchanged` occurrences and the current `revision`.
+A booker's request is refused in full with `booking_cancel_deadline_passed` if
+any selected occurrence has reached its cancellation deadline. For `series_changed`,
+read the latest series and review the occurrences before submitting a new request.
+After a lost response, resend the same input and request key. A replay returns
+`replayed: true` and queues no additional mail. Existing series can still be cancelled
+while recurring booking admission is off.
+
+中文：`series cancel` 接受 `bookings` 或 `full` 密钥。主持人使用 `seriesId`，预约人通过
+私密 JSON（建议使用标准输入）传入 `seriesManageToken`。访客令牌返回 `series_not_found`。
+传入 `scope: "all"` 取消全部尚未开始且已确认的场次，或传入 `scope: "following"` 与
+`fromOrdinal`，从指定的固定场次序号起取消。还需传入 `series get` 返回的最新版本号
+`expectedRevision` 和随机的 `idempotencyKey`。若任一选中场次已过预约人的取消截止时间，
+整次请求会被拒绝。用相同输入和密钥重放不会重复发送邮件。关闭新系列准入时仍可取消已有系列。
+
 ## Configure meeting lengths
 
 Use `create-event` or `update-event` with a `full` API key to configure event types.
@@ -425,7 +590,8 @@ for editor/REST/MCP examples, HTTPS and local-host policy, sandbox behavior and 
 ## Commands
 
 `whoami`, `profile`, `catalog`, `event`, `create-event`, `duplicate-event`, `update-event`,
-`set-event-notifications`, `schedules`, `schedule`, `slots`, `open-time-snippet`, `book`, `list`, `booking`, `reschedule`,
+`set-event-notifications`, `schedules`, `schedule`, `slots`, `series preview`, `series book`,
+`series list`, `series get`, `series cancel`, `open-time-snippet`, `book`, `list`, `booking`, `reschedule`,
 `cancel`, `request-reschedule`, `booking-attendees`, `set-no-show`, `retry-meeting`,
 `retry-calendar-copy`.
 

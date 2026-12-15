@@ -1,6 +1,5 @@
-import { fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { Booking } from '../../api/resources.ts'
@@ -184,15 +183,29 @@ describe('no-show controls in the host bookings list', () => {
 
   it('sends one request while an update is in flight', async () => {
     const one = held()
-    const answer = later()
-    const api = list([one], { [route(one)]: () => answer.response })
+    const { promise: response, resolve: respond } = Promise.withResolvers<Response>()
+    const api = list([one], { [route(one)]: () => response })
     const cells = await row('Intro call')
-    const button = cells.getByRole('button', { name: 'Mark Grace Hopper as a no-show' })
-    fireEvent.click(button)
-    fireEvent.click(button)
-    expect((button as HTMLButtonElement).disabled).toBe(true)
-    await answer.answer(marker(GRACE, true))
-    expect(await cells.findByText('No-show')).toBeTruthy()
+    const button = cells.getByRole<HTMLButtonElement>('button', {
+      name: 'Mark Grace Hopper as a no-show',
+    })
+    try {
+      // Deliver both events before React can commit the disabled state.
+      act(() => {
+        button.click()
+        button.click()
+      })
+      await waitFor(() => {
+        expect(api.to(route(one))).toHaveLength(1)
+        expect(button.disabled).toBe(true)
+      })
+    } finally {
+      respond(marker(GRACE, true))
+    }
+    const clear = await cells.findByRole<HTMLButtonElement>('button', {
+      name: 'Clear no-show for Grace Hopper',
+    })
+    expect(clear.disabled).toBe(false)
     expect(api.to(route(one))).toHaveLength(1)
   })
 

@@ -419,7 +419,7 @@ const verifyFindingSummary = (summarize = summarizeFindingTypes) => {
     count: 0,
     issues: ['UI-38'],
   })
-  expect(summary).toHaveLength(13)
+  expect(summary).toHaveLength(14)
 }
 const verifySafeSelectors = (safe = safeAuditReport) => {
   const input = report()
@@ -713,7 +713,7 @@ describe('accessibility findings and private report output', () => {
       count: 0,
       issues: ['B6'],
     })
-    expect(types).toHaveLength(13)
+    expect(types).toHaveLength(14)
     expect(auditSummary([{ ...axe, axe: { passes: 3, incomplete: 1 } }])).toContain(
       'passes 3, incomplete 1',
     )

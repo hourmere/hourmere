@@ -295,6 +295,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/operator/mail-suppressions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List suppressed email recipients as an instance operator */
+        get: operations["listMailSuppressions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/operator/mail-suppressions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove an email suppression as an instance operator */
+        delete: operations["removeMailSuppression"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/analytics/bookings": {
         parameters: {
             query?: never;
@@ -647,6 +681,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/booking-series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List hosted series
+         * @description Lists series hosted by the caller in their current organization, ordered by descending series ID. API keys require read, bookings or full scope. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless.
+         */
+        get: operations["listBookingSeries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/booking-series/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a hosted series
+         * @description A current host in the series organization can read the series and the current members they host. API keys require read, bookings or full scope. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless.
+         */
+        get: operations["getHostBookingSeries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/booking-series/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a hosted series
+         * @description Atomically cancels eligible confirmed occurrences that have not started. Following is determined by immutable ordinals. A no-op advances the revision without sending mail. Exact retries reuse the saved affected IDs and return current state. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless. The caller must host every targeted occurrence in the acting organization. Hosts can cancel after the booker cancellation deadline. API keys require bookings or full scope.
+         */
+        post: operations["cancelHostBookingSeries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/booking-series/manage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a series by token
+         * @description A valid booker or guest capability in X-Series-Manage-Token is required. An optional bearer API key requires read, bookings or full scope and cannot substitute for the token. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless.
+         */
+        get: operations["getManagedBookingSeries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/booking-series/manage/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a series with the primary booker capability
+         * @description Atomically cancels eligible confirmed occurrences that have not started. Following is determined by immutable ordinals. A no-op advances the revision without sending mail. Exact retries reuse the saved affected IDs and return current state. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless. Supply the private primary booker capability in X-Series-Manage-Token. Guest capabilities cannot cancel. An optional bearer API key requires bookings or full scope and cannot substitute for the capability. The entire action fails if a selected upcoming occurrence has passed its booker cancellation deadline.
+         */
+        post: operations["cancelManagedBookingSeries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bookings": {
         parameters: {
             query?: never;
@@ -749,7 +883,7 @@ export interface paths {
         };
         /**
          * A booking the caller hosts
-         * @description A current host in the booking organization can read the booking and any stored routing snapshot. API keys require read, bookings or full scope. Stored snapshots remain readable while routing forms are off.
+         * @description A current host in the booking organization can read any stored routing snapshot and, when available, attendee calendar replies to the current invitation revision. API keys require read, bookings or full scope. Stored snapshots remain readable while routing forms are off.
          */
         get: operations["getBooking"];
         put?: never;
@@ -1100,7 +1234,7 @@ export interface paths {
         };
         /**
          * Download bookings as CSV
-         * @description Personal owners keep the full column set with a browser session or read/full API key. Team owners/admins require a current verified browser session; API keys and OAuth cannot export teams. Team columns follow the team-admin read whitelist: no booking title, custom answers, location, source, created_at or host email addresses. A repeatable-read snapshot streams 100-row keyset pages; one export per organization across processes, one export per user per process, and BOOKING_EXPORT_MAX_CONCURRENT per process (default 2), a 30-second stalled-reader timeout and five-minute deadline. Required [from,to) start range at most 366 days. UTF-8 without BOM by default; bom=true supports Excel. Personal JSON answers retain stable question IDs. Contains personal data; keep downloaded files private.
+         * @description Personal owners keep the full column set with a browser session or read/full API key. Personal exports end with series_id and series_ordinal, empty for ordinary and imported bookings. Team owners/admins require a current verified browser session; API keys and OAuth cannot export teams. Team columns follow the team-admin read whitelist: no booking title, custom answers, location, source, created_at or host email addresses. A repeatable-read snapshot streams 100-row keyset pages; one export per organization across processes, one export per user per process, and BOOKING_EXPORT_MAX_CONCURRENT per process (default 2), a 30-second stalled-reader timeout and five-minute deadline. Required [from,to) start range at most 366 days. UTF-8 without BOM by default; bom=true supports Excel. Personal JSON answers retain stable question IDs. Contains personal data; keep downloaded files private.
          */
         get: operations["exportBookingsCsv"];
         put?: never;
@@ -1118,13 +1252,21 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The booking behind an invitee's manage token */
+        /**
+         * Read a booking with an occurrence or series capability
+         * @description Send one capability header. X-Manage-Token selects an ordinary booking or occurrence. X-Series-Manage-Token with ordinal selects the current booking for that occurrence, including after a move. Both headers together return 400 invalid_request. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless. Series guests see only their own attendee record and permitted location details.
+         */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Stable occurrence number within the authorized series, starting at 1. Required with X-Series-Manage-Token. */
+                    ordinal?: number;
+                };
                 header?: {
                     /** @description The invitee's secret: the `manageToken` the booking API returned, or the `token` in a link from a booking email (https://<app>/booking#token=…). A missing or unknown token gets 404 `booking_not_found`. After an invitee reschedule, the previous response token shows the cancelled booking; a host reschedule transfers that token's hash to the successor so it keeps working. Email tokens always follow the reschedule chain. */
                     "x-manage-token"?: string;
+                    /** @description Private booker or guest capability for a series. Supply the ordinal query parameter with this header. */
+                    "x-series-manage-token"?: string;
                 };
                 path?: never;
                 cookie?: never;
@@ -1138,6 +1280,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ManagedBooking"];
+                    };
+                };
+                /** @description Both capability headers supplied (`invalid_request`) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
                     };
                 };
                 /** @description The supplied API key is invalid */
@@ -1158,7 +1309,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Missing or unknown manage token (`booking_not_found`) */
+                /** @description Missing or unknown capability, or missing, invalid or inaccessible series ordinal (`booking_not_found`) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1196,8 +1347,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Cancel with the manage token
-         * @description Cancelling a paid booking requests a full refund. When answering a host request, pass pendingReschedule.id as rescheduleRequestId. Repeating cancellation returns the cancelled booking without changing the saved reason. A request already answered by a pick, replaced request or expired pending request returns reschedule_request_changed. Without that request ID, retrying a cancelled booking returns booking_cancelled.
+         * Cancel one booking with an occurrence or series capability
+         * @description With X-Manage-Token, cancels the booking selected by that token. With the primary booker’s X-Series-Manage-Token, supply the occurrence ordinal and the latest expectedRevision in the body. This cancels only its current booking, advances the series revision once and sends the ordinary occurrence notification. Guest capabilities return 404 booking_not_found. Both headers together return 400 invalid_request. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless. Cancelling a paid booking requests a full refund. When answering a host request, pass pendingReschedule.id as rescheduleRequestId. Replaying that cancellation returns the cancelled booking with its original reason, even if the series revision has since changed. A picked, replaced or expired request returns reschedule_request_changed. Without that request ID, a stale series revision returns series_changed. An ordinary retry of a cancelled booking returns booking_cancelled.
          */
         post: operations["cancelManagedBooking"];
         delete?: never;
@@ -1216,8 +1367,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Reschedule with the manage token
-         * @description Cancels the booking and books the new time in one step. The new time may overlap the old one. A paid booking keeps its duration and payment without another charge or a refund. Returns the new booking and its manage token. Invitee moves are limited across the entire chain (default five); reaching the instance limit returns 409 `booking_reschedule_limit`, while cancellation stays available. Host moves do not consume that limit. When answering a host request, pass pendingReschedule.id as rescheduleRequestId: an identical pick replay returns the saved successor with manageToken null; a changed answer, replaced request or expired request returns reschedule_request_changed. Without that request ID, the token returned for the old booking shows the cancelled booking, so a retry after a lost response gets 409 `booking_cancelled`; tokens from booking emails open the new booking (and would move it again). Group seats require an Idempotency-Key; an exact replay returns the same successor seat without a new manage token.
+         * Reschedule one booking with an occurrence or series capability
+         * @description Cancels the booking and books the new time in one step. The new time may overlap the old one. A paid booking keeps its duration and payment without another charge or a refund. With X-Manage-Token, returns the new booking and its manage token. With the primary booker’s X-Series-Manage-Token, supply the occurrence ordinal and the latest expectedRevision in the body. This moves only that occurrence, advances the series revision and returns manageToken null. Guest capabilities return 404 booking_not_found. Both headers together return 400 invalid_request. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless. Invitee moves are limited across the entire chain (default five); reaching the instance limit returns 409 `booking_reschedule_limit`, while cancellation stays available. Host moves do not consume that limit. When answering a host request, pass pendingReschedule.id as rescheduleRequestId: an identical pick replay returns the saved successor with manageToken null even if its expectedRevision is now stale; a changed answer, replaced request or expired request returns reschedule_request_changed. Without that request ID, a stale series revision returns 409 series_changed. In single-booking mode the token returned for the old booking shows the cancelled booking, so a retry after a lost response gets 409 `booking_cancelled`; tokens from booking emails open the new booking (and would move it again). Group seats require an Idempotency-Key; an exact replay returns the same successor seat without a new manage token.
          */
         post: operations["rescheduleManagedBooking"];
         delete?: never;
@@ -1235,7 +1386,7 @@ export interface paths {
         };
         /**
          * Times the booking can move to
-         * @description The slots the booking behind the manage token can be rescheduled to, fully inside [start, end]: its event type's slots with the booking itself ignored, so they may overlap its current time. Paid bookings keep their original duration. The same range limits as public slots (at most 62 days).
+         * @description Send one capability header. X-Manage-Token selects an ordinary booking or occurrence. X-Series-Manage-Token with ordinal selects the current booking for that occurrence, including after a move. Both headers together return 400 invalid_request. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless. Series guest capabilities return 404 booking_not_found. Returns slots fully inside [start, end] with the booking itself ignored, so they may overlap its current time. Paid bookings keep their original duration. The same range limits as public slots (at most 62 days).
          */
         get: {
             parameters: {
@@ -1243,12 +1394,16 @@ export interface paths {
                     durationMinutes?: number;
                     /** @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix. */
                     end: string;
+                    /** @description Stable occurrence number within the authorized series, starting at 1. Required with X-Series-Manage-Token. */
+                    ordinal?: number;
                     /** @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix. */
                     start: string;
                 };
                 header?: {
                     /** @description The invitee's secret: the `manageToken` the booking API returned, or the `token` in a link from a booking email (https://<app>/booking#token=…). A missing or unknown token gets 404 `booking_not_found`. After an invitee reschedule, the previous response token shows the cancelled booking; a host reschedule transfers that token's hash to the successor so it keeps working. Email tokens always follow the reschedule chain. */
                     "x-manage-token"?: string;
+                    /** @description Private booker or guest capability for a series. Supply the ordinal query parameter with this header. */
+                    "x-series-manage-token"?: string;
                 };
                 path?: never;
                 cookie?: never;
@@ -1266,7 +1421,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Invalid parameters (`invalid_request`), a length outside the allowed list (`invalid_duration`), end not after start (`invalid_range`), or a range that is too long (`range_too_long`) */
+                /** @description Both capability headers supplied or invalid parameters (`invalid_request`), a length outside the allowed list (`invalid_duration`), end not after start (`invalid_range`), or a range that is too long (`range_too_long`) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1293,7 +1448,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Missing or unknown manage token (`booking_not_found`) */
+                /** @description Missing or unknown capability, or missing, invalid or inaccessible series ordinal (`booking_not_found`) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1392,7 +1547,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The caller's connected Google and Microsoft accounts and calendars */
+        /**
+         * List the caller's connected accounts and calendars
+         * @description Browser sessions include the owner's CalDAV connections. API keys receive Google and Microsoft connections. The default destination calendar ID is returned only when its calendar is visible in the list.
+         */
         get: {
             parameters: {
                 query?: never;
@@ -1402,7 +1560,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Connection metadata only; never OAuth credentials */
+                /** @description Connection metadata without provider credentials */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1486,7 +1644,7 @@ export interface paths {
         put?: never;
         /**
          * Refresh the connected account’s calendar list
-         * @description Requires ownership of the connection. Refreshes an expired access token internally when necessary without granting new access or exposing credentials. Does not fetch events or busy intervals.
+         * @description Refreshes the owner’s Google or Microsoft calendar list and its access token when necessary. CalDAV inventory requires reconnecting in the owner’s browser. Does not fetch events or busy intervals.
          */
         post: operations["refreshCalendarList"];
         delete?: never;
@@ -1968,7 +2126,7 @@ export interface paths {
         };
         put?: never;
         /**
-         * Create an event type
+         * Create an event type (non-null recurrence requires recurring booking admission)
          * @description Created in the organization the caller acts in and hosted by the caller: on the caller's personal page in a personal organization, on the team page in a team (owners and admins only).
          */
         post: operations["createEventType"];
@@ -2226,7 +2384,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change an event type
+         * Change an event type (changed non-null recurrence requires admission)
          * @description An unchanged legacy location preserves the complete option list. A changed legacy location edits a single unlabelled option in place; changing its kind allocates a new option id. Multiple or labelled options require an option-aware locations write and return location_options_conflict.
          */
         patch: operations["updateEventType"];
@@ -3049,6 +3207,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations/{organizationId}/provisioning/sso-binding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the active team’s SCIM-to-SSO provider binding
+         * @description Requires a current verified owner or administrator browser session in the path team. Omit Authorization. A team without a SCIM connection has null connectionId, providerId and revision. When directory claims are enabled or the team has a stored SAML binding, claims lists up to 25 latest invitation-free SSO enrollment claims for the connection in SCIM User ID order. Follow nextCursor as cursor in the same team. Pages reflect the database clock when read. No mailboxes, local account identifiers or invitation details are returned.
+         */
+        get: operations["getScimSsoBinding"];
+        /**
+         * Set or clear the SCIM-to-SSO provider binding
+         * @description Requires a current verified owner browser session in the path team, exact same-origin Origin, the expected organization header and fresh administration proof. Omit Authorization. Send a null providerId to clear the binding.
+         */
+        put: operations["setScimSsoBinding"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organizationId}/provisioning/users/{scimUserId}/renew-claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Renew an expired directory enrollment claim
+         * @description Requires SCIM provisioning and a current provider binding for a protocol enabled for directory claims. Requires a verified current owner in the active team, exact same-origin Origin, the expected organization header and fresh administration proof. Omit Authorization. A successful renewal creates a new invitation-free claim for the same active User.
+         */
+        post: operations["renewScimClaim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/profile": {
         parameters: {
             query?: never;
@@ -3380,6 +3582,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/{handle}/{slug}/booking-series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Book a series
+         * @description Books every date in the supplied preview atomically. An optional bearer API key requires bookings or full scope. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless. New requests return recurrence_not_supported while admission is off. An exact authorized replay returns current lifecycle state and no manage capability, even while off.
+         */
+        post: operations["createPublicBookingSeries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/{handle}/{slug}/bookings": {
         parameters: {
             query?: never;
@@ -3414,6 +3636,26 @@ export interface paths {
          * @description Paid personal events only. Matching replays keep the original hold and Session. Stripe-hosted Checkout collects payment.
          */
         post: operations["startPublicCheckout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/{handle}/{slug}/series-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview recurring dates
+         * @description Checks all requested dates against cached availability without reserving them. Uses the event’s saved time zone. An optional bearer API key requires read, bookings or full scope. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless. Preview returns recurrence_not_supported while admission is off.
+         */
+        post: operations["createPublicBookingSeriesPreview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3831,6 +4073,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/teams/{handle}/{slug}/booking-series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Book a series
+         * @description Books every date in the supplied preview atomically. An optional bearer API key requires bookings or full scope. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless. New requests return recurrence_not_supported while admission is off. An exact authorized replay returns current lifecycle state and no manage capability, even while off.
+         */
+        post: operations["createPublicTeamBookingSeries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/teams/{handle}/{slug}/bookings": {
         parameters: {
             query?: never;
@@ -3845,6 +4107,26 @@ export interface paths {
          * @description Books an offered slot and returns the booking with the booking's own manage token (`manageToken`, returned only this once; it stays with this booking, and emails carry their own). Send an `Idempotency-Key` to make retries safe: a retry with the same key and the same request returns the original booking (200) instead of booking again. All anonymous callers share one key space per organization, so the key must be random (e.g. a UUIDv4), never derived from the request.
          */
         post: operations["createPublicTeamBooking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/teams/{handle}/{slug}/series-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview recurring dates
+         * @description Checks all requested dates against cached availability without reserving them. Uses the event’s saved time zone. An optional bearer API key requires read, bookings or full scope. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless. Preview returns recurrence_not_supported while admission is off.
+         */
+        post: operations["createPublicTeamBookingSeriesPreview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5724,7 +6006,7 @@ export interface paths {
         put?: never;
         /**
          * Start explicit linking of the caller’s SSO identity
-         * @description Current team member browser session with independent mailbox proof. Follow the authorization URL in the same browser and explicitly complete the pending link. Returns 404 sso_disabled when the provider protocol is off.
+         * @description Current team member browser session with independent mailbox proof. Follow the authorization URL in the same browser and explicitly complete the pending link. Returns 404 sso_disabled when the provider protocol is off. Explicit SCIM enrollment requires an independently signed-in ordinary member, SCIM provisioning enabled and a provider explicitly bound by the owner for a protocol enabled for directory claims.
          */
         post: operations["linkSsoAccount"];
         /**
@@ -6758,6 +7040,13 @@ export interface components {
              */
             rescheduledToId?: string | null;
             responses: components["schemas"]["Responses"];
+            /** @description The recurring series ID, stable 1-based occurrence ordinal and original occurrence count. A rescheduled successor keeps the same series metadata. Null for ordinary and imported bookings. */
+            series: {
+                count: number;
+                /** Format: uuid */
+                id: string;
+                ordinal: number;
+            } | null;
             /**
              * @description How the booking was made; import means a read-only busy record managed in the original system
              * @enum {string}
@@ -6862,9 +7151,186 @@ export interface components {
             versionId: string;
             versionNumber: number;
         };
+        BookingSeriesCancellation: {
+            affected: components["schemas"]["BookingSeriesCancellationMember"][];
+            replayed: boolean;
+            /** @description Decimal series revision */
+            revision: string;
+            /** Format: uuid */
+            seriesId: string;
+            unchanged: components["schemas"]["BookingSeriesCancellationMember"][];
+        };
+        BookingSeriesCancellationMember: {
+            /**
+             * Format: uuid
+             * @description Current booking at this ordinal
+             */
+            bookingId: string;
+            /**
+             * Format: date-time
+             * @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix.
+             * @example 2026-11-02T09:00:00.000Z
+             */
+            end: string;
+            /**
+             * Format: uuid
+             * @description Stable occurrence identifier
+             */
+            id: string;
+            ordinal: number;
+            /**
+             * Format: date-time
+             * @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix.
+             * @example 2026-11-02T09:00:00.000Z
+             */
+            start: string;
+            /** @enum {string} */
+            status: "confirmed" | "cancelled";
+        };
+        BookingSeriesCreation: {
+            /** @description Private booker series capability, returned only on first creation. */
+            manageToken: string | null;
+            occurrences: {
+                /** Format: uuid */
+                bookingId: string;
+                /**
+                 * Format: date-time
+                 * @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix.
+                 * @example 2026-11-02T09:00:00.000Z
+                 */
+                end: string;
+                /** Format: uuid */
+                id: string;
+                ordinal: number;
+                /**
+                 * Format: date-time
+                 * @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix.
+                 * @example 2026-11-02T09:00:00.000Z
+                 */
+                start: string;
+                /** @description Known values: confirmed, cancelled. */
+                status: string;
+            }[];
+            replayed: boolean;
+            /** Format: uuid */
+            seriesId: string;
+        };
+        BookingSeriesDetail: components["schemas"]["BookingSeriesSummary"] & {
+            /** @enum {string} */
+            access: "host" | "booker" | "guest";
+            occurrences: components["schemas"]["BookingSeriesOccurrence"][];
+        };
+        /** @description For a confirmed occurrence with a ready automatic conference, hosts and bookers receive the current join URL in location, including after it starts. Guest locations omit automatic Teams URLs and collected invitee phone numbers. Guests see none for failed link states. */
+        BookingSeriesOccurrence: {
+            /**
+             * Format: uuid
+             * @description Current booking at this ordinal
+             */
+            bookingId: string;
+            /**
+             * Format: date-time
+             * @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix.
+             * @example 2026-11-02T09:00:00.000Z
+             */
+            end: string;
+            /**
+             * Format: uuid
+             * @description Stable occurrence identifier
+             */
+            id: string;
+            /** @enum {string} */
+            linkState: "none" | "pending" | "ready" | "failed";
+            location: components["schemas"]["BookingLocation"];
+            ordinal: number;
+            /**
+             * Format: date-time
+             * @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix.
+             * @example 2026-11-02T09:00:00.000Z
+             */
+            start: string;
+            /** @enum {string} */
+            status: "confirmed" | "cancelled";
+            title: string;
+            updatedSeparately: boolean;
+        };
+        BookingSeriesPage: {
+            data: components["schemas"]["BookingSeriesSummary"][];
+            /**
+             * Format: uuid
+             * @description Pass as after to get the next page. Null on the last page.
+             */
+            nextAfter: string | null;
+        };
+        BookingSeriesPreview: {
+            canBook: boolean;
+            /**
+             * Format: date-time
+             * @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix.
+             * @example 2026-11-02T09:00:00.000Z
+             */
+            checkedAt: string;
+            /** @description The selected meeting length in minutes applied to every occurrence. */
+            durationMinutes: number;
+            /** @description Opaque revision of the event settings. */
+            eventRevision: string;
+            occurrences: {
+                available: boolean;
+                /**
+                 * Format: date-time
+                 * @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix.
+                 * @example 2026-11-02T09:00:00.000Z
+                 */
+                end: string | null;
+                /** @description Wall-clock start in the event time zone. */
+                localStart: string;
+                /** @description Numeric UTC offset at the start. */
+                offset: string | null;
+                ordinal: number;
+                /** @description Safe availability reason, such as unavailable, nonexistent_local_time or outside_booking_window. */
+                reason?: string;
+                /**
+                 * Format: date-time
+                 * @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix.
+                 * @example 2026-11-02T09:00:00.000Z
+                 */
+                start: string | null;
+            }[];
+            rule: {
+                count: number;
+                /** @enum {string} */
+                pattern: "weekly" | "fortnightly";
+            } | {
+                count: number;
+                ordinal: 1 | 2 | 3 | 4 | "last";
+                /** @enum {string} */
+                pattern: "monthly_weekday";
+                weekday: number;
+            };
+            /** @description A series-wide availability reason, such as no_common_host. */
+            seriesReason?: string;
+            /** @description The event’s governing IANA time zone. */
+            timeZone: string;
+        };
+        BookingSeriesSummary: {
+            count: number;
+            /**
+             * Format: date-time
+             * @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix.
+             * @example 2026-11-02T09:00:00.000Z
+             */
+            createdAt: string;
+            /** Format: uuid */
+            eventTypeId: string | null;
+            /** @description Decimal series revision */
+            revision: string;
+            /** Format: uuid */
+            seriesId: string;
+            /** @description Governing IANA time zone */
+            timeZone: string;
+        };
         BookingWithToken: {
             booking: components["schemas"]["Booking"];
-            /** @description The invitee's own manage token, sent as X-Manage-Token to /api/v1/bookings/manage. Returned once on creation or an invitee reschedule; creation replays and host reschedules return null. A host reschedule transfers the existing hash to the successor so the invitee's original token keeps working; an invitee reschedule leaves the old token on the cancelled booking. Emails carry their own tokens that follow the chain. */
+            /** @description The invitee's own manage token, sent as X-Manage-Token to /api/v1/bookings/manage. Returned once on creation or a single-booking invitee reschedule. Series-mode moves, creation replays and host reschedules return null. A host reschedule transfers the existing hash to the successor so the invitee's original token keeps working; an invitee reschedule leaves the old token on the cancelled booking. Emails carry their own tokens that follow the chain. */
             manageToken: string | null;
         };
         Branding: {
@@ -6952,6 +7418,18 @@ export interface components {
         CancelBooking: {
             reason?: string;
         };
+        CancelBookingSeries: {
+            /** @description The decimal revision from the last series read. */
+            expectedRevision: string;
+            /** @description The first immutable ordinal to select. Required for following and omitted for all. */
+            fromOrdinal?: number;
+            reason?: string;
+            /**
+             * @description Select all occurrences or start at the given ordinal and include later ordinals.
+             * @enum {string}
+             */
+            scope: "all" | "following";
+        };
         CancelGroupOccurrenceResult: {
             cancelledSeatCount: number;
             /** Format: uuid */
@@ -7011,6 +7489,50 @@ export interface components {
              */
             start: string;
             /** @description Optional waitlist attribution capability; grants no booking priority or permission */
+            waitlistToken?: string;
+        };
+        CreateBookingSeries: {
+            /** @description An offered meeting length in minutes. Omit to use the event’s default. */
+            durationMinutes?: number;
+            expectedPreview: components["schemas"]["ExpectedSeriesPreview"];
+            /**
+             * @description First local start with a required numeric UTC offset valid in the event time zone.
+             * @example 2027-02-02T09:00:00-05:00
+             */
+            firstLocalStart: string;
+            /** @description Up to ten additional email recipients, only when the event type has allowGuests enabled; otherwise guests_not_allowed */
+            guests?: {
+                /** Format: email */
+                email: string;
+                name: string;
+            }[];
+            invitee: {
+                /** Format: email */
+                email: string;
+                /** @description BCP 47 language tag. Registered interface and notification languages: en, zh-CN, de, fr, es, pt-BR. Regional tags are matched to a registered language; unsupported languages and missing translations fall back to English. Locale does not change the meeting time zone. */
+                locale?: string;
+                name: string;
+                /** @description IANA time zone */
+                timeZone: string;
+            };
+            /** @description Required for an askInvitee phone option: + and 7–15 total digits including the country code, first digit nonzero. Spaces, parentheses, dots and hyphens are removed before E.164 validation. */
+            inviteePhone?: string;
+            /** @description An id from the public event locations. Omission selects the default or first option. */
+            locationOptionId?: string;
+            responses?: components["schemas"]["Responses"];
+            rule: {
+                /** @description Whole number from 2 to 12, including the first date. The event may set a lower maximum. */
+                count: number;
+                /** @description 1, 2, 3, 4 or "last" for monthly_weekday. Omit for other patterns. */
+                ordinal?: (1 | 2 | 3 | 4) | "last";
+                /** @enum {string} */
+                pattern: "weekly" | "fortnightly" | "monthly_weekday";
+                /** @description ISO weekday, 1 for Monday through 7 for Sunday. Required for monthly_weekday only. */
+                weekday?: number;
+            };
+            /** @description Explicit invitee consent to SMS booking reminders. Requires inviteePhone. */
+            smsConsent?: boolean;
+            /** @description Omit for series bookings. Waitlist capabilities are unsupported for series. */
             waitlistToken?: string;
         };
         CreatedOneTimeBookingLink: components["schemas"]["OneTimeBookingLink"] & {
@@ -7415,7 +7937,7 @@ export interface components {
             /** @description Machine-readable code, e.g. unauthorized */
             error: string;
             errorAlias?: components["schemas"]["ErrorAlias"];
-            /** @description Optional stable validation field name. Known values: successRedirect, successRedirect.url, successRedirect.parameters, successRedirect.includeInviteePersonalData, successRedirect.allowEmbedParent, and responses.<questionId> for a rejected routed booking answer. New values may appear within /api/v1; ignore unknown values. */
+            /** @description Optional stable validation field name. Known values: successRedirect, successRedirect.url, successRedirect.parameters, successRedirect.includeInviteePersonalData, successRedirect.allowEmbedParent, recurrence, and responses.<questionId> for a rejected routed booking answer. New values may appear within /api/v1; ignore unknown values. */
             field?: string;
             /** @description Human-readable detail */
             message?: string;
@@ -7600,6 +8122,13 @@ export interface components {
             /** @description Order on the page, ascending */
             position: number;
             questions: components["schemas"]["Question"][];
+            /** @description Saved series choices, or null when disabled on this event type. Absent on older servers. */
+            recurrence?: {
+                allowedPatterns: ("weekly" | "fortnightly" | "monthly_weekday")[];
+                maxOccurrences: number;
+                /** @description IANA time zone used to expand series dates. */
+                timeZone: string;
+            } | null;
             /** @description Invitee reschedule deadline: from this many minutes before the start, the invitee can no longer reschedule through their manage link (409 `booking_reschedule_deadline_passed`); null = no reschedule deadline of its own. Rescheduling also closes once the cancel deadline (cancelCutoffMinutes) has passed, so the earlier of the two applies. Elapsed minutes, so a deadline across a daylight saving change is still exactly this long before the start. Each booking keeps the value that applied when it was booked; changing it never affects existing bookings. The deadline is closed at the exact instant; the invitee display time zone does not change it. Authorized hosts can still move or cancel by booking ID. Non-host team owners/admins can cancel through the team browser-session route, but cannot move another host's booking. */
             rescheduleCutoffMinutes: number | null;
             /** @description Explicit round-robin activation; metadata saves never enable it */
@@ -7819,6 +8348,14 @@ export interface components {
             position: number;
             /** @description Extra booking-form fields */
             questions?: components["schemas"]["QuestionInput"][];
+            /** @description Saved series choices in the event time zone. Omission preserves the setting on update; null disables it. While recurring bookings are off, a changed non-null value returns recurrence_not_supported. */
+            recurrence?: {
+                allowedPatterns: ("weekly" | "fortnightly" | "monthly_weekday")[];
+                /** @description Maximum occurrences per series. Defaults to 12. */
+                maxOccurrences?: number;
+                /** @description IANA time zone used to expand series dates. */
+                timeZone: string;
+            } | null;
             /** @description Invitee reschedule deadline: from this many minutes before the start, the invitee can no longer reschedule through their manage link (409 `booking_reschedule_deadline_passed`); null = no reschedule deadline of its own. Rescheduling also closes once the cancel deadline (cancelCutoffMinutes) has passed, so the earlier of the two applies. Elapsed minutes, so a deadline across a daylight saving change is still exactly this long before the start. Each booking keeps the value that applied when it was booked; changing it never affects existing bookings. The deadline is closed at the exact instant; the invitee display time zone does not change it. Authorized hosts can still move or cancel by booking ID. Non-host team owners/admins can cancel through the team browser-session route, but cannot move another host's booking. */
             rescheduleCutoffMinutes?: number | null;
             /**
@@ -8083,6 +8620,14 @@ export interface components {
             position?: number;
             /** @description Extra booking-form fields */
             questions?: components["schemas"]["QuestionInput"][];
+            /** @description Saved series choices in the event time zone. Omission preserves the setting on update; null disables it. While recurring bookings are off, a changed non-null value returns recurrence_not_supported. */
+            recurrence?: {
+                allowedPatterns: ("weekly" | "fortnightly" | "monthly_weekday")[];
+                /** @description Maximum occurrences per series. Defaults to 12. */
+                maxOccurrences?: number;
+                /** @description IANA time zone used to expand series dates. */
+                timeZone: string;
+            } | null;
             /** @description Invitee reschedule deadline: from this many minutes before the start, the invitee can no longer reschedule through their manage link (409 `booking_reschedule_deadline_passed`); null = no reschedule deadline of its own. Rescheduling also closes once the cancel deadline (cancelCutoffMinutes) has passed, so the earlier of the two applies. Elapsed minutes, so a deadline across a daylight saving change is still exactly this long before the start. Each booking keeps the value that applied when it was booked; changing it never affects existing bookings. The deadline is closed at the exact instant; the invitee display time zone does not change it. Authorized hosts can still move or cancel by booking ID. Non-host team owners/admins can cancel through the team browser-session route, but cannot move another host's booking. */
             rescheduleCutoffMinutes?: number | null;
             /**
@@ -8125,6 +8670,45 @@ export interface components {
             title?: string;
             waitlist?: components["schemas"]["WaitlistSettingsInput"];
             zoomConnectionId?: string | null;
+        };
+        /** @description Pass the preview returned by series-preview. Only the stable fields shown here are compared. Availability, check time and display fields are ignored. */
+        ExpectedSeriesPreview: {
+            /** @description The selected meeting length in minutes applied to every occurrence. */
+            durationMinutes: number;
+            /** @description Opaque revision of the event settings. */
+            eventRevision: string;
+            occurrences: {
+                /**
+                 * Format: date-time
+                 * @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix.
+                 * @example 2026-11-02T09:00:00.000Z
+                 */
+                end: string | null;
+                /** @description Wall-clock start in the event time zone. */
+                localStart: string;
+                /** @description Numeric UTC offset at the start. */
+                offset: string | null;
+                ordinal: number;
+                /**
+                 * Format: date-time
+                 * @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix.
+                 * @example 2026-11-02T09:00:00.000Z
+                 */
+                start: string | null;
+            }[];
+            rule: {
+                count: number;
+                /** @enum {string} */
+                pattern: "weekly" | "fortnightly";
+            } | {
+                count: number;
+                ordinal: 1 | 2 | 3 | 4 | "last";
+                /** @enum {string} */
+                pattern: "monthly_weekday";
+                weekday: number;
+            };
+            /** @description The event’s governing IANA time zone. */
+            timeZone: string;
         };
         GenerateOpenTimeSnippet: {
             /** @default 3 */
@@ -8204,6 +8788,13 @@ export interface components {
             status: "ok" | "degraded";
         };
         HostBooking: components["schemas"]["Booking"] & {
+            /** @description The invitee first, then guests */
+            attendees?: components["schemas"]["HostBookingAttendee"][];
+            /**
+             * @description Present when the caller can see calendar replies for this invitation revision.
+             * @enum {boolean}
+             */
+            calendarRepliesEnabled?: true;
             payment?: {
                 amountMinor: number;
                 currency: string;
@@ -8215,6 +8806,19 @@ export interface components {
                 stripeDashboardUrl?: string;
             };
             routing?: components["schemas"]["BookingRouting"];
+        };
+        HostBookingAttendee: components["schemas"]["Attendee"] & {
+            /** @description Calendar RSVP intent. Null when unavailable or no reply is recorded. */
+            calendarReply: {
+                /**
+                 * Format: date-time
+                 * @description Trusted receipt time of the recorded reply.
+                 * @example 2026-11-02T09:00:00.000Z
+                 */
+                repliedAt: string;
+                /** @enum {string} */
+                status: "accepted" | "declined" | "tentative";
+            } | null;
         };
         Instance: {
             automaticGoogleMeet?: boolean;
@@ -8244,6 +8848,8 @@ export interface components {
              * @description The public origin of this instance, configured by its operator
              */
             publicUrl: string;
+            /** @description Whether recurring booking admission is enabled. Absent on older servers. New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless. */
+            recurringBookingsEnabled?: boolean;
             /** @description Effective state of routing forms. ROUTING_FORMS_ENABLED defaults to true. A legacy personal route handle keeps routing forms off. Absent when unknown. */
             routingFormsEnabled?: boolean;
             /** @description Whether the operator enabled SCIM provisioning and owner token creation and rotation */
@@ -8325,6 +8931,11 @@ export interface components {
             hosts: {
                 name: string;
             }[];
+            /**
+             * @description Series-mode reads report the selected occurrence’s conference link state for the recipient. Guests see none for failed links.
+             * @enum {string}
+             */
+            linkState?: "none" | "pending" | "ready" | "failed";
             payment?: {
                 amountMinor: number;
                 currency: string;
@@ -8781,6 +9392,8 @@ export interface components {
                 phase: string;
                 /** Format: uuid */
                 providerId: string | null;
+                /** @enum {boolean} */
+                scimEnrollment?: true;
             }[];
             links: {
                 generation: number;
@@ -8806,6 +9419,16 @@ export interface components {
                 revision: number;
             }[];
             requireSso: boolean;
+            /**
+             * @description This team manager can view directory claim settings, including a stored SAML binding while claim operations are paused.
+             * @enum {boolean}
+             */
+            scimClaimManagement?: true;
+            /**
+             * Format: uuid
+             * @description The bound SSO provider available for explicit directory attachment to an eligible team member. This field does not depend on whether a matching claim exists.
+             */
+            scimClaimProviderId?: string;
         };
         OneTimeBookingLink: {
             /** Format: uuid */
@@ -9085,6 +9708,13 @@ export interface components {
             paymentAvailable?: boolean;
             /** @description Booking-form fields beyond name and email */
             questions: components["schemas"]["Question"][];
+            /** @description Permitted series patterns, maximum occurrence count and governing time zone. Omitted when recurring bookings are off or the event does not offer them. */
+            recurrence?: {
+                allowedPatterns: ("weekly" | "fortnightly" | "monthly_weekday")[];
+                maxOccurrences: number;
+                /** @description IANA time zone used to expand series dates. */
+                timeZone: string;
+            };
             /** @enum {string} */
             schedulingType?: "round_robin";
             slug: string;
@@ -9355,6 +9985,13 @@ export interface components {
                  */
                 rescheduledFromId: string | null;
                 responses: components["schemas"]["Responses"];
+                /** @description The recurring series ID, stable 1-based occurrence ordinal and original occurrence count. A rescheduled successor keeps the same series metadata. Null for ordinary and imported bookings. */
+                series: {
+                    count: number;
+                    /** Format: uuid */
+                    id: string;
+                    ordinal: number;
+                } | null;
                 /**
                  * @description How the booking was made; import means a read-only busy record managed in the original system
                  * @enum {string}
@@ -9370,7 +10007,7 @@ export interface components {
                 status: "confirmed" | "cancelled";
                 title: string;
             };
-            /** @description The invitee's own manage token, sent as X-Manage-Token to /api/v1/bookings/manage. Returned once on creation or an invitee reschedule; creation replays and host reschedules return null. A host reschedule transfers the existing hash to the successor so the invitee's original token keeps working; an invitee reschedule leaves the old token on the cancelled booking. Emails carry their own tokens that follow the chain. */
+            /** @description The invitee's own manage token, sent as X-Manage-Token to /api/v1/bookings/manage. Returned once on creation or a single-booking invitee reschedule. Series-mode moves, creation replays and host reschedules return null. A host reschedule transfers the existing hash to the successor so the invitee's original token keeps working; an invitee reschedule leaves the old token on the cancelled booking. Emails carry their own tokens that follow the chain. */
             manageToken: string | null;
         };
         RoutingContinuation: {
@@ -9866,6 +10503,40 @@ export interface components {
             rotatedAt: string | null;
             rotatedByUserId: string | null;
         };
+        ScimSsoBinding: {
+            /** Format: uuid */
+            connectionId: string | null;
+            /** Format: uuid */
+            providerId: string | null;
+            revision: number | null;
+        };
+        ScimSsoBindingRead: components["schemas"]["ScimSsoBinding"] & {
+            /** @description Present when directory claims are enabled or the team has a stored SAML binding. */
+            claims?: {
+                items: {
+                    /** Format: uuid */
+                    claimId?: string;
+                    expectedAdmissionRevision?: number;
+                    /** Format: date-time */
+                    expiresAt: string;
+                    relatedScimUserIds: string[];
+                    /** @description The current snapshot permits an owner to try renewal. */
+                    renewable: boolean;
+                    /** Format: uuid */
+                    scimUserId: string;
+                    /** @description Open status code. Display unknown codes neutrally. */
+                    status: string;
+                }[];
+                /** Format: uuid */
+                nextCursor: string | null;
+                providerAvailable: boolean;
+                /**
+                 * @description The owner can select a SAML provider for directory claims when available.
+                 * @enum {boolean}
+                 */
+                samlProviderSelection?: true;
+            };
+        };
         ScimTeamMapping: {
             /** Format: uuid */
             childOrganizationId: string;
@@ -10232,7 +10903,7 @@ export interface components {
                  */
                 lastAttemptAt: string | null;
                 /** @enum {string|null} */
-                lastErrorCode: "transport_error" | "smtp_auth" | "smtp_temporary" | "smtp_permanent" | "smtp_not_configured" | "mail_rate_limited" | "interrupted" | "attempts_exhausted" | "invitation_ineligible" | "legacy_delivery_unknown" | null;
+                lastErrorCode: "transport_error" | "smtp_auth" | "smtp_temporary" | "smtp_permanent" | "smtp_not_configured" | "mail_rate_limited" | "mail_suppressed" | "interrupted" | "attempts_exhausted" | "invitation_ineligible" | "legacy_delivery_unknown" | null;
                 /** @enum {string} */
                 state: "queued" | "sending" | "smtp_accepted" | "failed" | "skipped" | "unknown";
             };
@@ -10834,6 +11505,152 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listMailSuppressions: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Page of currently suppressed recipients, ordered by ID */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        nextCursor: string | null;
+                        suppressions: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            reason: "mail_hard_bounce" | "mail_soft_bounce" | "mail_complaint";
+                            /** Format: email */
+                            recipient: string;
+                            /** Format: date-time */
+                            suppressedAt: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Invalid cursor, page size or suppression ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An instance-operator bearer token is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Suppression administration is disabled or the entry does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests from this address. See Retry-After. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Suppression administration failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    removeMailSuppression: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Suppression removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid cursor, page size or suppression ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An instance-operator bearer token is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Suppression administration is disabled or the entry does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests from this address. See Retry-After. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Suppression administration failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listAuditEvents: {
         parameters: {
             query?: {
@@ -11329,6 +12146,357 @@ export interface operations {
             /** @description rate_limited; retry after the Retry-After interval */
             429: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listBookingSeries: {
+        parameters: {
+            query?: {
+                /** @description nextAfter from the previous page */
+                after?: string;
+                /** @description Page size, 1–100 (default 50) */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of series summaries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingSeriesPage"];
+                };
+            };
+            /** @description Invalid page size or cursor (`invalid_request`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session or API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The API key's rate limit is used up (`rate_limited`); see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getHostBookingSeries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Series UUID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The series and its current members */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingSeriesDetail"];
+                };
+            };
+            /** @description No valid session or API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No accessible booking series (`series_not_found`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The API key's rate limit is used up (`rate_limited`); see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cancelHostBookingSeries: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A fresh random key for each cancellation. Retry with the same key and input. */
+                "idempotency-key": string;
+                /** @description Browser host actions bind this to the organization where the action opened. When supplied by a browser session, mismatched, removed or stale organization context returns 409 organization_context_changed. Optional for older clients and ignored for API keys. */
+                "x-expected-organization-id"?: string;
+            };
+            path: {
+                /** @description Series UUID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelBookingSeries"];
+            };
+        };
+        responses: {
+            /** @description Affected and unchanged visible occurrences and the current series revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingSeriesCancellation"];
+                };
+            };
+            /** @description Invalid request, request key, selection or reason (`invalid_request`, `invalid_idempotency_key`, `invalid_series_scope`, `invalid_reason`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session or API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No accessible booking series (`series_not_found`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Series revision changed (`series_changed`), key reused with different input (`idempotency_key_reused`), or browser organization context changed (`organization_context_changed`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The caller's per-user limit or the API key's rate limit is used up (`rate_limited`); see Retry-After */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getManagedBookingSeries: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Private booker token returned on series creation or booker/guest token from a series email. A missing or unknown token returns 404 series_not_found. */
+                "x-series-manage-token"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The series and its current members */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingSeriesDetail"];
+                };
+            };
+            /** @description The supplied API key is invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No accessible booking series (`series_not_found`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests from this address (`rate_limited`); see Retry-After */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cancelManagedBookingSeries: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A fresh random key for each cancellation. Retry with the same key and input. */
+                "idempotency-key": string;
+                /** @description Private primary booker capability. A missing or unauthorized capability returns 404 series_not_found. */
+                "x-series-manage-token"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelBookingSeries"];
+            };
+        };
+        responses: {
+            /** @description Affected and unchanged visible occurrences and the current series revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingSeriesCancellation"];
+                };
+            };
+            /** @description Invalid request, request key, selection or reason (`invalid_request`, `invalid_idempotency_key`, `invalid_series_scope`, `invalid_reason`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The supplied API key is invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No accessible booking series (`series_not_found`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Series revision changed (`series_changed`), key reused with different input (`idempotency_key_reused`), or a selected occurrence reached the booker cancellation deadline (`booking_cancel_deadline_passed`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests from this address (`rate_limited`); see Retry-After */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11963,7 +13131,7 @@ export interface operations {
                 /** @description An instant (RFC 3339, up to nine fractional digits; stored with microsecond precision). Responses always use UTC with a Z suffix. */
                 from: string;
                 hostUserId?: string;
-                /** @description Append routing provenance and saved answers to personal exports only. Requires routing forms to be enabled, which is the default. False is equivalent to omitting the option. */
+                /** @description Include routing provenance and saved answers before the final series columns in personal exports. Requires routing forms to be enabled, which is the default. False is equivalent to omitting the option. */
                 includeRoutingAnswers?: "true" | "false";
                 /** @description Order by start time and id: asc (default) or desc. Keep unchanged between pages. */
                 order?: "asc" | "desc";
@@ -12050,6 +13218,8 @@ export interface operations {
             header?: {
                 /** @description The invitee's secret: the `manageToken` the booking API returned, or the `token` in a link from a booking email (https://<app>/booking#token=…). A missing or unknown token gets 404 `booking_not_found`. After an invitee reschedule, the previous response token shows the cancelled booking; a host reschedule transfers that token's hash to the successor so it keeps working. Email tokens always follow the reschedule chain. */
                 "x-manage-token"?: string;
+                /** @description Private primary booker capability. Supply ordinal and expectedRevision in the body and omit X-Manage-Token. */
+                "x-series-manage-token"?: string;
             };
             path?: never;
             cookie?: never;
@@ -12057,13 +13227,22 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    /** @description The decimal revision from the last series read. */
+                    expectedRevision?: string;
+                    ordinal?: number;
                     reason?: string;
                     /**
                      * Format: uuid
                      * @description The pendingReschedule.id being answered. Fences replaced requests and makes a matching pick or cancellation safe to replay.
                      */
                     rescheduleRequestId?: string;
-                };
+                } & ({
+                    expectedRevision?: null;
+                    ordinal?: null;
+                } | {
+                    expectedRevision: string;
+                    ordinal: number;
+                });
             };
         };
         responses: {
@@ -12103,7 +13282,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Missing or unknown manage token (`booking_not_found`) */
+            /** @description Missing or unknown capability, guest capability, or unavailable series ordinal (`booking_not_found`) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -12112,7 +13291,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Already cancelled (`booking_cancelled`), already started (`booking_in_past`), the booking's cancel deadline has passed (`booking_cancel_deadline_passed`; the host can still cancel it), the answered `rescheduleRequestId` expired, was replaced or was already resolved (`reschedule_request_changed`; load the booking again), or, with an email's token, the meeting kept being rescheduled while the request waited (`booking_changed`; try again) */
+            /** @description Series revision changed (`series_changed`), already cancelled (`booking_cancelled`), already started (`booking_in_past`), the booking's cancel deadline has passed (`booking_cancel_deadline_passed`; the host can still cancel it), the answered `rescheduleRequestId` expired, was replaced or was already resolved (`reschedule_request_changed`; load the booking again), or, with an email's token, the meeting kept being rescheduled while the request waited (`booking_changed`; try again) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12140,6 +13319,8 @@ export interface operations {
                 "idempotency-key"?: string;
                 /** @description The invitee's secret: the `manageToken` the booking API returned, or the `token` in a link from a booking email (https://<app>/booking#token=…). A missing or unknown token gets 404 `booking_not_found`. After an invitee reschedule, the previous response token shows the cancelled booking; a host reschedule transfers that token's hash to the successor so it keeps working. Email tokens always follow the reschedule chain. */
                 "x-manage-token"?: string;
+                /** @description Private primary booker capability. Supply ordinal and expectedRevision in the body and omit X-Manage-Token. */
+                "x-series-manage-token"?: string;
             };
             path?: never;
             cookie?: never;
@@ -12149,6 +13330,9 @@ export interface operations {
                 "application/json": {
                     /** @description Selected meeting length in whole minutes, from the event type's allowedDurationsMinutes. Omitted uses the default for a new booking, or preserves the original booking length when rescheduling. */
                     durationMinutes?: number;
+                    /** @description The decimal revision from the last series read. */
+                    expectedRevision?: string;
+                    ordinal?: number;
                     /**
                      * Format: uuid
                      * @description The pendingReschedule.id being answered. Fences replaced requests and makes a matching pick or cancellation safe to replay.
@@ -12160,7 +13344,13 @@ export interface operations {
                      * @example 2026-11-02T09:00:00.000Z
                      */
                     start: string;
-                };
+                } & ({
+                    expectedRevision?: null;
+                    ordinal?: null;
+                } | {
+                    expectedRevision: string;
+                    ordinal: number;
+                });
             };
         };
         responses: {
@@ -12200,7 +13390,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Missing or unknown manage token (`booking_not_found`) */
+            /** @description Missing or unknown capability, guest capability, or unavailable series ordinal (`booking_not_found`) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -12209,7 +13399,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Already cancelled (`booking_cancelled`), the invitee reschedule limit is reached (`booking_reschedule_limit`), the booking's reschedule deadline, or its cancel deadline, has passed (`booking_reschedule_deadline_passed`; the host can still move it), already started (`booking_in_past`), without a host (`booking_has_no_host`), the event type no longer takes bookings (`event_type_unavailable`), the time is not offered (`slot_unavailable`, `slot_taken`), the answered `rescheduleRequestId` expired, was replaced or was already resolved (`reschedule_request_changed`; load the booking again), or, with an email's token, the meeting kept being rescheduled while the request waited (`booking_changed`; try again) */
+            /** @description Series revision changed (`series_changed`), already cancelled (`booking_cancelled`), the invitee reschedule limit is reached (`booking_reschedule_limit`), the booking's reschedule deadline, or its cancel deadline, has passed (`booking_reschedule_deadline_passed`; the host can still move it), already started (`booking_in_past`), without a host (`booking_has_no_host`), the event type no longer takes bookings (`event_type_unavailable`), the time is not offered (`slot_unavailable`, `slot_taken`), the answered `rescheduleRequestId` expired, was replaced or was already resolved (`reschedule_request_changed`; load the booking again), or, with an email's token, the meeting kept being rescheduled while the request waited (`booking_changed`; try again) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12666,7 +13856,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin or session_required when the browser session becomes invalid during the request. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin, or session_required for an API key without a matching Google or Microsoft connection or a browser session that expires during the request. insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12684,7 +13874,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The provider calendar integration is disabled, needs reauthorization, lacks permissions or is unavailable */
+            /** @description caldav_reconnect_required, or the provider calendar integration is disabled, needs reauthorization, lacks permissions or is unavailable */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12721,6 +13911,11 @@ export interface operations {
                     destinationCalendarKey: string | null;
                     /** Format: password */
                     password: string;
+                    /**
+                     * @description Explicitly selects the iCloud preset. Enables shard discovery only at https://caldav.icloud.com/.
+                     * @enum {string}
+                     */
+                    preset?: "icloud";
                     serverUrl: string;
                     username: string;
                 };
@@ -12775,7 +13970,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description caldav_calendar_disabled, caldav_needs_reauth, caldav_provider_unavailable, caldav_connection_identity_changed or calendar_selection_limit */
+            /** @description caldav_calendar_disabled, caldav_needs_reauth, caldav_reconnect_required, caldav_provider_unavailable, caldav_connection_identity_changed or calendar_selection_limit */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12809,6 +14004,11 @@ export interface operations {
                     connectionId?: string;
                     /** Format: password */
                     password: string;
+                    /**
+                     * @description Explicitly selects the iCloud preset. Enables shard discovery only at https://caldav.icloud.com/.
+                     * @enum {string}
+                     */
+                    preset?: "icloud";
                     serverUrl: string;
                     username: string;
                 };
@@ -12867,7 +14067,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description caldav_calendar_disabled, caldav_needs_reauth or caldav_provider_unavailable */
+            /** @description caldav_calendar_disabled, caldav_needs_reauth, caldav_reconnect_required or caldav_provider_unavailable */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13233,7 +14433,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description calendar_sync_disabled, calendar_events_unreadable, google_calendar_provider_unavailable, microsoft_calendar_provider_unavailable, microsoft_calendar_needs_reauth, microsoft_calendar_permissions_missing, microsoft_calendar_disabled or microsoft_calendar_removed */
+            /** @description calendar_sync_disabled, calendar_events_unreadable, caldav_calendar_disabled, caldav_needs_reauth, caldav_reconnect_required, caldav_provider_unavailable, google_calendar_provider_unavailable, microsoft_calendar_provider_unavailable, microsoft_calendar_needs_reauth, microsoft_calendar_permissions_missing, microsoft_calendar_disabled or microsoft_calendar_removed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13744,7 +14944,7 @@ export interface operations {
                     "application/json": components["schemas"]["EventType"];
                 };
             };
-            /** @description invalid_request, invalid_slug, invalid_event_type, invalid_location, invalid_questions, invalid_notifications (message identifies the notification array or zero-based rule index, field and violated constraint; no submitted values), invalid_success_redirect (field identifies the setting; no submitted values), invalid_hosts, microsoft_teams_host_policy, invalid_schedule_id (scheduleId is not one of the host’s schedules), invalid_payment_price, or payment_flow_unsupported */
+            /** @description invalid_request, invalid_slug, invalid_event_type, invalid_location, invalid_questions, invalid_notifications (message identifies the notification array or zero-based rule index, field and violated constraint; no submitted values), invalid_success_redirect (field identifies the setting; no submitted values), invalid_hosts, microsoft_teams_host_policy, invalid_schedule_id (scheduleId is not one of the host’s schedules), invalid_payment_price, or payment_flow_unsupported; invalid_recurrence or recurrence_not_supported (field: recurrence). While admission is off, a changed non-null recurrence is refused. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -14039,7 +15239,7 @@ export interface operations {
                     "application/json": components["schemas"]["EventType"];
                 };
             };
-            /** @description invalid_request, invalid_slug, invalid_event_type, invalid_location, invalid_questions, invalid_notifications (message identifies the notification array or zero-based rule index, field and violated constraint; no submitted values), invalid_success_redirect (field identifies the setting; no submitted values), invalid_hosts, microsoft_teams_host_policy, invalid_schedule_id (scheduleId is not one of the host’s schedules), invalid_payment_price, or payment_flow_unsupported */
+            /** @description invalid_request, invalid_slug, invalid_event_type, invalid_location, invalid_questions, invalid_notifications (message identifies the notification array or zero-based rule index, field and violated constraint; no submitted values), invalid_success_redirect (field identifies the setting; no submitted values), invalid_hosts, microsoft_teams_host_policy, invalid_schedule_id (scheduleId is not one of the host’s schedules), invalid_payment_price, or payment_flow_unsupported; invalid_recurrence or recurrence_not_supported (field: recurrence). While admission is off, a changed non-null recurrence is refused. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -16763,6 +17963,248 @@ export interface operations {
             };
         };
     };
+    getScimSsoBinding: {
+        parameters: {
+            query?: {
+                cursor?: string;
+            };
+            header?: {
+                /** @description When supplied, must match the path and active organization. */
+                "x-expected-organization-id"?: string;
+            };
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Binding metadata and optional directory claim status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScimSsoBindingRead"];
+                };
+            };
+            /** @description invalid_request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Invalid browser credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description team_management_access_denied sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The API key's rate limit is used up */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setScimSsoBinding: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required. Must match the path and active organization. */
+                "x-expected-organization-id"?: string;
+            };
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expectedRevision: number;
+                    /** Format: uuid */
+                    proofAttemptId?: string;
+                    /** Format: uuid */
+                    providerId: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Current binding metadata */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScimSsoBinding"];
+                };
+            };
+            /** @description invalid_request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Invalid browser credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description team_management_access_denied or sso_reauthentication_required sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoFreshProofChallenge"] | components["schemas"]["Error"];
+                };
+            };
+            /** @description scim_sso_binding_connection_not_found or sso_disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description scim_sso_binding_changed, scim_sso_binding_provider_unavailable, sso_domain_unverified or organization_context_changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Retry after the request budget resets */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    renewScimClaim: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required. Must match the path and active organization. */
+                "x-expected-organization-id"?: string;
+            };
+            path: {
+                organizationId: string;
+                scimUserId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expectedAdmissionRevision: number;
+                    expectedBindingRevision: number;
+                    /** Format: uuid */
+                    predecessorClaimId: string;
+                    /** Format: uuid */
+                    proofAttemptId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created a fresh enrollment claim */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invalid_request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session or API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description team_management_access_denied or sso_reauthentication_required sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoFreshProofChallenge"] | components["schemas"]["Error"];
+                };
+            };
+            /** @description scim_claim_renewal_unavailable, scim_resources_disabled or sso_disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description scim_claim_renewal_unavailable or organization_context_changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Retry after the request budget resets */
+            429: {
+                headers: {
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     updateProfile: {
         parameters: {
             query?: never;
@@ -17226,6 +18668,119 @@ export interface operations {
             };
         };
     };
+    createPublicBookingSeries: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A fresh random key for each new series, e.g. a UUIDv4. Use the same key and request after a lost response. */
+                "idempotency-key": string;
+            };
+            path: {
+                handle: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBookingSeries"];
+            };
+        };
+        responses: {
+            /** @description Exact replay with current occurrence state and a null manageToken */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingSeriesCreation"];
+                };
+            };
+            /** @description Created the whole series with its booker capability */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingSeriesCreation"];
+                };
+            };
+            /** @description Invalid request or booking details (`invalid_request`, `invalid_recurrence`, `invalid_idempotency_key`, `recurrence_not_supported`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The supplied API key is invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such public event type (`event_type_not_found`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Dates are unavailable (`series_unavailable`), the preview changed (`series_changed`), the request key was reused (`idempotency_key_reused`), or calendar availability is unknown (`calendar_sync_unavailable`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description payload_too_large: request body exceeds 2 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Public booking limit or series admission cap reached (`rate_limited`) */
+            429: {
+                headers: {
+                    /** @description Seconds until another request can be attempted */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description series_check_unavailable: the series check could not safely finish */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     createPublicBooking: {
         parameters: {
             query?: never;
@@ -17403,6 +18958,123 @@ export interface operations {
             };
             /** @description Too many requests from this address (`rate_limited`); see Retry-After */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createPublicBookingSeriesPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                handle: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description An offered meeting length in minutes. Omit to use the event’s default. */
+                    durationMinutes?: number;
+                    /**
+                     * @description First local start with a required numeric UTC offset valid in the event time zone.
+                     * @example 2027-02-02T09:00:00-05:00
+                     */
+                    firstLocalStart: string;
+                    rule: {
+                        /** @description Whole number from 2 to 12, including the first date. The event may set a lower maximum. */
+                        count: number;
+                        /** @description 1, 2, 3, 4 or "last" for monthly_weekday. Omit for other patterns. */
+                        ordinal?: (1 | 2 | 3 | 4) | "last";
+                        /** @enum {string} */
+                        pattern: "weekly" | "fortnightly" | "monthly_weekday";
+                        /** @description ISO weekday, 1 for Monday through 7 for Sunday. Required for monthly_weekday only. */
+                        weekday?: number;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description All requested dates in order, with their safe availability results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingSeriesPreview"];
+                };
+            };
+            /** @description invalid_request, invalid_recurrence, invalid_duration or recurrence_not_supported */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The supplied API key is invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such public event type (`event_type_not_found`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description calendar_sync_unavailable: current availability could not be determined */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description payload_too_large: request body exceeds 4096 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests from this address (`rate_limited`); see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description series_check_unavailable: event policy changed during the check or the check exceeded its work budget */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18449,6 +20121,120 @@ export interface operations {
             };
         };
     };
+    createPublicTeamBookingSeries: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A fresh random key for each new series, e.g. a UUIDv4. Use the same key and request after a lost response. */
+                "idempotency-key": string;
+            };
+            path: {
+                /** @description Exact-case organization slug (1–64 ASCII letters/digits/inner hyphens) */
+                handle: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBookingSeries"];
+            };
+        };
+        responses: {
+            /** @description Exact replay with current occurrence state and a null manageToken */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingSeriesCreation"];
+                };
+            };
+            /** @description Created the whole series with its booker capability */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingSeriesCreation"];
+                };
+            };
+            /** @description Invalid request or booking details (`invalid_request`, `invalid_recurrence`, `invalid_idempotency_key`, `recurrence_not_supported`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The supplied API key is invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such public event type (`event_type_not_found`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Dates are unavailable (`series_unavailable`), the preview changed (`series_changed`), the request key was reused (`idempotency_key_reused`), or calendar availability is unknown (`calendar_sync_unavailable`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description payload_too_large: request body exceeds 2 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Public booking limit or series admission cap reached (`rate_limited`) */
+            429: {
+                headers: {
+                    /** @description Seconds until another request can be attempted */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description series_check_unavailable: the series check could not safely finish */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     createPublicTeamBooking: {
         parameters: {
             query?: never;
@@ -18534,6 +20320,124 @@ export interface operations {
             };
             /** @description Too many requests from this address (`rate_limited`); see Retry-After */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createPublicTeamBookingSeriesPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Exact-case organization slug (1–64 ASCII letters/digits/inner hyphens) */
+                handle: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description An offered meeting length in minutes. Omit to use the event’s default. */
+                    durationMinutes?: number;
+                    /**
+                     * @description First local start with a required numeric UTC offset valid in the event time zone.
+                     * @example 2027-02-02T09:00:00-05:00
+                     */
+                    firstLocalStart: string;
+                    rule: {
+                        /** @description Whole number from 2 to 12, including the first date. The event may set a lower maximum. */
+                        count: number;
+                        /** @description 1, 2, 3, 4 or "last" for monthly_weekday. Omit for other patterns. */
+                        ordinal?: (1 | 2 | 3 | 4) | "last";
+                        /** @enum {string} */
+                        pattern: "weekly" | "fortnightly" | "monthly_weekday";
+                        /** @description ISO weekday, 1 for Monday through 7 for Sunday. Required for monthly_weekday only. */
+                        weekday?: number;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description All requested dates in order, with their safe availability results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingSeriesPreview"];
+                };
+            };
+            /** @description invalid_request, invalid_recurrence, invalid_duration or recurrence_not_supported */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The supplied API key is invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such public event type (`event_type_not_found`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description calendar_sync_unavailable: current availability could not be determined */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description payload_too_large: request body exceeds 4096 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests from this address (`rate_limited`); see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description series_check_unavailable: event policy changed during the check or the check exceeded its work budget */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -23319,8 +25223,12 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @enum {string} */
+                    claimIntent?: "scim_enrollment";
                     /** Format: uuid */
                     proofAttemptId?: string;
+                    /** Format: uuid */
+                    scimUserId?: string;
                 };
             };
         };
@@ -23339,7 +25247,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description invalid_request */
+            /** @description invalid_request or sso_oidc_completion_invalid */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -23366,7 +25274,7 @@ export interface operations {
                     "application/json": components["schemas"]["SsoFreshProofChallenge"];
                 };
             };
-            /** @description sso_disabled or sso_not_found */
+            /** @description sso_disabled, sso_not_found or scim_resources_disabled */
             404: {
                 headers: {
                     [name: string]: unknown;

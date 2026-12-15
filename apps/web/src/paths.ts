@@ -13,6 +13,7 @@ export const PATHS = {
   newSchedule: `${APP_BASE}/availability/new`,
   troubleshootAvailability: `${APP_BASE}/availability/troubleshoot`,
   bookings: `${APP_BASE}/bookings`,
+  bookingSeries: `${APP_BASE}/booking-series`,
   meetingPolls: `${APP_BASE}/meeting-polls`,
   newMeetingPoll: `${APP_BASE}/meeting-polls/new`,
   routingForms: `${APP_BASE}/routing-forms`,
@@ -38,6 +39,7 @@ export const PATHS = {
 export const eventTypePath = (id: string) => `${PATHS.eventTypes}/${encodeURIComponent(id)}`
 export const schedulePath = (id: string) => `${PATHS.availability}/${encodeURIComponent(id)}`
 export const bookingPath = (id: string) => `${PATHS.bookings}/${encodeURIComponent(id)}`
+export const bookingSeriesPath = (id: string) => `${PATHS.bookingSeries}/${encodeURIComponent(id)}`
 export const workflowEditPath = (id: string) => `${PATHS.workflows}/${encodeURIComponent(id)}/edit`
 export const workflowRunHistoryPath = (id: string) =>
   `${PATHS.workflows}/${encodeURIComponent(id)}/runs`

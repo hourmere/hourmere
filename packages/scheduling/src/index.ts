@@ -129,6 +129,7 @@ export {
   setBranding,
   uploadBrandLogo,
 } from './branding.ts'
+export { getHostBookingCalendarReplyDetail } from './calendar-reply-view.ts'
 export {
   type CatalogPage,
   type CatalogPageInput,
@@ -202,6 +203,8 @@ export {
   listHostBookingSlots,
   listManagedSlots,
   type ManagedBooking,
+  type ManagedSlotRead,
+  withManagedSlots,
 } from './manage.ts'
 export {
   type MeetingPollOwnBallot,
@@ -391,7 +394,7 @@ export {
   TeamReadinessPageSchema,
 } from './readiness.ts'
 export {
-  RECURRING_BOOKINGS_ENABLED,
+  assertRecurringBookingAdmission,
   type RecurringBookingAdmissionDeps,
   recurringBookingAdmissionEnabled,
 } from './recurring-admission.ts'
@@ -421,7 +424,25 @@ export {
   createPublicTeamBookingSeries,
   type ExpectedBookingSeriesPreview,
 } from './recurring-creation.ts'
+export {
+  type EventRecurrence,
+  EventRecurrenceError,
+  type EventRecurrenceInput,
+  publicEventRecurrence,
+  recurrenceInputSchema,
+  recurrenceSchema,
+} from './recurring-event-settings.ts'
 export { bookingPreLockLinks } from './recurring-members.ts'
+export { previewPublicBookingSeries, previewPublicTeamBookingSeries } from './recurring-preview.ts'
+export {
+  type BookingSeriesDetail,
+  type BookingSeriesOccurrence,
+  type BookingSeriesSummary,
+  getHostBookingSeries,
+  getManagedBookingSeries,
+  type ListBookingSeriesInput,
+  listBookingSeries,
+} from './recurring-reads.ts'
 export {
   expandRecurringRule,
   MAX_RECURRING_HORIZON_DAYS,

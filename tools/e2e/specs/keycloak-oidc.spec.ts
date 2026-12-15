@@ -1,6 +1,5 @@
 import type { Page } from '@playwright/test'
 import { accountMenuButton, accountMenuPanel } from '../account-menu.ts'
-import { openAdminNavigation } from '../admin-menu.ts'
 import {
   acceptFixtureInvitation,
   button,
@@ -18,6 +17,7 @@ import {
   openMemberSettings,
   openPrivateLink,
   proveMailbox,
+  readFixtureApi,
   returnPath,
   signInAtKeycloak,
   signInUrl,
@@ -32,6 +32,18 @@ import { expect, type KeycloakFixture, test } from '../keycloak/fixture.ts'
 const callbackRoute = '/api/auth/sso/callback/'
 const completePath = '/api/auth/sso/oidc/complete'
 const personalSignInLabels = ['Continue with Google', 'Sign in with Microsoft']
+const scimTest = test.extend({ scimProvisioningEnabled: true })
+
+async function signInToCallback(page: Page, app: KeycloakFixture, username?: string) {
+  const [callback] = await Promise.all([
+    page.waitForResponse((response) => {
+      const url = new URL(response.url())
+      return url.origin === app.url && url.pathname === `${callbackRoute}${app.providerId}`
+    }),
+    signInAtKeycloak(page, app, username),
+  ])
+  return callback
+}
 
 async function expectRefusal(page: Page, app: KeycloakFixture) {
   try {
@@ -80,10 +92,14 @@ for (const field of ['state', 'nonce'] as const) {
     `Keycloak sign-in refuses a tampered ${field}`,
     async ({ page, keycloak: app }) => {
       await page.goto(signInUrl(app))
-      await signInAtKeycloak(page, app)
-      await expectRefusal(page, app)
+      const callback = await signInToCallback(page, app)
+      expect(callback.status()).toBe(302)
+      expect(
+        (await callback.headerValue('location')) === '/sign-in?error=unable_to_create_session',
+      ).toBe(true)
       // State fails before the exchange. Nonce fails after a successful real exchange.
       expect(app.tokenExchanges()).toEqual(field === 'state' ? [] : ['issued'])
+      await expectRefusal(page, app)
     },
   )
 }
@@ -135,13 +151,7 @@ test('Keycloak sign-in refuses a used authorization code with consumed or fresh 
 
 async function beginAdmission(page: Page, app: KeycloakFixture, username: string) {
   await page.goto(signInUrl(app))
-  const [callback] = await Promise.all([
-    page.waitForResponse((response) => {
-      const url = new URL(response.url())
-      return url.origin === app.url && url.pathname === `${callbackRoute}${app.providerId}`
-    }),
-    signInAtKeycloak(page, app, username),
-  ])
+  const callback = await signInToCallback(page, app, username)
   expect(callback.status()).toBe(302)
   const location = await callback.headerValue('location')
   const target = location && URL.canParse(location, app.url) ? new URL(location, app.url) : null
@@ -157,11 +167,19 @@ async function beginAdmission(page: Page, app: KeycloakFixture, username: string
   await expectSignedOut(page, app)
 }
 
-async function continueAdmission(page: Page, app: KeycloakFixture, status: number) {
+async function submitAdmission(page: Page, app: KeycloakFixture) {
   const [completion] = await Promise.all([
-    page.waitForResponse((response) => response.url() === `${app.url}${completePath}`),
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' && response.url() === `${app.url}${completePath}`,
+    ),
     button(page, 'Continue').click(),
   ])
+  return completion
+}
+
+async function continueAdmission(page: Page, app: KeycloakFixture, status: number) {
+  const completion = await submitAdmission(page, app)
   expect(completion.status()).toBe(status)
   await expect(page.getByText(genericOutcome, { exact: true })).toBeVisible()
   await expectSignedOut(page, app)
@@ -237,36 +255,55 @@ test('unlinked subjects get the same prompt and a matching verified IdP email gr
   expect(app.tokenExchanges()).toEqual(['issued', 'issued'])
 })
 
-test('a proved Keycloak recipient explicitly accepts a pending invitation on closed signup', async ({
-  page,
-  keycloak: app,
-}) => {
-  const { email, subject, username } = app.idp.invited
-  await beginAdmission(page, app, username)
-  expect(await app.account(email)).toEqual(noAccount)
-  const attemptId = await proveMailbox(page, app, email)
-  const waiting = await continueAdmission(page, app, 409)
-  expect((await waiting.json()).error === 'sso_invitation_required').toBe(true)
-  expect(await app.invitationStatus()).toBe('pending')
-  expect(await app.account(email)).toEqual(noAccount)
+scimTest(
+  'a proved Keycloak recipient explicitly accepts a pending invitation on closed signup',
+  async ({ page, keycloak: app }) => {
+    const { email, subject, username } = app.idp.invited
+    await beginAdmission(page, app, username)
+    expect(await (await readFixtureApi(page, `${app.url}/api/v1/instance`)).json()).toMatchObject({
+      scimProvisioningEnabled: true,
+      ssoOidcEnabled: true,
+    })
+    expect(await app.account(email)).toEqual(noAccount)
+    const attemptId = await proveMailbox(page, app, email)
+    const waiting = await continueAdmission(page, app, 409)
+    expect((await waiting.json()).error === 'sso_invitation_required').toBe(true)
+    expect(await app.invitationStatus()).toBe('pending')
+    expect(await app.account(email)).toEqual(noAccount)
 
-  expect(await acceptFixtureInvitation(page, app, attemptId)).toBe(200)
-  expect(await app.invitationStatus()).toBe('accepted')
-  const admitted = await app.account(email)
-  expect(admitted).toMatchObject({
-    teamRole: 'member',
-    linkedSubjects: [subject],
-    sessionCount: 1,
-    personalSpace: true,
+    expect(await acceptFixtureInvitation(page, app, attemptId)).toBe(200)
+    expect(await app.invitationStatus()).toBe('accepted')
+    const admitted = await app.account(email)
+    expect(admitted).toMatchObject({
+      teamRole: 'member',
+      linkedSubjects: [subject],
+      sessionCount: 1,
+      personalSpace: true,
+    })
+    if (!admitted.userId) throw new Error('Invitation acceptance did not create a fixture account')
+    await page.goto(`${app.url}${returnPath}`)
+    await expectSession(page, app, admitted.userId, false)
+    expect(app.tokenExchanges()).toEqual(['issued'])
+  },
+)
+
+scimTest.describe('invitation-only team admission', () => {
+  scimTest.use({ signupMode: 'open' })
+
+  scimTest('open signup still requires a current invitation', async ({ page, keycloak: app }) => {
+    await app.provisionLinkableUser()
+    const { email, username } = app.idp.unverified
+    await beginAdmission(page, app, username)
+    await proveMailbox(page, app, email)
+    const refused = await continueAdmission(page, app, 409)
+    expect((await refused.json()).error === 'sso_invitation_required').toBe(true)
+    expect(await app.account(email)).toEqual(noAccount)
+    expect(app.tokenExchanges()).toEqual(['issued'])
   })
-  if (!admitted.userId) throw new Error('Invitation acceptance did not create a fixture account')
-  await page.goto(`${app.url}${returnPath}`)
-  await expectSession(page, app, admitted.userId, false)
-  expect(app.tokenExchanges()).toEqual(['issued'])
 })
 
 test.describe('JIT team admission', () => {
-  test.use({ admission: 'jit' })
+  test.use({ admission: 'jit', scimProvisioningEnabled: true })
 
   test.describe('open signup', () => {
     test.use({ signupMode: 'open' })
@@ -280,11 +317,11 @@ test.describe('JIT team admission', () => {
       expect(await app.account(email)).toEqual(noAccount)
       await proveMailbox(page, app, email)
       expect(await app.account(email)).toEqual(noAccount)
-      await button(page, 'Continue').click()
-      await openAdminNavigation(page)
-      await accountMenuButton(page).click()
-      await expect(accountMenuPanel(page).getByRole('button', { name: 'Sign out' })).toBeVisible()
-      await accountMenuButton(page).click()
+      const completion = await submitAdmission(page, app)
+      expect(completion.status()).toBe(302)
+      expect((await completion.headerValue('location')) === returnPath).toBe(true)
+      // The completion response follows the admission transaction. Read its committed state
+      // before waiting for the separate browser navigation to the signed-in shell.
       const admitted = await app.account(email)
       expect(admitted).toMatchObject({
         teamRole: 'member',
@@ -294,6 +331,8 @@ test.describe('JIT team admission', () => {
       })
       if (!admitted.userId) throw new Error('JIT admission did not create a fixture account')
       await expectSession(page, app, admitted.userId, false)
+      await accountMenuButton(page).click()
+      await expect(accountMenuPanel(page).getByRole('button', { name: 'Sign out' })).toBeVisible()
       expect(app.tokenExchanges()).toEqual(['issued'])
     })
   })

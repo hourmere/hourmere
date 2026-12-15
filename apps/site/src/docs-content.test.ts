@@ -557,6 +557,10 @@ describe('complete public documentation', () => {
         .match(/^### Booking source compatibility\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
         ?.trimEnd()
       expect(bookingSourcePolicy).toBeDefined()
+      const bookingSeriesPolicy = source
+        .match(/^### Booking series metadata\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
+        ?.trimEnd()
+      expect(bookingSeriesPolicy).toBeDefined()
       const webhookEventPolicy = source
         .match(/^### Webhook event compatibility\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
         ?.trimEnd()
@@ -569,6 +573,36 @@ describe('complete public documentation', () => {
         ?.trimEnd()
       expect(webhookEventPolicy).toBeDefined()
       expect(attendancePolicy).toBeDefined()
+      const calendarReplyPolicy = source
+        .match(/^### Calendar reply visibility\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
+        ?.trimEnd()
+      expect(calendarReplyPolicy).toBeDefined()
+      const recurrencePolicy = source
+        .match(/^### Event-type recurrence\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
+        ?.trimEnd()
+      expect(recurrencePolicy).toBeDefined()
+      const seriesCreationPolicy = source
+        .match(/^### Create recurring bookings\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
+        ?.trimEnd()
+      expect(seriesCreationPolicy).toBeDefined()
+      const seriesReadPolicy = source
+        .match(/^### Read recurring bookings\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
+        ?.trimEnd()
+      expect(seriesReadPolicy).toBeDefined()
+      const memberReschedulePolicy = source
+        .match(
+          /^### Reschedule one occurrence with a series capability\n[\s\S]*?(?=\n#{1,3} )/m,
+        )?.[0]
+        ?.trimEnd()
+      expect(memberReschedulePolicy).toBeDefined()
+      const memberCancelPolicy = source
+        .match(/^### Cancel one occurrence with a series capability\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
+        ?.trimEnd()
+      expect(memberCancelPolicy).toBeDefined()
+      const seriesCancellationPolicy = source
+        .match(/^### Cancel recurring bookings\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
+        ?.trimEnd()
+      expect(seriesCancellationPolicy).toBeDefined()
       const fieldPolicy = source.match(/An optional `field` string[\s\S]*?older servers\./)?.[0]
       const scopePolicy = source
         .match(/^### API key scopes\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
@@ -611,11 +645,27 @@ describe('complete public documentation', () => {
           '',
           bookingSourcePolicy,
           '',
+          bookingSeriesPolicy,
+          '',
           webhookEventPolicy,
           '',
           activityPolicy,
           '',
           attendancePolicy,
+          '',
+          calendarReplyPolicy,
+          '',
+          recurrencePolicy,
+          '',
+          seriesCreationPolicy,
+          '',
+          seriesReadPolicy,
+          '',
+          memberReschedulePolicy,
+          '',
+          memberCancelPolicy,
+          '',
+          seriesCancellationPolicy,
           '',
           '### Validation error fields',
           '',

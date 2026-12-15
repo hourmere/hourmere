@@ -783,7 +783,7 @@ describe.skipIf(!databaseUrl)('event type location options (real Postgres)', () 
     ],
     [
       'preserving choices on unrelated writes',
-      ['...fieldsOf(row),', '...fieldsOf(row), locations: null,'],
+      ['...previousFields,', '...previousFields, locations: null,'],
       verifyRoundTrip,
     ],
     [
@@ -848,7 +848,7 @@ describe.skipIf(!databaseUrl)('event type location options (real Postgres)', () 
     ],
     [
       'new Zoom choice authorization',
-      ['!fieldsOf(row).locations?.some(automaticZoom) ||', 'false ||'],
+      ['!previousFields.locations?.some(automaticZoom) ||', 'false ||'],
       verifyZoom,
     ],
   ])('detects removing %s with a real assertion failure', async (_name, change, verify) => {

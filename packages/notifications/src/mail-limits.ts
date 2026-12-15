@@ -1,10 +1,25 @@
-import { createHmac } from 'node:crypto'
-import type { Db } from '@hourmere/db'
+import {
+  CALENDAR_REPLY_DEDUPE_PURGE_BATCH,
+  type Db,
+  findMailSuppression,
+  type MailSuppressionReason,
+  mailRecipientHash,
+  purgeExpiredCalendarReplyDedupe,
+  purgeMailFeedbackEvents,
+} from '@hourmere/db'
 import { defineJob } from '@hourmere/jobs'
 import { sql } from 'kysely'
 import { z } from 'zod'
 
-export interface NotificationMailLimits {
+export interface MailSuppressionSettings {
+  mailSuppressionEnabled?: boolean | undefined
+}
+
+export function mailSuppressionReason(db: Db, settings: MailSuppressionSettings, email: string) {
+  return settings.mailSuppressionEnabled ? findMailSuppression(db, email) : undefined
+}
+
+export interface NotificationMailLimits extends MailSuppressionSettings {
   /** Recipient windows, independently keyed per mail purpose; hosts do not consume them. */
   mailRecipientMaxPerHour?: number | undefined
   mailRecipientMaxPerDay?: number | undefined
@@ -24,43 +39,28 @@ export type SuppressionReason =
   | 'recipient_hourly_limit'
   | 'recipient_daily_limit'
   | 'instance_hourly_limit'
-
-function recipientHash(
-  email: string,
-  secret: string,
-  purpose: 'booking' | 'sign-in' | 'invitation' | 'mailbox-proof' | 'workflow',
-): Buffer {
-  // Derive an independent key: ledger/log digests cannot be matched from an address
-  // dictionary without BETTER_AUTH_SECRET, or reused in another server-secret protocol.
-  const key = createHmac('sha256', secret)
-    .update('hourmere/notification-recipient-hash/v1', 'utf8')
-    .digest()
-  return createHmac('sha256', key)
-    .update(`${purpose}\0`, 'utf8')
-    .update(email.trim().toLowerCase(), 'utf8')
-    .digest()
-}
+  | MailSuppressionReason
 
 export function notificationRecipientHash(email: string, secret: string): Buffer {
-  return recipientHash(email, secret, 'booking')
+  return mailRecipientHash(email, secret, 'booking')
 }
 
 export function signInRecipientHash(email: string, secret: string): Buffer {
-  return recipientHash(email, secret, 'sign-in')
+  return mailRecipientHash(email, secret, 'sign-in')
 }
 
 export function invitationRecipientHash(email: string, secret: string): Buffer {
-  return recipientHash(email, secret, 'invitation')
+  return mailRecipientHash(email, secret, 'invitation')
 }
 
 /** Workflow mail has fixed recipient caps independent of core booking mail. */
 export function workflowRecipientHash(email: string, secret: string): Buffer {
-  return recipientHash(email, secret, 'workflow')
+  return mailRecipientHash(email, secret, 'workflow')
 }
 
 /** SSO mailbox proof mail: its own recipient budget, separate from sign-in links. */
 export function mailboxProofRecipientHash(email: string, secret: string): Buffer {
-  return recipientHash(email, secret, 'mailbox-proof')
+  return mailRecipientHash(email, secret, 'mailbox-proof')
 }
 
 /** Whole emails only: a cap of one has no fractional host allowance. */
@@ -94,7 +94,11 @@ export async function notificationEmailBudget(
   hash: Buffer,
   inviteeFacing: boolean,
   now: Date,
+  email?: string,
 ) {
+  const suppression =
+    email === undefined ? undefined : await mailSuppressionReason(db, limits, email)
+  if (suppression) return suppression
   const hour = new Date(now.getTime() - 3_600_000)
   const day = new Date(now.getTime() - 86_400_000)
   const global = await db
@@ -142,6 +146,7 @@ export async function signInEmailBudget(db: Db, limits: SignInMailLimits, hash: 
 
 const CLEANUP_RETENTION_MS = 2 * 86_400_000
 const SERIES_ADMISSION_CLEANUP_BATCH = 500
+const CALENDAR_REPLY_SPOOL_CLEANUP_BATCH = 500
 
 export async function purgeNotificationEmailSends(db: Db, now = new Date()) {
   const cutoff = new Date(now.getTime() - CLEANUP_RETENTION_MS)
@@ -171,6 +176,29 @@ async function purgeBookingSeriesAdmissions(db: Db, now: Date) {
     .executeTakeFirst()
 }
 
+async function purgeCalendarReplySpool(db: Db, signal: AbortSignal) {
+  let deleted: bigint
+  do {
+    signal.throwIfAborted()
+    const result = await db
+      .deleteFrom('calendar_reply_spool')
+      .where(
+        'delivery_key',
+        'in',
+        db
+          .selectFrom('calendar_reply_spool')
+          .select('delivery_key')
+          .where('expires_at', '<=', sql<Date>`now()`)
+          .orderBy('expires_at')
+          .limit(CALENDAR_REPLY_SPOOL_CLEANUP_BATCH)
+          .forUpdate()
+          .skipLocked(),
+      )
+      .executeTakeFirst()
+    deleted = result.numDeletedRows
+  } while (deleted === BigInt(CALENDAR_REPLY_SPOOL_CLEANUP_BATCH))
+}
+
 export function notificationEmailCleanupJob(deps: {
   db: Db
   now?: (() => Temporal.Instant) | undefined
@@ -181,10 +209,17 @@ export function notificationEmailCleanupJob(deps: {
     policy: 'exclusive',
     concurrency: 1,
     schedule: { cron: '17 * * * *', payload: {} },
-    handler: async () => {
+    handler: async (_, { signal }) => {
       const now = new Date((deps.now?.() ?? Temporal.Now.instant()).epochMilliseconds)
       await purgeNotificationEmailSends(deps.db, now)
       await purgeBookingSeriesAdmissions(deps.db, now)
+      await purgeMailFeedbackEvents(deps.db, now)
+      await purgeCalendarReplySpool(deps.db, signal)
+      let deleted: number
+      do {
+        signal.throwIfAborted()
+        deleted = await purgeExpiredCalendarReplyDedupe(deps.db, now)
+      } while (deleted === CALENDAR_REPLY_DEDUPE_PURGE_BATCH)
     },
   })
 }

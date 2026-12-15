@@ -21,7 +21,7 @@
     "constraint public.booking_series_notifications.booking_series_notifications_sequence_check": "CHECK ((sequence > 0))",
     "constraint public.booking_series_notifications.booking_series_notifications_series_fkey": "FOREIGN KEY (organization_id, series_id) REFERENCES booking_series(organization_id, id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED",
     "constraint public.booking_series_notifications.booking_series_notifications_suppression_check": "CHECK (((NOT (outcome IS DISTINCT FROM 'suppressed'::text)) = (suppression_reason IS NOT NULL)))",
-    "constraint public.booking_series_notifications.booking_series_notifications_suppression_reason_check": "CHECK ((suppression_reason = ANY (ARRAY['recipient_hourly_limit'::text, 'recipient_daily_limit'::text, 'instance_hourly_limit'::text])))",
+    "constraint public.booking_series_notifications.booking_series_notifications_suppression_reason_check": "CHECK ((suppression_reason = ANY (ARRAY['recipient_hourly_limit'::text, 'recipient_daily_limit'::text, 'instance_hourly_limit'::text, 'mail_hard_bounce'::text, 'mail_soft_bounce'::text, 'mail_complaint'::text])))",
     "constraint public.booking_series_receipts.booking_series_receipts_affected_occurrence_ids_check": "CHECK (((cardinality(affected_occurrence_ids) <= 12) AND (array_ndims(affected_occurrence_ids) <= 1)))",
     "constraint public.booking_series_receipts.booking_series_receipts_authority_scope_check": "CHECK ((octet_length(authority_scope) = 32))",
     "constraint public.booking_series_receipts.booking_series_receipts_fingerprint_check": "CHECK ((octet_length(fingerprint) = 32))",

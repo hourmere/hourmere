@@ -13,7 +13,7 @@ export interface RecurringAvailabilityMetrics {
   evaluations: number
 }
 
-function checkUnavailable() {
+export function seriesCheckUnavailable() {
   return new DomainError(
     'unavailable',
     'series_check_unavailable',
@@ -29,7 +29,7 @@ export async function withRecurringAvailabilityBudget<T>(
   const deadline = performance.now() + RECURRING_AVAILABILITY_DEADLINE_MS
   const remaining = () => {
     const ms = Math.floor(deadline - performance.now())
-    if (ms <= 0) throw checkUnavailable()
+    if (ms <= 0) throw seriesCheckUnavailable()
     return ms
   }
   const run = async (connection: Db) => {
@@ -57,7 +57,7 @@ export async function withRecurringAvailabilityBudget<T>(
     let connected = false
     const acquireDeadline = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
-        if (!connected) reject(checkUnavailable())
+        if (!connected) reject(seriesCheckUnavailable())
       }, RECURRING_AVAILABILITY_DEADLINE_MS)
     })
     const batch = db
@@ -73,7 +73,7 @@ export async function withRecurringAvailabilityBudget<T>(
   } catch (error) {
     // PostgreSQL cancels the active statement. Awaiting the transaction also releases
     // the checked-out connection before propagating the error.
-    if ((error as { code?: string } | null)?.code === '57014') throw checkUnavailable()
+    if ((error as { code?: string } | null)?.code === '57014') throw seriesCheckUnavailable()
     throw error
   } finally {
     clearTimeout(timer)
@@ -104,7 +104,7 @@ export class RecurringAvailabilityBudget {
     const time = Math.min(this.remaining(), this.statementTimeout)
     const room = MAX_RECURRING_AVAILABILITY_ROWS - this.metrics.rows
     if (this.metrics.reads >= MAX_RECURRING_AVAILABILITY_READS || room <= 0)
-      throw checkUnavailable()
+      throw seriesCheckUnavailable()
     if (setTimeout) {
       await sql`SET LOCAL statement_timeout = ${sql.lit(time)}`.execute(this.db)
       this.remaining()
@@ -119,13 +119,13 @@ export class RecurringAvailabilityBudget {
     `.execute(this.db)
     this.metrics.rows += rows.length
     this.remaining()
-    if ((rows[0]?.batch_row_count ?? 0) > room) throw checkUnavailable()
+    if ((rows[0]?.batch_row_count ?? 0) > room) throw seriesCheckUnavailable()
     return rows
   }
 
   evaluate(): void {
     this.remaining()
     if (++this.metrics.evaluations > MAX_RECURRING_AVAILABILITY_EVALUATIONS)
-      throw checkUnavailable()
+      throw seriesCheckUnavailable()
   }
 }

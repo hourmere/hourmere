@@ -1,8 +1,13 @@
-import type { Locator, Page } from '@playwright/test'
+import type { Locator, Page, Response } from '@playwright/test'
 import { SAML_COMPLETE_PATH } from '../../../apps/server/src/sso-saml-state.ts'
 import { accountMenuButton, accountMenuPanel } from '../account-menu.ts'
 import { openAdminNavigation } from '../admin-menu.ts'
-import { describeStrandedPage, expect, type KeycloakFixture } from './fixture.ts'
+import {
+  describeStrandedPage,
+  expect,
+  type KeycloakFixture,
+  OIDC_CALLBACK_PATH,
+} from './fixture.ts'
 
 export { describeStrandedPage }
 
@@ -101,6 +106,39 @@ export async function signInAtKeycloak(
 ) {
   await clickPrivate(button(page, ssoLabel))
   await submitKeycloakLogin(page, app, username)
+}
+
+export async function completeOidcLogin(page: Page, app: KeycloakFixture) {
+  const pathname = OIDC_CALLBACK_PATH.replace(':providerId', app.providerId)
+  let status: number | undefined
+  const receiveCallback = (response: Response) => {
+    const url = new URL(response.url())
+    const request = response.request()
+    if (
+      url.origin === app.url &&
+      url.pathname === pathname &&
+      request.method() === 'GET' &&
+      request.isNavigationRequest()
+    )
+      status = response.status()
+  }
+  page.on('response', receiveCallback)
+  try {
+    await submitKeycloakLogin(page, app, app.idp.linked.username)
+    await expect
+      .poll(() => status, { message: 'Hourmere received the OIDC callback' })
+      .toBeDefined()
+    expect(status).toBe(302)
+  } finally {
+    page.off('response', receiveCallback)
+  }
+}
+
+export async function signInThroughOidc(page: Page, app: KeycloakFixture) {
+  await page.goto(signInUrl(app))
+  await clickPrivate(button(page, ssoLabel))
+  await completeOidcLogin(page, app)
+  await expectSession(page, app, app.linkedUserId, false)
 }
 
 export async function signInThroughSaml(page: Page, app: KeycloakFixture) {

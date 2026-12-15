@@ -1,10 +1,12 @@
 import type { CalDavCredentials } from './caldav-credentials.ts'
+import { icloudShardOriginPattern } from './caldav-icloud.ts'
 import {
   CalDavError,
   type CalDavPrivateTarget,
   type CalDavTransport,
-  calDavUrl,
+  calDavCredentialScope,
   redactCalDavRequest,
+  resolveCalDavUrl,
   sendCalDav,
 } from './caldav-transport.ts'
 import { children, type Element, first, parse, properties } from './caldav-xml.ts'
@@ -22,6 +24,7 @@ export interface CalDavCalendar {
 export interface CalDavDiscoveryResult {
   principalUrl: string
   calendarHomeUrl: string
+  icloudShardOrigin?: string
   calendars: CalDavCalendar[]
 }
 export interface CalDavDiscoveryClient {
@@ -42,9 +45,12 @@ export function createCalDavDiscovery(
   const configuredOrigins = [...(options.allowedOrigins ?? [])]
   return {
     async discover(credentials, outerSignal) {
-      const privateTargets = configuredTargets
-      const server = calDavUrl(credentials.serverUrl, privateTargets)
-      const origins = new Set([new URL(server).origin, ...configuredOrigins])
+      const { server, icloud, origins, privateTargets } = calDavCredentialScope(
+        credentials,
+        configuredTargets,
+        configuredOrigins,
+      )
+      let icloudShardOrigin = icloud?.shardOrigin
       const signal = AbortSignal.any([
         ...(outerSignal ? [outerSignal] : []),
         AbortSignal.timeout(30_000),
@@ -62,16 +68,17 @@ export function createCalDavDiscovery(
       )
         throw new CalDavError('unauthorized')
       const authorization = `Basic ${Buffer.from(`${credentials.username}:${credentials.password}`).toString('base64')}`
-      function resolve(value: string, base: string): string {
-        if (!value.isWellFormed() || /[\s\\]/.test(value))
-          throw new CalDavError('destination_refused')
-        let url: string
-        try {
-          url = calDavUrl(new URL(value, base).href, privateTargets)
-        } catch {
-          throw new CalDavError('destination_refused')
+      function resolve(value: string, base: string, forRequest = false): string {
+        const url = resolveCalDavUrl(value, base, privateTargets)
+        const origin = new URL(url).origin
+        if (!origins.has(origin)) {
+          if (!forRequest || !icloud || !icloudShardOriginPattern.test(origin))
+            throw new CalDavError('destination_refused')
+          if (icloudShardOrigin) throw new CalDavError('shard_changed')
+          // The outbound transport still checks public DNS and pins TLS before sending credentials.
+          icloudShardOrigin = origin
+          origins.add(origin)
         }
-        if (!origins.has(new URL(url).origin)) throw new CalDavError('destination_refused')
         return url
       }
       async function propfind(
@@ -112,7 +119,7 @@ export function createCalDavDiscovery(
             response.location &&
             redirects < 3
           ) {
-            url = resolve(response.location, url)
+            url = resolve(response.location, url, true)
             continue
           }
           if (response.status !== 207)
@@ -146,21 +153,15 @@ export function createCalDavDiscovery(
         const value = values.flatMap((p) => children(p, DAV, 'href'))[0]?.text.trim()
         if (!value) throw new CalDavError('invalid_response')
         // RFC 4918 section 8.3 resolves relative references against the request URI.
-        return resolve(value, base)
+        return resolve(value, base, true)
       }
       // Explicit DAV paths are preserved; origin-only inputs use RFC 6764 discovery.
       const initial =
         new URL(server).pathname === '/' ? new URL('/.well-known/caldav', server).href : server
       const entry = await propfind(initial, '0')
-      const principalUrl = resolve(
-        href(entry.root, entry.url, DAV, 'current-user-principal'),
-        entry.url,
-      )
+      const principalUrl = href(entry.root, entry.url, DAV, 'current-user-principal')
       const principal = await propfind(principalUrl, '0')
-      const calendarHomeUrl = resolve(
-        href(principal.root, principal.url, CAL, 'calendar-home-set'),
-        principal.url,
-      )
+      const calendarHomeUrl = href(principal.root, principal.url, CAL, 'calendar-home-set')
       const home = await propfind(calendarHomeUrl, '1')
       const calendars: CalDavCalendar[] = []
       for (const response of children(home.root, DAV, 'response')) {
@@ -197,7 +198,12 @@ export function createCalDavDiscovery(
         })
         if (calendars.length > 256) throw new CalDavError('invalid_response')
       }
-      return { principalUrl, calendarHomeUrl, calendars }
+      return {
+        principalUrl,
+        calendarHomeUrl,
+        calendars,
+        ...(icloudShardOrigin ? { icloudShardOrigin } : {}),
+      }
     },
   }
 }

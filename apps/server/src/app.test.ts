@@ -109,6 +109,31 @@ describe('request log', () => {
       error.mockRestore()
     }
   })
+
+  it('redacts a signing secret that crosses the diagnostic string limit', async () => {
+    const signingSecret = `whsec_${'w'.repeat(43)}`
+    const app = createApp({
+      ...noAuth,
+      checkDb: async () => {},
+      resolveCaller: async () => {
+        // Node inspect's default 10,000-character string limit falls inside the secret.
+        throw Object.assign(new Error('database input rejected'), {
+          diagnostics: [`${'.'.repeat(9990)}${signingSecret}`],
+        })
+      },
+    })
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const response = await app.request('/api/v1/me')
+      expect(response.status).toBe(500)
+      const line = error.mock.calls.map((args) => args.join(' ')).join('\n')
+      expect(line.includes('database input rejected')).toBe(true)
+      expect(line.includes('whsec_')).toBe(false)
+      expect(line).toContain('[redacted webhook signing secret]')
+    } finally {
+      error.mockRestore()
+    }
+  })
 })
 
 describe('API surface', () => {

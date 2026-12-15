@@ -515,13 +515,13 @@ including processes on other hosts, then restart every role with the new code. M
 | Host with a pinned provider copy | Ordinary email; provider writeback updates/removes its calendar item | Keep REQUEST/CANCEL to update an existing emailed copy |
 | Reminder, follow-up or conference failure | Ordinary email, no calendar part | Ordinary email, no calendar part |
 
-New invitations use the single mailbox from `MAIL_FROM` as ORGANIZER, with the verified
+By default, new invitations use the single mailbox from `MAIL_FROM` as ORGANIZER, with the verified
 primary host's name as CN. Hosts also appear as attendees; duplicate addresses are collapsed,
 including when the booker is a host or the sending mailbox is the host's own address.
 Host account addresses of a **collective** booking (an event type that requires several hosts,
 or a booking with several required hosts) are private to the hosts. The invitee's and guests'
-copies list only the invitee and guests as attendees; ORGANIZER stays the pinned `MAIL_FROM`
-mailbox, and every host is named in SUMMARY and DESCRIPTION without an address. A legacy (v1)
+copies list only the invitee and guests as attendees. Every host is named in SUMMARY and
+DESCRIPTION without an address. A legacy (v1)
 collective root keeps its pinned ORGANIZER, which may be a host address the invitee already
 received, but lists no other host; an unpinned v1 collective root pins `MAIL_FROM`. Hosts' own
 copies still list every host. Hosts are omitted rather than listed under a non-`mailto:`
@@ -537,7 +537,7 @@ accepting or declining the calendar invitation does not cancel the booking, in t
 language. Invitees are directed to the confirmation email's cancellation link, hosts to open
 the booking in Hourmere, and guests to contact the person who booked or the host. That
 explanation contains no URL or secret.
-No booking answers, private management links or tokens enter calendar data.
+Calendar data excludes booking answers, private management links and management tokens.
 
 Avoid a Gmail or Google Workspace address, or any other address registered as a Google
 account, for `MAIL_FROM`: Gmail may treat that address as a Google organizer (unconfirmed).
@@ -552,6 +552,12 @@ For legacy roots, migration captures the stored conference organizer when availa
 the first surviving verified host/member and its display-name fallback. Historical identity
 changes/deletions that happened before this snapshot cannot be reconstructed. The old
 organizer is retained rather than silently transferring an existing UID to a new mailbox.
+When the calendar-reply test feature is enabled, invitations for eligible new bookings use a
+dedicated reply organizer. The email sender remains `MAIL_FROM` and appears as `SENT-BY` in the
+calendar data. Old bookings, series and group bookings keep their existing organizer rules.
+Disabling the feature stops assigning new reply organizers. Existing reply organizers carry
+through reschedules and cancellations. See [calendar reply settings](/docs/configuration#email-and-registration).
+
 Without SMTP, the log mailer retains the legacy host-based preview and does not invent an
 instance mailbox; it sends no real calendar invitation.
 
@@ -599,7 +605,7 @@ receive only the team-administration detail fields; a link grants no host author
 `NEEDS-ACTION` leaves adding/accepting the invitation to the recipient's calendar. The
 booking itself is already confirmed in Hourmere. `RSVP=FALSE` deliberately does not solicit
 REPLY messages, but it does **not** stop Gmail from offering Yes/No/Maybe or sending calendar
-replies to the pinned ORGANIZER (`MAIL_FROM` for new roots). Legacy roots may still send
+replies to the pinned ORGANIZER (normally `MAIL_FROM` for new roots). Legacy roots may still send
 replies directly to their original host organizer. Hourmere has no inbound calendar-response
 processor or automatic two-way calendar sync: a calendar decline neither cancels a booking
 nor automatically notifies its host. Ordinary email Reply-To does not change that routing.
@@ -736,6 +742,17 @@ notification is stored. Enabled types retain the ten-guest cap and existing rate
 Turning the setting off affects new bookings. Existing guests remain eligible for reminders and follow-ups
 and calendar updates/cancellations, subject to the email limits below; retries of a
 successfully committed booking preserve the original result.
+
+## Mail suppressed after a bounce or complaint
+
+Instances with [Zoho CPaaS email feedback](/docs/self-hosting#zoho-cpaas-email-feedback)
+enabled suppress delivery after a hard bounce, a complaint, or three distinct soft
+bounces in seven days. Booking notification receipts record a suppressed outcome and
+reason. You can still request an email sign-in link or SSO mailbox proof message, subject
+to the usual rate limits. Signing in with an email link or completing SSO mailbox proof
+clears suppression for that address. If the email does not arrive, use another configured
+sign-in method or contact the instance operator. Operators can clear suppression after
+resolving the delivery issue.
 
 ## Email abuse controls
 
@@ -877,8 +894,8 @@ A limited booking message commits `booking_notifications.outcome = 'suppressed'`
 and retries never send it later, even when the rolling window clears or an operator raises
 the cap. A structured WARN log includes booking/kind, reason and recipient hash, never the
 plain email address. Operators can count outcomes and reasons in `booking_notifications`;
-these receipts remain subject to existing booking deletion. Sign-in suppression deletes
-its outbox row rather than creating a booking receipt.
+these receipts remain subject to existing booking deletion. A sign-in email dropped by
+the rate limit has its outbox row deleted.
 
 The hourly `notification-email-cleanup` job purges ledger rows older than two days,
 independently of booking deletion. Migration 0040's unchanged backfill seeds the ledger
@@ -994,6 +1011,19 @@ delivery and management capabilities. Global configuration defaults off; see
 
 For explicitly automatic Google Meet bookings, confirmed/rescheduled invitations and reminders wait for current-revision readiness through a durable outbox. Old generic jobs gate again before each send. Terminal failures generate a separately labelled `conference_failed` notice to host/booker without REQUEST ICS; cancellation messages remain independent. Sensitive meeting messages are omitted from the development log mailer. See [Automatic Google Meet](/docs/automatic-google-meet).
 
+For [recurring bookings](/docs/recurring-bookings) with automatic conferences, the series
+confirmation and any calendar attachment can go out while some links are still pending. The
+confirmation becomes due under the [series conference timing rules](/docs/recurring-bookings#automatic-conferences)
+within 30 minutes of commit. Dispatch polling and mail delivery can add time. The email
+and included calendar entries mark pending members “Meeting link pending” and failed
+members “No automatic meeting link”. A member still on its original booking has no
+separate “Meeting link needs attention”
+(`conference_failed`) notice. Host confirmation copies name failed dates and include repair
+instructions. Members' reminders still wait for a ready link and carry it if the reminder
+remains due. Cancellation mail proceeds independently of conference readiness. Moving a
+member separately makes the replacement an ordinary booking, with an invitation held until
+the link is ready and at most one failure notice.
+
 ### Conference outbox delivery budget
 
 Migration0024 gives each conference outbox row one initial attempt and at most twelve
@@ -1005,6 +1035,15 @@ remain deduplicated. Missing original booker or a temporarily unverified organiz
 fabricate a delivered invitation; a restored eligible identity can release the pending
 notice when it is next due. REQUEST/reminder notices still stop when the meeting starts.
 A terminal conference failure may have a finite logistical retry after start.
+
+For series mail, a link or failure that changes after the confirmation is reported only
+under the [link-update rule](/docs/recurring-bookings#link-update-rule) and only before
+that member starts. Link-update mail reports failures to the booker and hosts. Guests get
+no failure notices or failure reports in link updates. Check the series manage page or host
+series detail for the current state. Hosts can also check their own booking pages and see
+ready links in their provider calendar copies where available. Link updates use the same
+13-attempt retry budget. Waiting for an earlier summary to finish, for the 60-minute spacing
+or for the rolling-day cap to clear consumes no attempt.
 
 Each attempt commits a random ten-minute lease and increments its counter before SMTP,
 without holding a booking/outbox row lock during network I/O. Sends receive a four-minute

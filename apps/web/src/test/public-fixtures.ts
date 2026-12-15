@@ -53,6 +53,7 @@ export function slotsAnswer(starts: string[], minutes = 30) {
 export function booking(overrides: Partial<Schemas['Booking']> = {}): Schemas['Booking'] {
   return {
     id: '01900000-0000-7000-8000-0000000000b1',
+    series: null,
     eventTypeId: '01900000-0000-7000-8000-0000000000e1',
     status: 'confirmed',
     start: '2026-11-02T14:00:00.000Z',

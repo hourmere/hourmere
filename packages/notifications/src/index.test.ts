@@ -1,10 +1,22 @@
 // Booking notifications against a throwaway database, with bookings made by the real booking
 // services: who gets which email, once, and only while it is still true.
 import { createHash } from 'node:crypto'
-import { createDb, createPool, type Db } from '@hourmere/db'
+import {
+  createDb,
+  createPool,
+  type Db,
+  readCalendarReplyState,
+  revokeCalendarReplyEligibility,
+} from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { createJobs } from '@hourmere/jobs'
-import { type Mailer, type MailMessage, type MailRefusal, MailRejectedError } from '@hourmere/mail'
+import {
+  createLogMailer,
+  type Mailer,
+  type MailMessage,
+  type MailRefusal,
+  MailRejectedError,
+} from '@hourmere/mail'
 import {
   cancelManagedBooking,
   createPublicBooking,
@@ -12,9 +24,11 @@ import {
   type PublicContext,
   rescheduleManagedBooking,
 } from '@hourmere/scheduling'
+import { processCalendarReply } from '@hourmere/scheduling/calendar-replies'
 import { createFixtures, type Fixtures } from '@hourmere/scheduling/testing'
 import ICAL from 'ical.js'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { entity, replyType, wire } from '../../mail/src/fixtures/calendar-reply-mime.ts'
 import {
   BOOKING_NOTIFICATION_JOB,
   bookingNotificationJob,
@@ -30,6 +44,12 @@ const instant = (iso: string) => Temporal.Instant.from(iso)
 const NOW = instant('2026-11-01T12:00:00Z')
 const START = '2026-11-03T09:00:00Z'
 const PUBLIC_URL = 'https://cal.example.com'
+const MAIL_FROM = 'calendar@sender.example'
+const REPLY_CONFIG = {
+  secret: 'synthetic-notification-secret',
+  domain: 'replies.example',
+  localPart: 'Calendar-Reply',
+}
 
 // Refusals as the SMTP mailer reports them.
 const NO_SUCH_USER: MailRefusal = { responseCode: 550, enhancedCode: '5.1.1', atRecipient: true }
@@ -84,6 +104,7 @@ function invitation(message: MailMessage | undefined) {
   if (!content) return undefined
   const calendar = new ICAL.Component(ICAL.parse(content))
   const event = calendar.getFirstSubcomponent('vevent')
+  const organizer = event?.getFirstProperty('organizer')
   return {
     method: calendar.getFirstPropertyValue('method'),
     uid: event?.getFirstPropertyValue('uid'),
@@ -91,7 +112,61 @@ function invitation(message: MailMessage | undefined) {
     summary: event?.getFirstPropertyValue('summary'),
     location: event?.getFirstPropertyValue('location'),
     description: event?.getFirstPropertyValue('description'),
-    organizerName: event?.getFirstProperty('organizer')?.getParameter('cn'),
+    organizerName: organizer?.getParameter('cn'),
+  }
+}
+
+function organizerOf(message: MailMessage | undefined) {
+  const content = message?.attachments?.[0]?.content
+  if (!content) throw new Error('Expected an attached calendar invitation')
+  return new ICAL.Component(ICAL.parse(content))
+    .getFirstSubcomponent('vevent')
+    ?.getFirstProperty('organizer')
+}
+
+function replyFromInvitation(
+  message: MailMessage | undefined,
+  partstat: 'ACCEPTED' | 'DECLINED',
+  dtstamp = NOW,
+) {
+  const content = message?.attachments?.[0]?.content
+  if (!message || !content) throw new Error('Expected an invitation for this attendee')
+  const event = new ICAL.Component(ICAL.parse(content)).getFirstSubcomponent('vevent')
+  const organizer = event?.getFirstPropertyValue('organizer')
+  const uid = event?.getFirstPropertyValue('uid')
+  const attendee = event
+    ?.getAllProperties('attendee')
+    .find((property) => property.getFirstValue() === `mailto:${message.to}`)
+  if (typeof organizer !== 'string' || typeof uid !== 'string' || !attendee) {
+    throw new Error('Expected an organizer, UID and matching attendee')
+  }
+  const trustedAuthservId = 'mx.receiver.example'
+  const calendar = wire(
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'METHOD:REPLY',
+    'BEGIN:VEVENT',
+    `UID:${uid}`,
+    `DTSTAMP:${ICAL.Time.fromJSDate(new Date(dtstamp.epochMilliseconds), true).toICALString()}`,
+    `SEQUENCE:${event?.getFirstPropertyValue('sequence') ?? 0}`,
+    `ORGANIZER:${organizer}`,
+    `ATTENDEE;PARTSTAT=${partstat}:${attendee.getFirstValue()}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+    '',
+  )
+  return {
+    envelopeRecipient: organizer.replace(/^mailto:/, ''),
+    raw: Buffer.from(
+      wire(
+        `Authentication-Results: ${trustedAuthservId}; dmarc=pass header.from=example.com`,
+        `From: <${message.to}>`,
+        'MIME-Version: 1.0',
+        entity([replyType], calendar),
+      ),
+    ),
+    trustedAuthservId,
+    receivedAt: new Date(dtstamp.epochMilliseconds),
   }
 }
 
@@ -133,6 +208,7 @@ describe.skipIf(!serverUrl)('booking notifications', () => {
       now?: Temporal.Instant
       start?: Temporal.Instant
       mixedContent?: boolean
+      calendarReplies?: boolean
     } = {},
   ) {
     const host = await f.host({
@@ -169,7 +245,11 @@ describe.skipIf(!serverUrl)('booking notifications', () => {
       ],
     })
     const result = await createPublicBooking(
-      { ...ctx, now: () => options.now ?? NOW },
+      {
+        ...ctx,
+        now: () => options.now ?? NOW,
+        calendarReplyOrganizer: options.calendarReplies ? REPLY_CONFIG : undefined,
+      },
       {
         handle: host.handle,
         slug: 'intro',
@@ -213,7 +293,7 @@ describe.skipIf(!serverUrl)('booking notifications', () => {
     db,
     mailer,
     publicUrl: PUBLIC_URL,
-    secret: 'synthetic-notification-secret',
+    secret: REPLY_CONFIG.secret,
     now: () => now,
     log: () => {},
   })
@@ -225,6 +305,210 @@ describe.skipIf(!serverUrl)('booking notifications', () => {
       .where('booking_id', '=', bookingId)
       .orderBy('recipient')
       .execute()
+
+  it('keeps roots created with calendar replies off on MAIL_FROM after enablement', async () => {
+    const old = await booked()
+    const enabled = await booked({ calendarReplies: true })
+    const initial = testMailer()
+    const smtp = { ...initial.mailer, senderEmail: MAIL_FROM }
+    // The old root has never sent mail. Enablement must not change what it first pins.
+    await sendBookingNotification(deps(smtp), old.bookingId, 'confirmed')
+    expect(await records(enabled.bookingId)).toHaveLength(0)
+    const oldRoot = await db
+      .selectFrom('bookings')
+      .select(['calendar_reply_eligible', 'calendar_reply_token_digest', 'ical_organizer_email'])
+      .where('id', '=', old.bookingId)
+      .executeTakeFirstOrThrow()
+    expect(oldRoot).toEqual({
+      calendar_reply_eligible: false,
+      calendar_reply_token_digest: null,
+      ical_organizer_email: MAIL_FROM,
+    })
+    const firstOrganizer = organizerOf(initial.sent.find(to('ada@example.com')))
+    expect(firstOrganizer?.getFirstValue()).toBe(`mailto:${MAIL_FROM}`)
+    expect(firstOrganizer?.getParameter('sent-by')).toBeUndefined()
+    const moved = await rescheduleManagedBooking(
+      { ...ctx, calendarReplyOrganizer: REPLY_CONFIG },
+      old.apiToken,
+      { start: instant('2026-11-03T13:00:00Z') },
+    )
+    const updated = testMailer()
+    await sendBookingNotification(
+      deps({ ...updated.mailer, senderEmail: 'new-sender@sender.example' }),
+      moved.booking.id,
+      'rescheduled',
+    )
+    expect(organizerOf(updated.sent.find(to('ada@example.com')))?.getFirstValue()).toBe(
+      `mailto:${MAIL_FROM}`,
+    )
+    expect((await records(moved.booking.id)).every((r) => !r.calendar_reply_issued_at)).toBe(true)
+  })
+
+  it('pins a protected reply organizer and commits SMTP issuance for each addressed attendee', async () => {
+    const { bookingId, organizationId, apiToken, hostEmail } = await booked({
+      calendarReplies: true,
+      guests: true,
+    })
+    const initial = testMailer()
+    const smtp = { ...initial.mailer, senderEmail: MAIL_FROM }
+    await sendBookingNotification(deps(smtp), bookingId, 'confirmed')
+    const invitee = initial.sent.find(to('ada@example.com'))
+    const organizer = organizerOf(invitee)
+    const alias = String(organizer?.getFirstValue()).replace(/^mailto:/, '')
+    const routingToken = /^Calendar-Reply\+([a-z2-7]{26})@replies\.example$/.exec(alias)?.[1]
+    if (!routingToken) throw new Error('Expected a reply alias carrying an opaque token')
+    expect(organizer?.getParameter('sent-by')).toBe(`mailto:${MAIL_FROM}`)
+    expect(invitee?.sensitive).toBe(true)
+    expect(invitee?.replyTo).toMatchObject({ email: hostEmail })
+    expect(invitee?.attachments?.[0]?.content).toContain('RSVP=FALSE')
+    const root = await db
+      .selectFrom('bookings')
+      .selectAll()
+      .where('id', '=', bookingId)
+      .executeTakeFirstOrThrow()
+    const tokenDigest = sha256(routingToken).toString('hex')
+    expect(root.calendar_reply_eligible).toBe(true)
+    expect(root.calendar_reply_token_digest).toBe(tokenDigest)
+    expect(root.ical_organizer_email?.startsWith('crsv1::')).toBe(true)
+    expect(JSON.stringify(root).includes(routingToken)).toBe(false)
+    const receipts = await records(bookingId)
+    expect(JSON.stringify(receipts).includes(routingToken)).toBe(false)
+    const snapshots = receipts.filter((r) => r.calendar_reply_smtp_accepted_at)
+    expect(snapshots).toHaveLength(2)
+    expect(snapshots.map((r) => r.calendar_reply_address).sort()).toEqual([
+      'ada@example.com',
+      'charles@example.com',
+    ])
+    for (const receipt of snapshots) {
+      expect(receipt).toMatchObject({
+        calendar_reply_organization_id: organizationId,
+        calendar_reply_booking_root_id: bookingId,
+        calendar_reply_attendee_id: receipt.recipient.split(':')[1],
+        calendar_reply_organizer_digest: sha256(alias).toString('hex'),
+        calendar_reply_sequence: 0,
+        calendar_reply_issued_at: new Date(NOW.epochMilliseconds),
+        calendar_reply_smtp_accepted_at: new Date(NOW.epochMilliseconds),
+      })
+    }
+    const accepted = replyFromInvitation(invitee, 'ACCEPTED')
+    expect(
+      await processCalendarReply(
+        db,
+        { ...accepted, envelopeRecipient: accepted.envelopeRecipient.toUpperCase() },
+        REPLY_CONFIG,
+      ),
+    ).toBe('changed')
+    expect(await readCalendarReplyState(db, { bookingId, organizationId })).toMatchObject([
+      { partstat: 'ACCEPTED', received_at: accepted.receivedAt },
+    ])
+    const declined = replyFromInvitation(invitee, 'DECLINED', NOW.add({ seconds: 1 }))
+    expect(await processCalendarReply(db, declined, REPLY_CONFIG)).toBe('changed')
+    expect(
+      await processCalendarReply(
+        db,
+        { ...declined, receivedAt: new Date(declined.receivedAt.getTime() + 1_000) },
+        REPLY_CONFIG,
+      ),
+    ).toBe('duplicate')
+    expect(await readCalendarReplyState(db, { bookingId, organizationId })).toMatchObject([
+      { partstat: 'DECLINED', received_at: declined.receivedAt },
+    ])
+    const logs: string[] = []
+    if (!invitee) throw new Error('Expected an invitee message')
+    await createLogMailer((line) => logs.push(line)).send(invitee)
+    expect(logs).toEqual(['[mail] {"notSent":"SMTP_URL is not set","sensitive":true}'])
+    // The new runtime uses the flag-off context and a different MAIL_FROM.
+    const moved = await rescheduleManagedBooking(ctx, apiToken, {
+      start: instant('2026-11-03T13:00:00Z'),
+    })
+    const updated = testMailer()
+    const updatedSmtp = { ...updated.mailer, senderEmail: 'new-sender@sender.example' }
+    await sendBookingNotification(deps(updatedSmtp), moved.booking.id, 'rescheduled')
+    const update = updated.sent.find(to('ada@example.com'))
+    expect(invitation(update)).toMatchObject({ method: 'REQUEST', sequence: 1 })
+    expect(organizerOf(update)?.getFirstValue() === `mailto:${alias}`).toBe(true)
+    expect(organizerOf(update)?.getParameter('sent-by')).toBe('mailto:new-sender@sender.example')
+    expect(
+      (await records(moved.booking.id)).find((r) => r.calendar_reply_address === 'ada@example.com'),
+    ).toMatchObject({
+      calendar_reply_sequence: 1,
+      calendar_reply_booking_root_id: bookingId,
+      calendar_reply_smtp_accepted_at: new Date(NOW.epochMilliseconds),
+    })
+    const updateToken = tokenIn(update)
+    if (!updateToken) throw new Error('Expected a reschedule management link')
+    await cancelManagedBooking(ctx, updateToken, {})
+    updated.sent.length = 0
+    await sendBookingNotification(deps(updatedSmtp), moved.booking.id, 'cancelled')
+    const cancellation = updated.sent.find(to('ada@example.com'))
+    expect(invitation(cancellation)).toMatchObject({ method: 'CANCEL', sequence: 2 })
+    expect(organizerOf(cancellation)?.getFirstValue() === `mailto:${alias}`).toBe(true)
+    expect(cancellation?.sensitive).toBe(true)
+    expect(
+      (await records(moved.booking.id))
+        .filter((r) => r.kind === 'cancelled')
+        .every((r) => r.calendar_reply_smtp_accepted_at === null),
+    ).toBe(true)
+  })
+
+  it.each([false, true])(
+    'retries protected SMTP without revealing the alias (revoked: %s)',
+    async (revoked) => {
+      const { bookingId, organizationId } = await booked({ calendarReplies: true })
+      const logs: string[] = []
+      await expect(
+        sendBookingNotification(
+          deps(createLogMailer((line) => logs.push(line))),
+          bookingId,
+          'confirmed',
+        ),
+      ).rejects.toThrow('requires SMTP')
+      expect(logs).toEqual([])
+      expect(await records(bookingId)).toEqual([])
+
+      const failed = testMailer()
+      let alias: unknown
+      let pending: string | undefined
+      failed.state.during = async (message) => {
+        if (message.to !== 'ada@example.com') return
+        alias = organizerOf(message)?.getFirstValue()
+        pending = await processCalendarReply(
+          db,
+          replyFromInvitation(message, 'ACCEPTED'),
+          REPLY_CONFIG,
+        )
+        throw new Error(String(alias))
+      }
+      await expect(
+        sendBookingNotification(
+          deps({ ...failed.mailer, senderEmail: MAIL_FROM }),
+          bookingId,
+          'confirmed',
+        ),
+      ).rejects.toThrow(/^Could not send the protected calendar notification$/)
+      expect(pending).toBe('issuance_pending')
+      expect(
+        (await records(bookingId)).every((r) => r.calendar_reply_smtp_accepted_at === null),
+      ).toBe(true)
+      expect((await records(bookingId)).every((r) => r.manage_token_hash === null)).toBe(true)
+      if (revoked)
+        await revokeCalendarReplyEligibility(db, { organizationId, bookingRootId: bookingId })
+      const retry = testMailer()
+      const later = NOW.add({ hours: 1 })
+      await sendBookingNotification(
+        deps({ ...retry.mailer, senderEmail: MAIL_FROM }, later),
+        bookingId,
+        'confirmed',
+      )
+      expect(organizerOf(retry.sent[0])?.getFirstValue() === alias).toBe(true)
+      const receipts = await records(bookingId)
+      const attendee = receipts.find((receipt) => receipt.recipient.startsWith('attendee:'))
+      expect(attendee).toMatchObject({
+        calendar_reply_issued_at: revoked ? null : new Date(NOW.epochMilliseconds),
+        calendar_reply_smtp_accepted_at: revoked ? null : new Date(later.epochMilliseconds),
+      })
+    },
+  )
 
   it('keeps pending and ready Teams notices private through reschedule and cancellation', async () => {
     const { bookingId, apiToken, hostId, hostEmail } = await booked({ guests: true })
@@ -1234,6 +1518,100 @@ describe.skipIf(!serverUrl)('booking notifications', () => {
           sent.map((m) => m.subject),
           'waiting for the worker to send host and invitee booking confirmations',
         ).toEqual([expect.stringMatching(/^New booking: /), expect.stringMatching(/^Confirmed: /)])
+      } finally {
+        await jobs.stop()
+      }
+    }, 20_000)
+
+    it('fails protected sends at the retry limit with redacted prerequisite reasons', async () => {
+      const missing = await booked({ calendarReplies: true })
+      await db
+        .updateTable('bookings')
+        .set({ notification_snapshot: null })
+        .where('id', '=', missing.bookingId)
+        .execute()
+
+      const alreadySent = await booked({ calendarReplies: true })
+      const smtp = testMailer()
+      await sendBookingNotification(
+        deps({ ...smtp.mailer, senderEmail: MAIL_FROM }),
+        alreadySent.bookingId,
+        'confirmed',
+      )
+      await cancelManagedBooking(ctx, alreadySent.apiToken, {})
+      const mailLogs: string[] = []
+      const jobs = createJobs({
+        connectionString: testDb.url,
+        definitions: [bookingNotificationJob(deps(createLogMailer((line) => mailLogs.push(line))))],
+        work: true,
+        migrate: true,
+        pollingIntervalSeconds: 0.5,
+        log: () => {},
+      })
+      await jobs.start()
+      try {
+        const missingId = await jobs.enqueue(
+          BOOKING_NOTIFICATION_JOB,
+          { bookingId: missing.bookingId, kind: 'confirmed' },
+          { singletonKey: `${missing.bookingId}:confirmed` },
+        )
+        const cancelledId = await jobs.enqueue(
+          BOOKING_NOTIFICATION_JOB,
+          { bookingId: alreadySent.bookingId, kind: 'cancelled', handoff: 'source' },
+          { singletonKey: `${alreadySent.bookingId}:cancelled` },
+        )
+        if (!missingId || !cancelledId) throw new Error('Expected both protected notification jobs')
+        const status = async (id: string) =>
+          (
+            await testDb.pool.query<{
+              state: string
+              retry_count: number
+              name: string
+              reason: string
+            }>(
+              `SELECT state, retry_count, output->>'name' AS name, output->>'message' AS reason
+               FROM pgboss.job WHERE id = $1`,
+              [id],
+            )
+          ).rows[0]
+        await expect
+          .poll(
+            async () => [(await status(missingId))?.state, (await status(cancelledId))?.state],
+            {
+              timeout: 5_000,
+            },
+          )
+          .toEqual(['retry', 'retry'])
+        // Keep production backoff and the real worker failure path. Fast-forward the two
+        // waiting test jobs to their last attempt without wall-clock waits between retries.
+        await testDb.pool.query(
+          `UPDATE pgboss.job SET retry_count = retry_limit - 1, start_after = clock_timestamp()
+           WHERE name = $1 AND id IN ($2, $3) AND state = 'retry'`,
+          [BOOKING_NOTIFICATION_JOB, missingId, cancelledId],
+        )
+        await expect
+          .poll(async () => [await status(missingId), await status(cancelledId)], {
+            timeout: 5_000,
+          })
+          .toEqual([
+            {
+              state: 'failed',
+              retry_count: 12,
+              name: 'ProtectedCalendarDeliveryFailed',
+              reason: 'protected_calendar_organizer_missing',
+            },
+            {
+              state: 'failed',
+              retry_count: 12,
+              name: 'ProtectedCalendarDeliveryFailed',
+              reason: 'protected_calendar_smtp_unavailable',
+            },
+          ])
+        expect(mailLogs).toEqual([])
+        expect(await records(missing.bookingId)).toEqual([])
+        expect(
+          (await records(alreadySent.bookingId)).filter((row) => row.kind === 'cancelled'),
+        ).toEqual([])
       } finally {
         await jobs.stop()
       }

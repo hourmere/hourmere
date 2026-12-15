@@ -20,6 +20,7 @@ import { InvitationEmailPayload, type InvitationEmailRequest } from './invitatio
 import {
   invitationRecipientHash,
   lockNotificationEmailBudget,
+  mailSuppressionReason,
   type NotificationMailLimits,
   notificationEmailBudget,
 } from './mail-limits.ts'
@@ -31,7 +32,8 @@ const LEASE_SAFETY_MS = 1_000
 const MIN_SMTP_BUDGET_MS = 1_000
 const retryDelay = (attempt: number) => 60_000 * 2 ** Math.min(attempt - 1, 2)
 
-export interface InvitationEmailSenderDeps extends Pick<NotificationMailLimits, 'mailMaxPerHour'> {
+export interface InvitationEmailSenderDeps
+  extends Pick<NotificationMailLimits, 'mailMaxPerHour' | 'mailSuppressionEnabled'> {
   db: Db
   mailer: Mailer
   /** A resolving development log mailer is never evidence of SMTP acceptance. */
@@ -51,6 +53,7 @@ type ErrorCode =
   | 'smtp_permanent'
   | 'smtp_not_configured'
   | 'mail_rate_limited'
+  | 'mail_suppressed'
   | 'interrupted'
   | 'attempts_exhausted'
   | 'invitation_ineligible'
@@ -224,6 +227,10 @@ async function claimAttempt(deps: InvitationEmailSenderDeps, request: Invitation
       await terminal(trx, request, 'skipped', 'invitation_ineligible', now)
       return
     }
+    if (await mailSuppressionReason(trx, deps, invitation.email)) {
+      await terminal(trx, request, 'skipped', 'mail_suppressed', now)
+      return
+    }
     const recipientHash = invitationRecipientHash(invitation.email, deps.secret)
     const reason = await notificationEmailBudget(
       trx,
@@ -322,6 +329,10 @@ async function currentMessage(deps: InvitationEmailSenderDeps, claim: Claim) {
       ).allowed
     ) {
       await terminal(trx, claim, 'skipped', 'invitation_ineligible', now)
+      return
+    }
+    if (await mailSuppressionReason(trx, deps, invitation.email)) {
+      await terminal(trx, claim, 'skipped', 'mail_suppressed', now)
       return
     }
     // Template lookups can wait on database locks too. A claim or invitation that

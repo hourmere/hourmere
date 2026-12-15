@@ -14,11 +14,12 @@ import { basename, join } from 'node:path'
 import { expect, it } from 'vitest'
 
 const root = new URL('../', import.meta.url)
+const caddy = readFileSync(new URL('Caddyfile', root), 'utf8')
 
 // Opt in only where Docker daemon access is explicitly authorized. This starts
 // only Caddy, using HTTP on an internal network; no app, DB or TLS provider runs.
 it.skipIf(process.env.HOURMERE_PROXY_INTEGRATION !== '1')(
-  'loads atomic updates, operator edits and rollbacks while keeping unchanged Caddyfiles running',
+  'adapts the configured upstream and loads Caddyfile updates, operator edits and rollbacks',
   () => {
     const dir = mkdtempSync(join(tmpdir(), 'hourmere-caddy-upgrade-'))
     const project = basename(dir).toLowerCase()
@@ -32,11 +33,12 @@ it.skipIf(process.env.HOURMERE_PROXY_INTEGRATION !== '1')(
       // An inherited stale digest must not suppress recreation.
       CADDYFILE_SHA256: 'inherited-stale-digest',
     }
-    const command = (args: string[], required = true) => {
+    const command = (args: string[], required = true, input?: string) => {
       const result = spawnSync(args[0] ?? '', args.slice(1), {
         cwd: dir,
         env,
         encoding: 'utf8',
+        input,
         timeout: 90_000,
       })
       if (required) {
@@ -110,6 +112,7 @@ it.skipIf(process.env.HOURMERE_PROXY_INTEGRATION !== '1')(
           'POSTGRES_PASSWORD=synthetic-compose-password',
           'BETTER_AUTH_SECRET=synthetic-compose-auth-secret-32-characters',
           'PUBLIC_URL=http://proxy.example.test',
+          'APP_UPSTREAM=primary-app:3000',
           'CADDYFILE_SHA256=persisted-stale-digest',
         ].join('\n'),
       )
@@ -135,6 +138,36 @@ networks:
       writeFileSync(join(dir, 'Caddyfile'), original)
       up()
       const first = check(original, 'original')
+
+      for (const [envArgs, dial] of [
+        [[], 'primary-app:3000'],
+        [['-u', 'APP_UPSTREAM'], 'app:3000'],
+      ] as const) {
+        const result = command(
+          [
+            'docker',
+            'compose',
+            'exec',
+            '-T',
+            'proxy',
+            'env',
+            ...envArgs,
+            'PUBLIC_URL=https://proxy.example.test',
+            'caddy',
+            'adapt',
+            '--config',
+            '/dev/stdin',
+            '--adapter',
+            'caddyfile',
+          ],
+          true,
+          caddy,
+        )
+        expect(JSON.parse(result.stdout)).toHaveProperty(
+          'apps.http.servers.srv0.routes.0.handle.0.routes.0.handle.0.upstreams',
+          [{ dial }],
+        )
+      }
 
       // Git-style replacement changes the inode while preserving its path.
       const updated = fixture('updated')

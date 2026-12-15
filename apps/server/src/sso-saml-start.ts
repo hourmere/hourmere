@@ -19,11 +19,13 @@ import { samlDatabaseNow, samlRequestExpired } from './sso-saml-replay.ts'
 import {
   samlLinkOperation,
   samlProviderConfig,
+  samlScimClaimOperation,
   samlServiceProviderUrls,
   samlStartOperation,
   samlStepUpOperation,
   samlTestOperation,
 } from './sso-saml-state.ts'
+import { samlClaimRelaySecret } from './sso-scim-claim.ts'
 
 const { binding: samlBinding, format, names } = Constants.namespace
 
@@ -46,6 +48,12 @@ type SamlStartProvider = SsoProviderRevision & { issuer: string; configuration: 
 type SamlIntent =
   | { kind: 'test'; actor: OidcTestActor; enabled: boolean; deadline?: string | undefined }
   | { kind: 'link'; actor: OidcTestActor; deadline: string }
+  | {
+      kind: 'scim_enrollment'
+      actor: OidcTestActor
+      deadline: string
+      claimBinding: Omit<Parameters<typeof samlClaimRelaySecret>[1], 'id' | 'browserDigest'>
+    }
   | { kind: 'step_up'; actor: OidcTestActor; attemptId: string }
 
 function redirectIdentityProvider(issuer: string, location: string) {
@@ -108,7 +116,15 @@ export async function startSamlSignIn(
     // The UUID indexes the attempt. Its compact representation plus an independent secret
     // stays within the SAML binding's 80-byte RelayState limit. Store only the handle digest.
     const relayKey = Buffer.from(id.replaceAll('-', ''), 'hex').toString('base64url')
-    const relayState = `${relayKey}.${randomBytes(32).toString('base64url')}`
+    const claim = intent?.kind === 'scim_enrollment' ? intent : undefined
+    const relaySecret = claim
+      ? samlClaimRelaySecret(configurationKey, {
+          id,
+          browserDigest: binding,
+          ...claim.claimBinding,
+        })
+      : randomBytes(32).toString('base64url')
+    const relayState = `${relayKey}.${relaySecret}`
     // Samlify's shared entity constructor supports generateID for both roles. Its
     // published ServiceProvider settings type currently declares it only on the IdP.
     const spSettings: Parameters<typeof ServiceProvider>[0] & { generateID: () => string } = {
@@ -142,15 +158,20 @@ export async function startSamlSignIn(
       .insertInto('sso_attempts')
       .values({
         id,
-        kind: intent?.kind === 'step_up' ? 'link' : (intent?.kind ?? 'sign_in'),
+        kind:
+          intent?.kind === 'step_up' || intent?.kind === 'scim_enrollment'
+            ? 'link'
+            : (intent?.kind ?? 'sign_in'),
         operation:
           intent?.kind === 'test'
             ? samlTestOperation
             : intent?.kind === 'step_up'
               ? samlStepUpOperation
-              : intent
-                ? samlLinkOperation
-                : samlStartOperation,
+              : claim
+                ? samlScimClaimOperation
+                : intent
+                  ? samlLinkOperation
+                  : samlStartOperation,
         organization_id: organizationId,
         provider_id: providerId,
         provider_revision: revision,

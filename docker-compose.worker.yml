@@ -20,6 +20,7 @@ services:
     build: !reset null
     environment:
       HOURMERE_ROLE: worker
+      MAIL_SUPPRESSION_ADMIN_TOKEN: ""
     # A worker only answers its image health check; never publish its port.
     ports: !reset []
     networks:

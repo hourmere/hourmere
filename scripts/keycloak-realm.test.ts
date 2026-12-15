@@ -59,6 +59,8 @@ type Operation =
   | 'create realm'
   | 'read realm'
   | 'delete realm'
+  | 'load login form'
+  | 'load signing keys'
   | 'create SAML client'
   | 'read SAML client'
   | 'update SAML client'
@@ -110,7 +112,7 @@ async function fakeKeycloak(faults: Partial<Record<Operation, Fault[]>>) {
 
   const server = createServer({ key, cert: certificate }, async (request, response) => {
     try {
-      const { pathname } = new URL(request.url ?? '/', origin)
+      const { pathname, searchParams } = new URL(request.url ?? '/', origin)
       if (
         request.method === 'POST' &&
         pathname === '/realms/master/protocol/openid-connect/token'
@@ -205,6 +207,20 @@ async function fakeKeycloak(faults: Partial<Record<Operation, Fault[]>>) {
       const resource = /^\/realms\/([^/]+)(.*)$/.exec(pathname)
       if (resource && realms.has(resource[1] ?? '')) {
         const issuer = `${origin}/realms/${resource[1]}`
+        if (resource[2] === '/protocol/openid-connect/auth') {
+          return respond('load login form', request, response, () => {
+            const valid =
+              searchParams.get('redirect_uri') === callback &&
+              searchParams.get('code_challenge_method') === 'S256' &&
+              /^[A-Za-z0-9_-]{43}$/.test(searchParams.get('code_challenge') ?? '')
+            response.writeHead(valid ? 200 : 400).end()
+          })
+        }
+        if (resource[2] === '/protocol/openid-connect/certs') {
+          return respond('load signing keys', request, response, () =>
+            response.writeHead(200).end(),
+          )
+        }
         if (resource[2] === '/protocol/saml/descriptor') {
           const signingCert = certificate.replace(/-----(?:BEGIN|END) CERTIFICATE-----|\s/g, '')
           return response.writeHead(200).end(samlMetadata(issuer, signingCert))
@@ -284,6 +300,19 @@ it('reuses the same realm when the first request commits during recovery', async
   await realm.close()
   expect([...fixture.realms.keys()]).toEqual([fixture.otherRealm])
 })
+
+it.each(['load login form', 'load signing keys'] as const)(
+  'fails setup and removes the owned realm when Keycloak cannot %s',
+  async (operation) => {
+    const fixture = await fakeKeycloak({ [operation]: [503] })
+    const error = await fixture.createRealm(callback).then(() => 'realm setup succeeded', String)
+    expect(error).toMatch(/Unable to load the owned Keycloak .+ \(HTTP 503\)/)
+    expect(error).not.toContain(privateResponse)
+    expect(fixture.operations.filter((entry) => entry === operation)).toHaveLength(1)
+    expect(fixture.deleted).toEqual(fixture.created)
+    expect([...fixture.realms.keys()]).toEqual([fixture.otherRealm])
+  },
+)
 
 it('recovers a SAML client created before its response was lost', async () => {
   const fixture = await fakeKeycloak({

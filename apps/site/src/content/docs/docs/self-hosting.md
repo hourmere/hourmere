@@ -238,6 +238,11 @@ HTTP to HTTPS, and preserves the original Host while setting `X-Forwarded-For` a
 `X-Forwarded-Proto`. The app's `PUBLIC_URL` is the external HTTPS origin used by origin
 checks, redirects and Secure cookies. HTTPS origins also enable the app's HSTS header.
 
+The bundled proxy defaults to `app:3000`. If it shares a Docker network with another
+Hourmere stack, set `APP_UPSTREAM` in `.env` to the intended app's Docker hostname and
+port. Choose a hostname unique across every network the proxy joins, then apply the
+change with `./scripts/compose-up.sh -d --wait`.
+
 Caddy has a fixed address (`PROXY_IP=172.30.62.2`) on a dedicated ingress network
 (`PROXY_SUBNET=172.30.62.0/28`). Dynamic app and one-off app container addresses are allocated from
 `PROXY_DYNAMIC_RANGE=172.30.62.8/29`, keeping Caddy's address outside that range. The worker
@@ -343,6 +348,60 @@ used a custom Compose override, carry its settings over deliberately; `.env` ent
 do not forward arbitrary server variables. If resizing an already deployed `/29` ingress
 network, stop app/worker/proxy, remove only that project's obsolete ingress network, then
 start again; Docker cannot resize an existing network. Keep database volumes intact.
+
+## Zoho CPaaS email feedback
+
+Set a random `MAIL_WEBHOOK_SECRET` in the deployment environment. For example, use
+`openssl rand -hex 32` to generate the value and store it in the private `.env`. Recreate
+the app and any separate worker so both enforce the same suppression list. Keep the
+existing `SMTP_URL` and `MAIL_FROM` for sending.
+
+1. In Zoho CPaaS, open the sending Agent's **Webhooks** tab and choose **Add webhook**.
+   Enter `https://<your-hourmere-host>/api/mail/zeptomail/events` using your `PUBLIC_URL`
+   host. Select **Soft bounces**, **Hard bounces** and **Feedback loop**, and leave the
+   optional Authorization header blank. Click **Verify** and save the webhook. Hourmere
+   returns HTTP 200 to the unsigned probe and ignores its contents.
+2. After saving the webhook, click **Authentication Key** at the top right of the
+   **Webhooks** tab. Enter the exact value of `MAIL_WEBHOOK_SECRET` and save it.
+3. Use **Send Test** to check the setup.
+
+Hourmere acknowledges unsigned callbacks with HTTP 200 without recording them. Set the
+**Authentication Key** for feedback to take effect. Hourmere records feedback only from
+callbacks with a valid `producer-signature`. Duplicate callbacks receive HTTP 200, and
+valid signed batches report any skipped malformed details in `skipped`.
+
+Hard bounces and complaints suppress the affected address immediately. Three distinct soft
+bounces for one address within seven days also suppress it. Suppressed jobs end without
+sending. User-requested sign-in links and SSO mailbox proofs still send within their usual
+limits. Completing either clears the address's suppression. Hourmere keeps hashed feedback
+events for 37 days. Active suppression entries retain the address for operators.
+When a security notice is suppressed, the worker logs `notice_email_suppressed` with the
+reason and omits the recipient address.
+An operator can check the suppression list and remove an entry after resolving the delivery
+problem. See [manage suppressed email addresses](/docs/troubleshooting#manage-suppressed-email-addresses).
+
+### 配置邮件退信和投诉回调
+
+在部署环境中设置随机的 `MAIL_WEBHOOK_SECRET`，然后重新创建应用容器和独立工作进程。
+
+1. 在 Zoho CPaaS 中打开发送邮件的 Agent 的 **Webhooks** 标签页，选择 **Add webhook**。
+   按 `PUBLIC_URL` 的域名填写 `https://<你的 Hourmere 域名>/api/mail/zeptomail/events`。
+   勾选 **Soft bounces**、**Hard bounces** 和 **Feedback loop**，将可选的 Authorization 请求头留空。
+   点击 **Verify** 并保存 webhook。Hourmere 会向未签名的验证请求返回 HTTP 200，并忽略请求内容。
+2. 保存 webhook 后，点击 **Webhooks** 标签页右上角的 **Authentication Key**，
+   填入与 `MAIL_WEBHOOK_SECRET` 完全相同的值并保存。
+3. 使用 **Send Test** 检查配置。
+
+Hourmere 对未签名的回调返回 HTTP 200，且不会写入记录。配置 **Authentication Key** 后，
+带有有效 Zoho `producer-signature` 的回调才能记录反馈。
+重复回调也会收到 HTTP 200。已验证的批次会继续处理有效明细，并用 `skipped` 返回跳过的无效明细数量。
+
+硬退信和投诉会立即暂停向对应地址发送邮件。同一地址在七天内有三封不同邮件软退信时也会暂停发送。
+被抑制的邮件任务会结束。用户主动请求的登录链接和 SSO 邮箱验证邮件仍按原有限额发送。
+用链接登录或完成邮箱验证后，对应地址会解除抑制。反馈事件中的收件地址使用哈希存储，
+并在 37 天后清理。当前抑制记录保留地址供实例管理员查看。
+安全通知被抑制时，工作进程会记录 `notice_email_suppressed` 和抑制原因，省略收件地址。
+实例管理员可以在排除投递问题后[解除抑制](/docs/troubleshooting#manage-suppressed-email-addresses)。
 
 ## Follow-up host notes
 
@@ -893,6 +952,28 @@ side by side once scoped keys exist:** old code treats scoped keys as full acces
 Follow backup/restore for rollback; do not simply restart an old binary against scoped
 keys or rewrite them to `full`. See [API keys](/docs/api-keys#upgrade-safely).
 
+### Check legacy series booking addresses
+
+Before upgrading, check whether a personal profile uses the handle `series` and has an
+event with the slug `manage`. The handle `series` is now reserved for new claims. An
+existing profile keeps its handle, but the series management page takes precedence at
+`/series/manage`, making that event unreachable on the web. Change the event slug and
+share its new booking link before upgrading. The route takes precedence even when new
+series admission is off.
+
+Upgrades with `RECURRING_BOOKINGS_ENABLED` unset or empty use the release default, currently
+`false`. Existing Compose installations can keep their private `.env`; freshly generated
+files include an empty setting. See [recurring bookings for self-hosters](/docs/recurring-bookings#self-hosters)
+for operating the admission switch.
+
+### Disable calendar reply ingress for migration 0214
+
+Before a rolling upgrade across migration 0214, pause any live forwarding and hold incoming
+replies at the receiving adapter. Apply `CALENDAR_REPLIES_ENABLED=false` to every running
+instance before the migration. It requires `next_attempt_at` on spool rows with an encrypted
+payload, and old ingress processes omit it. Once every app and worker process has upgraded,
+you can re-enable ingress and replay held mail.
+
 ### Resolve team address collisions (migration 0194)
 
 Migration 0194 requires team addresses to be unique regardless of case. If existing
@@ -1252,7 +1333,7 @@ booking through the HTTPS hostname.
 
 Hourmere sends invitations with `RSVP=FALSE` and has no automatic two-way calendar sync.
 Gmail can still offer Yes/No/Maybe and send replies to the pinned calendar organizer,
-`MAIL_FROM` for new bookings. Older bookings keep their original organizer, which may be
+normally `MAIL_FROM` for new bookings. Older bookings keep their original organizer, which may be
 the host's mailbox. Reply-To controls ordinary email replies, not calendar responses.
 Declining in a calendar neither cancels the booking nor automatically notifies its host.
 

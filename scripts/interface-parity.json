@@ -48,6 +48,11 @@
     "reason": "Releasing domain authority requires interactive administrator proof."
   },
   "getBooking": { "mcp": "get_booking", "cli": "booking" },
+  "listBookingSeries": { "mcp": "list_booking_series", "cli": "series list" },
+  "getHostBookingSeries": { "mcp": "get_booking_series", "cli": "series get" },
+  "getManagedBookingSeries": { "mcp": "get_booking_series", "cli": "series get" },
+  "cancelHostBookingSeries": { "mcp": "cancel_booking_series", "cli": "series cancel" },
+  "cancelManagedBookingSeries": { "mcp": "cancel_booking_series", "cli": "series cancel" },
   "exportBookingsCsv": { "mcp": "export_bookings", "cli": "export" },
   "getGroupOccurrenceAttendees": {
     "mcp": "get_group_occurrence_attendees",
@@ -260,9 +265,25 @@
     "mcp": "create_booking",
     "cli": "book"
   },
+  "createPublicBookingSeries": {
+    "mcp": "create_booking_series",
+    "cli": "series book"
+  },
+  "createPublicBookingSeriesPreview": {
+    "mcp": "preview_booking_series",
+    "cli": "series preview"
+  },
   "createPublicTeamBooking": {
     "mcp": "create_booking",
     "cli": "book"
+  },
+  "createPublicTeamBookingSeries": {
+    "mcp": "create_booking_series",
+    "cli": "series book"
+  },
+  "createPublicTeamBookingSeriesPreview": {
+    "mcp": "preview_booking_series",
+    "cli": "series preview"
   },
   "disconnectCalendarConnection": {
     "exemption": "browser-session-only",
@@ -403,6 +424,14 @@
   "revokeScimProvisioningToken": {
     "exemption": "browser-session-only",
     "reason": "Provisioning credential management requires a verified organization owner/admin browser session without Authorization, like API key management."
+  },
+  "setScimSsoBinding": {
+    "exemption": "browser-session-only",
+    "reason": "This identity-trust change requires a verified owner in the active team and fresh interactive administration proof bound to the browser session and exact binding revision."
+  },
+  "renewScimClaim": {
+    "exemption": "browser-session-only",
+    "reason": "Renewing an expired directory enrollment claim requires the current owner's browser session and fresh interactive administration proof for the exact claim and revisions."
   },
   "uploadBrandLogo": {
     "mcpReference": "set_branding",

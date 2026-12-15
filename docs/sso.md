@@ -6,10 +6,10 @@ enforcement separately. See the [single sign-on guide](https://hourmere.com/docs
 for setup, member sign-in and recovery.
 
 The plugin evaluation was first run on 2026-11-06 against the Better Auth 1.7.12
-family and re-run on 2026-11-09, in the Upgrade step, against the installed 1.7.16
-family. The stock `@better-auth/sso` plugin is a development dependency and the
-production image does not register it. See the data model for
-[configuration storage](data-model.md#sso-configuration-storage) and
+family, repeated on 2026-11-09 against the installed 1.7.16 family, and repeated on
+2026-11-24 and 2026-12-07 against the 1.7.25 family. The stock `@better-auth/sso`
+plugin is a development dependency and the production image does not register it.
+See the data model for [configuration storage](data-model.md#sso-configuration-storage) and
 [identity storage](data-model.md#sso-identity-storage).
 
 ## Decision and release conditions
@@ -27,78 +27,74 @@ A post-login hook cannot repair a session that should never have been issued.
 
 ### Method and exact versions
 
-packages/auth/package.json pins better-auth, `@better-auth/sso` and every other family package at exactly 1.7.16, and the root lockfile records the whole tree. The evaluation reads the installed JS, chiefly `packages/auth/node_modules/@better-auth/sso/dist/index.mjs`; line numbers below refer to that file unless another file is named. Lockfile versions of the plugin's dependencies: samlify 2.15.1, jose 6.2.12, @xmldom/xmldom 0.9.12 (0.8.15 nested under xml-crypto and @authenio/xml-encryption), fast-xml-parser 5.12.0, xml-crypto 6.4.0 and tldts 7.4.18; all are MIT-licensed. The plugin remains a `devDependencies` entry with the exact 1.7.16 pin and is excluded from the image by `npm prune --omit=dev`. At the time of the evaluation, `npm audit` and `npm audit --omit=dev` reported no vulnerabilities. The production tree kept its 174 packages until the SAML verifier step, which made xml-crypto 6.4.0 and @xmldom/xmldom 0.9.12 direct `dependencies` of apps/server at the versions already locked. That added five packages to the image (those two, @xmldom/is-dom-node 1.0.1 and, nested under xml-crypto, @xmldom/xmldom 0.8.15 and xpath 0.0.33), and both audits still reported none at that step. apps/server also declares samlify 2.15.1 as a runtime dependency for generating outbound SAML authentication requests. The inbound SAML verifier uses xml-crypto and @xmldom/xmldom directly.
+`packages/auth/package.json` pins the Better Auth family entries it declares at exactly 1.7.25. The root lockfile also resolves the transitive Better Auth adapters and telemetry to 1.7.25. This evaluation reads the installed `packages/auth/node_modules/@better-auth/sso/dist/index.mjs`. Line numbers below refer to that file unless another file is named. Its locked library versions include samlify 2.15.1, jose 6.2.17, @xmldom/xmldom 0.9.12 (with 0.8.15 nested under xml-crypto and @authenio/xml-encryption), fast-xml-parser 5.12.1, xml-crypto 6.4.0 and tldts 7.5.4, also declared by the server. The image's `npm prune --omit=dev --omit=optional` removes the SSO plugin. The server declares jose, xml-crypto and @xmldom/xmldom directly for its verifiers, and samlify for SAML request generation. `npm audit` and `npm audit --omit=dev` returned zero advisories on 2026-11-24.
 
-Against 1.7.12, the 2026-11-06 baseline, the plugin's runtime JS differs only in bundler output: folded constants, added block braces and one local hoisted out of an object literal (the remote JWKS set is still created on every callback). The plugin's changelog has empty entries for 1.7.13 to 1.7.16, and core's `oauth2/verify-id-token.mjs` is byte-identical. Every row below was re-checked against the 1.7.16 source. The 1.7.12 baseline came from an owned spike install (`.sso-evaluation-spike`, deleted after inspection) that resolved jose 6.2.15; the lockfile now resolves 6.2.12, which has the same `iat` behaviour.
+The 2026-11-09 evaluation found no runtime changes in the plugin since 1.7.12. The 1.7.16 to 1.7.25 installed-source comparison found changes to SAML timestamp tolerance, assertion replay IDs, recipient selection, single logout and cross-package error handling. Core's `oauth2/verify-id-token.mjs` differs only in source comments. The locked jose 6.2.17 still checks future `iat` and age only with `maxTokenAge` set.
 
-Official sources: [SSO docs](https://better-auth.com/docs/plugins/sso), [OIDC](https://better-auth.com/docs/plugins/sso/oidc), [SAML](https://better-auth.com/docs/plugins/sso/saml), [SAML validation](https://better-auth.com/docs/plugins/sso/saml-security), [provisioning](https://better-auth.com/docs/plugins/sso/provisioning), [changelog](https://github.com/better-auth/better-auth/blob/main/packages/sso/CHANGELOG.md), [versioned source](https://github.com/better-auth/better-auth/tree/v1.7.16/packages/sso/src), [core verifier](https://github.com/better-auth/better-auth/blob/v1.7.16/packages/core/src/oauth2/verify-id-token.ts). Live docs advertise 1.7.18 and are not a substitute for installed-version inspection. The source observations below come directly from installed JS, chiefly @better-auth/sso/dist/index.mjs.
+Official references include the integration guides and versioned source. [SSO docs](https://better-auth.com/docs/plugins/sso), [OIDC](https://better-auth.com/docs/plugins/sso/oidc), [SAML](https://better-auth.com/docs/plugins/sso/saml), [SAML validation](https://better-auth.com/docs/plugins/sso/saml-security), [provisioning](https://better-auth.com/docs/plugins/sso/provisioning), [changelog](https://github.com/better-auth/better-auth/blob/v1.7.25/packages/sso/CHANGELOG.md), [SSO source](https://github.com/better-auth/better-auth/tree/v1.7.25/packages/sso/src), [core verifier](https://github.com/better-auth/better-auth/blob/v1.7.25/packages/core/src/oauth2/verify-id-token.ts).
 
 ### Recommendation
 
-Do not expose stock plugin routes or ship SSO with the 1.7.16 plugin unchanged. Reuse established protocol parsing/crypto and Better Auth's account/session integration; Hourmere owns organization/provider policy, encrypted configuration, exact identity binding, domain lifecycle, enforcement and audit. The 1.7.12 evaluation left open whether the plugin's pre-session hook could carry Hourmere's checks; the Upgrade step answered it at 1.7.16 (see Pre-session hook and plugin paths below). The hook exists, but the plugin offers no seam for a JWKS cache or the guarded transport, leaves OIDC algorithm policy to an after-the-fact header check in Better Auth's account database hook, reaches an OIDC nonce only if Hourmere rewrites the plugin's authorization URL, and cannot stop the SAML ACS from minting a session on the cross-site POST. Hourmere therefore keeps Better Auth for local sessions and replaces the OIDC and SAML federation paths with narrow adapters over the same maintained libraries (jose; samlify with xml-crypto and @xmldom/xmldom), writing no new cryptography or XML signature code. Merely adding a /api/v1 facade over the plugin could not supply these seams. The first SAML release rejects encrypted assertions and missing assertion or response IDs outright. Each protocol stays hard-off in code until its complete path exists and its negative protocol and egress checks have passed (see Rollout gating). An upstream patch for a missing seam (for example [12081](https://github.com/better-auth/better-auth/issues/12081) or [10625](https://github.com/better-auth/better-auth/issues/10625)) brings a plugin path back only after a new evaluation at the patched version.
+Keep Better Auth for local sessions and accounts. Hourmere owns the OIDC and SAML federation paths, organization and provider policy, encrypted configuration, exact identity binding, domain lifecycle, enforcement and audit. The 1.7.25 review confirms the adapter decision made at 1.7.16. The plugin's pre-session hook has no seam for a JWKS cache, pinned outbound transport or browser-bound SAML session completion. The stock OIDC flow also omits a nonce and a verifier algorithm allowlist. Hourmere's adapters use jose, xml-crypto and @xmldom/xmldom for verification and samlify for SAML request generation. The first SAML release rejects encrypted assertions and requires both assertion and response IDs. The conditions for enabling each protocol are in [Rollout gating](#rollout-gating). Reevaluate a stock plugin path at the exact patched version if upstream supplies a missing seam. [Nonce issue](https://github.com/better-auth/better-auth/issues/12081), [custom transport issue](https://github.com/better-auth/better-auth/issues/10625).
 
 ### Source evidence matrix
 
-| Area | Installed 1.7.16 evidence (`index.mjs` lines) | Hourmere consequence |
+| Area | Installed 1.7.25 evidence (`index.mjs` lines) | Hourmere consequence |
 |---|---|---|
-| OIDC protocol/discovery | Code flow, discovery/manual endpoints; discovery issuer exact match (650–659); PKCE field defaults true but is client-configurable (1886); createAuthorizationURL uses state.codeVerifier only when config.pkce (3737, 4166). Runtime discovery when endpoints are missing (771). Callers may pass `scopes` and `additionalParams` (3720–3748); default scopes include offline_access. | Force S256 PKCE and fixed openid/email/profile scopes; no caller additionalParams overriding protocol controls; omit offline_access for sign-in. Explicit per-provider callbacks. |
-| State/nonce | generateState and providerReference bind state to provider/version (3726–3727); callback revalidates provider references (3839) and locks the provider during linking (3986). No nonce occurrence in plugin JS; the authorization request and the verifyIdToken call omit it, and core drops a caller-supplied `nonce` as a reserved parameter (`@better-auth/core` `oauth2/create-authorization-url.mjs` 9–18). | Persist transaction nonce, require matching signed claim before session; block generic callback bypass. |
-| ID token | validateOIDCIdToken (580–589) uses core verifyIdToken with JWKS, issuer/audience, azp check for multi-audience or supplied azp. Core requires iss/sub/aud/exp/iat, rejects empty clientId, sets 30-second clock tolerance. ID token optional unless resolveUser configured (3933); UserInfo sub must match token sub (3941). | Require ID token every login; retain iss/aud/azp/exp/sub checks; strict claims; `email_verified` is never mailbox proof. |
-| iat/algorithm gaps | Core verifyIdToken accepts algorithms, maxTokenAge and a nonce, but the plugin supplies none (582–586). jose 6.2.12 jwt_claims_set checks numeric iat, but rejects future iat/over-age iat only when maxTokenAge is set. | Explicit algorithm allowlist from trusted provider policy; validate iat future and maximum age. Do not claim plugin validates freshness because it requires claim presence. |
-| JWKS | createRemoteJWKSet constructed inside validateOIDCIdToken on each callback (581), guarded remote fetch; no application-level shared cache, no discovered signing-algorithm policy passed. | Cache per provider/issuer/JWKS URL with bounded freshness and controlled unknown-kid refresh, no stale success after key failure; concurrency/rotation tests. |
-| SSRF | fetchOIDCEndpoint (544) and the native response helper (563) revalidate endpoints at fetch; redirects are manual, then rejected. Discovery uses the same helper. The DNS lookup result is not connection-pinned and lookup failures return (478–498); trustedOrigins bypasses private-host checks. No exposed custom fetch in options. | Reuse Hourmere outbound guard at actual connection for discovery/token/UserInfo/JWKS/metadata, deadlines and size limits; do not equate CORS/redirect origins to egress trust. |
-| SAML validation | samlify SP parseLoginResponse; exactly one plaintext or encrypted assertion (1203–1222); an additional namespace/ID-aware assertion signature check when wantAssertionsSigned is true (1234–1256); audience and bearer recipient binding (1466–1475); response Destination checked only when present (1458–1464); provider references locked and rechecked (2856–3046). | Require signed assertion (response may also sign), strict XML fixture tests for wrapping/duplicate IDs/external entities, fixed ACS/issuer/audience, required Destination, use authenticated subtree only. |
-| SAML timestamps | clockSkew defaults 300000 ms; requireTimestamps defaults false and a missing condition only warns (2709–2742). samlify 2.15.1 checks bearer SubjectConfirmationData NotBefore/NotOnOrAfter (`flow.js` 215–250). Nothing bounds IssueInstant. | Require valid bounded NotBefore AND NotOnOrAfter and SubjectConfirmationData expiry; the acceptance deadline and limits are pinned below, and the SAML verifier and SAML timing and replay steps own the signed fixtures. |
-| SAML replay | validateInResponseTo atomically consumes the verification value and checks provider/reference (1501–1545); default validation on, IdP-initiated false. Assertion reserveVerificationValue uses the assertion ID, expires at NotOnOrAfter + skew, fallback TTL if absent (2966–2991). A missing extracted assertion ID only warns (2992) unless signed assertions are required, when the signature check refuses it first (1246–1247); the response ID is not checked. | Keep correlation on; require assertion and response IDs and strict expiry, database atomic uniqueness across replicas, reject missing ID and expired request. |
-| RelayState/browser binding | Generated generic server state with provider reference (2653–2678); parse skips the state cookie check because cross-site POST drops Lax cookies (2690). Invalid supplied RelayState rejected but absent RelayState can use InResponseTo. The ACS sets the session cookie in its response to the cross-site POST (3122). | Require issued opaque RelayState and browser-bound pending login completion; do not treat request correlation alone as browser binding. A same-site completion hop with original browser nonce is a defensible design. |
-| Encryption | createSP wires encPrivateKey and encrypted-assertion settings (1694–1729); binding content decrypted for validation (2822–2826). Registration config/private keys serialized as JSON text. | Supported in dependency, but Hourmere rejects encrypted assertions until a fixture-tested algorithm allowlist and signed-decrypted-node validation exist; envelope-encrypt client secrets/private keys at rest, decrypt only transiently. Never set trustEmailVerified globally. |
-| SAML metadata/rotation | Imported XML or explicit entity/cert (1771–1799); generated SP metadata; cert arrays; custom SP metadata cannot weaken assertion-signing policy. Imported XML overrides manual cert, no automatic refresh. | Guard optional metadata download; pin entity ID and validated keys, explicit reviewed refresh/version change, overlap rotation tests incl no KeyInfo. |
-| DNS | Plugin challenge checks every comma-separated domain with DNS TXT (2583–2648); one domainVerified boolean; already-verified returns 409; no periodic re-verification. Provider domain changes reset boolean. DefaultSSO can count verified without DNS. | Own exact-domain records and re-verification/suspension; no wildcard/subdomain expansion or code-config trust bypass. |
-| Linking | Resolver receives verified OIDC token claims/provider SAML attributes and exact accountKey issuer/sub-or-NameID; native transactional support enforced (1600–1649); exact account binding only with resolveUser. Default domain trust can implicitly link verified local email and includes subdomains (86–115, 3977). | Exact org/provider/issuer/subject binding in Hourmere's own transaction, no implicit email claim-based takeover. Require current existing-account proof for first linking. |
-| Provisioning | Default org assignment after authentication (283), member role by default (263–268); provisionUser/getRole hooks; the plugin's after hook assigns by verified domain after social callbacks too (4564); pending invitation suppresses autojoin. disableImplicitSignUp can be overridden by OIDC requestSignUp (4025). | No stock organization provisioning; transactional JIT/invitation policy in Hourmere's admission step, re-checked every login; never use disableImplicitSignUp alone as invitation-only protection. |
+| OIDC protocol/discovery | Code flow with discovery or manual endpoints. Discovery enforces exact issuer equality (637–645) and runs at sign-in when endpoints are missing (758–774). PKCE defaults true and can be disabled in the provider configuration (1862). Both initiation paths apply it only with `config.pkce` (3697, 4126). The request accepts `scopes` and `additionalParams`. Default scopes include `offline_access` (3689–3707). | Force S256 PKCE and fixed `openid email profile` scopes on explicit per-provider callbacks. |
+| State/nonce | `generateState` binds state to the provider reference (3686–3687). The callback checks that reference (3798–3799) and locks and rechecks the provider before linking (3945–3951). Neither authorization URL construction nor token verification sets a nonce. Core filters `nonce` from `additionalParams` (`oauth2/create-authorization-url.mjs` 10–19, 68–70). | Persist a transaction nonce and require the matching signed claim before session issuance. Block generic callback bypass. |
+| ID token | `validateOIDCIdToken` supplies JWKS, issuer and audience to core `verifyIdToken`, then checks `azp` for multiple audiences or any supplied `azp` (560–575). Core requires `iss`, `sub`, `aud`, `exp` and `iat`, rejects an empty audience, and applies 30 seconds of tolerance. The plugin requires an ID token for `resolveUser` and checks UserInfo `sub` against the ID token when present (3893–3901). | Require an ID token each time, verify issuer, audience, authorized party, expiry and subject, and obtain mailbox proof independently of `email_verified`. |
+| `iat` and algorithms | Core `verifyIdToken` accepts algorithms, `maxTokenAge` and a nonce. The plugin supplies none (567–575). jose 6.2.17 checks numeric `iat` and applies future and maximum-age checks when `maxTokenAge` is set. | Configure an algorithm allowlist from trusted provider policy and enforce `iat` freshness. |
+| JWKS | `validateOIDCIdToken` constructs `createRemoteJWKSet` per callback (567–573). Fetch uses the plugin's endpoint guard. The plugin has no shared cache or provider signing-algorithm policy. | Cache per provider, issuer and JWKS URL with bounded freshness and controlled unknown-`kid` refresh. Test rotation and concurrency and reject when fresh keys cannot verify the token. |
+| SSRF | The endpoint fetch helpers used by discovery, token, UserInfo and JWKS validate URLs and refuse redirects (531–557, 585–590, 3854, 3895). The DNS guard performs an unpinned lookup, continues after DNS lookup failures, and skips the check for `trustedOrigins` (465–494). The plugin lacks custom fetch injection. | Use Hourmere's outbound guard at connection time for discovery, token, UserInfo, JWKS and metadata, with deadlines and size limits. Configure egress trust separately. |
+| SAML validation | The plugin requires one plaintext or encrypted assertion and calls samlify's `parseLoginResponse` (1185–1205, 2843–2853). It applies a separate namespace- and ID-aware signature check with `wantAssertionsSigned` (1216–1237, 2865–2872), checks audience and bearer recipient, and checks response Destination if present (1437–1454). It locks and rechecks the provider before linking (3001–3007). | Require a signed assertion and use its authenticated subtree. Require Destination, pin ACS, issuer and audience, and test duplicate IDs, wrapping and external entities. |
+| SAML timestamps | `clockSkew` defaults to 300000 ms and is now passed to samlify as well (1670–1705, 2681–2713). The default plugin timestamp policy warns when both conditions are missing. Even `requireTimestamps` accepts either bound alone. samlify 2.15.1 checks bearer SubjectConfirmationData bounds when present (`flow.js` 215–250). `IssueInstant` is unbounded. | Require bounded assertion `NotBefore`, `NotOnOrAfter` and bearer expiry. Apply the acceptance deadline below. |
+| SAML replay | `validateInResponseTo` atomically consumes the verification value and checks provider and reference, with validation on and IdP-initiated login off by default (1479–1522). DOM extraction now yields a decoded assertion ID (2793–2809). The plugin reserves it until `NotOnOrAfter` plus skew or a fallback TTL (2927–2953). A missing ID warns unless signed assertions are required, which rejects it first (1228–1229). Response ID is not required. | Require both IDs, match the outstanding request before expiry, and enforce atomic replay protection across replicas. |
+| RelayState/browser binding | Generic state carries the provider reference (2626–2644). Cross-site ACS POST skips the Lax state cookie check (2652–2664). The plugin rejects invalid supplied RelayState and can use `InResponseTo` when it is absent (2894–2919). The ACS sets the session cookie in its POST response (3083–3086). | Require issued opaque RelayState and complete sign-in on a same-site hop bound to the initiating browser. |
+| Encryption | `createSP` wires decryption settings (1670–1705) and decrypts assertion content for binding validation (2788–2792). Registration serializes protocol configuration and private keys as JSON text (3399–3435, 3471–3500). | Refuse encrypted assertions. Envelope-encrypt stored client secrets and private keys and decrypt only transiently. |
+| SAML metadata/rotation | `createIdP` uses imported XML in preference to manual fields and accepts certificate arrays for manual configuration (1748–1772, 1844). SP metadata is generated, and custom SP metadata must preserve required assertion signing (1713–1742, 3133–3153). The binding check accepts the current route, canonical ACS and configured POST metadata locations (2780–2786). There is no automatic refresh. | Pin entity ID and verified keys. Use guarded metadata retrieval, explicit rotation and overlap tests including absent KeyInfo. |
+| DNS | The plugin checks DNS TXT for every configured domain and stores one `domainVerified` flag (2500–2512, 2575–2623). Verification of an already verified provider returns 409. Changing the domain clears the flag (2380). There is no periodic check and configured default SSO can count as verified (1654). | Maintain exact-domain records, renewal and suspension. |
+| Linking | `resolveUser` receives the verified OIDC claims or the SAML provider attributes and an account key with issuer and subject (3008–3015, 3933–3960). The resolver requires native transactions (1591–1602) and enables exact account binding (3047, 4001). Without it, domain trust includes subdomains and can implicitly link via verified local email (90–104, 2991, 3937). | Bind organization, provider, issuer and subject in Hourmere's transaction. Require existing-account proof for initial linking. |
+| Provisioning | The plugin assigns organization membership after authentication (3064–3081, 4015–4034), using `getRole` or the default member role. A live invitation suppresses automatic assignment (230–267). The after hook also provisions by verified domain on social callbacks (4577–4591). OIDC `requestSignUp` can override `disableImplicitSignUp` (3985). | Apply Hourmere's transactional admission policy and recheck invitation or JIT eligibility each login. |
 
 The inspected samlify 2.15.1 verifySignature uses absolute XPaths, rejects wrapping descendants, requires message KeyInfo cert to match pinned metadata, checks signed references and signed root/ID/namespace. This supports reuse but is not proof all malicious XML cases are safe; test actual locked versions. SAML secret storage and browser-binding limitations cannot be repaired by documentation alone.
 
 ### Pre-session hook and plugin paths
 
-The Upgrade step had to establish whether a pre-session validation hook can carry
-Hourmere's checks or a replacement adapter is needed. Both answers hold at 1.7.16: the
-hook exists, and it is not enough.
-
-**The hook.** `resolveUser` (`SSOOptions`, `dist/index-BvKzNnKP.d.mts` 337) is the
-plugin's pre-session hook. On every OIDC and SAML sign-in it runs inside
-`runWithTransaction`, after the provider row lock and the provider-reference recheck and
-before `handleOAuthUserInfo` writes the user, account and session (OIDC 3985–4044, SAML
-3040–3089; the session is created at `better-auth/dist/oauth2/link-account.mjs` 358). A
-`{action: "reject"}` decision throws `FORBIDDEN` (OIDC 4001–4004, SAML 3055–3058) and rolls
-the transaction back; a thrown error or an invalid decision becomes
-`SSO_USER_RESOLUTION_FAILED` (1600–1612). With a
-resolver the plugin also requires an ID token (3933) and exact account binding, defers
-non-database writes, and refuses adapters without native transactions, secondary-storage
-sessions without a database fallback and missing async context (1614–1649). The
-resolver receives the verified ID-token claims (OIDC) or the IdP entity ID, NameID and
-assertion attributes (SAML), the account key and the provider reference. Through
-`getCurrentAuthEndpointContext()` (`@better-auth/core/context`) it can also read the raw
-request, but nothing the plugin has verified beyond those inputs.
+**The hook.** `resolveUser` (`SSOOptions`, `dist/index-CndkJEsk.d.mts` 334) runs
+inside `runWithTransaction` on OIDC and SAML sign-in. The plugin locks and rechecks
+the provider before calling it, then calls `handleOAuthUserInfo` for the user, account
+and session writes (OIDC 3945–4006, SAML 3001–3052, and
+`better-auth/dist/oauth2/link-account.mjs` 364 for session creation). A
+`{action: "reject"}` throws `FORBIDDEN` and rolls back that transaction (OIDC 3961–3964,
+SAML 3016–3019). A thrown error or invalid decision from the hook yields
+`SSO_USER_RESOLUTION_FAILED` (1571–1589). Configuring the hook requires an ID token
+for OIDC (3893), uses exact account binding, and defers non-database writes. It also
+requires native transactions, async context support and database-backed session storage
+if secondary storage is configured (1591–1626). The hook sees verified ID-token claims
+or the SAML IdP entity ID, NameID and assertion attributes, along with the account key
+and provider reference. `getCurrentAuthEndpointContext()` (`@better-auth/core/context`)
+provides the raw endpoint request. Verified protocol data available to the hook is
+limited to its input.
 
 **What it cannot carry.** Each row is a design requirement that must hold before a session
 exists. "Re-parse" means reading the raw `SAMLResponse` from the endpoint context again,
 outside the subtree the plugin verified; Hourmere does not adopt that, because a second
 parser over unauthenticated XML is the signature-wrapping risk the design rules out.
 
-| Requirement | Plugin behaviour at 1.7.16 | Enforceable before the session? |
+| Requirement | Plugin behaviour at 1.7.25 | Enforceable before the session? |
 |---|---|---|
-| OIDC nonce bound to the attempt | Never generated or sent; core drops `nonce` from `additionalParams` as reserved (`create-authorization-url.mjs` 9–18, 54–56); `validateOIDCIdToken` passes no nonce (580–589) | Not by the resolver alone: it sees the claim, but the nonce would first have to be added to the plugin's `/sign-in/sso` URL by an after hook. Not adopted: Hourmere would be rewriting the plugin's protocol output |
-| OIDC algorithm allowlist (RS256) | No `algorithms` passed (582–586) | Not in the resolver: it gets the payload, not the header, and the token is not in the request. Better Auth's account database hooks (`databaseHooks.account.create.before` / `update.before`) do receive the raw ID token in the sign-in, before `createSession`, when the account is created or linked and on every later sign-in while `updateAccountOnSignIn` is not `false` (`link-account.mjs` 191–197, 242–259, 358). Such a hook could decode the protected header and throw for an algorithm outside the allowlist, so no session is created. It cannot narrow what the plugin's verifier already accepted, and it adds no nonce, JWKS cache or transport; it is a second parse of the token outside the verifier. Not adopted |
-| OIDC `iat` age and future `iat`, `auth_time` | Not checked: no `maxTokenAge` | Yes: the claims are passed |
-| Bounded JWKS cache | `createRemoteJWKSet` on every callback (581) | No plugin seam; a process-wide fetch dispatcher would change every outbound request |
-| Pinned outbound transport | Global fetch after one unpinned DNS lookup (478–571); no fetch option ([10625](https://github.com/better-auth/better-auth/issues/10625)) | No plugin seam; same as the JWKS cache |
-| No session on the SAML cross-site POST | The ACS mints the session and sets its cookie in that response (3059, 3122) | No: an allow mints the session in the POST response; after a reject the plugin does no account or session work, so the completion hop would be Hourmere code anyway |
-| SAML assertion ID required | A missing assertion ID only warns (2992) | Yes, by configuration: with `wantAssertionsSigned: true` the signature check refuses an assertion without an ID (1246–1247) |
-| SAML response ID required | Not checked | Only by re-parse |
-| SAML `IssueInstant` + `maximumSamlAssertionLifetime` deadline | Conditions (2709–2742) and bearer SubjectConfirmationData (samlify) only | Only by re-parse: `IssueInstant` is not in the resolver input |
-| SAML response Destination required | Checked only when present (1458–1464) | Only by re-parse |
-| Encrypted SAML assertions refused with a clear result | Decrypted when a key is configured (2822–2826) | Partly, by configuration: without a decryption key the response fails as invalid (2884–2892, 2916–2931), and `saml.algorithms` with empty encryption allow-lists refuses it (1126–1148); neither gives a clear unsupported result |
+| OIDC nonce bound to the attempt | Authorization and verification omit a nonce (3689–3707, 567–575). Core treats it as a reserved parameter and drops it from `additionalParams`. | The hook sees the claim. Sending a nonce would require rewriting the plugin's authorization URL. |
+| OIDC algorithm allowlist (RS256) | The plugin supplies no `algorithms` to `verifyIdToken` (569–573). | The hook receives only the payload. The account create/update `before` database hooks can see the raw ID token before session creation on account creation, linking and later sign-ins with `updateAccountOnSignIn` enabled (`link-account.mjs` 190–197, 241–259, 295–304, 364). That allows a separate rejection after verification and gives no control over verifier algorithms. |
+| OIDC `iat` age and future `iat`, `auth_time` | The plugin omits `maxTokenAge` and does not check `auth_time`. | The resolver can check the verified claims. |
+| Bounded JWKS cache | Each callback constructs `createRemoteJWKSet` (568). | The plugin lacks an injectable cache. |
+| Pinned outbound transport | The plugin uses global fetch after an unpinned DNS lookup (465–557). | The plugin lacks an injectable transport. |
+| No session on the SAML cross-site POST | The ACS creates the session and sets the cookie in the POST response (3020–3052, 3083–3086). | Allowing sign-in runs the stock session path. Rejecting it leaves Hourmere to implement the entire completion hop. |
+| SAML assertion ID required | The plugin warns about a missing assertion ID (2953). | With `wantAssertionsSigned: true`, the signature check requires an assertion ID (1228–1229). |
+| SAML response ID required | The resolver receives no response ID. | Only by re-parsing the response. |
+| SAML `IssueInstant` + `maximumSamlAssertionLifetime` deadline | Timestamp validation checks Conditions (2681–2713) and bearer SubjectConfirmationData through samlify. | `IssueInstant` would require re-parsing the response. |
+| SAML response Destination required | The plugin validates Destination when present (1437–1443). | Requiring its presence would require re-parsing the response. |
+| Encrypted SAML assertions refused with a clear result | The plugin decrypts with a configured key for binding validation (2788–2792). | Omitting the decryption key fails parsing as an invalid SAML response (2843–2853). Empty `saml.algorithms` encryption allowlists can reject declared algorithms (1109–1132). The plugin has no dedicated unsupported-encryption result. |
 
 The decision rests on the rows with no seam at all (JWKS cache, pinned transport, the
 session minted in the SAML POST). The OIDC adapter replaces the whole
@@ -122,7 +118,7 @@ source imports `@better-auth/sso`.
   flow (`samlify/build/src/flow.js` 703–825) verifies the signature, issuer, audience,
   recipient and a present Destination, that the signed and outer InResponseTo agree, and
   bearer SubjectConfirmationData; its optional replay cache (435–467) requires an assertion
-  ID. The plugin's hardened single-assertion (1203–1222) and assertion-signature (1234–1256)
+  ID. The plugin's single-assertion (1185–1205) and assertion-signature (1216–1237)
   checks are not exported, so that step reimplements them on samlify with the plugin source
   as the reference; exported pure helpers
   (`validateDiscoveryDocument`, `computeDiscoveryUrl`, `deriveSAMLServiceProviderPolicy`)
@@ -133,8 +129,9 @@ source imports `@better-auth/sso`.
   first configured certificate when the message has no KeyInfo, hands back a re-serialized
   node rather than the digested bytes, and its `allowedSignatureAlgorithms` option only
   pre-checks the signature and digest methods: it does not cover canonicalization or
-  transforms and does not prune the algorithm tables of its `SignedXml` instance; importing
-  it would also ship its decryption stack, which this release refuses to use. The verifier reads every returned value from the canonical bytes
+  transforms and does not prune the algorithm tables of its `SignedXml` instance. The
+  server uses samlify to generate SAML requests and handles assertions in the verifier.
+  The verifier reads every returned value from the canonical bytes
   that xml-crypto's `getSignedReferences()` reports as digested, after re-hashing them
   against the signed DigestValue in constant time.
   Contract for the steps that call the verifier: `assertion.*` is always authenticated, but
@@ -156,36 +153,48 @@ source imports `@better-auth/sso`.
 
 ### Changelog and security
 
-Changelog 1.7.12 / [PR 11935](https://github.com/better-auth/better-auth/pull/11935) requires exp/iat and nonempty clientId. 1.7.8 / [11438](https://github.com/better-auth/better-auth/pull/11438) rejects discovery issuer mismatch; [11687](https://github.com/better-auth/better-auth/pull/11687) restores certificate rotation; 1.7.3 restores providerId/accountId keys and rejects ambiguous keys after the 1.7.0 issuer-schema change. The SSO changelog has no entries for 1.7.13 to 1.7.16.
+The earlier OIDC changes require `exp`, `iat` and a nonempty client ID and reject an exact discovery issuer mismatch. The 1.7.3 compatibility fix uses `(providerId, accountId)` again and rejects ambiguous account keys. The certificate rotation fix permits changing SAML signing certificates for linked providers. [Token validation](https://github.com/better-auth/better-auth/pull/11935), [issuer validation](https://github.com/better-auth/better-auth/pull/11438), [account keys](https://github.com/better-auth/better-auth/pull/11153), [rotation](https://github.com/better-auth/better-auth/pull/11687).
 
-Read the upstream GitHub advisory API again on 2026-11-09: 49 published advisories, the newest from 2026-11-03. None lists an affected range that contains the installed 1.7.16 of any Better Auth family package in the lockfile (better-auth, core, the adapters, telemetry, api-key, cimd, mcp, oauth-provider and sso). SSO-specific advisories and additional core advisories relevant to enrollment:
+The 1.7.20 SSO patch applies the default clock skew to samlify. The 1.7.21 patches decode the assertion ID before reserving it for replay protection and keep SAML logout records current during session refresh. The 1.7.24 patch recognises API errors across `better-call` copies. These changes leave the pre-session findings above in place. Hourmere uses local session revocation and does not enable the SSO plugin's single logout. [Versioned SSO changelog](https://github.com/better-auth/better-auth/blob/v1.7.25/packages/sso/CHANGELOG.md).
 
-| Advisory | Risk | Patch | 1.7.16 status |
+Since Better Auth 1.7.22, database schema validation runs by default on each Better Auth
+instance's first auth call. A mismatch is cached as `SchemaMismatchError` and blocks every
+Better Auth endpoint until the schema is migrated and the cached result is cleared.
+Hourmere keeps validation enabled so that auth operations fail before touching an
+incompatible schema. This also protects the local session and account operations used by SSO.
+Apply Hourmere's migrations before serving auth traffic and restart any server that already
+cached a mismatch. [Better Auth 1.7.22 release](https://github.com/better-auth/better-auth/releases/tag/v1.7.22),
+[Auth data model](data-model.md#auth-better-auth-core--organization--api-key-plugins).
+
+The 1.7.25 OAuth provider release defaults `oauthProviderResourceClient(auth)` to in-process signing keys. Hourmere does not call that helper. Its separate OIDC adapter owns federation discovery and JWKS fetches. [Better Auth 1.7.25 release](https://github.com/better-auth/better-auth/releases/tag/v1.7.25).
+
+On 2026-12-07 the upstream GitHub repository advisory API reported 49 published advisories, with the newest from 2026-11-03. Of these, 43 name packages present in the root lockfile. Comparing the ranges to the locked Better Auth family yields zero matches for 1.7.25. [Better Auth security advisories](https://github.com/better-auth/better-auth/security/advisories).
+
+| Advisory | Risk | Patch | 1.7.25 status |
 |---|---|---|---|
 | [GHSA-mx9r-x6ww-qjw9](https://github.com/better-auth/better-auth/security/advisories/GHSA-mx9r-x6ww-qjw9) | personal-provider identity crossover | 1.7.3 | outside affected range |
-| [GHSA-8c5h-wx78-2cfg](https://github.com/better-auth/better-auth/security/advisories/GHSA-8c5h-wx78-2cfg) | unproven domain claims / account takeover | 1.6.27 or 1.7.0-rc.5 | outside affected range |
+| [GHSA-8c5h-wx78-2cfg](https://github.com/better-auth/better-auth/security/advisories/GHSA-8c5h-wx78-2cfg) | unproven domain claims / account takeover | 1.4.8, 1.6.27 or 1.7.0-rc.5 | outside affected range |
 | [GHSA-prpr-5gj3-qqhg](https://github.com/better-auth/better-auth/security/advisories/GHSA-prpr-5gj3-qqhg) | four domain/provider deletion/SAML/SLO takeover flaws | 1.6.21 or 1.7.0-beta.10 | outside affected range |
 | [CVE-2026-53515 / GHSA-gv74-j8m3-fg5f](https://github.com/better-auth/better-auth/security/advisories/GHSA-gv74-j8m3-fg5f) | ordinary members register org provider | 1.6.11 or 1.7.0-beta.4 | outside affected range |
 | [CVE-2026-53513 / GHSA-5rr4-8452-hf4v](https://github.com/better-auth/better-auth/security/advisories/GHSA-5rr4-8452-hf4v) | SSRF registration | 1.6.11 | outside affected range |
-| [CVE-2026-53514 / GHSA-fmh4-wcc4-5jm3](https://github.com/better-auth/better-auth/security/advisories/GHSA-fmh4-wcc4-5jm3) | high: invitation acceptance by an unverified account | 1.7.16 | patched: affected range `>= 1.6.14, < 1.7.16` ends below it |
-| [GHSA-hwq2-v29r-p69r](https://github.com/better-auth/better-auth/security/advisories/GHSA-hwq2-v29r-p69r) | email-change links act on a later owner of the old address | 1.7.16 | patched: affected range `>= 1.4.0, < 1.7.16` ends below it |
+| [CVE-2026-53514 / GHSA-fmh4-wcc4-5jm3](https://github.com/better-auth/better-auth/security/advisories/GHSA-fmh4-wcc4-5jm3) | invitation acceptance by an unverified account | 1.7.16 on the stable 1.7 line | outside affected range |
+| [GHSA-hwq2-v29r-p69r](https://github.com/better-auth/better-auth/security/advisories/GHSA-hwq2-v29r-p69r) | email-change links act on a later owner of the old address | 1.7.16 on the stable 1.7 line | outside affected range |
+| [GHSA-9hm7-xhfp-cx58](https://github.com/better-auth/better-auth/security/advisories/GHSA-9hm7-xhfp-cx58) | unverified OAuth email treated as verified | 1.7.16 on the stable 1.7 line | outside affected range |
+| [GHSA-fvxx-76fc-893x](https://github.com/better-auth/better-auth/security/advisories/GHSA-fvxx-76fc-893x) | revoked sessions remain cached or in secondary storage | 1.7.16 on the stable 1.7 line | outside affected range |
+| [GHSA-c85h-5mrr-mgx4](https://github.com/better-auth/better-auth/security/advisories/GHSA-c85h-5mrr-mgx4) | padded owner invitation role | 1.7.16 on the stable 1.7 line | outside affected range |
 
-The upstream API reports no CVE ID for the first three rows or for GHSA-hwq2; do not invent them. No listed affected range contains 1.7.16, and 1.7.16 is the highest patch on the stable 1.7 line; 13 of the 49 advisories also list 1.8.0-beta.5, the patch for the 1.8 beta line. This is a dated inventory, not a security certification.
-
-**Newer core issues matter despite SSO-specific patches:** November 3 advisories [GHSA-9hm7-xhfp-cx58](https://github.com/better-auth/better-auth/security/advisories/GHSA-9hm7-xhfp-cx58) (unverified OAuth email), [GHSA-fvxx-76fc-893x](https://github.com/better-auth/better-auth/security/advisories/GHSA-fvxx-76fc-893x) (revoked sessions cached/secondary storage) and [GHSA-c85h-5mrr-mgx4](https://github.com/better-auth/better-auth/security/advisories/GHSA-c85h-5mrr-mgx4) (padded owner invitation role) list stable patch 1.7.16, and their ranges include 1.7.12 but not the installed 1.7.16. This design evaluation does not establish Hourmere's exploitability; the family upgrade to 1.7.16 records that assessment in its release notes.
-
-### Open upstream bugs / limitations (queried 2026-11-09, all still open)
+### Upstream bugs and limitations (queried 2026-12-07)
 
 - [12081](https://github.com/better-auth/better-auth/issues/12081): no OIDC nonce; confirmed installed source.
 - [10625](https://github.com/better-auth/better-auth/issues/10625): no custom federation fetch seam; confirmed options/source limitation. Its historical redirect implementation details differ from inspected artifact.
-- [10830](https://github.com/better-auth/better-auth/issues/10830): discovery DNS check omission remains open but **not reproduced in installed 1.7.16 source**, which calls shared guarded fetch; retain regression test, do not label current artifact vulnerable on this report alone.
+- The discovery DNS check report is still open. The installed 1.7.25 discovery path calls the same guarded fetch helper as token and UserInfo requests. [10830](https://github.com/better-auth/better-auth/issues/10830).
 - [10831](https://github.com/better-auth/better-auth/issues/10831): trustedOrigins/SSRF coupling; current bypass and unpinned addresses confirmed.
 - [4291](https://github.com/better-auth/better-auth/issues/4291): encrypt config at rest; JSON serialization confirmed.
 - [11570](https://github.com/better-auth/better-auth/issues/11570): expose verified authentication statements/fresh SAML auth; enforcement freshness must not be inferred from session.createdAt alone.
 - [11569](https://github.com/better-auth/better-auth/issues/11569): transaction hooks for enrollment/org assignment; integration must own transactional membership.
 - [10784](https://github.com/better-auth/better-auth/issues/10784): per-domain verification.
 - [9707](https://github.com/better-auth/better-auth/issues/9707): group-to-role mapping, defer.
-- [11349](https://github.com/better-auth/better-auth/issues/11349): SSO sign-in does not automatically resume OAuth authorization; test MCP OAuth continuation.
+- The SSO-to-OAuth continuation issue was closed after the 1.7.25 release. In the installed package, the OAuth provider's query-preservation hook still matches `/sign-in/social` only. Keep testing Hourmere's own MCP OAuth continuation. [11349](https://github.com/better-auth/better-auth/issues/11349), [12727](https://github.com/better-auth/better-auth/pull/12727).
 - [12167](https://github.com/better-auth/better-auth/issues/12167): providers listing excludes caller after 101 rows; own tenant-scoped pagination.
 - [12080](https://github.com/better-auth/better-auth/issues/12080): public clients unsupported; choose confidential OIDC clients.
 - [11575](https://github.com/better-auth/better-auth/issues/11575), [11578](https://github.com/better-auth/better-auth/issues/11578): SP metadata/outgoing SLO signature gaps; defer SLO and promise local revocation only.
@@ -332,10 +341,16 @@ attempts with different users.
 Do not enable the disabled general `/api/auth/link-social` route to implement this.
 
 Ordinary SSO self-linking leaves the member's directory-management status unchanged.
-New-enrollment SCIM claims complete only through explicit acceptance of a SCIM-issued
-invitation with Hourmere mailbox proof, including when SSO supplies the sign-in flow.
-Claim completion through SSO linking is hard-off in production until the corresponding
-work ships. See [SCIM claim completion and rollout](scim.md#ordered-implementation-plan).
+An invitation-bound claim completes through explicit acceptance of the exact bound
+invitation with Hourmere mailbox proof, including when SSO supplies sign-in. The separate
+S6b claim intent uses the existing link operation and the same-origin completion POST
+of the bound provider's protocol for eligible invitation-free enrollment claims. It
+requires SCIM and that protocol to be enabled, a current owner binding, a current
+ordinary membership, an independent sign-in session, fresh mailbox proof and explicit
+member consent. The OIDC callback or SAML ACS stages the verified identity. Confirmation
+rechecks the exact claim and its proof in the transaction that records the SSO link and
+SCIM attachment.
+See [SCIM claim completion through SSO linking](scim.md#claim-completion-through-sso-linking).
 
 An unlinked IdP subject never creates a second user or an automatic link. Whether or
 not its email matches an existing account, and whatever `email_verified` says, the
@@ -606,6 +621,15 @@ waiting for cached cookies or OAuth token expiry. Recheck queued authenticated w
 before acting; durable booking notification/calendar reconciliation continues under
 its existing booking lifecycle and is not arbitrarily deleted on member logout.
 
+The session's immutable sign-in source records how the session was created. A
+browser proof describes access to a particular team and can end while the session
+survives. Unlinking, SCIM suspension in a different active space, and deleting the
+domain can remove the team's proof from a surviving session. Sessions created by OIDC
+or SAML team sign-in remain ineligible for directory attachment. Existing sessions
+whose source cannot be determined can continue ordinary use. To attach, use a session
+started through an email sign-in link or Hourmere's Google or Microsoft sign-in, and
+separately prove the Hourmere mailbox. See [SCIM claim completion](scim.md#claim-completion-through-sso-linking).
+
 ## Protocol security requirements
 
 ### OIDC
@@ -732,6 +756,23 @@ instead. It must have one nonempty value and cannot be an email address. The cho
 fixed for that provider. The member's own Settings summary shows their SAML providers,
 pending links and opaque link IDs. Members can still see and unlink their existing links
 while the SAML setting is off.
+
+For SAML directory claims, `linkSsoAccount` uses the same explicit
+`claimIntent: "scim_enrollment"` and optional `scimUserId` as OIDC. It requires SCIM and
+SAML to be enabled, the current team's owner-bound SAML provider, an ordinary member
+and an independent Hourmere session. The ACS verifies a signed assertion for that
+exact provider, entity ID and immutable subject, consumes the request and assertion
+replay digests, and stages a pending result for directory attachment. The original
+browser posts confirmation to `/api/auth/sso/saml2/complete`. The transaction checks
+the exact claim bindings and both the local proof and assertion deadlines before
+attaching the existing membership and writing or reusing the SSO link. A different
+browser, protocol or provider cannot complete the attempt. Ordinary SAML linking
+leaves the claim pending.
+
+SAML 目录认领与 OIDC 使用相同的显式认领意图及可选的 `scimUserId`。团队需启用 SCIM 和 SAML，并由所有者绑定 SAML 提供方。
+普通成员须使用独立的 Hourmere 会话并验证邮箱。ACS 校验签名断言所属的提供方、实体 ID 和不可变身份标识，
+核销请求和断言后保存待确认结果。成员在原浏览器同意关联，确认事务重新检查本地证明、断言有效期和认领绑定，
+成功后保留现有成员资格并记录或复用登录关联。其他浏览器、协议或提供方无法完成这次认领。
 
 When a linked subject asserts a different email address, Hourmere asks the browser to
 verify that mailbox through the existing email proof flow. The prompt and message are
@@ -1301,6 +1342,13 @@ completion records the link and returns to `/app/settings`. It creates no member
 session or SSO browser proof. Invitation-based admission is handled in the admission step.
 While `SSO_OIDC_ENABLED` is off the link operation returns `404 sso_disabled`.
 
+With SCIM and OIDC on, `linkSsoAccount` accepts `claimIntent: "scim_enrollment"` with an
+optional `scimUserId` for the team's usable owner-bound OIDC provider. Use an independent
+sign-in session with a current `member` role and prove the Hourmere mailbox as for ordinary
+linking. The final confirmation attaches the existing membership to directory management.
+An ordinary link request keeps directory management unchanged.
+See [SCIM claim completion](scim.md#claim-completion-through-sso-linking).
+
 OIDC 自助绑定适用于当前团队中已启用的提供商。成员使用现有浏览器会话提交同源请求和预期
 团队，完成 Hourmere 邮箱证明后，携带 `proofAttemptId` 重试。启用强制 SSO 的团队也需要
 独立邮箱证明。成员须在原浏览器和会话中打开授权地址。回调校验 IdP 声明的邮箱与已证明的
@@ -1308,6 +1356,10 @@ OIDC 自助绑定适用于当前团队中已启用的提供商。成员使用现
 地址片段，成员须明确提交同源 POST 才能完成绑定。完成时重新核对会话、成员资格、邮箱、
 提供商版本和域名验证状态。成功后仅记录绑定，不创建成员资格、会话或 SSO 浏览器证明。
 `SSO_OIDC_ENABLED` 关闭时，绑定接口返回 `404 sso_disabled`。
+
+SCIM 和 OIDC 均已启用时，可为团队所有者已绑定的有效 OIDC 提供方提交 `claimIntent: "scim_enrollment"`，
+也可以附带 `scimUserId`。成员须使用独立登录的会话，当前角色须为 `member`，并验证 Hourmere 邮箱。
+最终确认会将现有成员资格交由目录管理。普通登录关联请求会保留原有目录管理状态。
 
 Policy takes `{expectedRevision, requireSso, admission, proofAttemptId?}` with
 `admission` restricted to `invitation_only` or `jit`. `PUT /api/v1/team/sso/policy`
@@ -1947,14 +1999,14 @@ separately; key loss prevents login and requires recovery/reconfiguration. Rotat
 key re-seals every provider that is not retired at a new revision (see Fetching,
 credentials and audit).
 
-The six Keycloak fixture, linking and acceptance steps use an owned local Keycloak
+The Keycloak SSO and directory-claim fixtures use an owned local Keycloak
 container/realm, synthetic users, their own disposable database/volumes and free ports
 other than shared development ports. Pin the Keycloak image/version in the Keycloak OIDC
 fixture step, record its digest and import a non-secret realm fixture. Configure distinct OIDC and SAML clients, exact callbacks, verified and
 unverified email personas, multiple subjects with the same email, and a disabled user.
 A narrowly scoped private-target exception permits that fixture's exact host/port;
 DNS TXT is faked deterministically in tests. Never query a real enterprise IdP or SMTP.
-Browser processes require an escalated shell or CI. Stop only owned PIDs/containers
+Use the shared Chrome endpoint for local Playwright acceptance. Stop only owned PIDs/containers
 and delete only named fixture resources created by the step; retain no tokens/assertions.
 
 Acceptance must exercise OIDC and SAML happy paths, personal magic-link/Google/Microsoft
@@ -2146,6 +2198,38 @@ controls (provider deactivation and deletion, domain deletion, turning enforceme
 After a setting step the domain recheck worker keeps running even while the setting is
 off, so verification state stays current.
 
+**Directory attachment.** The separate SCIM enrollment intent requires SCIM provisioning,
+the bound provider's protocol and a usable explicit owner binding for the current team.
+The OIDC directory claim release and SAML directory claim release rows enable the flow
+in production for their respective protocols. An owner saves the provider under
+**Settings → Directory claims** with fresh verification.
+The same section lets an owner renew an eligible expired claim with separate fresh
+proof. Each renewal starts a new 48-hour claim for the same directory User. An eligible
+ordinary member starts from an independently signed-in Hourmere browser session and
+chooses **Attach directory account** under **Your team sign-in**, proves their
+mailbox and consents in the original browser after IdP authentication. Ordinary
+linking leaves a directory claim pending. The existing signup and invitation-only
+rules apply. Ordinary SAML sign-in and linking follow the SAML setting.
+
+Setting `SCIM_PROVISIONING_ENABLED=false` disables directory attachment, confirmation
+and renewal independently of protocol. Setting `SSO_OIDC_ENABLED=false` or
+`SSO_SAML_ENABLED=false` disables the matching protocol's claim operations even with
+SCIM on, along with its ordinary trust-adding operations. The
+owner can also clear the team binding as a trust-reducing operation with the usual
+proof, using recovery first if enforcement prevents fresh authentication. Clearing
+the binding invalidates outstanding attachment attempts through its revision. Either
+instance switch or clearing the binding preserves existing directory attachments, memberships, SSO links
+and pending claim deadlines. See the [rollback drill](scim.md#switches-and-rollback).
+
+中文：目录认领需要启用 SCIM 和所用协议，并由团队所有者在**设置 → 目录认领**中明确绑定本团队已启用的提供方，
+再重新验证身份。符合条件的过期认领由所有者在同一位置单独验证后续期，新的认领有效期为 48 小时。普通成员须使用独立的
+Hourmere 会话，在**你的团队登录方式**中选择**关联目录账号**，验证邮箱，在身份提供方登录后回到原浏览器确认。
+会话的登录来源不会因解除关联、SCIM 暂停或域名删除而消失。来源未知的旧会话需先用邮件登录链接或 Hourmere 的 Google 或
+Microsoft 登录方式重新登录。生产环境支持通过 OIDC 或 SAML 认领目录账号。
+
+可单独关闭 SCIM 或绑定提供方的协议，或由所有者清除团队绑定来回退。清除绑定会使原尝试失效。关停或清除绑定均保留已完成的
+目录关联、成员资格及登录关联，待处理认领仍按原期限到期。参见[目录认领回退](scim.md#switches-and-rollback)。
+
 ## Domain lifecycle operations
 
 The recheck worker runs in every state of `SSO_OIDC_ENABLED` and `SSO_SAML_ENABLED`, so
@@ -2261,8 +2345,8 @@ refer only to earlier rows, and each acceptance check tests only what its row or
 earlier row builds. Where a check needs stored state that a later row's operation
 writes (an enforced or JIT policy before `setSsoPolicy`, a SAML provider before its
 configuration fields), the test seeds that row directly. External prerequisites are
-named in the row that waits for them: the patched Better Auth family (1.7.16, already
-on main) in Upgrade and the audit journal of PR #246 in Audit actions. Each endpoint name below refers to the exact
+named in the row that waits for them: the patched Better Auth family (1.7.25)
+in Upgrade and the audit journal of PR #246 in Audit actions. Each endpoint name below refers to the exact
 inventory above; “none” means no new REST, MCP or CLI operation. All migrations are
 future work with predecessor-data/fresh/no-op tests and newly allocated numbers. Each
 implementation PR includes its OpenAPI/parity/client changes, scope-registry entries and
@@ -2280,7 +2364,7 @@ behaviour keeps available stay available.
 | Step | Builds; endpoint / MCP / CLI ownership | Dependencies | Flag state | Acceptance checks |
 |---|---|---|---|---|
 | Hard-off guard | Code constants `ssoOidcEnabled = false` and `ssoSamlEnabled = false` in server composition (no environment variable), the shared `404 sso_disabled` guard, test injection and additive `ssoOidcEnabled`/`ssoSamlEnabled` in `GET /api/v1/instance`; none | Accepted design | OIDC hard-off; SAML hard-off | Injected `true` reaches a guarded test route only in tests; mutations flipping either constant fail real assertions; OpenAPI/types for the additive fields. Off: `/instance` reports both `false`; OpenAPI paths, MCP tools, CLI commands and web routes otherwise unchanged |
-| Upgrade | Add `@better-auth/sso` at the pinned family version (1.7.16 or later on main) and rerun this source evaluation against it; none | Hard-off guard | OIDC hard-off; SAML hard-off | Regression suite; family at or above every listed advisory patch; pre-session validation hook or replacement adapter feasibility established. Off: no SSO plugin route registered |
+| Upgrade | Add `@better-auth/sso` at the pinned family version and rerun this source evaluation against it; none | Hard-off guard | OIDC hard-off; SAML hard-off | Regression suite; family at or above every listed advisory patch; pre-session validation hook or replacement adapter feasibility established. Off: no SSO plugin route registered |
 | Configuration storage | Providers with encrypted configuration and `revision`, team policy with `policyRevision` and `trustGeneration`, domain claims with generations, recovery owners and nominations; none | Upgrade | OIDC hard-off; SAML hard-off | Realistic predecessor preservation, fresh/no-op migration, one active claim per domain under concurrent inserts, AAD tamper (ciphertext moved between organization/provider/revision fails), bounded pools. Off: tables only; no route, worker or read uses them |
 | Identity storage | Identity links with link generations, pending attempts (sign-in, test, link, fresh proof) with frozen operation/input digests, mailbox token digests, replay cache, browser proofs and delegation bindings; admission tombstones reuse the shared `scim_membership_blocks` table from the [SCIM identity storage](scim.md) (organization, normalized mailbox, authority, kind) and a subject-keyed JIT check adds its column there in the SSO step that needs it; none | Configuration storage | OIDC hard-off; SAML hard-off | Predecessor preservation, fresh/no-op migration, `(organization, provider, issuer, subject)` uniqueness race, replay-key uniqueness across two connections, proofs and bindings store `trustGeneration`, link generation and the domain claim they relied on, tombstones in the shared table survive member and account deletion, bounded pools. Off: tables only |
 | Transport | Extract pinned outbound transport and operator `SSO_PRIVATE_TARGETS` policy; none | Identity storage | OIDC hard-off; SAML hard-off | DNS rebinding/mixed answers, socket pinning, timeout/size/redirect negatives, secret redaction; webhook delivery unchanged. Off: no SSO caller; the allowlist routes nothing |

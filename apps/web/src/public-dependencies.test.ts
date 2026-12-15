@@ -15,7 +15,8 @@ const widget = import.meta.glob<Catalog>('./i18n/catalogues/*/widget.ts', {
   eager: true,
   import: 'widget',
 })
-const nonEnglishCatalogue = /\/i18n\/catalogues\/(?!en\/)[^/]+\/(common|admin|widget)\.ts$/
+const nonEnglishCatalogue =
+  /\/i18n\/catalogues\/(?!en\/)[^/]+\/(?:widget\.ts|(?:common|admin)(?:\.ts|\/[^/]+\.ts))$/
 const retryLoaderModule = /\/i18n\/catalogues\/(?!en\/)[^/]+\/(common|admin)\.ts\?url$/
 const retryQuery = /\.searchParams\.set\((["'`])retry\1,\s*String\(/g
 const pseudoLocaleArtifact =
@@ -86,7 +87,7 @@ it('keeps private catalogues lazy and the pseudo-locale out of the production bu
   }
 
   const privateModule =
-    /\/apps\/web\/src\/(?:session\.tsx|components\/AppShell\.tsx|i18n\/(?:admin\.ts|catalogues\/[^/]+\/admin\.ts))$/
+    /\/apps\/web\/src\/(?:session\.tsx|components\/AppShell\.tsx|i18n\/(?:admin\.ts|catalogues\/[^/]+\/admin(?:\.ts|\/[^/]+\.ts)))$/
   const staticChunks = new Set<string>()
   for (const entry of entries) {
     const visited = new Set<string>()
@@ -116,27 +117,39 @@ it('keeps private catalogues lazy and the pseudo-locale out of the production bu
   expect(staticCode).toContain('Pick a time')
   for (const group of ['common', 'admin'] as const) {
     for (const locale of interfaceLanguages('public')) {
-      if (locale === 'en') continue
       const catalogue = `/i18n/catalogues/${locale}/${group}.ts`
+      const areas = `/i18n/catalogues/${locale}/${group}/`
+      const owners = chunks.filter((chunk) =>
+        Object.keys(chunk.modules).some((path) => path.endsWith(catalogue) || path.includes(areas)),
+      )
+      expect(owners, `Catalogue and areas for ${locale}/${group}`).toHaveLength(1)
+      const [owner] = owners
+      if (!owner) throw new Error(`Missing emitted catalogue ${catalogue}`)
+      const modules = Object.keys(owner.modules)
+      expect(modules).toContainEqual(expect.stringContaining(catalogue))
+      expect(modules.some((path) => path.includes(areas))).toBe(true)
+      if (locale === 'en') {
+        expect(staticChunks.has(owner.fileName)).toBe(group === 'common')
+        continue
+      }
+
       expect(
         [...retryLoaders].some((id) => id.endsWith(`${catalogue}?url`)),
         `Production retry loader for ${catalogue}`,
       ).toBe(true)
-      const owners = chunks.filter((chunk) =>
-        Object.keys(chunk.modules).some((path) => path.endsWith(catalogue)),
-      )
       expect(owners.map((chunk) => chunk.fileName)).toEqual([
         expect.stringMatching(new RegExp(`^assets/locales/${locale}-${group}-[\\w-]+\\.js$`)),
       ])
-      const [owner] = owners
-      if (!owner) throw new Error(`Missing emitted catalogue ${catalogue}`)
       expect(staticChunks.has(owner.fileName)).toBe(false)
       expect(isShellAsset(`/${owner.fileName}`)).toBe(false)
       expect(owner.imports).toEqual([])
       expect(chunks.filter((chunk) => chunk.imports.includes(owner.fileName))).toEqual([])
-      expect(Object.keys(owner.modules).filter((path) => nonEnglishCatalogue.test(path))).toEqual([
-        expect.stringContaining(catalogue),
-      ])
+      expect(
+        modules.filter(
+          (path) =>
+            nonEnglishCatalogue.test(path) && !path.endsWith(catalogue) && !path.includes(areas),
+        ),
+      ).toEqual([])
       if (group === 'common') {
         const marker = common[`.${catalogue}`]?.['Pick a time']
         expect(marker).toBeTruthy()

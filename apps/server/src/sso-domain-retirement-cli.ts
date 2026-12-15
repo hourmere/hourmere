@@ -49,14 +49,17 @@ if (
       const result = await notifyDomainRetirement(
         {
           ...deps,
+          mailSuppressionEnabled: Boolean(process.env.MAIL_WEBHOOK_SECRET),
           mailer: createSmtpMailer({ url: process.env.SMTP_URL, from: process.env.MAIL_FROM }),
         },
         id,
       )
       console.log(
-        result.pending
-          ? 'Owner notifications remain pending; run notify again with this challenge ID'
-          : 'Completed; no owner notifications remain pending',
+        result.suppressed
+          ? 'A suppressed owner address remains pending. Clear its suppression before retrying notify.'
+          : result.pending
+            ? 'Owner notifications remain pending; run notify again with this challenge ID'
+            : 'Completed; no owner notifications remain pending',
       )
     }
   } catch {

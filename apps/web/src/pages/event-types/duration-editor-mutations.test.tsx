@@ -18,6 +18,7 @@ import type { DurationsEditor } from './DurationsEditor.tsx'
 import * as formFunctions from './event-type-form.ts'
 import * as notificationFunctions from './notifications-form.ts'
 import * as paymentFunctions from './payment-form.ts'
+import * as recurrenceFunctions from './recurrence-form.ts'
 
 const form = readFileSync('apps/web/src/pages/event-types/event-type-form.ts', 'utf8')
 const editor = readFileSync('apps/web/src/pages/event-types/DurationsEditor.tsx', 'utf8')
@@ -47,6 +48,7 @@ function mutate(source: string, before: string, after: string) {
 const formDeps = {
   ...notificationFunctions,
   ...paymentFunctions,
+  ...recurrenceFunctions,
   isPaidEventSupported,
   RequestError,
   parseWhole,

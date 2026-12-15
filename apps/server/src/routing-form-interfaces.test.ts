@@ -620,7 +620,7 @@ describe.skipIf(!process.env.DATABASE_URL)('routing configuration interfaces', (
     const { body, status } = await rest(enabled)
     expect(status).toBe(201)
     expect(body).toMatchObject({
-      booking: { eventTypeId, status: 'confirmed', source: 'api' },
+      booking: { eventTypeId, status: 'confirmed', source: 'api', series: null },
       manageToken: expect.any(String),
     })
     expect(Object.keys(body ?? {}).sort()).toEqual(['booking', 'manageToken'])

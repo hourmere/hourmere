@@ -203,7 +203,7 @@ describe.skipIf(!databaseUrl)('routing enablement in the running server', () => 
         [
           '/api/v1/instance',
           200,
-          '{"publicUrl":"http://localhost","hostedSignupUrl":"https://hourmere.com","smsRemindersAvailable":false,"eventTypePaymentAvailability":"stripe_not_configured","automaticGoogleMeet":false,"automaticZoom":false,"followUpHostNotesEnabled":true,"embedEnabled":false,"slotSnippetsEnabled":false,"ssoOidcEnabled":true,"ssoSamlEnabled":true,"routingFormsEnabled":false,"workflowsEnabled":true,"scimProvisioningEnabled":true,"signIn":{"email":true,"google":false,"microsoft":false},"scimResourcesEnabled":true}',
+          '{"publicUrl":"http://localhost","hostedSignupUrl":"https://hourmere.com","smsRemindersAvailable":false,"eventTypePaymentAvailability":"stripe_not_configured","automaticGoogleMeet":false,"automaticZoom":false,"followUpHostNotesEnabled":true,"embedEnabled":false,"slotSnippetsEnabled":false,"ssoOidcEnabled":true,"ssoSamlEnabled":true,"routingFormsEnabled":false,"workflowsEnabled":true,"recurringBookingsEnabled":false,"scimProvisioningEnabled":true,"signIn":{"email":true,"google":false,"microsoft":false},"scimResourcesEnabled":true}',
         ],
         ['/route', 404, '404 Not Found'],
         ['/route/routing-host/intake', 404, '404 Not Found'],
@@ -389,21 +389,27 @@ describe.skipIf(!databaseUrl)('routing enablement in the running server', () => 
         expect(detail.response.status).toBe(200)
         expect(detail.data).toMatchObject({
           id,
+          attendees: [{ calendarReply: null }],
           routing: {
             versionId: metadata.data.versionId,
             answers: { [topic.id]: privateAnswer },
           },
         })
+        assert(detail.data)
+        const agentDetail = {
+          ...detail.data,
+          attendees: detail.data.attendees.map(({ calendarReply, ...attendee }) => attendee),
+        }
         const rpc = rpcResult<{ structuredContent: unknown }>(
           await mcp(origin, 'tools/call', {
             name: 'get_booking',
             arguments: { bookingId: id },
           }),
         )
-        expect(rpc.structuredContent).toEqual(detail.data)
+        expect(rpc.structuredContent).toEqual(agentDetail)
         const cliDetail = await cli(origin, ['booking'], { bookingId: id })
         expect(cliDetail.code).toBe(0)
-        expect(JSON.parse(cliDetail.stdout)).toEqual(detail.data)
+        expect(JSON.parse(cliDetail.stdout)).toEqual(agentDetail)
         expect(
           (await visitor.GET('/api/v1/bookings/{id}', { params: { path: { id } } })).response
             .status,

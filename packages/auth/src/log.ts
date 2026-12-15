@@ -1,4 +1,4 @@
-import { inspect } from 'node:util'
+import { type InspectOptions, inspect } from 'node:util'
 
 // C0 and C1 control characters, the Unicode line and paragraph separators, and the bidi
 // embedding, override and isolate characters (which can make a log line read differently
@@ -25,10 +25,29 @@ const URL_TEXT = /(?:\b[a-z][a-z\d+.-]*:|\/)\S*/gi
 const UUID = /\b[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}\b/gi
 const WAITLIST_CAPABILITY = /^[\da-f-]{36}\.[A-Za-z\d_-]{43}$/i
 
-/** Preserve diagnostic text while removing identifiers and URL query/fragment values. */
+// inspect clips string values before adding their closing quote and omission marker.
+const TRUNCATED_SIGNING_SECRET = /whsec_[A-Za-z\d_-]{0,42}(?=['"`]\.\.\. \d+ more characters?\b)/g
+
+/** Formats structured diagnostics without leaving signing-secret fragments at string limits. */
+export function inspectLogDetails(
+  detail: unknown,
+  options?: Pick<InspectOptions, 'maxStringLength' | 'maxArrayLength'>,
+): string {
+  return inspect(detail, { ...options, breakLength: Number.POSITIVE_INFINITY }).replace(
+    TRUNCATED_SIGNING_SECRET,
+    '[redacted webhook signing secret]',
+  )
+}
+
+/** Remove Hourmere signing secrets from diagnostics that may repeat request text. */
+export function redactWebhookSigningSecrets(text: string): string {
+  return text.replace(/whsec_[A-Za-z\d_-]{43}/g, '[redacted webhook signing secret]')
+}
+
+/** Preserve diagnostic text while removing secrets, identifiers and URL query/fragment values. */
 export function redactLogDetails(text: string): string {
   return (
-    text
+    redactWebhookSigningSecrets(text)
       .replace(URL_TEXT, (url) => url.split(/[?#]/, 1)[0] ?? url)
       // Driver diagnostics may quote an entirely encoded URL, including the waitlist
       // segment and entry ID. Decode only capability-shaped candidates so ordinary

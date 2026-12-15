@@ -72,6 +72,29 @@ describe('deployment paste tool prerequisites', () => {
   })
 })
 
+it('captures the final PTY output when stdout is backpressured at EOF', (context) => {
+  const reason = deploymentPasteSkipReason(process.env)
+  if (reason) context.skip(reason)
+  const directory = toolPath(['zsh', 'python3'])
+  // This short session fits in the old relay's output buffer. Withhold stdout
+  // readiness so the relay sees EOF before it can write the buffered marker.
+  writeFileSync(
+    join(directory, 'sitecustomize.py'),
+    `import select
+wait = select.select
+def withhold_stdout(readers, writers, errors):
+    return wait(readers, [fd for fd in writers if fd != 1], errors)
+select.select = withhold_stdout
+`,
+  )
+  const result = pasteIntoZshPty("printf 'PTY_RESULT:%s\\n' complete\nexit 0\n", directory, {
+    ...process.env,
+    PYTHONPATH: directory,
+  })
+  expect(result.status, result.stderr).toBe(0)
+  expect(result.stdout, result.stderr).toContain('PTY_RESULT:complete\n')
+})
+
 describe('deployment paste skip wiring', () => {
   it.each([
     { missing: 'zsh', CI: '' },

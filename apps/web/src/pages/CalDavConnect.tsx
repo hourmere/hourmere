@@ -9,6 +9,18 @@ interface CalendarChoice {
   canWrite: boolean
 }
 
+const iCloudOrigin = 'https://caldav.icloud.com'
+const iCloudServerUrl = `${iCloudOrigin}/`
+
+function isICloudServerUrl(value: string): boolean {
+  try {
+    const { origin } = new URL(value)
+    return origin === iCloudOrigin || /^https:\/\/p[0-9]{1,3}-caldav\.icloud\.com$/.test(origin)
+  } catch {
+    return false
+  }
+}
+
 /** Credentials live only in this form until save/cancel; provider errors are never rendered. */
 export function CalDavConnect({
   connectionId,
@@ -23,7 +35,8 @@ export function CalDavConnect({
 }) {
   const { t } = useI18n()
   const [provider, setProvider] = useState('icloud')
-  const [serverUrl, setServerUrl] = useState('https://caldav.icloud.com/')
+  const [serverUrl, setServerUrl] = useState(iCloudServerUrl)
+  const showICloudHint = provider === 'generic' && isICloudServerUrl(serverUrl)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [calendars, setCalendars] = useState<CalendarChoice[] | null>(null)
@@ -55,6 +68,7 @@ export function CalDavConnect({
         serverUrl,
         username,
         password,
+        ...(provider === 'icloud' ? { preset: 'icloud' as const } : {}),
         ...(connectionId ? { connectionId } : {}),
       }
       if (calendars) {
@@ -131,7 +145,7 @@ export function CalDavConnect({
                     setProvider(value)
                     setServerUrl(
                       value === 'icloud'
-                        ? 'https://caldav.icloud.com/'
+                        ? iCloudServerUrl
                         : value === 'fastmail'
                           ? 'https://caldav.fastmail.com/'
                           : '',
@@ -147,7 +161,7 @@ export function CalDavConnect({
               {provider === 'icloud' && (
                 <p>
                   {t(
-                    'Use your Apple Account login and an app-specific password with two-factor authentication enabled. Never enter your primary Apple Account password. iCloud shard origins may need exact operator approval; real-account compatibility has not been verified.',
+                    'Use your Apple Account login and an app-specific password with two-factor authentication enabled. Never enter your primary Apple Account password. Real-account compatibility has not been verified.',
                   )}
                 </p>
               )}
@@ -174,8 +188,14 @@ export function CalDavConnect({
                   onChange={(event) => setServerUrl(event.target.value)}
                   autoComplete="off"
                   placeholder="https://calendar.example.com/remote.php/dav/"
+                  aria-describedby={showICloudHint ? 'caldav-icloud-preset-hint' : undefined}
                 />
               </label>
+              {showICloudHint && (
+                <p id="caldav-icloud-preset-hint" role="status">
+                  {t('Choose the iCloud preset to discover your calendars.')}
+                </p>
+              )}
               <label className="field">
                 <span>{t('CalDAV username')}</span>
                 <input

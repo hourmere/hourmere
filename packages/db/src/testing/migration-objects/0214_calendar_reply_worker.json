@@ -1,0 +1,11 @@
+{
+  "migration": "0214_calendar_reply_worker.sql",
+  "objects": {
+    "constraint public.calendar_reply_spool.calendar_reply_spool_attempt_count_check": "CHECK (((attempt_count >= 0) AND (attempt_count <= 5)))",
+    "constraint public.calendar_reply_spool.calendar_reply_spool_failure_reason_check": "CHECK ((((NOT (processing_outcome IS DISTINCT FROM 'failed'::text)) = (failure_reason IS NOT NULL)) AND ((failure_reason IS NULL) OR (failure_reason = ANY (ARRAY['retry_exhausted'::text, 'unreadable_payload'::text])))))",
+    "constraint public.calendar_reply_spool.calendar_reply_spool_pending_check": "CHECK ((((next_attempt_at IS NOT NULL) = (encrypted_payload IS NOT NULL)) AND ((next_attempt_at IS NULL) OR isfinite(next_attempt_at))))",
+    "constraint public.calendar_reply_spool.calendar_reply_spool_processing_outcome_check": "CHECK (((processing_outcome IS NULL) OR ((outcome = 202) AND (encrypted_payload IS NULL) AND (processing_outcome = ANY (ARRAY['changed'::text, 'advanced'::text, 'duplicate'::text, 'conflict'::text, 'stale'::text, 'ineligible'::text, 'unauthenticated'::text, 'invalid_mime'::text, 'invalid_itip'::text, 'method_mismatch'::text, 'uid_mismatch'::text, 'organizer_mismatch'::text, 'unknown_attendee'::text, 'inactive_revision'::text, 'future_sequence'::text, 'unissued'::text, 'outside_window'::text, 'failed'::text])))))",
+    "index public.calendar_reply_spool.calendar_reply_spool_dispatch_idx": "CREATE INDEX calendar_reply_spool_dispatch_idx ON public.calendar_reply_spool USING btree (next_attempt_at, delivery_key) WHERE (next_attempt_at IS NOT NULL)",
+    "not_null public.calendar_reply_spool.attempt_count": "NOT NULL DEFAULT 0"
+  }
+}

@@ -27,10 +27,7 @@ export async function startFixtureServer(
   listening.subscribe(subscribers)
   try {
     running = await startupScope.run(scope, () =>
-      start(
-        { ...env, PORT: '0', PUBLIC_URL: listener.url },
-        { ...options, recurringBookingsEnabled: true },
-      ),
+      start({ ...env, PORT: '0', PUBLIC_URL: listener.url }, options),
     )
   } catch (error) {
     await Promise.allSettled(captured.map((owned) => owned.close()))

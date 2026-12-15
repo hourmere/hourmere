@@ -22,7 +22,7 @@ import {
 } from '../../../packages/db/src/sso-storage-fixtures.ts'
 import { createApp } from './app.ts'
 import { bindingCookieName, sha256 } from './sso-mailbox-proof.ts'
-import { LINK_SSO_ACCOUNT, OIDC_COMPLETE_LINK } from './sso-oidc-link.ts'
+import { LINK_SSO_ACCOUNT, OIDC_COMPLETE_LINK, OIDC_COMPLETE_SCIM_CLAIM } from './sso-oidc-link.ts'
 import { configuredSsoCapabilities } from './sso-setting-fixtures.ts'
 import type { SsoTeamReadDeps } from './sso-team-reads.ts'
 
@@ -325,5 +325,127 @@ describe.skipIf(!process.env.DATABASE_URL)('SSO /me projection', () => {
     )
     expect(oauth.status).toBe(403)
     expect(await oauth.json()).toEqual({ error: 'sso_required' })
+  })
+
+  it('projects directory controls only with both capabilities, an eligible active team and the original browser', async () => {
+    const f = fixture
+    const client = await owned.pool.connect()
+    let localSession: string
+    let retiredOidcSession: string
+    let claimAttempt: Record<string, unknown>
+    let connection: Record<string, unknown>
+    let boundProvider: Record<string, unknown>
+    try {
+      await client.query('BEGIN')
+      boundProvider = await insert(client, 'sso_providers', {
+        ...oidcProviderValues(f.team),
+        enabled: true,
+      })
+      connection = await insert(client, 'scim_connections', {
+        organization_id: f.team,
+        sso_provider_id: boundProvider.id,
+      })
+      const createSession = async (source: 'mailbox' | 'oidc') =>
+        (
+          await client.query<{ id: string }>(
+            `INSERT INTO auth.session ("expiresAt",token,"updatedAt","userId","activeOrganizationId",sign_in_source)
+              VALUES (now() + interval '7 days',$1,now(),$2,$3,$4) RETURNING id`,
+            [randomUUID(), f.member, f.team, source],
+          )
+        ).rows[0]?.id as string
+      localSession = await createSession('mailbox')
+      retiredOidcSession = await createSession('oidc')
+      claimAttempt = await insert(client, 'sso_attempts', {
+        ...linkAttemptValues(f),
+        provider_id: boundProvider.id,
+        provider_revision: boundProvider.revision,
+        session_id: localSession,
+        operation: OIDC_COMPLETE_SCIM_CLAIM,
+        browser_binding_digest: sha256(browser),
+      })
+      await client.query('COMMIT')
+    } finally {
+      client.release()
+    }
+    const withClaims = {
+      ...deps,
+      capabilities: { ...deps.capabilities, scimResourcesEnabled: true },
+    }
+    const member = { ...principal, sessionId: localSession }
+    const summary = async (viewer = member, context = withClaims, value = browser) => {
+      const response = await me(viewer, context, browserHeaders(value))
+      const { sso } = (await response.json()) as { sso?: unknown }
+      return sso
+    }
+
+    // The member has a link to another provider and no SCIM User or claim rows.
+    const eligible = await summary()
+    expect(eligible).toMatchObject({
+      scimClaimProviderId: boundProvider.id,
+      attempts: [{ id: claimAttempt.id, phase: 'completion', scimEnrollment: true }],
+    })
+    expect(eligible).not.toHaveProperty('scimClaimManagement')
+    expect(await summary({ ...member, sessionId: retiredOidcSession })).not.toHaveProperty(
+      'scimClaimProviderId',
+    )
+    expect(await summary(member, withClaims, otherBrowser)).toMatchObject({ attempts: [] })
+    for (const off of [
+      { scimResourcesEnabled: false },
+      { ssoOidcEnabled: false, ssoSamlEnabled: true },
+    ]) {
+      const disabled = await summary(member, {
+        ...withClaims,
+        capabilities: { ...withClaims.capabilities, ...off },
+      })
+      expect(disabled).toMatchObject({ attempts: [] })
+      expect(disabled).not.toHaveProperty('scimClaimProviderId')
+    }
+    expect(await summary(principal)).not.toHaveProperty('scimClaimProviderId')
+    const admin = {
+      ...principal,
+      user: { ...principal.user, id: f.admin },
+      sessionId: f.sessions[f.admin] as string,
+    }
+    const managed = await summary(admin)
+    expect(managed).toMatchObject({ scimClaimManagement: true })
+    expect(managed).not.toMatchObject({
+      attempts: expect.arrayContaining([expect.objectContaining({ scimEnrollment: true })]),
+    })
+    expect(managed).not.toHaveProperty('scimClaimProviderId')
+    const otherTeam = { ...member, organization: { ...member.organization, id: f.otherTeam } }
+    expect(await summary(otherTeam)).toBeUndefined()
+
+    const entry = await deps.db
+      .insertInto('scim_users')
+      .values({
+        organization_id: f.team,
+        connection_id: connection.id as string,
+        user_name: 'synthetic-directory-member',
+        linked_user_id: f.member,
+        linked_member_id: f.memberMember,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    const attached = await summary()
+    expect(attached).not.toHaveProperty('scimClaimProviderId')
+    expect(attached).toMatchObject({ attempts: [] })
+
+    // Retired directory rows do not prevent a new attachment.
+    await deps.db
+      .updateTable('scim_users')
+      .set({ active: false, retired_at: new Date() })
+      .where('id', '=', entry.id)
+      .executeTakeFirstOrThrow()
+    expect(await summary()).toMatchObject({ scimClaimProviderId: boundProvider.id })
+
+    const linkClient = await owned.pool.connect()
+    try {
+      await link({ ...f, db: linkClient }, f.member, boundProvider)
+    } finally {
+      linkClient.release()
+    }
+    const linked = await summary()
+    expect(linked).not.toHaveProperty('scimClaimProviderId')
+    expect(linked).toMatchObject({ attempts: [] })
   })
 })

@@ -1,5 +1,5 @@
 import { Console } from 'node:console'
-import { randomBytes, randomUUID } from 'node:crypto'
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { Server as HttpServer } from 'node:http'
@@ -17,11 +17,13 @@ import {
   scheduledBookingEmailJob,
 } from '@hourmere/notifications'
 import { createNotificationSnapshot } from '@hourmere/scheduling/notification-settings'
-import { createFixtures } from '@hourmere/scheduling/testing'
+import { createFixtures, createTestTeam, createTestUser } from '@hourmere/scheduling/testing'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { fakeSmtpServer } from '../../../packages/mail/src/smtp-testing.ts'
+import { CALENDAR_REPLY_WORKER_JOB } from './calendar-reply-worker.ts'
+import { ownershipTransferNoticeJob } from './ownership-transfer-notices.ts'
 import { type RunningServer, startServer } from './server.ts'
 import { trickle } from './slow-client-testing.ts'
 
@@ -65,6 +67,38 @@ describe.skipIf(!serverUrl)('startServer', () => {
     })
   })
 
+  it('schedules calendar reply processing only when enabled and keeps TTL cleanup scheduled', async () => {
+    const env = {
+      DATABASE_URL: testDb.url,
+      PORT: '0',
+      PUBLIC_URL: 'http://localhost',
+      BETTER_AUTH_SECRET: randomBytes(32).toString('base64'),
+      HOURMERE_ROLE: 'worker',
+      SMTP_URL: 'smtp://127.0.0.1:1',
+      MAIL_FROM: 'Hourmere <bookings@example.test>',
+      CALENDAR_REPLY_DOMAIN: 'replies.example.test',
+      CALENDAR_REPLY_INGRESS_SECRET: randomBytes(32).toString('hex'),
+      CALENDAR_REPLY_TRUSTED_AUTHSERV_ID: 'mx.example.test',
+    }
+    const cleanup = 'notification-email-cleanup'
+    await quietly(async () => {
+      for (const enabled of ['true', 'false']) {
+        const worker = await startServer({ ...env, CALENDAR_REPLIES_ENABLED: enabled })
+        try {
+          const { rows } = await testDb.pool.query<{ name: string }>(
+            'SELECT name FROM pgboss.schedule WHERE name = ANY($1::text[]) ORDER BY name',
+            [[CALENDAR_REPLY_WORKER_JOB, cleanup]],
+          )
+          expect(rows.map(({ name }) => name)).toEqual(
+            enabled === 'true' ? [CALENDAR_REPLY_WORKER_JOB, cleanup] : [cleanup],
+          )
+        } finally {
+          await worker.close()
+        }
+      }
+    })
+  })
+
   it('serves the app and makes the console print one line per call until closed', async () => {
     // The process console, writing to a stream.
     let text = ''
@@ -91,6 +125,13 @@ describe.skipIf(!serverUrl)('startServer', () => {
       try {
         const health = await fetch(`http://127.0.0.1:${server.port}/api/health`)
         expect(await health.json()).toEqual({ status: 'ok', database: 'ok' })
+        const calendarReply = await fetch(
+          `http://127.0.0.1:${server.port}/api/inbound/calendar-replies`,
+          {
+            method: 'POST',
+          },
+        )
+        expect(calendarReply.status).toBe(404)
         const instance = await fetch(`http://127.0.0.1:${server.port}/api/v1/instance`)
         expect(await instance.json()).toMatchObject({
           hostedSignupUrl: 'https://hosted.example/sign-up',
@@ -142,6 +183,136 @@ describe.skipIf(!serverUrl)('startServer', () => {
       for (const spy of spies) spy.mockRestore()
     }
   }
+
+  it('wires optional calendar reply ingress into the running web server', async () => {
+    const previousSecret = randomBytes(32).toString('hex')
+    await quietly(async () => {
+      const server = await startServer({
+        DATABASE_URL: testDb.url,
+        PORT: '0',
+        PUBLIC_URL: 'http://localhost',
+        BETTER_AUTH_SECRET: randomBytes(32).toString('base64'),
+        HOURMERE_ROLE: 'web',
+        CALENDAR_REPLIES_ENABLED: 'true',
+        SMTP_URL: 'smtp://127.0.0.1:1',
+        MAIL_FROM: 'Hourmere <bookings@example.test>',
+        CALENDAR_REPLY_DOMAIN: 'replies.example.test',
+        CALENDAR_REPLY_INGRESS_SECRET: randomBytes(32).toString('hex'),
+        CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS: previousSecret,
+        CALENDAR_REPLY_TRUSTED_AUTHSERV_ID: 'mx.example.test',
+        CALENDAR_REPLY_MAX_BYTES: '128',
+      })
+      try {
+        const body = 'From: attendee@example.test\r\n\r\nSynthetic reply'
+        const to = 'rsvp+test@replies.example.test'
+        const from = 'attendee@example.test'
+        const timestamp = String(Math.floor(Date.now() / 1000))
+        const deliveryId = randomUUID()
+        const digest = createHash('sha256').update(body).digest('hex')
+        const signature = createHmac('sha256', previousSecret)
+          .update(['v1', timestamp, deliveryId, to, from, digest].join('\n'))
+          .digest('hex')
+        const response = await fetch(
+          `http://127.0.0.1:${server.port}/api/inbound/calendar-replies`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'message/rfc822',
+              'Hourmere-Inbound-Timestamp': timestamp,
+              'Hourmere-Inbound-Delivery-Id': deliveryId,
+              'Hourmere-Envelope-To': to,
+              'Hourmere-Envelope-From': from,
+              'Hourmere-Inbound-Signature': `v1=${signature}`,
+            },
+            body,
+          },
+        )
+        expect(response.status).toBe(202)
+      } finally {
+        await server.close()
+      }
+    })
+  })
+
+  it('skips a suppressed security notice in the worker and logs only the suppression reason', async () => {
+    const db = createDb(testDb.pool)
+    const suppressed = await createTestUser(db)
+    const deliverable = await createTestUser(db)
+    const team = await createTestTeam(db, [
+      { user: suppressed, role: 'owner' },
+      { user: deliverable, role: 'admin' },
+    ])
+    const reason = 'mail_complaint'
+    await db
+      .insertInto('mail_suppressions')
+      .values({ recipient: suppressed.email, reason, suppressed_at: new Date() })
+      .execute()
+    const publicUrl = 'http://localhost'
+    const smtp = fakeSmtpServer()
+    const producer = createJobs({
+      connectionString: testDb.url,
+      definitions: [
+        ownershipTransferNoticeJob({ db, publicUrl, mailer: { send: async () => {} } }),
+      ],
+      work: false,
+      migrate: true,
+      maxConnections: 2,
+      log: () => {},
+    })
+    smtp.server.listen(0, '127.0.0.1')
+    try {
+      await once(smtp.server, 'listening')
+      const printed = await quietly(async () => {
+        await producer.start()
+        const jobIds = await Promise.all(
+          [suppressed, deliverable].map(({ id: userId }) =>
+            producer.enqueue('ownership-transfer-email', {
+              kind: 'confirmed',
+              organizationId: team.id,
+              userId,
+            }),
+          ),
+        )
+        expect(jobIds).toEqual([expect.any(String), expect.any(String)])
+        await producer.stop()
+        const worker = await startServer({
+          DATABASE_URL: testDb.url,
+          PORT: '0',
+          PUBLIC_URL: publicUrl,
+          BETTER_AUTH_SECRET: randomBytes(32).toString('base64'),
+          HOURMERE_ROLE: 'worker',
+          SMTP_URL: `smtp://127.0.0.1:${(smtp.server.address() as { port: number }).port}`,
+          MAIL_FROM: 'Hourmere <fixture@example.com>',
+          MAIL_WEBHOOK_SECRET: 'synthetic-mail-webhook-secret',
+        })
+        try {
+          await vi.waitFor(
+            async () => {
+              const { rows } = await testDb.pool.query<{ state: string }>(
+                'SELECT state FROM pgboss.job WHERE name = $1 AND id = ANY($2::uuid[])',
+                ['ownership-transfer-email', jobIds],
+              )
+              expect(rows).toEqual([{ state: 'completed' }, { state: 'completed' }])
+            },
+            { timeout: 10_000 },
+          )
+          expect(smtp.received.to).toEqual([`RCPT TO:<${deliverable.email}>`])
+        } finally {
+          await worker.close()
+        }
+      })
+      expect(printed.warn.filter((line) => line.includes('notice_email_suppressed'))).toEqual([
+        JSON.stringify({ event: 'notice_email_suppressed', reason }),
+      ])
+      expect([...printed.warn, ...printed.error].join('\n')).not.toContain(suppressed.email)
+    } finally {
+      for (const socket of smtp.sockets) socket.destroy()
+      await Promise.all([
+        producer.stop(),
+        new Promise<void>((resolve) => smtp.server.close(() => resolve())),
+      ])
+    }
+  }, 20_000)
 
   it('registers every catalog tool in the production MCP composition', async () => {
     const db = createDb(testDb.pool)

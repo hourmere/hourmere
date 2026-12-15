@@ -14,7 +14,7 @@ import { encryptCredential } from '../../packages/calendars/src/credentials.ts'
 import { GOOGLE_CALENDAR_SYNC_SCOPES } from '../../packages/calendars/src/google.ts'
 import { tokenAad } from '../../packages/calendars/src/index.ts'
 import { fakeGoogle, TEST_CALENDAR_KEY } from '../../packages/calendars/src/testing.ts'
-import { explicitLanguage } from '../../packages/core/src/language.ts'
+import { localeCodes } from '../../packages/core/src/language.ts'
 import { createDb, createPool } from '../../packages/db/src/index.ts'
 import { createTestDatabase } from '../../packages/db/src/testing.ts'
 import { icsHasLocation, textHasUrl } from '../../packages/mail/src/booking-link-testing.ts'
@@ -52,6 +52,7 @@ import {
   auditText,
 } from './audit-data.ts'
 import { startFixtureServer } from './fixture-server.ts'
+import { hostSeriesFixture } from './host-series-fixture.ts'
 import { listenOwned, type OwnedListener } from './listeners.ts'
 import { type PollAuditState, seedPollAuditData } from './meeting-poll-audit-data.ts'
 import { type ScreenshotFixtureState, seedScreenshotData } from './screenshot-data.ts'
@@ -82,6 +83,9 @@ export interface FixtureApp {
   }) => Promise<string>
   configureGroupSeats: () => Promise<void>
   configureDurations: () => Promise<void>
+  configureRecurrence: () => Promise<void>
+  hostSeries: ReturnType<typeof hostSeriesFixture>
+  seedCalendarReplies: () => Promise<{ bookingId: string; repliedAt: string }>
   configureSuccessRedirect: (allowEmbedParent: boolean) => Promise<void>
   configureWaitlist: (kind: 'personal' | 'team', enabled?: boolean) => Promise<string>
   waitlistIds: () => Promise<{ eventId: string; bookingId: string }>
@@ -175,6 +179,8 @@ export const test = base.extend<{
   waitlistSmtp: boolean
   paidStripe: boolean
   teamPublicHome: boolean
+  recurringBookingsEnabled: boolean
+  calendarRepliesEnabled: boolean
   teamBookingBulkEnabled: boolean
   teamBookingBulkSmtp: OwnedListener | undefined
 }>({
@@ -188,6 +194,8 @@ export const test = base.extend<{
   waitlistSmtp: [false, { option: true }],
   paidStripe: [false, { option: true }],
   teamPublicHome: [false, { option: true }],
+  recurringBookingsEnabled: [false, { option: true }],
+  calendarRepliesEnabled: [false, { option: true }],
   teamBookingBulkEnabled: [false, { option: true }],
   teamBookingBulkSmtp: async ({ teamBookingBulkEnabled }, use) => {
     const smtp = teamBookingBulkEnabled ? await listenOwned(fakeSmtpServer().server) : undefined
@@ -224,6 +232,8 @@ export const test = base.extend<{
       waitlistSmtp,
       paidStripe,
       teamPublicHome,
+      recurringBookingsEnabled,
+      calendarRepliesEnabled,
       teamBookingBulkSmtp,
     },
     use,
@@ -671,12 +681,10 @@ export const test = base.extend<{
           )
           return
         }
-        const language = new URL(request.url ?? '/', 'http://localhost').searchParams.get(
-          'language',
-        )
-        const languageAttribute = explicitLanguage(language)
-          ? ` data-hourmere-language="${language}"`
-          : ''
+        const parentRequest = new URL(request.url ?? '/', 'http://localhost')
+        const requestedLanguage = parentRequest.searchParams.get('language')
+        const language = localeCodes.find((code) => code === requestedLanguage)
+        const languageAttribute = language ? ` data-hourmere-language="${language}"` : ''
         response.setHeader('Cache-Control', 'no-store')
         if (request.url === '/parent.js') {
           response.setHeader('Content-Type', 'application/javascript')
@@ -686,9 +694,9 @@ export const test = base.extend<{
           return
         }
         const bookingPath =
-          new URL(request.url ?? '/', 'http://localhost').pathname === '/collective'
+          parentRequest.pathname === '/collective'
             ? '/team/FixtureTeam/collective'
-            : new URL(request.url ?? '/', 'http://localhost').pathname === '/round'
+            : parentRequest.pathname === '/round'
               ? '/team/FixtureTeam/round'
               : '/fixture-host/call'
         response.setHeader('Content-Type', 'text/html; charset=utf-8')
@@ -727,6 +735,14 @@ export const test = base.extend<{
           SMTP_URL: 'smtp://127.0.0.1:1',
           MAIL_FROM: 'Hourmere Fixture <fixture@hourmere.invalid>',
         }),
+        ...(calendarRepliesEnabled && {
+          CALENDAR_REPLIES_ENABLED: 'true',
+          CALENDAR_REPLY_DOMAIN: 'replies.example.test',
+          CALENDAR_REPLY_INGRESS_SECRET: randomBytes(32).toString('hex'),
+          CALENDAR_REPLY_TRUSTED_AUTHSERV_ID: 'mx.example.test',
+          SMTP_URL: 'smtp://127.0.0.1:1',
+          MAIL_FROM: 'Hourmere Fixture <fixture@hourmere.invalid>',
+        }),
         ...(teamBookingBulkSmtp && {
           TEAM_BOOKING_BULK_CANCELLATION_ENABLED: 'true',
           SMTP_URL: `smtp://127.0.0.1:${teamBookingBulkSmtp.port}`,
@@ -756,6 +772,7 @@ export const test = base.extend<{
           },
           undefined,
           {
+            ...(recurringBookingsEnabled && { recurringBookingsEnabled }),
             ...(stripe && { stripeTransport: stripe.transport }),
             // Repeated page mounts share one loopback bucket across all apps in a worker.
             ...(uiAudit && { organizationListRateLimitMaxForTests: 20_000 }),
@@ -793,6 +810,72 @@ export const test = base.extend<{
         url,
         parentUrl,
         personalPath: '/fixture-host/call',
+        hostSeries: hostSeriesFixture(db, f, team, host.userId),
+        seedCalendarReplies: async () => {
+          const repliedAt = new Date().toISOString()
+          const start = Temporal.Instant.from(repliedAt).add({ hours: 24 })
+          const bookingId = await f.booking(
+            host.organizationId,
+            [host.userId],
+            start.toString(),
+            start.add({ minutes: 30 }).toString(),
+            { attendee: null },
+          )
+          await db.transaction().execute(async (trx) => {
+            await trx
+              .updateTable('bookings')
+              .set({
+                calendar_reply_eligible: true,
+                calendar_reply_token_digest: randomBytes(32).toString('hex'),
+              })
+              .where('id', '=', bookingId)
+              .execute()
+            const attendees = [
+              ['Fixture RSVP Booker', 'booker@hourmere.invalid', true, 'ACCEPTED'],
+              ['Fixture Guest One', 'first-guest@hourmere.invalid', false, 'DECLINED'],
+              ['Fixture Guest Two', 'second-guest@hourmere.invalid', false, 'TENTATIVE'],
+              ['Fixture Guest Three', 'third-guest@hourmere.invalid', false, null],
+            ] as const
+            for (const [name, email, isBooker, partstat] of attendees) {
+              const { id } = await trx
+                .insertInto('booking_attendees')
+                .values({
+                  booking_id: bookingId,
+                  name,
+                  email,
+                  time_zone: 'UTC',
+                  is_booker: isBooker,
+                })
+                .returning('id')
+                .executeTakeFirstOrThrow()
+              if (partstat) {
+                await trx
+                  .insertInto('booking_attendee_replies')
+                  .values({
+                    organization_id: host.organizationId,
+                    booking_root_id: bookingId,
+                    booking_id: bookingId,
+                    attendee_id: id,
+                    sequence: 0,
+                    partstat,
+                    dtstamp: repliedAt,
+                    received_at: repliedAt,
+                  })
+                  .execute()
+              }
+            }
+          })
+          return { bookingId, repliedAt }
+        },
+        configureRecurrence: async () => {
+          await db
+            .updateTable('event_types')
+            .set({
+              recurrence: { timeZone: 'UTC', allowedPatterns: ['weekly'], maxOccurrences: 4 },
+            })
+            .where('id', 'in', [personalEvent, roundId])
+            .execute()
+        },
         teamBookingBulk: teamBookingBulkFixture(db, f, team, host.userId, secondHost.userId),
         teamDirectory,
         createReadApiKey: async () => {
@@ -1799,34 +1882,40 @@ export const test = base.extend<{
 export { expect }
 
 /**
- * Waits until `target` keeps the same position in the top-level viewport across consecutive
- * animation frames. Playwright's own stability check measures an element inside its frame,
+ * Waits until `target` keeps a stable bounding box in the top-level viewport. Playwright's
+ * own stability check measures an element inside its frame,
  * so it cannot see an embedded booking page's iframe move within the host page. On narrow
  * screens, choosing a day smoothly scrolls its times into view, which scrolls the host page
  * (or the popup's scrollable content) when the booking page is embedded. A click during that
  * scroll can press one element and release over another: no click reaches the time, yet
  * Playwright reports success. Call it between choosing a day and clicking a time.
  */
-export async function waitUntilAtRest(target: Locator, page: Page) {
+export async function waitUntilAtRest(target: Locator) {
   await target.waitFor()
-  let previous: string | undefined
+  let reference: Awaited<ReturnType<Locator['boundingBox']>> = null
   let unchanged = 0
   await expect
     .poll(
       async () => {
-        // Two frames per sample, so a scroll that starts on the next frame is seen.
-        await page.evaluate(
-          () =>
-            new Promise<void>((resolve) =>
-              requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-            ),
-        )
-        const box = JSON.stringify(await target.boundingBox())
-        unchanged = box === previous ? unchanged + 1 : 0
-        previous = box
+        const box = await target.boundingBox()
+        // Compare to the start of the quiet period so small movements cannot accumulate.
+        if (
+          box &&
+          reference &&
+          Math.abs(box.x - reference.x) < 0.5 &&
+          Math.abs(box.y - reference.y) < 0.5 &&
+          Math.abs(box.width - reference.width) < 0.5 &&
+          Math.abs(box.height - reference.height) < 0.5
+        ) {
+          unchanged += 1
+        } else {
+          reference = box
+          unchanged = 0
+        }
         return unchanged
       },
-      { message: 'The time should be at rest in the top-level viewport', intervals: [0] },
+      // Three samples span at least 100 ms without waiting for page animation callbacks.
+      { message: 'The target should be at rest in the top-level viewport', intervals: [50] },
     )
     .toBeGreaterThanOrEqual(2)
 }
@@ -1842,7 +1931,7 @@ export async function pickSlot(scope: Page | Locator | FrameLocator, page: Page)
       if (date && date >= cutoff) {
         await day.click()
         const slot = scope.locator('.slots button').first()
-        await waitUntilAtRest(slot, page)
+        await waitUntilAtRest(slot)
         await slot.click()
         return
       }

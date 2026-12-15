@@ -17,7 +17,7 @@ import {
 } from '@hourmere/scheduling/testing'
 import { Kysely, PostgresDialect } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { decryptWebhookSecret, webhookSignature } from './crypto.ts'
+import { decryptWebhookSecret, encryptWebhookSecret, webhookSignature } from './crypto.ts'
 import {
   deliverWebhook,
   WEBHOOK_DELIVERY_JOB,
@@ -118,6 +118,7 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
       expect(row.request_id).toBe(payload.data.requestId)
       expect(row.workflow_run_id).toBeNull()
       expect(payload.data.status).toBe('confirmed')
+      expect(payload.data).toMatchObject({ seriesId: null, seriesOrdinal: null })
       expect(payload.data).not.toHaveProperty('note')
       expect(payload.data).not.toHaveProperty('manageToken')
     }
@@ -296,27 +297,36 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
     ).toBe(true)
   })
 
-  it('commits an immutable minimal snapshot and an ID-only pg-boss job atomically', async () => {
+  it('commits an immutable snapshot with the published field list and an ID-only job', async () => {
     const { delivery, ctx, webhook } = await captured()
     const payload = JSON.parse(delivery.payload)
     expect(payload).toMatchObject({
       id: delivery.event_id,
       type: 'booking.created',
-      data: { status: 'confirmed', source: 'api' },
+      data: { status: 'confirmed', source: 'api', seriesId: null, seriesOrdinal: null },
     })
     expect(Object.keys(payload).sort()).toEqual(['data', 'id', 'occurredAt', 'type'])
-    expect(Object.keys(payload.data).sort()).toEqual(
-      [
-        'bookingId',
-        'end',
-        'eventTypeId',
-        'organizationId',
-        'rescheduledFromId',
-        'source',
-        'start',
-        'status',
-      ].sort(),
+    const fieldList = [
+      'bookingId',
+      'end',
+      'eventTypeId',
+      'organizationId',
+      'rescheduledFromId',
+      'seriesId',
+      'seriesOrdinal',
+      'source',
+      'start',
+      'status',
+    ]
+    expect(Object.keys(payload.data).sort()).toEqual(fieldList)
+    const publishedDocs = readFileSync(
+      new URL('../../../apps/site/src/content/docs/docs/webhooks.md', import.meta.url),
+      'utf8',
     )
+    const payloadExample = publishedDocs
+      .split('## Payload and signatures')[1]
+      ?.match(/```json\s+([\s\S]*?)```/)?.[1]
+    expect(Object.keys(JSON.parse(payloadExample ?? '{}').data ?? {}).sort()).toEqual(fieldList)
     const queued = await testDb.pool.query(
       "SELECT data FROM pgboss.job WHERE name=$1 AND data->>'deliveryId'=$2",
       [WEBHOOK_DELIVERY_JOB, delivery.id],
@@ -342,7 +352,7 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
     ).toBe(delivery.payload)
   })
 
-  it('keeps ordinary capture and delivery on their existing SQL and transaction paths', async () => {
+  it('keeps capture and delivery bounded to the ordinary SQL and transaction paths', async () => {
     const { bookingId, ctx, webhook, secret } = await fixture()
     await db
       .updateTable('webhooks')
@@ -390,8 +400,11 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
       'begin',
       importProbe,
       compact(`
-        select "id", "organization_id", "event_type_id", "start_at", "end_at", "status",
-          "source", "rescheduled_from_id" from "bookings" where "id" = $1
+        select "b"."id", "b"."organization_id", "b"."event_type_id", "b"."start_at", "b"."end_at", "b"."status",
+          "b"."source", "b"."rescheduled_from_id", "o"."series_id" as "seriesId", "o"."ordinal" as "seriesOrdinal"
+          from "bookings" as "b" left join "booking_series_occurrences" as "o"
+          on "o"."organization_id" = "b"."organization_id" and "o"."id" = "b"."series_occurrence_id"
+          where "b"."id" = $1
       `),
       compact(`
         select "id", "destination_kind" from "webhooks"
@@ -575,6 +588,8 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
     ])
     expect(JSON.stringify(rows).includes(result.manageToken as string)).toBe(false)
     expect(JSON.parse(rows[1]?.payload ?? '{}').data.rescheduledFromId).toBe(result.booking.id)
+    for (const row of rows)
+      expect(JSON.parse(row.payload).data).toMatchObject({ seriesId: null, seriesOrdinal: null })
   })
 
   it('rolls an actual booking back if enqueue fails', async () => {
@@ -793,7 +808,38 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
     ).toBe(true)
   })
 
-  it('dual-signs until the exact expiry and deletes the encrypted previous key on retry', async () => {
+  it('signs only once when the current and grace secrets match', async () => {
+    const { delivery, webhook, secret } = await captured()
+    await db
+      .insertInto('webhook_secret_graces')
+      .values({
+        webhook_id: webhook.id,
+        previous_secret_ciphertext: encryptWebhookSecret(
+          secret,
+          key,
+          webhook.id,
+          webhook.organizationId,
+        ),
+        expires_at: new Date(NOW.add({ hours: 1 }).epochMilliseconds),
+      })
+      .execute()
+
+    let sent: WebhookRequest | undefined
+    await deliverWebhook(
+      deps(async (request) => {
+        sent = request
+        return 204
+      }),
+      delivery.id,
+      signal(),
+    )
+    expectSigningKeys(sent, secret)
+  })
+
+  it.each([
+    { boundary: 'at', offsetMs: 0 },
+    { boundary: '1 ms after', offsetMs: 1 },
+  ])('stops dual signing and deletes the previous key $boundary expiry', async ({ offsetMs }) => {
     const { delivery, ctx, webhook, secret } = await captured()
     const rotation = await rotateWebhookSecret(ctx, settings, webhook.id, { gracePeriodHours: 1 })
     const end = NOW.add({ hours: 1 })
@@ -825,7 +871,7 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
     expectSigningKeys(requests[0], rotation.secret, secret)
     expect(await graceRows()).toHaveLength(1)
 
-    now = end
+    now = end.add({ milliseconds: offsetMs })
     await deliverWebhook(send, delivery.id, signal(), 2)
     expectSigningKeys(requests[1], rotation.secret)
     expect(requests[0]?.headers['webhook-id']).toBe(requests[1]?.headers['webhook-id'])
@@ -840,6 +886,81 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
       { action: 'webhook.secret_grace_ended', actor_type: 'system', details: {} },
     ])
   })
+
+  it.each(['rotate', 'end grace'] as const)(
+    'uses the committed keys when %s wins the endpoint lock while the delivery row is locked',
+    async (operation) => {
+      const { delivery, ctx, webhook, secret } = await captured()
+      const firstRotation = await rotateWebhookSecret(ctx, settings, webhook.id, {
+        gracePeriodHours: 24,
+      })
+      const endpointLocked = Promise.withResolvers<void>()
+      const releaseEndpoint = Promise.withResolvers<void>()
+      const lockedContext = {
+        ...ctx,
+        authorizeOrganizationWrite: async () => {
+          endpointLocked.resolve()
+          await releaseEndpoint.promise
+        },
+      }
+      const client = await testDb.pool.connect()
+      const requests: WebhookRequest[] = []
+      let change: Promise<{ secret: string } | null> | undefined
+      let send: Promise<void> | undefined
+      try {
+        await client.query('BEGIN')
+        await client.query('SELECT id FROM webhook_deliveries WHERE id = $1 FOR UPDATE', [
+          delivery.id,
+        ])
+        change =
+          operation === 'rotate'
+            ? rotateWebhookSecret(lockedContext, settings, webhook.id, { gracePeriodHours: 24 })
+            : endWebhookSecretGrace(lockedContext, webhook.id).then(() => null)
+        await Promise.race([endpointLocked.promise, change])
+        send = deliverWebhook(
+          deps(async (request) => {
+            requests.push(request)
+            return 204
+          }),
+          delivery.id,
+          signal(),
+        )
+        await waitForBlocked('%from "webhooks"%for share%')
+        releaseEndpoint.resolve()
+        await change
+        await waitForBlocked('%from "webhook_deliveries"%for update%')
+        expect(requests).toHaveLength(0)
+      } finally {
+        releaseEndpoint.resolve()
+        try {
+          await client.query('ROLLBACK')
+        } finally {
+          client.release()
+          await Promise.all([change, send])
+        }
+      }
+
+      expect(requests).toHaveLength(1)
+      const rotation = await change
+      if (rotation) expectSigningKeys(requests[0], rotation.secret, firstRotation.secret)
+      else expectSigningKeys(requests[0], firstRotation.secret)
+      const grace = await db
+        .selectFrom('webhook_secret_graces')
+        .select('previous_secret_ciphertext')
+        .where('webhook_id', '=', webhook.id)
+        .executeTakeFirst()
+      if (rotation) {
+        if (!grace) throw new Error('Missing webhook secret grace')
+        const previous = decryptWebhookSecret(
+          grace.previous_secret_ciphertext,
+          key,
+          webhook.id,
+          webhook.organizationId,
+        )
+        expect(previous === firstRotation.secret && previous !== secret).toBe(true)
+      } else expect(grace).toBeUndefined()
+    },
+  )
 
   it('cleans up expired grace without a delivery and audits the deletion once', async () => {
     const { ctx, webhook } = await fixture()

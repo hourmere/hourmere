@@ -6,19 +6,30 @@ import {
   type BookingNotifier,
   cancelGroupOccurrence,
   cancelHostBooking,
+  cancelHostBookingSeries,
   cancelManagedBooking,
+  cancelManagedBookingSeries,
+  DEFAULT_PAGE_SIZE,
+  DomainError,
   exportBookingsCsv,
   getGroupOccurrenceAttendees,
-  getHostBookingDetail,
+  getHostBookingCalendarReplyDetail,
+  getHostBookingSeries,
   getManagedBookingDetails,
+  getManagedBookingSeries,
   LOCATION_KINDS,
   listBookingAttendeeNoShows,
+  listBookingSeries,
   listHostBookingSlots,
   listHostBookings,
-  listManagedSlots,
   MAX_PAGE_SIZE,
+  MAX_RECURRING_OCCURRENCES,
   MAX_SEARCH_LENGTH,
   MAX_SLOT_RANGE_DAYS,
+  type ManagedBookingMutationSelector,
+  type ManagedBookingSelector,
+  type ManagedSlotRead,
+  MIN_RECURRING_OCCURRENCES,
   type PublicContext,
   RescheduleRequestNoteSchema,
   ResponsesSchema,
@@ -28,14 +39,15 @@ import {
   resolveBookingOrganization,
   type ServiceContext,
   setAttendeeNoShow,
+  withManagedSlots,
 } from '@hourmere/scheduling'
-import type { MiddlewareHandler } from 'hono'
+import type { HonoRequest, MiddlewareHandler } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import type { CallerEnv } from '../caller.ts'
 import { localeDescription } from '../i18n/locale-description.ts'
 import { authenticated, ErrorBody, json, Question, type RouteModule } from '../openapi.ts'
 import { createRateLimiter, PUBLIC_RATE_LIMITS, type RateLimit, rateLimit } from '../rate-limit.ts'
-import { publicBookingAuditOrigin } from '../rest-scopes.ts'
+import { credentialBoundBookingOrigin, publicBookingAuditOrigin } from '../rest-scopes.ts'
 import { restTeamReadAccess } from '../sso-read-routes.ts'
 import { requireTeamRead } from '../sso-team-reads.ts'
 import { bookingWriteAccess, EXPECTED_ORGANIZATION_HEADER } from '../team-management.ts'
@@ -147,6 +159,17 @@ export const Responses = ResponsesSchema.openapi('Responses', {
 export const Booking = z
   .object({
     id: z.uuid(),
+    series: z
+      .object({
+        id: z.uuid(),
+        ordinal: z.int().min(1),
+        count: z.int().min(2),
+      })
+      .nullable()
+      .openapi({
+        description:
+          'The recurring series ID, stable 1-based occurrence ordinal and original occurrence count. A rescheduled successor keeps the same series metadata. Null for ordinary and imported bookings.',
+      }),
     eventTypeId: z.uuid().nullable(),
     status: z.enum(['confirmed', 'cancelled']),
     groupSlotId: z.uuid().optional().openapi({
@@ -287,14 +310,41 @@ const BookingPayment = z.object({
   }),
 })
 
-export const HostBooking = Booking.extend({
+export const HostBookingCore = Booking.extend({
   payment: BookingPayment.extend({ stripeDashboardUrl: z.url().optional() }).optional(),
   routing: BookingRouting.optional().openapi({
     description: 'The original stored routing provenance and question and answer snapshots.',
   }),
+})
+
+const HostBookingAttendee = Attendee.extend({
+  calendarReply: z
+    .object({
+      status: z.enum(['accepted', 'declined', 'tentative']),
+      repliedAt: Instant.openapi({ description: 'Trusted receipt time of the recorded reply.' }),
+    })
+    .nullable()
+    .openapi({
+      description: 'Calendar RSVP intent. Null when unavailable or no reply is recorded.',
+    }),
+}).openapi('HostBookingAttendee')
+
+export const HostBooking = HostBookingCore.extend({
+  attendees: z
+    .array(HostBookingAttendee)
+    .openapi({ description: 'The invitee first, then guests' }),
+  calendarRepliesEnabled: z.literal(true).optional().openapi({
+    description: 'Present when the caller can see calendar replies for this invitation revision.',
+  }),
 }).openapi('HostBooking')
 
+const SeriesMemberLinkState = z.enum(['none', 'pending', 'ready', 'failed'])
+
 export const ManagedBooking = Booking.extend({
+  linkState: SeriesMemberLinkState.optional().openapi({
+    description:
+      'Series-mode reads report the selected occurrence’s conference link state for the recipient. Guests see none for failed links.',
+  }),
   branding: PublicBranding.optional(),
   payment: BookingPayment.optional(),
   eventType: z
@@ -351,7 +401,7 @@ export const BookingWithToken = z
     booking: Booking,
     manageToken: z.string().nullable().openapi({
       description:
-        "The invitee's own manage token, sent as X-Manage-Token to /api/v1/bookings/manage. Returned once on creation or an invitee reschedule; creation replays and host reschedules return null. A host reschedule transfers the existing hash to the successor so the invitee's original token keeps working; an invitee reschedule leaves the old token on the cancelled booking. Emails carry their own tokens that follow the chain.",
+        "The invitee's own manage token, sent as X-Manage-Token to /api/v1/bookings/manage. Returned once on creation or a single-booking invitee reschedule. Series-mode moves, creation replays and host reschedules return null. A host reschedule transfers the existing hash to the successor so the invitee's original token keeps working; an invitee reschedule leaves the old token on the cancelled booking. Emails carry their own tokens that follow the chain.",
     }),
   })
   .openapi('BookingWithToken')
@@ -459,6 +509,150 @@ export const BookingPage = z
   })
   .openapi('BookingPage')
 
+export const BookingSeriesSummary = z
+  .object({
+    seriesId: z.uuid(),
+    eventTypeId: z.uuid().nullable(),
+    revision: z.string().openapi({ description: 'Decimal series revision' }),
+    timeZone: z.string().openapi({ description: 'Governing IANA time zone' }),
+    count: z.number().int().min(MIN_RECURRING_OCCURRENCES).max(MAX_RECURRING_OCCURRENCES),
+    createdAt: Instant,
+  })
+  .openapi('BookingSeriesSummary')
+
+export const BookingSeriesPage = z
+  .object({
+    data: z.array(BookingSeriesSummary).max(MAX_PAGE_SIZE),
+    nextAfter: z.uuid().nullable().openapi({
+      description: 'Pass as after to get the next page. Null on the last page.',
+    }),
+  })
+  .openapi('BookingSeriesPage')
+
+const BookingSeriesOccurrence = z
+  .object({
+    id: z.uuid().openapi({ description: 'Stable occurrence identifier' }),
+    ordinal: z.number().int().min(1).max(MAX_RECURRING_OCCURRENCES),
+    bookingId: z.uuid().openapi({ description: 'Current booking at this ordinal' }),
+    title: z.string(),
+    start: Instant,
+    end: Instant,
+    status: z.enum(['confirmed', 'cancelled']),
+    updatedSeparately: z.boolean(),
+    linkState: SeriesMemberLinkState,
+    location: BookingLocation.nullable(),
+  })
+  .openapi('BookingSeriesOccurrence', {
+    description:
+      'For a confirmed occurrence with a ready automatic conference, hosts and bookers receive the current join URL in location, including after it starts. Guest locations omit automatic Teams URLs and collected invitee phone numbers. Guests see none for failed link states.',
+  })
+
+export const BookingSeriesDetail = BookingSeriesSummary.extend({
+  access: z.enum(['host', 'booker', 'guest']),
+  occurrences: z.array(BookingSeriesOccurrence).max(MAX_RECURRING_OCCURRENCES),
+}).openapi('BookingSeriesDetail')
+
+export const CancelBookingSeriesBody = z
+  .strictObject({
+    scope: z.enum(['all', 'following']).openapi({
+      description:
+        'Select all occurrences or start at the given ordinal and include later ordinals.',
+    }),
+    fromOrdinal: BookingSeriesOccurrence.shape.ordinal.optional().openapi({
+      description:
+        'The first immutable ordinal to select. Required for following and omitted for all.',
+    }),
+    expectedRevision: z
+      .string()
+      .regex(/^\d{1,19}$/)
+      .openapi({
+        description: 'The decimal revision from the last series read.',
+      }),
+    reason: CancelBody.shape.reason,
+  })
+  .openapi('CancelBookingSeries')
+
+function memberMutationBody<Shape extends z.ZodRawShape>(shape: Shape) {
+  return z
+    .strictObject({
+      ...shape,
+      // Resolve malformed ordinals as missing members, like the series-mode manage reads.
+      ordinal: z.unknown().optional().openapi({
+        type: 'integer',
+        minimum: 1,
+        maximum: MAX_RECURRING_OCCURRENCES,
+      }),
+      expectedRevision: CancelBookingSeriesBody.shape.expectedRevision.optional(),
+    })
+    .openapi({
+      oneOf: [
+        {
+          // Neither property is nullable in the outer object, so this branch permits only omission.
+          properties: { ordinal: { type: 'null' }, expectedRevision: { type: 'null' } },
+        },
+        {
+          properties: { ordinal: { type: 'integer' }, expectedRevision: { type: 'string' } },
+          required: ['ordinal', 'expectedRevision'],
+        },
+      ],
+    })
+}
+
+const MemberCancelBody = memberMutationBody(ManagedCancelBody.shape)
+const MemberRescheduleBody = memberMutationBody(ManagedRescheduleBody.shape)
+
+function manageMutationSelector(
+  req: HonoRequest,
+  body: { ordinal?: unknown; expectedRevision?: string | undefined },
+): ManagedBookingMutationSelector {
+  const occurrenceToken = req.header('x-manage-token')
+  const seriesManageToken = req.header('x-series-manage-token')
+  if (
+    occurrenceToken !== undefined &&
+    (seriesManageToken !== undefined ||
+      body.ordinal !== undefined ||
+      body.expectedRevision !== undefined)
+  )
+    throw new DomainError('invalid', 'invalid_request')
+  if (seriesManageToken === undefined) return occurrenceToken
+  const ordinal = BookingSeriesOccurrence.shape.ordinal.safeParse(body.ordinal)
+  if (!ordinal.success) throw new DomainError('not_found', 'booking_not_found', 'No such booking')
+  if (body.expectedRevision === undefined) throw new DomainError('invalid', 'invalid_request')
+  return { seriesManageToken, ordinal: ordinal.data, expectedRevision: body.expectedRevision }
+}
+
+const BookingSeriesCancellationMember = BookingSeriesOccurrence.pick({
+  id: true,
+  ordinal: true,
+  bookingId: true,
+  start: true,
+  end: true,
+  status: true,
+}).openapi('BookingSeriesCancellationMember')
+
+export const BookingSeriesCancellation = z
+  .object({
+    seriesId: z.uuid(),
+    revision: BookingSeriesSummary.shape.revision,
+    replayed: z.boolean(),
+    affected: z.array(BookingSeriesCancellationMember).max(MAX_RECURRING_OCCURRENCES),
+    unchanged: z.array(BookingSeriesCancellationMember).max(MAX_RECURRING_OCCURRENCES),
+  })
+  .openapi('BookingSeriesCancellation')
+
+export const ListBookingSeriesQuery = z.object({
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_PAGE_SIZE)
+    .optional()
+    .openapi({
+      description: `Page size, 1–${MAX_PAGE_SIZE} (default ${DEFAULT_PAGE_SIZE})`,
+    }),
+  after: z.uuid().optional().openapi({ description: 'nextAfter from the previous page' }),
+})
+
 /** Filters and paging for the host's bookings (GET /api/v1/bookings, MCP list_bookings). */
 export const ListBookingsQuery = z.object({
   order: z.enum(['asc', 'desc']).optional().openapi({
@@ -501,8 +695,66 @@ const ManageToken = z.object({
       "The invitee's secret: the `manageToken` the booking API returned, or the `token` in a link from a booking email (https://<app>/booking#token=…). A missing or unknown token gets 404 `booking_not_found`. After an invitee reschedule, the previous response token shows the cancelled booking; a host reschedule transfers that token's hash to the successor so it keeps working. Email tokens always follow the reschedule chain.",
   }),
 })
-const manageNotFound = error('Missing or unknown manage token (`booking_not_found`)')
+const ManageMutationHeaders = ManageToken.extend({
+  'x-series-manage-token': z.string().optional().openapi({
+    description:
+      'Private primary booker capability. Supply ordinal and expectedRevision in the body and omit X-Manage-Token.',
+  }),
+})
+const SeriesManageToken = z.object({
+  'x-series-manage-token': z.string().optional().openapi({
+    description:
+      'Private booker token returned on series creation or booker/guest token from a series email. A missing or unknown token returns 404 series_not_found.',
+  }),
+})
+function manageReadSelector(req: HonoRequest): ManagedBookingSelector {
+  const occurrenceToken = req.header('x-manage-token')
+  const seriesManageToken = req.header('x-series-manage-token')
+  if (occurrenceToken !== undefined && seriesManageToken !== undefined)
+    throw new DomainError('invalid', 'invalid_request')
+
+  const ordinals = req.queries('ordinal')
+  if (occurrenceToken !== undefined && !ordinals) return occurrenceToken
+  const ordinal = ordinals?.length === 1 ? ordinals[0] : undefined
+  if (seriesManageToken !== undefined && ordinal && /^[1-9]\d*$/.test(ordinal))
+    return { seriesManageToken, ordinal: Number(ordinal) }
+  throw new DomainError('not_found', 'booking_not_found', 'No such booking')
+}
+const ManageReadHeaders = ManageToken.extend({
+  'x-series-manage-token': z.string().optional().openapi({
+    description:
+      'Private booker or guest capability for a series. Supply the ordinal query parameter with this header.',
+  }),
+})
+const SeriesMemberQuery = z.object({
+  // The capability selector handles malformed and repeated ordinals with the same 404 as an unknown member.
+  ordinal: z.unknown().optional().openapi({
+    type: 'integer',
+    minimum: 1,
+    maximum: MAX_RECURRING_OCCURRENCES,
+    description:
+      'Stable occurrence number within the authorized series, starting at 1. Required with X-Series-Manage-Token.',
+  }),
+})
+export const RECURRING_BOOKING_ADMISSION_DESCRIPTION =
+  'New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless.'
+
+const manageReadSelectorDescription = `Send one capability header. X-Manage-Token selects an ordinary booking or occurrence. X-Series-Manage-Token with ordinal selects the current booking for that occurrence, including after a move. Both headers together return 400 invalid_request. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION}`
+const manageReadNotFound = error(
+  'Missing or unknown capability, or missing, invalid or inaccessible series ordinal (`booking_not_found`)',
+)
+export const SeriesCancellationKey = z.string().openapi({
+  description: 'A fresh random key for each cancellation. Retry with the same key and input.',
+  minLength: 1,
+  maxLength: 255,
+  pattern: '^[\\x21-\\x7e]{1,255}$',
+})
+const seriesManageSecurity: Record<string, string[]>[] = [{}, { apiKey: [] }]
+const manageMutationNotFound = error(
+  'Missing or unknown capability, guest capability, or unavailable series ordinal (`booking_not_found`)',
+)
 const rateLimited = error('Too many requests from this address (`rate_limited`); see Retry-After')
+const seriesNotFound = error('No accessible booking series (`series_not_found`)')
 const hostNotFound = error(
   'No such booking among those the caller hosts in this organization (`booking_not_found`)',
 )
@@ -520,6 +772,14 @@ const invalidId = error('The id is not a UUID (`invalid_request`)')
 const invalidCancel = error(
   'Invalid request (`invalid_request`), or a reason over 1000 characters or with control characters (`invalid_reason`)',
 )
+const invalidSeriesCancel = error(
+  'Invalid request, request key, selection or reason (`invalid_request`, `invalid_idempotency_key`, `invalid_series_scope`, `invalid_reason`)',
+)
+const seriesCancelResult = {
+  description: 'Affected and unchanged visible occurrences and the current series revision',
+  content: json(BookingSeriesCancellation),
+}
+const seriesCancelBehavior = `Atomically cancels eligible confirmed occurrences that have not started. Following is determined by immutable ordinals. A no-op advances the revision without sending mail. Exact retries reuse the saved affected IDs and return current state. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION}`
 
 export interface BookingRoutesDeps {
   db: Db
@@ -591,10 +851,21 @@ export function bookingRoutes({
   const hostManageLimit = hostLimit(hostRateLimits.manage ?? PUBLIC_RATE_LIMITS.manage)
   const hostSlotsLimit = hostLimit(hostRateLimits.slots ?? PUBLIC_RATE_LIMITS.slots)
 
-  return ({ app, caller, scimResourcesEnabled }) => {
+  return ({ app, caller, scimResourcesEnabled, calendarRepliesEnabled }) => {
     const publicContext: PublicContext = scimResourcesEnabled
       ? { ...publicDeps, scimResourcesEnabled: true }
       : publicDeps
+    type SlotReadEnv = { Variables: { managedSlots: ManagedSlotRead } }
+    const selectSlotMember = createMiddleware<SlotReadEnv>(async (c, next) => {
+      await withManagedSlots(publicContext, manageReadSelector(c.req), async (list) => {
+        c.set('managedSlots', list)
+        await next()
+      })
+    })
+    const readSlots: [MiddlewareHandler<SlotReadEnv>, typeof selectSlotMember] = [
+      manageSlotsLimit,
+      selectSlotMember,
+    ]
     // Tuples preserve caller's principal type through createRoute's middleware inference.
     const hostManage: [typeof caller, MiddlewareHandler<CallerEnv>] = [caller, hostManageLimit]
     const hostSlots: [typeof caller, MiddlewareHandler<CallerEnv>] = [caller, hostSlotsLimit]
@@ -616,6 +887,189 @@ export function bookingRoutes({
       authorizeOrganizationWrite: bookingWriteAccess(principal, expectedOrganizationId),
       ...(scimResourcesEnabled && { scimResourcesEnabled }),
     })
+
+    app.openapi(
+      createRoute({
+        method: 'get',
+        path: '/api/v1/booking-series',
+        operationId: 'listBookingSeries',
+        summary: 'List hosted series',
+        description: `Lists series hosted by the caller in their current organization, ordered by descending series ID. API keys require read, bookings or full scope. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION}`,
+        security: authenticated,
+        middleware: caller,
+        request: { query: ListBookingSeriesQuery },
+        responses: {
+          200: { description: 'A page of series summaries', content: json(BookingSeriesPage) },
+          400: error('Invalid page size or cursor (`invalid_request`)'),
+          401: unauthorized,
+          429: keyRateLimited,
+        },
+      }),
+      async (c) =>
+        c.json(await listBookingSeries(context(c.var.principal), c.req.valid('query')), 200),
+    )
+
+    // Register the literal manage path before the authenticated series ID route.
+    app.openapi(
+      createRoute({
+        method: 'get',
+        path: '/api/v1/booking-series/manage',
+        operationId: 'getManagedBookingSeries',
+        summary: 'Read a series by token',
+        description: `A valid booker or guest capability in X-Series-Manage-Token is required. An optional bearer API key requires read, bookings or full scope and cannot substitute for the token. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION}`,
+        security: seriesManageSecurity,
+        middleware: manageLimit,
+        request: { headers: SeriesManageToken },
+        responses: {
+          200: {
+            description: 'The series and its current members',
+            content: json(BookingSeriesDetail),
+          },
+          401: unauthorized,
+          404: seriesNotFound,
+          429: {
+            ...rateLimited,
+            headers: { 'Retry-After': { schema: { type: 'integer', minimum: 1 } } },
+          },
+        },
+      }),
+      async (c) => {
+        const series = await getManagedBookingSeries(
+          publicContext,
+          c.req.valid('header')['x-series-manage-token'],
+        )
+        return c.json(series, 200)
+      },
+    )
+
+    app.openapi(
+      createRoute({
+        method: 'get',
+        path: '/api/v1/booking-series/{id}',
+        operationId: 'getHostBookingSeries',
+        summary: 'Read a hosted series',
+        description: `A current host in the series organization can read the series and the current members they host. API keys require read, bookings or full scope. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION}`,
+        security: authenticated,
+        middleware: caller,
+        request: { params: z.object({ id: z.string().openapi({ description: 'Series UUID' }) }) },
+        responses: {
+          200: {
+            description: 'The series and its current members',
+            content: json(BookingSeriesDetail),
+          },
+          401: unauthorized,
+          404: seriesNotFound,
+          429: keyRateLimited,
+        },
+      }),
+      async (c) =>
+        c.json(await getHostBookingSeries(context(c.var.principal), c.req.valid('param').id), 200),
+    )
+
+    app.openapi(
+      createRoute({
+        method: 'post',
+        path: '/api/v1/booking-series/manage/cancel',
+        operationId: 'cancelManagedBookingSeries',
+        summary: 'Cancel a series with the primary booker capability',
+        description: `${seriesCancelBehavior} Supply the private primary booker capability in X-Series-Manage-Token. Guest capabilities cannot cancel. An optional bearer API key requires bookings or full scope and cannot substitute for the capability. The entire action fails if a selected upcoming occurrence has passed its booker cancellation deadline.`,
+        security: seriesManageSecurity,
+        middleware: manageLimit,
+        request: {
+          headers: z.object({
+            'x-series-manage-token': z.string().optional().openapi({
+              description:
+                'Private primary booker capability. A missing or unauthorized capability returns 404 series_not_found.',
+            }),
+            'idempotency-key': SeriesCancellationKey,
+          }),
+          body: { content: json(CancelBookingSeriesBody), required: true },
+        },
+        responses: {
+          200: seriesCancelResult,
+          400: invalidSeriesCancel,
+          401: unauthorized,
+          404: seriesNotFound,
+          409: error(
+            'Series revision changed (`series_changed`), key reused with different input (`idempotency_key_reused`), or a selected occurrence reached the booker cancellation deadline (`booking_cancel_deadline_passed`)',
+          ),
+          429: {
+            ...rateLimited,
+            headers: { 'Retry-After': { schema: { type: 'integer', minimum: 1 } } },
+          },
+        },
+      }),
+      async (c) => {
+        const headers = c.req.valid('header')
+        return c.json(
+          await cancelManagedBookingSeries(
+            publicContext,
+            headers['x-series-manage-token'] ?? '',
+            { ...c.req.valid('json'), idempotencyKey: headers['idempotency-key'] },
+            credentialBoundBookingOrigin(c),
+          ),
+          200,
+        )
+      },
+      (result, c) => {
+        if (!result.success)
+          return c.json(
+            { error: result.target === 'header' ? 'invalid_idempotency_key' : 'invalid_request' },
+            400,
+          )
+      },
+    )
+
+    app.openapi(
+      createRoute({
+        method: 'post',
+        path: '/api/v1/booking-series/{id}/cancel',
+        operationId: 'cancelHostBookingSeries',
+        summary: 'Cancel a hosted series',
+        description: `${seriesCancelBehavior} The caller must host every targeted occurrence in the acting organization. Hosts can cancel after the booker cancellation deadline. API keys require bookings or full scope.`,
+        security: authenticated,
+        middleware: hostManage,
+        request: {
+          params: z.object({ id: z.string().openapi({ description: 'Series UUID' }) }),
+          headers: ExpectedOrganizationHeaders.extend({
+            'idempotency-key': SeriesCancellationKey,
+          }),
+          body: { content: json(CancelBookingSeriesBody), required: true },
+        },
+        responses: {
+          200: seriesCancelResult,
+          400: invalidSeriesCancel,
+          401: unauthorized,
+          403: crossOrigin,
+          404: seriesNotFound,
+          409: error(
+            'Series revision changed (`series_changed`), key reused with different input (`idempotency_key_reused`), or browser organization context changed (`organization_context_changed`)',
+          ),
+          429: {
+            ...hostRateLimited,
+            headers: { 'Retry-After': { schema: { type: 'integer', minimum: 1 } } },
+          },
+        },
+      }),
+      async (c) => {
+        const headers = c.req.valid('header')
+        return c.json(
+          await cancelHostBookingSeries(
+            context(c.var.principal, headers['x-expected-organization-id']),
+            c.req.valid('param').id,
+            { ...c.req.valid('json'), idempotencyKey: headers['idempotency-key'] },
+          ),
+          200,
+        )
+      },
+      (result, c) => {
+        if (!result.success)
+          return c.json(
+            { error: result.target === 'header' ? 'invalid_idempotency_key' : 'invalid_request' },
+            400,
+          )
+      },
+    )
 
     app.openapi(
       createRoute({
@@ -902,23 +1356,22 @@ export function bookingRoutes({
       createRoute({
         method: 'get',
         path: '/api/v1/bookings/manage',
-        summary: "The booking behind an invitee's manage token",
+        summary: 'Read a booking with an occurrence or series capability',
+        description: `${manageReadSelectorDescription} Series guests see only their own attendee record and permitted location details.`,
         middleware: manageLimit,
-        request: { headers: ManageToken },
+        request: { headers: ManageReadHeaders, query: SeriesMemberQuery },
         responses: {
           200: {
             description: 'The booking, with its event type, hosts and any saved routing answers',
             content: json(ManagedBooking),
           },
-          404: manageNotFound,
+          400: error('Both capability headers supplied (`invalid_request`)'),
+          404: manageReadNotFound,
           429: rateLimited,
         },
       }),
       async (c) => {
-        const booking = await getManagedBookingDetails(
-          publicContext,
-          c.req.valid('header')['x-manage-token'],
-        )
+        const booking = await getManagedBookingDetails(publicContext, manageReadSelector(c.req))
         return c.json(booking, 200)
       },
     )
@@ -928,11 +1381,11 @@ export function bookingRoutes({
         method: 'get',
         path: '/api/v1/bookings/manage/slots',
         summary: 'Times the booking can move to',
-        description: `The slots the booking behind the manage token can be rescheduled to, fully inside [start, end]: its event type's slots with the booking itself ignored, so they may overlap its current time. Paid bookings keep their original duration. The same range limits as public slots (at most ${MAX_SLOT_RANGE_DAYS} days).`,
-        middleware: manageSlotsLimit,
+        description: `${manageReadSelectorDescription} Series guest capabilities return 404 booking_not_found. Returns slots fully inside [start, end] with the booking itself ignored, so they may overlap its current time. Paid bookings keep their original duration. The same range limits as public slots (at most ${MAX_SLOT_RANGE_DAYS} days).`,
+        middleware: readSlots,
         request: {
-          headers: ManageToken,
-          query: SlotRange,
+          headers: ManageReadHeaders,
+          query: SlotRange.extend(SeriesMemberQuery.shape),
         },
         responses: {
           200: {
@@ -940,9 +1393,9 @@ export function bookingRoutes({
             content: json(z.object({ data: z.array(Slot) })),
           },
           400: error(
-            'Invalid parameters (`invalid_request`), a length outside the allowed list (`invalid_duration`), end not after start (`invalid_range`), or a range that is too long (`range_too_long`)',
+            'Both capability headers supplied or invalid parameters (`invalid_request`), a length outside the allowed list (`invalid_duration`), end not after start (`invalid_range`), or a range that is too long (`range_too_long`)',
           ),
-          404: manageNotFound,
+          404: manageReadNotFound,
           409: error(
             'Already cancelled (`booking_cancelled`), the invitee reschedule limit is reached (`booking_reschedule_limit`), the reschedule deadline of the booking, or its cancel deadline, has passed (`booking_reschedule_deadline_passed`), already started (`booking_in_past`), the event type no longer takes bookings (`event_type_unavailable`) or the booking has no host (`booking_has_no_host`)',
           ),
@@ -951,15 +1404,11 @@ export function bookingRoutes({
       }),
       async (c) => {
         const { start, end, durationMinutes } = c.req.valid('query')
-        const slots = await listManagedSlots(
-          publicContext,
-          c.req.valid('header')['x-manage-token'],
-          {
-            start: Temporal.Instant.from(start),
-            end: Temporal.Instant.from(end),
-            durationMinutes,
-          },
-        )
+        const slots = await c.var.managedSlots({
+          start: Temporal.Instant.from(start),
+          end: Temporal.Instant.from(end),
+          durationMinutes,
+        })
         return c.json({ data: slots }, 200)
       },
     )
@@ -969,31 +1418,29 @@ export function bookingRoutes({
         method: 'post',
         path: '/api/v1/bookings/manage/cancel',
         operationId: 'cancelManagedBooking',
-        summary: 'Cancel with the manage token',
-        description:
-          'Cancelling a paid booking requests a full refund. When answering a host request, pass pendingReschedule.id as rescheduleRequestId. Repeating cancellation returns the cancelled booking without changing the saved reason. A request already answered by a pick, replaced request or expired pending request returns reschedule_request_changed. Without that request ID, retrying a cancelled booking returns booking_cancelled.',
+        summary: 'Cancel one booking with an occurrence or series capability',
+        description: `With X-Manage-Token, cancels the booking selected by that token. With the primary booker’s X-Series-Manage-Token, supply the occurrence ordinal and the latest expectedRevision in the body. This cancels only its current booking, advances the series revision once and sends the ordinary occurrence notification. Guest capabilities return 404 booking_not_found. Both headers together return 400 invalid_request. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION} Cancelling a paid booking requests a full refund. When answering a host request, pass pendingReschedule.id as rescheduleRequestId. Replaying that cancellation returns the cancelled booking with its original reason, even if the series revision has since changed. A picked, replaced or expired request returns reschedule_request_changed. Without that request ID, a stale series revision returns series_changed. An ordinary retry of a cancelled booking returns booking_cancelled.`,
         middleware: manageLimit,
         request: {
-          headers: ManageToken,
-          body: { content: json(ManagedCancelBody), required: false },
+          headers: ManageMutationHeaders,
+          body: { content: json(MemberCancelBody), required: false },
         },
         responses: {
           200: { description: 'The cancelled booking', content: json(Booking) },
           400: invalidCancel,
-          404: manageNotFound,
+          404: manageMutationNotFound,
           409: error(
-            "Already cancelled (`booking_cancelled`), already started (`booking_in_past`), the booking's cancel deadline has passed (`booking_cancel_deadline_passed`; the host can still cancel it), the answered `rescheduleRequestId` expired, was replaced or was already resolved (`reschedule_request_changed`; load the booking again), or, with an email's token, the meeting kept being rescheduled while the request waited (`booking_changed`; try again)",
+            "Series revision changed (`series_changed`), already cancelled (`booking_cancelled`), already started (`booking_in_past`), the booking's cancel deadline has passed (`booking_cancel_deadline_passed`; the host can still cancel it), the answered `rescheduleRequestId` expired, was replaced or was already resolved (`reschedule_request_changed`; load the booking again), or, with an email's token, the meeting kept being rescheduled while the request waited (`booking_changed`; try again)",
           ),
           429: rateLimited,
         },
       }),
       async (c) => {
-        const { reason, rescheduleRequestId } =
-          (c.req.valid('json') as z.infer<typeof ManagedCancelBody> | undefined) ?? {}
+        const body = c.req.valid('json') ?? {}
         const booking = await cancelManagedBooking(
           publicContext,
-          c.req.valid('header')['x-manage-token'],
-          { reason, rescheduleRequestId },
+          manageMutationSelector(c.req, body),
+          { reason: body.reason, rescheduleRequestId: body.rescheduleRequestId },
           publicBookingAuditOrigin(c),
         )
         return c.json(booking, 200)
@@ -1005,19 +1452,18 @@ export function bookingRoutes({
         method: 'post',
         path: '/api/v1/bookings/manage/reschedule',
         operationId: 'rescheduleManagedBooking',
-        summary: 'Reschedule with the manage token',
-        description:
-          'Cancels the booking and books the new time in one step. The new time may overlap the old one. A paid booking keeps its duration and payment without another charge or a refund. Returns the new booking and its manage token. Invitee moves are limited across the entire chain (default five); reaching the instance limit returns 409 `booking_reschedule_limit`, while cancellation stays available. Host moves do not consume that limit. When answering a host request, pass pendingReschedule.id as rescheduleRequestId: an identical pick replay returns the saved successor with manageToken null; a changed answer, replaced request or expired request returns reschedule_request_changed. Without that request ID, the token returned for the old booking shows the cancelled booking, so a retry after a lost response gets 409 `booking_cancelled`; tokens from booking emails open the new booking (and would move it again). Group seats require an Idempotency-Key; an exact replay returns the same successor seat without a new manage token.',
+        summary: 'Reschedule one booking with an occurrence or series capability',
+        description: `Cancels the booking and books the new time in one step. The new time may overlap the old one. A paid booking keeps its duration and payment without another charge or a refund. With X-Manage-Token, returns the new booking and its manage token. With the primary booker’s X-Series-Manage-Token, supply the occurrence ordinal and the latest expectedRevision in the body. This moves only that occurrence, advances the series revision and returns manageToken null. Guest capabilities return 404 booking_not_found. Both headers together return 400 invalid_request. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION} Invitee moves are limited across the entire chain (default five); reaching the instance limit returns 409 \`booking_reschedule_limit\`, while cancellation stays available. Host moves do not consume that limit. When answering a host request, pass pendingReschedule.id as rescheduleRequestId: an identical pick replay returns the saved successor with manageToken null even if its expectedRevision is now stale; a changed answer, replaced request or expired request returns reschedule_request_changed. Without that request ID, a stale series revision returns 409 series_changed. In single-booking mode the token returned for the old booking shows the cancelled booking, so a retry after a lost response gets 409 \`booking_cancelled\`; tokens from booking emails open the new booking (and would move it again). Group seats require an Idempotency-Key; an exact replay returns the same successor seat without a new manage token.`,
         middleware: manageLimit,
         request: {
-          headers: ManageToken.extend({
+          headers: ManageMutationHeaders.extend({
             'idempotency-key': z.string().optional().openapi({
               description:
                 'Required for group-seat moves. Reuse the same key and request after a lost response; replay returns the same seat without recovering its manage token.',
             }),
           }),
           body: {
-            content: json(ManagedRescheduleBody),
+            content: json(MemberRescheduleBody),
             required: true,
           },
         },
@@ -1026,21 +1472,22 @@ export function bookingRoutes({
           400: error(
             'Invalid request (`invalid_request`) or length outside the allowed list (`invalid_duration`)',
           ),
-          404: manageNotFound,
+          404: manageMutationNotFound,
           409: error(
-            "Already cancelled (`booking_cancelled`), the invitee reschedule limit is reached (`booking_reschedule_limit`), the booking's reschedule deadline, or its cancel deadline, has passed (`booking_reschedule_deadline_passed`; the host can still move it), already started (`booking_in_past`), without a host (`booking_has_no_host`), the event type no longer takes bookings (`event_type_unavailable`), the time is not offered (`slot_unavailable`, `slot_taken`), the answered `rescheduleRequestId` expired, was replaced or was already resolved (`reschedule_request_changed`; load the booking again), or, with an email's token, the meeting kept being rescheduled while the request waited (`booking_changed`; try again)",
+            "Series revision changed (`series_changed`), already cancelled (`booking_cancelled`), the invitee reschedule limit is reached (`booking_reschedule_limit`), the booking's reschedule deadline, or its cancel deadline, has passed (`booking_reschedule_deadline_passed`; the host can still move it), already started (`booking_in_past`), without a host (`booking_has_no_host`), the event type no longer takes bookings (`event_type_unavailable`), the time is not offered (`slot_unavailable`, `slot_taken`), the answered `rescheduleRequestId` expired, was replaced or was already resolved (`reschedule_request_changed`; load the booking again), or, with an email's token, the meeting kept being rescheduled while the request waited (`booking_changed`; try again)",
           ),
           429: rateLimited,
         },
       }),
       async (c) => {
+        const body = c.req.valid('json')
         const result = await rescheduleManagedBooking(
           publicContext,
-          c.req.valid('header')['x-manage-token'],
+          manageMutationSelector(c.req, body),
           {
-            start: Temporal.Instant.from(c.req.valid('json').start),
-            durationMinutes: c.req.valid('json').durationMinutes,
-            rescheduleRequestId: c.req.valid('json').rescheduleRequestId,
+            start: Temporal.Instant.from(body.start),
+            durationMinutes: body.durationMinutes,
+            rescheduleRequestId: body.rescheduleRequestId,
             idempotencyKey: c.req.valid('header')['idempotency-key'],
           },
           publicBookingAuditOrigin(c),
@@ -1178,7 +1625,7 @@ export function bookingRoutes({
         operationId: 'exportBookingsCsv',
         summary: 'Download bookings as CSV',
         description:
-          'Personal owners keep the full column set with a browser session or read/full API key. Team owners/admins require a current verified browser session; API keys and OAuth cannot export teams. Team columns follow the team-admin read whitelist: no booking title, custom answers, location, source, created_at or host email addresses. A repeatable-read snapshot streams 100-row keyset pages; one export per organization across processes, one export per user per process, and BOOKING_EXPORT_MAX_CONCURRENT per process (default 2), a 30-second stalled-reader timeout and five-minute deadline. Required [from,to) start range at most 366 days. UTF-8 without BOM by default; bom=true supports Excel. Personal JSON answers retain stable question IDs. Contains personal data; keep downloaded files private.',
+          'Personal owners keep the full column set with a browser session or read/full API key. Personal exports end with series_id and series_ordinal, empty for ordinary and imported bookings. Team owners/admins require a current verified browser session; API keys and OAuth cannot export teams. Team columns follow the team-admin read whitelist: no booking title, custom answers, location, source, created_at or host email addresses. A repeatable-read snapshot streams 100-row keyset pages; one export per organization across processes, one export per user per process, and BOOKING_EXPORT_MAX_CONCURRENT per process (default 2), a 30-second stalled-reader timeout and five-minute deadline. Required [from,to) start range at most 366 days. UTF-8 without BOM by default; bom=true supports Excel. Personal JSON answers retain stable question IDs. Contains personal data; keep downloaded files private.',
         security: authenticated,
         middleware: caller,
         request: {
@@ -1193,7 +1640,7 @@ export function bookingRoutes({
               bom: z.enum(['true', 'false']).optional(),
               includeRoutingAnswers: z.enum(['true', 'false']).optional().openapi({
                 description:
-                  'Append routing provenance and saved answers to personal exports only. Requires routing forms to be enabled, which is the default. False is equivalent to omitting the option.',
+                  'Include routing provenance and saved answers before the final series columns in personal exports. Requires routing forms to be enabled, which is the default. False is equivalent to omitting the option.',
               }),
             })
             .strict(),
@@ -1287,7 +1734,7 @@ export function bookingRoutes({
         operationId: 'getBooking',
         summary: 'A booking the caller hosts',
         description:
-          'A current host in the booking organization can read the booking and any stored routing snapshot. API keys require read, bookings or full scope. Stored snapshots remain readable while routing forms are off.',
+          'A current host in the booking organization can read any stored routing snapshot and, when available, attendee calendar replies to the current invitation revision. API keys require read, bookings or full scope. Stored snapshots remain readable while routing forms are off.',
         security: authenticated,
         middleware: caller,
         request: { params: z.object({ id: z.uuid() }) },
@@ -1300,7 +1747,14 @@ export function bookingRoutes({
         },
       }),
       async (c) =>
-        c.json(await getHostBookingDetail(context(c.var.principal), c.req.valid('param').id), 200),
+        c.json(
+          await getHostBookingCalendarReplyDetail(
+            context(c.var.principal),
+            c.req.valid('param').id,
+            calendarRepliesEnabled,
+          ),
+          200,
+        ),
     )
 
     app.openapi(

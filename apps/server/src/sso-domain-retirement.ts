@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { Db } from '@hourmere/db'
 import { writeSsoAuditEvent } from '@hourmere/db/audit'
 import type { Mailer } from '@hourmere/mail'
+import { type MailSuppressionSettings, mailSuppressionReason } from '@hourmere/notifications'
 import { resolveSsoDomainTxt, SSO_TRANSPORT_LIMITS } from '@hourmere/outbound/sso'
 import { sql } from 'kysely'
 import { z } from 'zod'
@@ -183,7 +184,7 @@ export async function retireSsoDomain(deps: DomainRetirementDeps, challengeId: s
 
 /** Durable per-owner delivery; retrying may duplicate a delivery after an SMTP/commit crash. */
 export async function notifyDomainRetirement(
-  deps: DomainRetirementDeps & { mailer: Mailer },
+  deps: DomainRetirementDeps & MailSuppressionSettings & { mailer: Mailer },
   challengeId: string,
 ) {
   if (!uuid.safeParse(challengeId).success) throw invalid()
@@ -200,8 +201,9 @@ export async function notifyDomainRetirement(
     .where('delivered_at', 'is', null)
     .limit(100)
     .execute()
-  for (const item of pending)
-    await deps.db.transaction().execute(async (db) => {
+  let suppressed = false
+  for (const item of pending) {
+    const blocked = await deps.db.transaction().execute(async (db) => {
       const notice = await db
         .selectFrom('sso_domain_retirement_notifications')
         .selectAll()
@@ -227,6 +229,7 @@ export async function notifyDomainRetirement(
           sql<boolean>`'owner' = ANY(regexp_split_to_array(auth.member.role, '[[:space:]]*,[[:space:]]*'))`,
         )
         .executeTakeFirst()
+      if (owner?.emailVerified && (await mailSuppressionReason(db, deps, owner.email))) return true
       if (owner?.emailVerified)
         await deps.mailer.send(
           {
@@ -244,6 +247,8 @@ export async function notifyDomainRetirement(
         .where('user_id', '=', item.user_id)
         .execute()
     })
+    suppressed ||= blocked === true
+  }
   const remaining = await deps.db
     .selectFrom('sso_domain_retirement_notifications')
     .select('user_id')
@@ -251,7 +256,7 @@ export async function notifyDomainRetirement(
     .where('delivered_at', 'is', null)
     .limit(1)
     .executeTakeFirst()
-  return { pending: remaining !== undefined }
+  return { pending: remaining !== undefined, ...(suppressed && { suppressed: true as const }) }
 }
 
 async function boundedLookup(deps: DomainRetirementDeps, name: string) {

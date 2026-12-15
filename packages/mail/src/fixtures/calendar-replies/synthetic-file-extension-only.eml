@@ -1,0 +1,22 @@
+From: <attendee@example.net>
+To: <reply+synthetic-v2@rsvp.example>
+Date: Tue, 13 Jan 2026 10:16:00 +0000
+Message-ID: <synthetic-file-extension-only@example.net>
+Subject: Synthetic calendar reply fixture (file-extension-only)
+MIME-Version: 1.0
+Content-Disposition: attachment; filename="response.ics"
+Content-Type: application/octet-stream; name="response.ics"
+Content-Transfer-Encoding: 7bit
+
+BEGIN:VCALENDAR
+PRODID:-//Hourmere Test Fixtures//Synthetic Calendar Reply//EN
+VERSION:2.0
+METHOD:REPLY
+BEGIN:VEVENT
+UID:014ecf79-181c-4993-b17a-64be4db45701@hourmere
+SEQUENCE:2
+DTSTAMP:20260113T101600Z
+ORGANIZER:mailto:reply+synthetic-v2@rsvp.example
+ATTENDEE;PARTSTAT=DECLINED:mailto:attendee@example.net
+END:VEVENT
+END:VCALENDAR

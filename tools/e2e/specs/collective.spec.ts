@@ -50,7 +50,7 @@ test('a collective popup embeds the shared slots and records both hosts with sou
     if (await days.count()) {
       await days.last().click()
       const slot = frame.locator('.slots button').first()
-      await waitUntilAtRest(slot, page)
+      await waitUntilAtRest(slot)
       await slot.click()
       break
     }

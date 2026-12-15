@@ -118,7 +118,7 @@ describe.skipIf(!process.env.DATABASE_URL)('production waitlist discovery wiring
     const location = new URL('./server.ts', import.meta.url)
     const source = readFileSync(location, 'utf8')
     const anchor =
-      "...bookingTools({\n      db,\n      paidCheckoutAvailable: paidBookingAvailability === 'available',\n      waitlistSecret,\n      smtpConfigured,"
+      "...bookingTools({\n      db,\n      calendarReplyOrganizer,\n      paidCheckoutAvailable: paidBookingAvailability === 'available',\n      waitlistSecret,\n      smtpConfigured,"
     expect(source).toContain(anchor)
     const javascript = stripTypeScriptTypes(
       source.replace(anchor, anchor.replace('\n      smtpConfigured,', '')),

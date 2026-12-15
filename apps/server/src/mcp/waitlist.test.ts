@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
-import { inspect } from 'node:util'
 import { z } from '@hono/zod-openapi'
 import * as auth from '@hourmere/auth'
 import * as calendars from '@hourmere/calendars'
@@ -84,7 +83,6 @@ function frameworkCopy(change?: Change) {
   const bindings = {
     auditActor,
     z,
-    inspect,
     ...auth,
     ...scheduling,
     hasUnsafeJsonText,

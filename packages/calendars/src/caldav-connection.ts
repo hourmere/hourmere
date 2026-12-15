@@ -10,6 +10,7 @@ import {
   readCalDavCredentials,
 } from './caldav-credentials.ts'
 import type { CalDavDiscoveryClient } from './caldav-discovery.ts'
+import { ICLOUD_CALDAV_BOOTSTRAP } from './caldav-icloud.ts'
 import { CalDavError } from './caldav-transport.ts'
 import { calendarEncryptionKey } from './credentials.ts'
 import { lockUser, requireCalendarSession } from './index.ts'
@@ -93,9 +94,11 @@ export async function connectCalDav(
         .executeTakeFirst()
       if (choices?.connectionId && existing?.id !== choices.connectionId)
         throw new DomainError('conflict', 'caldav_connection_identity_changed')
-      const record = existing
-        ? createCalDavCredentialRecord(key, session.user.id, credentials, existing.id)
-        : candidate
+      const icloud = credentials.icloud && { shardOrigin: discovery.icloudShardOrigin }
+      const record =
+        existing || icloud?.shardOrigin
+          ? createCalDavCredentialRecord(key, session.user.id, credentials, existing?.id, icloud)
+          : candidate
       if (existing) {
         await trx
           .updateTable('calendar_connections')
@@ -312,18 +315,31 @@ export async function authorizeCalDavConnection(
 }
 
 const calendarKey = (url: string) => createHash('sha256').update(url).digest('hex')
+type CalDavConnectionInput = Omit<CalDavCredentials, 'icloud'> & {
+  preset?: 'icloud' | undefined
+  connectionId?: string | undefined
+}
+
+function connectionCredentials(key: Buffer, userId: string, input: CalDavConnectionInput) {
+  const icloud =
+    input.preset === 'icloud' && URL.parse(input.serverUrl)?.href === ICLOUD_CALDAV_BOOTSTRAP
+      ? {}
+      : undefined
+  return readCalDavCredentials(
+    key,
+    createCalDavCredentialRecord(key, userId, input, undefined, icloud),
+  )
+}
+
 export async function discoverCalDavConnection(
   deps: CalDavConnectionDeps,
   principal: Principal,
-  input: CalDavCredentials & { connectionId?: string | undefined },
+  input: CalDavConnectionInput,
 ) {
   return safe(async () => {
     await authorizeCalDavConnection(deps, principal, input.connectionId)
     const key = calendarEncryptionKey(deps.encryptionKey)
-    const credentials = readCalDavCredentials(
-      key,
-      createCalDavCredentialRecord(key, principal.user.id, input),
-    )
+    const credentials = connectionCredentials(key, principal.user.id, input)
     const result = await deps.client.discover(credentials)
     await authorizeCalDavConnection(deps, principal, input.connectionId)
     return {
@@ -351,8 +367,7 @@ export async function discoverCalDavConnection(
 export async function saveCalDavConnection(
   deps: CalDavConnectionDeps,
   principal: Principal,
-  input: CalDavCredentials & {
-    connectionId?: string | undefined
+  input: CalDavConnectionInput & {
     calendarKeys: string[]
     conflictCalendarKeys: string[]
     destinationCalendarKey: string | null
@@ -361,10 +376,7 @@ export async function saveCalDavConnection(
   return safe(async () => {
     await authorizeCalDavConnection(deps, principal, input.connectionId)
     const key = calendarEncryptionKey(deps.encryptionKey)
-    const credentials = readCalDavCredentials(
-      key,
-      createCalDavCredentialRecord(key, principal.user.id, input),
-    )
+    const credentials = connectionCredentials(key, principal.user.id, input)
     const result = await deps.client.discover(credentials)
     const urls = new Map(
       result.calendars.map((calendar) => [calendarKey(calendar.url), calendar.url]),

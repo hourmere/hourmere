@@ -215,8 +215,8 @@ function reply(request: Request, status: number, message: string): Response {
 body { margin: 0; background: #fff; color: #0e1015; font: 1.0625rem/1.6 system-ui, sans-serif; }
 main { max-width: 42rem; margin: 4rem auto; padding: 0 1rem; overflow-wrap: anywhere; }
 h1 { font-size: 2rem; line-height: 1.2; }
-a { display: inline-block; min-height: 44px; color: #1f4fd8; text-underline-offset: 0.18em; }
-a:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+a { display: inline-block; min-height: 2.75rem; color: #1f4fd8; text-underline-offset: 0.18em; }
+a:focus-visible { outline: 0.1875rem solid currentColor; outline-offset: 0.125rem; }
 @media (prefers-color-scheme: dark) {
   body { background: #0e1015; color: #e9edf7; }
   a { color: #8faeff; }

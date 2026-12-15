@@ -3,7 +3,12 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { type AuditReport, summarizeFindingTypes, writeAuditReport } from '../tools/e2e/reports.ts'
+import {
+  type AuditReport,
+  assertAuditFindings,
+  summarizeFindingTypes,
+  writeAuditReport,
+} from '../tools/e2e/reports.ts'
 
 const directories: string[] = []
 afterEach(async () => {
@@ -115,4 +120,85 @@ it('publishes per-page JSON and human summaries and preserves browser execution 
     executions: [{ suite: 'layout', exitCode: 1, blocking: false }],
     unreadable: 1,
   })
+})
+
+it('publishes both navigation failures and the first recovered failure with safe details', async () => {
+  const directory = await temporaryDirectory()
+  const firstError = {
+    step: 'goto',
+    message:
+      'page.goto: Timeout 10000ms exceeded.\nCall log:\n  - navigating to "http://127.0.0.1:42/REPORT_PRIVACY_CANARY_NONSECRET", waiting until "networkidle"',
+    stack: 'REPORT_PRIVACY_CANARY_NONSECRET',
+  }
+  const navFailure: AuditReport = {
+    ...fixture(),
+    findings: [
+      {
+        code: 'scan-error',
+        phase: 'navigate',
+        errors: [
+          firstError,
+          {
+            step: 'wait-for-heading',
+            message: 'locator.waitFor: Timeout 5000ms exceeded.\nREPORT_PRIVACY_CANARY_NONSECRET',
+          },
+        ],
+      },
+    ],
+  }
+  const recovered: AuditReport = {
+    ...fixture(),
+    page: 'manage',
+    findings: [
+      {
+        code: 'scan-flaky',
+        phase: 'navigate',
+        errors: [
+          {
+            step: 'goto',
+            message:
+              'page.goto: net::ERR_CONNECTION_RESET at http://hostname/REPORT_PRIVACY_CANARY_NONSECRET',
+          },
+        ],
+      },
+    ],
+  }
+  await writeAuditReport(navFailure, directory)
+  await writeAuditReport(recovered, directory)
+  expect(() => assertAuditFindings([recovered], true)).not.toThrow()
+  expect(() => assertAuditFindings([navFailure, recovered], true)).toThrow(
+    'UI audit found 1 findings across 2 pages',
+  )
+  const files = await readdir(directory)
+  for (const file of files) {
+    const content = await readFile(join(directory, file), 'utf8')
+    expect(content).not.toContain('REPORT_PRIVACY_CANARY_NONSECRET')
+    expect(content).not.toContain('http://')
+    expect(content).not.toContain('"stack"')
+    expect(JSON.parse(content).findings[0].errors).toHaveLength(file.includes('booking') ? 2 : 1)
+  }
+  const result = spawnSync(process.execPath, ['tools/e2e/reports-summary.ts', directory], {
+    encoding: 'utf8',
+    env: { ...process.env, GITHUB_STEP_SUMMARY: '', HOURMERE_UI_BLOCKING: '0' },
+  })
+  expect(result.status, result.stderr).toBe(0)
+  expect(result.stdout).toContain(
+    '| booking | 320x568 | zh-CN | dark | scan-error | 1 | goto | page.goto: Timeout 10000ms exceeded. Waiting for networkidle. |',
+  )
+  expect(result.stdout).toContain(
+    '| booking | 320x568 | zh-CN | dark | scan-error | 2 | wait-for-heading | locator.waitFor: Timeout 5000ms exceeded. |',
+  )
+  expect(result.stdout).toContain(
+    '| manage | 320x568 | zh-CN | dark | scan-flaky | 1 | goto | page.goto: net::ERR_CONNECTION_RESET |',
+  )
+  const summary = await readFile(join(directory, 'summary.json'), 'utf8')
+  expect(summary).not.toContain('REPORT_PRIVACY_CANARY_NONSECRET')
+  const { navigationErrors } = JSON.parse(summary)
+  expect(navigationErrors.filter(({ page }: { page: string }) => page === 'booking')).toEqual([
+    expect.objectContaining({ code: 'scan-error', attempt: 1, step: 'goto' }),
+    expect.objectContaining({ code: 'scan-error', attempt: 2, step: 'wait-for-heading' }),
+  ])
+  expect(navigationErrors.filter(({ page }: { page: string }) => page === 'manage')).toEqual([
+    expect.objectContaining({ code: 'scan-flaky', attempt: 1, step: 'goto' }),
+  ])
 })

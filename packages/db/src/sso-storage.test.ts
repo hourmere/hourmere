@@ -75,6 +75,8 @@ describe.skipIf(!serverUrl)('SSO configuration storage', () => {
     const objects = [...new Set([...constraints, ...indexes, ...triggers, ...rules])].sort()
     // Migration 0182 owns this index and tests its definition and removal separately.
     const recoveryOwnerUserIndex = 'sso_recovery_owners_user_id'
+    // Migration 0208 covers clearing the SCIM binding when its provider retires.
+    const clearScimBindingTrigger = 'sso_providers_clear_scim_binding'
     expect(constraints.length).toBeGreaterThan(60)
     expect(indexes).toEqual([
       'sso_domains_active_name',
@@ -84,12 +86,13 @@ describe.skipIf(!serverUrl)('SSO configuration storage', () => {
       'sso_recovery_owners_member_id',
       recoveryOwnerUserIndex,
     ])
-    expect(triggers).toHaveLength(5)
+    expect(triggers).toHaveLength(6)
     expect(new Set(rules).size).toBe(22)
     const covered = [
       ...new Set([
         ...Object.values(ssoProtections).flatMap(({ objects }) => objects),
         recoveryOwnerUserIndex,
+        clearScimBindingTrigger,
       ]),
     ]
     expect(covered.sort()).toEqual(objects)

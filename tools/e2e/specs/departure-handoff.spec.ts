@@ -1,7 +1,20 @@
 import type { Browser, Locator, Page } from '@playwright/test'
-import { expect, test } from '../departure-handoff-fixtures.ts'
+import { expect, hasZoomJoinLink, test } from '../departure-handoff-fixtures.ts'
 
 test.use({ colorScheme: 'light' })
+
+test('handoff mail assertions recognize complete Zoom join URLs', () => {
+  const join = 'https://us02web.zoom.us/j/12345678901'
+  expect(hasZoomJoinLink({ text: `加入 Zoom 会议：${join}?pwd=fixture` })).toBe(true)
+  expect(hasZoomJoinLink({ text: '', html: `<a href="${join}">Join</a>` })).toBe(true)
+  expect(hasZoomJoinLink({ text: 'https://hourmere.invalid/j/12345678901' })).toBe(false)
+  expect(
+    hasZoomJoinLink({
+      text: '',
+      html: `<a href="https://hourmere.invalid/?source=${join}">Join</a>`,
+    }),
+  ).toBe(false)
+})
 
 function handoffStatus(region: Locator, name = 'Handoff status') {
   return region.getByRole('region', { name }).getByRole('status')

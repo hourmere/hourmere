@@ -1,19 +1,22 @@
 // The MCP tool framework: each tool declares its schemas, annotations and a handler that
 // calls the service layer; runTool turns the outcome into an MCP tool result with the same
 // error codes and messages as the REST API.
-import { inspect } from 'node:util'
 import { getOpenApiMetadata } from '@asteasolutions/zod-to-openapi'
 import { z } from '@hono/zod-openapi'
 import {
   ApiKeyScopeError,
   apiKeyAllows,
   InvalidApiKeyError,
+  inspectLogDetails,
   type Principal,
+  redactWebhookSigningSecrets,
   requireApiKeyOperation,
 } from '@hourmere/auth'
 import {
+  BookingSeriesRateLimitError,
   DomainError,
   type DomainErrorKind,
+  EventRecurrenceError,
   InvalidBookingAnswerError,
   MeetingPollAlreadyCreatedError,
   MeetingPollAlreadyScheduledError,
@@ -50,7 +53,9 @@ export type McpCaller = Extract<Principal, { kind: 'api_key' | 'oauth' }>
 /** What a tool's handler gets besides its arguments. */
 export interface ToolCall {
   caller: McpCaller
-  checkTeamRead?: ((toolName: string) => Promise<TeamReadAccess | undefined>) | undefined
+  checkTeamRead?:
+    | ((toolName: string, mode: string | undefined) => Promise<TeamReadAccess | undefined>)
+    | undefined
   /** The team read decision established for the current tool invocation. */
   teamRead?: TeamReadAccess | undefined
   runTeamWrite?:
@@ -104,6 +109,8 @@ export interface Tool<I extends z.ZodType = z.ZodType, O extends z.ZodType = z.Z
   privateInput?(args: unknown): boolean
   /** Static validation wording for private configuration inputs. */
   privateValidationMessage?: string
+  /** An operation-specific safe error for invalid arguments. Unsafe text has no Zod issues. */
+  invalidInputError?(issues?: readonly z.core.$ZodIssue[]): ToolErrorBody | undefined
   /** Omit arbitrary exception details for requests containing private contact information. */
   privateDiagnostics?: boolean | ((args: unknown) => boolean)
   /**
@@ -137,7 +144,10 @@ export function defineTool<I extends z.ZodType, O extends z.ZodType>(tool: Tool<
 /** The body of an error result: the REST API's error shape, plus Retry-After's value. */
 export interface ToolErrorBody {
   error: string
-  field?: SuccessRedirectErrorField | InvalidBookingAnswerError['field']
+  field?:
+    | SuccessRedirectErrorField
+    | InvalidBookingAnswerError['field']
+    | EventRecurrenceError['field']
   message?: string
   poll?: z.output<typeof MeetingPollHostOutput>
   pollId?: string | null
@@ -189,8 +199,9 @@ export function clip(text: string, max: number): string {
  */
 function describeIssues(issues: readonly z.core.$ZodIssue[]): string {
   const parts = issues.map((i) => {
-    const path = i.path.map((p) => clip(String(p), 100)).join('.')
-    return clip(path ? `${path}: ${i.message}` : i.message, 300)
+    const path = i.path.map((p) => clip(redactWebhookSigningSecrets(String(p)), 100)).join('.')
+    const message = redactWebhookSigningSecrets(i.message)
+    return clip(path ? `${path}: ${message}` : message, 300)
   })
   return clip(parts.join('; '), 2000)
 }
@@ -275,7 +286,7 @@ export async function runTool(
     privateDiagnostics
       ? '[private request diagnostic omitted]'
       : privateInput
-        ? redactOneTimeLogDetails(inspect(detail, { breakLength: Number.POSITIVE_INFINITY }))
+        ? redactOneTimeLogDetails(inspectLogDetails(detail))
         : detail
   try {
     requireApiKeyOperation(call.caller, `mcp:${tool.name}`)
@@ -285,8 +296,10 @@ export async function runTool(
     // check and before the argument checks.
     checkAvailable(tool, args)
     tool.checkRateLimit?.(call)
-    const teamRead = await call.checkTeamRead?.(tool.name)
+    const teamRead = await call.checkTeamRead?.(tool.name, mode)
     if (hasUnsafeJsonText(args)) {
+      const error = tool.invalidInputError?.()
+      if (error) return errorResult(error)
       const field = privateInput ? undefined : successRedirectUnsafeField(args, hasUnsafeJsonText)
       return errorResult({
         error: 'invalid_request',
@@ -296,6 +309,8 @@ export async function runTool(
     }
     const parsed = tool.input.safeParse(args ?? {})
     if (!parsed.success) {
+      const error = tool.invalidInputError?.(parsed.error.issues)
+      if (error) return errorResult(error)
       return errorResult({
         error: 'invalid_request',
         ...(!privateInput &&
@@ -334,7 +349,7 @@ export async function runTool(
         retryAfterSeconds: err.retryAfterSeconds,
       })
     }
-    if (err instanceof WaitlistRateLimitError)
+    if (err instanceof BookingSeriesRateLimitError || err instanceof WaitlistRateLimitError)
       return errorResult({ error: 'rate_limited', retryAfterSeconds: err.retryAfterSeconds })
     if (err instanceof MeetingPollRateLimitError)
       return errorResult({ error: 'rate_limited', retryAfterSeconds: err.retryAfterSeconds })
@@ -354,13 +369,15 @@ export async function runTool(
       // The lower-level error a service wrapped is for us, not the client.
       if (err.cause !== undefined)
         logError(`${tool.name}: ${err.code} caused by `, diagnostic(err.cause))
-      // Only a routed create_booking call uses private diagnostics in this tool.
+      // Routed booking answer errors expose only the rejected question's stable field.
       const field = privateInput
         ? tool.name === 'create_booking' &&
           privateDiagnostics &&
           err instanceof InvalidBookingAnswerError &&
           err.field
-        : err.detail && successRedirectErrorField(err.code, err.detail)
+        : err instanceof EventRecurrenceError
+          ? err.field
+          : err.detail && successRedirectErrorField(err.code, err.detail)
       return errorResult({
         error: err.code,
         ...(err.detail && !privateInput && { message: err.detail }),

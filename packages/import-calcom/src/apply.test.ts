@@ -497,6 +497,8 @@ describe.skipIf(!process.env.DATABASE_URL)('authorized target preview and atomic
         rescheduled_from_id: null,
         ical_organizer_name: null,
         ical_organizer_email: null,
+        calendar_reply_eligible: false,
+        calendar_reply_token_digest: null,
         active: true,
         notification_snapshot: {
           version: 1,

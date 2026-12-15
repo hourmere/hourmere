@@ -66,6 +66,32 @@ const HSTS_MAX_AGE_FORMAT = 'HSTS_MAX_AGE must be a whole number of seconds (0 o
 const SMTP_URL_FORMAT =
   'SMTP_URL must look like smtps://user:password@host:465 or smtp://user:password@host:587, with no path (percent-encode special characters in the password)'
 
+const mailWebhookSecret = optional(
+  z.string().regex(/^[\x21-\x7e]{16,1024}$/, {
+    error: 'MAIL_WEBHOOK_SECRET must contain 16 to 1024 printable characters without whitespace',
+  }),
+)
+
+const mailSuppressionAdminToken = optional(
+  z.string().regex(/^[A-Za-z0-9_-]{32,128}$/, {
+    error: 'MAIL_SUPPRESSION_ADMIN_TOKEN must contain 32 to 128 URL-safe characters',
+  }),
+)
+
+export const CALENDAR_REPLY_MAX_BODY_BYTES = 1024 * 1024
+
+const calendarReplySecret = (name: string) =>
+  optional(
+    z.string().regex(/^[\x21-\x7e]{32,1024}$/, {
+      error: `${name} must contain 32 to 1024 printable ASCII characters without whitespace`,
+    }),
+  )
+
+const calendarReplyFlag = (name: string) =>
+  optional(z.enum(['true', 'false'], { error: `${name} must be true, false or empty` })).transform(
+    (value) => value === 'true',
+  )
+
 // Policy links describe this instance's operator, so self-hosted installations have no default.
 const policyUrl = (name: string) =>
   optional(
@@ -273,6 +299,62 @@ const schema = z
       ),
     ),
     MAIL_FROM: optional(z.string()),
+    MAIL_WEBHOOK_SECRET: mailWebhookSecret,
+    MAIL_SUPPRESSION_ADMIN_TOKEN: mailSuppressionAdminToken,
+    CALENDAR_REPLIES_ENABLED: calendarReplyFlag('CALENDAR_REPLIES_ENABLED'),
+    CALENDAR_REPLY_DOMAIN: optional(
+      z
+        .string()
+        .max(253, 'CALENDAR_REPLY_DOMAIN must be a bare email domain')
+        .regex(
+          /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i,
+          {
+            error: 'CALENDAR_REPLY_DOMAIN must be a bare email domain',
+          },
+        )
+        .toLowerCase(),
+    ),
+    CALENDAR_REPLY_LOCAL_PART: optional(
+      z
+        .string()
+        // Reserve one octet for '+' and 26 for the 128-bit base32 routing token.
+        .max(37, 'CALENDAR_REPLY_LOCAL_PART must be at most 37 characters')
+        .regex(/^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/i, {
+          error: 'CALENDAR_REPLY_LOCAL_PART must be a mailbox local part',
+        }),
+    ).transform((value) => value ?? 'rsvp'),
+    CALENDAR_REPLY_INGRESS_SECRET: calendarReplySecret('CALENDAR_REPLY_INGRESS_SECRET'),
+    CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS: calendarReplySecret(
+      'CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS',
+    ),
+    CALENDAR_REPLY_TRUSTED_AUTHSERV_ID: optional(
+      z.string().refine((value) => isSingleLineText(value) && !/\s/u.test(value), {
+        error:
+          'CALENDAR_REPLY_TRUSTED_AUTHSERV_ID must be a nonempty identifier without whitespace',
+      }),
+    ),
+    CALENDAR_REPLY_MAX_BYTES: optional(
+      z
+        .string()
+        .regex(/^[0-9]+$/, 'CALENDAR_REPLY_MAX_BYTES must be a whole number of bytes')
+        .transform(Number)
+        .pipe(
+          z
+            .int()
+            .min(1, 'CALENDAR_REPLY_MAX_BYTES must be at least 1')
+            .max(
+              CALENDAR_REPLY_MAX_BODY_BYTES,
+              `CALENDAR_REPLY_MAX_BYTES must be at most ${CALENDAR_REPLY_MAX_BODY_BYTES}`,
+            ),
+        ),
+    ).transform((value) => value ?? CALENDAR_REPLY_MAX_BODY_BYTES),
+    // Reserved until real-client acceptance.
+    CALENDAR_REPLY_RSVP_TRUE: calendarReplyFlag('CALENDAR_REPLY_RSVP_TRUE'),
+    RECURRING_BOOKINGS_ENABLED: optional(
+      z.enum(['true', 'false'], {
+        error: 'RECURRING_BOOKINGS_ENABLED must be true, false or empty',
+      }),
+    ).transform((value) => (value ?? 'false') === 'true'),
     PAID_BOOKINGS_ENABLED: optional(z.enum(['true', 'false'])).transform(
       (value) => value === 'true',
     ),
@@ -676,6 +758,60 @@ const schema = z
         code: 'custom',
         path: ['MAIL_FROM'],
         message: 'MAIL_FROM is required with SMTP_URL, e.g. "Hourmere <hourmere@example.com>"',
+      })
+    }
+    if (
+      c.MAIL_SUPPRESSION_ADMIN_TOKEN &&
+      c.MAIL_SUPPRESSION_ADMIN_TOKEN === c.MAIL_WEBHOOK_SECRET
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MAIL_SUPPRESSION_ADMIN_TOKEN'],
+        message: 'MAIL_SUPPRESSION_ADMIN_TOKEN must be different from MAIL_WEBHOOK_SECRET',
+      })
+    }
+    if (
+      c.CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS &&
+      c.CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS === c.CALENDAR_REPLY_INGRESS_SECRET
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS'],
+        message:
+          'CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS must be different from CALENDAR_REPLY_INGRESS_SECRET',
+      })
+    }
+    if (c.CALENDAR_REPLIES_ENABLED) {
+      for (const key of [
+        'CALENDAR_REPLY_DOMAIN',
+        'CALENDAR_REPLY_INGRESS_SECRET',
+        'CALENDAR_REPLY_TRUSTED_AUTHSERV_ID',
+      ] as const) {
+        if (!c[key]) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: `${key} is required when CALENDAR_REPLIES_ENABLED=true`,
+          })
+        }
+      }
+    }
+    if (c.CALENDAR_REPLIES_ENABLED && !c.SMTP_URL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SMTP_URL'],
+        message: 'SMTP_URL is required when CALENDAR_REPLIES_ENABLED=true',
+      })
+    }
+    if (
+      c.CALENDAR_REPLY_DOMAIN &&
+      c.CALENDAR_REPLY_LOCAL_PART.length + c.CALENDAR_REPLY_DOMAIN.length > 226
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CALENDAR_REPLY_DOMAIN'],
+        message:
+          'CALENDAR_REPLY_DOMAIN and CALENDAR_REPLY_LOCAL_PART must total at most 226 characters',
       })
     }
     // Most likely meant to restrict sign-up, which open does not.

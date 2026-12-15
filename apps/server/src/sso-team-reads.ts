@@ -11,6 +11,7 @@ import {
 } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
 import { DomainError } from '@hourmere/scheduling'
+import type { SsoCapabilities } from './sso.ts'
 
 export type { TeamReadPolicy } from '@hourmere/auth'
 export interface TeamReadAccess {
@@ -21,7 +22,10 @@ export interface TeamReadAccess {
   /** Only while every protocol's setting is off: the team has stored SSO state. */
   stored?: boolean
 }
-export type SsoTeamReadDeps = TeamSsoDeps & { scimResourcesEnabled?: boolean }
+export type SsoTeamReadDeps = TeamSsoDeps & {
+  capabilities: SsoCapabilities
+  scimResourcesEnabled?: boolean
+}
 
 type Scope = Pick<Principal['organization'], 'id' | 'personal'>
 

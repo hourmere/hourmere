@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { createDb, type Db } from '@hourmere/db'
+import { createDb, type Db, findMailSuppression } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import type { MailMessage } from '@hourmere/mail'
 import { createPublicBooking } from '@hourmere/scheduling'
@@ -104,6 +104,33 @@ describe.skipIf(!serverUrl)('durable sign-in mail limits (real PostgreSQL)', () 
       },
     )
   }
+
+  it('delivers sign-in links to suppressed recipients subject to the existing rate limits', async () => {
+    const email = 'unreachable@example.test'
+    await db
+      .insertInto('mail_suppressions')
+      .values({ recipient: email, reason: 'mail_hard_bounce', suppressed_at: now })
+      .execute()
+
+    await deliverSignInEmail(deps({ signInMailMaxPerHour: 1 }), (await queued(email)).id)
+    expect(sent.map((mail) => mail.to)).toEqual([email])
+    expect(await ledger()).toHaveLength(1)
+    expect(await findMailSuppression(db, email)).toBe('mail_hard_bounce')
+    expect(logs).toEqual([])
+
+    await deliverSignInEmail(deps({ signInMailMaxPerHour: 1 }), (await queued(email)).id)
+    expect(sent).toHaveLength(1)
+    expect(await ledger()).toHaveLength(1)
+    expect(await rows()).toEqual([])
+    expect(logs.map((line) => JSON.parse(line))).toEqual([
+      {
+        level: 'warn',
+        event: 'sign_in_email_suppressed',
+        reason: 'recipient_hourly_limit',
+        recipientHash: signInRecipientHash(email, secret).toString('hex'),
+      },
+    ])
+  })
 
   it('sends the fifth hourly email, then permanently drops the sixth with a private WARN', async () => {
     await history(4, signInRecipientHash('  ADA@EXAMPLE.TEST ', secret))

@@ -20,6 +20,7 @@ import { useMe } from '../../session.tsx'
 import { BookingDetailPage } from './BookingDetail.tsx'
 import { BookingExport } from './BookingExport.tsx'
 import { BookingPanel, useBookingPanel } from './BookingPanel.tsx'
+import { BookingSeriesEntry, BookingSeriesLink } from './BookingSeriesLinks.tsx'
 import { BookingTitle } from './BookingUserContent.tsx'
 import { bookingTitle, hostZone } from './booking-format.ts'
 import { type NoShowChange, NoShowRowControls, withNoShowChange } from './NoShowAttendees.tsx'
@@ -104,7 +105,9 @@ export function BookingsPage() {
 
   return (
     <>
-      <PageHeader title={t('Bookings')} lede={t('Review and manage the meetings you host.')} />
+      <PageHeader title={t('Bookings')} lede={t('Review and manage the meetings you host.')}>
+        <BookingSeriesEntry />
+      </PageHeader>
       <nav className="tabs bookings-tabs" aria-label={t('Bookings')}>
         <ul>
           {TABS.map((t) => (
@@ -511,6 +514,11 @@ function BookingList({
                       >
                         <BookingTitle booking={b} />
                       </Link>
+                      {b.series && (
+                        <div>
+                          <BookingSeriesLink series={b.series} />
+                        </div>
+                      )}
                     </th>
                     <td data-label={t('Invitee')} className="user-content">
                       <div className="table-value">

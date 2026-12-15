@@ -248,7 +248,8 @@ jobs:
 
   e2e-shard:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    # Shard 3 needs just over 12 minutes on hosted runners (PR 701, 2026-12-15).
+    timeout-minutes: 20
     outputs:
       shard_1: ${{ steps.browser.outputs.shard_1 }}
       shard_2: ${{ steps.browser.outputs.shard_2 }}

@@ -406,11 +406,19 @@ describe.skipIf(!serverUrl)('host rescheduling over REST', () => {
         '/api/v1/public/{handle}/{slug}/bookings',
         '/api/v1/public/teams/{handle}/{slug}/bookings',
       ],
+      create_booking_series: [
+        '/api/v1/public/{handle}/{slug}/booking-series',
+        '/api/v1/public/teams/{handle}/{slug}/booking-series',
+      ],
       reschedule_booking: [
         '/api/v1/bookings/{id}/reschedule',
         '/api/v1/bookings/manage/reschedule',
       ],
       cancel_booking: ['/api/v1/bookings/{id}/cancel', '/api/v1/bookings/manage/cancel'],
+      cancel_booking_series: [
+        '/api/v1/booking-series/{id}/cancel',
+        '/api/v1/booking-series/manage/cancel',
+      ],
       cancel_group_occurrence: ['/api/v1/group-occurrences/{id}/cancel'],
       request_reschedule: ['/api/v1/bookings/{id}/request-reschedule'],
       retry_conference: ['/api/v1/bookings/{id}/conference/retry'],

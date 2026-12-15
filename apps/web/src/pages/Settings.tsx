@@ -25,6 +25,7 @@ import { BrandSettings } from './BrandSettings.tsx'
 import { CustomRoleRenewal, useCustomRolePermissions } from './custom-roles/CustomRoleRenewal.tsx'
 import { CustomRolesSettings, useCustomRolesSettings } from './custom-roles/CustomRolesSettings.tsx'
 import { ProvisioningTokens } from './ProvisioningTokens.tsx'
+import { ScimDirectoryClaims } from './ScimDirectoryClaims.tsx'
 import { ScimTeamMappings } from './ScimTeamMappings.tsx'
 import { SlackIntegrations } from './SlackIntegrations.tsx'
 import { oidcAttemptId } from './sso/member-protocol.ts'
@@ -289,6 +290,16 @@ export function SettingsPage() {
           organizationId={organizationId}
           role={role.status === 'ready' ? role.data : null}
           stepUpProviders={ssoStepUpProviders(me.sso, shell)}
+        />
+      )}
+      {teamBrowser && canEditTeamDetails && me.sso?.scimClaimManagement === true && (
+        <ScimDirectoryClaims
+          key={`${organizationId}:${currentOwner}`}
+          organizationId={organizationId}
+          canWrite={currentOwner}
+          providers={me.sso.providers}
+          stepUpProviders={ssoStepUpProviders(me.sso, shell)}
+          timeZone={profile.status === 'ready' ? profile.data?.timeZone : undefined}
         />
       )}
       {!personal &&

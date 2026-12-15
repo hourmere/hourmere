@@ -284,6 +284,7 @@ export async function deliverGroupHostMail(
         notificationRecipientHash(row.host_email as string, deps.secret),
         false,
         asDate(clock(deps)),
+        row.host_email as string,
       )
       if (reason) {
         await sql`UPDATE group_slot_host_mail_receipts SET outcome='suppressed' WHERE message_id=${id} AND revision=${claim.message_revision}`.execute(

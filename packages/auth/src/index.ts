@@ -1,9 +1,16 @@
 import { type InterfaceLanguage, resolveAdminLanguage } from '@hourmere/core/language'
-import { createDb, type Db, guardPoolErrors, type PoolOptions, poolTimeouts } from '@hourmere/db'
+import {
+  clearMailSuppression,
+  createDb,
+  type Db,
+  guardPoolErrors,
+  type PoolOptions,
+  poolTimeouts,
+} from '@hourmere/db'
 import { type Mailer, magicLinkEmail } from '@hourmere/mail'
 import { betterAuth } from 'better-auth'
 import type { DBTransactionAdapter } from 'better-auth/adapters'
-import { APIError } from 'better-auth/api'
+import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { magicLink } from 'better-auth/plugins/magic-link'
 import { organization } from 'better-auth/plugins/organization'
 import type { GoogleOptions, MicrosoftOptions } from 'better-auth/social-providers'
@@ -120,7 +127,12 @@ export {
   invitationRefusalCode,
   type ReserveInvitationEmail,
 } from './invitations.ts'
-export { escapeControlCharacters, redactLogDetails } from './log.ts'
+export {
+  escapeControlCharacters,
+  inspectLogDetails,
+  redactLogDetails,
+  redactWebhookSigningSecrets,
+} from './log.ts'
 export { MAGIC_LINK_CONFIRM_PATH, MAGIC_LINK_VERIFY_PARAMS } from './magic-link.ts'
 export {
   type BoundMcpOAuthIntent,
@@ -330,7 +342,11 @@ const MAGIC_LINK_MINUTES = 5
  * The server sets it from the TCP peer and trusted proxies and drops any value a client sends.
  */
 export const CLIENT_IP_HEADER = 'x-hourmere-client-ip'
-export { AUTH_SESSION_LIFETIME_SECONDS, createBrowserSession } from './browser-session.ts'
+export {
+  AUTH_SESSION_LIFETIME_SECONDS,
+  createBrowserSession,
+  independentSignInSources,
+} from './browser-session.ts'
 
 export function createAuth({
   pool,
@@ -382,7 +398,18 @@ export function createAuth({
     ],
     baseURL,
     secret,
-    session: { expiresIn: AUTH_SESSION_LIFETIME_SECONDS },
+    session: {
+      expiresIn: AUTH_SESSION_LIFETIME_SECONDS,
+      additionalFields: {
+        signInSource: {
+          type: 'string',
+          fieldName: 'sign_in_source',
+          required: false,
+          input: false,
+          returned: false,
+        },
+      },
+    },
     // The OAuth attack surface is the same for every NODE_ENV.
     ...(mcpOAuth && {
       rateLimit: {
@@ -521,10 +548,23 @@ export function createAuth({
       session: {
         create: {
           // Also repairs a user whose personal organization could not be created at sign-up.
-          before: async (session) => {
-            if ((session as { activeOrganizationId?: string | null }).activeOrganizationId) return
+          before: async (session, context) => {
+            // Only successful authentication endpoints establish independent provenance.
+            // Session creation with an unfamiliar or absent context fails closed for claims.
+            const provider = context?.path === '/callback/:id' ? context.params?.id : undefined
+            const signInSource =
+              context?.path === '/magic-link/verify'
+                ? 'mailbox'
+                : provider === 'google' || provider === 'microsoft'
+                  ? provider
+                  : 'unknown'
+            const organizationId = session.activeOrganizationId
             return {
-              data: { activeOrganizationId: await ensurePersonalOrganization(db, session.userId) },
+              data: {
+                signInSource,
+                activeOrganizationId:
+                  organizationId || (await ensurePersonalOrganization(db, session.userId)),
+              },
             }
           },
         },
@@ -647,6 +687,28 @@ export function createAuth({
           })
         },
       }),
+      {
+        id: 'mail-sign-in-suppression',
+        hooks: {
+          after: [
+            {
+              matcher: (context) => context.path === '/magic-link/verify',
+              handler: createAuthMiddleware(async (context) => {
+                const user = context.context.newSession?.user
+                if (!user?.emailVerified) return
+                try {
+                  await db
+                    .transaction()
+                    .execute((tx) => clearMailSuppression(tx, user.email, secret))
+                } catch {
+                  // Suppression maintenance must not turn a successful verification into a lockout.
+                  console.warn('[auth] Could not clear mail suppression after sign-in')
+                }
+              }),
+            },
+          ],
+        },
+      },
     ],
   })
   auth.handler = teamRolePolicy.handler(
@@ -660,6 +722,8 @@ export function createAuth({
 export type Auth = ReturnType<typeof createAuth>
 
 export {
+  findLiveScimMembershipBlock,
+  finishScimClaim,
   type ScimClaimCompletion,
   type ScimClaimDecision,
   type ScimClaimFinish,
@@ -667,6 +731,7 @@ export {
   scimClaimAdmissionOnly,
   scimClaimCompletion,
 } from './scim-claims.ts'
+export { hasRetainedScimMember } from './scim-readmission.ts'
 export {
   authenticateScimToken,
   createScimToken,

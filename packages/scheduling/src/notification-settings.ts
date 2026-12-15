@@ -21,6 +21,8 @@ export type NotificationRule = ReminderRule | FollowUpRule
 export interface NotificationSnapshot {
   /** Private root marker used by delayed conference mail delivery. */
   departureHandoff?: 'replacement'
+  /** Authenticated ciphertext for the first calendar invitation's routing token. */
+  calendarReplyOrganizer?: string
   version: 1
   executionMode: 'legacy_default' | 'configurable'
   notifications: NotificationSettings
@@ -159,11 +161,12 @@ export function notificationSnapshot(value: unknown): NotificationSnapshot {
       executionMode: z.enum(['legacy_default', 'configurable']),
       notifications: NotificationSettingsSchema,
       departureHandoff: z.literal('replacement').optional(),
+      calendarReplyOrganizer: z.string().optional(),
     })
     .parse(value)
   const snapshot = createNotificationSnapshot(parsed.notifications)
   if (snapshot.executionMode !== parsed.executionMode)
     throw new Error('Invalid notification snapshot')
-  // A later reschedule gets its own lifecycle mail. The handoff marker is root-only.
+  // A later reschedule gets its own lifecycle mail. Private delivery metadata is root-only.
   return snapshot
 }

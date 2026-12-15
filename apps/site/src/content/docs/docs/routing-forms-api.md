@@ -273,4 +273,6 @@ hourmere export --input export.json --output bookings.csv
 ```
 
 Keep downloaded files private. The opt-in covers saved booking snapshots only. Leave it unset
-or set it to `false` for a standard export. Team exports reject the opt-in. See [Booking export](/docs/booking-export).
+or set it to `false` for a standard export. Routing columns follow `time_zone` and precede
+the final `series_id` and `series_ordinal` columns. Team exports reject the opt-in.
+See [Booking export](/docs/booking-export).

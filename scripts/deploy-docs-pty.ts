@@ -18,7 +18,49 @@ export function pasteIntoZshPty(input: string, cwd: string, env: NodeJS.ProcessE
     'python3',
     [
       '-c',
-      'import os, pty, sys\nsys.exit(os.waitstatus_to_exitcode(pty.spawn(["/bin/sh", "-i"])))',
+      String.raw`
+import errno, os, pty, sys
+from select import select
+
+pending = memoryview(sys.stdin.buffer.read())
+prompt = b"HOURMERE_PTY> "
+pid, master = pty.fork()
+if pid == 0:
+    os.environ["PS1"] = prompt.decode()
+    os.execl("/bin/sh", "/bin/sh", "-i")
+
+# pty.spawn can discard buffered stdout when the master reaches EOF while
+# stdout is still blocked. Capture the transcript independently of stdout.
+transcript = bytearray()
+ready = False
+os.set_blocking(master, False)
+try:
+    while True:
+        readable, writable, _ = select([master], [master] if ready and pending else [], [])
+        if readable:
+            try:
+                chunk = os.read(master, 4096)
+            except OSError as error:
+                # Linux reports a closed slave as EIO, macOS can return EOF.
+                if error.errno != errno.EIO:
+                    raise
+                break
+            if not chunk:
+                break
+            transcript.extend(chunk)
+            ready = ready or prompt in transcript
+        if writable:
+            try:
+                pending = pending[os.write(master, pending):]
+            except BlockingIOError:
+                pass
+finally:
+    os.close(master)
+    _, status = os.waitpid(pid, 0)
+
+sys.stdout.buffer.write(transcript)
+sys.exit(os.waitstatus_to_exitcode(status))
+`,
     ],
     {
       cwd,

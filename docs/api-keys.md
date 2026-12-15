@@ -119,6 +119,10 @@ Routing operations return `routing_forms_disabled` while routing is off.
 
 Team booking bulk cancellation preview, confirmation and status return 404 until release.
 
+Calendar connection lists for API keys omit CalDAV connections and any CalDAV booking destination.
+An API key can refresh only the owner's Google or Microsoft connection. Other connection IDs
+return `403 session_required` on refresh.
+
 <!-- api-key-scope-table:start -->
 
 ### Operation groups
@@ -172,6 +176,9 @@ Team booking bulk cancellation preview, confirmation and status return 404 until
 | `POST /api/v1/organizations/{organizationId}/provisioning-tokens` | Browser session only | — |
 | `POST /api/v1/organizations/{organizationId}/provisioning-tokens/{id}/rotate` | Browser session only | — |
 | `DELETE /api/v1/organizations/{organizationId}/provisioning-tokens/{id}` | Browser session only | — |
+| `GET /api/v1/organizations/{organizationId}/provisioning/sso-binding` | Browser session only | — |
+| `PUT /api/v1/organizations/{organizationId}/provisioning/sso-binding` | Browser session only | — |
+| `POST /api/v1/organizations/{organizationId}/provisioning/users/{scimUserId}/renew-claim` | Browser session only | — |
 | `GET /api/v1/teams/{teamId}/permissions-mode` | Browser session only | — |
 | `PUT /api/v1/teams/{teamId}/permissions-mode` | Browser session only | — |
 | `POST /api/v1/teams/{teamId}/permissions/renew` | Browser session only | — |
@@ -211,6 +218,11 @@ Team booking bulk cancellation preview, confirmation and status return 404 until
 | `POST /api/v1/bookings/manage/cancel` | Public or manage token; check a supplied key | `full, bookings` |
 | `POST /api/v1/bookings/manage/reschedule` | Public or manage token; check a supplied key | `full, bookings` |
 | `GET /api/v1/bookings/manage/slots` | Public or manage token; check a supplied key | `full, read, bookings` |
+| `GET /api/v1/booking-series` | Session or API key | `full, read, bookings` |
+| `GET /api/v1/booking-series/{id}` | Session or API key | `full, read, bookings` |
+| `GET /api/v1/booking-series/manage` | Private series manage token required. Validate any supplied key. | `full, read, bookings` |
+| `POST /api/v1/booking-series/{id}/cancel` | Session or API key | `full, bookings` |
+| `POST /api/v1/booking-series/manage/cancel` | Private primary booker series token required. Validate any supplied key. | `full, bookings` |
 | `GET /api/v1/calendar-connections` | Session or API key | `full, read` |
 | `DELETE /api/v1/calendar-connections/{id}` | Browser session only | — |
 | `POST /api/v1/calendar-connections/{id}/refresh` | Session or API key | `full` |
@@ -273,10 +285,14 @@ Team booking bulk cancellation preview, confirmation and status return 404 until
 | `POST /api/v1/public/checkout/status` | Public or manage token; check a supplied key | `full, read, bookings` |
 | `POST /api/v1/public/checkout/cancel` | Public or manage token; check a supplied key | `full, bookings` |
 | `GET /api/v1/public/{handle}/{slug}/slots` | Public or manage token; check a supplied key | `full, read, bookings` |
+| `POST /api/v1/public/{handle}/{slug}/series-preview` | Public or manage token; check a supplied key | `full, read, bookings` |
+| `POST /api/v1/public/{handle}/{slug}/booking-series` | Public or manage token; check a supplied key | `full, bookings` |
 | `GET /api/v1/public/teams/{handle}/{slug}` | Public or manage token; check a supplied key | `full, read, bookings` |
 | `GET /api/v1/public/teams/{handle}` | Public or manage token; check a supplied key | `full, read, bookings` |
 | `POST /api/v1/public/teams/{handle}/{slug}/bookings` | Public or manage token; check a supplied key | `full, bookings` |
 | `GET /api/v1/public/teams/{handle}/{slug}/slots` | Public or manage token; check a supplied key | `full, read, bookings` |
+| `POST /api/v1/public/teams/{handle}/{slug}/series-preview` | Public or manage token; check a supplied key | `full, read, bookings` |
+| `POST /api/v1/public/teams/{handle}/{slug}/booking-series` | Public or manage token; check a supplied key | `full, bookings` |
 | `POST /api/v1/public/{handle}/{slug}/waitlist` | Public or manage token; check a supplied key | `full, bookings` |
 | `POST /api/v1/public/{handle}/{slug}/waitlist/resend` | Public or manage token; check a supplied key | `full, bookings` |
 | `POST /api/v1/public/teams/{handle}/{slug}/waitlist` | Public or manage token; check a supplied key | `full, bookings` |
@@ -365,6 +381,18 @@ Team booking bulk cancellation preview, confirmation and status return 404 until
 
 ### MCP tools and CLI commands
 
+Event-type recurrence writes use the existing `full` scope and role checks. While recurring booking is off, changing `recurrence` to a different non-null value returns `recurrence_not_supported`. Public event metadata and `find_available_slots` (`slots` in the CLI) omit `recurrence` while off.
+
+Series preview is a booking read on REST (both `series-preview` POSTs), MCP (`preview_booking_series`) and CLI (`series preview`). Preview returns `recurrence_not_supported` while recurring booking is off.
+
+Series creation is a booking write on REST (both `booking-series` POSTs), MCP (`create_booking_series`) and CLI (`series book`). New series requests return `recurrence_not_supported` while recurring booking is off.
+
+Series list and detail are booking reads. While recurring booking is off, they continue to serve existing series. With no visible series, list returns an empty page and detail returns `series_not_found`.
+
+Rescheduling or cancelling one occurrence with a series capability is a booking write. The primary booker can use `reschedule_booking` or `cancel_booking` (CLI `reschedule` or `cancel`) with `seriesManageToken`, `ordinal` and `expectedRevision` while new series admission is off.
+
+Series cancellation is a booking write on REST (both series cancel POSTs), MCP (`cancel_booking_series`) and CLI (`series cancel`). Hosts and primary bookers can still cancel existing series while new series admission is off. Guest capabilities allow reads only.
+
 | MCP tool | Mode | CLI command | Allowed key scopes |
 | --- | --- | --- | --- |
 | `create_meeting_poll` | — | `polls create` | `full, bookings` |
@@ -422,6 +450,12 @@ Team booking bulk cancellation preview, confirmation and status return 404 until
 | `find_available_slots` | — | `slots` | `full, read, bookings` |
 | `find_available_slots` | `personal` | `slots` | `full, read, bookings` |
 | `find_available_slots` | `team` | `slots` | `full, read, bookings` |
+| `preview_booking_series` | — | `series preview` | `full, read, bookings` |
+| `preview_booking_series` | `personal` | `series preview` | `full, read, bookings` |
+| `preview_booking_series` | `team` | `series preview` | `full, read, bookings` |
+| `create_booking_series` | — | `series book` | `full, bookings` |
+| `create_booking_series` | `personal` | `series book` | `full, bookings` |
+| `create_booking_series` | `team` | `series book` | `full, bookings` |
 | `create_booking` | — | `book` | `full, bookings` |
 | `create_booking` | `personal` | `book` | `full, bookings` |
 | `create_booking` | `team` | `book` | `full, bookings` |
@@ -431,10 +465,19 @@ Team booking bulk cancellation preview, confirmation and status return 404 until
 | `reschedule_booking` | — | `reschedule` | `full, bookings` |
 | `reschedule_booking` | `host` | `reschedule` | `full, bookings` |
 | `reschedule_booking` | `manageToken` | `reschedule` | `full, bookings` |
+| `reschedule_booking` | `seriesManageToken` | `reschedule` | `full, bookings` |
 | `cancel_booking` | — | `cancel` | `full, bookings` |
 | `cancel_booking` | `host` | `cancel` | `full, bookings` |
 | `cancel_booking` | `manageToken` | `cancel` | `full, bookings` |
+| `cancel_booking` | `seriesManageToken` | `cancel` | `full, bookings` |
 | `list_bookings` | — | `list` | `full, read, bookings` |
+| `list_booking_series` | — | `series list` | `full, read, bookings` |
+| `get_booking_series` | — | `series get` | `full, read, bookings` |
+| `get_booking_series` | `host` | `series get` | `full, read, bookings` |
+| `get_booking_series` | `seriesManageToken` | `series get` | `full, read, bookings` |
+| `cancel_booking_series` | — | `series cancel` | `full, bookings` |
+| `cancel_booking_series` | `host` | `series cancel` | `full, bookings` |
+| `cancel_booking_series` | `seriesManageToken` | `series cancel` | `full, bookings` |
 | `get_booking` | — | `booking` | `full, read, bookings` |
 | `set_attendee_no_show` | — | `set-no-show` | `full, bookings` |
 | `get_booking_attendees` | — | `booking-attendees` | `full, read, bookings` |

@@ -36,6 +36,16 @@ export interface SsoCapabilities {
   readonly ssoOperatorSetting?: boolean | undefined
 }
 
+export function scimClaimProtocols(capabilities: SsoCapabilities) {
+  return capabilities.scimResourcesEnabled === true ? enabledSsoProtocols(capabilities) : []
+}
+
+export function requireScimClaimEnabled(capabilities: SsoCapabilities, protocol: 'oidc' | 'saml') {
+  requireSsoEnabled(capabilities, protocol)
+  if (capabilities.scimResourcesEnabled !== true)
+    throw new DomainError('not_found', 'scim_resources_disabled')
+}
+
 export function ssoProtocolEnabled(capabilities: SsoCapabilities, protocol?: string): boolean {
   return protocol === 'oidc'
     ? capabilities.ssoOidcEnabled
@@ -56,7 +66,7 @@ export function enabledSsoProtocols(capabilities: SsoCapabilities): ('oidc' | 's
  * object's protocol while another is enabled, authorize its team-scoped lookup first.
  * Omitting the protocol checks a protocol-neutral SSO operation; other values fail closed.
  */
-export function requireSsoEnabled(capabilities: SsoCapabilities, protocol?: 'oidc' | 'saml'): void {
+export function requireSsoEnabled(capabilities: SsoCapabilities, protocol?: string): void {
   if (!ssoProtocolEnabled(capabilities, protocol))
     throw new DomainError('not_found', 'sso_disabled')
 }

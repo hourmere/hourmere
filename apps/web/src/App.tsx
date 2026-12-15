@@ -36,6 +36,8 @@ import {
   AvailabilityPage,
   BookingDetailPage,
   BookingPage,
+  BookingSeriesDetailPage,
+  BookingSeriesListPage,
   BookingsPage,
   CalendarsPage,
   CheckoutReturnPage,
@@ -64,6 +66,7 @@ import {
   RoutingFormPage,
   RoutingFormsPage,
   ScheduleEditorPage,
+  SeriesManagePage,
   SessionLayout,
   SettingsPage,
   SignInPage,
@@ -112,6 +115,8 @@ export const appRoutes = createRoutesFromElements(
           <Route path="availability/troubleshoot" element={<TroubleshootPage />} />
           <Route path="availability/:id" element={<ScheduleEditorPage />} />
           <Route path="bookings" element={<BookingsPage />} />
+          <Route path="booking-series" element={<BookingSeriesListPage />} />
+          <Route path="booking-series/:id" element={<BookingSeriesDetailPage />} />
           <Route path="meeting-polls" element={<MeetingPollsPage />} />
           <Route path="meeting-polls/new" element={<MeetingPollCreatePage />} />
           <Route path="meeting-polls/:id" element={<HostMeetingPollRoute />} />
@@ -155,6 +160,7 @@ export const appRoutes = createRoutesFromElements(
     <Route path="/poll/reminder-opt-out" element={<MeetingPollPage entry="optOut" />} />
     <Route path="/booking/handoff" element={<DepartureHandoffOfferPage />} />
     <Route path="/booking" element={<ManageBookingPage />} />
+    <Route path="/series/manage" element={<SeriesManagePage />} />
     <Route path={CHECKOUT_RETURN_PATH} element={<CheckoutReturnPage />} />
     <Route
       path="/team/:teamSlug/:slug/waitlist/:waitlistToken/:suggestedStart/:previewExpiresAt"

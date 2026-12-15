@@ -1,9 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import type { Db } from '@hourmere/db'
 import { sql } from 'kysely'
-import { lockNotificationEmailBudget, workflowRecipientHash } from './mail-limits.ts'
+import {
+  lockNotificationEmailBudget,
+  type MailSuppressionSettings,
+  workflowRecipientHash,
+} from './mail-limits.ts'
 
-export interface WorkflowMailLimits {
+export interface WorkflowMailLimits extends MailSuppressionSettings {
   /** Zero removes only the shared instance ceiling, never workflow sub-caps. */
   mailMaxPerHour?: number | undefined
   workflowMailMaxPerHour?: number | undefined

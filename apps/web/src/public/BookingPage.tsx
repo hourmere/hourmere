@@ -10,9 +10,12 @@ import { useI18n } from '../i18n/runtime.tsx'
 import { literal, msg, type UiText } from '../i18n/translate.ts'
 import { AddToCalendar, ManageLink } from './AddToCalendar.tsx'
 import {
+  type BookingSeriesCreation,
   type CreateBooking,
+  type CreateBookingSeries,
   codeOf,
   createBooking,
+  createBookingSeries,
   createOneTimeLinkBooking,
   eventSlots,
   failureMessage,
@@ -43,6 +46,15 @@ import {
   BookingSelectedTime,
   bookingHostTimeZone,
 } from './BookingPageParts.tsx'
+import {
+  BookingSeriesConfirmation,
+  BookingSeriesOptions,
+  BookingSeriesPreviewPanel,
+  type SeriesSelection,
+  seriesPreviewInput,
+  unknownSeriesAvailability,
+  useSeriesPreview,
+} from './BookingSeries.tsx'
 import { monthOf } from './calendar.ts'
 import { CHECKOUT_RETURN_PATH, rememberCheckout } from './checkout-return.ts'
 import {
@@ -363,12 +375,38 @@ function BookingFlow({
   const [submitting, setSubmitting] = useState(false)
   const inFlight = useRef(false)
   const [confirmed, setConfirmed] = useState<Confirmed | null>(null)
+  const [seriesConfirmed, setSeriesConfirmed] = useState<BookingSeriesCreation | null>(null)
   const [gone, setGone] = useState(false)
   // One Idempotency-Key per booking attempt: resending the same request (after a network
   // error or a lost answer) reuses it, so the server answers with the booking it may already
   // have made instead of booking twice. Language changes preserve that attempt; changing
   // booking details starts a new attempt in the interface language selected at submission.
   const attempt = useRef<{ key: string; details: string; body: CreateBooking } | null>(null)
+  const seriesAttempt = useRef<{ key: string; details: string; body: CreateBookingSeries } | null>(
+    null,
+  )
+  const [seriesDraft, setSeriesDraft] = useState<SeriesSelection>({
+    pattern: '',
+    count: 2,
+    lastWeekday: false,
+  })
+  const recurrence =
+    !embedded && !oneTimeToken && !waitlist && 'recurrence' in event ? event.recurrence : undefined
+  const seriesSelection: SeriesSelection = {
+    ...seriesDraft,
+    pattern: recurrence?.allowedPatterns.find((pattern) => pattern === seriesDraft.pattern) ?? '',
+    count: Math.min(seriesDraft.count, recurrence?.maxOccurrences ?? 2),
+  }
+  const isSeries = Boolean(seriesSelection.pattern)
+  const seriesStatusId = useId()
+  const {
+    state: seriesPreview,
+    check: checkSeries,
+    reset: resetSeries,
+    invalidate: invalidateSeries,
+  } = useSeriesPreview(handle, slug, team)
+  const bookableSeries =
+    seriesPreview.status === 'ready' && seriesPreview.preview.canBook ? seriesPreview : null
   const directController = useRef<AbortController | null>(null)
   const [directState, setDirectState] = useState<{
     identity: string
@@ -390,6 +428,7 @@ function BookingFlow({
   }
   const refreshDurations = useCallback(async () => {
     attempt.current = null
+    resetSeries()
     setSelection(null)
     setBackToPicker(true)
     refreshController.current?.abort()
@@ -419,7 +458,7 @@ function BookingFlow({
         setGone(true)
       else setDurationRefresh({ status: 'error', message: failureMessage(err) })
     }
-  }, [handle, slug, team, oneTimeToken])
+  }, [handle, slug, team, oneTimeToken, resetSeries])
   const chosenLocation = selectedLocation(event.locations ?? [], values.locationOptionId)
   const locationOptionId = chosenLocation?.id
   // Omitted choices preserve the existing automatic-conference behavior for singletons.
@@ -479,8 +518,11 @@ function BookingFlow({
     refreshController.current?.abort()
     setDurationRefresh(null)
     attempt.current = null
+    seriesAttempt.current = null
+    resetSeries()
     setSelection(null)
     setConfirmed(null)
+    setSeriesConfirmed(null)
     setGone(false)
     setFormError(null)
     setNotice(null)
@@ -538,7 +580,7 @@ function BookingFlow({
       })()
     }
     return () => controller.abort()
-  }, [directLink, directRetry, handle, slug, team, refreshDurations])
+  }, [directLink, directRetry, handle, slug, team, refreshDurations, resetSeries])
 
   // A suggested time is a preview, never a hold. Read normal availability before
   // opening the ordinary form; the booking transaction checks it again on submit.
@@ -581,11 +623,24 @@ function BookingFlow({
   if (gone) return oneTimeToken ? <OneTimeLinkUnavailable /> : <PublicNotFound what="event" />
   if (confirmed && !directPending)
     return <Confirmation event={event} confirmed={confirmed} locale={locale} team={team} />
+  if (seriesConfirmed && !directPending)
+    return (
+      <BookingSeriesConfirmation
+        event={event}
+        result={seriesConfirmed}
+        locale={locale}
+        timeZone={timeZone}
+      />
+    )
 
   function pick(chosen: Slot) {
     dismissDirect()
     // A different time starts a new intent, even if they later return to the old time.
     if (attempt.current && attempt.current.body.start !== chosen.start) attempt.current = null
+    const previousStart = seriesAttempt.current?.body.expectedPreview.occurrences[0]?.start
+    if (previousStart && Date.parse(previousStart) !== Date.parse(chosen.start))
+      seriesAttempt.current = null
+    resetSeries()
     setSelection({ slot: chosen, picked: true })
     setNotice(null)
     setFormError(null)
@@ -594,26 +649,64 @@ function BookingFlow({
   function changeTime() {
     if (inFlight.current) return
     dismissDirect()
+    resetSeries()
     setSelection(null)
     setNow(currentTime())
     setBackToPicker(true)
   }
 
+  function changeSeries(next: SeriesSelection) {
+    setSeriesDraft(next)
+    resetSeries()
+    setFormError(null)
+  }
+
+  function previewSeries() {
+    const pattern = seriesSelection.pattern
+    if (!recurrence || !slot || !pattern || inFlight.current) return
+    setFormError(null)
+    void checkSeries(async (signal) => {
+      let policy = recurrence
+      if (seriesPreview.status === 'stale') {
+        const updated = await getEventType(handle, slug, signal, team)
+        if (signal.aborted) return null
+        setEvent(updated)
+        const current = updated.recurrence
+        if (
+          !current?.allowedPatterns.includes(pattern) ||
+          seriesSelection.count > current.maxOccurrences ||
+          !(updated.allowedDurationsMinutes ?? [updated.durationMinutes]).includes(durationMinutes)
+        ) {
+          setSelection(null)
+          setDurationMinutes(updated.durationMinutes)
+          setBackToPicker(true)
+          setNotice('The series preview changed. Check the dates again before booking.')
+          setVersion((value) => value + 1)
+          return null
+        }
+        policy = current
+      }
+      return seriesPreviewInput(
+        { ...seriesSelection, pattern },
+        slot.start,
+        policy.timeZone,
+        durationMinutes,
+      )
+    })
+  }
+
   async function submit() {
     if (!slot || inFlight.current || directPending || directError) return
+    if (isSeries && !bookableSeries) return
     if (payment && (!price || !paymentAvailable || embedded || oneTimeToken || team)) return
     const guests = guestsFor(values.guests)
-    const body: CreateBooking = {
-      ...(embedded && { source: 'embed' as const }),
-      start: slot.start,
+    const bookingDetails: Omit<CreateBooking, 'start'> = {
       ...(requestedLocationOptionId && { locationOptionId: requestedLocationOptionId }),
       ...((chosenLocation?.askInvitee ||
         (payment && event.smsRemindersEnabled && values.smsConsent)) && {
         inviteePhone: values.inviteePhone?.replace(/[ ().-]/g, ''),
         smsConsent: values.smsConsent ?? false,
       }),
-      ...(waitlist && !payment && { waitlistToken: waitlist.token }),
-      ...((hasDurationChoices || directFlow) && { durationMinutes }),
       invitee: {
         name: values.name.trim(),
         email: values.email.trim(),
@@ -624,20 +717,71 @@ function BookingFlow({
         responses: responsesFor(event.questions, values.answers),
       }),
     }
-    const details = JSON.stringify(body)
-    if (attempt.current?.details !== details) {
-      const inviteeLocale = bookingLocale(
-        explicit ??
-          (interfaceLanguage(browserFormatLocale) === requested ? browserFormatLocale : requested),
-      )
-      if (inviteeLocale) body.invitee.locale = inviteeLocale
-      attempt.current = { key: randomKey(), details, body }
-    }
+    const inviteeLocale = bookingLocale(
+      explicit ??
+        (interfaceLanguage(browserFormatLocale) === requested ? browserFormatLocale : requested),
+    )
+    const directRequest = directController.current
     inFlight.current = true
     setSubmitting(true)
     setFormError(null)
     setServerErrors({})
     try {
+      if (isSeries && bookableSeries) {
+        const {
+          timeZone: seriesZone,
+          eventRevision,
+          rule,
+          durationMinutes,
+          occurrences,
+        } = bookableSeries.preview
+        const body: CreateBookingSeries = {
+          ...bookingDetails,
+          ...bookableSeries.request,
+          rule,
+          durationMinutes,
+          expectedPreview: {
+            timeZone: seriesZone,
+            eventRevision,
+            rule,
+            durationMinutes,
+            occurrences: occurrences.map(({ ordinal, localStart, start, end, offset }) => ({
+              ordinal,
+              localStart,
+              start,
+              end,
+              offset,
+            })),
+          },
+        }
+        const details = JSON.stringify(body)
+        // A lost response must be retried with both the same key and the same payload.
+        if (seriesAttempt.current?.details !== details) {
+          if (inviteeLocale) body.invitee.locale = inviteeLocale
+          seriesAttempt.current = { key: randomKey(), details, body }
+        }
+        const result = await createBookingSeries(
+          handle,
+          slug,
+          team,
+          seriesAttempt.current.body,
+          seriesAttempt.current.key,
+        )
+        if (directController.current === directRequest) setSeriesConfirmed(result)
+        return
+      }
+      const body: CreateBooking = {
+        ...bookingDetails,
+        ...(embedded && { source: 'embed' as const }),
+        start: slot.start,
+        ...(waitlist && !payment && { waitlistToken: waitlist.token }),
+        ...((hasDurationChoices || directFlow) && { durationMinutes }),
+      }
+      const details = JSON.stringify(body)
+      if (attempt.current?.details !== details) {
+        if (inviteeLocale) body.invitee.locale = inviteeLocale
+        attempt.current = { key: randomKey(), details, body }
+      }
       if (payment && price) {
         const {
           start,
@@ -674,8 +818,40 @@ function BookingFlow({
         : await createBooking(handle, slug, attempt.current.body, attempt.current.key, team)
       setConfirmed({ ...result, replayed, timeZone })
     } catch (err) {
+      if (isSeries && directController.current !== directRequest) return
       const code = codeOf(err)
-      if (!(err instanceof PublicRequestError)) {
+      if (
+        isSeries &&
+        (code === 'series_changed' ||
+          code === 'series_unavailable' ||
+          code === 'idempotency_key_reused')
+      ) {
+        seriesAttempt.current = null
+        invalidateSeries(
+          'stale',
+          'The series preview changed. Check the dates again before booking.',
+        )
+      } else if (
+        isSeries &&
+        (code === 'calendar_sync_unavailable' ||
+          code === 'series_check_unavailable' ||
+          (err instanceof PublicRequestError && (err.status === 401 || err.status === 403)))
+      ) {
+        invalidateSeries('error', unknownSeriesAvailability)
+      } else if (
+        isSeries &&
+        (code === 'recurrence_not_supported' || code === 'invalid_recurrence')
+      ) {
+        seriesAttempt.current = null
+        invalidateSeries(
+          'stale',
+          'This series cannot be previewed with those choices. Change your selection and try again.',
+        )
+      } else if (isSeries && (!(err instanceof PublicRequestError) || err.status >= 500)) {
+        setFormError(
+          'We could not confirm the result. Try again to check the same booking request.',
+        )
+      } else if (!(err instanceof PublicRequestError)) {
         // Offline, or the answer was lost: the same request will reuse the same key.
         setFormError(msg('{0} Your booking is not confirmed yet.', { '0': failureMessage(err) }))
       } else if (
@@ -731,6 +907,10 @@ function BookingFlow({
       } else {
         const mapped = bookingErrors(err, event.questions, values.guests)
         const { timeZone: zoneError, ...fields } = mapped.fields
+        const message =
+          isSeries && mapped.form && typeof mapped.form === 'object' && 'literal' in mapped.form
+            ? failureMessage(err)
+            : mapped.form
         setServerErrors(fields)
         setFormError(
           zoneError
@@ -738,8 +918,7 @@ function BookingFlow({
                 'Your time zone ({0}) was not accepted. Change the time, pick another time zone and try again.',
                 { '0': zoneName(timeZone) },
               )
-            : (mapped.form ??
-                (Object.keys(fields).length ? 'Check the highlighted fields.' : null)),
+            : (message ?? (Object.keys(fields).length ? 'Check the highlighted fields.' : null)),
         )
       }
     } finally {
@@ -852,6 +1031,25 @@ function BookingFlow({
                   )}
                 </p>
               )}
+              {recurrence && (
+                <BookingSeriesOptions
+                  recurrence={recurrence}
+                  selection={seriesSelection}
+                  start={slot.start}
+                  disabled={submitting}
+                  onChange={changeSeries}
+                />
+              )}
+              {isSeries && (
+                <BookingSeriesPreviewPanel
+                  id={seriesStatusId}
+                  state={seriesPreview}
+                  locale={locale}
+                  timeZone={timeZone}
+                  submitting={submitting}
+                  onCheck={previewSeries}
+                />
+              )}
               <BookingForm
                 locations={event.locations}
                 smsRemindersEnabled={event.smsRemindersEnabled}
@@ -865,6 +1063,7 @@ function BookingFlow({
                   ) {
                     dismissDirect()
                     attempt.current = null
+                    resetSeries()
                     setSelection(null)
                   }
                   setValues(next)
@@ -874,12 +1073,16 @@ function BookingFlow({
                 formError={formError}
                 submitting={submitting}
                 paid={Boolean(payment)}
-                onSubmit={submit}
+                series={isSeries}
+                {...(isSeries &&
+                  seriesPreview.status !== 'idle' && { submissionDisabledBy: seriesStatusId })}
+                {...((!isSeries || bookableSeries) && { onSubmit: submit })}
               />
             </BookingDetailsStep>
           ) : (
             <SlotPicker
               renderWaitlist={
+                !isSeries &&
                 waitlistOfferEnabled(
                   Boolean(oneTimeToken),
                   'waitlist' in event ? event.waitlist?.enabled : undefined,
@@ -901,35 +1104,50 @@ function BookingFlow({
               load={loadSlots}
               durationMinutes={durationMinutes}
               afterTitle={
-                <BookingOptions
-                  event={event}
-                  durationMinutes={durationMinutes}
-                  locationOptionId={locationOptionId}
-                  onLocationChange={(id) => {
-                    dismissDirect()
-                    attempt.current = null
-                    setSelection(null)
-                    setValues((current) => ({
-                      ...current,
-                      locationOptionId: id,
-                      inviteePhone: '',
-                    }))
-                    setNotice(null)
-                    setFormError(null)
-                  }}
-                  onDurationChange={(minutes) => {
-                    dismissDirect()
-                    attempt.current = null
-                    setSelection(null)
-                    setDurationMinutes(minutes)
-                    setNotice(null)
-                    setFormError(null)
-                  }}
-                  showWaitlistHint={waitlistOfferEnabled(
-                    Boolean(oneTimeToken),
-                    'waitlist' in event ? event.waitlist?.enabled : undefined,
+                <>
+                  {recurrence && (
+                    <BookingSeriesOptions
+                      recurrence={recurrence}
+                      selection={seriesSelection}
+                      disabled={submitting}
+                      onChange={changeSeries}
+                    />
                   )}
-                />
+                  <BookingOptions
+                    event={event}
+                    durationMinutes={durationMinutes}
+                    locationOptionId={locationOptionId}
+                    onLocationChange={(id) => {
+                      dismissDirect()
+                      attempt.current = null
+                      resetSeries()
+                      setSelection(null)
+                      setValues((current) => ({
+                        ...current,
+                        locationOptionId: id,
+                        inviteePhone: '',
+                      }))
+                      setNotice(null)
+                      setFormError(null)
+                    }}
+                    onDurationChange={(minutes) => {
+                      dismissDirect()
+                      attempt.current = null
+                      resetSeries()
+                      setSelection(null)
+                      setDurationMinutes(minutes)
+                      setNotice(null)
+                      setFormError(null)
+                    }}
+                    showWaitlistHint={
+                      !isSeries &&
+                      waitlistOfferEnabled(
+                        Boolean(oneTimeToken),
+                        'waitlist' in event ? event.waitlist?.enabled : undefined,
+                      )
+                    }
+                  />
+                </>
               }
               timeZone={timeZone}
               showTimeZoneIcon

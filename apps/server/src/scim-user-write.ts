@@ -1,9 +1,15 @@
-import { invitationEmailAccepted } from '@hourmere/auth'
+import { invitationEmailAccepted, type SignupPolicy } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
 import { sql } from 'kysely'
 import { type ScimReply, type ScimResourceRequest, scimError } from './scim.ts'
 import { SCIM_URN } from './scim-discovery.ts'
 import { SCIM_USER_ID } from './scim-users.ts'
+
+/** SCIM applies only the instance's domain policy, without looking up accounts or invitations. */
+export function scimSignupAdmits(policy: SignupPolicy, email: string) {
+  const domain = email.slice(email.lastIndexOf('@') + 1).toLowerCase()
+  return policy.mode === 'open' || policy.allowedDomains.includes(domain)
+}
 
 /** A refusal that rolls back everything the transaction wrote. */
 class ScimWriteRefusal extends Error {

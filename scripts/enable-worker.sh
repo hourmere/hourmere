@@ -11,7 +11,7 @@ staging=
 
 cleanup() {
   if [ -n "$staging" ]; then
-    rm -f -- "$staging/.env" "$staging/image-install"
+    rm -f -- "$staging/.env" "$staging/install-hint"
     rmdir -- "$staging"
   fi
 }
@@ -44,7 +44,8 @@ if [ -s "$env_file" ] && [ -z "$(tail -c 1 "$env_file")" ]; then
   ends_newline=true
 fi
 
-if LC_ALL=C awk -v mode="$mode" -v ends_newline="$ends_newline" -v image_marker="$staging/image-install" '
+# Pass the path literally. awk -v interprets backslash escapes in assignments.
+if LC_ALL=C HOURMERE_INSTALL_HINT="$staging/install-hint" awk -v mode="$mode" -v ends_newline="$ends_newline" '
   BEGIN {
     quote = sprintf("%c", 39)
     bom = sprintf("%c%c%c", 239, 187, 191)
@@ -86,8 +87,7 @@ if LC_ALL=C awk -v mode="$mode" -v ends_newline="$ends_newline" -v image_marker=
       if (files[i] !~ /^[a-zA-Z0-9_.\/@+-]+$/) invalid()
       file = files[i]
       if (file == "docker-compose.image.yml" || file == "./docker-compose.image.yml") {
-        # Only the parsed selection decides the hint; never evaluate .env.
-        print "image" > image_marker
+        image_install = 1
       }
       if (file == worker || file == "./" worker) {
         if (mode == "off" || has_worker) continue
@@ -127,7 +127,15 @@ if LC_ALL=C awk -v mode="$mode" -v ends_newline="$ends_newline" -v image_marker=
       value = line
       sub(/^[ \t]*(export[ \t]+)?[][a-zA-Z0-9_.\200-\377-]+[ \t]*[:=][ \t]*/, "", value)
       delimiter = substr(value, 1, 1)
-      if ((delimiter == quote || delimiter == "\"") && !quote_end(substr(value, 2), delimiter)) multiline = delimiter
+      if (delimiter == quote || delimiter == "\"") {
+        close_at = quote_end(substr(value, 2), delimiter)
+        if (!close_at) multiline = delimiter
+        if (key == "HOURMERE_VERSION") file_version = close_at != 1
+      } else if (key == "HOURMERE_VERSION") {
+        sub(/(^|[ \t]+)#.*/, "", value)
+        sub(/[ \t\r]*$/, "", value)
+        file_version = value != ""
+      }
     } else if (line !~ /^[ \t]*#/ && line ~ /(^|[^a-zA-Z0-9_])COMPOSE_FILE([^a-zA-Z0-9_]|$)/) {
       # Compose also accepts colon assignments. Never append a second setting
       # when an existing selection uses syntax we cannot safely rewrite.
@@ -145,6 +153,11 @@ if LC_ALL=C awk -v mode="$mode" -v ends_newline="$ends_newline" -v image_marker=
       if (have_line) printf "%s", (ends_newline == "true" ? "\n" : newline)
       printf "%s%s", selection("docker-compose.yml"), newline
     } else if (ends_newline == "true") printf "\n"
+
+    hint = "source"
+    if (image_install) hint = "image"
+    else if (file_version || ENVIRON["HOURMERE_VERSION"] != "") hint = "version-without-image"
+    print hint > ENVIRON["HOURMERE_INSTALL_HINT"]
   }
 ' "$env_file" > "$staging/.env"; then
   :
@@ -156,6 +169,7 @@ else
   esac
 fi
 
+IFS= read -r install_hint < "$staging/install-hint"
 # Recheck before replacement. Moving into the known parent directory replaces
 # the .env entry itself rather than following a link to a directory.
 [ ! -L "$env_file" ] || fail 'Refusing to rewrite a symlink at .env.'
@@ -164,7 +178,11 @@ chmod 600 "$staging/.env"
 mv -f -- "$staging/.env" "$repo/"
 
 build_flag=' --build'
-if [ -f "$staging/image-install" ]; then build_flag=; fi
+case "$install_hint" in
+  image) build_flag= ;;
+  version-without-image)
+    printf '%s\n' 'Warning: HOURMERE_VERSION is set without docker-compose.image.yml in COMPOSE_FILE. Clear the version for a source install or restore the image overlay before starting.' >&2 ;;
+esac
 printf '%s\n' 'Updated only COMPOSE_FILE in private .env (mode 600).' 'Run from this checkout:' '  unset COMPOSE_FILE HOURMERE_VERSION'
 if [ "$mode" = on ]; then
   printf '%s\n' '  # Bundled HTTPS only; omit this check in plain mode.' '  docker compose config --services | grep -qx proxy &&' '  docker compose config --services | grep -qx worker &&' "    ./scripts/compose-up.sh -d${build_flag} --wait"

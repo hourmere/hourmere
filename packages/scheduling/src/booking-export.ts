@@ -44,7 +44,7 @@ export function csvCell(value: unknown): string {
   return /[";,\r\n]/u.test(text) ? `"${text.replaceAll('"', '""')}"` : text
 }
 
-export const BOOKING_EXPORT_COLUMNS = [
+const BASE_BOOKING_EXPORT_COLUMNS = [
   'id',
   'event_type_id',
   'event_type',
@@ -64,6 +64,13 @@ export const BOOKING_EXPORT_COLUMNS = [
   'created_at',
   'cancelled_at',
   'time_zone',
+] as const
+
+const SERIES_BOOKING_EXPORT_COLUMNS = ['series_id', 'series_ordinal'] as const
+
+export const BOOKING_EXPORT_COLUMNS = [
+  ...BASE_BOOKING_EXPORT_COLUMNS,
+  ...SERIES_BOOKING_EXPORT_COLUMNS,
 ] as const
 
 const ROUTING_BOOKING_EXPORT_COLUMNS = [
@@ -287,7 +294,11 @@ export async function exportBookingsCsv(
         const columns = options.teamScope
           ? TEAM_BOOKING_EXPORT_COLUMNS
           : includeRouting
-            ? [...BOOKING_EXPORT_COLUMNS, ...ROUTING_BOOKING_EXPORT_COLUMNS]
+            ? [
+                ...BASE_BOOKING_EXPORT_COLUMNS,
+                ...ROUTING_BOOKING_EXPORT_COLUMNS,
+                ...SERIES_BOOKING_EXPORT_COLUMNS,
+              ]
             : BOOKING_EXPORT_COLUMNS
         yield `${options.bom ? '\uFEFF' : ''}${columns.join(',')}\r\n`
         let cursor: string | undefined
@@ -339,6 +350,15 @@ export async function exportBookingsCsv(
               sql<string>`to_char(timezone('UTC', b.end_at), 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
                 'end_utc',
               ),
+            )
+            .$if(!options.teamScope, (q) =>
+              q
+                .leftJoin('booking_series_occurrences as o', (join) =>
+                  join
+                    .onRef('o.id', '=', 'b.series_occurrence_id')
+                    .onRef('o.organization_id', '=', 'b.organization_id'),
+                )
+                .select(['o.series_id', 'o.ordinal as series_ordinal']),
             )
             .$if(includeRouting, (q) =>
               q
@@ -421,6 +441,8 @@ export async function exportBookingsCsv(
               created_at: row.created_at.toISOString(),
               cancelled_at: row.cancelled_at?.toISOString(),
               time_zone: options.timeZone,
+              series_id: row.series_id,
+              series_ordinal: row.series_ordinal,
             }
             if (row.routing_form_id) {
               values.routing_form_id = row.routing_form_id

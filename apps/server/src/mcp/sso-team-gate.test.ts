@@ -47,11 +47,20 @@ const ungated: Record<string, string> = {
   'mcp:find_routed_slots': 'capability link: capability token, no team session',
   'mcp:find_available_slots:personal': 'public: personal booking page slots',
   'mcp:find_available_slots:team': 'public: team booking page slots',
+  'mcp:preview_booking_series:personal': 'public: personal booking page series preview',
+  'mcp:preview_booking_series:team': 'public: team booking page series preview',
+  'mcp:create_booking_series:personal': 'public: personal booking page series creation',
+  'mcp:create_booking_series:team': 'public: team booking page series creation',
+  'mcp:get_booking_series:seriesManageToken': 'capability link: booker or guest series capability',
+  'mcp:cancel_booking_series:seriesManageToken':
+    'capability link: primary-booker series capability',
   'mcp:create_booking:personal': 'public: personal booking page',
   'mcp:create_booking:team': 'public: team booking page',
   'mcp:create_booking:oneTimeLink': 'capability link: one-time booking link',
   'mcp:create_booking:routed': 'capability link: routing continuation token',
+  'mcp:reschedule_booking:seriesManageToken': 'capability link: primary-booker series capability',
   'mcp:reschedule_booking:manageToken': 'capability link: invitee manage token',
+  'mcp:cancel_booking:seriesManageToken': 'capability link: primary-booker series capability',
   'mcp:cancel_booking:manageToken': 'capability link: invitee manage token',
   'mcp:join_waitlist:personal': 'public: personal booking page waitlist',
   'mcp:join_waitlist:team': 'public: team booking page waitlist',
@@ -91,7 +100,7 @@ function catalog(db: Db) {
 
 /**
  * One unit per tool, or per scope mode for tools whose calls select a mode: runTool asks the
- * write gate with the selected mode and the read gate with the tool name.
+ * write and read gates with the selected mode.
  */
 function units(tools: readonly Tool[]): Unit[] {
   return tools.flatMap((tool) =>
@@ -101,7 +110,7 @@ function units(tools: readonly Tool[]): Unit[] {
       mode,
       gate: teamWriteTool(tool.name, mode)
         ? ('write' as const)
-        : teamReadTool(tool.name)
+        : teamReadTool(tool.name, mode)
           ? ('read' as const)
           : ('none' as const),
     })),
@@ -247,8 +256,12 @@ describe.skipIf(!process.env.DATABASE_URL)('MCP team SSO gate', () => {
     const gatedApp = app(tools)
     const outcomes: string[] = []
     for (const unit of gated) {
-      // Mixed tools select their host mode by bookingId.
-      const args = unit.mode === 'host' ? { bookingId: teamId } : {}
+      const args =
+        unit.mode === 'host'
+          ? unit.tool === 'get_booking_series' || unit.tool === 'cancel_booking_series'
+            ? { seriesId: teamId }
+            : { bookingId: teamId }
+          : {}
       const result = await mcpResult(await mcpCall(gatedApp, key, unit.tool, args))
       outcomes.push(`${unit.id} ${result.isError ? 'error' : 'ok'} ${result.content[0]?.text}`)
     }
@@ -258,7 +271,14 @@ describe.skipIf(!process.env.DATABASE_URL)('MCP team SSO gate', () => {
     // The exceptions still reach their handlers on the same enforced team.
     const profile = await mcpResult(await mcpCall(gatedApp, key, 'get_profile', {}))
     expect(profile.content[0]?.text).toContain('"error":"handler_reached"')
-    expect(ran).toEqual(['get_profile'])
+    const capabilityTools = ['get_booking_series', 'cancel_booking_series']
+    for (const tool of capabilityTools) {
+      const result = await mcpResult(
+        await mcpCall(gatedApp, key, tool, { seriesManageToken: 'invalid' }),
+      )
+      expect(result.content[0]?.text).toContain('"error":"handler_reached"')
+    }
+    expect(ran).toEqual(['get_profile', ...capabilityTools])
     ran.length = 0
   })
 

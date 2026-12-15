@@ -85,8 +85,9 @@ The Zapier app does not offer a `workflow.executed` trigger.
 The app verifies each delivery's HMAC-SHA256 against the exact raw request body using
 the signing secret returned by webhook registration. Zapier supplies that saved secret
 through `bundle.subscribeData` during the hook's `perform`; its raw headers use the
-`Http-Webhook-*` names. During signing-secret grace, any signature in the comma-separated
-header may match the saved secret. Invalid signatures, wrong secrets and malformed payloads return
+`Http-Webhook-*` names. During signing-secret grace, any eligible signature in the comma-separated
+header may match the saved secret. Headers with repeated `v1=` digests or more than eight entries
+are rejected. Invalid signatures, wrong secrets and malformed payloads return
 an empty result with a masked reason code. Stale timestamps have a distinct
 `stale_webhook_timestamp` reason from `invalid_webhook_signature`. Keep the instance
 clock synchronized and the hook URL private.

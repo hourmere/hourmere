@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import type { CallerResolver, Principal } from '@hourmere/auth'
-import { createDb, createPool, type Db } from '@hourmere/db'
+import { createDb, createPool, type Db, findMailSuppression } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import type { Mailer, MailMessage } from '@hourmere/mail'
 import { mailboxProofRecipientHash } from '@hourmere/notifications'
@@ -34,9 +34,10 @@ import {
   sealed,
 } from '../../../packages/db/src/sso-storage-fixtures.ts'
 import { createApp } from './app.ts'
-import type * as server from './server.ts'
+import * as server from './server.ts'
 import { SCIM_MAPPING_CONSENT, type SsoCapabilities } from './sso.ts'
 import * as real from './sso-mailbox-proof.ts'
+import { samlScimClaimOperation } from './sso-saml-state.ts'
 
 type Module = typeof real
 
@@ -153,6 +154,7 @@ function harness(
     ssoMailboxProof: M.mailboxProofRoutes({
       capabilities,
       db: database,
+      mailSuppressionSecret: SECRET,
       limits: { sendsPerSourcePerMinute: 1000, consumesPerSourcePerMinute: 1000, ...limits },
       now,
       queue: {
@@ -992,6 +994,33 @@ describe.skipIf(!databaseUrl)('SSO mailbox proof', () => {
     expect(messages[0]).toEqual(messages[1])
   })
 
+  it('clears suppression only after proof of the suppressed mailbox', async () => {
+    const mailbox = mailboxOf('suppressed-proof')
+    const otherMailbox = mailboxOf('other-suppressed')
+    await db
+      .insertInto('mail_suppressions')
+      .values(
+        [mailbox, otherMailbox].map((recipient) => ({
+          recipient,
+          reason: 'mail_hard_bounce',
+          suppressed_at: new Date(),
+        })),
+      )
+      .execute()
+    const h = harness()
+    const who = browser()
+    const a = await attempt('sign_in', who, { mailbox })
+    const token = await proofToken(h, a, who)
+    expect(h.sent.map(({ to }) => to)).toEqual([mailbox])
+    await expectDenied(h, a, token, browser())
+    await expectDenied(h, a, 'invalid-token', who)
+    expect(await findMailSuppression(db, mailbox)).toBe('mail_hard_bounce')
+
+    await expectProven(h, a, token, who)
+    expect(await findMailSuppression(db, mailbox)).toBeUndefined()
+    expect(await findMailSuppression(db, otherMailbox)).toBe('mail_hard_bounce')
+  })
+
   it('accepts only the strict inputs and never a caller-chosen mailbox', async () => {
     const h = harness()
     const who = browser()
@@ -1061,6 +1090,42 @@ describe.skipIf(!databaseUrl)('SSO mailbox proof', () => {
     },
   )
 
+  it.each([
+    { setting: 'SAML', saml: false, scim: true },
+    { setting: 'SCIM', saml: true, scim: false },
+  ])(
+    'drops a queued SAML claim proof without mail or a token when $setting is off',
+    async ({ saml, scim }) => {
+      const capabilities = server.productionSsoCapabilities({
+        SSO_OIDC_ENABLED: true,
+        SSO_SAML_ENABLED: true,
+        SCIM_PROVISIONING_ENABLED: true,
+      })
+      const h = harness(real, { capabilities })
+      const who = browser(f.sessions[f.member])
+      const claim = await attempt('fresh_proof', who, {
+        operation: samlScimClaimOperation,
+        user_id: f.member,
+        session_id: f.sessions[f.member],
+      })
+
+      expect((await send(h, claim.id, who)).status).toBe(202)
+      expect(h.queued).toHaveLength(1)
+      // Keep OIDC on so the worker's general SSO guard cannot hide a missing claim guard.
+      await h.deliver({
+        capabilities: server.productionSsoCapabilities({
+          SSO_OIDC_ENABLED: true,
+          SSO_SAML_ENABLED: saml,
+          SCIM_PROVISIONING_ENABLED: scim,
+        }),
+      })
+      expect(h.sent.length).toBe(0)
+      expect(await tokenOf(claim.id)).toBeUndefined()
+
+      await proofToken(h, claim, who)
+    },
+  )
+
   it('pins flag-off SSO mailbox proof responses and PostgreSQL statement counts', async () => {
     const h = harness()
     const who = browser()
@@ -1081,7 +1146,7 @@ describe.skipIf(!databaseUrl)('SSO mailbox proof', () => {
         send: sendCount,
         delivery: deliveryCount,
         consume: queries.mock.calls.length,
-      }).toEqual({ send: 0, delivery: 14, consume: 9 })
+      }).toEqual({ send: 0, delivery: 14, consume: 11 })
     } finally {
       queries.mockRestore()
     }

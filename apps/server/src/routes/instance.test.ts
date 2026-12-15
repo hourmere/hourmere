@@ -83,6 +83,7 @@ describe('GET /api/v1/instance', () => {
       ssoSamlEnabled: false,
       routingFormsEnabled: false,
       workflowsEnabled: false,
+      recurringBookingsEnabled: false,
       signIn: { email: true, google: false, microsoft: false },
     })
   })
@@ -105,6 +106,7 @@ describe('GET /api/v1/instance', () => {
       ssoSamlEnabled: false,
       routingFormsEnabled: false,
       workflowsEnabled: false,
+      recurringBookingsEnabled: false,
       signIn: { email: true, google: true, microsoft: true },
     })
     expect(text).not.toMatch(/client/i)
@@ -123,6 +125,7 @@ describe('GET /api/v1/instance', () => {
       ssoSamlEnabled: false,
       routingFormsEnabled: false,
       workflowsEnabled: false,
+      recurringBookingsEnabled: false,
       signIn: { email: true, google: true, microsoft: false },
     })
   })
@@ -145,6 +148,7 @@ describe('GET /api/v1/instance', () => {
       ssoSamlEnabled: false,
       routingFormsEnabled: false,
       workflowsEnabled: false,
+      recurringBookingsEnabled: false,
       signIn: { email: true, google: false, microsoft: false },
     })
   })
@@ -631,6 +635,8 @@ describe('GET /api/v1/instance', () => {
       description: 'The public origin of this instance, configured by its operator',
     })
     expect(instance?.required).toContain('publicUrl')
+    expect(instance?.properties).toHaveProperty('recurringBookingsEnabled.type', 'boolean')
+    expect(instance?.required).not.toContain('recurringBookingsEnabled')
     expect(instance?.properties).toHaveProperty('privacyPolicyUrl')
     expect(instance?.properties).toHaveProperty('termsUrl')
     expect(instance?.required).not.toContain('privacyPolicyUrl')

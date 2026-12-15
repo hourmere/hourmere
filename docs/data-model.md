@@ -1,7 +1,7 @@
 # Data model
 
 [Recurring bookings](recurring-bookings.md) have internal storage for bounded series with
-ordinary booking rows per occurrence. Admission remains hard-off. Replay receipts scope
+ordinary booking rows per occurrence. Admission defaults to off. Replay receipts scope
 the request-key digest to the organization, authority digest and operation. Series
 notification receipts store the outcome and any capability digest, and the same table
 stores durable delivery intents. The hourly email cleanup deletes admission rows older
@@ -10,7 +10,8 @@ server-keyed HMAC for a client's rate-limit address.
 
 Delivered series receipts record the exact ordinals in the calendar attachment.
 Ordinary invitations for series members record whether an attachment was delivered.
-Cancellations use that recipient's receipt evidence to choose which entries to attach.
+Cancellations use that recipient's receipt evidence to choose entries for the summary
+attachment and companion iMIP mail. Log-only sends record no calendar delivery evidence.
 Dates with unknown attachment history on older receipts appear in the cancellation body.
 
 After series confirmation dispatch begins, a terminal conference result for a future
@@ -101,6 +102,12 @@ organization and separate `scim_token_connections` bindings. Existing credential
 including revoked history, are bound without rewriting their fields. New token inserts
 receive the same organization connection; rotation retains that binding.
 
+Migration `0208_scim_sso_binding.sql` adds the optional same-team `sso_provider_id`
+and `sso_binding_revision` to the connection. Existing connections start unbound at
+revision 1. The organization lock serializes the owner's writes with provider lifecycle
+changes. Changes to the selected provider advance the revision, including clearing the
+selection on provider retirement. Token rotation preserves both fields.
+
 `scim_users` stores organization-local mapped attributes, desired active state and
 nullable account/membership links. Its generated trimmed, lowercase user name and
 case-sensitive external ID are unique within a connection while the resource is live,
@@ -134,6 +141,17 @@ retired SCIM suspension in the same organization transaction. User replacement u
 the mapped profile and timestamp in the existing row. If the normalized work address
 changes, the same transaction sets the unfinished claim's `invalidated_at` and keeps its
 mailbox and invitation reference.
+
+Migration `0207_scim_claim_purpose.sql` records the immutable purpose of newly issued
+claims in `scim_user_claims.purpose`. Prior rows keep a null purpose and retain their
+existing invitation and re-admission checks. An invitation deletion clears only the
+foreign key. The User's `admission_revision` starts at 1 and advances once when an
+update changes its active state, normalized work mailbox or retirement state.
+Migration `0208_scim_sso_binding.sql` requires a purpose for new claims and limits
+updates to clearing the existing `invitation_id`.
+Migration `0209_scim_claim_mailbox_index.sql` indexes the normalized work address of
+unfinished claims by organization and connection. A successful enrollment renewal closes
+the expired predecessor and inserts a new pending claim in the same organization transaction.
 
 With either SSO protocol enabled, a member removal writes a team-local admission block
 in `scim_membership_blocks` for the removed member's normalized account email, even if
@@ -380,6 +398,15 @@ for limits and client instructions.
 | `user`, `session`, `account`, `verification` | Accounts, sessions, sign-in methods (Google, Microsoft, email), email verification |
 | `organization`, `member`, `invitation` | Tenancy: personal and team organizations, roles, invitations |
 | `apikey` | Keys for agents (MCP, REST, CLI); hashed by Better Auth |
+
+Since Better Auth 1.7.22, database schema validation runs by default on each Better Auth
+instance's first auth call. A mismatch is cached as `SchemaMismatchError` and blocks every
+Better Auth endpoint until the schema is migrated and the cached result is cleared.
+Hourmere keeps validation enabled so that auth operations fail before touching an
+incompatible schema. `AUTO_MIGRATE=true` applies migrations before serving requests.
+With `AUTO_MIGRATE=false`, run `npm run db:migrate` before starting the upgraded server.
+If a running server has already cached a mismatch, restart it after applying Hourmere's
+SQL migrations so the new instance checks the repaired schema. [Better Auth 1.7.22 release](https://github.com/better-auth/better-auth/releases/tag/v1.7.22).
 
 Migration 0194 preserves existing organization slugs and adds a unique index on
 `lower(slug)`. It stops before changing the schema if existing rows collide, reporting
@@ -979,6 +1006,11 @@ configuration errors and conference readiness rules remain in force. No readines
 failure is presented as proof that the host has not configured an account.
 
 ## JSON columns
+
+`event_types.recurrence` defaults to SQL null. The database checks the keys, distinct
+allowed patterns and occurrence count. The scheduling service validates the IANA zone
+and persists recurrence and the admission revision together when event settings change
+in ways that affect admission. Existing series retain their saved policy snapshots.
 
 Validated by the application (zod), not by the database:
 
@@ -1775,12 +1807,13 @@ After admission commits, the request dispatches its current queued generation th
 injected dependency. A second short transaction locks invitation before delivery and
 commits the exclusive pg-boss job together with `last_job_id`. A queue exception or null
 enqueue rolls back only that dispatch; the admitted queued record and its due time remain
-available for request retry or periodic repair. A narrow adapter pinned to pg-boss 12.38.0
+available for request retry or periodic repair. A narrow adapter pinned to pg-boss 12.38.2
 checks job identity, exact payload, singleton key, live state and expiry without a foreign
 key into pg-boss, using pg-boss's own clock for job expiry. An unsupported pg-boss version
 fails job startup with a compatibility message. Startup and minute repair scans use bounded,
 fair cursor batches. A failed startup scan is logged and the minute schedule retries it.
-The repairer skips obsolete business states before enqueueing. If a job's 24-hour waiting
+The repairer skips obsolete business states before enqueueing. pg-boss moves the waiting
+retention deadline forward with the scheduled start on retry. If a job's 24-hour waiting
 retention or active expiry has passed, an exact-identity adapter cancels that expired job
 inside the replacement transaction, preserving its history and releasing the exclusive
 key without waiting for maintenance. Live jobs and completed, canceled or failed history
@@ -1969,8 +2002,10 @@ The phases within that organization boundary are:
   replay reading that record, say) is left for a later sweep.
 - SCIM User creation takes the organization update lock first, like membership management,
   then a key share lock on its provisioning token row (revocation and rotation take the
-  organization lock before their token update lock), then the shared invitation service's
-  locks: the address's pending invitation rows, their delivery rows and the mail-budget
+  organization lock before their token update lock). Under the organization lock it checks
+  for an unexpired, unfinished claim for the work address in the same connection. If the
+  address is free of competing claims it can take the shared invitation service's locks:
+  the address's pending invitation rows, their delivery rows and the mail-budget
   lock, inside a savepoint that is rolled back, releasing them, when the claim records no
   invitation. It locks no member row: the organization lock excludes membership changes while it
   reads the earliest owner who invites. When the address's pending invitation expires during
@@ -2079,14 +2114,52 @@ inserts default to `outcome = 'sent'` and NULL `suppression_reason`, and old rea
 `outcome = 'sent'`. Nevertheless, build first, stop every old web/all/worker process, then
 start all roles with the new code, since old senders do not enforce or record these budgets.
 
-The send transaction serializes all notification and sign-in mail through one
-database-local advisory lock, checks rolling counts, and commits a send plus accounting or
-a terminal suppression. Slow SMTP therefore holds up other sends in this instance. All
-sends count toward the instance cap; host and sign-in mail share its 20% reserve, and
-sign-in and booking recipient windows remain separate. Failed sends roll back. Existing
-receipt deduplication and the SMTP acceptance/failed-commit duplicate window remain. See
+The budgeted send transaction takes a shared database-local advisory lock, checks rolling
+counts, and commits a send plus accounting or a terminal suppression. Slow SMTP can hold
+up other sends. A recurring series cancellation summary and its bounded companion iMIP
+mails use one ledger row per recipient, role and action. The summary pays the debit and
+each companion records its own delivery receipt under the action lease. Host and sign-in
+mail share the 20% instance reserve, and sign-in and booking recipient windows remain
+separate. Failed sends roll back. Existing receipt deduplication and the SMTP
+acceptance/failed-commit duplicate window remain. See
 [email abuse controls](https://hourmere.com/docs/notifications#email-abuse-controls)
 for defaults, reserve and diagnostics.
+
+## Transactional mail feedback
+
+Migration 0211 stores ZeptoMail delivery IDs and event IDs separately to deduplicate retries.
+Mail events retain the event type, occurrence time, a short reason code and a normalized
+recipient HMAC-SHA-256 under a purpose-specific key derived from `BETTER_AUTH_SECRET`.
+The recipient hash is used for event deduplication and the seven-day soft-bounce count.
+The hourly notification cleanup removes events after 37 days. Active suppressions retain
+the normalized address for operators. Removing a suppression resets the soft-bounce count
+while preserving event deduplication for the retention period. Booking notification
+receipts record the suppression reason and omit the manage-token hash.
+
+## Calendar reply ingress
+
+Migration 0212 stores an opaque delivery key, first receipt time and transport outcome
+in `calendar_reply_spool`. Accepted deliveries also store the signed envelope and exact
+mail bytes together under the application encryption key. The first outcome and receipt
+time are reused for 24 elapsed hours, including concurrent retries. `expires_at` bounds
+the replay window and indexes the rows the scheduled notification cleanup hard-deletes
+in bounded batches. Cleanup runs even when reply ingress is disabled.
+
+The configured current and previous signing keys represent a single logical adapter and
+share the delivery-ID namespace. A retry outside the five-minute signature window
+requires a fresh timestamp and signature over the same delivery ID.
+
+Migration 0214 adds the worker receipt fields. The worker uses `next_attempt_at`
+and `attempt_count` to reserve a bounded retry budget. `outcome` is the original transport
+status. `processing_outcome` and, on `failed`, `failure_reason` store the redacted terminal
+result. The terminal update
+clears `encrypted_payload` and `next_attempt_at` in the same transaction as any
+semantic dedupe, RSVP writes and any host notice enqueue.
+
+中文：日历回复入口默认关闭。通过传输校验的邮件会加密入库，投递 ID 的首次结果
+在 24 小时内复用。入口签名密钥轮换不影响去重。定时通知清理任务会分批永久删除
+过期暂存记录，即使入口已关闭。后台保留重试进度，并在处理进入终态时删除加密原文，
+仅记录结果代码和固定失败原因。
 
 ## Configurable booking mail
 
@@ -2478,6 +2551,40 @@ always read the reschedule-chain root's fields. A new root atomically pins its c
 sending mailbox before its first SMTP invitation; later versions reuse that identity.
 See [calendar invitations](https://hourmere.com/docs/notifications#calendar-invitations) for the coordinated upgrade,
 legacy compatibility, recipient policy and reply limitations.
+
+### Calendar reply persistence
+
+Migration 0213 adds an opt-in marker and a unique SHA-256 lookup digest to booking roots.
+Every existing booking and every new booking without explicit creation-time eligibility
+defaults to ineligible. Revocation keeps the digest reserved and preserves the organizer.
+For an eligible root, `bookings.notification_snapshot.calendarReplyOrganizer` holds the staged
+organizer in sealed `crsv1::` form. Before SMTP, the worker atomically pins that value in
+`bookings.ical_organizer_email` and removes the staging entry. The ciphertext binds
+the token to the organization, root, local part and reply domain. The address is opened at
+send time with a key derived from `BETTER_AUTH_SECRET`. Rotating that secret without
+preserving access to the old key makes existing staged and pinned aliases unreadable,
+including for subsequent invitation updates and cancellations.
+
+`booking_attendee_replies` stores normalized RSVP intent for the exact booking revision
+and stable attendee, with the tenant and root recorded separately. Booking and attendee
+deletion remove the corresponding state. The receipt time is the trusted inbound time.
+The optional comment column must remain null under the current privacy policy.
+`booking_notifications` can hold a private issuance snapshot for an individual REQUEST
+recipient. It records organizer identity by digest, the invited address, the first issuance
+stamp and a separate timestamp for durable SMTP acceptance. Existing receipts have no
+issuance evidence for calendar replies. Deleting the root or attendee clears the snapshot
+from any surviving notification receipt, preserving its ordinary delivery history.
+
+`calendar_reply_dedupe` keys replay records by the SHA-256 of the exact MIME bytes and
+the SHA-256 of the lowercased signed envelope recipient. Each key expires 24 hours after its
+first receipt in the window. See [calendar replies by email](calendar-replies.md) for the
+ordering, authorization and retention contract.
+
+The host notice is a pg-boss job inserted in the reply transaction. Its identifiers and
+transition stamp let the worker discard superseded jobs and expire them after 24 hours.
+Successful handoffs use the existing notification mail budget ledger with a purpose-scoped
+hash of the transition and host ID as the idempotency receipt. The ledger's regular
+cleanup drops the receipt after two days.
 
 ## Host requests for another time
 

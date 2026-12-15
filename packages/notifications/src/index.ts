@@ -1,6 +1,7 @@
 import { sendRescheduleRequestNotification } from './reschedule-request.ts'
 import { enqueueBookingSmsReminders, type SmsReminderQueue } from './sms-reminders.ts'
 
+export { calendarReplyNoticeJob, captureCalendarReplyNotice } from './calendar-reply-notices.ts'
 export {
   createDepartureHandoffEmailQueue,
   DEPARTURE_HANDOFF_EMAIL_JOB,
@@ -40,6 +41,11 @@ import {
 } from '@hourmere/mail'
 import type { BookingEvent } from '@hourmere/scheduling'
 import { readBookingPayment } from '@hourmere/scheduling/booking-payment-details'
+import {
+  isProtectedCalendarReplyOrganizer,
+  openCalendarReplyOrganizer,
+  stagedCalendarReplyOrganizer,
+} from '@hourmere/scheduling/calendar-reply-organizer'
 import { conferenceOrganizerAvailable } from '@hourmere/scheduling/conferences'
 import { readTeamsMeetingLocations } from '@hourmere/scheduling/teams-meeting-locations'
 import { sql } from 'kysely'
@@ -86,8 +92,11 @@ export {
 export { deliverInvitationEmail, type InvitationEmailSenderDeps } from './invitation-sender.ts'
 export {
   lockNotificationEmailBudget,
+  type MailSuppressionSettings,
   mailboxProofRecipientHash,
+  mailSuppressionReason,
   notificationEmailCleanupJob,
+  type SignInMailLimits,
   signInEmailBudget,
   workflowRecipientHash,
 } from './mail-limits.ts'
@@ -132,6 +141,7 @@ export async function hasPendingHandoffCancellation(db: Db, bookingId: string): 
  */
 export const REMINDER_LEAD = { hours: 24 } as const
 const TEAMS_CONFIRMATION_GRACE = { seconds: 20 } as const
+const BOOKING_NOTIFICATION_RETRIES = 12
 
 export { REMINDER_MIN_GAP } from './scheduled.ts'
 
@@ -187,16 +197,31 @@ export function bookingNotificationJob(deps: NotificationDeps) {
     // enqueue while one is pending does nothing. booking_notifications makes sends idempotent.
     policy: 'exclusive',
     // A mail server that is down gets about seven hours: 1 minute, doubling, at most an hour.
-    retry: { limit: 12, delaySeconds: 60, backoff: true, maxDelaySeconds: 3600 },
+    retry: {
+      limit: BOOKING_NOTIFICATION_RETRIES,
+      delaySeconds: 60,
+      backoff: true,
+      maxDelaySeconds: 3600,
+    },
     expireInSeconds: 300,
     concurrency: 2,
-    handler: (payload, { signal }) =>
-      'requestId' in payload
-        ? sendRescheduleRequestNotification(deps, payload, signal)
-        : sendBookingNotification(deps, payload.bookingId, payload.kind, {
-            signal,
-            handoff: 'handoff' in payload ? payload.handoff : undefined,
-          }),
+    handler: async (payload, { attempt, signal }) => {
+      if ('requestId' in payload) return sendRescheduleRequestNotification(deps, payload, signal)
+      try {
+        await sendBookingNotification(deps, payload.bookingId, payload.kind, {
+          signal,
+          handoff: 'handoff' in payload ? payload.handoff : undefined,
+        })
+      } catch (error) {
+        // pg-boss marks the final failed attempt terminal and keeps its error output.
+        if (
+          error instanceof ProtectedCalendarPrerequisiteError &&
+          attempt > BOOKING_NOTIFICATION_RETRIES
+        )
+          throw new ProtectedCalendarDeliveryFailed(error.reason)
+        throw error
+      }
+    },
   })
 }
 
@@ -259,7 +284,7 @@ export async function enqueueBookingNotifications(
   }
   // Series creation owns the confirmation. Scheduled member email remains per booking.
   if (event.type === 'rescheduled') await send('rescheduled')
-  else if (event.seriesAction !== 'create') {
+  else if (!event.series) {
     // Give Graph's initial write a chance to return the link while allowing short-notice
     // bookings to receive a confirmation promptly.
     const graceEnd = now.add(TEAMS_CONFIRMATION_GRACE)
@@ -435,6 +460,9 @@ export interface NotificationData {
     ical_version: number
     ical_organizer_name: string | null
     ical_organizer_email: string | null
+    calendar_reply_eligible: boolean
+    calendar_reply_token_digest: string | null
+    notification_snapshot: Json
     payment_confirmed_at: string | null
   }
   /** Hosts with a pinned provider calendar copy; do not email a second new invitation. */
@@ -544,6 +572,7 @@ export function loadNotificationData(
          WHERE c.depth < 1000
       )
       SELECT c.id, c.depth, b.ical_version, b.ical_organizer_name, b.ical_organizer_email,
+        b.calendar_reply_eligible, b.calendar_reply_token_digest, b.notification_snapshot,
         b.payment_confirmed_at
         FROM chain c JOIN bookings b ON b.id=c.id ORDER BY c.depth DESC LIMIT 1`.execute(conn)
     const root = chain.rows[0]
@@ -696,6 +725,17 @@ interface ConferenceNotificationClaim {
   attempt: number
 }
 
+interface CalendarReplyIssuance {
+  organizationId: string
+  rootId: string
+  attendeeId: string
+  organizerDigest: string
+  sequence: number
+  issuedAt: Date
+}
+
+const notificationReceiptKey = ['booking_id', 'kind', 'message_key', 'recipient'] as const
+
 /**
  * Sends one recipient's email once, with a narrow duplicate window. The row in
  * booking_notifications is inserted first and the transaction stays open while the mail
@@ -715,6 +755,8 @@ export async function sendOnce(
     email: string
     verifiedHost?: { id: string; email: string } | undefined
     conferenceRevision: number | undefined
+    calendarReply?: CalendarReplyIssuance | undefined
+    protectedCalendar?: boolean | undefined
   },
   withManageLink: boolean,
   message: (manageToken: string | undefined) => MailMessage,
@@ -726,6 +768,39 @@ export async function sendOnce(
     key.kind === 'follow_up' ||
     key.kind === 'reschedule_requested' ||
     key.kind === 'reschedule_request_expired'
+  const receiptKey = {
+    booking_id: key.bookingId,
+    kind: key.kind,
+    message_key: key.messageKey ?? '',
+    recipient: key.recipient,
+  }
+  // The same format as the token the booking services issue (32 random bytes, base64url).
+  const token = withManageLink ? randomBytes(32).toString('base64url') : undefined
+  const manageHash = token === undefined ? null : sha256(token)
+  const replyMail = key.calendarReply && message(token)
+  const hasRequest = (mail: MailMessage) =>
+    deps.mailer.deliveryAvailable !== false &&
+    (key.kind === 'confirmed' || key.kind === 'rescheduled') &&
+    mail.attachments?.some((a) => a.contentType.startsWith('text/calendar; method=REQUEST;'))
+  const issuance = replyMail && hasRequest(replyMail) ? key.calendarReply : undefined
+  if (issuance) {
+    // Commit the immutable snapshot first. A reply racing SMTP can distinguish a
+    // pending handoff from a never-issued address. No manage link works until delivery.
+    await deps.db
+      .insertInto('booking_notifications')
+      .values({
+        ...receiptKey,
+        calendar_reply_organization_id: issuance.organizationId,
+        calendar_reply_booking_root_id: issuance.rootId,
+        calendar_reply_attendee_id: issuance.attendeeId,
+        calendar_reply_organizer_digest: issuance.organizerDigest,
+        calendar_reply_sequence: issuance.sequence,
+        calendar_reply_address: key.email,
+        calendar_reply_issued_at: issuance.issuedAt,
+      })
+      .onConflict((oc) => oc.doNothing())
+      .execute()
+  }
   let suppression: { reason: SuppressionReason; recipientHash: string } | undefined
   try {
     const outcome = await deps.db.transaction().execute(async (trx) => {
@@ -736,20 +811,45 @@ export async function sendOnce(
         const member = await lockBookingHostMembership(trx, key.bookingId, host.id)
         if (!member) throw new RecipientUnavailable()
       }
-      // The same format as the token the booking services issue (32 random bytes, base64url).
-      const token = withManageLink ? randomBytes(32).toString('base64url') : undefined
-      const claimed = await trx
-        .insertInto('booking_notifications')
-        .values({
-          booking_id: key.bookingId,
-          kind: key.kind,
-          message_key: key.messageKey ?? '',
-          recipient: key.recipient,
-          manage_token_hash: token === undefined ? null : sha256(token),
-        })
-        .onConflict((oc) => oc.doNothing())
-        .returning('recipient')
-        .executeTakeFirst()
+      const receipt = () =>
+        trx
+          .updateTable('booking_notifications')
+          .where('booking_id', '=', receiptKey.booking_id)
+          .where('kind', '=', receiptKey.kind)
+          .where('message_key', '=', receiptKey.message_key)
+          .where('recipient', '=', receiptKey.recipient)
+      const claimed = issuance
+        ? await receipt()
+            .set({ manage_token_hash: manageHash })
+            .where('outcome', '=', 'sent')
+            .where('calendar_reply_smtp_accepted_at', 'is', null)
+            .where('calendar_reply_organization_id', '=', issuance.organizationId)
+            .where('calendar_reply_booking_root_id', '=', issuance.rootId)
+            .where('calendar_reply_attendee_id', '=', issuance.attendeeId)
+            .where('calendar_reply_organizer_digest', '=', issuance.organizerDigest)
+            .where('calendar_reply_sequence', '=', issuance.sequence)
+            .where('calendar_reply_address', '=', key.email)
+            .returning('calendar_reply_issued_at')
+            .executeTakeFirst()
+        : await trx
+            .insertInto('booking_notifications')
+            .values({ ...receiptKey, manage_token_hash: manageHash })
+            .onConflict((oc) => {
+              if (!key.protectedCalendar) return oc.doNothing()
+              // A previously pending REQUEST may no longer qualify on retry. Clearing
+              // the root binding also clears the rest of the snapshot via its trigger.
+              return oc
+                .columns(notificationReceiptKey)
+                .doUpdateSet({
+                  manage_token_hash: manageHash,
+                  calendar_reply_booking_root_id: null,
+                })
+                .where('booking_notifications.outcome', '=', 'sent')
+                .where('booking_notifications.calendar_reply_issued_at', 'is not', null)
+                .where('booking_notifications.calendar_reply_smtp_accepted_at', 'is', null)
+            })
+            .returning('calendar_reply_issued_at')
+            .executeTakeFirst()
       if (!claimed) return 'sent before'
       // Identity/member locks can wait behind an account edit after the host send. Read
       // the lifecycle only after those waits, without holding a booking lock over SMTP.
@@ -817,15 +917,11 @@ export async function sendOnce(
         recipientHash,
         inviteeFacing,
         new Date(clock().epochMilliseconds),
+        key.email,
       )
       if (reason) {
-        await trx
-          .updateTable('booking_notifications')
+        await receipt()
           .set({ outcome: 'suppressed', suppression_reason: reason, manage_token_hash: null })
-          .where('booking_id', '=', key.bookingId)
-          .where('kind', '=', key.kind)
-          .where('message_key', '=', key.messageKey ?? '')
-          .where('recipient', '=', key.recipient)
           .execute()
         suppression = { reason, recipientHash: recipientHash.toString('hex') }
         return 'suppressed' as const
@@ -836,36 +932,32 @@ export async function sendOnce(
         .select(['organization_id', 'series_occurrence_id'])
         .where('id', '=', key.bookingId)
         .executeTakeFirstOrThrow()
-      let calendarAttached = false
-      await sendAndRecordBookingEmail(
+      const mail = replyMail ?? message(token)
+      const sentAt = await sendAndRecordBookingEmail(
         trx,
         deps.mailer,
         bookingBrand.organization_id,
         inviteeFacing ? recipientHash : null,
-        () => {
-          const mail = message(token)
-          calendarAttached =
-            bookingBrand.series_occurrence_id !== null &&
-            (key.kind === 'confirmed' || key.kind === 'rescheduled') &&
-            Boolean(
-              mail.attachments?.some((attachment) =>
-                attachment.contentType.startsWith('text/calendar; method=REQUEST;'),
-              ),
-            )
-          return mail
-        },
+        () => mail,
         () => new Date(clock().epochMilliseconds),
         signal,
-      )
-      if (calendarAttached)
-        await trx
-          .updateTable('booking_notifications')
-          .set({ calendar_attached: true })
-          .where('booking_id', '=', key.bookingId)
-          .where('kind', '=', key.kind)
-          .where('message_key', '=', key.messageKey ?? '')
-          .where('recipient', '=', key.recipient)
+      ).catch((err: unknown) => {
+        // A transport can echo part of the message. Keep only known-safe SMTP refusals.
+        if (key.protectedCalendar && !(err instanceof MailRejectedError)) {
+          throw new NotificationRetryError('Could not send the protected calendar notification')
+        }
+        throw err
+      })
+      if (claimed.calendar_reply_issued_at)
+        await receipt()
+          .set({
+            calendar_reply_smtp_accepted_at: new Date(
+              Math.max(sentAt.getTime(), claimed.calendar_reply_issued_at.getTime()),
+            ),
+          })
           .execute()
+      if (bookingBrand.series_occurrence_id !== null && hasRequest(mail))
+        await receipt().set({ calendar_attached: true }).execute()
       return 'sent' as const
     })
     // A rolled-back attempt is never reported as durable suppression.
@@ -892,6 +984,25 @@ export class NotificationRetryError extends Error {
   override name = 'NotificationRetryError'
 }
 
+const protectedCalendarFailureMessages = {
+  protected_calendar_organizer_missing: 'The eligible booking has no protected calendar organizer',
+  protected_calendar_smtp_unavailable: 'A protected calendar notification requires SMTP',
+} as const
+type ProtectedCalendarFailure = keyof typeof protectedCalendarFailureMessages
+
+class ProtectedCalendarPrerequisiteError extends NotificationRetryError {
+  readonly reason: ProtectedCalendarFailure
+
+  constructor(reason: ProtectedCalendarFailure) {
+    super(protectedCalendarFailureMessages[reason])
+    this.reason = reason
+  }
+}
+
+class ProtectedCalendarDeliveryFailed extends Error {
+  override name = 'ProtectedCalendarDeliveryFailed'
+}
+
 const codesOf = (err: MailRejectedError) =>
   [err.responseCode, err.enhancedCode].filter(Boolean).join(' ') || 'no code'
 
@@ -906,12 +1017,17 @@ export function invitationOrganizer(data: NotificationData) {
 
 /** Compare and set the root snapshot before SMTP. Every later version keeps this organizer. */
 export async function pinCalendarOrganizer(db: Db, rootId: string, candidate: IcsPerson) {
-  await db
+  const update = db
     .updateTable('bookings')
     .set({ ical_organizer_name: candidate.name, ical_organizer_email: candidate.email })
     .where('id', '=', rootId)
     .where('ical_organizer_email', 'is', null)
-    .execute()
+  await (isProtectedCalendarReplyOrganizer(candidate.email)
+    ? update
+        .set({ notification_snapshot: sql<Json>`notification_snapshot - 'calendarReplyOrganizer'` })
+        .where('calendar_reply_eligible', '=', true)
+    : update
+  ).execute()
   const pinned = await db
     .selectFrom('bookings')
     .select(['ical_organizer_name', 'ical_organizer_email'])
@@ -953,6 +1069,26 @@ async function deliverBookingNotification(
           (handoffIntent === 'replacement' || data.departureHandoffReplacement)
         ? 'replacement'
         : undefined
+  let calendarOrganizer: IcsPerson | undefined =
+    data.root.ical_organizer_name && data.root.ical_organizer_email
+      ? { name: data.root.ical_organizer_name, email: data.root.ical_organizer_email }
+      : undefined
+  const plainText = handoff === 'source' && !calendarOrganizer
+  const senderEmail = deps.mailer.senderEmail
+  const modern = data.root.ical_version === 2 && Boolean(calendarOrganizer || senderEmail)
+  const sendsCalendar = !plainText && kind !== 'reminder' && kind !== 'conference_failed'
+  const stagedOrganizer = data.root.calendar_reply_eligible
+    ? stagedCalendarReplyOrganizer(data.root.notification_snapshot)
+    : undefined
+  if (sendsCalendar && data.root.calendar_reply_eligible && !calendarOrganizer && !stagedOrganizer)
+    throw new ProtectedCalendarPrerequisiteError('protected_calendar_organizer_missing')
+  if (
+    sendsCalendar &&
+    (stagedOrganizer ||
+      (calendarOrganizer && isProtectedCalendarReplyOrganizer(calendarOrganizer.email))) &&
+    (!senderEmail || deps.mailer.deliveryAvailable === false)
+  )
+    throw new ProtectedCalendarPrerequisiteError('protected_calendar_smtp_unavailable')
   if (handoff && deps.mailer.deliveryAvailable === false) return 'skipped'
   const { booking, hosts, attendees } = data
   const payment =
@@ -995,7 +1131,11 @@ async function deliverBookingNotification(
   const guests = kind === 'conference_failed' ? [] : attendees.filter((a) => a !== invitee)
   const email: typeof bookingEmail = (...args) => ({
     ...bookingEmail(args[0], args[1], args[2], { ...args[3], handoff, plainText }),
-    sensitive: data.automaticConference || teams || handoff !== undefined,
+    sensitive:
+      data.automaticConference ||
+      teams ||
+      handoff !== undefined ||
+      Boolean(protectedOrganizer && args[3]?.attachment),
     // A collective booking's invitee and guests get no host address: their replies go to
     // MAIL_FROM, and the email says so. Single-host and round-robin reply to their host.
     replyTo:
@@ -1028,19 +1168,10 @@ async function deliverBookingNotification(
   // Persist before any SMTP call, with a compare-and-set: concurrent jobs and a changed
   // MAIL_FROM must never give the same UID two calendar organizers. The short UPDATE ends
   // before sendOnce opens its delivery transaction, so it holds no booking lock over SMTP.
-  let calendarOrganizer: IcsPerson | undefined =
-    data.root.ical_organizer_name && data.root.ical_organizer_email
-      ? { name: data.root.ical_organizer_name, email: data.root.ical_organizer_email }
-      : undefined
-  const plainText = handoff === 'source' && !calendarOrganizer
-  const senderEmail = deps.mailer.senderEmail
-  const modern = data.root.ical_version === 2 && Boolean(calendarOrganizer || senderEmail)
   if (
-    !plainText &&
+    sendsCalendar &&
     !calendarOrganizer &&
     organizer &&
-    kind !== 'reminder' &&
-    kind !== 'conference_failed' &&
     (senderEmail || handoff === 'replacement')
   ) {
     // A collective root never pins a host address, even a legacy (v1) one first sent now.
@@ -1053,14 +1184,66 @@ async function deliverBookingNotification(
             email: senderEmail,
           }
         : { name: organizer.name, email: modern && senderEmail ? senderEmail : organizer.email }
-    calendarOrganizer = await pinCalendarOrganizer(deps.db, data.root.id, candidate)
+    calendarOrganizer = await pinCalendarOrganizer(
+      deps.db,
+      data.root.id,
+      stagedOrganizer ? { ...candidate, email: stagedOrganizer } : candidate,
+    )
+    if (stagedOrganizer && !calendarOrganizer)
+      throw new NotificationRetryError('Calendar reply eligibility changed before delivery')
   }
+  let protectedOrganizer = false
+  if (
+    sendsCalendar &&
+    calendarOrganizer &&
+    isProtectedCalendarReplyOrganizer(calendarOrganizer.email)
+  ) {
+    const reply = openCalendarReplyOrganizer(
+      deps.secret,
+      { bookingRootId: data.root.id, organizationId: booking.organizationId },
+      calendarOrganizer.email,
+    )
+    if (reply.tokenDigest !== data.root.calendar_reply_token_digest) {
+      throw new NotificationRetryError('The protected calendar organizer does not match its route')
+    }
+    calendarOrganizer = { ...calendarOrganizer, email: reply.address }
+    protectedOrganizer = true
+  }
+  const organizerDigest =
+    (kind === 'confirmed' || kind === 'rescheduled') &&
+    protectedOrganizer &&
+    data.root.calendar_reply_eligible &&
+    calendarOrganizer
+      ? sha256(calendarOrganizer.email).toString('hex')
+      : undefined
   if (!plainText) calendarOrganizer ??= organizer
   // Hosts listed with their addresses in a calendar invitation. Hosts see each other; an
   // invitee or guest of a collective booking sees none (ORGANIZER stays as pinned) and finds
   // every host's name in SUMMARY and DESCRIPTION.
   const calendarHosts = (role: 'invitee' | 'host' | 'guest') =>
     role === 'host' || !data.collective ? hosts : []
+  const calendarReplyIssuance = (
+    attendee: (typeof attendees)[number],
+  ): CalendarReplyIssuance | undefined => {
+    if (!organizerDigest) return undefined
+    // A deduplicated or host-only ATTENDEE entry cannot authorize an attendee reply.
+    const address = attendee.email.toLowerCase()
+    if (
+      calendarHosts('invitee').some((host) => host.email.toLowerCase() === address) ||
+      attendees.filter((person) => person.email.toLowerCase() === address).length !== 1 ||
+      Buffer.byteLength(attendee.email) > 254 ||
+      /[\s\p{Cc}]/u.test(attendee.email)
+    )
+      return undefined
+    return {
+      organizationId: booking.organizationId,
+      rootId: data.root.id,
+      attendeeId: attendee.id,
+      organizerDigest,
+      sequence: data.root.depth,
+      issuedAt: new Date(now.epochMilliseconds),
+    }
+  }
   const invitation = (
     other: string,
     language: InterfaceLanguage,
@@ -1148,6 +1331,7 @@ async function deliverBookingNotification(
     key: `attendee:${attendee.id}`,
     email: attendee.email,
     verifiedHost: undefined,
+    calendarReply: calendarReplyIssuance(attendee),
     withLinks: attendee === invitee && kind !== 'cancelled',
     message: (token: string | undefined) =>
       email(
@@ -1192,6 +1376,7 @@ async function deliverBookingNotification(
         key: `host:${host.id}`,
         email: host.email,
         verifiedHost: { id: host.id, email: host.email },
+        calendarReply: undefined,
         withLinks: false,
         message: () =>
           email(
@@ -1254,6 +1439,8 @@ async function deliverBookingNotification(
           email: r.email,
           verifiedHost: r.verifiedHost,
           conferenceRevision: data.conferenceRevision,
+          calendarReply: r.calendarReply,
+          protectedCalendar: protectedOrganizer,
         },
         r.withLinks,
         r.message,
@@ -1282,7 +1469,14 @@ async function deliverBookingNotification(
     await deps.db
       .insertInto('booking_notifications')
       .values({ booking_id: bookingId, kind, recipient: key, outcome: 'rejected' })
-      .onConflict((oc) => oc.doNothing())
+      .onConflict((oc) =>
+        oc
+          .columns(notificationReceiptKey)
+          .doUpdateSet({ outcome: 'rejected' })
+          .where('booking_notifications.outcome', '=', 'sent')
+          .where('booking_notifications.calendar_reply_issued_at', 'is not', null)
+          .where('booking_notifications.calendar_reply_smtp_accepted_at', 'is', null),
+      )
       .execute()
     log(
       `${new Date().toISOString()} WARN ${BOOKING_NOTIFICATION_JOB}: the mail server refused the ${kind} email for booking ${bookingId} to ${key} for good (${codesOf(err)}); not retrying`,
@@ -1371,10 +1565,11 @@ const conferenceRetryDelay = (attempt: number) => Math.min(60_000 * 2 ** (attemp
 function logConferenceNotificationExhausted(
   deps: NotificationDeps,
   row: { booking_id: string; kind: string },
+  reason?: ProtectedCalendarFailure,
 ) {
   const log = deps.log ?? ((line: string) => console.warn(line))
   log(
-    `WARN conference-notification-dispatch: booking ${row.booking_id} kind ${row.kind} exhausted its delivery budget`,
+    `WARN conference-notification-dispatch: booking ${row.booking_id} kind ${row.kind} exhausted its delivery budget${reason ? ` (${reason})` : ''}`,
   )
 }
 
@@ -1501,6 +1696,7 @@ export async function dispatchConferenceNotifications(
         .where('delivered', '=', false)
         .where('skipped_at', 'is', null)
     let errorCode: 'recipient_retry' | 'delivery_failed' | 'interrupted' | undefined
+    let protectedFailure: ProtectedCalendarFailure | undefined
     let outcome: 'completed' | 'skipped' | undefined
     const timeout = AbortSignal.timeout(CONFERENCE_NOTIFICATION_SEND_MS)
     try {
@@ -1510,9 +1706,11 @@ export async function dispatchConferenceNotifications(
       })
     } catch (error) {
       // Never retain the SMTP/provider/error body: it may contain private recipients.
+      if (!signal?.aborted && error instanceof ProtectedCalendarPrerequisiteError)
+        protectedFailure = error.reason
       errorCode = signal?.aborted
         ? 'interrupted'
-        : error instanceof NotificationRetryError
+        : error instanceof NotificationRetryError && !protectedFailure
           ? 'recipient_retry'
           : 'delivery_failed'
     }
@@ -1528,7 +1726,7 @@ export async function dispatchConferenceNotifications(
       })
       .returning('booking_id')
       .execute()
-    if (exhausted && result.length) logConferenceNotificationExhausted(deps, row)
+    if (exhausted && result.length) logConferenceNotificationExhausted(deps, row, protectedFailure)
     signal?.throwIfAborted()
   }
 }

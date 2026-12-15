@@ -244,6 +244,8 @@ describe.skipIf(!serverUrl)('routed booking management', () => {
           status: booking.status,
           source: booking.source,
           rescheduledFromId: booking.rescheduledFromId,
+          seriesId: null,
+          seriesOrdinal: null,
         },
       })
     }

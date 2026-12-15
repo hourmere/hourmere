@@ -6,6 +6,7 @@ import {
   safeAuditReport,
   summarizeAuditReports,
   summarizeFindingTypes,
+  summarizeNavigationErrors,
 } from './reports.ts'
 import {
   type AuditExecution,
@@ -122,10 +123,11 @@ const summary = [
 console.log(summary)
 if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary)
 if (reports.length || pseudoReports.length || executions.length) {
+  const navigationErrors = summarizeNavigationErrors(reports)
   await writeFile(join(directory, 'summary.md'), summary)
   await writeFile(
     join(directory, 'summary.json'),
-    `${JSON.stringify({ version: 1, pages: summarizeAuditReports(reports), findings: summarizeFindingTypes(reports), executions, unreadable, ...(gate ? { gate } : {}) }, null, 2)}\n`,
+    `${JSON.stringify({ version: 1, pages: summarizeAuditReports(reports), findings: summarizeFindingTypes(reports), ...(navigationErrors.length ? { navigationErrors } : {}), executions, unreadable, ...(gate ? { gate } : {}) }, null, 2)}\n`,
   )
 }
 if (gate && !gate.passed) process.exitCode = 1

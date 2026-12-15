@@ -594,6 +594,43 @@
   scroll-margin-top: var(--space-5);
 }
 
+.public .series-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.public .series-options .field {
+  flex: 1 1 12rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.public .series-options select {
+  min-width: 0;
+  min-height: 44px;
+}
+
+.public .series-preview {
+  margin-bottom: var(--space-4);
+}
+
+.public .series-preview [role="status"]:empty {
+  margin: 0;
+}
+
+.public .series-preview ol,
+.public .series-confirmation ol {
+  padding-inline-start: var(--space-5);
+}
+
+.public .series-preview li,
+.public .series-confirmation li {
+  padding-block: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
 .public .duration-picker {
   min-width: 0;
   margin: 0 0 var(--space-4);

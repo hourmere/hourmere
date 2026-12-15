@@ -454,6 +454,8 @@ export async function syncOwnedCalendar(deps: CalendarDeps, principal: Principal
       )
     } catch (error) {
       if (error instanceof DomainError) throw error
+      if (error instanceof CalDavError && error.code === 'shard_changed')
+        throw new DomainError('conflict', 'caldav_reconnect_required')
       throw new DomainError(
         'conflict',
         error instanceof CalDavError && error.code === 'unauthorized'

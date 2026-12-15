@@ -39,6 +39,9 @@ import { createApp } from './app.ts'
 import { productRoutes } from './server.ts'
 
 const scopes = ['full', 'read', 'bookings'] as const
+const scimSsoBindingPath = '/api/v1/organizations/{organizationId}/provisioning/sso-binding'
+const scimClaimRenewalPath =
+  '/api/v1/organizations/{organizationId}/provisioning/users/{scimUserId}/renew-claim'
 const customRoleOperations = [
   'GET /api/v1/teams/{teamId}/permissions-mode',
   'PUT /api/v1/teams/{teamId}/permissions-mode',
@@ -70,6 +73,9 @@ const classes = {
     'GET /api/v1/bookings/{id}/slots',
     'GET /api/v1/bookings/manage',
     'GET /api/v1/bookings/manage/slots',
+    'GET /api/v1/booking-series',
+    'GET /api/v1/booking-series/{id}',
+    'GET /api/v1/booking-series/manage',
     'GET /api/v1/event-types',
     'GET /api/v1/event-types/{id}',
     'GET /api/v1/me',
@@ -79,10 +85,12 @@ const classes = {
     'GET /api/v1/public/-/routing/teams/{teamSlug}/{slug}',
     'GET /api/v1/public/{handle}/{slug}',
     'GET /api/v1/public/{handle}/{slug}/slots',
+    'POST /api/v1/public/{handle}/{slug}/series-preview',
     'POST /api/v1/public/checkout/status',
     'GET /api/v1/public/teams/{handle}/{slug}',
     'GET /api/v1/public/teams/{handle}',
     'GET /api/v1/public/teams/{handle}/{slug}/slots',
+    'POST /api/v1/public/teams/{handle}/{slug}/series-preview',
   ],
   booking_write: [
     'POST /api/v1/meeting-polls',
@@ -120,10 +128,14 @@ const classes = {
     'POST /api/v1/bookings/{id}/request-reschedule',
     'POST /api/v1/bookings/manage/cancel',
     'POST /api/v1/bookings/manage/reschedule',
+    'POST /api/v1/booking-series/{id}/cancel',
+    'POST /api/v1/booking-series/manage/cancel',
     'POST /api/v1/public/{handle}/{slug}/bookings',
+    'POST /api/v1/public/{handle}/{slug}/booking-series',
     'POST /api/v1/public/{handle}/{slug}/checkout',
     'POST /api/v1/public/checkout/cancel',
     'POST /api/v1/public/teams/{handle}/{slug}/bookings',
+    'POST /api/v1/public/teams/{handle}/{slug}/booking-series',
     'POST /api/v1/public/{handle}/{slug}/waitlist',
     'POST /api/v1/public/{handle}/{slug}/waitlist/resend',
     'POST /api/v1/public/teams/{handle}/{slug}/waitlist',
@@ -223,6 +235,9 @@ const classes = {
     'POST /api/v1/organizations/{organizationId}/provisioning-tokens',
     'POST /api/v1/organizations/{organizationId}/provisioning-tokens/{id}/rotate',
     'DELETE /api/v1/organizations/{organizationId}/provisioning-tokens/{id}',
+    `GET ${scimSsoBindingPath}`,
+    `PUT ${scimSsoBindingPath}`,
+    `POST ${scimClaimRenewalPath}`,
     'GET /api/v1/bookings/{id}/organization',
     'DELETE /api/v1/calendar-connections/{id}',
     'POST /api/v1/calendar-connections/caldav/discover',
@@ -460,6 +475,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
           routingFormsEnabled: true,
           routingSecret: secret,
           scimProvisioningEnabled: true,
+          scimResourcesEnabled: true,
+          scimSignup: signup,
           // SSO reads answer sso_disabled before any scope check while hard-off; enable
           // them here so the matrix proves their scope enforcement.
           ssoOidcEnabled: true,
@@ -558,7 +575,29 @@ describe.skipIf(!process.env.DATABASE_URL)(
         expectedStatus = template.endsWith('/recover') ? 202 : 404
       }
       if (template === '/api/v1/bookings/export.csv') path += `?from=${start}&to=${end}`
+      if (template.startsWith('/api/v1/booking-series/')) {
+        id = randomUUID()
+        expectedStatus = 404
+        if (method === 'POST') {
+          headers['idempotency-key'] = randomUUID()
+          payload = { scope: 'all', expectedRevision: '1' }
+        }
+      }
       if (kind === 'session_only') {
+        if (template === scimSsoBindingPath && method === 'PUT') {
+          headers.origin = publicUrl
+          headers['X-Expected-Organization-Id'] = teamId
+          payload = { providerId: null, expectedRevision: 1 }
+        }
+        if (template === scimClaimRenewalPath) {
+          headers.origin = publicUrl
+          headers['X-Expected-Organization-Id'] = teamId
+          payload = {
+            predecessorClaimId: randomUUID(),
+            expectedAdmissionRevision: 1,
+            expectedBindingRevision: 1,
+          }
+        }
         if (template.startsWith('/api/v1/teams/{teamId}/ownership-transfer')) {
           headers.origin = publicUrl
           headers['X-Expected-Organization-Id'] = teamId
@@ -588,6 +627,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         }
         path = path
           .replaceAll('{id}', randomUUID())
+          .replaceAll('{scimUserId}', randomUUID())
           .replaceAll('{providerId}', randomUUID())
           .replaceAll('{linkId}', randomUUID())
           .replaceAll('{bindingId}', randomUUID())
@@ -609,7 +649,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
               ? 'readiness_access_denied'
               : template === '/api/v1/instance/embed'
                 ? 'embed_configuration_access_denied'
-                : template.startsWith('/api/v1/team') || template.startsWith('/api/v1/teams')
+                : template === scimSsoBindingPath ||
+                    template === scimClaimRenewalPath ||
+                    template.startsWith('/api/v1/team')
                   ? 'team_management_access_denied'
                   : template.startsWith('/api/v1/conference-connections')
                     ? 'conference_session_required'
@@ -828,7 +870,39 @@ describe.skipIf(!process.env.DATABASE_URL)(
           payload = { noShow: true }
         }
         if (template.endsWith('/slots')) path += `?start=${start}&end=${end}`
-        if (method === 'POST') {
+        if (template.endsWith('/series-preview')) {
+          payload = {
+            firstLocalStart: start.replace('Z', '+00:00'),
+            rule: { pattern: 'weekly', count: 2 },
+          }
+          expectedStatus = 400
+        } else if (template.endsWith('/booking-series')) {
+          const first = Temporal.Instant.from(start)
+          const rule = { pattern: 'weekly', count: 2 }
+          headers['idempotency-key'] = randomUUID()
+          payload = {
+            firstLocalStart: first.toString().replace('Z', '+00:00'),
+            rule,
+            invitee: { name: 'Matrix invitee', email: 'matrix@example.test', timeZone: 'UTC' },
+            expectedPreview: {
+              canBook: true,
+              checkedAt: Temporal.Now.instant().toString(),
+              eventRevision: 'a'.repeat(64),
+              timeZone: 'UTC',
+              rule,
+              durationMinutes: 30,
+              occurrences: [first, first.add({ hours: 168 })].map((instant, index) => ({
+                ordinal: index + 1,
+                localStart: instant.toZonedDateTimeISO('UTC').toPlainDateTime().toString(),
+                start: instant.toString(),
+                end: instant.add({ minutes: 30 }).toString(),
+                offset: '+00:00',
+                available: true,
+              })),
+            },
+          }
+          expectedStatus = 400
+        } else if (method === 'POST') {
           cleanupEvent = await f.eventType(
             team ? teamId : owner.organization.id,
             team ? null : owner.user.id,
@@ -1229,6 +1303,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
             expect(await response.text()).toMatch(/^id,event_type_id,event_type,title,/)
           } else if (operation === 'GET /api/v1/workflows') {
             expect(await response.json()).toEqual({ data: [], nextCursor: null })
+          } else if (operation === 'GET /api/v1/booking-series') {
+            expect(await response.json()).toEqual({ data: [], nextAfter: null })
+          } else if (operation.startsWith('GET /api/v1/booking-series/')) {
+            expect(await response.json()).toEqual({ error: 'series_not_found' })
+          } else if (operation.startsWith('POST /api/v1/booking-series/')) {
+            expect(await response.json()).toMatchObject({ error: 'series_not_found' })
           } else if (operation.includes(' /api/v1/workflows')) {
             const error =
               fixture.method === 'GET' || fixture.method === 'DELETE'
@@ -1241,6 +1321,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
             expect(await response.json()).toMatchObject({ error: 'paid_bookings_disabled' })
           } else if (operation.startsWith('POST /api/v1/public/checkout/')) {
             expect(await response.json()).toMatchObject({ error: 'payment_checkout_not_found' })
+          } else if (
+            operation.endsWith('/series-preview') ||
+            operation.endsWith('/booking-series')
+          ) {
+            expect(await response.json()).toMatchObject({ error: 'recurrence_not_supported' })
           } else if (operation.includes('/meeting-polls/') && response.status === 404) {
             expect(await response.json()).toMatchObject({ error: 'poll_not_found' })
           } else if (response.status !== 204) {
@@ -1320,6 +1405,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
             ? 'public, max-age=31536000, immutable'
             : operation === 'GET /api/v1/instance/embed' ||
                 operation.includes('/provisioning-tokens') ||
+                operation.endsWith(scimSsoBindingPath) ||
+                operation.endsWith(scimClaimRenewalPath) ||
                 operation.includes('/public/meeting-polls/') ||
                 (operation === 'GET /api/v1/branding/logo/{hash}' && response.ok)
               ? 'private, no-store'

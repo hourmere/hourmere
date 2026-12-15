@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./calendar-reply-mime": "./src/calendar-reply-mime.ts",
     "./catalogue": "./src/catalogue.ts",
     "./ics": "./src/ics.ts",
     "./text": "./src/text.ts"
@@ -15,7 +16,7 @@
   },
   "dependencies": {
     "@hourmere/core": "*",
-    "nodemailer": "10.2.1"
+    "nodemailer": "10.6.0"
   },
   "devDependencies": {
     "@hourmere/design-tokens": "*",

@@ -14,7 +14,7 @@ import { routeBodyLimit } from '../body-limit.ts'
 import { localeDescription } from '../i18n/locale-description.ts'
 import * as openapi from '../openapi.ts'
 import * as rateLimits from '../rate-limit.ts'
-import { publicBookingAuditOrigin } from '../rest-scopes.ts'
+import { featureGate, publicBookingAuditOrigin } from '../rest-scopes.ts'
 import * as management from '../team-management.ts'
 import * as bookings from './bookings.ts'
 import * as publicPage from './public.ts'
@@ -29,13 +29,13 @@ const invitee = { name: 'Invitee', email: 'invitee@example.test', timeZone: 'UTC
 const plenty = { limit: 100_000, windowSeconds: 60 }
 type App = ReturnType<typeof createApp>
 type Result = { booking: scheduling.Booking; manageToken: string }
-type Change = readonly [string, string]
+type Change = readonly [string | RegExp, string]
 
 /** Compile a changed copy of the real route module without editing shared source files. */
 function routeCopy<T>(file: 'public' | 'bookings', returned: string, change?: Change): T {
   let source = readFileSync(`apps/server/src/routes/${file}.ts`, 'utf8')
   if (change) {
-    expect(source.includes(change[0]), 'mutation must match source').toBe(true)
+    expect(source, 'mutation must match source').toMatch(change[0])
     source = source.replaceAll(...change)
   }
   source = stripTypeScriptTypes(
@@ -43,6 +43,7 @@ function routeCopy<T>(file: 'public' | 'bookings', returned: string, change?: Ch
   ).replace(/\bexport /g, '')
   const bindings = {
     PAYMENT_CURRENCIES,
+    featureGate,
     publicBookingAuditOrigin,
     publicRoutingFormRoutes,
     PublicBranding,
@@ -384,7 +385,7 @@ describe.skipIf(!serverUrl)('REST meeting length selection', () => {
       await expect(
         verifyManageSlots(
           bookingCopy([
-            'end: Temporal.Instant.from(end),\n            durationMinutes,',
+            /end: Temporal\.Instant\.from\(end\),\n +durationMinutes,/g,
             'end: Temporal.Instant.from(end),',
           ]),
           host,
@@ -397,7 +398,12 @@ describe.skipIf(!serverUrl)('REST meeting length selection', () => {
     async (host) => {
       await expect(
         verifyReschedule(
-          bookingCopy(["durationMinutes: c.req.valid('json').durationMinutes,", '']),
+          bookingCopy([
+            host
+              ? "durationMinutes: c.req.valid('json').durationMinutes,"
+              : 'durationMinutes: body.durationMinutes,',
+            '',
+          ]),
           host,
         ),
       ).rejects.toMatchObject({ name: 'AssertionError' })

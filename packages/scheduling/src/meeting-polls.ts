@@ -788,10 +788,12 @@ export function receiptIdentity(
       : principal.kind === 'oauth'
         ? { kind: 'oauth', id: principal.oauthConsentId.toLowerCase() }
         : { kind: 'session', id: principal.user.id.toLowerCase() }
+  // The actor scope digest encodes the authenticated principal's database identifier.
+  const actorScopeDigest = sha256('actor', canonicalJson(actor))
   return {
     organizationId: principal.organization.id,
     operation,
-    actor: sha256('actor', canonicalJson(actor)),
+    actor: actorScopeDigest,
     key: sha256('idempotency-key', key),
     fingerprint: sha256(`request.${operation}`, canonicalJson(request)),
   }

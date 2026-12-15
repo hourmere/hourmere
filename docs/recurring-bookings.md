@@ -44,6 +44,12 @@ retain snapshots when the event setting changes or recurrence is disabled. Publi
 metadata exposes only the permitted choices, and agents read them from MCP
 `find_available_slots` (see [REST, MCP and CLI proposal](#rest-mcp-and-cli-proposal)).
 
+The event-type editor shows **Recurring bookings** when the instance confirms that
+[admission is on](#admission-switch). To allow series on an event type, turn on **Allow
+recurring bookings**, select the allowed patterns, confirm the time zone and set the
+maximum number of occurrences. Save the event type to apply those settings. To stop
+accepting new series for that event type, clear **Allow recurring bookings** and save.
+
 The event's booking window can only shorten the horizon in
 [Proposed limits](#proposed-limits). Count includes the initial occurrence, never
 automatically extends to replace a conflict, and cannot be open-ended.
@@ -146,6 +152,18 @@ alternative search. A stale checkout returns a conflict and offers a fresh previ
 losing form data. Readiness errors, loading and unauthorized responses remain unknown, never
 “missing setup.”
 
+On a personal or team booking page that offers recurrence, choose the first appointment, a repeat
+pattern and the total number of appointments, including the first. For a monthly pattern,
+the first date sets the weekday and its position in the month. If it is both the fourth
+and last of that weekday, choose which one to repeat. If the clock repeats a time, choose
+the slot with the UTC offset you want.
+Review every appointment in the preview. It shows availability and the start in both the
+series time zone and your selected time zone. Confirming books the series in one step when
+all appointments can be booked together. If availability changes, check the preview again
+before confirming. If the connection drops during confirmation, retry from the same form
+to recover the result without making a second series. Use the series management link from
+the confirmation or from your confirmation email if the original response was lost.
+
 | Existing behavior | Series decision |
 | --- | --- |
 | Daily/weekly/monthly limits | Each occurrence consumes one booking. Compute cumulative proposed counts against this event's occupying bookings (confirmed, and single-booking `pending_payment` holds before their deadline, as the slot engine counts them) in each host's effective schedule zone (Monday-based weeks and calendar months), not the recurrence/display zone. Check all periods before any insert. |
@@ -223,6 +241,11 @@ the first four items, step 2a.2 the last three.
   notification receipts, not an encrypted credential outbox. Durable jobs carry only IDs,
   never raw capabilities. Member lifecycle jobs must suppress their ordinary
   confirmation/cancellation fan-out when owned by an aggregate series action.
+  A companion iMIP cancellation uses the existing `booking_notifications` cancellation
+  receipt for its actual affected booking and recipient, with no capability digest.
+  The worker uses the retained attendee identity when a host and an attendee share a
+  mailbox, so each affected UID produces one cancellation in that mailbox. The mailbox
+  can receive separate attendee and host summaries.
 - `booking_series_admissions`: UUIDv7 ID, organization, event type, actor digest (API key
   or OAuth consent ID, or an HMAC of the client's rate-limit address key derived from the
   server secret like the mail ledger's recipient hash; never a raw IP) and `admitted_at`.
@@ -365,8 +388,8 @@ preserve the current host-specific policy. Cancellation stays possible when an e
 disabled/deleted, while moving still needs a bookable event.
 
 Mint a primary-booker API series capability at creation and persist only its digest;
-return the raw value once, never on replay. For each booker/guest series mail (confirmation,
-link update, series cancellation), mint a fresh 32-byte base64url capability at send time and
+return the raw value once, never on replay. For each booker/guest series summary (confirmation,
+link update, cancellation summary), mint a fresh 32-byte base64url capability at send time and
 store only its digest in the new series notification receipt, following today's
 `booking_notifications` transaction/send pattern. SMTP failure rolls the receipt back; retry
 mints a new token. Terminal budget suppression clears that attempt's digest and does not
@@ -384,7 +407,7 @@ a path, query string or JSON body, and both headers share one redaction rule. MC
 it as the `seriesManageToken` argument, as `reschedule_booking` and `cancel_booking` take
 `manageToken` today; the CLI passes it in JSON input, never as a flag.
 
-Each booker/guest series mail contains one `/series/manage#<token>` link at the configured
+Each booker/guest series summary contains one `/series/manage#<token>` link at the configured
 public origin. The fragment is the entire 43-character base64url capability, without a
 parameter name. The page keeps the fragment token in memory, strips it from the address
 bar, sends it only in that header and
@@ -404,6 +427,23 @@ occurrence without needing twelve separately delivered links. Series token looku
 both API and successful notification digests, role, retained ownership and revocation.
 Booker and guest receipts use the recipient's retained booking-attendee ID from the same
 series. Delivery can use the attendee ID from the first root across message kinds.
+
+Open the private series link from your confirmation to see every occurrence. If a date has
+been moved, its row shows the current time and any meeting link available to you. The
+booker can move or cancel one occurrence, cancel it and following occurrences in series
+order, or cancel every upcoming occurrence. A pending request appears on the affected
+occurrence with its deadline. Choose a new time or cancel the occurrence to answer it.
+If the series or the request changes while you are acting, review the refreshed details
+before trying again.
+Guests can view their permitted details and meeting links. The address bar is cleared of
+the private token when the page opens. After a browser reload, reopen your original link.
+
+中文：打开确认通知中的私密系列链接，即可查看每场预约。已改期的场次会显示当前时间和
+你可用的会议链接。预约人可以改期或取消单场预约，按系列顺序取消本场及后续场次，或取消
+所有尚未开始的场次。待处理的改期请求及其截止时间会显示在对应场次。选择新时间或取消该场
+即可回应请求。如果操作时系列或请求发生变更，请查看更新后的信息再重试。来宾可查看
+权限范围内的预约信息和会议链接。页面打开时会从地址栏移除私密令牌，刷新浏览器后请
+重新打开原链接。
 
 Ordinary per-occurrence mail for a series member keeps today's per-booking pipeline:
 reminders, follow-ups and the one email of a single-occurrence move or cancel. The booker's
@@ -432,23 +472,34 @@ reading history after cancellation.
 
 ## Notifications and calendars
 
-Notifications are per series action. Creation sends one confirmation per recipient listing
-every occurrence, with one calendar attachment containing every confirmed, not-started root
-member (a host's attachment leaves out each member whose provider copy that host's calendar
-receives; see [Calendar attachments](#calendar-attachments)). Whole-series or
-this-and-following cancellation sends one email per recipient listing the affected and
-unchanged dates, with one attachment containing CANCELLED entries only for affected
-occurrences previously delivered to that recipient. A single-occurrence reschedule or cancel
-sends one email for that occurrence. Do not also queue the ordinary per-occurrence lifecycle
-messages for a series action. Reminders and follow-ups remain per occurrence with ordinary
-budgets and snapshotted due times. Refresh lifecycle/revision before send so an overtaken
-series mail cannot revive cancelled or moved events.
+Creation sends one confirmation per recipient listing every occurrence, with a calendar
+snapshot of its eligible root members. Whole-series or this-and-following cancellation
+sends one summary per recipient listing affected and unchanged dates. The summary retains
+the aggregate CANCELLED attachment for eligible entries, and each of those entries also
+gets its own iMIP CANCEL mail. See [Calendar attachments](#calendar-attachments).
+A single-occurrence reschedule or cancel sends one ordinary email for that occurrence.
+The series worker owns bulk cancellation mail. Reminders and follow-ups remain per
+occurrence with ordinary budgets and snapshotted due times. Refresh lifecycle/revision
+before send so an overtaken series mail cannot revive cancelled or moved events.
+
+Each occurrence also enrolls in matching [booking workflow](workflows.md#triggers-conditions-and-snapshots)
+timers (`before_start` and `after_end`) in the creation transaction. `booking.created`
+workflows capture once per series on the first occurrence (ordinal 1). Their
+`workflow.executed` webhook payload includes `data.seriesId` and `data.occurrenceCount`.
+Member cancellation and rescheduling use the ordinary workflow lifecycle, so a move
+carries that member's captured timers forward and recalculates their due times.
+
+中文：创建事务为每场登记匹配的预约前和预约后工作流。`booking.created` 工作流只在第一场
+登记一次，对应的 `workflow.executed` webhook 包含系列 ID 和场次数。单场取消和改期遵循
+普通预约的工作流规则，改期会保留该场已登记的工作流版本并重新计算执行时间。
 
 The booking transaction records the series mail intent with the action receipt. The
 notification worker polls the series outbox on its own schedule and uses the shared
-booking-mail budget and SMTP transport. Each committed recipient receipt stops replays of that copy,
-including budget-suppressed copies. An SMTP retry reads the current member dates and
-skips recipients whose receipts already committed.
+booking-mail budget and SMTP transport. Committed receipts stop replays of the summary and
+each companion mail independently. SMTP retries skip copies with committed receipts and
+resume the remaining eligible copies. The existing SMTP acceptance/failed-commit duplicate
+window applies. Companion mail carries the affected date and calendar data for its recipient
+only, with no management capability.
 
 Every series mail picks its language as existing booking mail does: the booking language
 for the booker and guests, each host's own language for host copies. Templates exist in
@@ -521,10 +572,10 @@ reported in a link update. Each date is compared with the last state delivered f
 to that recipient, even if intervening copies covered other dates. If a retried confirmation
 already included a ready link, the next link update leaves that date out. When there are no
 changes left to report, the waiting copy is skipped without an SMTP attempt. Between mails,
-host series detail and the series manage page list every member's
-current state, with each ready member's current join link, also after that member starts
-(step 5d returns it, steps 6c and 6d show it); hosts also see the link on their booking page
-and in their provider calendar copy of that member, if they have one. A per-occurrence
+hosts and bookers can see each confirmed ready member's current join link, also after that
+member starts (step 5d returns it, steps 6c and 6d show it). Guest series views follow the
+existing guest delivery policy. Hosts also see the link on their booking page and in their
+provider calendar copy of that member, if they have one. A per-occurrence
 reminder stays ready-gated as today, so a reminder of a member that is still due when its
 link becomes ready carries that link too.
 
@@ -533,11 +584,11 @@ link becomes ready carries that link too.
 Link updates are scheduled per recipient. Each recipient has at most one waiting
 link-update copy per series, in its own outbox row; later changes join it. The copy is sent
 only when all three gates hold. They are checked when it is sent, and again on every retry
-after an SMTP rollback, inside its send transaction after the existing mail-budget lock that
-every booking-mail send takes, so they see every earlier copy's committed outcome:
+after an SMTP rollback, inside its send transaction after taking the shared mail-budget
+lock. This lets each gate see every earlier summary's committed outcome.
 
-1. Ordering: every earlier copy of the same series to that recipient (confirmation, link
-   update or cancellation) is final, meaning no further attempt of it will be made:
+1. Ordering: every earlier summary of the same series to that recipient (confirmation,
+   link update or cancellation summary) is final, meaning no further attempt of it will be made:
    delivered, suppressed, rejected for good by the mail server, skipped, or exhausted after
    its last attempt.
 2. Spacing: at least 60 minutes have passed since that recipient's last delivered
@@ -552,8 +603,10 @@ spacing and the daily cap allow, and the transaction that makes the earlier copy
 makes the waiting copy due. Only a delivery attempt that SMTP refuses or that is interrupted
 counts. Each gate looks only at that recipient's own copies, so a recipient whose mail server
 defers its copies never holds back anyone else's link updates. Confirmations and
-cancellations have no gates and are sent when due. The series outbox retries a refused copy
-on the conference outbox schedule: 13 attempts, the delay starting at 1 minute and doubling
+cancellations have no gates and are sent when due. Companion CANCEL mails follow the
+recipient's cancellation summary. Link-update ordering and spacing use summary receipts.
+The series outbox follows the conference outbox retry schedule: 13 attempts, the delay
+starting at 1 minute and doubling
 to at most 60, so the last attempt is due 423 minutes (7 hours 3 minutes) after the first,
 later only by the dispatcher's polling and an interrupted attempt's lease. The series pages
 always show each member's current state, and a recipient's link update becomes due at most
@@ -567,15 +620,24 @@ Never send a per-occurrence `confirmed` or `conference_failed` mail for a series
 
 ### Mail budget proof
 
-Defaults from [Existing limits](#existing-limits), an initially empty ledger, 12
-occurrences, the booker plus 10 guests (11 invitee recipients) and 8 collective hosts. One
-series mail costs 1 per invitee recipient and 19 instance mails. Unless a row says otherwise,
-two series share these recipients. Host mail skips the recipient windows; its larger instance
-allowance is not used here. The ledger counts `sent_at` strictly after now minus one hour, so
-mails 60 minutes apart never share a window, and a mail is suppressed only when the count
-before it has reached the limit: as many mails as the limit fit in one window.
+The cancellation summary and its companion iMIP CANCEL mails cost one budget unit per
+recipient and role per series action. The summary uses the ordinary recipient and instance limits
+and debits the ledger when it is delivered. If the summary is suppressed or permanently
+rejected, that recipient gets no companion mails. A delivered summary covers up to 12
+companions for affected occurrences previously delivered to that recipient. A companion
+uses the same budget unit even if its own delivery is retried in a later window. This keeps
+the default 5-per-hour invitee limit from suppressing later occurrences of one cancellation
+and bounds the extra traffic by the series size and the prior calendar deliveries.
 
-| Case | Per invitee recipient, rolling hour | Per invitee recipient, rolling day | Instance mails, rolling hour | Instance mails, total |
+The table shows ledger units for the [default limits](#existing-limits), an initially empty
+ledger, 12 occurrences, the booker plus 10 guests (11 invitee recipients) and 8 collective
+hosts. A summary costs 1 unit per invitee recipient and 19 instance units across recipients.
+Unless a row says otherwise, two series share these recipients. Hosts skip the recipient
+windows and the model fits without their instance reserve. The ledger counts `sent_at`
+strictly after now minus one hour, so entries 60 minutes apart never share a window. A
+summary is suppressed once the count before it has reached the limit.
+
+| Case | Invitee units, rolling hour | Invitee units, rolling day | Instance units, rolling hour | Instance units, total |
 | --- | --- | --- | --- | --- |
 | Create | 1 | 1 | 19 | 19 |
 | Create, then whole-series cancel in the same hour | 2 | 2 | 38 | 38 |
@@ -590,23 +652,30 @@ before it has reached the limit: as many mails as the limit fit in one window.
 | Rejected alternative: one failure notice per occurrence (attempted) | 12 | 12 | 108 | 108 |
 
 Every accepted row stays within the recipient hourly and daily limits and the instance
-hourly limit, so nothing is suppressed, in particular no cancellation. The bound is on series
-mail. A recipient gets at most 1 regular copy (confirmation or link update) of one series in
-any rolling hour: gates 1 and 2 of the [link-update rule](#link-update-rule) space a
+hourly limit. A recipient gets at most 1 regular copy (confirmation or link update) of one
+series in any rolling hour. Gates 1 and 2 of the [link-update rule](#link-update-rule) space a
 recipient's regular copies of a series at least 60 minutes apart by their own delivery times.
 No link update goes before an earlier copy is final, and none within 60 minutes of the last
 one delivered, so an SMTP refusal or deferral only moves a copy later, and the next one is
 spaced from when it arrived.
-Each cancellation action adds 1. One series therefore costs at most 2 per invitee recipient
-in an hour, and two series at most 4, one below the hourly limit. Every recipient, hosts
-included, follows the same gates, so a series sends at most 19 regular copies and 19
-cancellation copies in an hour, and two series at most 76 instance mails, whoever their
-invitees are. In a rolling day a recipient gets at most 1 + 3 + 1 = 5 mails of one series
+Each cancellation action adds 1 unit per recipient. One series therefore costs at most 2 per
+invitee recipient in an hour, and two series at most 4, one below the hourly limit. Every recipient, hosts
+included, follows the same gates, so a series debits at most 19 regular copies and 19
+cancellation summaries in an hour, and two series at most 76 instance units, whoever their
+invitees are. In a rolling day a recipient spends at most 1 + 3 + 1 = 5 units on one series
 (gate 3). When all 12 fail within the wait, the confirmation reports all 12 failures, one
 link-update mail carries all 12 repaired links no earlier than an hour later, and the
 cancellation follows. The rejected per-occurrence alternative would send 12 failure notices
-to the booker within minutes, of which 7 are suppressed, and attempt 108 instance mails in
+to the booker within minutes, of which 7 are suppressed, and attempt 108 instance units in
 total.
+
+For physical delivery counts, add one message per eligible cancelled occurrence per
+recipient. If all 12 entries were delivered to all 19 recipients and no host has a provider
+copy, a whole-series cancellation sends 19 summaries plus 228 companion mails (247 total).
+A this-and-following cancellation of 3 such dates sends 19 summaries plus 57 companion
+mails. Both actions debit 19 instance units each. A cancellation that follows an unsent
+confirmation produces only its summaries if no other prior calendar delivery qualifies.
+Provider quotas apply to physical sends, including companion mails and retransmission attempts.
 
 The documentation test derives the hourly figures from one exhaustive model of these rules
 for one invitee recipient. It enumerates every order, inside one rolling hour, of each
@@ -615,9 +684,9 @@ in five forms: a series confirmed in that hour; the same with every copy refused
 and retried at a later step; an older series whose last regular copy arrived just before
 the hour; the same with every copy refused once; and a series whose confirmation reached its
 other recipients before the hour but this recipient only in it, after SMTP deferred it. None
-of the 5869 orders suppresses mail, and the worst hour holds 2 mails for one series and 4 for
+of the 5869 orders suppresses mail, and the worst hour holds 2 units for one series and 4 for
 two. With the spacing measured from the series' other copies instead, a deferred
-confirmation copy and the link update behind it share the recipient's hour (3 mails for one
+confirmation copy and the link update behind it share the recipient's hour (3 units for one
 series), and two such series suppress a cancellation in all 70 orders.
 
 The test also replays a timed case. With defaults, series X commits at 08:00; its first
@@ -626,12 +695,12 @@ member starts at 10:40 and its conferences are pending, so its confirmation is d
 the seventh attempt, at 09:33. Member 1 fails at 08:45 and is repaired at 09:45. Series Y of
 the same actor and event commits at 09:50 and confirms at 09:51; the host cancels X at 10:00
 and Y at 10:05. The booker's 09:33 confirmation already shows the failure, its link update
-cannot be due before 10:33 and is skipped after the cancellation, and the booker gets 4 series
+cannot be due before 10:33 and is skipped after the cancellation, and the booker gets 4 summary
 mails in that hour, none suppressed. No other recipient waits for the booker: hosts get the
 failure in X's link update at 09:30, and guests the repaired link at 09:45.
 
 Each further this-and-following cancellation, single-occurrence change, host reschedule
-request, reminder or follow-up costs one more mail per recipient, exactly as the same change
+request, reminder or follow-up costs one more unit per recipient, exactly as the same change
 does for separate single bookings, and is outside this bound. With two series in one hour,
 one such mail still fits; a further one can be suppressed, and the suppressed mail can then be
 a whole-series cancellation. Configurable reminder rules (up to
@@ -654,9 +723,9 @@ its mail then counts as previous traffic. For example, with defaults: series A c
 event commit at 10:00:30 and 10:01, after A's admission has left the cap window, and confirm
 at once; all three are cancelled between 10:02 and 10:04. The booker's rolling hour then
 holds the three confirmations and A's and B's cancellations, so C's cancellation, the sixth
-series mail, is suppressed (`recipient_hourly_limit`). The model finds a suppressed
+summary, is suppressed (`recipient_hourly_limit`). The model finds a suppressed
 cancellation in all 1680 orders of three series that each confirm, change a link and cancel
-within one hour. Three such series also attempt 114 instance mails in that hour, over the
+within one hour. Three such series also attempt 114 instance units in that hour, over the
 instance limit, so with different invitees the invitee copies after the 100th are suppressed
 (`instance_hourly_limit`). Counting each admission for 90 minutes would not close this: B and
 C would then commit just after 10:30, and A's link update, due 60 minutes after its 09:30
@@ -665,10 +734,10 @@ it, because a deferred copy or an older series' link update can land in any hour
 stays a rolling hour and this case is listed under known limitations.
 
 The daily figures likewise cover a recipient's rolling day with series mail from the series in
-the table only. The admission cap allows 2 new series of one actor and event every hour, but a
-recipient's rolling day takes 20 invitee mails: 4 series at the series-mail maximum (5 each),
-or 10 that each confirm and cancel. Mail from more series in that day counts as previous
-traffic, and the 21st invitee mail, which can be a cancellation, is suppressed
+the table only. The admission cap allows 2 new series of one actor and event every hour. A
+recipient's rolling day takes 20 invitee units, enough for 4 series at the series-mail
+maximum (5 each) or 10 that each confirm and cancel. Mail from more series in that day counts
+as previous traffic, and the 21st summary, which can be a cancellation, is suppressed
 (`recipient_daily_limit`). For example, an actor that books and cancels a pair of series for
 the same booker every 65 minutes stays within the admission cap and never puts more than two
 series in one rolling hour, yet the sixth pair's mail, its cancellations included, is
@@ -697,21 +766,57 @@ conference mirrors, and its Google Meet organizer), so a series applies it per m
 series confirmations, link updates and cancellations alike, a host's attachment leaves out
 every member whose provider copy that host's calendar receives, and a host with a provider
 copy of every member the mail lists gets no attachment. A member whose Meet failed has no
-organizer copy, so its VEVENT stays in the organizer's attachment. No host sees a duplicate
-entry. A recipient's cancellation attachment contains CANCELLED entries only for occurrences
-delivered to that recipient before, in a delivered series attachment or a delivered
-per-occurrence invitation; the per-recipient receipts record those. Every other affected
-date is listed in the mail body only, so no client gets a stray cancelled entry for a date
-it never had. Do not promise automatic native series scheduling. List every cancelled date
-in the mail. See [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545) and [iTIP
-restrictions](https://www.rfc-editor.org/rfc/rfc5546#section-3.2).
+organizer copy, so its VEVENT stays in the organizer's attachment.
 
-Automate parser round trips, UID uniqueness/stability, all 12 entries, SEQUENCE/STATUS,
-privacy, one attachment, SMTP counts, dedupe and fake-provider update/cancel checks. The only
-manual check is the calendar client check, run by the owner once at the end of step 4b
-(4b.5), before any creation interface exists. Use one current version each of Google
-Calendar (web), Outlook (web) and Apple Calendar (macOS), an isolated test calendar and
-synthetic files from 4b.1, with no real attendees or provider sends. Pass criteria:
+The 2026-12-10 decision applies to whole-series and this-and-following cancellations. A
+cancellation summary lists every affected and unchanged date. Its CANCELLED attachment
+includes only affected occurrences previously sent to that recipient in a series attachment
+or per-occurrence invitation, as recorded in the delivery receipts. Every eligible entry
+also gets one iMIP mail with a single VEVENT and UID, `METHOD:CANCEL` in the VCALENDAR and
+`method=CANCEL` on the `text/calendar` MIME alternative. The same calendar is included as an
+`.ics` attachment. It carries the original UID and pinned organizer, `SEQUENCE` equal to
+the chain depth plus one, and `STATUS:CANCELLED`. Modern calendars pin the configured
+`MAIL_FROM` mailbox as organizer. After a sender configuration change, the mail keeps the
+pinned organizer and identifies the current sender using `SENT-BY`. The per-member
+provider-copy exclusion applies to both the attachment and the iMIP mail. Dates never sent
+to that recipient appear only in the summary body. A log-only send records no calendar
+delivery evidence.
+See [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545) and [RFC 5546, §3.2](https://www.rfc-editor.org/rfc/rfc5546#section-3.2).
+
+**Calendar instructions.** In Outlook, open each cancellation email and click **Remove
+from calendar**. Google Calendar and Apple Calendar users can also import the calendar
+attachment in the cancellation summary. The summary keeps that tested bulk option. Outlook
+can use the companion mails without opening the attachment, and importing it in Outlook
+keeps affected entries busy and can drop their location.
+
+#### Calendar client check
+
+On 2026-12-10 (Beijing date), the owner tested synthetic events in Google Calendar web and
+Outlook.com web (zh-CN). The results identify the web versions by check date. Apple Calendar 27.0
+on macOS 27.2.1 used iCloud calendars, with results verified by CalDAV.
+
+| Check | Google Calendar web | Outlook.com web | Apple Calendar 27.0 |
+| --- | --- | --- | --- |
+| Confirmation and link-update import | 12 entries at the expected times. Updated links in place. | Same. | Same. |
+| Single move, one-UID REQUEST | Moved occurrence 6 in place. | Same. | Same, applied automatically. |
+| Bulk cancel, aggregate attachment | Removed occurrences 10 and 11. | Left occurrences 10 and 11 busy and dropped the location. | Marked occurrences 10 and 11 cancelled and struck them through. |
+
+In every import client the first nine tail-scenario dates remained and the unseen date 12
+stayed absent. A second Outlook file-import test on 2026-12-10 used separate one-UID
+`METHOD:CANCEL` files and also left the entries busy. An Outlook mail-delivery test that
+day sent one real iMIP CANCEL per UID to the owner's test mailbox. Outlook recognized
+both as cancelled meetings, and **Remove from calendar** removed each affected entry in one
+click. The mails arrived in Junk with a synthetic organizer that differed from the From
+address. The test did not measure placement with the production organizer aligned to the
+sender. Google and Apple passed using the summary attachment, and received no live iMIP
+mail in that check.
+
+Automate parser round trips, UID uniqueness and stability, all 12 entries, SEQUENCE and
+STATUS, privacy, MIME shape, SMTP counts, dedupe and fake-provider update/cancel checks.
+The owner re-checks the generated artifacts in all three clients before step 5a. Use
+synthetic events, isolated test calendars and dedicated test mailboxes. Outlook's iMIP
+check requires actual delivery to the test mailbox and the calendar that account processes
+for iMIP. Verify these criteria.
 
 1. Import: the 12-occurrence confirmation attachment, with some entries still marked
    “Meeting link pending”, creates exactly 12 entries at the stated UTC instants with no
@@ -719,21 +824,20 @@ synthetic files from 4b.1, with no real attendees or provider sends. Pass criter
    the link, with no duplicates.
 2. Single move: the existing one-UID REQUEST for one moved occurrence updates exactly that
    entry (same UID, higher SEQUENCE); the other 11 are unchanged and nothing is duplicated.
-3. Bulk cancel: after opening the cancellation attachment and taking at most the one action
-   the mail documents (for example Import), every affected entry is removed or shown as
-   cancelled and every unchanged entry remains. The cancellation mail also lists, in its
-   body only, one affected date never delivered to that recipient; the attachment has no
-   entry for it and the client shows none.
+3. Bulk cancel: use **Remove from calendar** in each Outlook cancellation email. In Google
+   Calendar and Apple Calendar, import the cancellation summary attachment. Verify that
+   every affected calendar entry is removed or shown as cancelled and the unchanged entries
+   remain. One affected date was never delivered and appears only in the summary body.
+   That date stays absent from the calendar and has no companion mail.
 
-The check passes only when all three criteria hold in all three clients. Any stale active
-entry, duplicate or wrong time is a failure. A failure blocks step 5a and every later step
-until a revised calendar decision (for example per-occurrence CANCEL attachments) passes the
-same check; no creation interface exists yet, so only 4a.1–4b.4c need rework. Record client
-versions, results and the concise user instructions in that step's change.
+The check passes when all three criteria hold in all three clients. A stale active entry,
+duplicate or wrong time blocks step 5a and every later step. The owner still needs to run
+this check with the generated messages from the revised implementation.
 
-Implementation acceptance with default limits: a 12-occurrence/10-guest/8-host series
-produces exactly 19 confirmations and then 19 bulk-cancel mails, zero suppressed receipts,
-12 calendar entries per creation attachment, and working links to all permitted ordinals.
+At default limits a 12-occurrence/10-guest/8-host series produces exactly 19 confirmations
+and then 19 bulk-cancel summaries plus one iMIP message per eligible recipient-occurrence
+pair, with zero suppressed receipts, 12 calendar entries per creation attachment when no
+host has a provider copy, and working links to all permitted ordinals.
 With automatic conferences on fake providers: all ready gives 19 confirmations with 12
 entries each; 8 ready and 4 failed give 19 confirmations with 12 entries, 8 with links and 4
 marked “No automatic meeting link”; all failed give 19 confirmations with 12 entries without
@@ -756,8 +860,7 @@ one-occurrence move/cancel on fresh fixtures. Fill the ledger to the default bou
 negative controls and assert explicit suppression, no retry, no false delivered state,
 preserved previously issued links and no capability recovery. Mutate series enqueueing back
 to per-occurrence confirmation or failure fan-out and require the real count and
-zero-suppression assertions to fail. These are future implementation tests; this PR only
-pins the design contract, not runtime delivery behavior.
+zero-suppression assertions to fail.
 
 Google, CalDAV and Microsoft use the ordinary per-booking jobs for each occurrence. With write-back
 configured, the series transaction pins each member's eligible destinations and queues its
@@ -782,15 +885,18 @@ containing the files. All addresses and links use a reserved `.invalid` domain.
   in order. The confirmation contains 12 Mondays from January 7 through March 25, 2030,
   from 10:00 to 10:30 UTC. January 14 and February 4 start with pending links. The update
   adds those two links. The move shifts February 11 to 12:00–12:30 UTC.
-- In a second empty test calendar, open `tail-confirmation.ics`, then `tail-cancel.ics`.
-  The earlier snapshot has the first 11 Mondays. The cancellation affects March 11 and
-  March 18 in the calendar. The mail body in `tail-cancel.txt` also lists March 25 as
-  cancelled. March 25 should stay absent, and the first nine dates should stay unchanged.
+- Import `tail-confirmation.ics` for the first 11 Mondays. In Google Calendar and Apple
+  Calendar, import `tail-cancel.ics`. In Outlook, deliver `tail-cancel-10.eml` and
+  `tail-cancel-11.eml` as two iMIP messages to the test mailbox and use **Remove from
+  calendar** in each. The recipient calendar should remove or mark March 11 and 18 as
+  cancelled. `tail-cancel.txt` also lists March 25 as cancelled. March 25 should stay absent,
+  and the first nine dates should stay unchanged.
 
 ## REST, MCP and CLI proposal
 
-All names below are proposed, not registered endpoints. Use `/api/v1`, shared scheduling
-services and OpenAPI `app.openapi()` operations. Responses remain additive/open; clients
+The Configure, Discover allowed rules, Preview, Create, series-read and tail/all cancellation rows describe the implemented interfaces.
+Recurring booking admission is off by default. Use `/api/v1`, shared scheduling services and
+OpenAPI `app.openapi()` operations. Responses remain additive/open; clients
 ignore unknown fields and reason strings. Register authorization and interface parity
 mappings together, generate web API types, and preserve existing error shapes from
 [API conventions](api-conventions.md). CLI uses the MCP registry, not separate behavior.
@@ -802,7 +908,7 @@ mappings together, generate web API types, and preserve existing error shapes fr
 | Preview personal/team | POST `/public/{handle}/{slug}/series-preview` or `/public/teams/{handle}/{slug}/series-preview` | `preview_booking_series` with personal/team mode | `series preview` |
 | Create personal/team | POST matching public prefix `/booking-series` | `create_booking_series` | `series book` |
 | List authorized series | GET `/booking-series?limit=…&after=…` | `list_booking_series` | `series list` |
-| Read host / booker | GET `/booking-series/{id}` for host; GET `/booking-series/manage` with `X-Series-Manage-Token` for booker or guest | `get_booking_series` host/seriesManageToken mode | `series get` |
+| Read as host, booker or guest | GET `/booking-series/{id}` for host; GET `/booking-series/manage` with `X-Series-Manage-Token` for booker or guest | `get_booking_series` host/seriesManageToken mode | `series get` |
 | Cancel tail/all | POST `/booking-series/{id}/cancel` for host; POST `/booking-series/manage/cancel` with `X-Series-Manage-Token` for booker | `cancel_booking_series` host/seriesManageToken mode | `series cancel` |
 | Move/cancel one | Existing host booking endpoints, including the reschedule request; series mode on the four existing `/bookings/manage` routes | Existing `reschedule_booking` / `cancel_booking` with a new seriesManageToken mode; existing `request_reschedule` | Existing `reschedule` / `cancel` / `request-reschedule` |
 | Series metadata on existing reads | Existing GET `/bookings`, GET `/bookings/{id}`, GET `/bookings/manage` and responses sharing the `Booking` schema, webhook payloads, and the CSV export GET `/bookings/export.csv` | Existing `list_bookings` and `export_bookings` | Existing `list` and `export` |
@@ -840,13 +946,14 @@ Example preview input (the event supplies and validates the governing zone):
 }
 ```
 
-Preview returns 200 with `canBook`, `timeZone`, `eventRevision`, `checkedAt` and the entire
+Preview returns 200 with `canBook`, `timeZone`, `eventRevision`, `checkedAt`, the normalized
+`rule`, the selected `durationMinutes` and the entire
 ordered `occurrences` array: `{ordinal, localStart, start, end, offset, available, reason?}`.
 A gap has null start/end/offset. `reason` is an open string (`unavailable`,
 `nonexistent_local_time`, `outside_booking_window`); no internal busy details. A
 `seriesReason: "no_common_host"` may prevent booking even if every date has some host.
-Unknown readiness returns the existing service error, not `available: false` fabricated
-from a failure. The bounded normalized preview object is submitted as `expectedPreview`
+Unknown calendar readiness returns 409 `calendar_sync_unavailable`. The bounded normalized
+preview object is submitted as `expectedPreview`
 on create with the same rule and normal booking details. It is an equality precondition,
 not a trusted hold or signature; server expansion and locked availability win.
 Compare event revision, governing zone, normalized rule/duration and each ordinal's local
@@ -869,6 +976,23 @@ or deadline exhaustion returns 503 `series_check_unavailable`, without partial s
 or guessed availability. Add explicit shared error mapping for this proposed 503.
 MCP domain failures use `isError: true`; CLI exits nonzero and exposes the same safe code
 in JSON. Do not change single-booking errors or retry semantics in this design.
+
+Series lists page through summaries in descending series ID order, with `limit` 1–100
+(default 50) and the returned `nextAfter` supplied as `after`. A series is visible
+when the caller hosts at least one current occurrence in the acting organization.
+Detail returns up to 12 current occurrences, each authorized for the host, booker or
+guest. Hosts and bookers get the current join URL in `location` for a confirmed ready
+occurrence, including after it starts. Guest reads follow the existing guest delivery
+policy. For automatic Teams and phone locations collected via `askInvitee`, only the
+location kind is returned to guests. Guests retain other permitted join links and see
+`linkState: 'none'` for failed links. See
+[the series read contract](api-conventions.md#read-recurring-bookings).
+
+Tail/all cancellation takes the latest series revision as `expectedRevision` and a
+random request key (`Idempotency-Key` on REST and `idempotencyKey` on MCP and CLI).
+An exact replay preserves its affected IDs without queuing more mail. Existing series
+remain cancellable while admission is off. See
+[the cancellation contract](api-conventions.md#cancel-recurring-bookings).
 
 An agent asked to book weekly coaching for a client calls `find_available_slots` (CLI
 `slots`) for the event. Its `eventType.recurrence` lists the allowed patterns, maximum count
@@ -917,8 +1041,9 @@ the cap per event; one agent key gets 2 new series per event per hour regardless
 clients it serves; other events and actors are unaffected.
 
 The cap bounds repeated series admission but cannot reserve the shared mail ledger against
-other IPs/events. Apply ordinary recipient and instance budgets per actual series email,
-never per contained VEVENT. Keep body limits, cheap validation, cancellation dedupe and
+other IPs/events. Apply ordinary recipient and instance budgets per summary, including
+its bounded iMIP copies under the [mail budget rule](#mail-budget-proof). Keep body limits,
+cheap validation, cancellation dedupe and
 finite retries. Never log capabilities, raw answers or attendee arrays. Bound every response
 by count. Retryable admission failures require a fresh preview unless recovering a committed
 request with its original key.
@@ -959,13 +1084,14 @@ operator can enable series before the guides and their owner limitations exist. 
 `/instance` reports `recurringBookingsEnabled` from 5a, first from the constant and from
 step 7 from the setting. Step 8, the final acceptance step, changes the default to `true`.
 While hard-off, the new MCP tools and CLI commands exist; their descriptions say series
-booking is not enabled on the instance until the setting is on, and they return
-`recurrence_not_supported`, an empty list or 404. The same holds for the generated
+booking admission is off. Preview and new create return `recurrence_not_supported`.
+With no visible series, series list returns an empty page and series detail returns 404.
+Existing series remain readable. The same holds for the generated
 documentation. From the row that adds each operation (5b onward), the API-key scope tables
 that `scripts/api-key-scope-docs.ts` writes into docs/api-keys.md, docs/mcp.md and their
-site copies list it, as do the MCP tool list and the OpenAPI reference. A note beside those
-tables and in each operation summary says that series booking returns the disabled error
-until an operator enables it, and the step 7 guides explain availability.
+site copies list it, as do the MCP tool list and the OpenAPI reference. Notes beside those
+tables and in the operation descriptions explain how admission affects the operation.
+The step 7 guides explain availability.
 
 The switch gates admission only. While admission is off, hard-off or with the setting false:
 
@@ -998,18 +1124,18 @@ restores admission with the retained event settings.
 | 3a. Capabilities and member integration | 2b | Series capability resolver and existing single-member read/move/cancel service integration; no REST routes, MCP tools or CLI commands. | Returned-token and send-time email-token hashes resolve safely; stable ordinal follows reschedule chain; cross-series/org/guest refusal; org → series → member → hosts order on host, invitee, team-admin (`cancelTeamBooking`) and reschedule-request (`requestReschedule` create and replace, and the booker's pick or cancel) paths, while the request-expiry job (`expireRescheduleRequest`) locks only the member row; every member change increments the series revision and sends the ordinary single-occurrence mail; single-member move/cancel races preserve existing protections. | Hard-off |
 | 3b. Tail/all cancellation service | 3a | Transactional tail/all cancellation and action dedupe, resolving each affected member's pending reschedule request as cancelled like single cancellation, with one existing booking.cancelled webhook per affected occurrence; no REST routes, MCP tools or CLI commands. | One/following/all scopes, cutoff, expected revision, no-op/replay and deletion; cancel versus move/create races; exactly the affected local outboxes and webhooks; a pending reschedule request on an affected member ends as cancelled and one on an unchanged member stays pending; no deadlocks. | Hard-off |
 | 4a.1. Series mail content | 3b | Series confirmation, series cancellation and link-update templates (text and HTML, including “Meeting link pending”, “No automatic meeting link”, “Updated separately”, started and cancelled labels, also as VEVENT descriptions) in every booking-mail catalogue (today en, zh-CN, de, fr, es, pt-BR), choosing languages as existing booking mail does; no delivery, REST routes, MCP tools or CLI commands. | Catalogue key parity in every language with no English left in other catalogues; 12-member rendering snapshots; booker, guest and host variants, with no repair instructions or mutation link for guests; escaping; no capability in logs. | Hard-off |
-| 4a.2. Aggregate notification delivery | 4a.1 | One confirmation/cancellation per series action and recipient, durable dedupe, send-time capability hashing and suppression of member lifecycle fan-out for series actions; define the series-manage fragment URL contract consumed by 6d. No REST routes, MCP tools or CLI commands. | Default-budget 12-occurrence/10-guest/8-host create and tail/all cancel fixtures deliver exactly 19 complete mails each with zero suppressed rows; single-member moves/cancels send exactly the existing one per-booking mail; shared-budget exhaustion, SMTP retry and replay controls; no raw tokens in jobs/logs and no guest mutation capability; mutation back to occurrence fan-out fails the counts. | Hard-off |
+| 4a.2. Aggregate notification delivery | 4a.1 | One confirmation or cancellation summary per series action and recipient, durable dedupe, send-time capability hashing and suppression of member lifecycle fan-out for series actions; define the series-manage fragment URL contract consumed by 6d. No REST routes, MCP tools or CLI commands. | Default-budget 12-occurrence/10-guest/8-host create and tail/all cancel fixtures deliver exactly 19 complete summaries each with zero suppressed rows; single-member moves/cancels send exactly the existing one per-booking mail; shared-budget exhaustion, SMTP retry and replay controls; no raw tokens in jobs/logs and no guest mutation capability; mutation back to occurrence fan-out fails the counts. | Hard-off |
 | 4b.1. Aggregate calendar attachment | 4a.2 | One METHOD-less VCALENDAR of independent VEVENTs for every confirmed, not-started root member (links only for ready ones), link-update entries with the same UID and SEQUENCE and a newer DTSTAMP, per-recipient cancellation snapshots limited to previously delivered entries, and the generator for the 4b.5 synthetic files; no REST routes, MCP tools or CLI commands. | Parse every VEVENT and compare UTC times, UIDs, DTSTAMP and STATUS, with SEQUENCE equal to the chain depth on confirmation and link-update entries and depth + 1 on CANCELLED entries; 12 entries in one attachment, including pending ones; one move affects one UID; tail cancel lists only its members, and a recipient's cancellation carries no entry it was never sent; guest copies contain no other attendee data; in every series mail a host's attachment leaves out exactly the members whose provider copy (a pinned destination, or that member's Meet organizer) the host has, a host with copies of all listed members gets none, and a member whose Meet failed stays in its organizer's attachment; a member moved before the confirmation gets no VEVENT there. | Hard-off |
 | 4b.2. Provider calendar jobs | 4b.1 | Existing per-booking provider writes, retries and cancellations for every member; no REST routes, MCP tools or CLI commands. | Fake Google writes one event per occurrence with the existing UID contract; tail cancel cancels exactly the affected provider events; Microsoft no-write behavior unchanged; partial provider failure keeps the local series and shows per-occurrence repair state; no provider recurring master. | Hard-off |
 | 4b.3. Conference-ready series confirmation | 4b.2 | Lift the 2b automatic-conference refusal; series roots feed series state instead of per-booking `confirmed`/`conference_failed` outbox rows; confirmation due at all-terminal, the 30-minute wait, or the later of 15 minutes before the first not-started start and the first of that member's terminal state, its start or the 5-minute imminent-start wait; per-member markers. No REST routes, MCP tools or CLI commands. | Fake providers: all ready, 8 ready with 4 failed, all failed, pending at the wait, a first start 10 minutes after commit with its link ready within seconds, and, with the first link still pending, first starts 10, 14, 16, 25 and 60 minutes after commit confirmed 5, 5, 5, 10 and 30 minutes after commit (a later first start never confirms earlier), each with the exact counts, markers and times in [Calendar attachments](#calendar-attachments); started/cancelled members never delay it; whole cancel before send skips the confirmation and still sends the cancellation; zero per-occurrence failure notices and zero suppressed receipts; mutation to per-occurrence `conference_failed` fan-out fails the counts. | Hard-off |
 | 4b.4a. Link-update outbox and ordering | 4b.3 | Per-recipient link-update outbox rows mirroring `booking_conference_notifications` (due time, attempts, lease, skipped/exhausted state): one waiting copy per series and recipient that later changes join, skipped when no member remains confirmed and not started, and gate 1 (ordering) of the [link-update rule](#link-update-rule), with the waiting copy made due in the transaction that makes the earlier copy final and closed gates not counted as attempts; content follows in 4b.4b and gates 2 and 3 in 4b.4c. No REST routes, MCP tools or CLI commands. | While the booker's confirmation copy is refused by SMTP and retried, the booker's link update waits until that copy is final and the other 18 recipients get theirs; the waiting copy becomes due in the transaction that makes the confirmation copy final, with its attempts untouched; a confirmation copy rejected for good or exhausted after 13 attempts also releases it; repeated changes coalesce into one waiting copy per recipient; a copy waiting at whole cancellation is skipped. Mutations that drop gate 1, skip the wake or count a closed gate as an attempt each fail. | Hard-off |
 | 4b.4b. Link-update content | 4b.4a | Each copy rendered when it is sent, again on each retry, with the net changes since that recipient's last delivered report: newly ready members for everyone, as VEVENTs with the same UID and SEQUENCE and a newer DTSTAMP, newly failed members for the booker and hosts only, and never a started member; a retried confirmation copy is rendered again too. No REST routes, MCP tools or CLI commands. | All 12 fail and the host repairs all 12 through the existing conference retry: each recipient's link update carries 12 updated entries with the same UIDs and SEQUENCE and a newer DTSTAMP; a guest gets nothing for a failure-only change; a started member is never reported; a confirmation copy retried after the links became ready shows them, and the next link update does not repeat them. Mutations that render a copy when it is queued instead of when it is sent, report started members or send failure-only updates to guests each fail. | Hard-off |
-| 4b.4c. Link-update spacing and daily cap | 4b.4b | Gates 2 (spacing) and 3 (daily cap) of the [link-update rule](#link-update-rule), read from each recipient's own receipts and checked when each copy is sent and on every retry, inside its send transaction after the mail-budget lock; no REST routes, MCP tools or CLI commands. | All 12 fail and the host repairs all: exactly 19 link-update mails no earlier than 60 minutes after the confirmation, then 19 cancellation mails; 57 in total and at most 38 in any rolling hour, zero suppressed. Two series at the cap, each with a confirmation, two repaired links and a whole-series cancel, in several orders: at most 4 per invitee recipient and 76 instance mails in any rolling hour, zero suppressed, also when every copy is refused once by SMTP and retried. The timed case in [Mail budget proof](#mail-budget-proof): the booker gets 4 series mails in the hour, its link update is not due before 10:33, and hosts and guests get theirs at 09:30 and 09:45. A copy refused on all 13 attempts keeps that recipient's next link update waiting until it is exhausted, about 423 minutes after its first attempt, and one delivered on its last attempt keeps it waiting until about 483 minutes after it; no other recipient waits. A fourth link-update copy to one recipient in a rolling day waits, without using any of its attempts. Mutations measuring the spacing from the series' other copies, from a copy's first attempt instead of its delivery time or from link updates only, or removing the daily cap, each fail the counts. | Hard-off |
-| 4b.5. Calendar client check | 4b.4c | Owner-run import check with the 4b.1 synthetic files; no code, REST routes, MCP tools or CLI commands. | Criteria 1–3 in [Calendar attachments](#calendar-attachments) pass in Google Calendar, Outlook and Apple Calendar; versions and results recorded; any failure blocks 5a and every later step. | Hard-off |
+| 4b.4c. Link-update spacing and daily cap | 4b.4b | Gates 2 (spacing) and 3 (daily cap) of the [link-update rule](#link-update-rule), read from each recipient's own receipts and checked when each copy is sent and on every retry, inside its send transaction after the mail-budget lock; no REST routes, MCP tools or CLI commands. | All 12 fail and the host repairs all: exactly 19 link-update mails no earlier than 60 minutes after the confirmation, then 19 cancellation summaries with their eligible companion mails. Debit 57 units in total and at most 38 in any rolling hour, with zero suppressed. Two series at the cap, each with a confirmation, two repaired links and a whole-series cancel, in several orders: at most 4 units per invitee recipient and 76 instance units in any rolling hour, zero suppressed, also when every copy is refused once by SMTP and retried. The timed case in [Mail budget proof](#mail-budget-proof): the booker gets 4 summary mails in the hour, its link update is not due before 10:33, and hosts and guests get theirs at 09:30 and 09:45. A copy refused on all 13 attempts keeps that recipient's next link update waiting until it is exhausted, about 423 minutes after its first attempt, and one delivered on its last attempt keeps it waiting until about 483 minutes after it; no other recipient waits. A fourth link-update copy to one recipient in a rolling day waits, without using any of its attempts. Mutations measuring the spacing from the series' other copies, from a copy's first attempt instead of its delivery time or from link updates only, or removing the daily cap, each fail the counts. | Hard-off |
+| 4b.5. Calendar client check | 4b.4c | Owner-run import and iMIP mail checks with the synthetic files. Revise cancellation delivery to send a summary plus one budgeted iMIP CANCEL per eligible occurrence and recipient. No REST routes, MCP tools or CLI commands. | Criteria 1–3 in [Calendar attachments](#calendar-attachments) pass in Google Calendar, Outlook and Apple Calendar; versions and results recorded; any failure blocks 5a and every later step. | Hard-off |
 | 5a. Event configuration interfaces | 2a.1, 4b.5 | Existing `createEventType` POST `/event-types` and `updateEventType` PATCH `/event-types/{id}` gain `recurrence` (also returned by the existing event-type GETs); existing MCP `create_event_type` / `update_event_type` arguments and CLI `create-event` / `update-event` JSON input; existing public metadata GET `/public/{handle}/{slug}` and GET `/public/teams/{handle}/{slug}` gain `recurrence`, so MCP `find_available_slots` returns it in `eventType` and CLI `slots` prints it; GET `/instance` gains `recurringBookingsEnabled`, reporting the hard-off constant until step 7. | Interface gate; owner/admin and expected-organization checks; hard-off returns 400 `recurrence_not_supported` for a changed non-null `recurrence` while null, unchanged and other edits succeed; disabled recurrence compatibility and revision invalidation; metadata exposes only permitted choices and is absent while off. | Hard-off |
 | 5b. Preview interfaces | 1b, 5a | `createPublicBookingSeriesPreview` POST `/public/{handle}/{slug}/series-preview`; `createPublicTeamBookingSeriesPreview` POST `/public/teams/{handle}/{slug}/series-preview`; MCP `preview_booking_series` personal/team modes; CLI `series preview`. | Interface gate with explicit read classification for both POSTs; all dates and safe errors, stale-calendar failure, hidden links, slot limiter and invalid bearer refusal; 400 `recurrence_not_supported` while off. | Hard-off |
 | 5c. Creation interfaces | 2b, 4b.5, 5b | `createPublicBookingSeries` POST `/public/{handle}/{slug}/booking-series`; `createPublicTeamBookingSeries` POST `/public/teams/{handle}/{slug}/booking-series`; MCP `create_booking_series` personal/team modes; CLI `series book`. | Interface gate; preview equality, safe 400/409/429/503 mapping and replay; one public booking charge plus the admission cap per actor and event, with replays and conflicts not counted; no partial booking/mail after failed admission; capability redaction; 400 `recurrence_not_supported` while off. | Hard-off |
-| 5d. Series read interfaces | 3a, 5c | `listBookingSeries` GET `/booking-series`; `getHostBookingSeries` GET `/booking-series/{id}`; `getManagedBookingSeries` GET `/booking-series/manage` with `X-Series-Manage-Token`; MCP `list_booking_series`, `get_booking_series` host/seriesManageToken modes; CLI `series list`, `series get`. Both detail reads return each member's link state and, once its conference is ready, its current join URL in the member's protected `location`, as existing booking and manage reads do for a confirmed, ready booking. | Interface gate; bounded pagination/detail, host visibility, token-only access with header redaction, supplied-key scope enforcement and uniform 404 `series_not_found`; per-member link state; the host read and the managed read (booker and guest capabilities) return each confirmed ready member's current join URL, also after that member starts, and none for pending, failed or cancelled members; a member moved separately shows its current successor's link, never a predecessor's; reads unaffected by the switch. | Hard-off |
+| 5d. Series read interfaces | 3a, 5c | `listBookingSeries` GET `/booking-series`; `getHostBookingSeries` GET `/booking-series/{id}`; `getManagedBookingSeries` GET `/booking-series/manage` with `X-Series-Manage-Token`; MCP `list_booking_series`, `get_booking_series` host/seriesManageToken modes; CLI `series list`, `series get`. Both detail reads return each member's link state and location according to the recipient's role. Hosts and bookers get the current join URL for confirmed ready members. Guests follow the existing guest delivery policy. | Interface gate; bounded pagination/detail, host visibility, token-only access with header redaction, supplied-key scope enforcement and uniform 404 `series_not_found`. Hosts and bookers see each confirmed ready member's current join URL, also after that member starts. Guest reads return only the location kind for automatic Teams and `askInvitee` phone locations, retain other permitted join links, and show `none` for failed link states. Pending, failed and cancelled members carry no automatic join URL. A member moved separately shows its current successor's link. Reads stay available while admission is off. | Hard-off |
 | 5e. Series cancellation interfaces | 3b, 5d | `cancelHostBookingSeries` POST `/booking-series/{id}/cancel`; `cancelManagedBookingSeries` POST `/booking-series/manage/cancel` with `X-Series-Manage-Token`; MCP `cancel_booking_series` host/seriesManageToken modes; CLI `series cancel`. | Interface gate; all/following semantics and atomic revalidation, no-op/replay, stale revision, cutoff and guest refusal; one series action notification per recipient; works while admission is off. | Hard-off |
 | 5f.1. Series-mode manage reads | 3a, 5e | Extend existing GET `/bookings/manage` and GET `/bookings/manage/slots` with `X-Series-Manage-Token` plus an `ordinal` query field, mutually exclusive with `X-Manage-Token`; OpenAPI and generated types for the new header and field. Reads, so no new MCP tool or CLI command. | Interface gate; selector cannot escape the authorized series and follows the current member chain; guest capability is read-only and sibling-redacted; both headers return 400 `invalid_request` and neither keeps the existing 404; unknown ordinal returns 404 `booking_not_found`; existing token behavior and the ordinary manage-slot range cap remain intact. | Hard-off |
 | 5f.2. Series-mode reschedule | 5f.1 | Extend `rescheduleManagedBooking` POST `/bookings/manage/reschedule` with `X-Series-Manage-Token` plus body `ordinal`, required `expectedRevision` and the existing optional `rescheduleRequestId`, returning `manageToken: null`; existing MCP `reschedule_booking` gains the seriesManageToken mode and CLI `reschedule` the same input; `rescheduleHostBooking` POST `/bookings/{id}/reschedule` unchanged. | Interface gate including the new MCP mode scope row; stale `expectedRevision` returns 409 `series_changed`; one occurrence email; series revision increments; invitee move-count and cutoff rules; guest refusal; a pick for a member's pending reschedule request resolves it as picked, and a replaced or expired request fails with the existing `reschedule_request_changed`; a lost-response replay of that pick with its request id and the now-stale `expectedRevision` returns the picked booking with `manageToken: null`, not `series_changed`, because the request check runs first; existing single-booking input/response behavior unchanged. | Hard-off |
@@ -1018,7 +1144,7 @@ restores admission with the retained event settings.
 | 6a. Admin configuration UI | 5a | Event recurrence editor using completed configuration endpoints, shown only when GET `/instance` reports admission on; no REST routes, MCP tools or CLI commands. | jsdom enable/disable/validation and neutral loading/403/error states; hidden while off; en/zh-CN; preserve team weekly-hours hint; accessible controls and a CI browser flow through the injected test dependency. | Hard-off |
 | 6b. Public booking page | 5b, 5c, 6a | Rule/count selection, full preview and atomic submit using completed preview/create endpoints; no REST routes, MCP tools or CLI commands. | All public locales; full/partial/stale/unknown availability, first-fold selection, retained request-key replay and returned series manage link; no series controls when metadata omits `recurrence`; generated-client CI browser creation flow. | Hard-off |
 | 6c. Host series UI | 5d, 5e, 5f.3, 5g | Host series list/detail, member actions through existing host booking operations, tail/all cancel, series labels in booking lists from 5g metadata, and per-member conference state with retry and each ready member's current join link from 5d; no REST routes, MCP tools or CLI commands. | Host/cross-org visibility, en/zh-CN, current member after moves, cancellation summaries; host series detail shows each ready member's current join link, also after that member starts, and pending/failed conference states with retry and neutral unknown readiness otherwise; generated-client CI browser flow. | Hard-off |
-| 6d. Series manage page | 5d, 5e, 5f.3, 6b, 6c | Fragment-token page listing every member with its current join link from 5d or its link-state marker, any pending reschedule request, move/cancel controls and tail/all cancel, sending a displayed request's id as `rescheduleRequestId` with that member's pick or cancel, as the occurrence manage page does (apps/web/src/public/api.ts); no REST routes, MCP tools or CLI commands. | Every member from the confirmation is reachable; fragment stripped safely, no capability leakage; guest read-only access and rejection of every mutation; chain follow, stale revision, cancel and failure UI; a pick or cancel of a member with a pending request sends its id, and `reschedule_request_changed` reloads the series; each ready member's current join link, or its pending or failed marker, per member, including a started member's link, which no series mail reports; all public locales and CI browser flow through the injected test dependency. | Hard-off |
+| 6d. Series manage page | 5d, 5e, 5f.3, 6b, 6c | Fragment-token page listing every member with the join link or link-state marker available to the recipient under 5d, any pending reschedule request, move/cancel controls and tail/all cancel, sending a displayed request's id as `rescheduleRequestId` with that member's pick or cancel, as the occurrence manage page does (apps/web/src/public/api.ts); no REST routes, MCP tools or CLI commands. | Every member from the confirmation is reachable; fragment stripped safely, no capability leakage; guest read-only access and rejection of every mutation; chain follow, stale revision, cancel and failure UI; a pick or cancel of a member with a pending request sends its id, and `reschedule_request_changed` reloads the series; the join link or link-state marker available under 5d appears per member, including a started member's link, which no series mail reports; all public locales and CI browser flow through the injected test dependency. | Hard-off |
 | 7. Guides and admission setting | 1a–6d | User, agent, owner and self-host guides (create, manage, cancel, limits, mail timing and lag, conference markers, the 4b.5 client results, reminder-offset guidance for recurring events, and the admission cap's NAT and agent consequences), upgrade notes and the Cal.com importer activation blocker; replaces the hard-off constant with `RECURRING_BOOKINGS_ENABLED` (default `false`) in config, adds `RECURRING_BOOKINGS_ENABLED: ${RECURRING_BOOKINGS_ENABLED:-}` to the explicit environment list in docker-compose.yml and an empty `RECURRING_BOOKINGS_ENABLED=` line to `.env.example` (copied by scripts/setup.sh), and documents it in the configuration docs. It also adds a series-member exception to the existing per-booking conference pages: `/docs/automatic-google-meet` (apps/site/src/content/docs/docs/automatic-google-meet.md, “Booking and notifications”), `/docs/automatic-zoom` (automatic-zoom.md, “Status, notifications and retry”) and `/docs/notifications` (notifications.md, its automatic Google Meet paragraph and “Conference outbox delivery budget”). For series members: (1) the series confirmation is not held until every link is ready, as today's confirmed emails and REQUEST ICS are, but sent by [rules 1–3](#automatic-conferences), at most 30 minutes after commit, marking members “Meeting link pending” or “No automatic meeting link”; (2) a link or failure after that reaches series mail only in link updates under the [link-update rule](#link-update-rule), never after the member starts, and is otherwise shown on host series detail, the series manage page, hosts' own booking pages and provider copies, and in a still-due ready-gated reminder of that member; (3) a series root gets no “Meeting link needs attention” (`conference_failed`) notice: host copies of the confirmation name failed dates with the repair instructions, link updates report failures to the booker and hosts, and guests get none, as today; (4) unchanged per member: reminders stay ready-gated, cancellations are never held, and a member moved separately becomes an ordinary booking with today's held invitation and at most one failure notice. No REST routes, MCP tools or CLI commands, and no other code. | Site build and link checks; every stated limit, error code and step behavior matches this design and the bound constants; known limitations listed; the three conference pages each state exceptions (1)–(4) beside the per-booking promise they change; config tests for default false (unset and empty), true enabling admission, and turning it off keeping every behavior listed in [Admission switch](#admission-switch) working; compose and setup tests that the container receives the variable, an empty value falls back to the code default, and a setup-generated `.env` contains the empty line. | Setting, default false |
 | 8. Final acceptance and default on | 7 | Cross-DST end-to-end acceptance suite; changes the `RECURRING_BOOKINGS_ENABLED` code default to `true` and the configuration docs to match; compose and `.env.example` keep the empty value, so installs whose `.env` was copied during step 7 also get the new default; no REST routes, MCP tools or CLI commands. | Cross-DST creation → one move → tail cancel → replay across host/invitee zones; compare DB instants, REST/MCP/CLI reads, export, webhooks and ICS; maximum-recipient default-budget acceptance including the all-fail conference case; self-host parity; default-on config test for unset and empty values, including a setup-generated `.env` from step 7. | Default true |
 
@@ -1045,20 +1171,26 @@ member until the next link update. That update is due no earlier than 60 minutes
 recipient's previous confirmation or link update, so the change can wait up to 60 minutes
 (longer in the two cases above), and a member that has started by then is never reported in
 series mail: a first member starting within the hour after the confirmation whose link was
-still pending in it never gets that link in series mail. The mail figures cover at most two
+still pending in it never gets that link in series mail. The mail-budget figures cover at most two
 series in a recipient's hour: a series whose confirmation waited for its conferences can
 share that hour with two newer series of the same actor and event (for example A commits at
 09:00 and confirms at 09:30, B and C commit at 10:00:30 and 10:01, and all three are
-cancelled by 10:04), and the sixth series mail of that hour, C's cancellation, is
-suppressed; three series in one hour also exceed the instance limit, so with different
+cancelled by 10:04), and the sixth summary of that hour, C's cancellation, is
+suppressed; three series in one hour also exceed the instance budget, so with different
 invitees their last invitee copies are suppressed. The daily figures likewise cover only
-those series: a recipient's rolling day takes 20 invitee mails, so when one actor books and
+those series: a recipient's rolling day takes 20 invitee units, so when one actor books and
 cancels a pair of series for the same booker every 65 minutes, within the admission cap, the
 sixth pair's mail, cancellations included, is suppressed. Configurable reminder offsets that
 differ by the series interval coincide across members. The admission cap is shared by
-invitees behind one NAT address and by all clients of one agent key. The team export and
-team-admin booking list gain no series fields initially. Atomic local admission cannot
-guarantee provider delivery or protect against an external calendar change not yet
-synchronized. The narrower combinations and rejection policy are deliberate first-release
-decisions; future expansion must separately specify accounting, capabilities, races and
+invitees behind one NAT address and by all clients of one agent key. The series manage
+page loads one member read per upcoming occurrence. Those reads share the 30-per-minute
+public manage limiter, so repeated refreshes or a shared NAT can briefly show an
+unavailable member in place of its controls until the window resets. The personal
+handle `series` is reserved for new handles. An existing holder keeps the handle but
+loses web access to an event with slug `manage` because `/series/manage` takes
+precedence. Self-hosters should check for that combination before upgrading.
+The team export and team-admin booking list gain no series fields initially. Atomic local
+admission cannot guarantee provider delivery or protect against an external calendar
+change not yet synchronized. The narrower combinations and rejection policy are deliberate
+first-release decisions; future expansion must separately specify accounting, capabilities, races and
 compatibility.

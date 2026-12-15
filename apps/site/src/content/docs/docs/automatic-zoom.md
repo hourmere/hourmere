@@ -257,6 +257,26 @@ Final meeting invitations and ICS wait for a current ready participant link. Fai
 bounded no-link/no-ICS notices. Cancellation and rescheduling follow the current lifecycle
 and root revision, with recipient deduplication and durable release retries.
 
+For a [recurring booking](/docs/recurring-bookings), the series confirmation and any calendar
+attachment can go out while some links are still pending. The confirmation becomes due under
+the [series conference timing rules](/docs/recurring-bookings#automatic-conferences) within
+30 minutes of commit. Dispatch polling and mail delivery can add time. The email and included
+calendar entries mark pending members “Meeting link pending” and failed members “No automatic
+meeting link”. Later link and failure changes reach series mail through the
+[link-update rule](/docs/recurring-bookings#link-update-rule)
+only for members that have yet to start. Check the series manage page or host series detail
+for the current state. Hosts can also check their own booking pages and see ready links in
+their provider calendar copies where available.
+
+A series member still on its original booking has no separate “Meeting link needs
+attention” (`conference_failed`) notice. Host confirmation copies name failed dates and
+include the repair instructions. Link updates report new failures to the booker and hosts.
+Guests get no failure notices or failure reports in link updates. Each member's reminder
+still waits for a ready link and carries it if the reminder remains due. Cancellation mail
+proceeds independently of conference readiness. Moving a member separately makes the
+replacement an ordinary booking, with an invitation held until the link is ready and at
+most one failure notice.
+
 The existing POST `/api/v1/bookings/{id}/conference/retry`, MCP
 `retry_conference({bookingId})`, and CLI `npm run --silent cli -- retry-meeting --input retry.json`
 (with `{"bookingId":"<id>"}` in the private input file) reconcile

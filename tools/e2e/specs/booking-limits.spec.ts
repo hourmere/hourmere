@@ -41,7 +41,7 @@ test('a weekly limit saved in the editor closes the rest of that week on the pub
   }
   await page.locator(`[data-day="${monday}"]`).click()
   const slot = page.locator('.slots button').first()
-  await waitUntilAtRest(slot, page)
+  await waitUntilAtRest(slot)
   await slot.click()
   await fillInvitee(page)
   const creating = page.waitForResponse(

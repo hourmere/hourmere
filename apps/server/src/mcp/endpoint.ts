@@ -1,12 +1,13 @@
 // The remote MCP server: Streamable HTTP at /mcp on the same server as the REST API,
 // stateless, authenticated with API keys or optional OAuth grants. See https://hourmere.com/docs/mcp.
-import { inspect } from 'node:util'
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import {
   API_KEY_MCP_OPERATIONS,
   type CallerResolver,
   type createMcpOAuthResolver,
   escapeControlCharacters,
+  inspectLogDetails,
+  redactLogDetails,
 } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
 import { type AuthInfo, createMcpHandler, McpServer } from '@modelcontextprotocol/server'
@@ -34,9 +35,9 @@ import {
 export const MCP_PATH = '/mcp'
 
 /**
- * The largest legal tool call is create_booking with the largest legal booking: the REST
- * body (about 1.23 MB with every character escaped, see BOOKING_BODY_LIMIT) plus handle,
- * slug, idempotency key and the JSON-RPC envelope, a few KB more. So the same 2 MB.
+ * Booking tools use the REST booking body limit. A largest legal booking body takes about
+ * 1.23 MB with every character escaped, leaving room within 2 MB for the bounded series
+ * preview, public link selector, idempotency key and JSON-RPC envelope.
  */
 export const MCP_BODY_LIMIT = BOOKING_BODY_LIMIT
 
@@ -46,7 +47,7 @@ const INSTRUCTIONS = `Hourmere schedules meetings. You act as the user in the or
 To book time with someone, call find_available_slots for their event type (handle and slug come from their booking link https://<host>/<handle>/<slug>), then create_booking with the exact start of one of the returned slots.
 Times are RFC 3339: results give each time in UTC (Z) and, where you pass a timeZone, in that IANA time zone too.
 create_booking returns a manageToken once for a new booking (idempotent replays return null): keep it to reschedule or cancel as the invitee. reschedule_booking with manageToken returns a new token; the previous response token stays on the cancelled booking. Tokens from invitee emails follow the meeting.
-For host flows, use bookingId from list_bookings to reschedule or cancel a booking you host in this organization. Host reschedules return manageToken: null and preserve the invitee's existing token on the successor; they never reveal an invitee token. Rescheduling is not idempotent: never retry automatically after a lost response.`
+For host flows, use bookingId from list_bookings to reschedule or cancel a booking you host in this organization. Host reschedules return manageToken: null and preserve the invitee's existing token on the successor; they never reveal an invitee token. For a series occurrence, use the primary booker’s seriesManageToken with ordinal and expectedRevision from get_booking_series. A series move returns manageToken: null, and cancel_booking returns the cancelled occurrence. When answering a host request as the invitee, include rescheduleRequestId to safely replay the same pick or cancellation. Never automatically retry ordinary reschedules.`
 
 const REFRESH_DISCOVERY =
   'Reconnect or refresh tool discovery when switching API keys; the available tools depend on the key scope.'
@@ -85,31 +86,29 @@ type McpEnv = { Variables: { mcpCaller: McpCaller } }
 const MAX_LOG_TEXT = 2000
 
 /**
- * Logs one line with control characters escaped, as createApp does for REST errors, and cut
- * to MAX_LOG_TEXT: what the SDK reports repeats client input (methods, tool names, header
- * values), and an authenticated client must not be able to fill the disk.
+ * Redacts diagnostic text before clipping and escaping it, since tool errors can repeat
+ * client input. Bound the length so an authenticated client cannot fill the disk.
  */
 function logLine(level: 'ERROR' | 'WARN', what: string, detail: unknown): void {
   const shown =
     typeof detail === 'string'
       ? detail
-      : inspect(detail, {
-          breakLength: Number.POSITIVE_INFINITY,
+      : inspectLogDetails(detail, {
           maxStringLength: MAX_LOG_TEXT,
           maxArrayLength: 20,
         })
-  const text = clip(`${what}${shown}`, MAX_LOG_TEXT)
+  const text = clip(redactLogDetails(`${what}${shown}`), MAX_LOG_TEXT)
   const log = level === 'ERROR' ? console.error : console.warn
   log(`${new Date().toISOString()} ${level} ${escapeControlCharacters(text)}`)
 }
 
 const teamReadTools = new Set(
-  API_KEY_MCP_OPERATIONS.filter((op) => op.rest.some(teamReadRoute)).map((op) => op.tool),
+  API_KEY_MCP_OPERATIONS.filter((op) => op.rest.some(teamReadRoute)).map((op) => op.id),
 )
 
 /** Whether the tool's calls pass the team read proof check before argument parsing. */
-export function teamReadTool(toolName: string): boolean {
-  return teamReadTools.has(toolName)
+export function teamReadTool(toolName: string, mode: string | undefined): boolean {
+  return teamReadTools.has(mode === undefined ? `mcp:${toolName}` : `mcp:${toolName}:${mode}`)
 }
 
 /**
@@ -127,8 +126,8 @@ function toAuthInfo(
   const check = ssoTeamReads && teamReadAccess(ssoTeamReads, caller)
   const checkTeamRead: ToolCall['checkTeamRead'] =
     check &&
-    (async (toolName) => {
-      if (!teamReadTool(toolName)) return
+    (async (toolName, mode) => {
+      if (!teamReadTool(toolName, mode)) return
       const access = await check()
       requireTeamRead(access)
       return access

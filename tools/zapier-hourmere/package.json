@@ -22,7 +22,7 @@
   },
   "devDependencies": {
     "@types/node": "26.6.6",
-    "nock": "15.0.5",
+    "nock": "15.0.6",
     "typescript": "7.0.2",
     "vitest": "5.1.0",
     "zapier-platform-cli": "19.3.0"
@@ -61,7 +61,7 @@
     "electron-to-chromium": "1.5.463",
     "flow-estree": "0.337.0",
     "flow-parser": "0.337.0",
-    "glob": "14.0.4",
+    "glob": "14.0.6",
     "ip-address": "10.7.4",
     "magic-string": "1.4.3",
     "make-dir": {

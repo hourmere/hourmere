@@ -1,5 +1,6 @@
 import type { Db } from '@hourmere/db'
 import { auditActor } from '@hourmere/db/audit'
+import { recordTeamWriteOrganizationLock, teamWriteTransaction } from '@hourmere/db/team-write'
 import { sql } from 'kysely'
 import { toInstant } from './availability.ts'
 import {
@@ -193,7 +194,7 @@ async function cancelBookingSeries(
   const reason = normalizeReason(input.reason)
   const requestKey = sha256(idempotencyKey)
 
-  return ctx.db.transaction().execute(async (trx) => {
+  return teamWriteTransaction(ctx.db.transaction(), async (trx) => {
     const target =
       authority.kind === 'host'
         ? {
@@ -202,6 +203,12 @@ async function cancelBookingSeries(
           }
         : await resolveSeriesCapability(trx, authority.token, { scope: 'manage' })
     if (!target) throw seriesNotFound()
+    if (authority.kind === 'booker' && reason?.includes(authority.token))
+      throw new DomainError(
+        'invalid',
+        'invalid_reason',
+        'The reason cannot contain the series capability',
+      )
     const { seriesId, organizationId } = target
     if (authority.kind === 'host')
       await authority.ctx.authorizeOrganizationWrite?.(trx, organizationId)
@@ -213,6 +220,7 @@ async function cancelBookingSeries(
       .forKeyShare()
       .executeTakeFirst()
     if (!organization) throw seriesNotFound()
+    recordTeamWriteOrganizationLock(trx, organizationId)
     const series = await trx
       .selectFrom('booking_series')
       .select(['revision', 'requested_count'])

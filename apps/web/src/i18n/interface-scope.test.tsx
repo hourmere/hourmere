@@ -14,6 +14,7 @@ function Notice() {
       <output data-testid="locale">{locale}</output>
       <output data-testid="format">{formatLocale}</output>
       <p>{t('Your details')}</p>
+      <p>{t('Your team context changed. Reload before making changes.')}</p>
       <button type="button" onClick={() => setLanguage('de')}>
         request public language
       </button>
@@ -57,6 +58,7 @@ describe('interface catalogue scope', () => {
     )
     expect(screen.getByTestId('locale').textContent).toBe('zh-CN')
     expect(screen.getByText('你的信息')).toBeDefined()
+    expect(screen.getByText('你的团队上下文已改变。请重新加载后再进行修改。')).toBeDefined()
   })
 
   it.each(['/app/settings', '/APP/settings', '/%61pp/settings'])(

@@ -4,13 +4,14 @@ The fixture runs the official Keycloak 26.8.2 container pinned to the multi-plat
 image digest `sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3`
 from `quay.io/keycloak/keycloak`. The pin supports Linux AMD64 and ARM64.
 
-Install the repository dependencies, Docker, OpenSSL and Google Chrome. Build the web
-app first. Run Playwright in an escalated shell locally. The required CI browser shards
-discover the Keycloak specs for desktop and mobile. The fixture pulls the pinned image when it is absent from Docker's
-cache.
+Install the repository dependencies, Docker and OpenSSL. Build the web app first. Before
+running Playwright locally, connect it to the shared Chrome using the dispatch-provided
+`PW_TEST_CONNECT_WS_ENDPOINT`. The required CI browser shards discover the Keycloak specs
+for desktop and mobile. The fixture pulls the pinned image if Docker has not cached it.
 
 ```sh
 npm run build --workspace @hourmere/web
+test -n "$PW_TEST_CONNECT_WS_ENDPOINT" && \
 HOURMERE_E2E_BOOTSTRAP_URL=postgres://hourmere:hourmere@localhost:5432/hourmere \
   npm run test --workspace @hourmere/e2e -- keycloak-oidc keycloak-saml sso-defaults --project=desktop
 ```
@@ -27,12 +28,16 @@ secret, password and exact callback. It deletes the realm at teardown and checks
 discovery returns 404. The worker removes its container when it exits.
 Team personas use the reserved `company.example.com` domain to satisfy
 the team SSO validator's public DNS syntax. The fixture seeds the verified domain in
-PostgreSQL without a DNS query. Personal sign-in uses `example.test`, an in-memory mail
-sink and fake Google and Microsoft responses.
+PostgreSQL without a DNS query. Personal sign-in uses `example.test` and an in-memory mail
+sink. For Google and Microsoft, an owned HTTPS listener on the same loopback IP checks
+the generated authorization parameters and sends an HTTP redirect to the real Better
+Auth callback on its separate HTTP origin. This follows the cross-scheme navigation
+used by Keycloak and avoids a provisional-target assertion in Linux Playwright WebKit
+1.65.1. The token exchange and user profile are synthetic.
 
-The fixture starts Hourmere in process, parses the production configuration and leaves both
+The fixture starts Hourmere in process with production app composition. It leaves both
 protocol settings unset for the positive cases. Both protocols are enabled by default. The
-off cases use the same seeded realm and set both settings explicitly to `false`.
+off cases use the same seeded realm and set the tested settings explicitly to `false`.
 The browser spec checks that a changed state stops before the token exchange,
 a changed nonce is refused after Keycloak issues a signed token, and a used code is
 refused with both consumed and fresh state.
@@ -51,6 +56,22 @@ admission requires instance signup eligibility and is refused with closed signup
 OIDC off, the sign-in and member-link controls are hidden and the link and admission
 requests are refused.
 
+The OIDC directory-claim cases enable `SCIM_PROVISIONING_ENABLED` and use Settings to bind and
+clear a provider, renew an expired claim, and attach an intended User through mailbox
+proof and a real OIDC callback. The rollback drill rebuilds the app on the same origin and
+disposable database with SCIM and OIDC turned off independently. It checks that starts,
+renewals and confirmations fail with either setting off and that pending and completed
+attachments preserve their state. Ordinary OIDC linking leaves a matching claim pending,
+and ordinary sign-in remains available with SCIM off. The SAML-binding case checks that
+production offers attachment through the bound SAML provider. The cases
+also check administrator read-only access and isolation in an unrelated team.
+
+With the shared Chrome endpoint configured, set `HOURMERE_DIRECTORY_CLAIM_SCREENSHOTS`
+to an output directory and select `keycloak-oidc-directory-claims.spec.ts` to capture both
+languages in the desktop and mobile projects. The optional screenshot case intercepts
+only the fixture team's binding read to capture loading, denial, error, empty and status
+list presentations.
+
 The SAML sign-in cases add a SAML client to the same realm and register the exact SP
 entity ID and ACS URL. Keycloak 26.8.2 starts with **Sign documents** enabled and
 **Sign assertions** disabled. Hourmere refuses that response. After the fixture enables
@@ -68,11 +89,28 @@ explicit invitation acceptance with closed signup, JIT admission with open signu
 JIT refusal with closed signup. With the SAML setting off, the link and admission
 entries are hidden and their requests are refused.
 
+The SAML directory-claim spec uses production composition with SCIM and SAML enabled.
+An owner binds the team's SCIM connection, then an independently
+signed-in member proves their mailbox, returns from Keycloak with a signed assertion and
+confirms the intended attachment in the original browser. The fixture checks database and
+SCIM projections and rejects a copied attempt, an ordinary-link or OIDC completion for the
+claim, and a duplicate ACS delivery to the peer process. The rollback drill clears and
+restores the binding, turns SCIM and SAML off independently, and checks stale attempts,
+renewal and completed attachments. Ordinary SAML self-link leaves a matching claim pending.
+
+Docker Compose bridge changes on the LAN gate host can interrupt the shared Chrome's
+loopback navigations during a Keycloak round trip. The gate runs its Docker job to
+completion, including cleanup, before starting any e2e shard.
+
 The OIDC enforcement cases compare a mailbox session and a Keycloak session for the same
 owner. Binding a CLI and MCP lease requires a second Keycloak login with
 `prompt=login` and `max_age=0`. An unbound or revoked key cannot read the team's
 catalog. With an explicit OIDC opt-out, the seeded enforcement policy still blocks ordinary
 team access and the sign-in page has no SSO option.
+
+The enforcement and recovery cases wait for the exact Hourmere callback after submitting
+the Keycloak form, then check the resulting browser and API state. Failure diagnostics
+record the navigation stage and browser error code without callback parameters or cookies.
 
 The OIDC recovery cases spend a fresh mailbox ceremony on each provider repair write and
 exercise the existing operator command while the fixture IdP is down. Both outage

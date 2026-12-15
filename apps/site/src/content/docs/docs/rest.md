@@ -319,6 +319,97 @@ details. Add `durationMinutes=<allowed length>` to the slots query and the same 
 default `durationMinutes`; a length outside the allowed list returns `400 invalid_duration`.
 The personal and `/api/v1/public/teams/{handle}/{slug}` endpoints share this contract.
 
+## Preview recurring dates
+
+See [recurring bookings for agents](/docs/recurring-bookings#for-agents) for the booking
+flow and how to handle the series admission cap.
+
+Use `POST /api/v1/public/{handle}/{slug}/series-preview` for a personal link
+or `POST /api/v1/public/teams/{handle}/{slug}/series-preview` for a team link.
+Send the first local start with its numeric UTC offset, the recurrence rule
+and an optional duration. The response lists every date in the event's zone.
+Both operations are booking reads and share the slots rate limit. While
+recurring bookings are off, they return 400 `recurrence_not_supported`.
+[Request and response details](/docs/api-conventions#preview-recurring-bookings).
+
+中文：个人和团队链接都提供周期日期预览，返回活动时区中的每个日期。
+实例关闭周期预约时，两条接口都返回 400 `recurrence_not_supported`。
+
+## Book a series
+
+Use `POST /api/v1/public/{handle}/{slug}/booking-series` for a personal link or
+`POST /api/v1/public/teams/{handle}/{slug}/booking-series` for a team link.
+Send the invitee details, full preview as `expectedPreview` and a fresh random
+`Idempotency-Key`. The first success returns 201. An exact replay returns 200
+with the current occurrence bookings and no series token. New requests return
+400 `recurrence_not_supported` while recurring bookings are off.
+[Request and response details](/docs/api-conventions#create-recurring-bookings).
+
+中文：个人和团队链接均可用完整的 `expectedPreview` 和随机 `Idempotency-Key` 提交系列预约。
+首次成功返回 201，重放返回 200 且不含令牌。功能关闭时，新请求返回 400 `recurrence_not_supported`。
+
+## Read booking series
+
+`GET /api/v1/booking-series?limit=50` lists series you host in the acting
+organization. Pass `nextAfter` from the response as `after` to continue.
+`GET /api/v1/booking-series/{id}` returns the occurrences you host.
+
+To read as the booker or a guest, send `GET /api/v1/booking-series/manage` with
+`X-Series-Manage-Token` containing the private series capability. The token alone
+is sufficient. Keep it in the request header and keep the response private.
+
+Detail reports the current booking and link state per occurrence. Hosts and bookers
+can read the join URL for a confirmed, ready occurrence even after it starts. Guests
+get only the location kind for automatic Teams and `askInvitee` phone locations, and
+see `none` for failed links.
+Existing series remain readable while admission is off. When the requested series
+or capability is missing or inaccessible, detail returns `404 series_not_found`.
+
+To read one occurrence, send the same header to `GET /api/v1/bookings/manage?ordinal=2`,
+replacing 2 with the occurrence number. The primary booker can list that occurrence’s slots by passing the same
+ordinal, `start` and `end` to `GET /api/v1/bookings/manage/slots`. The range limit
+is 62 days. The ordinal continues to select the current booking after it moves.
+A guest can read their own attendance and permitted meeting details. Guest slot requests return
+`404 booking_not_found`.
+[Parameters and errors](/docs/api-conventions#read-one-occurrence-with-a-series-capability).
+
+## Reschedule one occurrence
+
+The primary booker sends `POST /api/v1/bookings/manage/reschedule` with their private
+`X-Series-Manage-Token` header. Include `ordinal`, `expectedRevision` and the new
+`start` in the JSON body. The response contains the successor booking and
+`manageToken: null`. When picking a time for a pending host request, include its
+`rescheduleRequestId` so an identical retry returns the picked booking.
+[Request and response details](/docs/api-conventions#reschedule-one-occurrence-with-a-series-capability).
+
+中文：预约人可用系列请求头、场次序号和最新版本为单场预约改期。回应主持人的请求时，
+带上 `rescheduleRequestId`，以便在响应丢失后重试。访客查询可改期时段或提交改期均返回 404。
+
+## Cancel one occurrence
+
+Send `POST /api/v1/bookings/manage/cancel` with the primary booker's
+`X-Series-Manage-Token` header. Include the occurrence's `ordinal` and the latest
+`expectedRevision` in the JSON body. The response contains the cancelled booking.
+When cancelling in response to a host request, include its `rescheduleRequestId`
+so a retry can recover the result using the original revision.
+[Parameters and errors](/docs/api-conventions#cancel-one-occurrence-with-a-series-capability).
+
+预约人可用系列令牌、场次序号和最新版本取消单场预约。回应主持人的改期请求时一并
+传入 `rescheduleRequestId`。成功后仅该场发送取消通知，访客不能取消。
+
+## Cancel booking series
+
+To cancel as a host, send `POST /api/v1/booking-series/{id}/cancel`. To cancel
+as the primary booker, send `POST /api/v1/booking-series/manage/cancel` with your
+private `X-Series-Manage-Token` header. Guest tokens allow reads only. Attach an
+`Idempotency-Key`, pass the latest `expectedRevision` and select `all` or
+`following` with `fromOrdinal` in the JSON body. Series cancellation stays
+available while new series booking is off.
+[Request and response details](/docs/api-conventions#cancel-recurring-bookings).
+
+中文：主持人或持有私密系列令牌的预约人可取消整个系列或从指定序号开始的后续场次。
+访客令牌只可读取。新系列准入关闭时仍可取消已有系列。
+
 ## Create and manage one booking
 
 For reporting, [export bookings as CSV](/docs/booking-export) using

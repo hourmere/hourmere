@@ -341,8 +341,9 @@ export async function deliverWaitlistEmail(
       if (row.expires_at <= at) return finish(db, claim, row, 'expired', at, 'deadline_reached')
       const prepared = await currentMessage(db, deps, claim, row, at)
       if (!prepared) return finish(db, claim, row, 'obsolete', at, 'entry_or_slots_unavailable')
-      const hash = notificationRecipientHash(prepared.entry.email as string, deps.secret)
-      const suppressed = await notificationEmailBudget(db, deps, hash, true, at)
+      const email = prepared.entry.email as string
+      const hash = notificationRecipientHash(email, deps.secret)
+      const suppressed = await notificationEmailBudget(db, deps, hash, true, at, email)
       if (suppressed) return finish(db, claim, row, 'suppressed', at, suppressed)
       if (!deps.smtpConfigured) return finish(db, claim, row, 'failed', at, 'smtp_not_configured')
       const { getEmailBranding } = await import('@hourmere/scheduling')

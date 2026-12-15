@@ -200,7 +200,7 @@ async function claimDelivery(
     if (!isLive(work, now)) return setState(trx, jobId, 'skipped')
     const mailHash = notificationRecipientHash(recipient_key, deps.secret)
     const sentAt = new Date(now.epochMilliseconds)
-    if (await notificationEmailBudget(trx, deps, mailHash, true, sentAt))
+    if (await notificationEmailBudget(trx, deps, mailHash, true, sentAt, recipient.email))
       return setState(trx, jobId, 'unavailable')
 
     const secret = randomBytes(32).toString('base64url')

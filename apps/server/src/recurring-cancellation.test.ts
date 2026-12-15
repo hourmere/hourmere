@@ -1,5 +1,7 @@
+import '@hono/zod-openapi'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { createDb, type Db } from '@hourmere/db'
+import { hasTeamWriteOrganizationLock, withTeamWriteCheck } from '@hourmere/db/team-write'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { createJobs } from '@hourmere/jobs'
 import { bookingNotificationJob, bookingNotifier } from '@hourmere/notifications'
@@ -10,15 +12,24 @@ import {
   cancelManagedBooking,
   cancelManagedBookingSeries,
   createPublicTeamBookingSeries,
+  DomainError,
   expandRecurringRule,
+  expireRescheduleRequest,
   requestReschedule,
   rescheduleHostBooking,
   type ServiceContext,
 } from '@hourmere/scheduling'
 import { createFixtures, createTestTeam, createTestUser } from '@hourmere/scheduling/testing'
-import { createWebhook, webhookBookingNotifier, webhookDeliveryJob } from '@hourmere/webhooks'
+import {
+  createWebhook,
+  type WebhookEventType,
+  webhookBookingNotifier,
+  webhookDeliveryJob,
+} from '@hourmere/webhooks'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { BookingSeriesCancellation, bookingRoutes } from './routes/bookings.ts'
+import { PUBLIC_URL, productApp, syntheticSessionCookie } from './routes/test-app.ts'
 
 const serverUrl = process.env.DATABASE_URL
 const now = () => Temporal.Instant.from('2026-11-01T00:00Z')
@@ -87,7 +98,13 @@ describe.skipIf(!serverUrl)('recurring series cancellation on PostgreSQL', () =>
     }
   })
 
-  async function fixture(cancelCutoffMinutes?: number) {
+  async function fixture({
+    cancelCutoffMinutes,
+    webhookEvents,
+  }: {
+    cancelCutoffMinutes?: number
+    webhookEvents?: WebhookEventType[]
+  } = {}) {
     const f = createFixtures(db)
     const host = await createTestUser(db, 'Series host')
     const admin = await createTestUser(db, 'Team admin')
@@ -105,6 +122,7 @@ describe.skipIf(!serverUrl)('recurring series cancellation on PostgreSQL', () =>
     }
     const hostCtx = session(host)
     const adminCtx = session(admin)
+    const effects = webhookEvents ? await webhook(hostCtx, webhookEvents) : undefined
     const slug = 'series-cancel'
     await f.schedule(host.id, { timeZone })
     const eventTypeId = await f.eventType(team.id, null, {
@@ -150,7 +168,11 @@ describe.skipIf(!serverUrl)('recurring series cancellation on PostgreSQL', () =>
           })),
         },
       },
-      { recurringBookingsEnabled: true, actorDigest: randomBytes(32) },
+      {
+        recurringBookingsEnabled: true,
+        actorDigest: randomBytes(32),
+        notifyWebhook: effects?.capture,
+      },
     )
     return {
       host,
@@ -163,9 +185,39 @@ describe.skipIf(!serverUrl)('recurring series cancellation on PostgreSQL', () =>
       first: required(result.occurrences[0]),
       second: required(result.occurrences[1]),
       third: required(result.occurrences[2]),
+      effects,
     }
   }
   type Fixture = Awaited<ReturnType<typeof fixture>>
+
+  function cancellationRequests(f: Fixture, clock = now) {
+    const credential = randomUUID()
+    const app = productApp(db, new Map([[credential, f.hostCtx.principal]]), [
+      bookingRoutes({ db, now: clock }),
+    ])
+    const send = async (
+      path: string,
+      { idempotencyKey, ...body }: CancelBookingSeriesInput,
+      headers: Record<string, string>,
+    ) => {
+      const response = await app.request(`/api/v1/booking-series/${path}/cancel`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': idempotencyKey,
+          ...headers,
+        },
+        body: JSON.stringify(body),
+      })
+      return { status: response.status, body: await response.json() }
+    }
+    return {
+      host: (input: CancelBookingSeriesInput) =>
+        send(f.seriesId, input, { cookie: syntheticSessionCookie(credential), origin: PUBLIC_URL }),
+      booker: (input: CancelBookingSeriesInput) =>
+        send('manage', input, { 'X-Series-Manage-Token': f.token }),
+    }
+  }
 
   const revision = async (f: Fixture) =>
     (
@@ -234,10 +286,10 @@ describe.skipIf(!serverUrl)('recurring series cancellation on PostgreSQL', () =>
       .execute()
   }
 
-  async function webhook(f: Fixture) {
-    const { webhook } = await createWebhook(f.hostCtx, webhookSettings, {
+  async function webhook(ctx: ServiceContext, events: WebhookEventType[] = ['booking.cancelled']) {
+    const { webhook } = await createWebhook(ctx, webhookSettings, {
       url: 'https://hooks.example.com/bookings',
-      events: ['booking.cancelled'],
+      events,
     })
     const deliveries = () =>
       db
@@ -252,7 +304,7 @@ describe.skipIf(!serverUrl)('recurring series cancellation on PostgreSQL', () =>
       await email(trx, event, time)
       await capture(trx, event, time)
     }
-    return { deliveries, notify }
+    return { deliveries, notify, capture }
   }
 
   it('cancels by current ordinal, resolves only affected requests and writes only their outboxes', async () => {
@@ -273,7 +325,7 @@ describe.skipIf(!serverUrl)('recurring series cancellation on PostgreSQL', () =>
     await scheduledMessage(f, unchangedId)
     await scheduledMessage(f, movedSecond.booking.id, true)
     await scheduledMessage(f, f.third.bookingId)
-    const { deliveries, notify } = await webhook(f)
+    const { deliveries, notify } = await webhook(f.hostCtx)
     const request = { ...following(2, '5'), reason: '  A change of plans  ' }
     const clock = vi.fn(now)
     const run = () => cancelManagedBookingSeries({ db, now: clock, notify }, f.token, request)
@@ -365,6 +417,8 @@ describe.skipIf(!serverUrl)('recurring series cancellation on PostgreSQL', () =>
       expect(JSON.parse(delivery.payload).data).toMatchObject({
         bookingId: delivery.booking_id,
         status: 'cancelled',
+        seriesId: f.seriesId,
+        seriesOrdinal: delivery.booking_id === movedSecond.booking.id ? 2 : 3,
       })
       expect(delivery.payload).not.toContain(invitee.email)
       expect(delivery.payload).not.toContain(f.token)
@@ -380,6 +434,58 @@ describe.skipIf(!serverUrl)('recurring series cancellation on PostgreSQL', () =>
         .map(({ id }) => id)
         .sort()
         .map((deliveryId) => ({ name: 'webhook-delivery', data: { deliveryId } })),
+    )
+  })
+
+  it('captures series-member creation, reschedule and request snapshots with a stable ordinal', async () => {
+    const f = await fixture({
+      webhookEvents: [
+        'booking.created',
+        'booking.rescheduled',
+        'booking.reschedule_requested',
+        'booking.reschedule_request_expired',
+      ],
+    })
+    const { deliveries, capture } = required(f.effects)
+    const ctx = { ...f.hostCtx, notify: capture }
+    const moved = await rescheduleHostBooking(ctx, f.second.bookingId, {
+      start: Temporal.Instant.from('2026-11-03T11:00Z'),
+    })
+    const pending = await requestReschedule(ctx, moved.booking.id, {
+      idempotencyKey: randomUUID(),
+    })
+    const { id: requestId, expiresAt } = required(pending.pendingReschedule)
+    await expireRescheduleRequest(
+      { db, now: () => Temporal.Instant.from(expiresAt), notify: capture },
+      requestId,
+    )
+    const rows = (await deliveries()).map(({ event_type, payload }) => {
+      const data = JSON.parse(payload).data
+      return {
+        eventType: event_type,
+        bookingId: data.bookingId,
+        status: data.status,
+        seriesId: data.seriesId,
+        ordinal: data.seriesOrdinal,
+        requestId: data.requestId ?? null,
+      }
+    })
+    const snapshot = (
+      eventType: WebhookEventType,
+      bookingId: string,
+      ordinal: number,
+      requestId: string | null = null,
+    ) => ({ eventType, bookingId, status: 'confirmed', seriesId: f.seriesId, ordinal, requestId })
+    expect(rows).toHaveLength(6)
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        snapshot('booking.created', f.first.bookingId, 1),
+        snapshot('booking.created', f.second.bookingId, 2),
+        snapshot('booking.created', f.third.bookingId, 3),
+        snapshot('booking.rescheduled', moved.booking.id, 2),
+        snapshot('booking.reschedule_requested', moved.booking.id, 2, requestId),
+        snapshot('booking.reschedule_request_expired', moved.booking.id, 2, requestId),
+      ]),
     )
   })
 
@@ -443,25 +549,43 @@ describe.skipIf(!serverUrl)('recurring series cancellation on PostgreSQL', () =>
   })
 
   it('enforces the invitee cutoff at the exact deadline, atomically; hosts may bypass it', async () => {
-    const f = await fixture(60)
+    const f = await fixture({ cancelCutoffMinutes: 60 })
     const deadline = Temporal.Instant.from(f.first.start).subtract({ minutes: 60 })
     const clock = () => deadline
     const request = all()
     const ids = [f.first.bookingId, f.second.bookingId, f.third.bookingId]
-    await expect(
-      cancelManagedBookingSeries({ db, now: clock }, f.token, request),
-    ).rejects.toMatchObject({ code: 'booking_cancel_deadline_passed' })
+    const cancel = cancellationRequests(f, clock)
+    expect(await cancel.booker(request)).toEqual({
+      status: 409,
+      body: { error: 'booking_cancel_deadline_passed' },
+    })
     expect(await statuses(ids)).toEqual(ids.toSorted().map((id) => ({ id, status: 'confirmed' })))
     expect(await revision(f)).toBe('1')
     expect(await receipts(f)).toEqual([])
     expect(await outbox(f)).toEqual([])
-    await expect(
-      cancelHostBookingSeries({ ...f.hostCtx, now: clock }, f.seriesId, request),
-    ).resolves.toMatchObject({
+    const cancelled = await cancel.host(request)
+    expect(cancelled.status).toBe(200)
+    expect(BookingSeriesCancellation.parse(cancelled.body)).toMatchObject({
+      revision: '2',
       affected: ids.map((bookingId) => ({ bookingId, status: 'cancelled' })),
     })
+    expect(await cancel.host(all())).toMatchObject({
+      status: 409,
+      body: { error: 'series_changed' },
+    })
+    const noOp = all('2')
+    const empty = await cancel.host(noOp)
+    expect(empty).toMatchObject({
+      status: 200,
+      body: { revision: '3', replayed: false, affected: [] },
+    })
+    expect(await cancel.host(noOp)).toEqual({
+      status: 200,
+      body: { ...BookingSeriesCancellation.parse(empty.body), replayed: true },
+    })
+    expect(await outbox(f)).toHaveLength(1)
 
-    const earlier = await fixture(60)
+    const earlier = await fixture({ cancelCutoffMinutes: 60 })
     await expect(
       cancelManagedBookingSeries(
         { db, now: () => deadline.subtract({ milliseconds: 1 }) },
@@ -475,6 +599,33 @@ describe.skipIf(!serverUrl)('recurring series cancellation on PostgreSQL', () =>
       })),
       unchanged: [],
     })
+  })
+
+  it('rolls the host interface back when the team write proof expires before commit', async () => {
+    const f = await fixture()
+    const expired = (): never => {
+      throw new DomainError('forbidden', 'sso_required')
+    }
+    const lockProof = vi.fn(async (trx: Db) => {
+      expect(hasTeamWriteOrganizationLock(trx, f.organizationId)).toBe(true)
+      await expect(
+        trx
+          .selectFrom('booking_series')
+          .select('revision')
+          .where('id', '=', f.seriesId)
+          .executeTakeFirst(),
+      ).resolves.toEqual({ revision: '2' })
+      return expired()
+    })
+    const response = await withTeamWriteCheck(
+      { organizationId: f.organizationId, identity: null, lockProof, expired },
+      () => cancellationRequests(f).host(all()),
+    )
+    expect(response).toMatchObject({ status: 403, body: { error: 'sso_required' } })
+    expect(lockProof).toHaveBeenCalledTimes(1)
+    expect(await revision(f)).toBe('1')
+    expect(await receipts(f)).toEqual([])
+    expect(await outbox(f)).toEqual([])
   })
 
   it('preserves replay and current unchanged members after event deletion; organization deletion removes access and receipts', async () => {
@@ -586,7 +737,7 @@ describe.skipIf(!serverUrl)('recurring series cancellation on PostgreSQL', () =>
     const f = await fixture()
     const original = await pendingRequest(f, f.second.bookingId)
     await scheduledMessage(f, f.second.bookingId)
-    const { deliveries, notify } = await webhook(f)
+    const { deliveries, notify } = await webhook(f.hostCtx)
     const failingNotify: BookingNotifier = async (trx, event, time) => {
       await notify(trx, event, time)
       if (event.bookingId === f.third.bookingId) throw new Error('Synthetic enqueue failure')

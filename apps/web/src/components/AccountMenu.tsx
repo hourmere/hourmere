@@ -6,15 +6,17 @@ import { useShellDisclosure } from './use-shell-disclosure.ts'
 
 export function AccountMenu({
   user,
+  compact,
   confirmLeave,
   onSignOut,
 }: {
   user: Me['user']
+  compact: boolean
   confirmLeave: () => boolean
   onSignOut: () => Promise<void>
 }) {
   const { t } = useI18n()
-  const menu = useShellDisclosure()
+  const menu = useShellDisclosure({ revealFocusOnClose: compact })
   const buttonId = useId()
   const initials = (user.name.trim() || user.email)
     .split(/\s+/)

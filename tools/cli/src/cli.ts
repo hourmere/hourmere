@@ -75,6 +75,11 @@ export const COMMANDS = {
   'schedule-availability': 'get_schedule_availability',
   'save-availability': 'save_schedule_availability',
   slots: 'find_available_slots',
+  'series preview': 'preview_booking_series',
+  'series book': 'create_booking_series',
+  'series list': 'list_booking_series',
+  'series get': 'get_booking_series',
+  'series cancel': 'cancel_booking_series',
   'open-time-snippet': 'generate_open_time_snippet',
   'troubleshoot-availability': 'troubleshoot_availability',
   book: 'create_booking',
@@ -125,6 +130,8 @@ export const REST_COMMANDS = { 'branding upload': 'POST /api/v1/branding/logo' }
 
 export const HELP = `Usage: hourmere COMMAND [--input FILE|-] [--output FILE] [--url ORIGIN]
        hourmere slots|book|reschedule [--duration-minutes MINUTES] [other options]
+       hourmere series preview|book|cancel --input FILE|- [--output FILE] [--url ORIGIN]
+       hourmere series list|get [--input FILE|-] [--output FILE] [--url ORIGIN]
        hourmere polls list|get|results|close|cancel|delete|finalize --input -
        hourmere polls create|invite|resend-invitation|remove-voter|remove-unverified|rotate-link --input -
        hourmere polls view|join|recover|verify|vote|withdraw|reminder-opt-out --input -
@@ -264,6 +271,34 @@ Booking limits: JSON maxBookingsPerDay, maxBookingsPerWeek, maxBookingsPerMonth;
 Change deadlines: JSON rescheduleCutoffMinutes, cancelCutoffMinutes; minutes 1–525600 or null.
 Pricing: create-event/update-event accept payment {currency,prices: [{durationMinutes,amountMinor}]}.
          Include every offered duration. Use null to make new bookings free.
+For recurrence, create-event/update-event accept {timeZone,allowedPatterns,maxOccurrences} or null in JSON.
+maxOccurrences defaults to 12. A changed non-null value returns recurrence_not_supported while
+recurring bookings are disabled. slots includes eventType.recurrence when the event offers recurring bookings.
+New recurring series are refused unless the operator sets RECURRING_BOOKINGS_ENABLED=true, and existing series remain readable, manageable and cancellable regardless.
+series preview takes JSON with slug, exactly one of handle or teamSlug, firstLocalStart with a numeric
+UTC offset, rule {pattern,count,ordinal?,weekday?} and optional durationMinutes. It checks all dates
+without reserving time. Accepts read, bookings or full keys. While recurring bookings are off on the
+instance, it returns recurrence_not_supported.
+series book takes the same JSON plus expectedPreview, invitee and a fresh random idempotencyKey.
+Accepts bookings or full keys. Replay a lost response using the same input and key. Use --output
+to save the first response’s series manageToken in a new private file. New bookings return
+recurrence_not_supported while recurring bookings are off.
+series list reads series you host in the acting organization. Pass optional JSON limit and after
+from nextAfter. series get takes exactly one of seriesId for a series you host or a private
+seriesManageToken for a booker or guest. Pass the token through JSON input, preferably stdin.
+Both commands accept read, bookings or full keys. An empty page has no visible series.
+Missing or inaccessible series return series_not_found.
+reschedule accepts the primary booker's seriesManageToken in private JSON, preferably over stdin.
+Include start, ordinal and expectedRevision from series get. The move returns manageToken: null.
+To answer a pending host request, include rescheduleRequestId; repeating the same pick returns
+the saved booking even if its expectedRevision is now stale. Guest capabilities cannot move bookings.
+cancel accepts the primary booker's seriesManageToken to cancel just the specified ordinal. Include
+expectedRevision from series get and optionally reason. Include rescheduleRequestId to answer and
+safely replay a pending host request. Guest capabilities cannot cancel.
+series cancel accepts bookings or full keys. Pass seriesId for a series you host or the booker's
+private seriesManageToken in JSON, preferably over stdin. Include scope (all or following),
+fromOrdinal for following only, expectedRevision from series get, and a fresh random idempotencyKey.
+reason is optional. Replay a lost response with the same input and key.
 After booking: create-event/update-event accept --success-redirect-url URL,
                --success-redirect-parameters NAME,... (empty string clears the list),
                --success-redirect-include-invitee-personal-data true|false,
@@ -325,6 +360,7 @@ function parse(argv: readonly string[]): Options {
           first === 'webhooks' ||
           first === 'slack' ||
           first === 'workflows' ||
+          first === 'series' ||
           first === 'routing-forms' ||
           first === 'scim-team-mappings' ||
           first === 'audit-log'
@@ -541,6 +577,20 @@ export async function runCli(options: {
         ? input.routeToken
         : ''
     if (routeToken) secrets.push(routeToken)
+    let seriesManageToken: string | undefined
+    if (
+      ['series get', 'series cancel', 'reschedule', 'cancel'].includes(args.command) &&
+      Object.hasOwn(input, 'seriesManageToken')
+    ) {
+      const token = input.seriesManageToken
+      if (typeof token !== 'string') throw new CliError('invalid_request')
+      if (token.length !== 43 || !/^[A-Za-z0-9_-]{43}$/.test(token))
+        throw new CliError(
+          args.command.startsWith('series ') ? 'series_not_found' : 'booking_not_found',
+        )
+      seriesManageToken = token
+      secrets.push(token)
+    }
     if (args.command.startsWith('polls ')) {
       for (const field of ['token', 'publicToken']) {
         const value = input[field]
@@ -617,17 +667,18 @@ export async function runCli(options: {
         throw new CliError('invalid_waitlist_token')
       secrets.push(input.waitlistToken)
     }
+    const seriesWrite = args.command === 'series book' || args.command === 'series cancel'
+    const requestKey = input.idempotencyKey
     if (
-      ['book', 'one-time-links create'].includes(args.command) &&
-      (typeof input.idempotencyKey !== 'string' ||
-        !/^[\x20-\x7e]{1,255}$/.test(input.idempotencyKey))
+      args.command === 'book' &&
+      (typeof requestKey !== 'string' || !/^[\x20-\x7e]{1,255}$/.test(requestKey))
     )
       throw new CliError('idempotency_key_required')
-    if (
-      args.command === 'one-time-links create' &&
-      !/^[\x21-\x7e]{1,255}$/.test(input.idempotencyKey as string)
-    )
-      throw new CliError('idempotency_key_required')
+    if (seriesWrite || args.command === 'one-time-links create') {
+      if (typeof requestKey !== 'string' || !/^[\x21-\x7e]{1,255}$/.test(requestKey))
+        throw new CliError('idempotency_key_required')
+      if (seriesWrite) idempotencyKey = requestKey
+    }
     // Reserve private output before calling the server, so path errors cannot lose a one-time value.
     if (args.command === 'export') exportOutputPath = args.output
     if (args.output) output = await open(args.output, 'wx', 0o600)
@@ -680,7 +731,11 @@ export async function runCli(options: {
     }
     if (output) {
       await output.writeFile(
-        printable(result, [key, oneTimeToken, waitlistToken, slackUrl].concat(routeToken)),
+        printable(
+          result,
+          [key, oneTimeToken, waitlistToken, slackUrl].concat(routeToken, seriesManageToken ?? ''),
+          seriesWrite ? idempotencyKey : undefined,
+        ),
       )
       await output.sync()
       await options.stdout('{"outputWritten":true}\n')

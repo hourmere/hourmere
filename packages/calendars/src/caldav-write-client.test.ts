@@ -120,6 +120,26 @@ describe('conditional CalDAV write transport', () => {
     })
     expect(transport).toHaveBeenCalledTimes(1)
   })
+  it('reports an iCloud shard change without forwarding credentials or replaying the write', async () => {
+    const input = {
+      calendarUrl: 'https://p42-caldav.icloud.com/cal/',
+      resourceUrl: 'booking.ics',
+    }
+    const preset = {
+      ...credentials,
+      serverUrl: 'https://caldav.icloud.com/',
+      icloud: { shardOrigin: 'https://p42-caldav.icloud.com' },
+    }
+    const { client, transport } = fixture([
+      { status: 307, body: '', location: 'https://p43-caldav.icloud.com/cal/booking.ics' },
+    ])
+    await expect(client.put(preset, { ...input, body, etag: null })).rejects.toMatchObject({
+      code: 'shard_changed',
+      requiresReconnect: true,
+    })
+    expect(transport).toHaveBeenCalledOnce()
+    expect(transport.mock.calls[0]?.[0].url).toBe(`${input.calendarUrl}booking.ics`)
+  })
   it.each([
     [401, 'unauthorized'],
     [403, 'forbidden'],

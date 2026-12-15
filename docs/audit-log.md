@@ -85,7 +85,7 @@ change without retaining either name. Previous events can have empty details.
 | Organization | `organization.created`, `organization.updated`, `organization.branding_updated` |
 | API keys | `api_key.created`, `api_key.updated`, `api_key.revoked`, `api_key.reenabled` |
 | SCIM provisioning tokens | `scim_token.created`, `scim_token.rotated`, `scim_token.revoked` |
-| SCIM Users | `scim_user.created`, `scim_user.claimed`, `scim_user.updated`, `scim_user.deactivated`, `scim_user.credentials_revoked`, `scim_user.reactivated`, `scim_user.retired` |
+| SCIM Users | `scim_user.created`, `scim_user.claimed`, `scim_user.claim_renewed`, `scim_user.updated`, `scim_user.deactivated`, `scim_user.credentials_revoked`, `scim_user.reactivated`, `scim_user.retired` |
 | SCIM Groups | `scim_group.created`, `scim_group.updated`, `scim_group.deleted` |
 | SCIM managed child memberships | `scim_membership.added`, `scim_membership.removed`, `scim_membership.suspended`, `scim_membership.reactivated`, `scim_membership.credentials_revoked` |
 | SCIM team mappings | `scim_mapping.linked`, `scim_mapping.unlinked`, `scim_mapping.suspended` |
@@ -223,6 +223,11 @@ completes the claim and records `scim_user.claimed` on the resource ID, beside t
 They are written in the acceptance transaction, with the new membership and the link, so a
 refused or failed acceptance records neither. An acceptance that admits without completing a
 claim (an expired claim, or a claim without an invitation) records only `membership.accepted`.
+
+In explicit OIDC enrollment fixtures, renewing an expired, invitation-free claim records
+`scim_user.claim_renewed` on the same resource ID, attributed to the team owner's browser
+session, with empty details. The event commits with the fresh claim and the consumption
+of the owner's proof.
 
 SCIM active state changes record `scim_user.deactivated` or `scim_user.reactivated` with
 the provisioning token as actor. Suspension of a linked account also records

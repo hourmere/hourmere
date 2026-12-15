@@ -60,6 +60,18 @@ to pass a private continuation to the invitee.
 
 <!-- api-key-scope-table:start -->
 
+Event-type recurrence writes use the existing `full` scope and role checks. While recurring booking is off, changing `recurrence` to a different non-null value returns `recurrence_not_supported`. Public event metadata and `find_available_slots` (`slots` in the CLI) omit `recurrence` while off.
+
+Series preview is a booking read on REST (both `series-preview` POSTs), MCP (`preview_booking_series`) and CLI (`series preview`). Preview returns `recurrence_not_supported` while recurring booking is off.
+
+Series creation is a booking write on REST (both `booking-series` POSTs), MCP (`create_booking_series`) and CLI (`series book`). New series requests return `recurrence_not_supported` while recurring booking is off.
+
+Series list and detail are booking reads. While recurring booking is off, they continue to serve existing series. With no visible series, list returns an empty page and detail returns `series_not_found`.
+
+Rescheduling or cancelling one occurrence with a series capability is a booking write. The primary booker can use `reschedule_booking` or `cancel_booking` (CLI `reschedule` or `cancel`) with `seriesManageToken`, `ordinal` and `expectedRevision` while new series admission is off.
+
+Series cancellation is a booking write on REST (both series cancel POSTs), MCP (`cancel_booking_series`) and CLI (`series cancel`). Hosts and primary bookers can still cancel existing series while new series admission is off. Guest capabilities allow reads only.
+
 | MCP tool | Mode | CLI command | Allowed key scopes |
 | --- | --- | --- | --- |
 | `create_meeting_poll` | — | `polls create` | `full, bookings` |
@@ -117,6 +129,12 @@ to pass a private continuation to the invitee.
 | `find_available_slots` | — | `slots` | `full, read, bookings` |
 | `find_available_slots` | `personal` | `slots` | `full, read, bookings` |
 | `find_available_slots` | `team` | `slots` | `full, read, bookings` |
+| `preview_booking_series` | — | `series preview` | `full, read, bookings` |
+| `preview_booking_series` | `personal` | `series preview` | `full, read, bookings` |
+| `preview_booking_series` | `team` | `series preview` | `full, read, bookings` |
+| `create_booking_series` | — | `series book` | `full, bookings` |
+| `create_booking_series` | `personal` | `series book` | `full, bookings` |
+| `create_booking_series` | `team` | `series book` | `full, bookings` |
 | `create_booking` | — | `book` | `full, bookings` |
 | `create_booking` | `personal` | `book` | `full, bookings` |
 | `create_booking` | `team` | `book` | `full, bookings` |
@@ -126,10 +144,19 @@ to pass a private continuation to the invitee.
 | `reschedule_booking` | — | `reschedule` | `full, bookings` |
 | `reschedule_booking` | `host` | `reschedule` | `full, bookings` |
 | `reschedule_booking` | `manageToken` | `reschedule` | `full, bookings` |
+| `reschedule_booking` | `seriesManageToken` | `reschedule` | `full, bookings` |
 | `cancel_booking` | — | `cancel` | `full, bookings` |
 | `cancel_booking` | `host` | `cancel` | `full, bookings` |
 | `cancel_booking` | `manageToken` | `cancel` | `full, bookings` |
+| `cancel_booking` | `seriesManageToken` | `cancel` | `full, bookings` |
 | `list_bookings` | — | `list` | `full, read, bookings` |
+| `list_booking_series` | — | `series list` | `full, read, bookings` |
+| `get_booking_series` | — | `series get` | `full, read, bookings` |
+| `get_booking_series` | `host` | `series get` | `full, read, bookings` |
+| `get_booking_series` | `seriesManageToken` | `series get` | `full, read, bookings` |
+| `cancel_booking_series` | — | `series cancel` | `full, bookings` |
+| `cancel_booking_series` | `host` | `series cancel` | `full, bookings` |
+| `cancel_booking_series` | `seriesManageToken` | `series cancel` | `full, bookings` |
 | `get_booking` | — | `booking` | `full, read, bookings` |
 | `set_attendee_no_show` | — | `set-no-show` | `full, bookings` |
 | `get_booking_attendees` | — | `booking-attendees` | `full, read, bookings` |
@@ -347,6 +374,10 @@ omission includes confirmed and cancelled records. Start time and ID determine o
 (`asc` by default); use `order: "desc"` to reverse both. Follow `nextCursor` as `cursor`
 with unchanged filters. Pages are live, not a snapshot, and export does not accept `q`.
 
+Each booking includes `series`. It is `null` for ordinary and imported bookings and
+`{ id, ordinal, count }` for series members. The one-based ordinal and original series
+size stay the same when a member moves.
+
 `request_reschedule` takes `bookingId`, a UUID `idempotencyKey` and optional plain-text
 `note` (up to 2000 UTF-16 code units). The host needs `bookings` or `full` scope. The same
 key and normalized body replay without another request; a new key replaces it. The original
@@ -354,7 +385,7 @@ booking stays confirmed and blocks its time until moved or cancelled. Expiry is 
 of 48 elapsed hours, the meeting start and its effective invitee reschedule deadline. A new
 request at or after that deadline is refused. Imported records and group seats are unsupported.
 
-Answer with `reschedule_booking` or `cancel_booking`, using `manageToken` and
+Answer with `reschedule_booking` or `cancel_booking`, using either invitee capability and
 `rescheduleRequestId`. An identical answer replays safely; a repeated pick returns its saved
 successor with `manageToken: null`. Preserve the existing emailed link. A different picked time, the
 opposite action, or a replaced or expired request returns `reschedule_request_changed`.
@@ -367,7 +398,8 @@ See [reschedule requests](https://hourmere.com/docs/request-reschedule) and
 [booking management](https://hourmere.com/docs#review-bookings).
 
 中文：列表只返回当前组织中你主持的预约；姓名、邮箱和当前活动标题支持部分文字搜索，
-但不折叠重音。分页时保留筛选条件。改期请求保留原时段，截止后不会自动取消预约。
+但不折叠重音。分页时保留筛选条件。普通和导入预约的 `series` 为 `null`。系列成员返回
+`{ id, ordinal, count }`，序号从 1 开始，改期后保留原序号及系列总次数。改期请求保留原时段，截止后不会自动取消预约。
 重试请求保留原幂等键和正文；受邀人回答需携带 `rescheduleRequestId` 才有对应的安全重放语义。
 
 ## Generate open-time email snippets
@@ -452,6 +484,159 @@ There is currently no event-type deletion MCP tool or CLI command. See
 中文：三个接口均需明确传入创建字段，不套用网页的链接建议或已连接会议服务默认值。
 用 `isActive` 启停不会取消已有预约；删除仅支持网页确认或 REST，目前没有 MCP／CLI 删除命令。
 
+### Event-type recurrence
+
+`create_event_type` and `update_event_type` accept `recurrence` as an object
+or `null` with the usual event-type write permissions and `full` API key scope.
+The object takes an IANA `timeZone`, distinct `allowedPatterns` (`weekly`,
+`fortnightly`, `monthly_weekday`) and `maxOccurrences` from 2 to 12 (default 12).
+Omit it on update to retain the saved setting or send `null` to clear it.
+`get_event_type` returns the saved value even while recurring booking is off.
+While off, a changed non-null value returns `recurrence_not_supported`.
+`find_available_slots` omits `eventType.recurrence` while off and otherwise
+reports only the choices allowed by the event.
+
+中文：个人所有者或团队所有者／管理员可用 `full` 密钥修改 `recurrence`。
+省略该字段会保留设置，传入 `null` 会清除设置。实例关闭周期预约时，修改为不同的非空值会返回
+`recurrence_not_supported`，`find_available_slots` 会省略 `eventType.recurrence`。
+
+### Preview recurring dates
+
+`preview_booking_series` accepts a personal `handle` or an exact-case team
+`teamSlug`, plus the event's `slug`. Pass `firstLocalStart` with the numeric UTC
+offset in the event's zone, a `rule` (e.g. `{"pattern":"weekly","count":6}`),
+and optionally an offered `durationMinutes`. Get the zone and permitted rule
+choices from `find_available_slots`. The tool accepts `read`, `bookings` and
+`full` keys and shares the slot rate limit.
+
+The result includes every date and `canBook` for the whole series. Preview
+places no holds. If cached calendar data cannot establish availability, the
+tool reports `calendar_sync_unavailable`. While recurring bookings are
+disabled, it reports `recurrence_not_supported` with `isError: true`.
+The equivalent CLI command is `series preview`.
+
+中文：`preview_booking_series` 接受个人 `handle` 或区分大小写的团队 `teamSlug`，
+以及活动 `slug`。首场时间须包含活动时区对应的数字 UTC 偏移。工具返回所有日期，
+与时段查询共享限额。功能关闭时返回 `recurrence_not_supported`。
+
+### Book a series
+
+`create_booking_series` uses a personal `handle` or an exact-case team `teamSlug`,
+plus `slug`, `firstLocalStart`, `rule` and the same duration choice as
+`preview_booking_series`. Send the complete preview as `expectedPreview`, the usual
+`invitee` details and a retained random `idempotencyKey` of 1–255 printable ASCII
+characters. The tool accepts `bookings` and `full` keys. The equivalent CLI command
+is `series book`.
+
+Successful creation commits every occurrence together and returns the booker's
+private series `manageToken`. Exact replay returns the same series with current
+occurrence bookings and `manageToken: null`. The result includes no guest or
+individual booking tokens. A lost response can be replayed with the original inputs
+and key. Get a fresh preview before changing the agreed dates.
+
+New creates return `recurrence_not_supported` with `isError: true` while recurring
+booking is off. Errors can also include `invalid_recurrence`, `series_changed`,
+`series_unavailable`, `idempotency_key_reused`, `calendar_sync_unavailable`,
+`rate_limited` and `series_check_unavailable`. Submissions share the ordinary booking
+request limit. Only committed new series count toward the limit of two per event
+per rolling hour for a given API key or OAuth consent.
+
+中文：`create_booking_series` 接受 `bookings` 或 `full` 密钥。传入个人 `handle` 或
+区分大小写的团队 `teamSlug`、活动 `slug`、首场时间、规则、完整的 `expectedPreview`、
+预约人信息及随机 `idempotencyKey`。首次成功返回私密系列令牌，重放返回当前场次及
+`manageToken: null`。新请求在功能关闭时返回 `recurrence_not_supported`。
+
+### Read a booking series
+
+`list_booking_series` returns `{data, nextAfter}` for series you host in the acting
+organization. Supply `limit` (1–100, default 50) and use the previous page’s `nextAfter`
+as `after`. A null cursor marks the last page.
+
+`get_booking_series` takes exactly one of `seriesId` for host access or
+`seriesManageToken` for a booker or guest capability. Detail includes an `access` role
+and up to 12 current occurrences in ordinal order. `updatedSeparately` marks a moved
+occurrence. Hosts and bookers get the current join URL in `location` for confirmed,
+ready conferences, including after the occurrence starts. Guests get only the location
+kind for automatic Teams and `askInvitee` phone locations. Other permitted join links
+remain visible to guests and failed links appear as `none`. Treat the token and detail
+as private.
+
+Both tools accept `full`, `read` and `bookings` keys and keep existing series readable
+while recurring booking admission is off. An unknown or inaccessible series returns
+`series_not_found`. The CLI equivalents are `series list` and `series get`.
+
+`list_booking_series` 分页返回当前组织中你主持的系列。`get_booking_series` 接受
+`seriesId` 或预约人、访客的 `seriesManageToken`，返回当前场次及其会议链接状态。
+已确认且会议已就绪的场次在开始后仍向主持人和预约人提供当前链接。访客对自动 Teams 会议
+和向预约人收集号码的电话场次只可读取地点类型，链接失败时状态显示为 `none`。
+关闭新系列准入时，已有系列仍可读取。
+
+### Reschedule one occurrence
+
+A primary booker can use `reschedule_booking` with a `bookings` or `full` key to move
+one occurrence of an existing series, including while new series admission is off.
+Pass the private `seriesManageToken`, the occurrence's `ordinal`, the latest
+`revision` from `get_booking_series` as `expectedRevision`, and the new `start`.
+You may include `durationMinutes`. The usual invitee move limit and deadline apply.
+The result contains the replacement booking and `manageToken: null`. The same
+series token continues to select this ordinal. Guest tokens and unknown members
+return `booking_not_found`. For `series_changed`, read the latest series before moving.
+
+To answer a pending host request, include its `rescheduleRequestId`. An identical
+pick replays the saved booking even when the original `expectedRevision` is now stale.
+An expired or replaced request, or a different answer, returns `reschedule_request_changed`.
+
+预约人通过 `reschedule_booking` 传入私密的 `seriesManageToken`、场次序号 `ordinal`、
+最新版本号 `expectedRevision` 和新开始时间 `start`。访客令牌返回 `booking_not_found`。
+改期成功后仍使用同一令牌和序号。回应主持人的改期请求时传入 `rescheduleRequestId`，
+同一请求的相同选择可用原版本号安全重放。
+
+### Cancel one occurrence
+
+The primary booker can use `cancel_booking` with a `bookings` or `full` key
+to cancel one occurrence while new series admission is off. Supply the private
+`seriesManageToken`, the occurrence's `ordinal` and the latest `revision` from
+`get_booking_series` as `expectedRevision`. You can include a `reason`.
+The result is the cancelled booking. Other occurrences keep their current status.
+Guest tokens and unknown members return `booking_not_found`. The usual invitee
+cancel deadline and meeting start checks apply.
+
+For a pending host request, include its `pendingReschedule.id` as `rescheduleRequestId`.
+Replaying that cancellation returns the saved booking even with the original revision.
+A picked, replaced or expired request returns `reschedule_request_changed`. For
+`series_changed`, read the latest series before deciding whether to cancel.
+
+预约人通过 `cancel_booking` 传入私密的 `seriesManageToken`、场次序号
+`ordinal` 和最新版本号 `expectedRevision`，只取消该场次。访客令牌返回
+`booking_not_found`。回应主持人的改期请求时传入其 `rescheduleRequestId`，
+即使原版本号已过期，重放同一取消请求仍会返回已取消的预约。
+
+### Cancel a booking series
+
+`cancel_booking_series` and `series cancel` require a `bookings` or `full` API key.
+Use exactly one of `seriesId` for a series you host in the acting organization or
+`seriesManageToken` for the primary booker's private capability. Guest
+capabilities are read-only. In the CLI, pass the token with `--input FILE|-`.
+
+Send the revision from `get_booking_series` as the string `expectedRevision`
+and a fresh random `idempotencyKey`. Use `scope: "all"` or `scope: "following"`
+with `fromOrdinal`. Ordinals stay fixed when dates move. You may include a
+`reason`. Cancellation affects only confirmed occurrences that have not started.
+A primary booker request fails in full if any selected upcoming occurrence has
+reached its cancellation deadline.
+
+The tool returns the current revision and visible affected and unchanged
+occurrences. An exact retry with the same key returns `replayed: true` with the
+saved affected IDs and sends no additional mail. For `series_changed`, reload
+the series before selecting a new action. Existing series can still be cancelled
+while new series admission is off.
+
+中文：`cancel_booking_series` 和 `series cancel` 需要 `bookings` 或 `full`
+密钥。主持人传 `seriesId`，预约人传私密的 `seriesManageToken`，访客只可读取。
+传入最新的 `expectedRevision` 和新的随机 `idempotencyKey`。可取消全部未开始的已确认
+场次，也可用 `following` 和 `fromOrdinal` 按原始序号选择。相同请求重试不会重复发送邮件。
+新系列准入关闭时仍可取消已有系列。
+
 ## Configure meeting lengths
 
 MCP `create_event_type` and `update_event_type` configure event types with the same
@@ -520,7 +705,7 @@ time zones, Monday-based weeks, calendar months and cancellation/reschedule beha
 `cancelCutoffMinutes` (whole minutes from 1 to 525600); `get_event_type` returns them.
 Omitted update fields are preserved and explicit null removes a deadline. Each booking
 keeps the values that applied when it was booked. `reschedule_booking` and
-`cancel_booking` called with `manageToken` fail with `booking_reschedule_deadline_passed`
+`cancel_booking` called with `manageToken` or `seriesManageToken` fail with `booking_reschedule_deadline_passed`
 or `booking_cancel_deadline_passed` at or after the booking's deadline; calls with
 `bookingId` are not limited. `request_reschedule` fails with
 `booking_reschedule_deadline_passed` once the invitee can no longer reschedule, and an open
@@ -556,7 +741,8 @@ request; use a suitable API key or the signed-in bookings page to download.
 Required inputs are RFC 3339 `from` (inclusive) and `to` (exclusive), at most 366 days
 apart. Optional inputs are `timeZone` (UTC by default), `bom` (false by default),
 `status`, `eventTypeId`, `hostUserId`, `endAfter`, `endTo` and `order`. Personal owners
-export their own bookings. Team exports require a browser session and are unavailable
+export their own bookings. Personal CSV files end with `series_id` and `series_ordinal`,
+both empty for ordinary and imported bookings. Team exports require a browser session and are unavailable
 to MCP API keys or OAuth grants (`team_management_access_denied`). The pointer pins the
 organization to prevent a browser workspace switch from downloading another workspace.
 Use `hourmere export --input export.json --output bookings.csv` for a streamed private
@@ -565,8 +751,9 @@ context. See [CSV exports](https://hourmere.com/docs/booking-export).
 
 ## Read one booking
 
-`get_booking` takes `{ "bookingId": "<booking UUID>" }` and returns the same detail as
-`GET /api/v1/bookings/{id}` for a current booking host in the credential's organization.
+`get_booking` takes `{ "bookingId": "<booking UUID>" }` and returns booking detail for a
+current booking host in the credential's organization. Calendar reply fields are available
+only through the host dashboard and `GET /api/v1/bookings/{id}`.
 Use an MCP OAuth grant or a `read`, `bookings` or `full` API key. Missing and unavailable
 bookings both return `booking_not_found`.
 

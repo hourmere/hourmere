@@ -741,17 +741,19 @@ describe.skipIf(!databaseUrl)('calendar HTTP routes (real Postgres)', () => {
         JSON.stringify({ calendarId: calendar.id }),
         'calendar_not_found',
       ],
-      [
-        `/api/v1/calendar-connections/${calendar.connection_id}/refresh`,
-        'POST',
-        '{}',
-        'calendar_connection_not_found',
-      ],
     ] as const) {
       const response = await request(path, method, body, headers)
       expect(response.status).toBe(404)
       expect(await response.json()).toMatchObject({ error: code })
     }
+    const refresh = await request(
+      `/api/v1/calendar-connections/${calendar.connection_id}/refresh`,
+      'POST',
+      '{}',
+      headers,
+    )
+    expect(refresh.status).toBe(403)
+    expect(await refresh.json()).toMatchObject({ error: 'session_required' })
     expect(provider.calls).toHaveLength(calls)
     expect(await db.selectFrom('calendars').select('check_conflicts').execute()).toEqual([
       { check_conflicts: false },

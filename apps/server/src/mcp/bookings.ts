@@ -10,24 +10,37 @@ import {
   type BookingOrigin,
   cancelGroupOccurrence,
   cancelHostBooking,
+  cancelHostBookingSeries,
   cancelManagedBooking,
+  cancelManagedBookingSeries,
   createOneTimeBooking,
   createPublicBooking,
+  createPublicBookingSeries,
   createPublicTeamBooking,
+  createPublicTeamBookingSeries,
+  DEFAULT_PAGE_SIZE,
   DomainError,
   getBookingActivity,
   getGroupOccurrenceAttendees,
   getHostBookingDetail,
+  getHostBookingSeries,
+  getManagedBookingSeries,
   getPublicEventType,
   getPublicTeamEventType,
   listBookingAttendeeNoShows,
+  listBookingSeries,
   listHostBookings,
   listPublicSlots,
   listPublicTeamSlots,
+  MAX_PAGE_SIZE,
   MAX_SLOT_RANGE_DAYS,
   type PublicContext,
   prepareBookingExport,
+  previewPublicBookingSeries,
+  previewPublicTeamBookingSeries,
+  type RecurringBookingAdmissionDeps,
   type RoutingContinuationContext,
+  recurringBookingAdmissionEnabled,
   requestReschedule,
   rescheduleHostBooking,
   rescheduleManagedBooking,
@@ -42,25 +55,37 @@ import {
   Booking,
   BookingAttendees,
   BookingPage,
+  BookingSeriesCancellation,
+  BookingSeriesDetail,
+  BookingSeriesPage,
   BookingWithToken,
   CancelBody,
+  CancelBookingSeriesBody,
   CancelGroupOccurrenceResult,
   GroupAttendeesQuery,
   GroupOccurrenceAttendees,
-  HostBooking,
+  HostBookingCore,
   Instant,
+  ListBookingSeriesQuery,
   ListBookingsQuery,
+  RECURRING_BOOKING_ADMISSION_DESCRIPTION,
   RequestRescheduleBody,
   RescheduleBody,
   RescheduleRequestId,
   SelectedDurationMinutes,
+  SeriesCancellationKey,
 } from '../routes/bookings.ts'
 import {
+  BookingSeriesCreation,
+  BookingSeriesPreview,
+  BookingSeriesPreviewInput,
   bookRoutingContinuation,
   CreateBooking,
+  CreateBookingSeries,
   PageParams,
   PublicEventType,
   RouteBookingToken,
+  SeriesIdempotencyKey,
   Slot,
 } from '../routes/public.ts'
 import { defineTool, type McpCaller, type Tool } from './tools.ts'
@@ -71,6 +96,10 @@ const handle = PageParams.shape.handle.openapi({
 })
 const slug = PageParams.shape.slug.openapi({
   description: 'The event type: the second path segment of the booking link',
+})
+const teamSlug = z.string().min(1).max(64).optional().openapi({
+  description:
+    'Exact-case team organization slug from /team/{teamSlug}/{slug}; give exactly one of handle or teamSlug',
 })
 
 const manageToken = z.string().openapi({
@@ -94,10 +123,7 @@ const FindSlotsInput = z
       .optional()
       .describe('Selected event location; keep unchanged while paging and pass to create_booking.'),
     handle: handle.optional(),
-    teamSlug: z.string().min(1).max(64).optional().openapi({
-      description:
-        'Exact-case team organization slug from /team/{teamSlug}/{slug}; give exactly one of handle or teamSlug',
-    }),
+    teamSlug,
     slug,
     durationMinutes: SelectedDurationMinutes.optional().openapi({
       description:
@@ -151,14 +177,28 @@ const FindSlotsOutput = z.object({
   }),
 })
 
+const PreviewSeriesInput = BookingSeriesPreviewInput.extend({
+  handle: handle.optional(),
+  teamSlug,
+  slug,
+}).refine((v) => (v.handle === undefined) !== (v.teamSlug === undefined), {
+  message: 'Give exactly one of handle or teamSlug',
+})
+
+const CreateSeriesInput = CreateBookingSeries.extend({
+  handle: handle.optional(),
+  teamSlug,
+  slug,
+  idempotencyKey: SeriesIdempotencyKey,
+}).refine((v) => (v.handle === undefined) !== (v.teamSlug === undefined), {
+  message: 'Give exactly one of handle or teamSlug',
+})
+
 // The REST body's fields, after the page they belong to.
 const CreateBookingInput = z
   .strictObject({
     handle: handle.optional(),
-    teamSlug: z.string().min(1).max(64).optional().openapi({
-      description:
-        'Exact-case team organization slug from /team/{teamSlug}/{slug}; give exactly one of handle or teamSlug',
-    }),
+    teamSlug,
     slug: slug.optional(),
     oneTimeToken: z
       .string()
@@ -208,53 +248,79 @@ const CreateBookingOutput = BookingWithToken.extend({
   }),
 })
 
-const RescheduleInput = z
+const hasSeriesManageToken = (args: unknown) =>
+  typeof args === 'object' && args !== null && 'seriesManageToken' in args
+
+function bookingMutationMode(args: unknown) {
+  if (hasSeriesManageToken(args)) return 'seriesManageToken'
+  return typeof args === 'object' && args !== null && 'bookingId' in args ? 'host' : 'manageToken'
+}
+
+const BookingMutationInput = z
   .strictObject({
     bookingId: z
       .uuid()
       .optional()
-      .openapi({ description: 'Move a booking you host, by its id (see list_bookings)' }),
+      .openapi({ description: 'The id of a booking you host (see list_bookings)' }),
     manageToken: manageToken.optional(),
+    seriesManageToken: z.string().optional().describe('Private primary-booker series capability.'),
+    ordinal: CancelBookingSeriesBody.shape.fromOrdinal.openapi({
+      description:
+        'Immutable occurrence ordinal from get_booking_series. Use with seriesManageToken.',
+    }),
+    expectedRevision: CancelBookingSeriesBody.shape.expectedRevision.optional(),
     rescheduleRequestId: RescheduleRequestId,
-    durationMinutes: SelectedDurationMinutes.optional().openapi({
-      description:
-        'Optional new length in minutes from the event type’s current allowedDurationsMinutes. Omitted preserves the booking’s original elapsed length, even if that option was removed.',
-    }),
-    start: RescheduleBody.shape.start.openapi({
-      description:
-        'The new start: the exact `start` of a slot from find_available_slots for the same event type',
-    }),
   })
-  .refine((v) => (v.bookingId === undefined) !== (v.manageToken === undefined), {
-    message:
-      'Give exactly one of bookingId (to move as the host) or manageToken (to move as the invitee)',
-  })
-  .refine((v) => v.rescheduleRequestId === undefined || v.manageToken !== undefined, {
-    message: 'rescheduleRequestId requires manageToken',
+  .refine(
+    (v) =>
+      [v.bookingId, v.manageToken, v.seriesManageToken].filter((id) => id !== undefined).length ===
+      1,
+    { message: 'Give exactly one of bookingId, manageToken or seriesManageToken' },
+  )
+  .refine(
+    (v) =>
+      v.seriesManageToken === undefined
+        ? v.ordinal === undefined && v.expectedRevision === undefined
+        : v.ordinal !== undefined && v.expectedRevision !== undefined,
+    { message: 'Provide ordinal and expectedRevision with seriesManageToken only' },
+  )
+  .refine((v) => v.rescheduleRequestId === undefined || v.bookingId === undefined, {
+    message: 'rescheduleRequestId requires an invitee capability',
   })
 
-const CancelInput = CancelBody.extend({
-  rescheduleRequestId: RescheduleRequestId,
-  bookingId: z.uuid().optional().openapi({
-    description: 'Cancel as the host: the id of a booking you host (see list_bookings)',
+function managedBookingSelector({
+  seriesManageToken,
+  ordinal,
+  expectedRevision,
+  manageToken,
+}: z.infer<typeof BookingMutationInput>) {
+  if (seriesManageToken !== undefined && ordinal !== undefined && expectedRevision !== undefined)
+    return { seriesManageToken, ordinal, expectedRevision }
+  return manageToken
+}
+
+const RescheduleInput = BookingMutationInput.safeExtend({
+  durationMinutes: SelectedDurationMinutes.optional().openapi({
+    description:
+      'Optional new length in minutes from the event type’s current allowedDurationsMinutes. Omitted preserves the booking’s original elapsed length, even if that option was removed.',
   }),
-  manageToken: manageToken.optional(),
+  start: RescheduleBody.shape.start.openapi({
+    description:
+      'The new start: the exact `start` of a slot from find_available_slots for the same event type',
+  }),
+})
+
+const CancelInput = BookingMutationInput.safeExtend({
   reason: CancelBody.shape.reason.openapi({
     description: 'Why the booking is cancelled, kept with it; at most 1000 characters',
   }),
 })
-  .refine((v) => (v.bookingId === undefined) !== (v.manageToken === undefined), {
-    message:
-      'Give exactly one of bookingId (to cancel as the host) or manageToken (to cancel as the invitee)',
-  })
-  .refine((v) => v.rescheduleRequestId === undefined || v.manageToken !== undefined, {
-    message: 'rescheduleRequestId requires manageToken',
-  })
 
 const ListBookingsInput = z.strictObject(ListBookingsQuery.shape)
 
-export interface BookingToolsDeps {
+export interface BookingToolsDeps extends RecurringBookingAdmissionDeps {
   db: Db
+  calendarReplyOrganizer?: PublicContext['calendarReplyOrganizer']
   paidCheckoutAvailable?: boolean | undefined
   waitlistSecret?: string | undefined
   routingFormsEnabled?: boolean | undefined
@@ -271,21 +337,22 @@ export interface BookingToolsDeps {
   automaticZoom?: boolean | undefined
   microsoftCalendarEnabled?: boolean | undefined
   /**
-   * Per-user limits for discovery, booking and both reschedule modes; defaults to the public
-   * endpoints' per-address limits (PUBLIC_RATE_LIMITS). Replaced in tests.
+   * Per-user limits for discovery, booking and management; defaults to the public endpoints'
+   * per-address limits (PUBLIC_RATE_LIMITS). Replaced in tests.
    */
   rateLimits?: Partial<Record<keyof typeof PUBLIC_RATE_LIMITS, RateLimit>>
 }
 
 /**
  * Tools for booking someone's public event type (as the invitee, like the booking page)
- * and for the bookings the caller hosts. Public-page actions and host reschedules are limited per
- * user (all of their API keys together) with the numbers the public endpoints apply per
- * address: an agent behind a shared address (a hosted assistant) is not throttled by other
+ * and for the bookings the caller hosts. Public-page actions, host reschedules and series
+ * cancellation use the public endpoints' per-address limits, counted per user across their keys.
+ * An agent behind a shared address (a hosted assistant) is not throttled by other
  * people's agents, and a person gets no more through agents than the booking page gives.
  */
 export function bookingTools({
   db,
+  calendarReplyOrganizer,
   paidCheckoutAvailable,
   waitlistSecret,
   routingFormsEnabled,
@@ -300,10 +367,12 @@ export function bookingTools({
   smsRemindersAvailable,
   automaticZoom,
   microsoftCalendarEnabled,
+  recurringBookingsEnabled,
   rateLimits = {},
 }: BookingToolsDeps): Tool[] {
   const publicContext = (caller: McpCaller): PublicContext => ({
     db,
+    calendarReplyOrganizer,
     paidCheckoutAvailable,
     waitlistSecret,
     smtpConfigured,
@@ -313,6 +382,7 @@ export function bookingTools({
     smsRemindersAvailable,
     automaticZoom,
     microsoftCalendarEnabled,
+    recurringBookingsEnabled,
     bookingMaxInviteeReschedules,
     ...(caller.scimResourcesEnabled && { scimResourcesEnabled: true }),
   })
@@ -348,7 +418,7 @@ export function bookingTools({
     scopeMode: (args) =>
       typeof args === 'object' && args !== null && 'teamSlug' in args ? 'team' : 'personal',
     title: 'Find available slots',
-    description: `Lists the times someone's event type can be booked between two dates, and the event type itself (title, default and allowed durations, selectable locations with public labels and phone collection requirements, the questions its booking form asks, and the host's time zone when applicable; round-robin metadata omits it). Choose locationOptionId from eventType.locations and pass the same id to create_booking; omission uses the default or first option. Host phone numbers, addresses and custom links are revealed only after booking. Choose durationMinutes from allowedDurationsMinutes when a different length is needed; omission uses the default. Use it before create_booking or reschedule_booking. The event type is identified by its booking link https://<host>/<handle>/<slug>. Each slot is given in UTC (start, end) and in the requested timeZone (localStart, localEnd); pass start unchanged to create_booking. Returns at most maxSlots slots (default 100, maximum 500) from a search of at most ${MAX_SLOT_RANGE_DAYS} days. If nextAfter is not null, pass it as after with the same query to continue. Availability can change between pages; recheck before booking. Paid events require checkout through the public booking page.`,
+    description: `Lists the times someone's event type can be booked between two dates, and the event type itself (title, default and allowed durations, selectable locations with public labels and phone collection requirements, the questions its booking form asks, and the host's time zone when applicable; round-robin metadata omits it). Choose locationOptionId from eventType.locations and pass the same id to create_booking; omission uses the default or first option. Host phone numbers, addresses and custom links are revealed only after booking. Choose durationMinutes from allowedDurationsMinutes when a different length is needed; omission uses the default. Use it before create_booking or reschedule_booking. The event type is identified by its booking link https://<host>/<handle>/<slug>. Each slot is given in UTC (start, end) and in the requested timeZone (localStart, localEnd); pass start unchanged to create_booking. Returns at most maxSlots slots (default 100, maximum 500) from a search of at most ${MAX_SLOT_RANGE_DAYS} days. If nextAfter is not null, pass it as after with the same query to continue. Availability can change between pages; recheck before booking. Paid events require checkout through the public booking page. eventType.recurrence lists the permitted patterns, zone and occurrence limit when recurring bookings are available for the event.`,
     input: FindSlotsInput,
     output: FindSlotsOutput,
     annotations: {
@@ -410,6 +480,34 @@ export function bookingTools({
           localEnd: localTime(s.end, timeZone),
         })),
       }
+    },
+  })
+
+  const previewBookingSeries = defineTool({
+    name: 'preview_booking_series',
+    scopeModes: ['personal', 'team'],
+    scopeMode: (args) =>
+      typeof args === 'object' && args !== null && 'teamSlug' in args ? 'team' : 'personal',
+    title: 'Preview a booking series',
+    description: `Checks every date in a recurring booking request without placing a hold. Give exactly one of handle or teamSlug from the event booking link, together with slug. Use eventType.recurrence from find_available_slots for the allowed patterns, maximum count and governing time zone. Include the numeric UTC offset for firstLocalStart in that time zone. Review all returned dates and availability before proceeding. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION} Preview returns recurrence_not_supported while admission is off.`,
+    input: PreviewSeriesInput,
+    output: BookingSeriesPreview,
+    privateInput: () => true,
+    privateValidationMessage: 'Invalid series preview request',
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    checkRateLimit(call) {
+      call.rateLimit(slotsLimit)
+    },
+    async run({ handle, teamSlug, ...input }, call) {
+      const context = publicContext(call.caller)
+      if (teamSlug !== undefined)
+        return previewPublicTeamBookingSeries(context, { handle: teamSlug, ...input })
+      return previewPublicBookingSeries(context, { handle: handle as string, ...input })
     },
   })
 
@@ -504,6 +602,50 @@ export function bookingTools({
     },
   })
 
+  const createBookingSeries = defineTool({
+    name: 'create_booking_series',
+    scopeModes: ['personal', 'team'],
+    scopeMode: (args) =>
+      typeof args === 'object' && args !== null && 'teamSlug' in args ? 'team' : 'personal',
+    title: 'Create a booking series',
+    description: `Books every date in a personal or team series together. Give exactly one of handle or teamSlug with slug, and send the same firstLocalStart, rule and durationMinutes used with preview_booking_series. Confirm every date and its time zone with the invitee before passing the preview unchanged as expectedPreview together with the invitee details. Use a fresh random idempotencyKey for each new request. After a lost response, send identical input and key to recover the current bookings with replayed: true and manageToken: null. Keep the first response’s series manageToken private. If dates are unavailable or the series changed, preview again and confirm the dates before sending a new request. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION} New bookings return recurrence_not_supported while admission is off.`,
+    input: CreateSeriesInput,
+    output: BookingSeriesCreation,
+    privateInput: () => true,
+    privateValidationMessage: 'Invalid series booking request',
+    privateDiagnostics: true,
+    invalidInputError(issues = []) {
+      if (!recurringBookingAdmissionEnabled({ recurringBookingsEnabled }))
+        return { error: 'recurrence_not_supported' }
+      if (issues.some(({ path }) => path[0] === 'idempotencyKey'))
+        return { error: 'invalid_idempotency_key' }
+      if (
+        issues.some(({ path }) =>
+          ['firstLocalStart', 'rule', 'expectedPreview'].some((field) => field === path[0]),
+        )
+      )
+        return { error: 'invalid_recurrence' }
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
+    checkRateLimit(call) {
+      call.rateLimit(bookLimit)
+    },
+    async run({ handle, teamSlug, ...input }, call) {
+      const create =
+        teamSlug === undefined ? createPublicBookingSeries : createPublicTeamBookingSeries
+      return create(
+        publicContext(call.caller),
+        { ...input, handle: (teamSlug ?? handle) as string },
+        { origin: origin(call.caller), recurringBookingsEnabled, notifyMember: notify },
+      )
+    },
+  })
+
   const requestRescheduleTool = defineTool({
     name: 'request_reschedule',
     title: 'Ask the invitee to choose another time',
@@ -528,14 +670,15 @@ export function bookingTools({
 
   const rescheduleBooking = defineTool({
     name: 'reschedule_booking',
-    scopeModes: ['host', 'manageToken'],
-    scopeMode: (args) =>
-      typeof args === 'object' && args !== null && 'bookingId' in args ? 'host' : 'manageToken',
+    scopeModes: ['host', 'manageToken', 'seriesManageToken'],
+    scopeMode: bookingMutationMode,
     title: 'Reschedule a booking',
-    description:
-      "Moves a booking you host by bookingId, or one you made as the invitee by manageToken (give exactly one). Cancels the old booking and creates its successor at start with the same location choice, invitee phone, invitee, guests and answers; the new time may overlap the old one. Omitted durationMinutes preserves the original elapsed length; an explicit new length must belong to the event type’s current allowedDurationsMinutes. Host moves return manageToken:null and preserve the invitee's existing token on the successor. Invitee moves return a new manageToken; the previous response token stays on the cancelled booking. Email tokens always follow the meeting. Invitee moves have an instance-configured limit across the entire chain (default five); booking_reschedule_limit means contact the host, and cancellation remains available. Host moves are unlimited and do not consume this limit. Invitee moves also stop at the booking's reschedule deadline or its cancel deadline, whichever comes first (the event type's rescheduleCutoffMinutes and cancelCutoffMinutes when it was booked): booking_reschedule_deadline_passed means contact the host; host moves are not limited by it. When answering a host request, pass its pendingReschedule.id as rescheduleRequestId with manageToken to fence replacements and safely replay the same pick. A changed answer, or an expired, replaced or already resolved request, fails with reschedule_request_changed (REST 409). Do not retry that answer automatically. Without that request ID, not idempotent: retrying the old bookingId or the response token used for an invitee move fails with booking_cancelled; an email token would move the meeting again. Never retry automatically. Imported records fail with imported_booking_read_only and remain managed in the original system. Fails with booking_in_past once the meeting has started, and booking_changed if the token's meeting keeps moving while the call waits.",
+    description: `Moves a booking you host by bookingId, an invitee booking by manageToken, or one occurrence by the primary booker’s seriesManageToken (give exactly one selector). Series mode requires the immutable ordinal and latest expectedRevision from get_booking_series. A stale revision returns series_changed. Guest capabilities return booking_not_found. A series move returns manageToken:null and the same series capability follows the ordinal. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION} Cancels the old booking and creates its successor at start with the same location choice, invitee phone, invitee, guests and answers; the new time may overlap the old one. Omitted durationMinutes preserves the original elapsed length; an explicit new length must belong to the event type’s current allowedDurationsMinutes. Host moves return manageToken:null and preserve the invitee's existing token on the successor. Moves by manageToken return a new manageToken; the previous response token stays on the cancelled booking. Email tokens always follow the meeting. Invitee moves have an instance-configured limit across the entire chain (default five); booking_reschedule_limit means contact the host, and cancellation remains available. Host moves are unlimited and do not consume this limit. Invitee moves also stop at the booking's reschedule deadline or its cancel deadline, whichever comes first (the event type's rescheduleCutoffMinutes and cancelCutoffMinutes when it was booked): booking_reschedule_deadline_passed means contact the host; host moves are not limited by it. When answering a host request, pass its pendingReschedule.id as rescheduleRequestId in either invitee mode to fence replacements and safely replay the same pick, including a series pick whose expectedRevision is now stale. A changed answer, or an expired, replaced or already resolved request, fails with reschedule_request_changed (REST 409). Do not retry that answer automatically. Without that request ID, retrying a series move with its original revision returns series_changed. Retrying the old bookingId or ordinary response token fails with booking_cancelled; an occurrence email token would move the meeting again. Never retry automatically. Imported records fail with imported_booking_read_only and remain managed in the original system. Fails with booking_in_past once the meeting has started, and booking_changed if the token's meeting keeps moving while the call waits.`,
     input: RescheduleInput,
     output: BookingWithToken,
+    privateInput: hasSeriesManageToken,
+    privateValidationMessage: 'Invalid series reschedule request',
+    privateDiagnostics: hasSeriesManageToken,
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
@@ -552,9 +695,10 @@ export function bookingTools({
           origin(call.caller),
         )
       }
+      const selector = managedBookingSelector(args)
       return rescheduleManagedBooking(
         publicContext(call.caller),
-        args.manageToken,
+        selector,
         {
           start: Temporal.Instant.from(args.start),
           durationMinutes: args.durationMinutes,
@@ -567,14 +711,15 @@ export function bookingTools({
 
   const cancelBooking = defineTool({
     name: 'cancel_booking',
-    scopeModes: ['host', 'manageToken'],
-    scopeMode: (args) =>
-      typeof args === 'object' && args !== null && 'bookingId' in args ? 'host' : 'manageToken',
+    scopeModes: ['host', 'manageToken', 'seriesManageToken'],
+    scopeMode: bookingMutationMode,
     title: 'Cancel a booking',
-    description:
-      "Cancels a booking that has not started yet: either one you host, by bookingId, or one you made as the invitee, by its manageToken (give exactly one). Imported records fail with imported_booking_read_only and remain managed in the original system. Returns the cancelled booking. When answering a host request, pass pendingReschedule.id as rescheduleRequestId with manageToken for safe replay and replacement fencing. A changed answer, or an expired, replaced or already resolved request, fails with reschedule_request_changed (REST 409). Do not retry that answer automatically. Cancelling cannot be undone; a booking that is already cancelled fails with booking_cancelled, one that has started with booking_in_past, and an invitee cancel by manageToken at or after the booking's cancel deadline (the event type's cancelCutoffMinutes when it was booked) with booking_cancel_deadline_passed (hosts are not limited by it) (and booking_changed, try again, if with an email's token the meeting kept being rescheduled while the call waited).",
+    description: `Cancels a future booking by hosted bookingId, invitee manageToken, or the primary booker's seriesManageToken. Series mode cancels only the occurrence at the supplied ordinal and requires the latest expectedRevision from get_booking_series. Guest capabilities and missing members return booking_not_found. A stale revision returns series_changed. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION} Returns the cancelled booking. To answer a host request in either invitee mode, include pendingReschedule.id as rescheduleRequestId. Replaying a cancellation with that ID returns the cancelled booking even if its original series revision is stale. A picked, expired or replaced request returns reschedule_request_changed (REST 409). Imported records return imported_booking_read_only. A started booking returns booking_in_past, and an invitee cancellation at or after the saved deadline returns booking_cancel_deadline_passed. An already cancelled booking returns booking_cancelled. If the booking behind an email token keeps moving while the call waits, it returns booking_changed.`,
     input: CancelInput,
     output: Booking,
+    privateInput: hasSeriesManageToken,
+    privateValidationMessage: 'Invalid series cancellation request',
+    privateDiagnostics: hasSeriesManageToken,
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
@@ -593,7 +738,7 @@ export function bookingTools({
       call.rateLimit(manageLimit)
       return cancelManagedBooking(
         publicContext(call.caller),
-        args.manageToken,
+        managedBookingSelector(args),
         { reason: args.reason, rescheduleRequestId: args.rescheduleRequestId },
         origin(call.caller),
       )
@@ -634,7 +779,7 @@ export function bookingTools({
     description:
       'Read a single booking you currently host in the acting organization. A routed booking includes its original form, version, matched and resolved rule IDs, and saved question and answer snapshots, even while routing forms are disabled. Requires a full, read or bookings API key, or an MCP OAuth grant with the same host access.',
     input: z.strictObject({ bookingId: z.uuid() }),
-    output: HostBooking,
+    output: HostBookingCore,
     privateDiagnostics: true,
     annotations: {
       readOnlyHint: true,
@@ -644,6 +789,109 @@ export function bookingTools({
     },
     async run({ bookingId }, call) {
       return getHostBookingDetail(context(call.caller), bookingId)
+    },
+  })
+
+  const listSeries = defineTool({
+    name: 'list_booking_series',
+    title: 'List booking series you host',
+    description: `Lists booking series you host in the acting organization. Pass nextAfter as after to read the next page. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION} An empty result has no visible series on that page.`,
+    input: z.strictObject({
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(MAX_PAGE_SIZE)
+        .optional()
+        .describe(`Defaults to ${DEFAULT_PAGE_SIZE}.`),
+      after: ListBookingSeriesQuery.shape.after,
+    }),
+    output: BookingSeriesPage,
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    async run(args, call) {
+      return listBookingSeries(context(call.caller), args)
+    },
+  })
+
+  const getSeries = defineTool({
+    name: 'get_booking_series',
+    scopeModes: ['host', 'seriesManageToken'],
+    scopeMode: (args) =>
+      typeof args === 'object' && args !== null && 'seriesId' in args
+        ? 'host'
+        : 'seriesManageToken',
+    title: 'Read a booking series',
+    description: `Give exactly one of seriesId for a series you host in the acting organization or seriesManageToken for a booker or guest series capability. Each occurrence shows its current booking and meeting-link state. Hosts and bookers receive ready join URLs for confirmed occurrences, including after they start. Guest locations omit automatic Teams URLs and collected invitee phone numbers. Guests see none for failed link states. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION} Missing or inaccessible series return series_not_found.`,
+    input: z
+      .strictObject({
+        seriesId: z.string().optional().describe('The seriesId from list_booking_series.'),
+        seriesManageToken: z.string().optional().describe('The private series capability.'),
+      })
+      .refine((args) => (args.seriesId === undefined) !== (args.seriesManageToken === undefined)),
+    output: BookingSeriesDetail,
+    privateInput: () => true,
+    privateValidationMessage: 'Give exactly one of seriesId or seriesManageToken',
+    privateDiagnostics: true,
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    async run(args, call) {
+      if (args.seriesId !== undefined)
+        return getHostBookingSeries(context(call.caller), args.seriesId)
+      call.rateLimit(manageLimit)
+      return getManagedBookingSeries(publicContext(call.caller), args.seriesManageToken)
+    },
+  })
+
+  const cancelSeries = defineTool({
+    name: 'cancel_booking_series',
+    scopeModes: ['host', 'seriesManageToken'],
+    scopeMode: (args) =>
+      typeof args === 'object' && args !== null && 'seriesId' in args
+        ? 'host'
+        : 'seriesManageToken',
+    title: 'Cancel a booking series',
+    description: `Atomically cancels future confirmed occurrences. Give exactly one of seriesId for a series you host in the acting organization or seriesManageToken for the primary booker. Guest capabilities are read-only. Use scope all for the whole series or following with fromOrdinal for that ordinal and higher ordinals, even if a date moved. Pass the latest revision from get_booking_series as expectedRevision and a fresh random idempotencyKey. An exact replay returns the saved affected occurrences and current state without another cancellation or notification. A stale revision returns series_changed. A booker request fails in full with booking_cancel_deadline_passed if any selected future occurrence is past its cancel deadline. ${RECURRING_BOOKING_ADMISSION_DESCRIPTION}`,
+    input: CancelBookingSeriesBody.extend({
+      seriesId: z.string().optional().describe('The seriesId from list_booking_series.'),
+      seriesManageToken: z.string().optional().describe('The private primary-booker capability.'),
+      idempotencyKey: SeriesCancellationKey,
+    }).refine((args) => (args.seriesId === undefined) !== (args.seriesManageToken === undefined)),
+    output: BookingSeriesCancellation,
+    privateInput: () => true,
+    privateValidationMessage: 'Invalid series cancellation request',
+    privateDiagnostics: true,
+    invalidInputError(issues = []) {
+      if (issues.some(({ path }) => path[0] === 'idempotencyKey'))
+        return { error: 'invalid_idempotency_key' }
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
+    checkRateLimit(call) {
+      call.rateLimit(manageLimit)
+    },
+    async run({ seriesId, seriesManageToken, ...input }, call) {
+      const source = origin(call.caller)
+      if (seriesId !== undefined)
+        return cancelHostBookingSeries(context(call.caller), seriesId, input, source)
+      return cancelManagedBookingSeries(
+        publicContext(call.caller),
+        seriesManageToken ?? '',
+        input,
+        source,
+      )
     },
   })
 
@@ -820,12 +1068,17 @@ export function bookingTools({
 
   return [
     findAvailableSlots,
+    previewBookingSeries,
     createBooking,
+    createBookingSeries,
     rescheduleBooking,
     requestRescheduleTool,
     cancelBooking,
     listBookings,
     getBooking,
+    listSeries,
+    getSeries,
+    cancelSeries,
     exportBookings,
     retryConference,
     retryCalendarCopy,

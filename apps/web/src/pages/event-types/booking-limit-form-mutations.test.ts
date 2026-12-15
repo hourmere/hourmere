@@ -11,6 +11,7 @@ import * as text from '../../text.ts'
 import type * as Form from './event-type-form.ts'
 import * as notifications from './notifications-form.ts'
 import * as paymentFunctions from './payment-form.ts'
+import * as recurrenceFunctions from './recurrence-form.ts'
 
 type Copy = Pick<
   typeof Form,
@@ -37,6 +38,7 @@ function sourceCopy(change?: readonly [string, string]): Copy {
     ...text,
     ...notifications,
     ...paymentFunctions,
+    ...recurrenceFunctions,
     isPaidEventSupported,
     RequestError,
   }

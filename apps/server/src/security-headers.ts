@@ -3,7 +3,7 @@
 
 import { isIP } from 'node:net'
 import { embedParent } from '@hourmere/core/embed'
-import type { MiddlewareHandler } from 'hono'
+import type { Context, MiddlewareHandler } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { isOneTimeLinkPath } from './one-time-link-privacy.ts'
 import {
@@ -68,6 +68,14 @@ const NO_REFERRER_PAGES = /^\/booking(\/|$)/i
 
 const HTML = /^text\/html/i
 
+function isSeriesManagePage(path: string): boolean {
+  try {
+    return /^\/series\/manage\/*$/i.test(decodeURIComponent(path))
+  } catch {
+    return false
+  }
+}
+
 function isPollPage(path: string): boolean {
   try {
     return /^\/poll(?:\/|$)/i.test(decodeURIComponent(path))
@@ -82,6 +90,22 @@ export function isPrivateHandoffPath(path: string): boolean {
     decoded = decodeURIComponent(path)
   } catch {}
   return /^\/(?:api\/v1\/booking-handoffs(?:\/|$)|booking\/handoff(?:\/|$))/i.test(decoded)
+}
+
+export function isPublicSeriesCreationPath(path: string): boolean {
+  return /^\/api\/v1\/public\/(?:teams\/)?[^/]+\/[^/]+\/booking-series\/?$/i.test(path)
+}
+
+export function isManagedSeriesRequest(c: Context): boolean {
+  let path = c.req.path
+  try {
+    path = decodeURIComponent(path)
+  } catch {}
+  return (
+    /^\/api\/v1\/booking-series\/manage(?:\/cancel)?\/?$/i.test(path) ||
+    (c.req.raw.headers.has('x-series-manage-token') &&
+      /^\/api\/v1\/bookings\/manage(?:\/(?:slots|reschedule|cancel))?\/?$/i.test(path))
+  )
 }
 
 export interface SecurityHeadersOptions {
@@ -124,7 +148,9 @@ export function securityHeaders({
     // Actual capability paths and malformed image addresses keep their privacy headers.
     if (
       (!c.var.isOgEventAddress && isOneTimeLinkPath(c.req.path)) ||
-      isPublicRoutingFormPath(c.req.path)
+      isPublicRoutingFormPath(c.req.path) ||
+      isPublicSeriesCreationPath(c.req.path) ||
+      isManagedSeriesRequest(c)
     ) {
       headers.set('Referrer-Policy', 'no-referrer')
       headers.set('Cache-Control', 'no-store')
@@ -155,7 +181,11 @@ export function securityHeaders({
       headers.set('Referrer-Policy', 'no-referrer')
       headers.set('Cache-Control', 'no-store')
     }
-    if (isPollPage(c.req.path) || isPrivateHandoffPath(c.req.path)) {
+    if (
+      isPollPage(c.req.path) ||
+      isPrivateHandoffPath(c.req.path) ||
+      isSeriesManagePage(c.req.path)
+    ) {
       headers.set('Referrer-Policy', 'no-referrer')
       headers.set('Cache-Control', 'no-store')
       headers.set('X-Robots-Tag', 'noindex, nofollow')

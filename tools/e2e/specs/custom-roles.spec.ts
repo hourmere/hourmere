@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Locator, Page } from '@playwright/test'
+import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import type { components } from '../../../apps/web/src/api/schema.d.ts'
 import { admin as english } from '../../../apps/web/src/i18n/catalogues/en/admin.ts'
 import { admin as chinese } from '../../../apps/web/src/i18n/catalogues/zh-CN/admin.ts'
@@ -31,9 +31,9 @@ function eventSwitch(page: Page) {
     .getByRole('switch')
 }
 
-async function seedManagedDefinitions(page: Page, url: string, teamId: string) {
+async function seedManagedDefinitions(request: APIRequestContext, url: string, teamId: string) {
   const headers = { origin: url, 'x-expected-organization-id': teamId }
-  const form = await page.request.post(`${url}/api/v1/routing-forms`, {
+  const form = await request.post(`${url}/api/v1/routing-forms`, {
     headers,
     data: {
       title: formTitle,
@@ -42,7 +42,7 @@ async function seedManagedDefinitions(page: Page, url: string, teamId: string) {
     } satisfies Schemas['CreateRoutingForm'],
   })
   expect(form.status()).toBe(201)
-  const workflow = await page.request.post(`${url}/api/v1/workflows`, {
+  const workflow = await request.post(`${url}/api/v1/workflows`, {
     headers,
     data: {
       owner: { kind: 'team', id: teamId },
@@ -70,7 +70,7 @@ test.describe('legacy controls with custom roles switched off', () => {
     const copy = isMobile ? chinese : english
     await roles.seedTeamEvent(eventTitle)
     await roles.signIn('admin', isMobile ? 'zh-CN' : 'en')
-    await seedManagedDefinitions(page, roles.url, roles.teamId)
+    await seedManagedDefinitions(page.request, roles.url, roles.teamId)
 
     const main = page.getByRole('main')
     const nav = page.getByRole('navigation', { name: copy.Main, exact: true })
@@ -100,15 +100,15 @@ test.describe('legacy controls with custom roles switched off', () => {
 })
 
 test('custom Member actions disappear when the same browser becomes an unrenewed Admin', async ({
+  context,
   isMobile,
-  page,
   roles,
 }) => {
   const locale = isMobile ? 'zh-CN' : 'en'
   const copy = isMobile ? chinese : english
   const eventId = await roles.seedTeamEvent(eventTitle)
   await roles.signIn('owner', locale)
-  const workflowId = await seedManagedDefinitions(page, roles.url, roles.teamId)
+  const workflowId = await seedManagedDefinitions(context.request, roles.url, roles.teamId)
   await roles.grantMemberPermissions([
     'event_types.update',
     'routing_forms.read',
@@ -118,8 +118,26 @@ test('custom Member actions disappear when the same browser becomes an unrenewed
     'workflows.preview',
   ])
   await roles.signIn('member', locale)
-  await page.goto(roles.url + PATHS.settings)
-  await page.getByRole('button', { name: copy['Verify and renew team access'] }).click()
+  // Start the browser page with the seeded Member session already installed.
+  const page = await context.newPage()
+  const permissionsUrl = `${roles.url}/api/v1/teams/${roles.teamId}/permissions`
+  const [permissions] = await Promise.all([
+    page.waitForResponse(
+      (response) => response.url() === permissionsUrl && response.request().method() === 'GET',
+    ),
+    page.goto(roles.url + PATHS.settings, { waitUntil: 'commit' }).then((settings) => {
+      expect(settings?.status(), 'Settings document').toBe(200)
+    }),
+  ])
+  expect(permissions.status(), 'Member permissions in Settings').toBe(200)
+  const { fixedRole, renewalRequired } = (await permissions.json()) as Schemas['TeamPermissions']
+  expect(fixedRole).toBe('member')
+  expect(renewalRequired).toBe(true)
+  await expect(page.locator('html')).toHaveAttribute('lang', locale)
+  const renewal = page.getByRole('region', { name: copy['Renew team access'], exact: true })
+  await renewal
+    .getByRole('button', { name: copy['Verify and renew team access'], exact: true })
+    .click()
   await prove(
     page.getByRole('region', { name: copy['Confirm your identity to renew team access.'] }),
     () => roles.proofLink(0),

@@ -160,6 +160,17 @@ sub-caps below, rather than unchangeable product capacity limits.
 | `before_start` | Start instant minus positive whole-minute offset. |
 | `after_end` | Scheduled end instant plus positive whole-minute offset; no attendance assertion. |
 
+For [recurring bookings](recurring-bookings.md), each occurrence enrolls in matching
+`before_start` and `after_end` workflows. `booking.created` workflows run once per series
+using the first occurrence. A `workflow.executed` webhook for that creation includes
+`data.seriesId` and `data.occurrenceCount`. Each occurrence follows ordinary workflow
+rules when cancelled or rescheduled, including carrying captured timers to its successor.
+
+中文：周期预约的每场分别登记匹配的 `before_start` 和 `after_end` 工作流。
+每个系列仅以第一场触发 `booking.created` 工作流，对应的 `workflow.executed` webhook
+包含 `data.seriesId` 和 `data.occurrenceCount`。单场取消和改期遵循普通预约的工作流规则，
+改期后按已登记的工作流版本重新计算定时任务。
+
 Capture runs inside the same `BookingNotifier` call that notifications and webhooks receive,
 and only for its `created`, `rescheduled` and `cancelled` events. `BookingEvent` on main
 also has `reschedule_requested` and `reschedule_request_expired`. Those two capture no
@@ -440,9 +451,10 @@ create, the check runs with event validation, before the destination policy and 
 compares the requested set with the row locked by `lockedWebhook()` and runs before the
 destination recheck. Update has no `webhooks_disabled` check today and gains none.
 
-The workflow payload has the existing bounded booking ID/time/status projection plus
-`workflowId`, `workflowRevision`, `trigger` and stable `workflowRunId`, never `requestId`;
-existing booking, request and attendance payloads stay unchanged.
+The workflow payload has the bounded booking ID/time/status projection plus
+`workflowId`, `workflowRevision`, `trigger` and stable `workflowRunId`. A `booking.created`
+workflow captured on the first occurrence of a series also includes `seriesId` and
+`occurrenceCount` in `data`. `requestId` is reserved for request events.
 `WebhookDelivery.bookingId` remains a required UUID, never null or omitted, including team
 workflow deliveries. Workflow create/update validate that a referenced signed webhook belongs to
 the workflow's organization, is active, and subscribes to `workflow.executed`.
@@ -451,8 +463,8 @@ Use the current bounded identifier/time/status payload projection; no custom JSO
 answers, names, addresses or location fields. Team workflow payloads also omit source and
 reschedule predecessor. The same endpoint may already receive both on `booking.*` events;
 the omission keeps workflow payloads within the team variable whitelist below and is a
-deliberate minimum, not a claim that the endpoint lacks that access. Keep
-internal occurrence relationships private. Reuse existing HMAC signing, encrypted secret
+deliberate minimum, not a claim that the endpoint lacks that access. Keep sibling booking
+IDs and internal occurrence links private. Reuse existing HMAC signing, encrypted secret
 storage, retries and URL guard. Validate at configuration and every attempt: public HTTPS
 by default, only the existing explicit operator private-target exceptions, all DNS answers
 validated and pinned to the socket, no redirects or proxy-variable bypass. A workflow

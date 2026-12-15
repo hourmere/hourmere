@@ -164,6 +164,7 @@ export async function writeOidcSession(
     userId: user.id,
     organizationId,
     now,
+    signInSource: method,
   })
   await trx
     .insertInto('sso_browser_proofs')

@@ -261,8 +261,8 @@ describe.skipIf(!bootstrap)('MCP selected meeting lengths', () => {
     [
       'invitee reschedule forwarding',
       [
-        '        args.manageToken,\n        {\n          start: Temporal.Instant.from(args.start),\n          durationMinutes: args.durationMinutes,',
-        '        args.manageToken,\n        {\n          start: Temporal.Instant.from(args.start),',
+        '        selector,\n        {\n          start: Temporal.Instant.from(args.start),\n          durationMinutes: args.durationMinutes,',
+        '        selector,\n        {\n          start: Temporal.Instant.from(args.start),',
       ],
       verifyMove,
     ],

@@ -1,0 +1,2 @@
+# Keep the synthetic RFC 5322 wire messages byte-for-byte on checkout.
+*.eml -text whitespace=cr-at-eol

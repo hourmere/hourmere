@@ -313,6 +313,10 @@ export async function saveCalendars(
   await removed.execute()
 }
 
+function visibleCalendarProviders(principal: Principal) {
+  return principal.kind === 'session' ? ['google', 'microsoft', 'caldav'] : ['google', 'microsoft']
+}
+
 export async function listCalendarConnections(deps: CalendarDeps, principal: Principal) {
   const profile = await deps.db
     .selectFrom('profiles')
@@ -332,7 +336,7 @@ export async function listCalendarConnections(deps: CalendarDeps, principal: Pri
       'scopes',
     ])
     .where('user_id', '=', principal.user.id)
-    .where('provider', 'in', ['google', 'microsoft', 'caldav'])
+    .where('provider', 'in', visibleCalendarProviders(principal))
     .orderBy('created_at')
     .orderBy('id')
     .execute()
@@ -360,6 +364,7 @@ export async function listCalendarConnections(deps: CalendarDeps, principal: Pri
         .orderBy('id')
         .execute()
     : []
+  const destination = calendars.find((calendar) => calendar.id === profile?.destination_calendar_id)
   const microsoftConnectionIds = new Set(
     connections.filter((c) => c.provider === 'microsoft').map((c) => c.id),
   )
@@ -372,7 +377,7 @@ export async function listCalendarConnections(deps: CalendarDeps, principal: Pri
     caldavEnabled: deps.caldav !== undefined,
     googleEnabled: deps.google !== undefined,
     microsoftEnabled: deps.microsoft !== undefined,
-    destinationCalendarId: profile?.destination_calendar_id ?? null,
+    destinationCalendarId: destination?.id ?? null,
     data: connections.map((connection) => ({
       id: connection.id,
       provider: connection.provider as CalendarProvider | 'caldav',
@@ -696,9 +701,13 @@ export async function refreshCalendarList(deps: CalendarDeps, principal: Princip
     .select('provider')
     .where('id', '=', id)
     .where('user_id', '=', principal.user.id)
-    .where('provider', 'in', ['google', 'microsoft', 'caldav'])
+    .where('provider', 'in', visibleCalendarProviders(principal))
     .executeTakeFirst()
-  if (!connection) throw notFound()
+  if (!connection) {
+    // Agent callers receive the same response for absent and hidden connections.
+    requireCalendarSession(principal)
+    throw notFound()
+  }
   if (connection.provider === 'caldav')
     throw new DomainError('conflict', 'caldav_reconnect_required')
   return refreshCalendarProvider(deps, principal, id, connection.provider as CalendarProvider)

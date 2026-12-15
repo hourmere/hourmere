@@ -62,6 +62,7 @@ const voterRevisionInput = z.strictObject({
 type HostToolDeps = Pick<
   MeetingPollHostContext,
   | 'db'
+  | 'calendarReplyOrganizer'
   | 'notify'
   | 'automaticMeet'
   | 'automaticZoom'

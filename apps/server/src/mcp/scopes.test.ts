@@ -19,12 +19,17 @@ const all = [
   'whoami',
   'get_public_team',
   'find_available_slots',
+  'preview_booking_series',
   'create_booking',
+  'create_booking_series',
   'reschedule_booking',
   'request_reschedule',
   'cancel_booking',
   'list_bookings',
   'get_booking',
+  'list_booking_series',
+  'get_booking_series',
+  'cancel_booking_series',
   'export_bookings',
   'retry_conference',
   'retry_calendar_copy',
@@ -173,10 +178,12 @@ const writes = new Set([
   'route_lead',
   'resolve_routing_continuation',
   'find_routed_slots',
+  'create_booking_series',
   'create_booking',
   'reschedule_booking',
   'request_reschedule',
   'cancel_booking',
+  'cancel_booking_series',
   'cancel_group_occurrence',
   'retry_conference',
   'retry_calendar_copy',
@@ -446,6 +453,22 @@ describe('MCP scoped discovery and dispatch', () => {
           expect(original.scopeMode?.(routed)).toBe('routed')
           inputs.push(routed)
         }
+        if (
+          [
+            'get_booking_series',
+            'cancel_booking_series',
+            'reschedule_booking',
+            'cancel_booking',
+          ].includes(original.name)
+        ) {
+          const host = ['reschedule_booking', 'cancel_booking'].includes(original.name)
+            ? { bookingId: randomUUID() }
+            : { seriesId: randomUUID() }
+          const managed = { seriesManageToken: 'x'.repeat(43) }
+          expect(original.scopeMode?.(host)).toBe('host')
+          expect(original.scopeMode?.(managed)).toBe('seriesManageToken')
+          inputs.push(host, managed)
+        }
         for (const args of inputs) {
           const tool = probe(original)
           const result = await runTool(
@@ -563,6 +586,11 @@ describe('CLI scope parity', () => {
     ['schedule-availability', 'get_schedule_availability'],
     ['save-availability', 'save_schedule_availability'],
     ['slots', 'find_available_slots'],
+    ['series preview', 'preview_booking_series'],
+    ['series book', 'create_booking_series'],
+    ['series list', 'list_booking_series'],
+    ['series get', 'get_booking_series'],
+    ['series cancel', 'cancel_booking_series'],
     ['book', 'create_booking'],
     ['list', 'list_bookings'],
     ['booking', 'get_booking'],

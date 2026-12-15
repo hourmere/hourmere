@@ -56,19 +56,19 @@ client, then revoke it after setup. Never paste it into Make. See [API keys](/do
 
 Hourmere webhooks deliver the events below. The two event recipes use only
 `booking.created` and `booking.cancelled`; there is no Make recipe for the other events.
-Every event carries the snapshot fields shown in
-[Booking webhooks](/docs/webhooks#payload-and-signatures); the last column lists the
-fields an event adds.
+See [Booking webhooks](/docs/webhooks#payload-and-signatures) for the snapshot field list,
+including the series fields on lifecycle events. The last column lists fields specific
+to each event.
 
 The Make recipes do not offer `workflow.executed`.
 
 | Event | Make recipe | Additional payload fields |
 | --- | --- | --- |
-| `booking.created` | [Google Sheets row](https://github.com/hourmere/hourmere/blob/main/tools/make-templates/booking-created-sheets.md) | None |
-| `booking.cancelled` | [Slack message](https://github.com/hourmere/hourmere/blob/main/tools/make-templates/booking-cancelled-slack.md) | None |
-| `booking.rescheduled` | None | None |
-| `booking.reschedule_requested` | None | `data.requestId` |
-| `booking.reschedule_request_expired` | None | `data.requestId` |
+| `booking.created` | [Google Sheets row](https://github.com/hourmere/hourmere/blob/main/tools/make-templates/booking-created-sheets.md) | `data.seriesId`, `data.seriesOrdinal` |
+| `booking.cancelled` | [Slack message](https://github.com/hourmere/hourmere/blob/main/tools/make-templates/booking-cancelled-slack.md) | `data.seriesId`, `data.seriesOrdinal` |
+| `booking.rescheduled` | None | `data.seriesId`, `data.seriesOrdinal` |
+| `booking.reschedule_requested` | None | `data.requestId`, `data.seriesId`, `data.seriesOrdinal` |
+| `booking.reschedule_request_expired` | None | `data.requestId`, `data.seriesId`, `data.seriesOrdinal` |
 | `booking.attendee_no_show_changed` | None | `data.attendeeId`, `data.noShowMarkedAt`, `data.noShowMarkedBy` |
 
 To build your own scenario for another event, register only that event, reuse the

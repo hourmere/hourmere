@@ -108,6 +108,22 @@ describe('blocking UI gate', () => {
     expect(gate().passed).toBe(true)
   })
 
+  it('passes recovered navigation and still blocks a finding from the completed scan', () => {
+    const flaky: AuditFinding = {
+      code: 'scan-flaky',
+      phase: 'navigate',
+      errors: [{ step: 'wait-for-heading', message: 'locator.waitFor: Timeout 5000ms exceeded.' }],
+    }
+    const recovered = gate({ reports: [report([flaky])] })
+    expect(recovered.passed).toBe(true)
+    expect(recovered.blockingFindings).toBe(0)
+    const defect = gate({ reports: [report([flaky, { code: 'element-overflow' }])] })
+    expect(defect.passed).toBe(false)
+    expect(defect.blockingFindingDetails.map(({ category }) => category)).toEqual([
+      'element-overflow',
+    ])
+  })
+
   it.each([
     'document-overflow',
     'element-overflow',
@@ -580,15 +596,26 @@ describe('matrix-derived report completeness', () => {
         ),
       ).toBe(true)
     }
-    // Confirm the CLI applies the same selector to complete Playwright titles.
-    // Collect axe concurrently to guard against one suite affecting the other.
+  }, 30_000)
+
+  it('lists layout and axe shards with isolated suite selection', async () => {
+    // Give the CLI check its own test so the full layout listing does not share its deadline.
     const previousSuite = process.env.HOURMERE_UI_SUITE
-    const [, firstShard] = await Promise.all([
-      fullAxeMatrix(),
+    const [axeShard, firstShard] = await Promise.all([
+      listExpectedReports('a11y', '1/4'),
       listExpectedReports('layout', `1/${layoutShardCount}`),
     ])
     expect(process.env.HOURMERE_UI_SUITE).toBe(previousSuite)
-    expect(firstShard.map(reportIdentity).sort()).toEqual(shards[0]?.map(reportIdentity).sort())
+    expect(axeShard.length).toBeGreaterThan(0)
+    const viewport = layoutViewports[0]
+    const expected = auditPages.flatMap(({ id: page }) =>
+      auditLocales(page).flatMap((locale) =>
+        (['light', 'dark'] as const).map((theme) =>
+          reportIdentity({ kind: 'layout', page, viewport, locale, theme }),
+        ),
+      ),
+    )
+    expect(firstShard.map(reportIdentity).sort()).toEqual(expected.sort())
   }, 30_000)
 
   it('partitions the full axe matrix across CI shards without running browsers', async () => {

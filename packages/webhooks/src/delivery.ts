@@ -92,6 +92,7 @@ export async function captureWorkflowWebhook(
       'b.status',
       'b.source',
       'b.rescheduled_from_id',
+      'b.series_occurrence_id',
       'p.user_id as personal_owner_id',
     ])
     .where('b.id', '=', input.bookingId)
@@ -115,6 +116,21 @@ export async function captureWorkflowWebhook(
     .executeTakeFirst()
   if (!endpoint) return false
 
+  const series =
+    input.trigger === 'booking.created' && booking.series_occurrence_id !== null
+      ? await trx
+          .selectFrom('booking_series_occurrences as o')
+          .innerJoin('booking_series as s', (join) =>
+            join
+              .onRef('s.id', '=', 'o.series_id')
+              .onRef('s.organization_id', '=', 'o.organization_id'),
+          )
+          .select(['s.id as seriesId', 's.requested_count as occurrenceCount'])
+          .where('o.root_booking_id', '=', booking.id)
+          .where('o.organization_id', '=', booking.organization_id)
+          .where('o.ordinal', '=', 1)
+          .executeTakeFirst()
+      : undefined
   const eventId = randomUUID()
   const inserted = await insertWebhookDelivery(queue, trx, {
     webhook_id: endpoint.id,
@@ -142,6 +158,7 @@ export async function captureWorkflowWebhook(
         workflowRevision: input.workflowRevision,
         trigger: input.trigger,
         workflowRunId: input.workflowRunId,
+        ...series,
       },
     }),
     created_at: new Date(now.epochMilliseconds),
@@ -179,18 +196,25 @@ async function captureBookingWebhook(
   if (!trx.isTransaction) throw new Error('Webhook capture requires the booking transaction')
   if (await isImportedBooking(trx, event.bookingId)) return
   const booking = await trx
-    .selectFrom('bookings')
+    .selectFrom('bookings as b')
+    .leftJoin('booking_series_occurrences as o', (join) =>
+      join
+        .onRef('o.organization_id', '=', 'b.organization_id')
+        .onRef('o.id', '=', 'b.series_occurrence_id'),
+    )
     .select([
-      'id',
-      'organization_id',
-      'event_type_id',
-      'start_at',
-      'end_at',
-      'status',
-      'source',
-      'rescheduled_from_id',
+      'b.id',
+      'b.organization_id',
+      'b.event_type_id',
+      'b.start_at',
+      'b.end_at',
+      'b.status',
+      'b.source',
+      'b.rescheduled_from_id',
+      'o.series_id as seriesId',
+      'o.ordinal as seriesOrdinal',
     ])
-    .where('id', '=', event.bookingId)
+    .where('b.id', '=', event.bookingId)
     .executeTakeFirstOrThrow()
   const requestId = 'requestId' in event ? event.requestId : null
   const eventType: WebhookEventType =
@@ -283,11 +307,13 @@ async function captureBookingWebhook(
       status: booking.status,
       source: booking.source,
       rescheduledFromId: booking.rescheduled_from_id,
-      ...(event.type === 'attendee_no_show_changed' && {
-        attendeeId: event.attendeeId,
-        noShowMarkedAt: event.noShowMarkedAt,
-        noShowMarkedBy: event.noShowMarkedBy,
-      }),
+      ...(event.type === 'attendee_no_show_changed'
+        ? {
+            attendeeId: event.attendeeId,
+            noShowMarkedAt: event.noShowMarkedAt,
+            noShowMarkedBy: event.noShowMarkedBy,
+          }
+        : { seriesId: booking.seriesId, seriesOrdinal: booking.seriesOrdinal }),
     },
   })
   for (const endpoint of endpoints) {
@@ -792,7 +818,7 @@ async function attemptWebhook(
               'webhook-id': delivery.id,
               'webhook-event-id': delivery.event_id,
               'webhook-timestamp': timestamp,
-              'webhook-signature': secrets
+              'webhook-signature': [...new Set(secrets)]
                 .map((key) => webhookSignature(key, timestamp, delivery.payload))
                 .join(','),
             },

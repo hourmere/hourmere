@@ -26,6 +26,7 @@ import type * as eventFunctions from './event-type-form.ts'
 import type { NotificationsEditor } from './NotificationsEditor.tsx'
 import * as notificationFunctions from './notifications-form.ts'
 import * as paymentFunctions from './payment-form.ts'
+import * as recurrenceFunctions from './recurrence-form.ts'
 
 function required<T>(value: T | null | undefined): T {
   if (value === undefined || value === null) throw new Error('Expected a fixture value')
@@ -87,6 +88,7 @@ const formDeps = {
   singleLineProblem,
   ...notificationFunctions,
   ...paymentFunctions,
+  ...recurrenceFunctions,
   isPaidEventSupported,
 }
 const buildForm = (source: string) =>

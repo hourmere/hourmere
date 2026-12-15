@@ -1,7 +1,8 @@
 import { execFile } from 'node:child_process'
 import { randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { get, request } from 'node:https'
+import type { RequestListener } from 'node:http'
+import { createServer, get, request } from 'node:https'
 import { createServer as createNetServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -96,18 +97,6 @@ async function freeLoopbackPort(): Promise<number> {
     if (await loopbackPortFree(port)) return port
   }
   throw new Error('Unable to reserve a loopback port')
-}
-
-/** Fetch one Keycloak page and discard it to warm a fresh realm. */
-function warm(url: string, ca: string): Promise<void> {
-  return new Promise((resolve) => {
-    const request = get(url, { ca, signal: AbortSignal.timeout(10_000) }, (response) => {
-      response.resume()
-      response.once('error', () => resolve())
-      response.once('end', () => resolve())
-    })
-    request.once('error', () => resolve())
-  })
 }
 
 interface KeycloakRequestOptions extends KeycloakAdminOptions {
@@ -487,18 +476,30 @@ export function realmFactory(
       })
       if (readJsonStringField(discovery, 'issuer', action) !== issuer)
         throw new Error('The Keycloak test realm discovery issuer did not match')
-      // Load the realm's login form and signing keys before the browser's first round trip.
+      // The client requires PKCE even for a warm-up that stops at the login form.
       const authorizeUrl = new URL(`${issuer}/protocol/openid-connect/auth`)
       authorizeUrl.search = new URLSearchParams({
         client_id: client.clientId,
         redirect_uri: callback.href,
         response_type: 'code',
         scope: 'openid',
+        code_challenge: randomBytes(32).toString('base64url'),
+        code_challenge_method: 'S256',
       }).toString()
-      await Promise.all([
-        warm(authorizeUrl.href, ca),
-        warm(`${issuer}/protocol/openid-connect/certs`, ca),
+      // Let both requests finish before cleanup can delete the realm on failure.
+      const readiness = await Promise.allSettled([
+        keycloakRequest(authorizeUrl.href, ca, {
+          action: 'load the owned Keycloak login form',
+          expectedStatus: 200,
+        }),
+        keycloakRequest(`${issuer}/protocol/openid-connect/certs`, ca, {
+          action: 'load the owned Keycloak signing keys',
+          expectedStatus: 200,
+        }),
       ])
+      for (const result of readiness) {
+        if (result.status === 'rejected') throw result.reason
+      }
       if (samlServiceProvider)
         saml = await createSamlClient(
           issuer,
@@ -737,6 +738,9 @@ export async function startKeycloak({ scim = false } = {}) {
         const connection = keycloakAdmin(origin, certificate, adminSecret)
         return {
           createRealm: realmFactory(origin, certificate, connection),
+          async createHttpsServer(handler: RequestListener) {
+            return createServer({ cert: certificate, key: await readFile(privateKeyPath) }, handler)
+          },
           scimTargetHost: scimPlugin?.host ?? '',
           async createScimRealm() {
             if (!scimPlugin) throw new Error('This Keycloak worker did not enable the SCIM plugin')

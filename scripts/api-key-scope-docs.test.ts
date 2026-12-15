@@ -370,6 +370,69 @@ describe('published API key scope tables', () => {
     }
   })
 
+  it.each(documents)('$path publishes recurrence scope and admission', ({ document, section }) => {
+    expect(document).toContain('a different non-null value returns `recurrence_not_supported`')
+    expect(document).toContain(
+      'Preview returns `recurrence_not_supported` while recurring booking is off.',
+    )
+    expect(document).toContain(
+      'New series requests return `recurrence_not_supported` while recurring booking is off.',
+    )
+    expect(document).toContain(
+      'While recurring booking is off, they continue to serve existing series.',
+    )
+    expect(document).toContain(
+      '| `list_booking_series` | — | `series list` | `full, read, bookings` |',
+    )
+    expect(document).toContain(
+      '| `reschedule_booking` | `seriesManageToken` | `reschedule` | `full, bookings` |',
+    )
+    expect(document).toContain(
+      '| `cancel_booking` | `seriesManageToken` | `cancel` | `full, bookings` |',
+    )
+    for (const mode of ['host', 'seriesManageToken']) {
+      expect(document).toContain(
+        `| \`get_booking_series\` | \`${mode}\` | \`series get\` | \`full, read, bookings\` |`,
+      )
+    }
+    expect(document).toContain('| `create_event_type` | — | `create-event` | `full` |')
+    expect(document).toContain('| `update_event_type` | — | `update-event` | `full` |')
+    for (const mode of ['personal', 'team']) {
+      expect(document).toContain(
+        `| \`find_available_slots\` | \`${mode}\` | \`slots\` | \`full, read, bookings\` |`,
+      )
+      expect(document).toContain(
+        `| \`preview_booking_series\` | \`${mode}\` | \`series preview\` | \`full, read, bookings\` |`,
+      )
+      expect(document).toContain(
+        `| \`create_booking_series\` | \`${mode}\` | \`series book\` | \`full, bookings\` |`,
+      )
+    }
+    if (section === 'all') {
+      expect(document).toContain(
+        '| `GET /api/v1/booking-series/manage` | Private series manage token required. Validate any supplied key. | `full, read, bookings` |',
+      )
+      expect(document).toContain('| `POST /api/v1/event-types` | Session or API key | `full` |')
+      expect(document).toContain(
+        '| `PATCH /api/v1/event-types/{id}` | Session or API key | `full` |',
+      )
+      expect(document).toContain(
+        '| `GET /api/v1/instance` | Public; no key needed | `full, read, bookings` |',
+      )
+      for (const path of ['/public/{handle}/{slug}', '/public/teams/{handle}/{slug}']) {
+        expect(document).toContain(
+          `| \`GET /api/v1${path}\` | Public or manage token; check a supplied key | \`full, read, bookings\` |`,
+        )
+        expect(document).toContain(
+          `| \`POST /api/v1${path}/series-preview\` | Public or manage token; check a supplied key | \`full, read, bookings\` |`,
+        )
+        expect(document).toContain(
+          `| \`POST /api/v1${path}/booking-series\` | Public or manage token; check a supplied key | \`full, bookings\` |`,
+        )
+      }
+    }
+  })
+
   it.each(documents)(
     '$path matches the live operation registry exactly',
     ({ document, section }) => {

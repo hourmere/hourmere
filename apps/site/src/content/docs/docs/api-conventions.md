@@ -67,6 +67,20 @@ fields are nullable; each attendee ID identifies its own row even if multiple at
 share an email address.
 Clients must tolerate absent additive fields from older servers. These fields remain
 private and are absent from public and invitee-management responses.
+
+### Calendar reply visibility
+
+`GET /api/v1/bookings/{id}` returns `attendees[].calendarReply` for each attendee. When
+calendar replies are enabled and the caller currently hosts the eligible invitation
+revision, the response also includes `calendarRepliesEnabled: true`. An attendee with a
+recorded response returns `{ status, repliedAt }`, with `accepted`, `declined`, or
+`tentative` and the trusted receipt time in UTC. The field is `null` while the feature is off,
+when a revision is unavailable, or when no response is recorded. These fields appear
+only on the host REST detail, which supports the host dashboard.
+
+中文：当前主持人可在适用的预约详情中查看每位参与者的日历回复状态和可信接收时间。功能关闭、
+邀请版本不适用或尚无回复时，`calendarReply` 为 `null`。回复状态和预约状态各自独立。
+
 ## CSV booking export
 
 `GET /api/v1/bookings/export.csv` adds an authenticated UTF-8 CSV download. Personal
@@ -113,6 +127,263 @@ states can gain new values. Booking details read by a host or by invitee manage 
 optional `payment`, with the original amount, currency and refund state. Only a host read
 includes the Stripe Dashboard link. [Paid bookings](/docs/payments).
 
+### Event-type recurrence
+
+`POST /api/v1/event-types` and `PATCH /api/v1/event-types/{id}` accept an optional
+`recurrence` object with an explicit IANA `timeZone`, a nonempty list of distinct
+`allowedPatterns` drawn from `weekly`, `fortnightly` and `monthly_weekday`, and a
+`maxOccurrences` integer from 2 to 12 (default 12). Recurrence defaults to `null`.
+On update, omission keeps the saved value and `null` clears it. The personal owner
+or a team owner/admin can write within the current organization. API keys need `full`
+scope and session writes retain the expected-organization check.
+
+Authenticated event-type responses include the saved `recurrence` or `null`.
+`GET /api/v1/instance` returns the effective `recurringBookingsEnabled` setting,
+which defaults to `false`. While admission is off, a changed non-null recurrence
+returns `400 recurrence_not_supported` with `field: "recurrence"`. Resending the
+saved configuration, clearing it and editing other fields are allowed.
+
+`GET /api/v1/public/{handle}/{slug}` and `GET /api/v1/public/teams/{handle}/{slug}`
+omit `recurrence` while admission is off or the event has no supported configuration.
+When present, it contains only `timeZone`, `allowedPatterns` and `maxOccurrences`.
+MCP `find_available_slots` and CLI `slots` use the same public metadata in `eventType`.
+One-time links omit `recurrence`.
+
+### Preview recurring bookings
+
+POST to `/api/v1/public/{handle}/{slug}/series-preview` for a personal link
+or `/api/v1/public/teams/{handle}/{slug}/series-preview` for a team link.
+Both are booking reads. You can call them anonymously or supply a valid `read`,
+`bookings` or `full` bearer key. A supplied invalid bearer returns 401.
+Preview shares the slot request limit with ordinary availability. An unlisted
+event can be previewed through its direct booking link. Team handles retain
+their exact case. Inactive or missing events return 404 when preview is enabled.
+
+Send `firstLocalStart` with a numeric UTC offset valid in the event's saved zone
+(for example `2027-02-02T09:00:00-05:00`), a `rule` with `pattern` and `count`,
+and optionally `durationMinutes`. Only `monthly_weekday` takes `ordinal`
+(1–4 or `"last"`) and ISO `weekday` (1–7). The event settings bound the
+pattern and count. Omit the duration to use the event's default.
+
+A 200 response includes the normalized rule, duration, governing time zone,
+opaque event revision, check time and every requested occurrence in order.
+Each occurrence has `available`, its local start, UTC endpoints and offset.
+A daylight-saving gap has null endpoints and offset. Treat `reason` and
+`seriesReason` as open strings and use `canBook` for whole-series availability.
+Preview places no holds and returns no host or calendar details.
+
+A valid preview request returns 400 `recurrence_not_supported` while recurring
+booking is off. A malformed request object returns 400 `invalid_request`. Invalid
+rule values, offsets or horizons return 400 `invalid_recurrence`. An unoffered length
+returns 400 `invalid_duration`. Unknown calendar readiness
+returns 409 `calendar_sync_unavailable`. A check that cannot complete safely
+(e.g. it exceeds the availability work budget) returns 503 `series_check_unavailable`.
+
+中文：两条预览 POST 都按预约读取授权，可匿名访问，提供的 Bearer 密钥必须有效。
+预览使用活动时区，按顺序返回全部日期和可用状态，不保留时段。周期预约关闭时返回
+400 `recurrence_not_supported`。日历状态无法确认时返回
+409 `calendar_sync_unavailable`。
+
+### Create recurring bookings
+
+POST to `/api/v1/public/{handle}/{slug}/booking-series` for a personal link or
+`/api/v1/public/teams/{handle}/{slug}/booking-series` for a team link. Both accept
+anonymous requests and validate any supplied bearer. Use a `bookings` or `full`
+API key to authenticate the request. An invalid key returns 401 and a `read` key returns 403.
+
+Send the ordinary invitee details, the same `firstLocalStart`, `rule` and duration
+choice as the preview request, and the full preview response as `expectedPreview`.
+Provide a fresh random `Idempotency-Key` of 1–255 printable ASCII characters for a
+new request.
+The server compares the event revision, zone, normalized rule, duration and all
+ordered occurrence dates and offsets. It checks current availability independently.
+Fields such as `checkedAt` and `available` may change without invalidating the preview.
+
+A 201 response contains the series ID, ordered occurrences with their booking IDs
+and status, and the private series `manageToken` for the booker. If the response is
+lost, replay with the same key and inputs. Exact replays return 200 with the original
+series, current occurrence bookings and `manageToken: null`. Both responses exclude
+guest and individual booking tokens. Keep the first response private.
+
+| Status | Error code | Meaning |
+| --- | --- | --- |
+| 400 | `recurrence_not_supported` | Recurring booking admission is off on the instance, or the event does not support the requested series. An exact replay can still succeed while admission is off. |
+| 400 | `invalid_recurrence` | An invalid rule, count, offset or horizon. |
+| 400 | `invalid_idempotency_key` | The request key is missing or invalid. |
+| 409 | `series_changed` | Event settings or the submitted dates differ from the current expansion. Get a new preview. |
+| 409 | `series_unavailable` | At least one occurrence or the series could not be booked. The request creates no bookings or confirmation mail. |
+| 409 | `idempotency_key_reused` | The key was used with different input. |
+| 409 | `calendar_sync_unavailable` | Cached calendar data cannot establish availability. |
+| 429 | `rate_limited` | The public booking limit or the series admission cap was reached. See `Retry-After`. |
+| 503 | `series_check_unavailable` | The availability check could not safely finish or the server could not verify anonymous admission. |
+
+Each submission uses one request from the public booking limit shared with ordinary
+booking. Only newly committed series count toward the cap of two per rolling hour
+per actor and event. REST uses the supplied API key or the existing rate-limit
+address key for anonymous requests. MCP uses the API key or OAuth consent. Replays
+and conflicts leave the admission cap unchanged.
+
+中文：两条创建 POST 可匿名调用，提供密钥时须为 `bookings` 或 `full`。使用随机
+`Idempotency-Key`，随请求提交预约人信息和完整的 `expectedPreview`。
+首次成功返回 201 和预约人的私密系列令牌。使用相同输入和密钥重放返回 200，
+其中 `manageToken` 为 `null`。所有场次必须一次性预约成功，失败时不会创建预约或排入确认邮件。
+每次提交占一次公开预约请求额度。每个调用者对同一活动一小时内最多成功创建两个系列，
+冲突和重放不占创建配额。实例关闭周期预约时，新的请求返回 400 `recurrence_not_supported`。
+若服务器无法完成可用性检查或验证匿名准入，则返回 503 `series_check_unavailable`。
+
+### Read recurring bookings
+
+- `GET /api/v1/booking-series` returns `{data, nextAfter}` for series with at least
+  one current occurrence you host in the acting organization. Results are ordered by
+  descending series ID. `limit` is 1–100 (default 50). Pass `nextAfter` as `after`
+  to continue. `nextAfter: null` means there is no next page.
+- `GET /api/v1/booking-series/{id}` returns the current occurrences you host.
+- `GET /api/v1/booking-series/manage` accepts the booker’s or guest’s private
+  `X-Series-Manage-Token` header. It returns occurrences the recipient may read,
+  without attendee lists or answers. The response is `no-store`. This route shares
+  the single-booking manage rate limit and returns `Retry-After` on 429.
+
+All three operations accept `full`, `read` and `bookings` API keys. The manage route
+can be called with the token alone. A supplied invalid bearer returns 401. The two
+detail reads return `404 series_not_found` for a missing or inaccessible series or
+capability. Existing series remain readable while admission is off. When no series
+are visible, the list returns an empty page.
+
+Detail includes `access` (`host`, `booker` or `guest`) and up to 12 `occurrences` by
+ordinal. Each occurrence retains its ordinal after a move and reports the current
+`bookingId`, start, end, status, `updatedSeparately` and `linkState` (`none`, `pending`,
+`ready` or `failed`). Hosts and bookers get the current join URL in `location` for
+a confirmed occurrence with a ready conference, including after it starts. Pending,
+failed and cancelled occurrences carry no automatic join URL. Guests get only the
+location kind for automatic Teams and `askInvitee` phone locations. Other permitted
+join links remain visible to guests and failed links appear as `none`.
+
+新系列准入关闭时，已有系列仍可读取。主持人可读取当前组织中自己主持的场次。
+预约人和访客通过 `X-Series-Manage-Token` 读取自己有权查看的场次。详情提供每场
+当前预约和会议链接状态。已确认且会议已就绪的场次，即使已经开始，主持人和预约人仍可读取
+当前链接。访客对自动 Teams 会议和向预约人收集号码的电话场次只可读取地点类型，仍可读取
+其他允许的入会链接，链接失败时状态显示为 `none`。
+
+#### Read one occurrence with a series capability
+
+For occurrence 2, send `GET /api/v1/bookings/manage?ordinal=2` with the private
+`X-Series-Manage-Token` header. The ordinal follows the current booking after a move.
+The primary booker uses the same header and ordinal on `GET /api/v1/bookings/manage/slots`, with `start`
+and `end` at most 62 days apart. Both reads use their ordinary per-address rate limits.
+Send the capability only in its header. A single-booking link uses `X-Manage-Token`.
+
+Supplying both headers returns `400 invalid_request`. A missing or unknown capability
+or an invalid, missing or inaccessible series ordinal returns `404 booking_not_found`.
+The detail response includes the selected occurrence’s `linkState` and `location`
+under the same recipient policy as series detail. A guest sees only their own attendee
+record, with empty answers. A guest requesting slots receives `404 booking_not_found`.
+
+要读取第 2 场，在 `X-Series-Manage-Token` 请求头中传入私密令牌，并在查询中传入
+`ordinal=2`。改期后仍使用原序号读取当前预约。可用时段接口还需要 `start` 和 `end`，
+范围最多 62 天。同时传入两个令牌头会返回 `400 invalid_request`。缺少或无法识别令牌，
+或系列序号缺失、无效或不可访问时，返回 `404 booking_not_found`。访客只能看到自己的
+参会信息。访客查询可改期时段时会收到 `404 booking_not_found`。
+
+### Reschedule one occurrence with a series capability
+
+The primary booker sends `POST /api/v1/bookings/manage/reschedule` with the private
+`X-Series-Manage-Token` header. The JSON body takes the new `start`, the immutable
+numeric `ordinal`, and the latest decimal-string `expectedRevision` from series detail.
+Omit `durationMinutes` to keep the booked length. For example, to move occurrence 2:
+
+```json
+{"ordinal": 2, "expectedRevision": "3", "start": "2027-03-09T11:00:00Z"}
+```
+
+Success returns the successor booking with `manageToken: null`, advances the series
+revision once and sends the ordinary occurrence reschedule notification. The ordinary
+invitee move limit, cutoff, availability checks and per-address manage rate limit apply.
+Guest capabilities and missing or inaccessible members return `404 booking_not_found`.
+A stale revision returns `409 series_changed`. When answering a pending host request,
+send its `id` as `rescheduleRequestId`. Retry a lost response with the same request ID,
+time, duration and original revision to recover the picked booking without sending another
+notification. A changed pick, replaced request or expired request returns
+`409 reschedule_request_changed`. Existing series support these moves while admission is off.
+
+预约人通过 `X-Series-Manage-Token` 请求头改期，在请求体中传入场次序号 `ordinal`、
+最新版本字符串 `expectedRevision` 和新时间 `start`。成功后该场次发送常规改期通知，
+系列版本加一，返回的新预约中 `manageToken` 为 `null`。访客改期会收到
+`404 booking_not_found`，版本过旧会收到 `409 series_changed`。回应主持人的改期请求时，
+传入 `rescheduleRequestId`。响应丢失后，使用相同请求和原版本重试可取回已改期的预约；
+更换所选时段、请求已替换或已过期时返回 `409 reschedule_request_changed`。
+
+### Cancel one occurrence with a series capability
+
+The primary booker sends `POST /api/v1/bookings/manage/cancel` with their private
+`X-Series-Manage-Token` header. The JSON body requires the stable numeric `ordinal`
+and the latest decimal-string `expectedRevision` from series detail. It also accepts
+an optional `reason` and `rescheduleRequestId`.
+
+```json
+{"ordinal": 2, "expectedRevision": "3", "reason": "I cannot attend this occurrence."}
+```
+
+Success returns the cancelled booking and advances the series revision once. The
+ordinary occurrence cancellation email, webhook, calendar updates and workflows apply
+only to that booking, including when the ordinal follows a rescheduled successor.
+The route shares the single-booking manage rate limit and works while admission is off.
+Guest capabilities, unknown capabilities and inaccessible ordinals return
+`404 booking_not_found`. Sending both manage headers returns `400 invalid_request`.
+A stale revision returns `409 series_changed`, a passed cancellation deadline returns
+`409 booking_cancel_deadline_passed`, and a started booking returns `409 booking_in_past`.
+
+To answer a pending host request by cancelling, pass its ID as `rescheduleRequestId`.
+After a lost response, retry with the same ID and original revision to recover the
+cancelled booking without repeating delivery. A picked, replaced or expired request
+returns `409 reschedule_request_changed`.
+
+预约人通过 `X-Series-Manage-Token` 请求头取消单场预约，在请求体中传入固定场次序号
+`ordinal` 和最新版本字符串 `expectedRevision`，也可填写 `reason`。成功后返回已取消的
+预约，系列版本加一，仅该场触发常规取消通知。访客会收到 `404 booking_not_found`。
+回应主持人的改期请求时传入 `rescheduleRequestId`。响应丢失后，可用同一请求 ID 和原版本
+取回已取消的预约。请求已选定新时间、已替换或已过期时返回 `409 reschedule_request_changed`。
+
+### Cancel recurring bookings
+
+- Hosts send `POST /api/v1/booking-series/{id}/cancel` for a series in the acting
+  organization. The caller must host every targeted occurrence.
+- Primary bookers send `POST /api/v1/booking-series/manage/cancel` with the private
+  `X-Series-Manage-Token` header. The capability alone is sufficient. Keep the
+  token out of URLs and the request body. Guest capabilities are read-only.
+  A missing, invalid or unauthorized capability returns `404 series_not_found`.
+
+Both routes require a fresh random `Idempotency-Key` (1–255 visible ASCII
+characters) and a JSON body with `scope` (`all` or `following`) and the latest
+series revision as a string in `expectedRevision`. Include `fromOrdinal` only
+for `following`. The immutable ordinal determines which occurrences follow,
+even after a move. An optional `reason` accepts up to 1000 characters.
+
+A successful response returns `seriesId`, the current `revision`, `replayed` and
+the visible `affected` and `unchanged` occurrences. Each entry contains its stable
+`id` and `ordinal`, current `bookingId`, times and status. Only confirmed
+occurrences that have not started can be cancelled. An empty eligible set advances
+the revision and sends no mail. Retry with identical input and key to recover the
+saved affected IDs without another cancellation or notification. The original
+revision still works for that replay. A new action at a stale revision returns
+`409 series_changed`. A key reused with different inputs returns
+`409 idempotency_key_reused`. If any selected upcoming occurrence has reached
+the booker's cancellation deadline, the whole booker request returns
+`409 booking_cancel_deadline_passed`. Hosts can cancel past that deadline.
+
+API keys need `bookings` or `full` scope. The manage route validates any supplied
+bearer, uses the ordinary manage rate limit and returns `Retry-After` on 429.
+Cancellation remains available for existing series while admission is off. The
+worker sends one cancellation summary per recipient subject to ordinary mail limits.
+After delivering a summary, it sends a separate iMIP CANCEL for each eligible
+calendar entry previously delivered to that recipient.
+
+中文：主持人可取消当前组织内自己主持的系列。预约人通过请求头
+`X-Series-Manage-Token` 取消，访客令牌只可读取。两个接口都需要新的随机
+`Idempotency-Key` 和最新的字符串形式 `expectedRevision`。选择 `all` 取消全部未开始
+的已确认场次，或用 `following` 和 `fromOrdinal` 按原始序号选择后续场次。
+空操作推进版本并且不发邮件。用相同请求和密钥重试会返回已保存的取消记录，不会重复发送。
+预约人选中的任一未开始场次已到取消截止时间时，整个请求失败。新系列准入关闭时仍可取消已有系列。
+
 ### Booking source compatibility
 
 `Booking.source` adds `"import"` to the response values `"web"`, `"embed"`, `"api"`
@@ -122,6 +393,18 @@ response enum expansion within `/api/v1`: clients with exhaustive source switche
 closed response validators must add `"import"` before reading imported bookings.
 Regenerate clients from the current OpenAPI document; do not infer write permissions
 from source attribution. Imported booking mutations return `imported_booking_read_only`.
+
+### Booking series metadata
+
+`Booking.series` is null for ordinary and imported bookings. A recurring booking returns
+`{ id, ordinal, count }` with the series UUID, the stable 1-based occurrence number and the
+original occurrence count. A reschedule keeps this metadata on both the predecessor and the
+successor. The field appears in `GET /api/v1/bookings`, `GET /api/v1/bookings/{id}`,
+`GET /api/v1/bookings/manage`, and responses that return a full booking, including
+cancellation and nested create and reschedule results.
+
+中文：普通预约和导入的预约返回 `series: null`。系列中的预约返回系列 ID、从 1 开始的
+固定场次序号和原始场次数。改期前后的预约保留相同的系列信息。
 
 ## One-time link administration
 
@@ -289,7 +572,7 @@ an invalid-input error when enforcing the same schema validation as the transpor
 
 An optional `field` string identifies a stable validation field name. Known values are
 `successRedirect`, `successRedirect.url`, `successRedirect.parameters`,
-`successRedirect.includeInviteePersonalData`, `successRedirect.allowEmbedParent` and
+`successRedirect.includeInviteePersonalData`, `successRedirect.allowEmbedParent`, `recurrence` and
 `responses.<questionId>` for a rejected routed booking answer.
 New values may appear within `/api/v1`; clients must ignore unknown values and fall back
 to the error code and optional message. The published schema is an open string, not a
@@ -393,6 +676,7 @@ A request is authenticated by one of:
 
 `GET /api/v1/instance` needs no credentials: it tells clients what the instance offers before
 anyone signs in, such as which sign-in methods are enabled (`signIn.google`, …).
+`recurringBookingsEnabled` reports whether the instance admits recurring bookings.
 `hostedSignupUrl` is the public destination for attribution and confirmation links, configured
 with `HOSTED_SIGNUP_URL` and defaulting to `https://hourmere.com`.
 Optional `privacyPolicyUrl` and `termsUrl` are this instance operator's legal-page URLs,
@@ -856,7 +1140,7 @@ response objects remain extensible for additive v1 changes.
 | `resendRetryAfterSeconds` | Remaining cooldown seconds (1–60), otherwise null. |
 
 Delivery error codes are `transport_error`, `smtp_auth`, `smtp_temporary`, `smtp_permanent`,
-`smtp_not_configured`, `mail_rate_limited`, `interrupted`, `attempts_exhausted`,
+`smtp_not_configured`, `mail_rate_limited`, `mail_suppressed`, `interrupted`, `attempts_exhausted`,
 `invitation_ineligible` and `legacy_delivery_unknown`. These are stored diagnostic
 classifications, distinct from the endpoint's HTTP errors. Accepted, canceled,
 rejected or unknown invitations cannot be resent; elevated/custom historical roles are ineligible.
@@ -966,9 +1250,10 @@ See the [full safe departure contract](https://github.com/hourmere/hourmere/blob
 
 ### Integration settings
 
-The user's own `full` API keys have the same non-credential settings access as browser sessions:
-list calendar connections/status, refresh their calendar list, choose conflict calendars,
-set/clear the writeback destination and sync a selected calendar now. They may also list
+The user's own `full` API keys can list Google and Microsoft calendar connections and status,
+refresh their calendar list, choose conflict calendars, set or clear the writeback destination
+and sync a selected calendar. CalDAV connection metadata and settings require the owner's
+browser session. API key listings omit any CalDAV writeback destination. API keys may also list
 their Zoom connections and select their own meeting-mode connection for automatic Zoom
 on personal or single-host team event types they actually host. Connections belong to the
 user across organizations; event-type writes still require the acting organization's

@@ -6,11 +6,15 @@ test('an embed without theme options keeps its light and dark computed styles', 
 }) => {
   await page.emulateMedia({ colorScheme: 'light' })
   app.setEmbedSnippet(
-    `<div data-hourmere-inline data-hourmere-url="${app.url}${app.personalPath}"></div>
+    `<div style="height: 12000px"></div>
+    <div data-hourmere-inline data-hourmere-url="${app.url}${app.personalPath}"></div>
     <script defer src="${app.url}/hourmere-embed.js"></script>`,
   )
-  await page.goto(`${app.parentUrl}/generated-embed`)
-  const frame = page.frameLocator('[data-hourmere-inline] iframe')
+  await page.goto(`${app.parentUrl}/generated-embed`, { waitUntil: 'domcontentloaded' })
+  const iframe = page.locator('[data-hourmere-inline] iframe')
+  // The widget creates a lazy iframe, so bring it into view before querying its document.
+  await iframe.scrollIntoViewIfNeeded()
+  const frame = iframe.contentFrame()
   await expect(frame.getByRole('heading', { name: 'Fixture call' })).toBeVisible()
   const root = frame.locator('html')
   const picker = frame.locator('.picker')

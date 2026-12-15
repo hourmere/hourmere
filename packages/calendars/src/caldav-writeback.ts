@@ -113,14 +113,14 @@ type Desired = {
   active: boolean
   group: boolean
 }
-function bodyFor(value: Desired, key: string, calendarId: string) {
+function bodyFor(value: Desired, key: string, calendarId: string, stamp: Temporal.Instant) {
   // Reuse the invitation generator's escaping/folding and UTC serialization. A stored
   // private copy has no scheduling METHOD, ORGANIZER or ATTENDEE (no provider emails).
   const generated = buildIcs({
     method: 'REQUEST',
     uid: value.uid,
     sequence: value.sequence,
-    stamp: Temporal.Instant.from(value.start.toISOString()),
+    stamp,
     start: Temporal.Instant.from(value.start.toISOString()),
     end: Temporal.Instant.from(value.end.toISOString()),
     summary: value.title,
@@ -312,10 +312,11 @@ async function reconcile(
         .executeTakeFirst()
   if (mapping && mapping.external_event_id !== resourceUrl) throw new CalDavError('conflict')
   if (!value.active && mapping?.etag === null) return
-  const body = bodyFor(value, deps.encryptionKey, calendarId)
   let etag: string | null = null
   if (value.active) {
     if (mapping?.etag === null) throw new CalDavError('conflict')
+    const stamp = Temporal.Instant.fromEpochMilliseconds((deps.now ?? Date.now)())
+    const body = bodyFor(value, deps.encryptionKey, calendarId, stamp)
     const found = await deps.client.get(credentials, query, signal)
     if (found && same(found.body, body)) etag = found.etag
     else {
@@ -578,20 +579,22 @@ export async function writeCalDavBooking(
           await trx
             .updateTable('calendar_connections')
             .set({
-              last_error:
-                failure.code === 'unauthorized'
-                  ? 'needs_reauth'
-                  : failure.code === 'forbidden'
-                    ? 'permissions_missing'
-                    : 'provider_unavailable',
-              ...(failure.code === 'unauthorized' ? { status: 'needs_reauth' } : {}),
+              last_error: failure.requiresReconnect
+                ? 'needs_reauth'
+                : failure.code === 'forbidden'
+                  ? 'permissions_missing'
+                  : 'provider_unavailable',
+              ...(failure.requiresReconnect ? { status: 'needs_reauth' } : {}),
             })
             .where('id', '=', connection.id)
             .execute()
           return failure
         }
       })
-      if (failure && (!failed || ['unauthorized', 'forbidden', 'conflict'].includes(failed.code)))
+      if (
+        failure &&
+        (!failed || failed.requiresReconnect || ['forbidden', 'conflict'].includes(failed.code))
+      )
         failed = failure
     } catch (error) {
       failed = sanitized(error)

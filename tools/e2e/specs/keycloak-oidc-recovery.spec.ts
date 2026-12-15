@@ -6,13 +6,12 @@ import { sql } from 'kysely'
 import {
   button,
   clickPrivate,
+  completeOidcLogin,
   expectSession,
   fillPrivate,
   returnPath,
-  signInAtKeycloak,
-  signInUrl,
+  signInThroughOidc,
   signOut,
-  submitKeycloakLogin,
 } from '../keycloak/browser.ts'
 import { expect, type KeycloakFixture, test } from '../keycloak/fixture.ts'
 import {
@@ -87,7 +86,7 @@ test.describe('break-glass provider repair', () => {
       ),
     ])
     try {
-      await submitKeycloakLogin(popup, app, app.idp.linked.username)
+      await completeOidcLogin(popup, app)
       await expect.poll(() => popup.url() === `${app.url}/app/settings`).toBe(true)
     } finally {
       await popup.close()
@@ -105,9 +104,7 @@ test.describe('break-glass provider repair', () => {
 
     await signOut(page, app)
     await context.clearCookies()
-    await page.goto(signInUrl(app))
-    await signInAtKeycloak(page, app)
-    await expectSession(page, app, app.linkedUserId, false)
+    await signInThroughOidc(page, app)
     expect(app.tokenExchanges()).toEqual(['issued', 'issued'])
   })
 })

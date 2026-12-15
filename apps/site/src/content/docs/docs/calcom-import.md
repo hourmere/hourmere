@@ -59,3 +59,11 @@ changes require a new difference preview; they do not reschedule or cancel local
 Imported bookings cannot be moved, cancelled or repaired through normal booking actions.
 Reconnect calendars and conferences separately and review each draft before activation.
 The operator guide documents bounded selections, privacy requirements and safe refusal codes.
+
+A Cal.com event with a `recurringEvent` setting carries the `event_recurring` activation
+blocker. Its draft stays inactive until the owner reviews it for activation. The importer
+does not map Cal.com recurrence rules to Hourmere. Materialized series occurrences remain
+independent, read-only imported bookings, and require the source owner's
+`recurringOccurrencesComplete` decision. Once the draft is activated, its owner can
+explicitly set a supported [Hourmere recurrence rule](/docs/recurring-bookings) when the
+instance allows new series.

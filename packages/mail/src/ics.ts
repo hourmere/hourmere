@@ -5,6 +5,14 @@ import { type MeetingLocation, meetingLocationText, teamsMeetingNotice } from '.
 import { mailMessage } from './catalogue.ts'
 import type { MailAttachment } from './index.ts'
 
+export {
+  type ItipPartstat,
+  type ItipReply,
+  type ItipReplyIgnoreReason,
+  type ItipReplyResult,
+  parseItipReply,
+} from './itip-reply.ts'
+
 /** Public guidance only: calendar entries may be shared, so they never get manage links. */
 export function calendarResponseDescription(
   role: 'invitee' | 'host' | 'guest',

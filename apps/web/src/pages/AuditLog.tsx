@@ -78,6 +78,7 @@ export const AUDIT_ACTIONS: readonly (readonly [MessageKey, readonly string[]])[
       'scim_token.revoked',
       'scim_user.created',
       'scim_user.claimed',
+      'scim_user.claim_renewed',
       'scim_membership.added',
       'scim_membership.removed',
       'scim_membership.suspended',

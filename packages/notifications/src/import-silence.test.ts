@@ -26,6 +26,7 @@ const {
 }: typeof import('./scheduled.ts') = await import(moduleFor('scheduled.ts'))
 const NOW = Temporal.Instant.from('2030-11-03T12:00:00Z')
 const START = NOW.add({ hours: 72 })
+const MAIL_FROM = 'calendar@sender.example.test'
 const SNAPSHOT = {
   version: 1,
   executionMode: 'configurable',
@@ -80,6 +81,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       deps = {
         db,
         mailer: {
+          senderEmail: MAIL_FROM,
           send: async (message) => {
             sent.push(message)
           },
@@ -121,6 +123,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
         .selectAll()
         .where('booking_id', '=', bookingId)
         .execute()
+    const calendarIdentity = () =>
+      db
+        .selectFrom('bookings')
+        .select(['ical_organizer_email', 'calendar_reply_eligible', 'calendar_reply_token_digest'])
+        .where('id', '=', bookingId)
+        .executeTakeFirstOrThrow()
 
     it('notification enqueue creates no immediate or scheduled artifacts', async () => {
       const q = queue()
@@ -157,8 +165,29 @@ describe.skipIf(!process.env.DATABASE_URL)(
         await sendBookingNotification(deps, bookingId, kind)
         expect(sent).toEqual([])
         expect(await receipts()).toEqual([])
+        expect(await calendarIdentity()).toEqual({
+          ical_organizer_email: null,
+          calendar_reply_eligible: false,
+          calendar_reply_token_digest: null,
+        })
       },
     )
+    it('keeps a preexisting MAIL_FROM organizer without sending an invitation', async () => {
+      await db
+        .updateTable('bookings')
+        .set({ ical_organizer_name: 'Calendar', ical_organizer_email: MAIL_FROM })
+        .where('id', '=', bookingId)
+        .execute()
+      const newerSender = { ...deps.mailer, senderEmail: 'updated@sender.example.test' }
+      await sendBookingNotification({ ...deps, mailer: newerSender }, bookingId, 'confirmed')
+      expect(sent).toEqual([])
+      expect(await receipts()).toEqual([])
+      expect(await calendarIdentity()).toEqual({
+        ical_organizer_email: MAIL_FROM,
+        calendar_reply_eligible: false,
+        calendar_reply_token_digest: null,
+      })
+    })
     it('sendOnce cannot mint manage links or send follow-up through a stale worker', async () => {
       const compose = vi.fn(() => ({
         to: 'synthetic@example.com',
