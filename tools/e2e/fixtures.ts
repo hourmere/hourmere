@@ -37,6 +37,7 @@ import { validateSuccessRedirect } from '../../packages/scheduling/src/success-r
 import { createFixtures, testContext } from '../../packages/scheduling/src/testing.ts'
 import { scanWaitlists } from '../../packages/scheduling/src/waitlist-discovery.ts'
 import { seedAnalyticsHistory } from './analytics-data.ts'
+import { createAuditAssets } from './audit-assets.ts'
 import {
   AUDIT_BOOKING_END,
   AUDIT_BOOKING_START,
@@ -781,8 +782,13 @@ export const test = base.extend<{
       app = await startApp(appListener, ssoOptOut)
       let externalRequests = 0
       let authorization: string | undefined
+      const auditAssets =
+        uiAudit && ['layout', 'a11y', 'pseudo-layout'].includes(process.env.HOURMERE_UI_SUITE ?? '')
+          ? createAuditAssets(url)
+          : undefined
       await context.route('**/*', async (route) => {
         const requestUrl = new URL(route.request().url())
+        if (auditAssets && (await auditAssets(route, requestUrl))) return
         const origin = requestUrl.origin
         if (origin === url || origin === parentUrl)
           await route.continue({
