@@ -369,9 +369,12 @@ generation boundary retain the existing interface.
 
 - [x] Align the event types, routing forms and workflows pages with effective permissions.
   Cover custom-granted Members, affected Admins awaiting renewal, and fixed-role UI compatibility.
-- [ ] Rehearse disabling the instance runtime switch after use. Verify that browser renewal
+- [x] Rehearse disabling the instance runtime switch after use. Verify that browser renewal
   returns `404 custom_roles_disabled` while it is off and that members with an
   authorization generation greater than 1 can renew after the operator turns it back on.
+  The [PostgreSQL acceptance test](../apps/server/src/custom-roles-acceptance.test.ts)
+  uses the same session through assignment, promotion while off and explicit renewal
+  after re-enabling. Audit access stays denied until renewal succeeds.
 
 ## Test plan for the implementation
 

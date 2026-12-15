@@ -68,46 +68,49 @@ describe.skipIf(!databaseUrl)('custom roles across REST, API keys, MCP OAuth and
     database.pool.options.max = 8
     db = createDb(database.pool)
     authPool = createAuthPool(database.url, signup)
-    auth = createAuth({
+    const runtimeAuth = (customRolesEnabled: boolean) =>
+      createAuth({
+        db,
+        pool: authPool,
+        baseURL: publicUrl,
+        secret,
+        signup,
+        mailer: { send: async () => expect.unreachable('Role acceptance sends no mail') },
+        mcpOAuth: true,
+        mcpMetadataFetcher: async (url) =>
+          String(url) === clientId
+            ? Response.json({
+                client_id: clientId,
+                client_name: 'Synthetic connector',
+                redirect_uris: [redirectUri],
+                grant_types: ['authorization_code', 'refresh_token'],
+                response_types: ['code'],
+                token_endpoint_auth_method: 'none',
+              })
+            : new Response(null, { status: 404 }),
+        ssoCapabilities: capabilities,
+        customRolesEnabled,
+      })
+    auth = runtimeAuth(true)
+    const offAuth = runtimeAuth(false)
+    const routeOptions = {
       db,
-      pool: authPool,
-      baseURL: publicUrl,
-      secret,
-      signup,
-      mailer: { send: async () => expect.unreachable('Role acceptance sends no mail') },
-      mcpOAuth: true,
-      mcpMetadataFetcher: async (url) =>
-        String(url) === clientId
-          ? Response.json({
-              client_id: clientId,
-              client_name: 'Synthetic connector',
-              redirect_uris: [redirectUri],
-              grant_types: ['authorization_code', 'refresh_token'],
-              response_types: ['code'],
-              token_endpoint_auth_method: 'none',
-            })
-          : new Response(null, { status: 404 }),
-      ssoCapabilities: capabilities,
-      customRolesEnabled: true,
-    })
+      publicUrl,
+      ...capabilities,
+      mcpAuth: auth,
+      workflowsEnabled: true,
+      routingFormsEnabled: true,
+      routingSecret: secret,
+      socialProviders: {},
+      invitationMailLimits: { secret },
+    }
     app = createApp({
       checkDb: async () => {},
       authHandler: auth.handler,
       resolveCaller: createCallerResolver({ auth, db, customRolesEnabled: true }),
       teamPermissionsDb: db,
       publicUrl,
-      routes: productRoutes({
-        db,
-        publicUrl,
-        ...capabilities,
-        mcpAuth: auth,
-        customRolesEnabled: true,
-        workflowsEnabled: true,
-        routingFormsEnabled: true,
-        routingSecret: secret,
-        socialProviders: {},
-        invitationMailLimits: { secret },
-      }),
+      routes: productRoutes({ ...routeOptions, customRolesEnabled: true }),
       ssoTeamReads: { db, capabilities },
       mcp: mcpEndpoint({
         tools: productTools({ db, publicUrl }),
@@ -119,8 +122,9 @@ describe.skipIf(!databaseUrl)('custom roles across REST, API keys, MCP OAuth and
     })
     runtimeOff = createApp({
       checkDb: async () => {},
-      authHandler: auth.handler,
-      resolveCaller: createCallerResolver({ auth, db }),
+      authHandler: offAuth.handler,
+      resolveCaller: createCallerResolver({ auth: offAuth, db }),
+      routes: productRoutes({ ...routeOptions, mcpAuth: offAuth }),
       teamPermissionsDb: db,
       publicUrl,
       ssoTeamReads: { db, capabilities },
@@ -185,10 +189,11 @@ describe.skipIf(!databaseUrl)('custom roles across REST, API keys, MCP OAuth and
     headers: NonNullable<RequestInit['headers']>,
     method = 'GET',
     body?: Record<string, unknown>,
+    target = app,
   ): Promise<Response> {
     const requestHeaders = new Headers(headers)
     if (body !== undefined) requestHeaders.set('content-type', 'application/json')
-    return app.request(new URL(path, publicUrl), {
+    return target.request(new URL(path, publicUrl), {
       headers: requestHeaders,
       method,
       ...(body !== undefined && { body: JSON.stringify(body) }),
@@ -653,6 +658,32 @@ describe.skipIf(!databaseUrl)('custom roles across REST, API keys, MCP OAuth and
       data: update,
     })
 
+    // The same user belongs to both teams. Neither the grant nor the target can cross teams.
+    expect(toolError((await rpc(otherKey.key, 'set_branding', update)).result)).toMatchObject({
+      error: 'insufficient_role',
+    })
+    await expect(cli(otherKey.key, ['branding', 'set'], update)).resolves.toMatchObject({
+      code: 1,
+      error: { error: 'insufficient_role' },
+    })
+    const otherEvent = {
+      id: await createFixtures(db).eventType(otherTeam.id, null, {
+        hosts: [{ userId: f.member.id }],
+        isActive: false,
+      }),
+    }
+    await expect(cli(otherKey.key, ['event'], otherEvent)).resolves.toMatchObject({
+      code: 0,
+      data: otherEvent,
+    })
+    expect(
+      toolError((await rpc(freshGrant.access_token, 'get_event_type', otherEvent)).result),
+    ).toMatchObject({ error: 'event_type_not_found' })
+    await expect(cli(full.key, ['event'], otherEvent)).resolves.toMatchObject({
+      code: 1,
+      error: { error: 'event_type_not_found' },
+    })
+
     const bookingId = await createFixtures(db).booking(
       f.team.id,
       [f.owner.id],
@@ -774,6 +805,41 @@ describe.skipIf(!databaseUrl)('custom roles across REST, API keys, MCP OAuth and
     ).toBe(1)
     const unchanged = await request(branding, f.ownerBrowser.headers)
     expect(await unchanged.json()).toMatchObject(update)
+  })
+
+  it('blocks browser renewal while the instance runtime switch is off and recovers after re-enabling', async () => {
+    const f = await fixture()
+    await changeMode(f.ownerBrowser, true, 0)
+    await assignCoordinator(f)
+    const { headers } = f.memberBrowser
+    await renewBrowser(f.memberBrowser, 2, 1)
+    expect((await request(branding, headers)).status).toBe(200)
+
+    // Keep the database policies and session intact across both runtime configurations.
+    expect((await request(branding, headers, 'GET', undefined, runtimeOff)).status).toBe(403)
+    const promotion = await request(
+      '/api/auth/organization/update-member-role',
+      f.ownerBrowser.headers,
+      'POST',
+      { organizationId: f.team.id, memberId: f.memberId, role: 'admin' },
+      runtimeOff,
+    )
+    expect(promotion.status).toBe(200)
+    const audit = '/api/v1/audit-events'
+    expect((await request(audit, headers, 'GET', undefined, runtimeOff)).status).toBe(403)
+    const disabled = await request(
+      `${teamPath(f.team.id)}/permissions/renew`,
+      headers,
+      'POST',
+      { expectedGeneration: 3, expectedTeamEpoch: 1, expectedMasterEpoch: 1 },
+      runtimeOff,
+    )
+    expect(disabled.status).toBe(404)
+    expect(await disabled.json()).toEqual({ error: 'custom_roles_disabled' })
+
+    expect((await request(audit, headers)).status).toBe(403)
+    await renewBrowser(f.memberBrowser, 3, 1)
+    expect((await request(audit, headers)).status).toBe(200)
   })
 
   it('keeps newly acquired Admin authority behind renewal and key replacement after native promotion', async () => {
