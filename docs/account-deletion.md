@@ -1,0 +1,171 @@
+# Account and team deletion
+
+Proposed contract for Cloud and self-hosted installations. References describe the
+baseline at `f5108186`. The numbered rows below are acceptance requirements.
+
+**Deadline.** [Terms](../apps/site/src/pages/terms.astro#L146) (lines 146–149)
+give us 30 days to delete Customer Data except required legal records, then at most
+30 more for backups. [Privacy](../apps/site/src/pages/privacy.astro#L691)
+(lines 691–730) describes email requests, team admission exceptions and roughly
+five weeks of backups today. Before enabling deletion, align both notices and
+shorten backup rotation. Keep the separate privacy-request channel.
+
+## Who can start or stop deletion?
+
+**A1 · Self only.** Accept a same-origin browser POST from the verified account
+holder after fresh sign-in or single-use confirmation at the existing verified
+mailbox. Bind proof to actor, session, target, action and preview revision, expire
+after ten minutes and consume inside the write transaction. GET only displays
+the warning. Reject API keys, OAuth/MCP, impersonation and stale proofs. Follow
+`apps/server/src/sso-fresh-proof.ts:133–148,212–228`. Show the irreversible
+effects, UTC deadline and export option before confirmation.
+
+**A2 · Ownership.** Include the personal organization automatically
+(`packages/auth/src/organizations.ts:75–83`). Lock affected organizations in ID
+order, recheck effective memberships and reject if any team would lose its last
+active owner or required SSO recovery owner. Exclude pending accounts. Apply the
+same check to concurrent role changes and departures. Follow
+`docs/data-model.md:1944–1967`, `packages/auth/src/team-owner-continuity.ts:5–19`
+and `packages/auth/src/sso-recovery-membership.ts:149–163`. Offer the existing
+transfer flow where enabled. Only recipient acceptance counts
+(`apps/server/src/ownership-transfer.ts:621–667`). Otherwise delete the team
+first. Require completed purge because a pending team can still return. Never
+quietly promote another member.
+
+**T1 · Team only.** Keep native deletion closed
+(`packages/auth/src/organization-context.ts:88–95`). Require the active team's
+verified owner, including on retry. Admins and custom roles cannot substitute.
+First confirm the exact current slug and preview of member, booking and integration
+impact. Then approve a separate, explicitly destructive action with fresh mailbox
+proof or enforced SSO step-up per `docs/team-ownership-transfer.md:66–79`.
+Recheck role, target and preview under lock. Invalidate stale previews.
+Notify each member privately of request, deadline, consequences and subsequent
+cancellation. Provide a receipt for checking completion without retaining a
+mailing list. Leave personal spaces and unrelated teams accessible.
+
+**P1 · One clock.** Commit a unique open request per subject, random generation,
+database instant T, deadline D = T + 720 elapsed hours, access barrier and durable
+work intents atomically. A replay returns the original deadline without repeating
+work. State moves from active to pending, then either back to active or through
+purging to purged. During pending allow only status, cancellation, required
+notices, cleanup and financial settlement for that subject.
+
+For account recovery send a new, rate-limited one-use mailbox challenge that
+authorizes only an explicit cancel POST. Give identical public responses for
+unknown addresses. For teams, bind recovery to the request instead of an active
+team selection. Require an owner at T who still holds that membership and a live
+account, with fresh T1 proof. Allow SSO solely for this challenge. Under the
+same request row lock check generation, proof and database wall time **after**
+waiting. Cancel only while pending and before D. At or after D only purge may
+claim the row, even if the worker is late. A stale worker must stop after cancel.
+Require new sign-in and reconnection. Restore eligible configuration as unpublished,
+revalidate memberships and require explicit republication. Revoked keys, invitations and discarded jobs stay inactive. Meeting
+cancellations and refund obligations stand.
+
+## What stops at T?
+
+**A3 · Account boundary.** Revoke all sessions, sign-in links, API keys, OAuth
+codes, access and refresh grants, consents, MCP access, SSO proofs and delegations.
+Logout alone misses offline grants (`packages/auth/src/mcp-oauth.ts:558–578`).
+Deny issuance, refresh, signup collisions and personal-space bootstrap before
+`packages/auth/src/index.ts:548–566`. Suspend team membership and host eligibility,
+retire outstanding transfers and invitations issued by the user, and deactivate
+affected event types and routing destinations. Adapt the safeguards in
+`packages/auth/src/team-member-removal.ts:67–153` and `docs/notifications.md:3–12`.
+The removal endpoint excludes self-removal. Keep surviving teams' own credentials and resources.
+
+**T2 · Team boundary.** Clear active team selections. Revoke team delegations
+and team OAuth/MCP grants (`packages/db/migrations/0016_mcp_oauth.sql:60–66`).
+Freeze membership, invites, transfers, provisioning, directory sync and ordinary
+SSO login. Revoke SCIM tokens, invalidate login attempts, retain domain claims
+until purge and respect approved mapping detach procedures
+(`packages/auth/src/scim-tokens.ts:211–237`,
+`apps/server/src/routes/scim-team-mappings.ts:129–140`,
+`docs/data-model.md:1228–1260`). Require unlink before accepting deletion where
+needed. Purge mappings, team admission records, provider secrets, links and claims
+with the team. Hold the current slug through pending, release at successful purge
+under the folded slug lock. Existing rename holds expire on their original
+90-day clock, without redirecting old links or transferring access
+(`packages/db/migrations/0194_team_slug_reservations.sql:60–88`).
+
+**S1 · Both scopes.** Return ordinary unavailable responses for public pages,
+embeds, logos, polls, routing forms and booking links. Disable event types,
+workflows, reminders, waitlists, webhooks and retries. For team deletion clean up only
+team events, preserving members' connections. On account deletion stop sync and disconnect
+the user's calendars and conferences (`packages/db/migrations/0002_scheduling.sql:21–23`,
+`packages/db/migrations/0022_zoom_connections.sql:3–5`). Pin cleanup targets first.
+Isolate departing users’ credentials for bounded cleanup only, then destroy
+them even on failure. Report
+unresolved external copies honestly (`packages/db/migrations/0204_departure_handoff_calendar_cleanup.sql:1–15`,
+`apps/site/src/pages/privacy.astro:424–437,621–622,722–725`).
+Check the barrier on reads, at write commit and immediately before dispatch,
+including leased jobs. Invalidate old generations on recovery. Drain in-flight
+sends where possible. Already delivered copies cannot be recalled. Filter by
+subject, never unschedule a shared queue (`packages/jobs/src/index.ts:452–474`,
+`docs/data-model.md:1138–1146,1457–1470,2324–2335`).
+
+**S2 · Meetings.** At T freeze the affected set. Cancel future locally managed
+personal bookings, every future team booking for a deleted team, and surviving
+team meetings still requiring the departing host. Respect completed handoffs.
+Leave unrelated seats and reassigned meetings intact. Process each occurrence
+and seat under existing locks. Do not cancel past or started meetings. For imports,
+remove local copies in scope and direct hosts to the source system. Expire unpaid
+holds, reconcile uncertain payments separately and record required refunds once.
+Never bypass payment verification or promise a successful refund.
+
+Use the cancellation transaction in `packages/scheduling/src/bookings.ts:1300–1319,1343–1420,3346–3377`
+with mandatory outbox delivery. Send each affected invitee and guest a private
+cancellation with calendar update where applicable, without disclosing deletion.
+Deduplicate by booking, transition and recipient. Respect suppression, surface
+failed delivery and retry transient errors within the window. Complete committed
+cancellation intents even after recovery. A matching attendee email alone grants
+no authority to cancel another host's meeting.
+
+## What survives?
+
+| Row | Purge decision | Baseline evidence |
+| --- | --- | --- |
+| P2 · Owned data | Delete profile, auth identities, memberships, personal or deleted team configuration, logo bytes and caches, scheduling data, bookings and attendees, answers, messages, tokens, provider state, exports, payloads and job copies. Remove indirect copies in snapshots, receipts and logs too. | `packages/db/migrations/0001_auth.sql:9–19`, `packages/db/migrations/0063_organization_branding.sql:1–15`, `docs/data-model.md:2480,2924,2954–2977` |
+| P3 · Other controllers | Keep other hosts' attendee records under their control. Unlink account references and route invitee erasure requests to the host. In surviving teams replace departed host identity and display snapshots with a non-linkable “Deleted host” marker. Preserve the missing-host restriction through a dedicated migration path. Keep team admission records until that team is deleted. | `apps/site/src/pages/privacy.astro:666–671,699–700`, `packages/db/migrations/0002_scheduling.sql:200–229,251–254,288–296`, `packages/db/migrations/0019_required_booking_hosts.sql:1–21` |
+| P4 · Money | Detach restrictive booking references before deletion. Keep isolated amount, currency, provider and deduplication IDs, dates and status for unresolved settlement or mandatory accounting only. No booking content. Record basis and expiry, erase upon resolution or legal expiry. Escalate unresolved cases before D. Reconciliation alone cannot extend personal data retention. | `packages/db/migrations/0124_payment_checkout_attempts.sql:3–16`, `packages/db/migrations/0190_payment_refund_obligations.sql:1–24`, `docs/data-model.md:2677–2694` |
+| P5 · Abuse prevention | Preserve suppression across re-registration using a keyed normalized mailbox digest and reason in place of plaintext, restricted to suppression checks. Treat digests as pseudonymous. Preserve replay protection and existing shorter send-limit expiry. | `packages/db/migrations/0211_mail_feedback.sql:9–28`, `apps/site/src/pages/privacy.astro:707–709`, `docs/data-model.md:2881–2888` |
+| P6 · Audit | Add a privileged erasure path for historical actor, target, identifier and detail fields, preserving anonymous facts under existing retention including the 30-day floor. Keep lifecycle events for request, cancel, claim, failure and completion with random receipt, scope kind, action, time, actor class, counts and bounded outcome only. Destroy subject mappings. No names, mailbox hashes, raw IDs, IPs or free text. | `docs/audit-log.md:390–393,477–506`, `packages/db/migrations/0194_team_slug_reservations.sql:95–98` |
+
+**P7 · Deadline and recovery.** A batch starting on day 30 cannot guarantee
+erasure by D. During pending move recoverable in-scope data into encrypted
+quarantine with a per-request key expiring at D outside database backups.
+Prepare anonymised replacements and detach retained rows before D. Apply the
+same expiry to late writes and recovery material. On timely cancel atomically
+protect the key from expiry before acknowledging recovery. Require a key service
+that serializes this decision with P1. Verify irreversible key loss at D, then
+reclaim unreadable bytes. Block rollout until expiry, restore and backup bounds
+are demonstrated on both deployment types.
+
+Use a scheduled scanner plus durable phase and primary-key cursor. Claim due
+requests with skip-locked leases, fence retries by generation and lease, commit
+bounded child-first batches with checkpoints, then remove organization and user
+roots last. Deduplicate external effects. Retry crashes and expired leases, alert
+on stalled preparation, missed deadlines or residual data, never mark partial
+work complete. Keep a restricted restore exclusion list outside backups until
+the last affected backup expires. Replay it before reopening restored systems,
+including queues. Never restore destroyed keys.
+
+**O1 · Emergency operations.** Ship the same local operator CLI for both modes.
+Allow inspection by receipt, dry-run counts, retry and resume. For verified
+lockout cases require two operators and explicit target confirmation to initiate
+or cancel through the same service with equivalent identity and ownership checks.
+Audit operator actions per P6. No early purge, deadline override, direct SQL,
+secret output or changes to feature switches.
+
+## Implementation cards and release checks
+
+| Card | Required rows and acceptance | Reserved migration |
+| --- | --- | --- |
+| Account deletion | A1–A3, P1, S1–S2. Test stale proof, concurrent last-owner exits, offline grants, cross-team isolation and recovery. | 0215 shared lifecycle, barriers and work intents |
+| Team deletion | T1–T2, A2, P1, S1–S2. Test owner demotion between confirmations, SCIM/SSO isolation, notices and slug reuse. | 0216 team dependencies and recovery bindings |
+| Purge job and operator CLI | P1–P7, O1, S1–S2, T2. Test deadline races, worker crashes, replay, financial and audit preservation, suppression, restore and residual scans. | 0217 quarantine, retention constraints and checkpoints |
+| UI, docs and acceptance | All rows. Exercise both deployments end to end in English and zh-CN, including blocked transfer, irreversible effects, cancellation, expiry and provider failures. Align privacy, terms, backup runbook and operator guidance before release. | None |
+
+Numbers reserved after `packages/db/migrations/0214_calendar_reply_worker.sql:1`.
+Ship each migration with catalog expectations and constraint coverage
+(`CONTRIBUTING.md:187–205`). Keep entry points off until all four cards pass.
