@@ -30,6 +30,7 @@ import {
   getPublicBrandPrimaryColor,
   type PublicBranding,
   personalPagePublished,
+  teamPagePublished,
 } from './branding.ts'
 import {
   automaticMeet,
@@ -240,6 +241,9 @@ async function findPersonalEventType(
     .where(
       sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='account' AND subject_id=p.user_id::text)`,
     )
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='organization' AND subject_id=et.organization_id::text)`,
+    )
     .where('et.is_active', '=', true)
     .where('et.deleted_at', 'is', null)
   if (options.listedOnly) query = query.where('et.is_hidden', '=', false)
@@ -441,6 +445,9 @@ function activeTeamEvents(db: Db) {
   return db
     .selectFrom('event_types as et')
     .where('et.owner_user_id', 'is', null)
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='organization' AND subject_id=et.organization_id::text)`,
+    )
     .where('et.is_active', '=', true)
     .where('et.deleted_at', 'is', null)
     .where((eb) =>
@@ -784,6 +791,10 @@ export async function getPublicTeam(
       ).as('events'),
     )
     .where('o.id', 'in', allowedIds)
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='organization' AND subject_id=o.id::text)`,
+    )
+    .where(teamPagePublished())
     .where('o.slug', '=', handle)
     .where('o.id', 'not in', (eb) =>
       eb.selectFrom('personal_organizations').select('organization_id'),
@@ -887,6 +898,9 @@ export async function getPublicHost(
       'et.locations',
     ])
     .where('et.owner_user_id', '=', profile.user_id)
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='organization' AND subject_id=et.organization_id::text)`,
+    )
     .where('et.is_active', '=', true)
     .where('et.is_hidden', '=', false)
     .where('et.deleted_at', 'is', null)

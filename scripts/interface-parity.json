@@ -1,5 +1,25 @@
 {
   "getBookingActivity": { "mcp": "get_booking_activity", "cli": "booking-activity" },
+  "previewTeamDeletion": {
+    "exemption": "browser-session-only",
+    "reason": "Team deletion and receipt recovery require a live browser session and interactive owner approval for changes."
+  },
+  "challengeTeamDeletion": {
+    "exemption": "browser-session-only",
+    "reason": "Team deletion and receipt recovery require a live browser session and interactive owner approval for changes."
+  },
+  "requestTeamDeletion": {
+    "exemption": "browser-session-only",
+    "reason": "Team deletion and receipt recovery require a live browser session and interactive owner approval for changes."
+  },
+  "cancelTeamDeletion": {
+    "exemption": "browser-session-only",
+    "reason": "Team deletion and receipt recovery require a live browser session and interactive owner approval for changes."
+  },
+  "getTeamDeletionStatus": {
+    "exemption": "browser-session-only",
+    "reason": "Team deletion and receipt recovery require a live browser session and interactive owner approval for changes."
+  },
   "previewAccountDeletion": {
     "exemption": "browser-session-only",
     "reason": "Only the verified account holder in their original browser session may start deletion."

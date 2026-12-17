@@ -182,6 +182,7 @@ export {
   type SsoDelegationSummary,
 } from './sso-delegation-summaries.ts'
 export { requireTeamSeats } from './team-entitlements.ts'
+export { freezeTeamAccess, TeamMappingDetachRequiredError } from './team-freeze.ts'
 export {
   checkTeamManagementAccess,
   checkTeamManagementMembership,

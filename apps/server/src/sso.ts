@@ -4,6 +4,13 @@ import { DomainError } from '@hourmere/scheduling'
 
 export const USE_SSO_RECOVERY = 'useSsoRecovery'
 export const SCIM_MAPPING_CONSENT = 'approveScimTeamMapping'
+export const REQUEST_TEAM_DELETION = 'requestTeamDeletion'
+export const CANCEL_TEAM_DELETION = 'cancelTeamDeletion'
+
+export function isTeamDeletionProofOperation(operation: string | null) {
+  return operation === REQUEST_TEAM_DELETION || operation === CANCEL_TEAM_DELETION
+}
+
 export const CREATE_OWNERSHIP_TRANSFER = 'createOwnershipTransfer'
 export const CONFIRM_OWNERSHIP_TRANSFER = 'confirmOwnershipTransfer'
 
@@ -25,6 +32,7 @@ export function isCustomRoleProofOperation(operation: string | null) {
 }
 
 export interface SsoCapabilities {
+  readonly accountDeletionEnabled?: boolean | undefined
   readonly ssoOidcEnabled: boolean
   readonly ssoSamlEnabled: boolean
   /** The effective provisioning capability, or absent if this service was built without it. */

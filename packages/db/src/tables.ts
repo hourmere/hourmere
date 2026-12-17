@@ -790,6 +790,7 @@ export interface DeletionWork {
   completed_at: Timestamp | null;
   generation: string;
   kind: string;
+  linked_team_generation: Generated<string | null>;
   payload: Generated<Json>;
   target_id: string;
 }
@@ -1971,6 +1972,12 @@ export interface TeamCustomRolePolicies {
   policy_epoch: Generated<number>;
 }
 
+export interface TeamDeletionOwners {
+  generation: string;
+  member_id: string;
+  user_id: string;
+}
+
 export interface TeamMemberAuthorizations {
   fixed_policy_version: Generated<number>;
   fixed_role: string | null;
@@ -2412,6 +2419,7 @@ export interface DB {
   team_booking_bulk_request_limits: TeamBookingBulkRequestLimits;
   team_credential_authorizations: TeamCredentialAuthorizations;
   team_custom_role_policies: TeamCustomRolePolicies;
+  team_deletion_owners: TeamDeletionOwners;
   team_member_authorizations: TeamMemberAuthorizations;
   team_slug_reservations: TeamSlugReservations;
   waitlist_candidates: WaitlistCandidates;

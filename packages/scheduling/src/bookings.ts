@@ -518,6 +518,9 @@ async function findReplay(
     .select(['id', 'idempotency_fingerprint', 'success_redirect'])
     .where('payment_hold_expires_at', 'is', null)
     .where('organization_id', '=', scope.organizationId)
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='organization' AND subject_id=bookings.organization_id::text)`,
+    )
     .where('api_key_id', scope.apiKeyId === null ? 'is' : '=', scope.apiKeyId)
     .where(
       'oauth_consent_id',
@@ -2799,6 +2802,9 @@ async function groupCapabilityMoveReplay(
     .selectFrom('group_booking_move_receipts as r')
     .select(['r.fingerprint', 'r.result_booking_id'])
     .where('r.authority_kind', '=', 'capability')
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='organization' AND subject_id=r.organization_id::text)`,
+    )
     .where('r.authority_hash', '=', groupMoveCapabilityAuthorityDigest(hash, origin))
     .where('r.request_key', '=', input.idempotencyKey)
     .where((eb) =>

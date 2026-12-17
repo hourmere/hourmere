@@ -29,6 +29,10 @@ const fixedOutsideV1: ReadonlySet<string> = new Set([
   'ownership_transfer.confirm',
   'ownership_transfer.revoke',
   'ownership_transfer.decline',
+  'team_deletion.preview',
+  'team_deletion.challenge',
+  'team_deletion.request',
+  'team_deletion.cancel',
   'scim.read_sso_binding',
   'scim.set_sso_binding',
   'scim.renew_claim',
@@ -49,6 +53,10 @@ const fixedOutsideV1: ReadonlySet<string> = new Set([
 // These entry points have team-role checks. Mutations can perform multiple
 // operations depending on the request; each must retain its own classification.
 const teamRest = new Map<string, readonly string[]>([
+  ['GET /api/v1/team/deletion', ['team_deletion.preview']],
+  ['POST /api/v1/team/deletion/challenge', ['team_deletion.challenge']],
+  ['POST /api/v1/team/deletion', ['team_deletion.request']],
+  ['POST /api/v1/team/deletion/cancel', ['team_deletion.cancel']],
   ['POST /api/v1/meeting-polls', ['polls.create']],
   ['POST /api/v1/meeting-polls/{id}/invitations', ['polls.invite']],
   ['POST /api/v1/meeting-polls/{id}/invitations/{voterId}/resend', ['polls.resend']],
@@ -285,6 +293,7 @@ const independentRest: ReadonlySet<string> = new Set([
   'POST /api/v1/account/deletion/recovery',
   'POST /api/v1/account/deletion/cancel',
   'POST /api/v1/account/deletion/status',
+  'POST /api/v1/team/deletion/status',
   'GET /api/v1/bookings',
   'GET /api/v1/bookings/{id}',
   'GET /api/v1/booking-series',

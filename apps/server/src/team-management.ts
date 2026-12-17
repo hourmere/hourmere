@@ -135,7 +135,9 @@ export async function organizationMemberReadAccess(db: Db, principal: Principal)
 }
 
 /** Share context ordering with native switches, without taking actor or team row locks. */
-export function organizationContextWriteLock(principal: Principal) {
+export function organizationContextWriteLock(
+  principal: Principal | { kind: 'session'; sessionId: string },
+) {
   return async (db: Db): Promise<void> => {
     if (principal.kind !== 'session') return
     // Refuse contention promptly rather than filling the app pool behind a switch.

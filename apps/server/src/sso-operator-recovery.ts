@@ -5,6 +5,7 @@ import { defineJob, type EnqueueOptions } from '@hourmere/jobs'
 import { type Mailer, ssoOperatorRecoveryEmail } from '@hourmere/mail'
 import { z } from 'zod'
 import { ssoRecoveryNoticeLanguage, ssoRecoveryTeamOwners } from './sso-recovery-enrollment.ts'
+import { teamBlocked } from './team-deletion-sso.ts'
 
 const name = 'sso-operator-recovery-email'
 const payload = z.strictObject({
@@ -76,7 +77,13 @@ export function disableSsoEnforcement(
       )
       .forUpdate()
       .executeTakeFirst()
-    if (!team) return 'unknown_team'
+    // An operator waiting behind deletion cannot downgrade the proof required
+    // to recover the team. Read the barrier after acquiring the organization.
+    if (
+      !team ||
+      (await trx.selectNoFrom(teamBlocked(team.id).as('blocked')).executeTakeFirstOrThrow()).blocked
+    )
+      return 'unknown_team'
 
     const policy = await trx
       .selectFrom('sso_policies')

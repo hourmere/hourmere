@@ -1081,6 +1081,43 @@ The personal page and logo remain unavailable until a listed personal event is p
 Cancelled meetings, refund obligations and separate team deletion requests remain in effect.
 Manage imported bookings in their source systems.
 
+### Team deletion
+
+`ACCOUNT_DELETION_ENABLED` defaults to off for both accounts and teams. This release
+supports testing requests and recovery only. **No purge worker runs yet.** The native
+organization delete endpoint stays closed. Use a verified browser session, same-origin
+JSON POSTs and no Authorization header.
+
+1. As an owner of the active team, call `GET /api/v1/team/deletion?organizationId=…`.
+   Review the member, booking and integration counts and estimated UTC deadlines.
+   Export bookings first. Detach live directory mappings through the approved unlink flow.
+2. Send `organizationId`, the exact current `slug` and the preview `revision` to
+   `POST /api/v1/team/deletion/challenge`. A 403 with `sso_reauthentication_required`
+   starts fresh proof in this browser. Complete the mailbox challenge or, under enforced
+   SSO, step up with one of the returned `providerIds`. No administrator, custom permission
+   or SSO recovery grant substitutes for owner approval.
+3. Within ten minutes, explicitly approve deletion at `POST /api/v1/team/deletion` with
+   those same three fields, `confirm: true` and the attempt ID as `proofAttemptId`.
+   Refresh stale previews. Access stops immediately. Each member receives a private notice.
+   Send the private `receipt` to `POST /api/v1/team/deletion/status` from any signed-in space
+   to check the exact UTC deadlines and progress.
+4. Before 672 elapsed hours (28 days), an owner at the time of the request who still holds
+   that membership can send `receipt` and `confirm: true` to `POST /api/v1/team/deletion/cancel`.
+   Complete fresh proof and repeat with `proofAttemptId`. A suspended owner must recover
+   their account first. An enforced team must retain a live accepted recovery owner.
+   The cutoff applies even if cleanup is late. The live deletion deadline is 720 hours
+   (30 days) after approval. Backups expire within a further 30 days.
+
+Cancellation notifies members privately. Sign in again, reconnect services, issue new
+credentials and invitations, and republish explicitly. The team page returns when a listed
+team event is published. Cancelled meetings and refund obligations stand. Manage imported
+meetings at their source. Personal spaces and unrelated teams stay available.
+
+中文：团队删除默认关闭。仅当前团队已验证的所有者可以确认准确的团队网址标识、核对影响并通过
+邮箱或强制 SSO 二次验证后单独批准。成员会分别收到通知，可用回执查询进度。申请时的所有者
+须仍持有原成员身份，方可在 28 天截止前凭新验证取消。若账户也在等待删除，须先恢复账户。
+恢复团队后请重新登录、连接服务、邀请成员并发布。已取消的会议不会恢复。本版本尚未执行最终清除。
+
 ### Team ownership transfer
 
 Instances can enable a dedicated transfer in **Settings → Members** with

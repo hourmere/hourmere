@@ -33,6 +33,7 @@ import {
   consumeOidcAttempt,
   isOidcTestCallback,
   LINK_SSO_ACCOUNT,
+  lockSsoStepUpTarget,
   OidcAttemptRefused,
   OidcStateReplay,
   type OidcTestActor,
@@ -79,6 +80,7 @@ import {
   sealSamlState,
 } from './sso-saml-state.ts'
 import { lockScimClaimCandidate } from './sso-scim-claim.ts'
+import { teamBlocked } from './team-deletion-sso.ts'
 import { EXPECTED_ORGANIZATION_HEADER } from './team-management.ts'
 
 export const OIDC_SIGN_IN_PATH = '/api/auth/sign-in/sso'
@@ -147,6 +149,7 @@ function findProvider(db: Db, providerId: string, organizationId?: string) {
       'enabled',
       'retired_at as retiredAt',
     ])
+    .select((eb) => teamBlocked(eb.ref('organization_id')).as('blocked'))
     .where('id', '=', providerId)
   const scoped = organizationId ? query.where('organization_id', '=', organizationId) : query
   return (db.isTransaction ? scoped.forShare() : scoped).executeTakeFirst()
@@ -735,6 +738,8 @@ export function oidcSignInRoutes(deps: OidcSignInDeps): OidcSignInModule {
           if (!actor) return c.json({ error: 'sso_not_found' }, 404)
           ceremony = { kind: 'step_up', actor, attemptId: parsed.data.attemptId }
         }
+        if (provider.blocked && (!ceremony || !capabilities.accountDeletionEnabled))
+          return c.json({ error: 'sso_not_found' }, 404)
         if (provider.protocol === 'saml') {
           if (!returnPath.startsWith('/app')) return c.json({ error: 'invalid_request' }, 400)
           try {
@@ -764,6 +769,20 @@ export function oidcSignInRoutes(deps: OidcSignInDeps): OidcSignInModule {
         if (provider.protocol !== 'oidc') return c.json({ error: 'sso_not_found' }, 404)
         let endpoints: Awaited<ReturnType<typeof providerEndpoints>>
         try {
+          // Do not contact a pending team's provider for an unbound challenge.
+          // Repeat this check in startOidcAttempt after discovery.
+          if (provider.blocked && ceremony)
+            await db
+              .transaction()
+              .execute((trx) =>
+                lockSsoStepUpTarget(
+                  trx,
+                  { ...provider, browserBinding },
+                  ceremony.actor,
+                  ceremony.attemptId,
+                  scimResourcesEnabled,
+                ),
+              )
           endpoints = await providerEndpoints(provider, configurationKey, transport)
         } catch {
           return c.json({ error: 'sso_not_found' }, 404)
@@ -801,7 +820,11 @@ export function oidcSignInRoutes(deps: OidcSignInDeps): OidcSignInModule {
         const parsed = providerIdSchema.safeParse(c.req.param('providerId'))
         if (!parsed.success || !configurationKey) return c.redirect(errorPath)
         const provider = await findProvider(db, parsed.data)
-        if (provider?.protocol !== 'oidc') return c.redirect(errorPath)
+        if (
+          provider?.protocol !== 'oidc' ||
+          (provider.blocked && !capabilities.accountDeletionEnabled)
+        )
+          return c.redirect(errorPath)
         let correlationId: string | undefined
         const audit = {
           organizationId: provider.organizationId,

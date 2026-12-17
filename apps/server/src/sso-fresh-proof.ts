@@ -14,6 +14,7 @@ import {
   enabledSsoProtocols,
   isCustomRoleProofOperation,
   isOwnershipTransferProofOperation,
+  isTeamDeletionProofOperation,
   requireSsoEnabled,
   requireSsoRetained,
   SCIM_MAPPING_CONSENT,
@@ -77,6 +78,7 @@ export type FreshProofResult<T> =
         error: 'sso_reauthentication_required'
         attemptId: string
         proofMethods: string[]
+        providerIds?: string[]
         expiresAt: string
       }
       setCookie?: string
@@ -169,7 +171,11 @@ export async function runWithFreshProof<T>(
   },
 ): Promise<FreshProofResult<T>> {
   const ownershipTransfer = isOwnershipTransferProofOperation(request.operation)
-  if (request.operation === SCIM_MAPPING_CONSENT) {
+  const teamDeletion = isTeamDeletionProofOperation(request.operation)
+  if (teamDeletion) {
+    if (!deps.capabilities.accountDeletionEnabled)
+      throw new DomainError('not_found', 'account_deletion_disabled')
+  } else if (request.operation === SCIM_MAPPING_CONSENT) {
     if (!request.scimMappingConsentEnabled)
       throw new DomainError('not_found', 'scim_resources_disabled')
   } else if (isCustomRoleProofOperation(request.operation)) {
@@ -272,6 +278,24 @@ export async function runWithFreshProof<T>(
       const trustGeneration = needsSso ? (policy?.trust_generation ?? 1) : null
       if (needsSso) requireSsoStepUpAvailable(deps.capabilities, request.proofMode)
       const needsMailbox = !needsSso
+      // Pending teams are absent from the organization picker. Expose only the
+      // authorized owner's own usable step-up targets on this challenge.
+      const targets = async () => {
+        if (!teamDeletion || !needsSso) return {}
+        const providers = await trx
+          .selectFrom('sso_identity_links as l')
+          .innerJoin('sso_providers as p', 'p.id', 'l.provider_id')
+          .select('p.id')
+          .where('l.organization_id', '=', request.organizationId)
+          .where('l.user_id', '=', request.userId)
+          .where('l.retired_at', 'is', null)
+          .where('p.enabled', '=', true)
+          .where('p.retired_at', 'is', null)
+          .where('p.protocol', 'in', enabledSsoProtocols(deps.capabilities))
+          .orderBy('p.id')
+          .execute()
+        return { providerIds: providers.map(({ id }) => id) }
+      }
       if (proofAttemptId) {
         const { rows } = await sql<{
           id: string
@@ -297,7 +321,7 @@ export async function runWithFreshProof<T>(
           AND expires_at > ${now}::timestamptz
           AND (mailbox_proven_at IS NULL OR mailbox_proof_expires_at > ${now}::timestamptz)
           AND requires_sso = ${needsSso}
-          AND (NOT ${independentMailbox || ((ownershipTransfer || request.customRolesEnabled) && needsMailbox)} OR mailbox = ${mailbox})
+          AND (NOT ${independentMailbox || ((teamDeletion || ownershipTransfer || request.customRolesEnabled) && needsMailbox)} OR mailbox = ${mailbox})
           AND (requires_mailbox OR NOT ${needsMailbox})
           AND (step_up_link_id IS NULL OR (
             step_up_proof_expires_at > ${now}::timestamptz
@@ -324,6 +348,7 @@ export async function runWithFreshProof<T>(
                 error: 'sso_reauthentication_required',
                 attemptId: attempt.id,
                 proofMethods: remaining,
+                ...(await targets()),
                 expiresAt: new Date(attempt.expires_at).toISOString(),
               },
               ...cookie,
@@ -364,6 +389,7 @@ export async function runWithFreshProof<T>(
           error: 'sso_reauthentication_required',
           attemptId: attempt.id,
           proofMethods: needsSso ? ['sso'] : ['mailbox'],
+          ...(await targets()),
           expiresAt: new Date(attempt.expires_at).toISOString(),
         },
         ...cookie,

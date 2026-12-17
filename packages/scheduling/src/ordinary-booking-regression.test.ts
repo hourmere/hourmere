@@ -69,8 +69,9 @@ describe.skipIf(!serverUrl)('ordinary booking compatibility', () => {
       kind: 'team',
       create: createPublicTeamBooking,
       team: true,
-      unkeyed: 32,
-      keyed: 35,
+      // One fresh deletion barrier read after the team organization lock.
+      unkeyed: 33,
+      keyed: 36,
       replay: 11,
     },
   ]

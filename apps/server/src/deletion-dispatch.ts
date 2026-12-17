@@ -10,17 +10,17 @@ export async function discardDeletionDispatch(
   {
     generation,
     userId,
-    personalOrganizationId,
+    organizationId,
   }: {
     generation: string
-    userId: string
-    personalOrganizationId: string | null
+    userId: string | null
+    organizationId: string | null
   },
 ) {
   await sql`
     INSERT INTO deletion_work(generation,kind,target_id,completed_at)
     SELECT ${generation}::uuid,'discarded_booking',b.id::text,clock_timestamp()
-    FROM bookings b WHERE b.organization_id=${personalOrganizationId}::uuid OR EXISTS (
+    FROM bookings b WHERE b.organization_id=${organizationId}::uuid OR EXISTS (
       SELECT FROM deletion_work w WHERE w.generation=${generation}::uuid
         AND w.kind IN ('booking_cancelled','payment_reconciliation','hold_expired')
         AND w.target_id=b.id::text)
@@ -31,7 +31,7 @@ export async function discardDeletionDispatch(
     claim_token=NULL,lease_until=NULL WHERE state IN ('pending','claimed')
     AND booking_id IN (${bookings})`.execute(trx)
   await sql`UPDATE webhook_deliveries SET status='skipped',last_error='disabled'
-    WHERE status='pending' AND (organization_id=${personalOrganizationId}::uuid OR booking_id IN (${bookings}))`.execute(
+    WHERE status='pending' AND (organization_id=${organizationId}::uuid OR booking_id IN (${bookings}))`.execute(
     trx,
   )
   await sql`UPDATE booking_scheduled_messages SET state='skipped',skip_reason='booking_unavailable',
@@ -42,7 +42,7 @@ export async function discardDeletionDispatch(
     AND booking_id IN (${bookings})`.execute(trx)
   await sql`UPDATE group_slot_host_messages SET state='skipped',claim_token=NULL,lease_until=NULL
     WHERE state IN ('pending','processing') AND group_slot_id IN (
-      SELECT id FROM group_slots WHERE host_user_id=${userId} OR organization_id=${personalOrganizationId}::uuid
+      SELECT id FROM group_slots WHERE host_user_id=${userId} OR organization_id=${organizationId}::uuid
     )`.execute(trx)
   await sql`UPDATE booking_series_notifications SET outbox_state='skipped',waiting_for_earlier=false,
     lease_id=NULL,lease_until=NULL WHERE outbox_state='pending' AND series_id IN (
@@ -50,14 +50,14 @@ export async function discardDeletionDispatch(
       WHERE b.id IN (${bookings})
     )`.execute(trx)
   // Disabling a type already retires waitlist capabilities and leases by trigger.
-  // Also cover entries on previously inactive personal types.
+  // Also cover entries on previously inactive types.
   await sql`UPDATE waitlist_entries SET status='removed',terminal_reason='event_disabled'
-    WHERE organization_id=${personalOrganizationId}::uuid AND status IN ('pending_verification','active','notified')`.execute(
+    WHERE organization_id=${organizationId}::uuid AND status IN ('pending_verification','active','notified')`.execute(
     trx,
   )
   await sql`UPDATE meeting_poll_deliveries SET state='skipped',terminal_at=clock_timestamp(),
       lease_id=NULL,lease_until=NULL,capability_ciphertext=NULL,error_class='recipient_unavailable'
-    WHERE state IN ('pending','processing') AND (organization_id=${personalOrganizationId}::uuid
+    WHERE state IN ('pending','processing') AND (organization_id=${organizationId}::uuid
       OR host_user_id=${userId} OR poll_id IN (
         SELECT target_id::uuid FROM deletion_work WHERE generation=${generation}::uuid AND kind='poll_disabled'
       ))`.execute(trx)

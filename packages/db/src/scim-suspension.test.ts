@@ -79,14 +79,18 @@ describe('SCIM suspension statement', () => {
       organization,
       user,
       user,
+      organization,
     ])
-    expect(statement.sql).toBe(`select (${primarySuspension} OR EXISTS (
+    expect(statement.sql).toBe(`select ((${primarySuspension} OR EXISTS (
     SELECT 1 FROM scim_team_managed_memberships AS managed_source
     WHERE managed_source.child_organization_id = $4::uuid
       AND managed_source.user_id = $5::uuid AND managed_source.suspended_at IS NOT NULL
   ) OR EXISTS (
     SELECT 1 FROM deletion_barriers AS barrier
     WHERE barrier.scope = 'account' AND barrier.subject_id = $6::uuid::text
+  )) OR EXISTS (
+    SELECT 1 FROM deletion_barriers AS team_barrier
+    WHERE team_barrier.scope = 'organization' AND team_barrier.subject_id = $7::uuid::text
   )) as "suspended"`)
   })
 
