@@ -247,6 +247,25 @@ export function SettingsPage() {
         </p>
         <p className="hint">{t('Your email comes from how you sign in.')}</p>
       </section>
+      {shell?.accountDeletionEnabled && me.principal.kind === 'session' && (
+        <section className="panel stack" aria-labelledby="deletion-heading">
+          <h2 id="deletion-heading">{t('Deletion and recovery')}</h2>
+          <div className="form-actions">
+            <Link className="button button-wrap" to={PATHS.deleteAccount}>
+              {t('Delete account')}
+            </Link>
+            {!personal && currentOwner && (
+              <Link className="button button-wrap" to={PATHS.deleteTeam}>
+                {t('Delete team')}
+              </Link>
+            )}
+          </div>
+          <div className="form-actions">
+            <Link to={PATHS.accountDeletion}>{t('Account deletion status')}</Link>
+            <Link to={PATHS.teamDeletion}>{t('Team deletion status')}</Link>
+          </div>
+        </section>
+      )}
       {!personal && me.principal.kind === 'session' && canEditTeamDetails && (
         <TeamDetailsSettings
           key={`team-details-${organizationId}`}

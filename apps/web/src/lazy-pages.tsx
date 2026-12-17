@@ -127,6 +127,14 @@ export const BookingDetailPage = page(
   () => import('./pages/bookings/BookingDetail.tsx'),
   (m) => m.BookingDetailPage,
 )
+export const DeletionPreviewPage = page(
+  () => import('./pages/deletion/Preview.tsx'),
+  (m) => m.DeletionPreviewPage,
+)
+export const DeletionStatusPage = page(
+  () => import('./pages/deletion/Status.tsx'),
+  (m) => m.DeletionStatusPage,
+)
 export const SettingsPage = page(
   () => import('./pages/Settings.tsx'),
   (m) => m.SettingsPage,

@@ -1060,6 +1060,8 @@ onboarding path; joining a team requires accepting a member invitation.
 
 ### Account deletion
 
+For the browser steps, see [Delete an account or team](/docs/account-deletion).
+
 Account deletion is disabled by default. When enabled, the worker can claim a request
 at the cancellation cutoff. A request stays irreversible during retries. The status changes
 to `purged` only after a residual check. Other hosts control their own attendee records.
@@ -1123,7 +1125,9 @@ meetings at their source. Personal spaces and unrelated teams stay available.
 中文：团队删除默认关闭。仅当前团队已验证的所有者可以确认准确的团队网址标识、核对影响并通过
 邮箱或强制 SSO 二次验证后单独批准。成员会分别收到通知，可用回执查询进度。申请时的所有者
 须仍持有原成员身份，方可在 28 天截止前凭新验证取消。若账户也在等待删除，须先恢复账户。
-恢复团队后请重新登录、连接服务、邀请成员并发布。已取消的会议不会恢复。本版本尚未执行最终清除。
+恢复团队后请重新登录、连接服务、邀请成员并发布。已取消的会议不会恢复。
+未撤销时，系统会在确认后的 30 天内清除范围内的在线数据，备份最多再保留 30 天。
+请参阅[删除账户或团队](/docs/account-deletion#中文操作指南)。
 
 ### Team ownership transfer
 

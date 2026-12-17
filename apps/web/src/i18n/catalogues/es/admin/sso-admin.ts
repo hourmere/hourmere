@@ -14,4 +14,14 @@ export const ssoAdmin = {
   'Sign in with this team’s SSO to continue.':
     'Inicie sesión con el SSO de este equipo para continuar.',
   'Revision {revision}': 'Versión {revision}',
+  // Account and team deletion
+  'Verify by email': 'Verificar por correo electrónico',
+  'Verify with single sign-on': 'Verificar con inicio de sesión único',
+  'Identity provider': 'Proveedor de identidad',
+  'Start SSO verification': 'Iniciar verificación por SSO',
+  'Open identity provider': 'Abrir el proveedor de identidad',
+  'This verification request expired. Start again.':
+    'Esta solicitud de verificación ha caducado. Vuelva a empezar.',
+  'Could not confirm your SSO sign-in. Finish signing in or start SSO verification again.':
+    'No se pudo confirmar su inicio de sesión por SSO. Termine de iniciar sesión o reinicie la verificación por SSO.',
 } as const

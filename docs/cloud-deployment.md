@@ -86,6 +86,15 @@ replaces overrides. Preserve existing assignments and restrictions unless a chan
 is intended. Verify the selected plans and rerun the query. **Open traffic only
 when it returns no rows.** Startup does not backfill existing organizations.
 
+## Deletion and backup readiness
+
+Keep `ACCOUNT_DELETION_ENABLED` off until approval. Follow the
+[operator checks](deletion-operator.md#verify-backup-expiry-and-restore) with the Cloud
+profile, including the seven daily and four weekly copies. Validate the exclusion mount
+and both minute schedules on every worker deployment. For any restore after activation,
+[replay current exclusions](self-hosting.md#replay-deletion-exclusions) on the isolated
+database and queues before starting the web service or workers.
+
 ## Organization limits and later work
 
 Cloud requests and workers enforce [organization limits](entitlements.md#enforcement-and-downgrade).

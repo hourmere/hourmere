@@ -19,4 +19,6 @@ export const eventTypes = {
     'Les paramètres des réservations récurrentes sont indisponibles pour cet événement.',
   'Check the recurring booking settings and try again.':
     'Vérifiez les paramètres des réservations récurrentes et réessayez.',
+  // Account and team deletion
+  '(opens in a new tab)': '(s’ouvre dans un nouvel onglet)',
 } as const

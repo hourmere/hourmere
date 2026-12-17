@@ -14,4 +14,14 @@ export const ssoAdmin = {
   'Sign in with this team’s SSO to continue.':
     'Connectez-vous avec le SSO de cette équipe pour continuer.',
   'Revision {revision}': 'Version {revision}',
+  // Account and team deletion
+  'Verify by email': 'Vérifier par e-mail',
+  'Verify with single sign-on': 'Vérifier par authentification unique',
+  'Identity provider': 'Fournisseur d’identité',
+  'Start SSO verification': 'Lancer la vérification SSO',
+  'Open identity provider': 'Ouvrir le fournisseur d’identité',
+  'This verification request expired. Start again.':
+    'Cette demande de vérification a expiré. Recommencez.',
+  'Could not confirm your SSO sign-in. Finish signing in or start SSO verification again.':
+    'Impossible de confirmer votre connexion SSO. Terminez la connexion ou relancez la vérification SSO.',
 } as const

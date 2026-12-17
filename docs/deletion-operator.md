@@ -6,11 +6,21 @@ server's normal environment and database, with its existing queues and schema.
 The [deletion contract](account-deletion.md) and rollout checks apply.
 `ACCOUNT_DELETION_ENABLED` defaults to off. These commands cannot enable it.
 
+For an isolated rehearsal, apply migrations, set the switch to `true` on web and
+worker processes together and route mail to a test inbox. Provision the private
+[exclusion directory](self-hosting.md#replay-deletion-exclusions) first. Exercise the
+[browser flow](https://hourmere.com/docs/account-deletion) before testing recovery.
+Turning the switch off stops cancellation, purge and deadline checks without
+lifting suspensions or extending deadlines. Never use it to pause a live request.
+
 Run `node apps/server/src/deletion-operator-cli.ts inspect` inside the server
 container, or `npm run --silent deletion -- inspect` from a source installation.
 Replace `inspect` with one action below. Inputs are hidden. Keep receipts private.
 Never put case evidence, mailboxes, slugs, receipts or credentials in shell arguments,
 output captures or incident logs.
+All three terminal streams must be interactive. Exit 1 indicates refusal or
+unavailability. Exit 0 on a retry means the scanner may proceed. Only `purged`
+on inspection confirms that the live residual check passed.
 
 | Action | Procedure |
 | --- | --- |
@@ -56,13 +66,51 @@ runbook before starting any service or queue worker.
 Route the server's existing one-line worker error stream to the operator on call.
 Watch for `ERROR deletion-purge` with a bounded reason and a short correlation
 tag. The tag is the first 16 hex characters of SHA-256 of the private receipt.
-Match it only inside the restricted inventory. Monitor the two minute schedules
-`deletion-purge-v1` and `deletion-deadlines-v1` for missing runs as well.
+Match it only inside the restricted inventory. Monitor `deletion-purge-v1` and
+`deletion-deadlines-v1` independently. Each runs every minute. Alert externally
+on missed runs, scanner errors or an unavailable worker. A stopped deadline
+worker cannot report its own outage.
 
-Investigate failed batches, residual data and unresolved settlements immediately.
-The separate deadline scan warns after 15 minutes without progress and alerts
-for every incomplete request at or past 720 hours, even when unclaimed or locked.
-Check the exclusion mount, queue health, ownership dependencies and original
-payment records. Keep retrying without moving the deadline. An overdue alert
-requires incident response even if a later retry succeeds. Follow the
-[backup runbook](self-hosting.md#replay-deletion-exclusions) for restores.
+| Reason | Operator response |
+| --- | --- |
+| `failed` | Check database and queue health, available space, service UID and exclusion mount permissions. Repair the cause, then inspect and resume if needed. |
+| `residue` | The final checks found data still in scope. The worker restarts the scan from the outbox. Investigate recurring failures immediately and keep the barrier in place. |
+| `stalled` | No progress for 15 minutes since eligibility or the last checkpoint. Check locks, ownership dependencies and job delivery. A crashed worker's lease expires after two minutes without renewal. |
+| `settlement` | Escalate to the payment operator before the live deadline. Verify the original charge and provider refund history. Follow [payment retention](payments.md) and never issue a second refund based on this alert. |
+| `overdue` | Open an incident at 720 elapsed hours even for an unclaimed or locked request, or if a late retry succeeds. Keep retrying without moving either deadline. |
+
+After completion, inspect unresolved external copies and failed cancellation
+deliveries separately. A successful live purge cannot verify third-party deletion.
+
+## Verify backup expiry and restore
+
+Repeat these checks separately for Cloud and each self-hosted installation
+before enabling deletion. Record UTC times, measured ages, counts and outcomes
+in a restricted drill record. Use synthetic accounts and isolate outbound traffic.
+
+1. Inventory every recoverable database and queue copy, including archives,
+   snapshots, replicas and point-in-time recovery. Keep Cloud's seven daily
+   and four weekly copies. Check the self-host's actual schedule, including
+   manually retained upgrade dumps. Verify expiry during missed backups as well.
+   Copy counts alone do not establish an upper bound on age.
+2. Record the request time T, both deadlines and the observed live completion C.
+   Require C before T + 720 hours. Every affected copy must be unrecoverable
+   by the earlier of **C + 720 hours** and **T + 1,440 hours**. Check actual
+   expiry in each storage tier. Escalate any unverified or missed bound and
+   withhold rollout.
+3. The scanner publishes an encrypted exclusion before its first destructive
+   batch. Protect this inventory separately from backups. Reconcile every
+   issued exclusion with the recovery replica. A pre-request backup can also
+   lose still-pending requests that have no exclusion yet. Account for all
+   changes since the snapshot, including cancellations, before reopening.
+   If any request cannot be reconciled, keep services offline.
+4. Restore a pre-request copy with queued work into isolation. Follow
+   [replay deletion exclusions](self-hosting.md#replay-deletion-exclusions)
+   before starting any listener or worker. For a source install with the
+   original private environment and the isolated database selected, run
+   `npm run db:migrate` followed on success by `npm run --silent deletion:replay`.
+   Require a successful exit, a verified count matching the independent
+   inventory, no restored subject or queued dispatch and no duplicate sends.
+   Repeat replay to check idempotence. Check provider and payment outcomes
+   before admitting traffic. Retire each exclusion and its replicas only
+   after the last affected copy has verifiably expired.

@@ -9,4 +9,6 @@ export const shared = {
   None: 'Ninguna',
   Cancel: 'Cancelar',
   'Error:': 'Error:',
+  // Account and team deletion
+  Settings: 'Configuración',
 } as const

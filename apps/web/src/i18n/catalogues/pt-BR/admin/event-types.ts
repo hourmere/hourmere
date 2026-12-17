@@ -18,4 +18,6 @@ export const eventTypes = {
     'As configurações de agendamentos recorrentes não estão disponíveis para este evento.',
   'Check the recurring booking settings and try again.':
     'Verifique as configurações de agendamentos recorrentes e tente novamente.',
+  // Account and team deletion
+  '(opens in a new tab)': '(abre em uma nova guia)',
 } as const

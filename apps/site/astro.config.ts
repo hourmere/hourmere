@@ -82,6 +82,7 @@ export default defineConfig({
             { label: 'Configuration', link: '/docs/configuration' },
             { label: 'Cal.com / cal.diy import', link: '/docs/calcom-import' },
             { label: 'Install the app', link: '/docs/install-app' },
+            { label: 'Delete an account or team', link: '/docs/account-deletion' },
             { label: 'Paid bookings (foundation)', link: '/docs/payments' },
             { label: 'Troubleshooting', link: '/docs/troubleshooting' },
           ],

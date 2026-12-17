@@ -27,6 +27,7 @@ import {
 import type { UiText } from './i18n/translate.ts'
 import { msg } from './i18n/translate.ts'
 import { signInPath } from './next-path.ts'
+import { type Handoff, ReceiptContext } from './pages/deletion/receipt.ts'
 import { parseRecoveryNomination } from './pages/sso/recovery-nomination.ts'
 import { PATHS } from './paths.ts'
 import { AUTO_TIME_PREFERENCES, type TimePreferences } from './time-preferences.ts'
@@ -111,6 +112,7 @@ async function fetchMe(signal: AbortSignal): Promise<MeResult> {
 
 /** Who is signed in, from GET /api/v1/me; the rest of the app reads it with useSession. */
 export function SessionProvider({ children }: { children: ReactNode }) {
+  const receipt = useRef<Handoff | null>(null)
   const [state, setState] = useState<SessionState>({ status: 'loading' })
   const [accountDefaults, setAccountDefaults] = useState<{
     userId: string
@@ -177,7 +179,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
               setState={setState}
               profilePending={signedInUserId !== null && defaults === null}
             >
-              {children}
+              <ReceiptContext value={receipt}>{children}</ReceiptContext>
             </SessionController>
           </UnsavedChangesProvider>
         </AdminTimePreferences>

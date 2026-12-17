@@ -347,7 +347,11 @@ describe('SSO mailbox proof', () => {
     ).toBeDefined()
   })
 
-  it.each(['scimResourcesEnabled', 'teamOwnershipTransferEnabled'] as const)(
+  it.each([
+    'scimResourcesEnabled',
+    'teamOwnershipTransferEnabled',
+    'accountDeletionEnabled',
+  ] as const)(
     'allows mailbox confirmation with both SSO protocols off when %s is on',
     async (capability) => {
       vi.stubGlobal(

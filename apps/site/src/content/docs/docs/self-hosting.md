@@ -751,6 +751,9 @@ the replay checks before restarting services.
 
 ### Replay deletion exclusions
 
+For purge alerts, emergency commands and the backup expiry drill on both deployments,
+see the [deletion operator guide](https://github.com/hourmere/hourmere/blob/main/docs/deletion-operator.md).
+
 **Keep the site, ingress and all job runners offline.** If deletion has ever been
 enabled, verify the current exclusion inventory independently of the restored
 dump. A backup taken before a request can contain both the account and queued

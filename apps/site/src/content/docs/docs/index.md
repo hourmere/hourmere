@@ -14,6 +14,8 @@ The website at hourmere.com is separate from your Hourmere instance.
   inspect limits and overlaps, and recover an incomplete selection.
 - [Install the app](/docs/install-app): add Hourmere to your home screen and understand
   its offline notice and privacy boundaries.
+- [Delete an account or team](/docs/account-deletion) covers ownership, export, deadlines
+  and recovery. [删除账户或团队](/docs/account-deletion#中文操作指南)。
 - [Configuration reference](/docs/configuration): environment variables and Compose behavior.
 - [Troubleshooting](/docs/troubleshooting): email delivery, workers, HTTPS, DNS and database
   startup failures.

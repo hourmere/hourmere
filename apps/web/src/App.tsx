@@ -44,6 +44,8 @@ import {
   ConferencesPage,
   ConnectedAppsPage,
   CreateTeamPage,
+  DeletionPreviewPage,
+  DeletionStatusPage,
   DepartureHandoffOfferPage,
   EditRoutingFormPage,
   EmbeddedBookingPage,
@@ -101,6 +103,7 @@ export const appRoutes = createRoutesFromElements(
     <Route element={<SessionLayout />} handle={{ surface: 'admin' }}>
       <Route path="/oauth/authorize" element={<McpAuthorizePage />} />
       <Route path="/oauth/consent" element={<McpAuthorizePage />} />
+      <Route path={PATHS.accountDeletion} element={<DeletionStatusPage />} />
       <Route path="/sign-in" element={<SignInPage />} />
       {/* Keep the protected invitation entry ahead of the app shell and public booking routes. */}
       <Route path={PATHS.join} element={<AcceptInvitationPage />} />
@@ -137,6 +140,9 @@ export const appRoutes = createRoutesFromElements(
           <Route path="connected-apps" element={<ConnectedAppsPage />} />
           <Route path="api-keys" element={<ApiKeysPage />} />
           <Route path="audit-log" element={<AuditLogPage />} />
+          <Route path={PATHS.deleteAccount} element={<DeletionPreviewPage key="account" />} />
+          <Route path={PATHS.deleteTeam} element={<DeletionPreviewPage key="team" />} />
+          <Route path={PATHS.teamDeletion} element={<DeletionStatusPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path={PATHS.sso} element={<SsoSetupRoute />}>
             {/* The shared setup page selects the pane and keeps the team inventory across routes. */}

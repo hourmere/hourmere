@@ -1,0 +1,28 @@
+.deletion {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.deletion.card {
+  max-width: 36rem;
+}
+
+.deletion .button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
+.deletion :is(input, select, fieldset, dd) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.deletion time {
+  font-variant-numeric: tabular-nums;
+}
+
+.deletion code {
+  white-space: normal;
+  user-select: all;
+}

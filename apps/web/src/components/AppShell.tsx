@@ -71,6 +71,7 @@ export type AppShellContext = {
   scimResourcesEnabled: boolean
   customRolesAvailable?: boolean
   customRoleRenewalAvailable?: boolean
+  accountDeletionEnabled?: boolean | undefined
   teamOwnershipTransferEnabled: boolean
 }
 
@@ -436,6 +437,11 @@ function Shell() {
                     instance.data?.customRoleRenewalAvailable === true,
                   scimResourcesEnabled:
                     instance.status === 'ready' && instance.data?.scimResourcesEnabled === true,
+                  accountDeletionEnabled:
+                    instance.status === 'loading'
+                      ? undefined
+                      : instance.status === 'ready' &&
+                        instance.data?.accountDeletionEnabled === true,
                   teamOwnershipTransferEnabled:
                     instance.status === 'ready' &&
                     instance.data?.teamOwnershipTransferEnabled === true,

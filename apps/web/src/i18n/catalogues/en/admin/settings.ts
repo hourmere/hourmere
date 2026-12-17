@@ -52,4 +52,84 @@ export const settings = {
   'Automatic (by language)': 'Automatic (by language)',
   '12-hour clock': '12-hour clock',
   '24-hour clock': '24-hour clock',
+  // Account and team deletion
+  'Deletion and recovery': 'Deletion and recovery',
+  'Delete account': 'Delete account',
+  'Delete team': 'Delete team',
+  'Account deletion status': 'Account deletion status',
+  'Team deletion status': 'Team deletion status',
+  'Access stops immediately. After the cancellation deadline, deletion is irreversible.':
+    'Access stops immediately. After the cancellation deadline, deletion is irreversible.',
+  'Your personal space will be deleted. You will lose team access. Sessions, keys, invitations and authorizations will be revoked. Future meetings that still require you will be cancelled.':
+    'Your personal space will be deleted. You will lose team access. Sessions, keys, invitations and authorizations will be revoked. Future meetings that still require you will be cancelled.',
+  'Members will lose access to this team. Public pages will close. Team invitations, keys and authorizations will be revoked. Future team meetings will be cancelled. Personal spaces and other teams are unaffected.':
+    'Members will lose access to this team. Public pages will close. Team invitations, keys and authorizations will be revoked. Future team meetings will be cancelled. Personal spaces and other teams are unaffected.',
+  'Only local copies of imported meetings are removed. Manage them at the source. Delivered messages and external copies may remain.':
+    'Only local copies of imported meetings are removed. Manage them at the source. Delivered messages and external copies may remain.',
+  'After recovery, sign in again, reconnect services, send new invitations and republish. Revoked keys stay inactive. Meeting cancellations and refund obligations stand.':
+    'After recovery, sign in again, reconnect services, send new invitations and republish. Revoked keys stay inactive. Meeting cancellations and refund obligations stand.',
+  'Estimated deadlines. Your receipt will show the exact times.':
+    'Estimated deadlines. Your receipt will show the exact times.',
+  'Cancel before (28 days)': 'Cancel before (28 days)',
+  'Eligible owners can cancel before (28 days)': 'Eligible owners can cancel before (28 days)',
+  'Live data deleted before (30 days)': 'Live data deleted before (30 days)',
+  'Backup copies expire within a further 30 days.':
+    'Backup copies expire within a further 30 days.',
+  'Affected members': 'Affected members',
+  'Affected bookings': 'Affected bookings',
+  'Affected integrations': 'Affected integrations',
+  'Switch to your personal space to export your own bookings.':
+    'Switch to your personal space to export your own bookings.',
+  'Resolve team ownership first': 'Resolve team ownership first',
+  'Each team needs another active owner and, if SSO is enforced, an accepted recovery owner. Switch to each team to resolve this or request team deletion first.':
+    'Each team needs another active owner and, if SSO is enforced, an accepted recovery owner. Switch to each team to resolve this or request team deletion first.',
+  'A transfer only counts once the recipient accepts.':
+    'A transfer only counts once the recipient accepts.',
+  'Transfer ownership': 'Transfer ownership',
+  'Enter the exact team address shown above.': 'Enter the exact team address shown above.',
+  'Confirm team address': 'Confirm team address',
+  'Send confirmation code': 'Send confirmation code',
+  'Confirmation code': 'Confirmation code',
+  'Paste the single-use code from your email within 10 minutes.':
+    'Paste the single-use code from your email within 10 minutes.',
+  'Confirm account deletion': 'Confirm account deletion',
+  'Confirm team deletion': 'Confirm team deletion',
+  'Verify your identity to delete this team.': 'Verify your identity to delete this team.',
+  'Verify your identity to recover this team.': 'Verify your identity to recover this team.',
+  'Return here after signing in to confirm the action.':
+    'Return here after signing in to confirm the action.',
+  'Keep this receipt private. Use it to check the status later.':
+    'Keep this receipt private. Use it to check the status later.',
+  'Private receipt': 'Private receipt',
+  'Check status': 'Check status',
+  'Account deletion pending': 'Account deletion pending',
+  'Team deletion pending': 'Team deletion pending',
+  'Account deletion cancelled': 'Account deletion cancelled',
+  'Team deletion cancelled': 'Team deletion cancelled',
+  'Deletion in progress. Cancellation is closed.': 'Deletion in progress. Cancellation is closed.',
+  'Deletion complete': 'Deletion complete',
+  'The cancellation deadline has passed. Deletion is irreversible.':
+    'The cancellation deadline has passed. Deletion is irreversible.',
+  'External copies awaiting cleanup': 'External copies awaiting cleanup',
+  'External copies that may remain': 'External copies that may remain',
+  'Failed meeting cancellation notices': 'Failed meeting cancellation notices',
+  'Cancel account deletion': 'Cancel account deletion',
+  'Cancel team deletion': 'Cancel team deletion',
+  'Send recovery code': 'Send recovery code',
+  'If recovery is available, a single-use code will be sent to that address. Paste it within 10 minutes.':
+    'If recovery is available, a single-use code will be sent to that address. Paste it within 10 minutes.',
+  'Recovery code': 'Recovery code',
+  'Recovering your account does not cancel team deletion. Sign in again to recover each team separately.':
+    'Recovering your account does not cancel team deletion. Sign in again to recover each team separately.',
+  'Only an original owner who still holds the same membership can recover this team. Recover a pending account first.':
+    'Only an original owner who still holds the same membership can recover this team. Recover a pending account first.',
+  'The preview changed. Review the latest details and verify again.':
+    'The preview changed. Review the latest details and verify again.',
+  'Detach active directory mappings before deleting this team.':
+    'Detach active directory mappings before deleting this team.',
+  'Could not confirm this action. Check your access, receipt or verification and try again.':
+    'Could not confirm this action. Check your access, receipt or verification and try again.',
+  'Review again': 'Review again',
+  'Previous cancellation deadline': 'Previous cancellation deadline',
+  'Previous deletion deadline': 'Previous deletion deadline',
 } as const
