@@ -268,6 +268,7 @@ return `403 session_required` on refresh.
 | `POST /api/v1/mcp-oauth/request` | Browser session only | — |
 | `POST /api/v1/mcp-oauth/select` | Browser session only | — |
 | `GET /api/v1/me` | Session or API key | `full, read, bookings` |
+| `GET /api/v1/organizations/{organizationId}/entitlements` | Session or API key | `full, read` |
 | `GET /api/v1/profile` | Session or API key | `full, read, bookings` |
 | `PUT /api/v1/profile` | Session or API key | `full` |
 | `PATCH /api/v1/profile/name` | Session or API key | `full` |
@@ -459,6 +460,7 @@ Series cancellation is a booking write on REST (both series cancel POSTs), MCP (
 | `end_webhook_secret_grace` | — | `webhooks end-secret-grace` | `full` |
 | `list_webhook_deliveries` | — | `webhooks deliveries` | `full, read` |
 | `whoami` | — | `whoami` | `full, read, bookings` |
+| `get_organization_entitlements` | — | `entitlements` | `full, read` |
 | `find_available_slots` | — | `slots` | `full, read, bookings` |
 | `find_available_slots` | `personal` | `slots` | `full, read, bookings` |
 | `find_available_slots` | `team` | `slots` | `full, read, bookings` |

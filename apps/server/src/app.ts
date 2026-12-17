@@ -4,6 +4,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { createRoute, type Hook, OpenAPIHono, z } from '@hono/zod-openapi'
 import {
   ApiKeyScopeError,
+  apiKeyAllows,
   type CallerResolver,
   escapeControlCharacters,
   InvalidApiKeyError,
@@ -37,8 +38,9 @@ import { HTTPException } from 'hono/http-exception'
 import { logger } from 'hono/logger'
 import { matchedRoutes, routePath } from 'hono/route'
 import { apiBodyLimit, checkBodyAsRead } from './body-limit.ts'
-import { requireCaller } from './caller.ts'
+import { type CallerEnv, requireCaller } from './caller.ts'
 import { clientIp, withClientIp } from './client-ip.ts'
+import { type DiscoverEntitlements, OrganizationEntitlements } from './entitlement-discovery.ts'
 import { errorAliasFor } from './error-aliases.ts'
 import { bookingPreviewMetadata, mountEventOgImages, OG_IMAGE_PREFIX } from './event-og-preview.ts'
 import type { McpModule } from './mcp/endpoint.ts'
@@ -48,7 +50,7 @@ import {
   isOneTimeLinkPath,
   redactOneTimeLogDetails,
 } from './one-time-link-privacy.ts'
-import { authenticated, ErrorBody, json, type RouteModule } from './openapi.ts'
+import { authenticated, ErrorBody, errorResponses, json, type RouteModule } from './openapi.ts'
 import { budgetedResolver } from './organization-budget.ts'
 import { allowsCloudEmbed, type CloudEmbed } from './organization-embed.ts'
 import { OwnershipTransferRateLimitError } from './ownership-transfer.ts'
@@ -111,6 +113,7 @@ export interface AppDeps {
   resolveCaller: CallerResolver
   /** Database for the browser caller's versioned team permission summary. */
   teamPermissionsDb?: Db
+  discoverEntitlements?: DiscoverEntitlements
   /** PUBLIC_URL: cookie-authenticated writes must come from its origin. */
   publicUrl: string
   /** Exact parent origins allowed to embed dedicated public booking pages. */
@@ -487,6 +490,7 @@ export function createApp({
   authHandler,
   resolveCaller: rawResolver,
   teamPermissionsDb,
+  discoverEntitlements,
   publicUrl,
   embedOrigins = [],
   cloudEmbed,
@@ -898,12 +902,51 @@ export function createApp({
       ? requireCaller(resolveCaller, { allowedOrigin, includeSsoRecoveryTeams: true })
       : caller
 
+  const privateDiscovery = createMiddleware<CallerEnv>(async (c, next) => {
+    c.header('Cache-Control', 'private, no-store')
+    c.header('Vary', 'Cookie, Authorization')
+    await next()
+  })
+  const entitlementPath = '/api/v1/organizations/{organizationId}/entitlements'
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: entitlementPath,
+      operationId: 'getOrganizationEntitlements',
+      summary: 'Read the current organization’s effective features and limits',
+      description:
+        'The path must match the active session organization or the organization bound to a read or full API key. Unavailable discovery means unknown.',
+      security: authenticated,
+      middleware: [privateDiscovery, caller] as [typeof privateDiscovery, typeof caller],
+      request: { params: z.object({ organizationId: z.uuid() }) },
+      responses: {
+        200: {
+          description: 'Effective organization entitlements',
+          content: json(OrganizationEntitlements),
+        },
+        ...errorResponses({
+          400: 'invalid_request',
+          403: 'sso_required or team_management_access_denied',
+          404: 'organization_not_found',
+        }),
+        503: { description: 'service_unavailable', content: json(ErrorBody) },
+      },
+    }),
+    async (c) => {
+      const { organization } = c.var.principal
+      if (c.req.valid('param').organizationId.toLowerCase() !== organization.id)
+        return c.json({ error: 'organization_not_found' }, 404)
+      if (!discoverEntitlements) throw new EntitlementUnavailable()
+      return c.json(await discoverEntitlements(organization), 200)
+    },
+  )
+
   const meRoute = createRoute({
     method: 'get',
     path: '/api/v1/me',
     summary: 'The caller and the organization they act in',
     security: authenticated,
-    middleware: meCaller,
+    middleware: [privateDiscovery, meCaller] as [typeof privateDiscovery, typeof meCaller],
     responses: {
       200: { description: 'The signed-in caller', content: json(Me) },
       401: { description: 'No valid session or API key', content: json(ErrorBody) },
@@ -912,11 +955,19 @@ export function createApp({
   })
   app.openapi(meRoute, async (c) => {
     const principal = c.var.principal
-    const identity = describeCaller(principal)
+    const identity: z.infer<typeof Me> = describeCaller(principal)
     const access = await restTeamReadAccess(c)?.()
     if (access?.allowed === false) {
       // Keep the active context ID needed for enrollment, without exposing team metadata.
       identity.organization = { ...identity.organization, name: '', slug: '' }
+    } else if (discoverEntitlements && apiKeyAllows(principal, `GET ${entitlementPath}`)) {
+      try {
+        const entitlements = await discoverEntitlements(principal.organization)
+        identity.organization = { ...identity.organization, entitlements }
+      } catch (error) {
+        // Keep identity and recovery accessible when the organization policy cannot be read.
+        if (!(error instanceof EntitlementUnavailable)) throw error
+      }
     }
     const sso =
       ssoTeamReads &&

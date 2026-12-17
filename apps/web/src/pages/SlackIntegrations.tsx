@@ -1,7 +1,12 @@
 import { type FormEvent, useCallback, useState } from 'react'
 import { api, type Schemas, unwrap } from '../api/client.ts'
-import { isOrganizationContextChanged } from '../api/errors.ts'
+import {
+  ENTITLEMENT_DENIED,
+  isEntitlementDenied,
+  isOrganizationContextChanged,
+} from '../api/errors.ts'
 import { BreakableText } from '../components/BreakableText.tsx'
+import { EntitlementHint } from '../EntitlementHint.tsx'
 import { useLoad, useMounted } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import type { MessageKey } from '../i18n/translate.ts'
@@ -34,6 +39,7 @@ export function SlackIntegrations({ organizationId }: { organizationId: string }
       >
         {t('Slack booking notifications')}
       </button>
+      <EntitlementHint keys={['slack', 'slack.destinations']} />
       {open && (
         <div id="slack-settings">
           <SlackSettings
@@ -89,7 +95,9 @@ function SlackSettings({
       if (!mounted.current) return
       if (isOrganizationContextChanged(error)) setContextChanged(true)
       setMessage(
-        'Could not update Slack notifications. Check your access and settings, then try again.',
+        isEntitlementDenied(error)
+          ? ENTITLEMENT_DENIED
+          : 'Could not update Slack notifications. Check your access and settings, then try again.',
       )
     } finally {
       if (mounted.current) setBusy(false)

@@ -19,6 +19,7 @@ import {
 // Permission expectations are the accepted contract, independent of the runtime classification.
 const restContract = {
   other_read: [
+    'GET /api/v1/organizations/{organizationId}/entitlements',
     'GET /api/v1/team/sso/providers',
     'GET /api/v1/team/sso/policy',
     'GET /api/v1/routing-forms',
@@ -569,6 +570,7 @@ describe('shared API-key scope policy', () => {
         'get_audit_log_settings',
         'set_audit_log_settings',
         'troubleshoot_availability',
+        'get_organization_entitlements',
         'get_branding',
         'set_branding',
         'save_schedule_availability',
@@ -667,6 +669,7 @@ describe('shared API-key scope policy', () => {
         'get_public_team',
         'list_routing_forms',
         'get_routing_form',
+        'get_organization_entitlements',
         'get_branding',
         'list_slack_destinations',
         'list_webhooks',

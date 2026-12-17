@@ -324,6 +324,7 @@ const independentRest: ReadonlySet<string> = new Set([
   'POST /api/v1/conference-connections/zoom/authorize-meetings',
   'GET /api/v1/instance/embed',
   'GET /api/v1/me',
+  'GET /api/v1/organizations/{organizationId}/entitlements',
   'GET /api/v1/profile',
   'PUT /api/v1/profile',
   'PATCH /api/v1/profile/name',

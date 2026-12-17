@@ -1,4 +1,5 @@
 {
+  "getOrganizationEntitlements": { "mcp": "get_organization_entitlements", "cli": "entitlements" },
   "getBookingActivity": { "mcp": "get_booking_activity", "cli": "booking-activity" },
   "previewTeamDeletion": {
     "exemption": "browser-session-only",

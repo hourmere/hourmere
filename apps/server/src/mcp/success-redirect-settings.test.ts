@@ -86,6 +86,7 @@ function productSourceCopy(change?: Change): Factory {
     departureHandoffParticipantTools: () => [],
     publicTeamTool,
     whoamiTool: { name: 'whoami' },
+    organizationEntitlementsTool: () => ({ name: 'get_organization_entitlements' }),
     bookingTools: () => [],
     catalogTools: () => [],
     integrationTools: () => [],

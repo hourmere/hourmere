@@ -434,6 +434,19 @@ describe('team role management in settings', () => {
     expect(api.to(ROLE_ROUTE)).toHaveLength(1)
   })
 
+  it('explains a membership limit without implying that the owner lost access', async () => {
+    const user = userEvent.setup()
+    teamServer({
+      [ROLE_ROUTE]: () => json(403, { error: 'entitlement_denied', key: 'team.members' }),
+    })
+    render(contents())
+    await openRole(user)
+    await user.click(screen.getByRole('button', { name: 'Confirm role change' }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/member limit/)
+    expect(memberRow('Team member').getByText('Member')).toBeDefined()
+    noSuccess()
+  })
+
   it('shows revoked owner authority with reload guidance after a server denial', async () => {
     const user = userEvent.setup()
     const reload = vi.fn()

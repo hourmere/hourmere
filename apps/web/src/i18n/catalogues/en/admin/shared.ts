@@ -104,4 +104,50 @@ export const shared = {
   'Account menu': 'Account menu',
   'Language of your own notification emails and calendar invitations. Booking pages and invitee emails use the visitor’s language. The admin interface also uses this language until you choose an interface language in the account menu. After that, the two languages are independent.':
     'Language of your own notification emails and calendar invitations. Booking pages and invitee emails use the visitor’s language. The admin interface also uses this language until you choose an interface language in the account menu. After that, the two languages are independent.',
+  // Organization entitlements
+  'This action is unavailable in this space. Check its features and limits.':
+    'This action is unavailable in this space. Check its features and limits.',
+  'Member limit for this space (including the owner) — {limit}. Invitations require an open seat.':
+    'Member limit for this space (including the owner) — {limit}. Invitations require an open seat.',
+  '{feature} — limit for this space: {limit}.': '{feature} — limit for this space: {limit}.',
+  'Unavailable in this space — Team analytics.': 'Unavailable in this space — Team analytics.',
+  'Unavailable in this space — Round robin.': 'Unavailable in this space — Round robin.',
+  'Unavailable in this space — Collective.': 'Unavailable in this space — Collective.',
+  'Unavailable in this space — One-time links.': 'Unavailable in this space — One-time links.',
+  'Unavailable in this space — Booking waitlist.': 'Unavailable in this space — Booking waitlist.',
+  'Unavailable in this space — Meeting polls.': 'Unavailable in this space — Meeting polls.',
+  'Unavailable in this space — Recurring bookings.':
+    'Unavailable in this space — Recurring bookings.',
+  'Unavailable in this space — Group events.': 'Unavailable in this space — Group events.',
+  'Unavailable in this space — Copy open times into an email.':
+    'Unavailable in this space — Copy open times into an email.',
+  'Unavailable in this space — Automatic Zoom meetings.':
+    'Unavailable in this space — Automatic Zoom meetings.',
+  'Unavailable in this space — Automatic Google Meet meetings.':
+    'Unavailable in this space — Automatic Google Meet meetings.',
+  'Unavailable in this space — Automatic Microsoft Teams meetings.':
+    'Unavailable in this space — Automatic Microsoft Teams meetings.',
+  'Unavailable in this space — Workflows.': 'Unavailable in this space — Workflows.',
+  'Unavailable in this space — Routing forms.': 'Unavailable in this space — Routing forms.',
+  'Unavailable in this space — Webhooks.': 'Unavailable in this space — Webhooks.',
+  'Unavailable in this space — Slack booking notifications.':
+    'Unavailable in this space — Slack booking notifications.',
+  'Unavailable in this space — Booking embeds.': 'Unavailable in this space — Booking embeds.',
+  'Pending team invitations': 'Pending team invitations',
+  'Active one-time links': 'Active one-time links',
+  'Active one-time links per member': 'Active one-time links per member',
+  'Waitlist entries per event': 'Waitlist entries per event',
+  'Webhook destinations': 'Webhook destinations',
+  'Slack destinations': 'Slack destinations',
+  'Saved workflows': 'Saved workflows',
+  'Enabled workflows per event': 'Enabled workflows per event',
+  'Workflow emails per hour': 'Workflow emails per hour',
+  'Unarchived routing forms': 'Unarchived routing forms',
+  'Routing forms including archives': 'Routing forms including archives',
+  'Versions per routing form': 'Versions per routing form',
+  'Active results per routing form': 'Active results per routing form',
+  'This team has reached its member limit. Ask the owner to review the member list.':
+    'This team has reached its member limit. Ask the owner to review the member list.',
+  'This team has reached its invitation limit. Resolve pending invitations before inviting more people.':
+    'This team has reached its invitation limit. Resolve pending invitations before inviting more people.',
 } as const

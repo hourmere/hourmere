@@ -392,7 +392,7 @@ describe('security headers', () => {
       expect(securityHeadersOf(res), `${path} ${status}`).toEqual(NOT_HTML)
     }
     // Next to the API's own Cache-Control.
-    expect((await app.request('/api/v1/me')).headers.get('cache-control')).toBe('no-store')
+    expect((await app.request('/api/v1/me')).headers.get('cache-control')).toBe('private, no-store')
   })
 
   it("cover Better Auth's responses without replacing headers it sets", async () => {

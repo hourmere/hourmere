@@ -64,6 +64,29 @@ async function open() {
 }
 
 describe('saved event picker entry', () => {
+  it('explains a restricted picker even when the instance supports it', async () => {
+    setup({
+      overrides: {
+        'GET /api/v1/me': () =>
+          json(200, {
+            ...ME,
+            organization: {
+              ...ME.organization,
+              entitlements: {
+                plan: 'free',
+                revision: 2,
+                features: { 'booking.slotSnippets': false },
+                limits: {},
+              },
+            },
+          }),
+      },
+    })
+    await open()
+    await screen.findByText(/Unavailable in this space — Copy open times into an email/)
+    expect(screen.queryByRole('button', { name: 'Pick open times' })).toBeNull()
+  })
+
   it('keeps the entry off until explicitly enabled', async () => {
     setup({ enabled: false })
     await open()

@@ -4,6 +4,7 @@ import { api, unwrap } from '../../api/client.ts'
 import { isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
 import { ConfirmAction } from '../../components/ConfirmAction.tsx'
 import { FieldError, type FieldErrors } from '../../components/forms.tsx'
+import { useEntitlementDenied } from '../../EntitlementHint.tsx'
 import { useLoad } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { MessageKey } from '../../i18n/translate.ts'
@@ -36,6 +37,7 @@ export function WaitlistEditor({
   const { confirmReload } = useSession()
   const [showEntries, setShowEntries] = useState(false)
   const canManage = me.organization.personal || (access.status === 'ready' && access.role !== null)
+  const denied = useEntitlementDenied(['booking.waitlist', 'waitlist.livePerEvent'])
   const canChangeSettings = teamPageAllows(me, 'waitlists.update_settings', canManage)
   const canReadEntries = teamPageAllows(me, 'waitlists.list_entries', canManage)
   const accessUnknown =
@@ -74,7 +76,7 @@ export function WaitlistEditor({
               id="waitlist"
               type="checkbox"
               checked={enabled}
-              disabled={!canChangeSettings || disabled || (!supported && !enabled)}
+              disabled={!canChangeSettings || disabled || ((!supported || denied) && !enabled)}
               aria-describedby={`waitlist-hint${errors.waitlist ? ' waitlist-error' : ''}`}
               aria-invalid={errors.waitlist ? true : undefined}
               onChange={(e) => onChange(e.target.checked)}

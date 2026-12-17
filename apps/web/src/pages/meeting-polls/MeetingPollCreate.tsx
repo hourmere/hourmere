@@ -2,7 +2,12 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { api, unwrap } from '../../api/client.ts'
-import { isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
+import {
+  ENTITLEMENT_DENIED,
+  isEntitlementDenied,
+  isOrganizationContextChanged,
+  RequestError,
+} from '../../api/errors.ts'
 import { type EventType, loadEventTypes, loadProfile } from '../../api/resources.ts'
 import { EventTypeSelect } from '../../components/EventTypeSelect.tsx'
 import { ErrorSummary, Field, type FieldErrors } from '../../components/forms.tsx'
@@ -10,6 +15,7 @@ import { OrganizationContextConflict } from '../../components/OrganizationContex
 import { PageHeader } from '../../components/PageHeader.tsx'
 import { PageSkeleton } from '../../components/PageSkeleton.tsx'
 import { TimeZonePicker } from '../../components/TimeZonePicker.tsx'
+import { EntitlementHint, useEntitlementDenied } from '../../EntitlementHint.tsx'
 import { browserTimeZone, isKnownTimeZone, zoned } from '../../format.ts'
 import { useLoad, useMounted, usePageTitle } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
@@ -54,6 +60,7 @@ export function MeetingPollCreatePage() {
         <Link to={PATHS.meetingPolls}>{t('Back to meeting polls')}</Link>
       </p>
       <PageHeader title={t('Create meeting poll')} />
+      <EntitlementHint keys={['booking.polls']} />
       {me.principal.kind !== 'session' ? (
         <p className="alert alert-error" role="alert">
           {t('Use a browser session without an Authorization header.')}
@@ -201,7 +208,8 @@ function PollCreateForm({
     setCompletion((current) => (current ? { ...current, publicLink: null } : current))
   }, [])
   const blocked = issue && ('context' in issue || issue.refresh)
-  const disabled = busy || Boolean(pending || blocked)
+  const denied = useEntitlementDenied(['booking.polls'])
+  const disabled = denied || busy || Boolean(pending || blocked)
   const format = zoned(timeZone, formatLocale, clock)
   const deadlineOptions = pollDeadlineInstants(deadline, timeZone)
   const deadlineAt = deadlineOptions.length === 1 ? deadlineOptions[0] : deadlineOffset
@@ -361,6 +369,8 @@ function PollCreateForm({
         ) {
           setPending(null)
           setIssue({ message: EVENT_CHANGED, refresh: true })
+        } else if (isEntitlementDenied(error)) {
+          setIssue({ message: ENTITLEMENT_DENIED })
         } else if (error instanceof RequestError && error.status === 403) {
           setIssue({
             message: team

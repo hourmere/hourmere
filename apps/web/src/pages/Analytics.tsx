@@ -1,12 +1,13 @@
 import { formattingLocale, interfaceLanguage } from '@hourmere/core/language'
 import { type FormEvent, useCallback, useId, useState } from 'react'
 import { api, type Schemas, unwrap } from '../api/client.ts'
-import { RequestError } from '../api/errors.ts'
+import { ENTITLEMENT_DENIED, isEntitlementDenied, RequestError } from '../api/errors.ts'
 import { loadProfile } from '../api/resources.ts'
 import { describedBy, ErrorSummary, Field, type FieldErrors } from '../components/forms.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { PageSkeleton } from '../components/PageSkeleton.tsx'
 import { TimeZonePicker } from '../components/TimeZonePicker.tsx'
+import { EntitlementHint, useEntitlementDenied } from '../EntitlementHint.tsx'
 import { isKnownTimeZone } from '../format.ts'
 import { useLoad, usePageTitle } from '../hooks.ts'
 import { InterfaceScope, LanguageSwitcher, useI18n } from '../i18n/runtime.tsx'
@@ -65,6 +66,7 @@ function AnalyticsContent() {
   const { locale, t, ui } = useI18n()
 
   usePageTitle('Booking activity')
+  const denied = useEntitlementDenied(['team.analytics'])
   const [profile, reload] = useLoad(loadProfile)
   return (
     <div className="analytics-page" lang={locale}>
@@ -87,7 +89,11 @@ function AnalyticsContent() {
           </button>
         </div>
       )}
-      {profile.status === 'ready' && <ActivityForm timeZone={profile.data?.timeZone ?? 'UTC'} />}
+      {denied ? (
+        <EntitlementHint keys={['team.analytics']} />
+      ) : (
+        profile.status === 'ready' && <ActivityForm timeZone={profile.data?.timeZone ?? 'UTC'} />
+      )}
     </div>
   )
 }
@@ -177,12 +183,13 @@ function ActivityReport({ filters }: { filters: Filters }) {
   const tableId = useId()
 
   const load = useCallback(
-    async (signal: AbortSignal): Promise<Schemas['BookingActivity'] | null> => {
+    async (signal: AbortSignal): Promise<Schemas['BookingActivity'] | 'entitlement' | null> => {
       try {
         return await unwrap(
           api.GET('/api/v1/analytics/bookings', { params: { query: filters }, signal }),
         )
       } catch (error) {
+        if (isEntitlementDenied(error)) return 'entitlement'
         if (error instanceof RequestError && error.status === 403) return null
         throw error
       }
@@ -201,6 +208,12 @@ function ActivityReport({ filters }: { filters: Filters }) {
           {t('Try again')}
         </button>
       </div>
+    )
+  if (report.data === 'entitlement')
+    return (
+      <p role="status" className="hint">
+        {t(ENTITLEMENT_DENIED)}
+      </p>
     )
   if (report.data === null)
     return (

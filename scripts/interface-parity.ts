@@ -23,6 +23,7 @@ const INVITEE_CHECKOUT_ROUTES: Readonly<Record<string, string>> = {
 // These reads require a mapping or an explicit exemption. Webhook reads are also covered by path.
 // Exact routes prevent an operation ID from moving silently.
 const REQUIRED_READS: Readonly<Record<string, string>> = {
+  getOrganizationEntitlements: 'GET /api/v1/organizations/{organizationId}/entitlements',
   getBookingActivity: 'GET /api/v1/analytics/bookings',
   listMeetingPolls: 'GET /api/v1/meeting-polls',
   getMeetingPoll: 'GET /api/v1/meeting-polls/{id}',

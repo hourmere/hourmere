@@ -14,6 +14,7 @@ import { CopyButton } from '../../components/CopyButton.tsx'
 import { EmptyState } from '../../components/EmptyState.tsx'
 import { PageHeader } from '../../components/PageHeader.tsx'
 import { PageSkeleton } from '../../components/PageSkeleton.tsx'
+import { EntitlementHint } from '../../EntitlementHint.tsx'
 import { useFlash } from '../../flash.ts'
 import { useLoad, useMounted, usePageTitle } from '../../hooks.ts'
 import { formatMinutes } from '../../i18n/duration.ts'
@@ -119,6 +120,9 @@ function EventTypesCatalogue() {
           </Link>
         )}
       </PageHeader>
+      {!me.organization.personal && (
+        <EntitlementHint keys={['team.roundRobin', 'team.collective']} />
+      )}
       <p className="flash" role="status">
         {uiText(message)}
       </p>

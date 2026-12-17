@@ -2,7 +2,12 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { resendInvitation } from '../../api/auth.ts'
 import { api, type Schemas, unwrap } from '../../api/client.ts'
-import { errorMessage, isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
+import {
+  errorMessage,
+  isEntitlementDenied,
+  isOrganizationContextChanged,
+  RequestError,
+} from '../../api/errors.ts'
 import { BreakableText } from '../../components/BreakableText.tsx'
 import { OrganizationContextConflict } from '../../components/OrganizationContextConflict.tsx'
 import { browserTimeZone, zoned } from '../../format.ts'
@@ -43,7 +48,7 @@ const denialLabels: Record<NonNullable<Summary['resendDeniedReason']>, MessageKe
 }
 
 function actionError(error: unknown): UiText {
-  if (!(error instanceof RequestError)) return errorMessage(error)
+  if (!(error instanceof RequestError) || isEntitlementDenied(error)) return errorMessage(error)
   if (error.code && Object.hasOwn(denialLabels, error.code))
     return msg(denialLabels[error.code as keyof typeof denialLabels])
   if (error.code === 'INVITATION_DELIVERY_UNAVAILABLE')

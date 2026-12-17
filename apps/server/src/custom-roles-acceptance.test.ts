@@ -930,7 +930,7 @@ describe.skipIf(!databaseUrl)('custom roles across REST, API keys, MCP OAuth and
     for (const actor of [f.ownerBrowser, f.memberBrowser, otherBrowser]) {
       const response = await request(mePath, actor.headers)
       expect(response.status).toBe(200)
-      expect(response.headers.get('cache-control')).toBe('no-store')
+      expect(response.headers.get('cache-control')).toBe('private, no-store')
       const fixedBytes = await response.text()
       expect(fixedBytes).not.toContain('teamManagementPermissions')
       expect(fixedBytes).toBe(

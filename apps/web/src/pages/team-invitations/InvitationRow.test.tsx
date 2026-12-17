@@ -11,6 +11,7 @@ import * as client from '../../api/client.ts'
 import * as errors from '../../api/errors.ts'
 import * as breakable from '../../components/BreakableText.tsx'
 import * as conflict from '../../components/OrganizationContextConflict.tsx'
+import * as entitlementHint from '../../EntitlementHint.tsx'
 import * as format from '../../format.ts'
 import * as runtime from '../../i18n/runtime.tsx'
 import { InterfaceScope } from '../../i18n/runtime.tsx'
@@ -669,6 +670,7 @@ it('detects losing the replacement row or its feedback in production-source copi
         '../api/client.ts': client,
         '../api/errors.ts': errors,
         '../components/OrganizationContextConflict.tsx': conflict,
+        '../EntitlementHint.tsx': entitlementHint,
         '../i18n/runtime.tsx': runtime,
         '../i18n/translate.ts': translate,
         '../unsaved-changes.tsx': unsavedChanges,

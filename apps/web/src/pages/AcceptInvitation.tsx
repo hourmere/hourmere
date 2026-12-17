@@ -9,7 +9,7 @@ import {
   setActiveOrganization,
 } from '../api/auth.ts'
 import { api, unwrap } from '../api/client.ts'
-import { errorMessage, RequestError } from '../api/errors.ts'
+import { errorMessage, isEntitlementDenied, RequestError } from '../api/errors.ts'
 import { BreakableText } from '../components/BreakableText.tsx'
 import { InstanceLegalLinks } from '../components/LegalLinks.tsx'
 import { Logo } from '../components/Logo.tsx'
@@ -219,7 +219,7 @@ function Invitation({ me, search }: { me: Me; search: string }) {
         lookup.invitation.organizationName,
       )
     } catch (err) {
-      reconcile = !mounted.current
+      reconcile = !mounted.current || isEntitlementDenied(err)
       if (mounted.current) {
         setAction('failed')
         if (err instanceof RequestError && err.code === 'INVITATION_RECIPIENT_ALREADY_MEMBER') {

@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { api, unwrap } from '../../api/client.ts'
 import type { EventType, Profile, Schedule } from '../../api/resources.ts'
 import { CopyButton } from '../../components/CopyButton.tsx'
+import { EntitlementHint, entitlementDenied } from '../../EntitlementHint.tsx'
 import { useLoad } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import { PROFILE } from '../../limits.ts'
@@ -305,7 +306,9 @@ export function SavedEventShare({
       />
       {canPick &&
         instance.status === 'ready' &&
-        (pickerOpen ? (
+        (entitlementDenied(me.organization.entitlements, ['booking.slotSnippets']) ? (
+          <EntitlementHint keys={['booking.slotSnippets']} />
+        ) : pickerOpen ? (
           <HostSlotPicker
             key={`${me.organization.id}:${event.id}:${event.updatedAt}`}
             event={event}

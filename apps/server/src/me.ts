@@ -4,6 +4,7 @@ import type { customRoleCatalogueV1 } from '@hourmere/core'
 import type { Db } from '@hourmere/db'
 import { managedTeamPermissionChecks } from '@hourmere/scheduling'
 import { renewalFacts } from './custom-role-mode.ts'
+import { OrganizationEntitlements } from './entitlement-discovery.ts'
 import { MeSso } from './sso-me.ts'
 
 /** The base identity shared by GET /api/v1/me and the MCP `whoami` tool. */
@@ -37,6 +38,12 @@ export const CallerDescription = z.object({
 })
 
 export const Me = CallerDescription.extend({
+  organization: CallerDescription.shape.organization.extend({
+    entitlements: OrganizationEntitlements.optional().openapi({
+      description:
+        'Omitted for redacted teams, bookings-only keys and failed discovery. Absence means unknown.',
+    }),
+  }),
   teamManagementPermissions: z.array(z.string()).optional().openapi({
     description:
       'Allowed team-wide operation IDs for event types, routing forms and workflows for the active browser session with versioned team authority. Each operation independently enforces current feature, target and field checks.',

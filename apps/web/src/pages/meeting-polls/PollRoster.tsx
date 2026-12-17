@@ -1,6 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
+import {
+  ENTITLEMENT_DENIED,
+  isEntitlementDenied,
+  isOrganizationContextChanged,
+  RequestError,
+} from '../../api/errors.ts'
 import { BreakableText } from '../../components/BreakableText.tsx'
+import { useEntitlementDenied } from '../../EntitlementHint.tsx'
 import { useMounted } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import { type MessageKey, msg, type UiMessage } from '../../i18n/translate.ts'
@@ -73,6 +79,7 @@ function rosterIssue(error: unknown, write: Write, retrying: boolean): RosterIss
             'We could not confirm the removal. Refresh results to check the roster before trying again.',
         }
   }
+  if (isEntitlementDenied(error)) return { kind: 'message', message: ENTITLEMENT_DENIED }
   if (error instanceof RequestError) {
     if (error.status === 429)
       return {
@@ -153,6 +160,7 @@ export function PollRoster({
   const [publicLink, setPublicLink] = useState<string | null>(null)
   const { poll, roster } = results
   const { id, organizationId, hostRevision } = poll
+  const denied = useEntitlementDenied(['booking.polls'])
   const open = poll.status === 'open'
   const canRemove = open || poll.status === 'closed'
   const publicAdmission = poll.admissionMode === 'public_link'
@@ -242,7 +250,8 @@ export function PollRoster({
       if (!mounted.current) return
       if (
         error instanceof RequestError &&
-        (error.status === 403 || isOrganizationContextChanged(error))
+        ((error.status === 403 && !isEntitlementDenied(error)) ||
+          isOrganizationContextChanged(error))
       ) {
         onAccessError(error)
         return
@@ -360,7 +369,7 @@ export function PollRoster({
             ref={inviteButton}
             type="button"
             className="button button-primary"
-            disabled={disabled || locked}
+            disabled={denied || disabled || locked}
             data-testid="meeting-poll-invite-open"
             onClick={() => {
               setIssue(null)
@@ -387,7 +396,7 @@ export function PollRoster({
           <button
             type="button"
             className="button button-small"
-            disabled={disabled || locked}
+            disabled={denied || disabled || locked}
             data-testid="meeting-poll-rotate-link"
             onClick={(event) =>
               ask({ kind: 'rotate', revision: hostRevision }, event.currentTarget)
@@ -436,7 +445,7 @@ export function PollRoster({
                       type="button"
                       className="button button-small"
                       aria-describedby={`${nameId} ${resendHintId}`}
-                      disabled={disabled || locked}
+                      disabled={denied || disabled || locked}
                       data-testid="meeting-poll-resend-invitation"
                       onClick={() =>
                         void run({

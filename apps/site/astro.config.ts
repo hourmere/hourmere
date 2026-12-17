@@ -78,6 +78,7 @@ export default defineConfig({
           label: 'Get started',
           items: [
             { label: 'Overview', link: '/docs' },
+            { label: 'Cloud plans', link: '/docs/cloud-plans' },
             { label: 'Self-hosting', link: '/docs/self-hosting' },
             { label: 'Configuration', link: '/docs/configuration' },
             { label: 'Cal.com / cal.diy import', link: '/docs/calcom-import' },

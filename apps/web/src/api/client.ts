@@ -23,9 +23,31 @@ export function notifyUnauthorized() {
   unauthorizedHandler()
 }
 
+let refreshEntitlements: (() => void) | undefined
+
+export function onEntitlementDenied(handler: () => void) {
+  refreshEntitlements = handler
+  return () => {
+    if (refreshEntitlements === handler) refreshEntitlements = undefined
+  }
+}
+
+/** Both native membership writes and product requests can lose a grant mid-session. */
+export async function checkEntitlementDenial(response: Response, signal?: AbortSignal) {
+  if (response.status !== 403 || signal?.aborted || !refreshEntitlements) return
+  const body = await response
+    .clone()
+    .json()
+    .catch(() => null)
+  if (!signal?.aborted && body?.error === 'entitlement_denied') refreshEntitlements?.()
+}
+
 const watchSession: Middleware = {
   onResponse({ request, response }) {
     if (response.status === 401 && !request.signal.aborted) notifyUnauthorized()
+    // A failed discovery read must never trigger a refresh loop.
+    if (new URL(request.url).pathname !== '/api/v1/me')
+      return checkEntitlementDenial(response, request.signal)
   },
 }
 

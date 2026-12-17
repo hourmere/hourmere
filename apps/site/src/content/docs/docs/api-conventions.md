@@ -714,6 +714,23 @@ The MCP server at `/mcp` ([MCP quickstart](/docs/mcp)) accepts API keys and,
 when enabled, MCP OAuth grants. Session cookies never authenticate MCP. OAuth grants are
 limited to MCP tools and do not authenticate REST requests.
 
+### Organization entitlements
+
+`GET /api/v1/instance` describes common instance ceilings only. For current members,
+`GET /api/v1/me` includes optional `organization.entitlements`. Read the same object
+directly with `GET /api/v1/organizations/{organizationId}/entitlements`. The ID must
+match the active session or the organization bound to a `read` or `full` key.
+A `bookings` key or a redacted enrollment session gets no entitlement field and cannot
+read the direct endpoint. Both responses use `Cache-Control: private, no-store` and
+`Vary: Cookie, Authorization`.
+
+The object contains only `plan`, boolean `features`, numeric `limits` and the policy
+`revision`. A null plan uses instance settings and has no additional shared
+`api.requestsPerMinute` budget (null). Missing or failed discovery means unknown.
+Refresh when switching spaces and after a 403 `entitlement_denied`. Check actual
+features and limits even if the plan name and revision are unchanged. Permissions
+and resource eligibility still apply.
+
 ### API key scopes
 
 Keys have one immutable scope: `full`, `read` or `bookings`. The web creation form defaults

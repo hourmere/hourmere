@@ -307,6 +307,7 @@ describe('openApiDocument', () => {
         '/api/health',
         '/api/webhooks/stripe',
         '/api/v1/me',
+        '/api/v1/organizations/{organizationId}/entitlements',
         '/api/v1/readiness/self',
         '/api/v1/teams/{teamId}/readiness',
         '/api/v1/instance',

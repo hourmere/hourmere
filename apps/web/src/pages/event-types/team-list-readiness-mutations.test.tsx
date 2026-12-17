@@ -116,6 +116,7 @@ function assertHours(code: string) {
       () => {},
       null,
     ],
+    EntitlementHint: EmptyComponent,
     PageHeader: EmptyComponent,
     EmptyState: EmptyComponent,
     PersonalSetupGuide: EmptyComponent,
