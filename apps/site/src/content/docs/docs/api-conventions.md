@@ -1037,8 +1037,10 @@ onboarding path; joining a team requires accepting a member invitation.
 
 ### Account deletion
 
-Account deletion is disabled by default. This release supports testing the pending and recovery
-states only. **It does not purge data.** A request stays pending after the cancellation deadline.
+Account deletion is disabled by default. When enabled, the worker can claim a request
+at the cancellation cutoff. A request stays irreversible during retries. The status changes
+to `purged` only after a residual check. Other hosts control their own attendee records.
+Contact the host to request removal of those records.
 
 1. In a verified browser session, `GET /api/v1/account/deletion` shows a warning, estimated UTC
    deadlines, the bookings CSV export path, ownership blockers and a preview revision. Export
@@ -1065,8 +1067,8 @@ Manage imported bookings in their source systems.
 
 ### Team deletion
 
-`ACCOUNT_DELETION_ENABLED` defaults to off for both accounts and teams. This release
-supports testing requests and recovery only. **No purge worker runs yet.** The native
+`ACCOUNT_DELETION_ENABLED` defaults to off for both accounts and teams. The team keeps its
+slug until purge completes. Prior rename reservations keep their original expiry. The native
 organization delete endpoint stays closed. Use a verified browser session, same-origin
 JSON POSTs and no Authorization header.
 

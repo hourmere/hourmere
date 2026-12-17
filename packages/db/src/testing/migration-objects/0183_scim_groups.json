@@ -9,6 +9,6 @@
     "not_null public.scim_groups.created_at": "NOT NULL DEFAULT statement_timestamp()",
     "not_null public.scim_groups.mapping_id": "NOT NULL",
     "not_null public.scim_groups.updated_at": "NOT NULL DEFAULT statement_timestamp()",
-    "trigger public.scim_groups.scim_groups_guard": "CREATE TRIGGER scim_groups_guard BEFORE INSERT OR DELETE OR UPDATE ON public.scim_groups FOR EACH ROW EXECUTE FUNCTION scim_guard_group() -- function SET search_path=public, pg_catalog md5 7b94af2d19844a06413ac50616034aeb"
+    "trigger public.scim_groups.scim_groups_guard": "CREATE TRIGGER scim_groups_guard BEFORE INSERT OR DELETE OR UPDATE ON public.scim_groups FOR EACH ROW EXECUTE FUNCTION scim_guard_group() -- function SET search_path=public, pg_catalog md5 ad9863ac212a9c560f8f402e65f47940"
   }
 }

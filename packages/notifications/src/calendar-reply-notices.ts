@@ -248,7 +248,16 @@ export function calendarReplyNoticeJob({
             const { now } = await trx
               .selectNoFrom(sql<Date>`clock_timestamp()`.as('now'))
               .executeTakeFirstOrThrow()
-            if (await notificationEmailBudget(trx, limits, receipt, false, now, recipient.email))
+            if (
+              await notificationEmailBudget(
+                trx,
+                { ...limits, secret },
+                receipt,
+                false,
+                now,
+                recipient.email,
+              )
+            )
               return
             const current = await currentRecipient(trx, notice, id, user_id, scimResourcesEnabled)
             if (

@@ -1,4 +1,4 @@
-import type { Database, Db } from '@hourmere/db'
+import { type Database, type Db, pinDeletionCredentials } from '@hourmere/db'
 import { retirePendingOwnershipTransfer } from '@hourmere/db/ownership-transfer'
 import { lockScimCredentialRevocation } from '@hourmere/db/scim-suspension'
 import { APIError } from 'better-auth/api'
@@ -78,6 +78,7 @@ export async function revokeAccountAccess(trx: Transaction<Database>, userId: st
     .execute()
   // Remove all provider credentials, including rotated replay responses and
   // grants that have already outlived their originating browser session.
+  await pinDeletionCredentials(trx, 'account', userId)
   await trx.deleteFrom('auth.oauthAccessToken').where('userId', '=', userId).execute()
   await trx.deleteFrom('auth.oauthRefreshToken').where('userId', '=', userId).execute()
   await trx.deleteFrom('auth.oauthConsent').where('userId', '=', userId).execute()

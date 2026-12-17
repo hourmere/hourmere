@@ -33,6 +33,7 @@ export interface AuditEvents {
   credential_scope: string | null;
   credential_type: string;
   details: Generated<Json>;
+  erased_action: string | null;
   id: Generated<Int8>;
   oauth_client_id: string | null;
   oauth_grant_id: string | null;
@@ -761,6 +762,16 @@ export interface DeletionBarriers {
   subject_id: string;
 }
 
+export interface DeletionEvents {
+  action: string;
+  actor: string;
+  affected: Generated<number>;
+  occurred_at: Generated<Timestamp>;
+  outcome: string;
+  receipt: string;
+  scope: string;
+}
+
 export interface DeletionProofs {
   action: string;
   browser_digest: string | null;
@@ -776,14 +787,22 @@ export interface DeletionProofs {
 
 export interface DeletionRequests {
   cancel_before: Timestamp;
+  failed_notices: Generated<number>;
   generation: Generated<string>;
+  lease_until: Timestamp | null;
+  progressed_at: Timestamp | null;
   purge_before: Timestamp;
+  purge_cursor: string | null;
+  purge_lease: string | null;
+  purge_phase: string | null;
   receipt: Generated<string>;
   requested_at: Timestamp;
   requested_by: string;
+  retry_at: Timestamp | null;
   scope: string;
   state: Generated<string>;
   subject_id: string;
+  unresolved_copies: Generated<number>;
 }
 
 export interface DeletionWork {
@@ -881,6 +900,11 @@ export interface DepartureHandoffSendBudgets {
   organization_id: string;
   recipient_hash: string;
   source_booking_id: string;
+}
+
+export interface ErasedMailSuppressions {
+  reason: string;
+  recipient_hash: Buffer;
 }
 
 export interface EventTypeHosts {
@@ -1412,12 +1436,15 @@ export interface OrganizationOwnershipTransfers {
 export interface PaymentCheckoutAttempts {
   account_id: string;
   amount_minor: number;
-  booking_id: string;
+  booking_id: string | null;
   currency: string;
   current_booking_id: string | null;
+  detached_payment_reference: string | null;
   id: string;
   idempotency_key: string;
   mode: string;
+  retention_basis: string | null;
+  retention_expires_at: Timestamp | null;
   session_id: string | null;
   started_at: Timestamp | null;
 }
@@ -1439,6 +1466,12 @@ export interface PaymentRefundObligations {
   payment_reference: string;
   state: Generated<string>;
   stripe_refund_id: string | null;
+}
+
+export interface PaymentSettlementExceptions {
+  payment_reference: string;
+  retention_basis: Generated<string>;
+  retention_expires_at: Timestamp;
 }
 
 export interface PaymentStripeEvents {
@@ -2318,6 +2351,7 @@ export interface DB {
   custom_role_revisions: CustomRoleRevisions;
   custom_roles: CustomRoles;
   deletion_barriers: DeletionBarriers;
+  deletion_events: DeletionEvents;
   deletion_proofs: DeletionProofs;
   deletion_requests: DeletionRequests;
   deletion_work: DeletionWork;
@@ -2329,6 +2363,7 @@ export interface DB {
   departure_handoff_run_items: DepartureHandoffRunItems;
   departure_handoff_runs: DepartureHandoffRuns;
   departure_handoff_send_budgets: DepartureHandoffSendBudgets;
+  erased_mail_suppressions: ErasedMailSuppressions;
   event_type_hosts: EventTypeHosts;
   event_types: EventTypes;
   group_booking_move_receipts: GroupBookingMoveReceipts;
@@ -2371,6 +2406,7 @@ export interface DB {
   organization_ownership_transfers: OrganizationOwnershipTransfers;
   payment_checkout_attempts: PaymentCheckoutAttempts;
   payment_refund_obligations: PaymentRefundObligations;
+  payment_settlement_exceptions: PaymentSettlementExceptions;
   payment_stripe_events: PaymentStripeEvents;
   personal_organizations: PersonalOrganizations;
   profiles: Profiles;

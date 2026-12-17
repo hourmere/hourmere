@@ -24,6 +24,6 @@
     "not_null public.organization_ownership_transfers.state": "NOT NULL DEFAULT 'pending'::text",
     "not_null public.organization_ownership_transfers.target_membership_id": "NOT NULL",
     "not_null public.organization_ownership_transfers.target_user_id": "NOT NULL",
-    "trigger public.organization_ownership_transfers.organization_ownership_transfers_guard": "CREATE TRIGGER organization_ownership_transfers_guard BEFORE INSERT OR DELETE OR UPDATE ON public.organization_ownership_transfers FOR EACH ROW EXECUTE FUNCTION guard_organization_ownership_transfer() -- function SET search_path=pg_catalog, pg_temp md5 0e02853ea73e64540d84d24efb1dc75c"
+    "trigger public.organization_ownership_transfers.organization_ownership_transfers_guard": "CREATE TRIGGER organization_ownership_transfers_guard BEFORE INSERT OR DELETE OR UPDATE ON public.organization_ownership_transfers FOR EACH ROW EXECUTE FUNCTION guard_organization_ownership_transfer() -- function SET search_path=pg_catalog, pg_temp md5 a19a2bd2313e3fc85516f269ac65e183"
   }
 }

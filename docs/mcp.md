@@ -3,8 +3,11 @@
 The canonical [MCP quickstart](https://hourmere.com/docs/mcp) covers API keys, OAuth,
 tools and protocol behavior.
 
-Account and team deletion and recovery are browser-only. No MCP tool, CLI command, API key
-scope or OAuth grant authorizes them. A pending account loses offline access immediately. Pending teams lose their own grants while members keep access to other spaces.
+Account and team deletion and recovery require the browser for self-service.
+No MCP tool, API-key CLI command, API key scope or OAuth grant authorizes them.
+[Emergency maintenance](deletion-operator.md) runs locally on the server under operator authority.
+A pending account loses offline access immediately. Pending teams lose their own grants
+while members keep access to other spaces.
 
 Create an API key at `/app/api-keys`. Choose **Bookings** (`bookings`, the default) for an
 AI booking agent, **Read** (`read`) for analytics/reporting, or **Full account access**

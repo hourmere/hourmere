@@ -18,6 +18,12 @@ import { z } from 'zod'
 import { type AccountDeletionDeps, deletionStatus } from './account-deletion.ts'
 import { digest } from './account-deletion-mail.ts'
 import { createDeletionRequest, estimatedDeadlines, receipt } from './deletion-lifecycle.ts'
+import {
+  denyLockout,
+  type LockoutCase,
+  type LockoutDeps,
+  prepareLockout,
+} from './deletion-lockout.ts'
 import { CANCEL_TEAM_DELETION, REQUEST_TEAM_DELETION } from './sso.ts'
 import { type FreshProofDeps, runWithFreshProof } from './sso-fresh-proof.ts'
 import { bindingCookieName, readBindingCookie } from './sso-mailbox-proof.ts'
@@ -50,7 +56,7 @@ type Actor = Awaited<ReturnType<typeof actor>>
 
 // The caller holds the actor and team locks. A new statement here observes
 // departures, new barriers and recoveries that committed while we waited.
-async function lockState(trx: Tx, organizationId: string, identity: Actor) {
+async function lockMembership(trx: Tx, organizationId: string, userId: string) {
   const team = await trx
     .selectFrom('auth.organization as o')
     .select(['o.id', 'o.name', 'o.slug'])
@@ -83,7 +89,7 @@ async function lockState(trx: Tx, organizationId: string, identity: Actor) {
     .orderBy('m.id')
     .forUpdate('m')
     .execute()
-  const member = members.find((m) => m.userId === identity.userId)
+  const member = members.find((m) => m.userId === userId)
   if (!member?.emailVerified || member.suspended || !teamRoles(member.role).includes('owner'))
     throw denied()
   const policy = await trx
@@ -121,6 +127,12 @@ async function lockState(trx: Tx, organizationId: string, identity: Actor) {
     .where('subject_id', '=', organizationId)
     .executeTakeFirst()
   if (barrier?.generation !== request?.generation) throw denied()
+  return { team, members, member, policy, request }
+}
+type State = Awaited<ReturnType<typeof lockMembership>>
+
+async function lockState(trx: Tx, organizationId: string, identity: Actor) {
+  const state = await lockMembership(trx, organizationId, identity.userId)
   const session = await trx
     .selectFrom('auth.session')
     .select(['activeOrganizationId', 'expiresAt'])
@@ -130,11 +142,11 @@ async function lockState(trx: Tx, organizationId: string, identity: Actor) {
     .executeTakeFirst()
   if (!session) throw denied()
   await checkTeamWriteDeadline(trx, session.expiresAt.toISOString(), deny)
-  return { team, members, member, policy, request, session }
+  return { ...state, session }
 }
-type State = Awaited<ReturnType<typeof lockState>>
+type BrowserState = Awaited<ReturnType<typeof lockState>>
 
-async function activeOwner(deps: TeamDeletionDeps, trx: Tx, identity: Actor, state: State) {
+async function activeOwner(deps: TeamDeletionDeps, trx: Tx, identity: Actor, state: BrowserState) {
   const { team, session, member } = state
   if (state.request || session.activeOrganizationId?.toLowerCase() !== team.id)
     throw new DomainError('conflict', 'organization_context_changed')
@@ -232,7 +244,7 @@ async function bindOwner(trx: Tx, request: Request, state: State) {
   if (!owner) throw denied()
 }
 
-async function start(deps: TeamDeletionDeps, trx: Tx, state: State, replayKey: string) {
+async function start(deps: LockoutDeps, trx: Tx, state: State, replayKey?: string) {
   const { team, members, member } = state
   const request = await createDeletionRequest(trx, 'organization', team.id, member.userId)
   const { generation, requested_at: requestedAt } = request
@@ -259,7 +271,9 @@ async function start(deps: TeamDeletionDeps, trx: Tx, state: State, replayKey: s
     .insertInto('deletion_work')
     .values([
       { generation, kind: 'purge', target_id: team.id },
-      { generation, kind: 'team_approval', target_id: replayKey, completed_at: requestedAt },
+      ...(replayKey
+        ? [{ generation, kind: 'team_approval', target_id: replayKey, completed_at: requestedAt }]
+        : []),
     ])
     .execute()
   await unpublishTeam(trx, team.id, generation, requestedAt)
@@ -291,7 +305,7 @@ export async function requestTeamDeletion(
     proofAttemptId,
     readBindingCookie(headers, bindingCookieName(deps.publicUrl)),
   )
-  let state: State
+  let state: BrowserState
   let deadline: string | undefined
   return runWithFreshProof(
     deps,
@@ -377,45 +391,112 @@ export async function cancelTeamDeletion(
     {
       authorize: async (trx) => {
         state = await lockState(trx, organizationId, identity)
-        if (
-          !state.request ||
-          state.request.generation !== generation ||
-          state.request.state !== 'pending'
-        )
-          throw denied()
-        await bindOwner(trx, state.request, state)
-        await checkTeamWriteDeadline(trx, state.request.cancel_before.toISOString(), deny)
-        try {
-          await assertTeamOwnerRemains(trx, organizationId)
-        } catch (error) {
-          if (error instanceof MemberDepartureOwnerRequiredError) throw ownership()
-          throw error
-        }
-        if (state.policy?.require_sso && !(await hasOtherSsoRecoveryOwner(trx, organizationId)))
-          throw ownership()
+        await authorizeRecovery(trx, state, generation)
       },
       mutate: async (trx) => {
-        // Only this generation is restored. Account barriers, revocations,
-        // cancelled meetings and disabled publication all survive recovery.
-        await trx.deleteFrom('deletion_barriers').where('generation', '=', generation).execute()
-        await trx
-          .updateTable('deletion_work')
-          .set({ completed_at: sql`clock_timestamp()` })
-          .where('generation', '=', generation)
-          .where('kind', '=', 'purge')
-          .execute()
-        const cancelled = await trx
-          .updateTable('deletion_requests')
-          .set({ state: 'cancelled' })
-          .where('generation', '=', generation)
-          .where('state', '=', 'pending')
-          .where('cancel_before', '>', sql<Date>`clock_timestamp()`)
-          .returningAll()
-          .executeTakeFirst()
-        if (!cancelled) throw denied()
-        await enqueueTeamNotices(trx, deps.queue, cancelled, state.members)
-        return receipt(cancelled)
+        return restoreTeam(deps, trx, state, generation)
       },
+    },
+  )
+}
+
+async function authorizeRecovery(trx: Tx, state: State, generation: string) {
+  const organizationId = state.team.id
+  if (
+    !state.request ||
+    state.request.generation !== generation ||
+    state.request.state !== 'pending'
+  )
+    throw denied()
+  await bindOwner(trx, state.request, state)
+  await checkTeamWriteDeadline(trx, state.request.cancel_before.toISOString(), deny)
+  try {
+    await assertTeamOwnerRemains(trx, organizationId)
+  } catch (error) {
+    if (error instanceof MemberDepartureOwnerRequiredError) throw ownership()
+    throw error
+  }
+  if (state.policy?.require_sso && !(await hasOtherSsoRecoveryOwner(trx, organizationId)))
+    throw ownership()
+}
+
+async function restoreTeam(deps: LockoutDeps, trx: Tx, state: State, generation: string) {
+  // Only this generation is restored. Account barriers, revocations,
+  // cancelled meetings and disabled publication all survive recovery.
+  await trx.deleteFrom('deletion_barriers').where('generation', '=', generation).execute()
+  await trx
+    .updateTable('deletion_work')
+    .set({ completed_at: sql`clock_timestamp()` })
+    .where('generation', '=', generation)
+    .where('kind', '=', 'purge')
+    .execute()
+  const cancelled = await trx
+    .updateTable('deletion_requests')
+    .set({ state: 'cancelled' })
+    .where('generation', '=', generation)
+    .where('state', '=', 'pending')
+    .where('cancel_before', '>', sql<Date>`clock_timestamp()`)
+    .returningAll()
+    .executeTakeFirst()
+  if (!cancelled) throw denied()
+  await enqueueTeamNotices(trx, deps.queue, cancelled, state.members)
+  return receipt(cancelled)
+}
+
+export function prepareTeamLockout(deps: LockoutDeps, input: LockoutCase, organizationId: string) {
+  return prepareLockout<State>(
+    input,
+    (fn) =>
+      deps.db.transaction().execute(async (trx) => {
+        const user = await trx
+          .selectFrom('auth.user')
+          .select('email')
+          .where('id', '=', input.userId)
+          .forShare()
+          .executeTakeFirst()
+        if (user?.email !== input.mailbox) denyLockout()
+        await trx
+          .selectFrom('auth.organization')
+          .select('id')
+          .where('id', '=', organizationId)
+          .forUpdate()
+          .execute()
+        const state = await lockMembership(trx, organizationId, input.userId)
+        if (
+          state.policy?.require_sso &&
+          !(await trx
+            .selectFrom('sso_recovery_owners')
+            .select('member_id')
+            .where('organization_id', '=', organizationId)
+            .where('member_id', '=', state.member.id)
+            .where('user_id', '=', state.member.userId)
+            .executeTakeFirst())
+        )
+          denyLockout()
+        return fn(trx, state)
+      }),
+    async (trx, state) => {
+      if (input.action === 'cancel') {
+        const request = state.request
+        if (!request || request.receipt !== input.target) return denyLockout()
+        await authorizeRecovery(trx, state, request.generation)
+        const { receipt: _privateReceipt, ...summary } = receipt(request)
+        return { revision: request.generation, summary }
+      }
+      if (state.request || state.team.slug !== input.target) denyLockout()
+      const { revision, members, bookings, integrations, estimated, warning } = await impact(
+        trx,
+        deps.secret,
+        state,
+      )
+      return { revision, summary: { members, bookings, integrations, estimated, warning } }
+    },
+    async (trx, state) => {
+      if (input.action === 'cancel')
+        return state.request
+          ? restoreTeam(deps, trx, state, state.request.generation)
+          : denyLockout()
+      return start(deps, trx, state)
     },
   )
 }

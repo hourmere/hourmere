@@ -1,4 +1,4 @@
-import type { Database } from '@hourmere/db'
+import { type Database, pinDeletionCredentials } from '@hourmere/db'
 import { retirePendingOwnershipTransfer } from '@hourmere/db/ownership-transfer'
 import { sql, type Transaction } from 'kysely'
 
@@ -96,6 +96,7 @@ export async function freezeTeamAccess(
     .deleteFrom('sso_delegation_bindings')
     .where('organization_id', '=', organizationId)
     .execute()
+  await pinDeletionCredentials(trx, 'organization', organizationId)
   await trx
     .deleteFrom('auth.apikey')
     .where(sql<string>`auth.scim_api_key_organization_id(metadata)`, '=', organizationId)

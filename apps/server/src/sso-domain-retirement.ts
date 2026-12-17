@@ -194,7 +194,8 @@ export async function retireSsoDomain(deps: DomainRetirementDeps, challengeId: s
 
 /** Durable per-owner delivery; retrying may duplicate a delivery after an SMTP/commit crash. */
 export async function notifyDomainRetirement(
-  deps: DomainRetirementDeps & MailSuppressionSettings & { mailer: Mailer },
+  deps: DomainRetirementDeps &
+    MailSuppressionSettings & { mailer: Mailer; secret?: string | undefined },
   challengeId: string,
 ) {
   if (!uuid.safeParse(challengeId).success) throw invalid()

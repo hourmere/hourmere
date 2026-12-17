@@ -698,6 +698,8 @@ docker compose exec -T db \
   psql -U hourmere -d hourmere -Atc 'SELECT count(*) FROM auth."user";'
 ```
 
+**Before starting any app or worker**, follow [Replay deletion exclusions](#replay-deletion-exclusions) below after checking the restored Compose selection.
+
 Restore the saved host `Caddyfile` before creating the proxy so operator customizations are
 preserved; the `/config` volume does not contain this bind-mounted source file. For older
 backups without a saved `Caddyfile`, recover the operator's copy separately before continuing.
@@ -740,6 +742,61 @@ workers for a drill until SMTP, provider credentials and outbound webhooks
 have been isolated: restored queued jobs can otherwise send duplicate messages or modify
 real calendars. Never restore over a running app, and never delete a production `db-data`
 volume as an upgrade or troubleshooting step.
+
+### Replay deletion exclusions
+
+**Keep the site, ingress and all job runners offline.** If deletion has ever been
+enabled, verify the current exclusion inventory independently of the restored
+dump. A backup taken before a request can contain both the account and queued
+work. Restore PostgreSQL and its pg-boss queues together. Never replace the
+inventory with one from the date of the backup.
+
+Before rollout, provision a durable shared directory outside database backups
+and deployment checkouts. Restrict it to the service UID (mode 0700). Mount
+the same directory read-write on each worker and the offline recovery container
+using a private Compose overlay. Set `DELETION_EXCLUSION_DIRECTORY` to its
+absolute container path. Include the overlay again after restoring Compose
+settings. The filesystem must support hard links and durable file and directory
+sync. Each encrypted `.excluded` file has a private receipt as its name. Protect
+the directory, its separate disaster-recovery replica and the receipt inventory.
+Keep the original `BETTER_AUTH_SECRET` and `PUBLIC_URL` available for replay.
+Verify key and inventory recovery before any secret rotation.
+
+Compare the files with the independently secured list of issued exclusions.
+Investigate any discrepancy, unreadable entry or unexpected empty inventory
+before proceeding. With entries present, use a reviewed server image containing
+migration 0217 or later and the deployment's deletion-enabled configuration.
+Build the restore image first if using source. Run only these one-off commands
+in a private terminal against the isolated restore.
+
+```sh
+docker compose run --rm --no-deps app npm run db:migrate
+docker compose run --rm --no-deps app node apps/server/src/deletion-replay-cli.ts
+```
+
+Enter each exact receipt at the hidden prompt. The command checks the whole
+selection before applying it, processes teams first and rechecks the restored
+data and queues without sending mail. Require exit 0 and a verified count equal
+to the inventory. If a restored lease is still live, wait for expiry and retry.
+On any failure keep services offline. Resolve missing keys, recover a consistent
+snapshot or follow approved ownership and SCIM detach procedures before retrying.
+Never edit request clocks or force completion. Check remaining payment obligations
+and provider outcomes separately before reopening. Replayed cancellations can
+reconstruct a refund with a different provider key. The command places affected
+requested refunds in the failed state for manual reconciliation. Verify the
+merchant, original charge and refund history before any further payment action.
+Replay is safe to repeat.
+
+Keep the existing rotation (seven daily and four weekly copies on Cloud).
+Inventory actual dump, snapshot, replica, archive and point-in-time recovery
+ages. Confirm each affected copy expires within 720 hours of live completion
+and no later than 1,440 hours after the original request. Escalate any overrun.
+Only after verifying the last affected copy is gone, remove that receipt's
+exclusion from the restricted inventory and replicas. Verify these ages, live
+purge timing and an offline restore drill on Cloud and self-hosted deployments
+before enabling deletion. Keep the feature off until acceptance is complete.
+
+### Restart after verification
 
 For actual recovery, take the old deployment offline before reusing its hostname/ports.
 Use the backed-up secrets and revision with the new persisted deployment settings above;

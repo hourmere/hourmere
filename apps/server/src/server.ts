@@ -147,6 +147,7 @@ import { calendarReplySpoolEncryptionKey } from './calendar-reply-spool-codec.ts
 import { CALENDAR_REPLY_WORKER_JOB, calendarReplyWorkerJob } from './calendar-reply-worker.ts'
 import { type Config, loadConfig } from './config.ts'
 import { deletionProviderCleanupJob } from './deletion-provider-job.ts'
+import { deletionPurgeJobs, purgeSchedules } from './deletion-purge-job.ts'
 import {
   DEPARTURE_HANDOFF_RUN_RECOVERY_JOB,
   departureHandoffRunJobs,
@@ -1415,7 +1416,11 @@ async function start(
     ? {
         async send(message, options) {
           options?.signal?.throwIfAborted()
-          const reason = await mailSuppressionReason(db, { mailSuppressionEnabled }, message.to)
+          const reason = await mailSuppressionReason(
+            db,
+            { mailSuppressionEnabled, secret: config.BETTER_AUTH_SECRET },
+            message.to,
+          )
           if (reason) {
             console.warn(JSON.stringify({ event: 'notice_email_suppressed', reason }))
             return
@@ -1654,6 +1659,7 @@ async function start(
   const jobs = createJobs({
     connectionString: config.DATABASE_URL,
     disabledSchedules: [
+      ...(config.ACCOUNT_DELETION_ENABLED ? [] : purgeSchedules),
       ...(ssoRetained(sso) ? [] : [SSO_DOMAIN_RECHECK_JOB]),
       ...(role !== 'web' && !runWorkflowJobs ? ['workflow-repair-v1'] : []),
       ...(bulkCancellationEnabled ? [] : [TEAM_BOOKING_BULK_RECOVERY_JOB]),
@@ -1862,6 +1868,16 @@ async function start(
             ),
           ]
         : []),
+      ...deletionPurgeJobs(
+        {
+          db,
+          enabled: config.ACCOUNT_DELETION_ENABLED,
+          secret: config.BETTER_AUTH_SECRET,
+          directory: config.DELETION_EXCLUSION_DIRECTORY,
+          publicUrl: config.PUBLIC_URL,
+        },
+        config.AUDIT_LOG_RETENTION_DAYS,
+      ),
       deletionProviderCleanupJob({
         db,
         calendar: calendarDeps,

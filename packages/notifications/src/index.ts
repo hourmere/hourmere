@@ -1612,6 +1612,7 @@ export {
   type SignInEmailDeps,
   SignInEmailPayload,
   signInEmailJobs,
+  signInEmailMatches,
 } from './sign-in.ts'
 
 /** Legacy queued jobs and outbox jobs share this gate; no final invitation while unready. */

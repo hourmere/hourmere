@@ -39,3 +39,35 @@ export function receipt(request: Selectable<DeletionRequests>) {
     ...deadlines(request),
   }
 }
+
+export async function deletionAudit(
+  db: import('@hourmere/db').Db,
+  request: { receipt: string; scope: string } | null,
+  action:
+    | 'inspect'
+    | 'dry-run'
+    | 'retry'
+    | 'resume'
+    | 'initiate'
+    | 'cancel'
+    | 'replay'
+    | 'failure'
+    | 'claim'
+    | 'complete'
+    | 'request',
+  actor: 'operator' | 'worker' | 'holder',
+  outcome: 'ok' | 'denied' | 'failed' | 'residue' | 'stalled' | 'overdue' | 'settlement' = 'ok',
+  count = 0,
+) {
+  await db
+    .insertInto('deletion_events')
+    .values({
+      receipt: request?.receipt ?? crypto.randomUUID(),
+      scope: request?.scope ?? 'unknown',
+      action,
+      actor,
+      outcome,
+      affected: count,
+    })
+    .execute()
+}

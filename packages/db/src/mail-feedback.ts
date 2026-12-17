@@ -28,7 +28,7 @@ export function mailFeedbackRecipientHash(email: string, secret: string): Buffer
   return mailRecipientHash(email, secret, 'mail-feedback')
 }
 
-function lockMailRecipient(db: Transaction<Database>, recipientHash: string) {
+export function lockMailRecipient(db: Transaction<Database>, recipientHash: string) {
   return sql`SELECT pg_advisory_xact_lock(hashtextextended(${`hourmere.mail-suppression:${recipientHash}`}, 0))`.execute(
     db,
   )
@@ -45,9 +45,16 @@ function softBounces(db: Db, recipientHash: Buffer) {
 async function suppressMailRecipient(
   db: Db,
   recipient: string,
+  recipientHash: Buffer,
   reason: MailSuppressionReason,
   suppressedAt: Date,
 ) {
+  // A delayed provider callback must not put a purged mailbox back in the
+  // operator list. We already own the same recipient lock as the purge.
+  const existing = await sql`UPDATE erased_mail_suppressions SET reason =
+    CASE WHEN reason='mail_complaint' OR ${reason}='mail_soft_bounce' THEN reason ELSE ${reason} END
+    WHERE recipient_hash=${recipientHash} RETURNING 1`.execute(db)
+  if (existing.rows.length) return
   await db
     .insertInto('mail_suppressions')
     .values({ recipient, reason, suppressed_at: suppressedAt })
@@ -133,6 +140,7 @@ export async function recordMailFeedback(
         await suppressMailRecipient(
           tx,
           recipient,
+          recipientHash,
           type === 'complaint' ? 'mail_complaint' : 'mail_hard_bounce',
           receivedAt,
         )
@@ -149,7 +157,7 @@ export async function recordMailFeedback(
         .limit(SOFT_BOUNCE_THRESHOLD)
         .execute()
       if (recent.length === SOFT_BOUNCE_THRESHOLD)
-        await suppressMailRecipient(tx, recipient, 'mail_soft_bounce', receivedAt)
+        await suppressMailRecipient(tx, recipient, recipientHash, 'mail_soft_bounce', receivedAt)
     }
     return events.length === 0 || inserted
   })
@@ -165,13 +173,16 @@ export function purgeMailFeedbackEvents(db: Db, now: Date) {
 export async function findMailSuppression(
   db: Db,
   recipient: string,
+  secret?: string,
 ): Promise<MailSuppressionReason | undefined> {
-  const current = await db
-    .selectFrom('mail_suppressions')
-    .select('reason')
-    .where('recipient', '=', recipient.trim().toLowerCase())
-    .executeTakeFirst()
-  return current?.reason as MailSuppressionReason | undefined
+  const normalized = recipient.trim().toLowerCase()
+  // A single snapshot cannot miss a concurrent move from plaintext to digest.
+  const digest = secret ? mailFeedbackRecipientHash(normalized, secret) : null
+  const result = await sql<{ reason: MailSuppressionReason }>`
+    SELECT reason FROM erased_mail_suppressions WHERE recipient_hash=${digest}
+    UNION ALL SELECT reason FROM mail_suppressions WHERE recipient=${normalized}
+    LIMIT 1`.execute(db)
+  return result.rows[0]?.reason
 }
 
 export async function listMailSuppressions(

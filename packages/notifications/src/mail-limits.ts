@@ -15,8 +15,14 @@ export interface MailSuppressionSettings {
   mailSuppressionEnabled?: boolean | undefined
 }
 
-export function mailSuppressionReason(db: Db, settings: MailSuppressionSettings, email: string) {
-  return settings.mailSuppressionEnabled ? findMailSuppression(db, email) : undefined
+export function mailSuppressionReason(
+  db: Db,
+  settings: MailSuppressionSettings & { secret?: string | undefined },
+  email: string,
+) {
+  return settings.mailSuppressionEnabled
+    ? findMailSuppression(db, email, settings.secret)
+    : undefined
 }
 
 export interface NotificationMailLimits extends MailSuppressionSettings {
@@ -90,7 +96,7 @@ export async function lockNotificationEmailBudget(db: Db) {
 
 export async function notificationEmailBudget(
   db: Db,
-  limits: NotificationMailLimits,
+  limits: NotificationMailLimits & { secret?: string | undefined },
   hash: Buffer,
   inviteeFacing: boolean,
   now: Date,

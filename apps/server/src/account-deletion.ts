@@ -21,6 +21,12 @@ import {
   warning,
 } from './account-deletion-mail.ts'
 import { createDeletionRequest, estimatedDeadlines, receipt } from './deletion-lifecycle.ts'
+import {
+  denyLockout,
+  type LockoutCase,
+  type LockoutDeps,
+  prepareLockout,
+} from './deletion-lockout.ts'
 import { cancelDeletionProviderCleanup, disconnectDeletionProviders } from './deletion-providers.ts'
 import { unpublishConfiguration } from './team-deletion-unpublish.ts'
 
@@ -51,13 +57,15 @@ async function affected(db: Db, userId: string) {
   return new Set([...rows.map((r) => r.id), ...(await deletionBookingOrganizations(db, userId))])
 }
 
-async function lockAccount(trx: Trx, userId: string) {
+async function lockAccount(trx: Trx, userId: string, claiming = false) {
   const user = await trx
     .selectFrom('auth.user')
     .select(['id', 'email', 'emailVerified'])
     .where('id', '=', userId)
     .forUpdate()
+    .$if(claiming, (q) => q.skipLocked())
     .executeTakeFirst()
+  if (claiming && !user) throw retry
   if (!user?.emailVerified) throw denied()
   const ids = await affected(trx, userId)
   const organizations = [...ids].sort()
@@ -90,6 +98,7 @@ async function lockAccount(trx: Trx, userId: string) {
     .orderBy('scope')
     .orderBy('subject_id')
     .forUpdate()
+    .$if(claiming, (q) => q.skipLocked())
     .execute()
   for (const id of await affected(trx, userId)) if (!ids.has(id)) throw retry
   const personal = await trx
@@ -134,8 +143,8 @@ async function withAccount<T>(
   }
 }
 
-async function previewState(trx: Trx, secret: string, locked: Locked) {
-  const { user, personalOrganizationId, teams, members, policies, requests } = locked
+async function continuity(trx: Trx, locked: Locked, claim?: Request) {
+  const { user, teams, policies, requests } = locked
   const blockedTeams: string[] = []
   const links: Request[] = []
   for (const id of teams) {
@@ -157,11 +166,43 @@ async function previewState(trx: Trx, secret: string, locked: Locked) {
         r.scope === 'organization' &&
         r.subject_id === id &&
         r.requested_by === user.id &&
-        r.state === 'pending',
+        (r.state === 'pending' || (claim && r.state === 'purging')),
     )
-    if (link) links.push(link)
+    if (
+      link &&
+      (!claim ||
+        (link.cancel_before <= claim.cancel_before &&
+          (await trx
+            .selectFrom('deletion_work')
+            .select('generation')
+            .where('generation', '=', claim.generation)
+            .where('kind', '=', 'linked_team')
+            .where('target_id', '=', id)
+            .where('linked_team_generation', '=', link.generation)
+            .executeTakeFirst())))
+    )
+      links.push(link)
     else blockedTeams.push(id)
   }
+  return { blockedTeams, links }
+}
+
+/** Follow the request lock order. A skipped dependency never authorizes departure. */
+export async function lockAccountForPurge(trx: Trx, userId: string, generation: string) {
+  try {
+    const locked = await lockAccount(trx, userId, true)
+    if (locked.account?.generation !== generation) return false
+    return (await continuity(trx, locked, locked.account)).blockedTeams.length === 0
+  } catch (error) {
+    // A busy actor or an expanded affected set is retried by the scanner.
+    if (error === retry) return false
+    throw error
+  }
+}
+
+async function previewState(trx: Trx, secret: string, locked: Locked) {
+  const { user, personalOrganizationId, members, policies, requests } = locked
+  const { blockedTeams, links } = await continuity(trx, locked)
   const revision = digest(
     secret,
     'preview',
@@ -398,53 +439,65 @@ export async function confirmDeletion(
       .returning('id')
       .executeTakeFirst()
     if (!consumed) throw denied()
-    const personalOrganizationId = locked.personalOrganizationId
-    await trx
-      .insertInto('deletion_barriers')
-      .values([
-        { scope: 'account', subject_id: userId, generation },
-        ...(personalOrganizationId
-          ? [{ scope: 'organization', subject_id: personalOrganizationId, generation }]
-          : []),
-      ])
-      .execute()
-    await trx
-      .insertInto('deletion_work')
-      .values([
-        { generation, kind: 'purge', target_id: userId },
-        {
-          generation,
-          kind: 'profile_unpublished',
-          target_id: userId,
-          completed_at: request.requested_at,
-        },
-        ...state.links.map((link) => ({
-          generation,
-          kind: 'linked_team',
-          target_id: link.subject_id,
-          payload: { generation: link.generation },
-        })),
-      ])
-      .execute()
-    await unpublishConfiguration(
-      trx,
-      personalOrganizationId,
-      generation,
-      request.requested_at,
-      userId,
-    )
-    const context = {
-      generation,
-      userId,
-      personalOrganizationId,
-      requestedAt: request.requested_at,
-    }
-    await cancelDeletionBookings(trx, { ...context, notify: deps.notify })
-    await disconnectDeletionProviders(trx, context)
-    await revokeAccountAccess(trx, userId)
-    await queueDeletionMail(trx, deps.queue, { kind: 'pending', id: generation })
-    return receipt(request)
+    return applyAccountRequest(trx, deps, locked, request, state.links)
   })
+}
+
+async function applyAccountRequest(
+  trx: Trx,
+  deps: LockoutDeps,
+  locked: Locked,
+  request: Request,
+  links: Request[],
+) {
+  const userId = locked.user.id
+  const generation = request.generation
+  const personalOrganizationId = locked.personalOrganizationId
+  await trx
+    .insertInto('deletion_barriers')
+    .values([
+      { scope: 'account', subject_id: userId, generation },
+      ...(personalOrganizationId
+        ? [{ scope: 'organization', subject_id: personalOrganizationId, generation }]
+        : []),
+    ])
+    .execute()
+  await trx
+    .insertInto('deletion_work')
+    .values([
+      { generation, kind: 'purge', target_id: userId },
+      {
+        generation,
+        kind: 'profile_unpublished',
+        target_id: userId,
+        completed_at: request.requested_at,
+      },
+      ...links.map((link) => ({
+        generation,
+        kind: 'linked_team',
+        target_id: link.subject_id,
+        payload: { generation: link.generation },
+      })),
+    ])
+    .execute()
+  await unpublishConfiguration(
+    trx,
+    personalOrganizationId,
+    generation,
+    request.requested_at,
+    userId,
+  )
+  const context = {
+    generation,
+    userId,
+    personalOrganizationId,
+    requestedAt: request.requested_at,
+  }
+  await cancelDeletionBookings(trx, { ...context, notify: deps.notify })
+  await disconnectDeletionProviders(trx, context)
+  await revokeAccountAccess(trx, userId)
+  await queueDeletionMail(trx, deps.queue, { kind: 'pending', id: generation })
+  return receipt(request)
 }
 
 export async function cancelDeletion(deps: AccountDeletionDeps, code: string) {
@@ -477,26 +530,80 @@ export async function cancelDeletion(deps: AccountDeletionDeps, code: string) {
       .returning('id')
       .executeTakeFirst()
     if (!consumed) throw denied()
-    await cancelDeletionProviderCleanup(trx, generation)
-    await trx.deleteFrom('deletion_barriers').where('generation', '=', generation).execute()
-    await trx
-      .updateTable('deletion_work')
-      .set({ completed_at: sql`clock_timestamp()` })
-      .where('generation', '=', generation)
-      .where('kind', '=', 'purge')
-      .execute()
-    await queueDeletionMail(trx, deps.queue, { kind: 'cancelled', id: generation })
-    const cancelled = await trx
-      .updateTable('deletion_requests')
-      .set({ state: 'cancelled' })
-      .where('generation', '=', generation)
-      .where('state', '=', 'pending')
-      .where('cancel_before', '>', sql<Date>`clock_timestamp()`)
-      .returningAll()
-      .executeTakeFirst()
-    if (!cancelled) throw denied()
-    return receipt(cancelled)
+    return restoreAccount(trx, deps, generation)
   })
+}
+
+async function restoreAccount(trx: Trx, deps: LockoutDeps, generation: string) {
+  await cancelDeletionProviderCleanup(trx, generation)
+  await trx.deleteFrom('deletion_barriers').where('generation', '=', generation).execute()
+  await trx
+    .updateTable('deletion_work')
+    .set({ completed_at: sql`clock_timestamp()` })
+    .where('generation', '=', generation)
+    .where('kind', '=', 'purge')
+    .execute()
+  await queueDeletionMail(trx, deps.queue, { kind: 'cancelled', id: generation })
+  const cancelled = await trx
+    .updateTable('deletion_requests')
+    .set({ state: 'cancelled' })
+    .where('generation', '=', generation)
+    .where('state', '=', 'pending')
+    .where('cancel_before', '>', sql<Date>`clock_timestamp()`)
+    .returningAll()
+    .executeTakeFirst()
+  if (!cancelled) throw denied()
+  return receipt(cancelled)
+}
+
+export function prepareAccountLockout(deps: LockoutDeps, input: LockoutCase) {
+  return prepareLockout<Locked>(
+    input,
+    (fn) => withAccount(deps.db, input.userId, fn),
+    async (trx, locked) => {
+      if (locked.user.email !== input.mailbox) denyLockout()
+      if (input.action === 'cancel') {
+        const request = locked.account
+        if (
+          !request ||
+          request.receipt !== input.target ||
+          !(await beforeCutoff(trx, request.generation))
+        )
+          return denyLockout()
+        const { receipt: _privateReceipt, ...summary } = receipt(request)
+        return { revision: request.generation, summary }
+      }
+      if (locked.account || !locked.personalOrganizationId) return denyLockout()
+      const org = await trx
+        .selectFrom('auth.organization')
+        .select('slug')
+        .where('id', '=', locked.personalOrganizationId)
+        .executeTakeFirst()
+      if (org?.slug !== input.target) denyLockout()
+      const { revision, blockedTeams, links } = await previewState(trx, deps.secret, locked)
+      if (blockedTeams.length) denyLockout()
+      const { at } = await trx
+        .selectNoFrom(sql<Date>`clock_timestamp()`.as('at'))
+        .executeTakeFirstOrThrow()
+      const dates = estimatedDeadlines(at)
+      return {
+        revision,
+        summary: {
+          linkedTeams: links.length,
+          estimated: dates,
+          warning: { en: warning(false, dates), 'zh-CN': warning(true, dates) },
+        },
+      }
+    },
+    async (trx, locked) => {
+      if (input.action === 'cancel')
+        return locked.account ? restoreAccount(trx, deps, locked.account.generation) : denyLockout()
+      const { links, blockedTeams } = await continuity(trx, locked)
+      if (blockedTeams.length) denyLockout()
+      const request = await createDeletionRequest(trx, 'account', input.userId, input.userId)
+      return applyAccountRequest(trx, deps, locked, request, links)
+    },
+  )
 }
 
 export async function deletionStatus(
@@ -504,27 +611,33 @@ export async function deletionStatus(
   id: string,
   scope: 'account' | 'organization' = 'account',
 ) {
+  // Batches move outcomes to anonymous counters as they remove work rows.
+  // Read both halves with one snapshot so no committed result disappears.
   const request = await db
-    .selectFrom('deletion_requests')
-    .selectAll()
-    .where('scope', '=', scope)
-    .where('receipt', '=', id)
-    .executeTakeFirst()
-  if (!request) throw denied()
-  const counts = await db
-    .selectFrom('deletion_work')
-    .where('generation', '=', request.generation)
+    .selectFrom('deletion_requests as r')
+    .leftJoin('deletion_work as w', 'w.generation', 'r.generation')
+    .selectAll('r')
     .select([
       sql<number>`count(*) filter (where kind='provider_cleanup' and completed_at is null)::int`.as(
         'pendingExternalCopies',
       ),
-      sql<number>`count(*) filter (where kind='provider_cleanup' and payload->>'outcome'='unresolved')::int`.as(
+      sql<number>`r.unresolved_copies + count(*) filter (where kind='provider_cleanup' and payload->>'outcome'='unresolved')::int`.as(
         'unresolvedExternalCopies',
       ),
-      sql<number>`count(*) filter (where kind='booking_cancelled' and (payload->>'outcome'='delivery_failed' or (payload->>'rejected')::int > 0))::int`.as(
+      sql<number>`r.failed_notices + count(*) filter (where kind='booking_cancelled' and (payload->>'outcome'='delivery_failed' or (payload->>'rejected')::int > 0))::int`.as(
         'failedCancellationNotices',
       ),
     ])
-    .executeTakeFirstOrThrow()
-  return { ...receipt(request), ...counts }
+    .where('r.scope', '=', scope)
+    .where('r.receipt', '=', id)
+    .groupBy('r.generation')
+    .executeTakeFirst()
+  if (!request) throw denied()
+  const { pendingExternalCopies, unresolvedExternalCopies, failedCancellationNotices } = request
+  return {
+    ...receipt(request),
+    pendingExternalCopies,
+    unresolvedExternalCopies,
+    failedCancellationNotices,
+  }
 }

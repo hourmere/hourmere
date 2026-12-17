@@ -148,3 +148,17 @@ class AppDb extends Kysely<Database> {
 export function createDb(pool: pg.Pool): Db {
   return new AppDb({ dialect: new PostgresDialect({ pool }) })
 }
+export {
+  countDeletionData,
+  eraseBatch,
+  eraseRoots,
+  hasChildResidue,
+  hasErasureResidue,
+  type PurgeTarget,
+} from './deletion-erasure.ts'
+export {
+  expireRetention,
+  hasRetentionResidue,
+  pinDeletionCredentials,
+  retainDeletionBatch,
+} from './deletion-retention.ts'

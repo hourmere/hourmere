@@ -40,6 +40,15 @@ export async function disconnectDeletionProviders(
     .orderBy('id')
     .forUpdate()
     .execute()
+  // The connection rows disappear at disconnection. Pin only internal IDs
+  // for later queue and journal erasure, never provider IDs or credentials.
+  await sql`
+    INSERT INTO deletion_work(generation,kind,target_id,completed_at)
+      SELECT ${generation},'audit_identifier',resource.id::text,clock_timestamp() FROM (
+        SELECT id FROM calendar_connections WHERE user_id=${userId}
+        UNION SELECT c.id FROM calendars c JOIN calendar_connections cc ON cc.id=c.connection_id WHERE cc.user_id=${userId}
+        UNION SELECT id FROM conference_connections WHERE user_id=${userId}
+      ) resource ON CONFLICT DO NOTHING`.execute(trx)
   await sql`
     WITH RECURSIVE chain AS (
       SELECT b.id,b.rescheduled_from_id,b.group_slot_id, b.id AS latest, 0 AS depth

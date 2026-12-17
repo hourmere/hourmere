@@ -2165,6 +2165,14 @@ the normalized address for operators. Removing a suppression resets the soft-bou
 while preserving event deduplication for the retention period. Booking notification
 receipts record the suppression reason and omit the manage-token hash.
 
+At account purge, migration 0217's `erased_mail_suppressions` replaces an active
+suppression's plaintext address with the purpose-keyed mailbox digest and its
+reason. This pseudonymous record is restricted to suppression checks and feedback
+updates. It stays outside the operator list and survives re-registration.
+The purge and callbacks share the recipient lock, so later complaints can
+strengthen the suppression without reintroducing the address. Event replay and
+the shorter mail-send budget windows are unchanged.
+
 ## Calendar reply ingress
 
 Migration 0212 stores an opaque delivery key, first receipt time and transport outcome
@@ -3054,7 +3062,7 @@ Migration `0215_deletion_lifecycle.sql` introduces one open `deletion_requests` 
 scope and subject. The random generation fences work. A separate private receipt exposes
 dates and aggregate results without identifying the account. PostgreSQL supplies the
 request instant and enforces cancellation and purge deadlines at 672 and 720 elapsed hours.
-This stage leaves the request pending after the cutoff. No purge worker runs yet.
+A delayed claim leaves the request irreversible after the cancellation cutoff.
 
 Lock the account, affected organizations in ID order, memberships, SSO policies and open
 requests in subject order. Retry when the affected set grows. Count only eligible remaining
@@ -3070,7 +3078,7 @@ for up to 15 minutes without refreshing them. It removes them from storage befor
 cleanup and records unresolved copies on failure or expiry. Recovery invalidates outstanding
 grants and leaves publications disabled. Committed private cancellation notices continue
 through the notification outbox, even after recovery. Uncertain payments remain separate
-reconciliation work. The purge intent has no consumer in this release.
+reconciliation work.
 
 ## Pending team deletion
 
@@ -3089,3 +3097,30 @@ inactive. Only a request-bound challenge can step up with SSO during suspension.
 Reopening requires a new sign-in to select the team and explicit republication.
 Each member notice has an opaque work key. Delivery clears the temporary membership
 reference. The private receipt contains neither member identities nor addresses.
+
+## Purge and restore
+
+Migration `0217_deletion_purge.sql` adds a generation-bound lease, phase, primary-key
+cursor, retry time and progress time. With `ACCOUNT_DELETION_ENABLED` on, the
+minute scanner rechecks the database clock and owner continuity under lock. It
+must durably publish a restricted encrypted [restore exclusion](self-hosting.md#replay-deletion-exclusions)
+before a destructive batch. Every checkpoint requires the current unexpired
+two-minute lease in the same transaction. A crash leaves the last committed
+cursor available to the next claimant.
+
+Delete matching queue entries and encrypted outbox copies before losing their
+lookup keys. Keep unresolved or legally required [payment facts](payments.md)
+separate. Move suppression to a keyed normalized mailbox digest and reason.
+This is pseudonymous information used only for suppression checks. Ordinary send
+limits retain their shorter lifetimes. Scrub [audit records](audit-log.md)
+before deleting credentials and identifiers. Keep other hosts' attendee records
+under their control. Refer invitee erasure requests to those hosts. A shared
+reserved missing-host UUID and “Deleted host” replace departed host references
+and display snapshots without making the remaining hosts sufficient.
+
+Check indirect references before discarding work keys. Remove organization and
+user roots last. The final transaction releases the folded team slug, checks for
+residue and destroys receipt-to-subject mappings. A failed check rolls back that
+transaction and restarts the scan. Status retains the original dates and aggregate
+failures. The anonymous lifecycle journal records a random receipt, scope, actor
+class, action, time, outcome and count. See [operator procedures](deletion-operator.md).
