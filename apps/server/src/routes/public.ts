@@ -186,6 +186,9 @@ export const BookingSeriesPreview = z
 
 export const PublicEventType = z
   .object({
+    hideAttribution: z.boolean().openapi({
+      description: 'Hide only the Powered by Hourmere mark on this booking page when true',
+    }),
     branding: PublicBranding.optional(),
     handle: z.string(),
     slug: z.string(),
@@ -280,6 +283,9 @@ export const PublicEventType = z
 
 export const PublicHost = z
   .object({
+    hideAttribution: z.boolean().openapi({
+      description: 'Hide only the Powered by Hourmere mark on this booking page when true',
+    }),
     branding: PublicBranding.optional(),
     handle: z.string(),
     host: z.object({
@@ -310,6 +316,9 @@ export const PublicHost = z
 
 export const PublicTeam = z
   .object({
+    hideAttribution: z.boolean().openapi({
+      description: 'Hide only the Powered by Hourmere mark on this booking page when true',
+    }),
     team: z.object({ name: z.string(), slug: z.string() }),
     eventTypes: z.array(
       z.object({
@@ -579,6 +588,7 @@ const eventTypeNotFound = error('No such public event type (`event_type_not_foun
 
 export interface PublicRoutesDeps extends RecurringBookingAdmissionDeps {
   db: Db
+  hideBookingAttribution?: PublicContext['hideBookingAttribution']
   teamPublicHomeOrganizationIds?: readonly string[] | undefined
   smtpConfigured?: boolean | undefined
   waitlistSecret?: string | undefined
@@ -611,6 +621,7 @@ export interface PublicRoutesDeps extends RecurringBookingAdmissionDeps {
  */
 export function publicRoutes({
   db,
+  hideBookingAttribution,
   teamPublicHomeOrganizationIds,
   now = () => Temporal.Now.instant(),
   notify,
@@ -635,6 +646,7 @@ export function publicRoutes({
 }: PublicRoutesDeps): RouteModule {
   const publicDeps: PublicContext = {
     db,
+    hideBookingAttribution,
     teamPublicHomeOrganizationIds,
     now,
     notify,

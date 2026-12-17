@@ -552,6 +552,24 @@ to Better Auth's trusted-origin check); the successful `callbackURL` is unchange
   hold private data, and a cached error could hide a later answer), unless its route sets a
   `Cache-Control` of its own.
 
+## Organization limits
+
+After authorization, an assigned Cloud plan can deny a feature or capacity with HTTP
+403 and `{"error":"entitlement_denied","key":"team.members"}`. The CLI preserves
+both fields. Public availability and booking responses hide plan details. If policy
+resolution fails, admission is temporarily unavailable. An over-capacity team can
+still remove members, cancel bookings and revoke access.
+
+API keys and MCP OAuth consents share the minute budget of the credential's
+organization, including when booking elsewhere. A full window
+returns HTTP 429 `rate_limited` with `Retry-After` in seconds. Existing credential
+limits still apply. Browser sessions and anonymous visitors do not use the budget.
+
+中文：通过授权后，云端套餐限制会返回 HTTP 403、`entitlement_denied` 和受限的 `key`。
+公开页面不显示套餐信息。策略读取失败时暂停新操作。超额团队仍可移除成员、取消预约和撤销权限。
+API 密钥与 MCP OAuth 共用凭证所属组织的分钟额度，跨组织预约也计入。HTTP 429 时按
+`Retry-After` 指定的秒数等待。浏览器会话和匿名访问不计入。
+
 ## Errors
 
 Every error response has the same shape:
@@ -682,6 +700,11 @@ with `HOSTED_SIGNUP_URL` and defaulting to `https://hourmere.com`.
 Optional `privacyPolicyUrl` and `termsUrl` are this instance operator's legal-page URLs,
 configured with `PRIVACY_POLICY_URL` and `TERMS_URL`. Each field is omitted when unset or
 empty, including on self-hosted instances; clients hide the corresponding link.
+
+Public host, team and event reads include a boolean `hideAttribution` for the page owner.
+One-time booking links return it on `eventType`. The branding settings response includes it
+for the current authorized space’s preview. It is read-only. Clients keep the footer mark
+unless the current page explicitly returns `true`. Responses omit plans and policy details.
 
 `GET /api/v1/me` returns the caller, the organization they act in and whether they used a
 session or an API key. Its additive `personalOrganizationId` is the caller's own personal

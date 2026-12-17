@@ -1,3 +1,4 @@
+import { readAdmission } from '@hourmere/db/entitlements'
 // Booking details for invitee links and reschedule slots shared by invitees and hosts.
 // Invitee reads share manage-token authorization, while host slots use getHostBooking so
 // the same availability rules retain each caller's authorization boundary.
@@ -33,6 +34,7 @@ import {
 } from './change-deadlines.ts'
 import type { PublicContext, ServiceContext } from './context.ts'
 import { DomainError } from './errors.ts'
+import { publicAdmission } from './event-admission.ts'
 import { bookingHostIds, resolvedBookingHosts } from './hosts.ts'
 import type { BookingSeriesOccurrence } from './recurring-reads.ts'
 import { readManagedRoutingAnswers } from './routing-booking.ts'
@@ -264,7 +266,7 @@ async function listBookingSlots(
   if (asInvitee) {
     const cutoffs = await ctx.db
       .selectFrom('bookings')
-      .select(['reschedule_cutoff_minutes', 'cancel_cutoff_minutes'])
+      .select(['organization_id', 'reschedule_cutoff_minutes', 'cancel_cutoff_minutes'])
       .where('id', '=', booking.id)
       .executeTakeFirstOrThrow()
     assertInviteeChangeOpen(
@@ -273,7 +275,9 @@ async function listBookingSlots(
       cutoffsOf(cutoffs),
       now,
     )
-    await assertInviteeRescheduleAllowed(ctx, booking.id)
+    await assertInviteeRescheduleAllowed(ctx, booking.id, cutoffs.organization_id, {
+      readOnly: true,
+    })
   }
   const eventType =
     booking.eventTypeId === null
@@ -312,6 +316,9 @@ async function listBookingSlots(
     false,
     ctx.scimResourcesEnabled === true,
   )
+  if (!asInvitee) await readAdmission(ctx.db, snapshot.organization_id)
+  else if ((await publicAdmission(ctx.db, snapshot.organization_id, false)) === false)
+    throw new DomainError('conflict', 'event_type_unavailable')
   const originalDuration = Temporal.Instant.from(booking.end)
     .since(Temporal.Instant.from(booking.start))
     .total('minutes')

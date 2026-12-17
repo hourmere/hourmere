@@ -18,6 +18,7 @@ import {
 import { embedParent } from '@hourmere/core/embed'
 import { type Db, isConnectionTimeout } from '@hourmere/db'
 import { withAuditRequest } from '@hourmere/db/audit'
+import { EntitlementDenied, EntitlementUnavailable } from '@hourmere/db/entitlements'
 import {
   BookingSeriesRateLimitError,
   DomainError,
@@ -48,6 +49,7 @@ import {
   redactOneTimeLogDetails,
 } from './one-time-link-privacy.ts'
 import { authenticated, ErrorBody, json, type RouteModule } from './openapi.ts'
+import { budgetedResolver } from './organization-budget.ts'
 import { allowsCloudEmbed, type CloudEmbed } from './organization-embed.ts'
 import { OwnershipTransferRateLimitError } from './ownership-transfer.ts'
 import { pwaStatic } from './pwa-static.ts'
@@ -483,7 +485,7 @@ export function createApp({
   mailFeedback,
   calendarReplyIngress,
   authHandler,
-  resolveCaller,
+  resolveCaller: rawResolver,
   teamPermissionsDb,
   publicUrl,
   embedOrigins = [],
@@ -503,6 +505,7 @@ export function createApp({
   ssoTeamReads: ssoTeamReadOptions,
 }: AppDeps) {
   const app = new OpenAPIHono({ defaultHook: validationHook })
+  const resolveCaller = budgetedResolver(rawResolver, teamPermissionsDb ?? ssoTeamReadOptions?.db)
   const scimResourcesEnabled = Boolean(scim?.enabled && scim.resources)
   const ssoTeamReads = ssoTeamReadOptions && {
     ...ssoTeamReadOptions,
@@ -645,6 +648,11 @@ export function createApp({
           : { error },
         err.status,
       )
+    }
+    if (err instanceof EntitlementUnavailable) return c.json({ error: 'service_unavailable' }, 503)
+    if (err instanceof EntitlementDenied) {
+      if (c.req.path.startsWith('/api/v1/public/')) return c.json({ error: 'not_found' }, 404)
+      return c.json({ error: 'entitlement_denied', key: err.key }, 403)
     }
     if (err instanceof MeetingPollRateLimitError) {
       if (err.retryAfterSeconds !== undefined)
@@ -946,7 +954,8 @@ export function createApp({
   mappingAdministration?.route(routeContext)
   mcp?.mount({
     app,
-    resolveCaller,
+    resolveCaller: rawResolver,
+    budgetDb: teamPermissionsDb,
     publicUrl,
     ssoTeamReads,
     ...(mappingAdministration && { additionalTools: mappingAdministration.tools }),

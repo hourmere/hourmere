@@ -21,6 +21,7 @@ import {
 } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
 import { auditActor, writeAuditEvent } from '@hourmere/db/audit'
+import { admission } from '@hourmere/db/entitlements'
 import { scimSuspended } from '@hourmere/db/scim-suspension'
 import { defineJob } from '@hourmere/jobs'
 import { DomainError } from '@hourmere/scheduling'
@@ -406,6 +407,7 @@ export function mcpOAuthBroker({
         const selected = await organization(trx, p, organizationId)
         const ssoProof =
           selected.require_sso === null ? undefined : await approvalProof(trx, p, organizationId)
+        await admission(trx, organizationId, 'api.mcpOAuth')
         const previous = await trx
           .selectFrom('mcp_oauth_grants as g')
           .innerJoin('auth.oauthConsent as c', (j) =>
@@ -486,6 +488,7 @@ export function mcpOAuthBroker({
         const row = await bound(trx, p, intentId, v.q, true)
         const ssoProof =
           accept && row.hasPolicy ? await approvalProof(trx, p, row.organization_id) : undefined
+        if (accept) await admission(trx, row.organization_id, 'api.mcpOAuth')
         let grantId = row.grant_id
         const facts = accept ? await affectedTeam(trx, p, row.organization_id) : undefined
         if (facts) {

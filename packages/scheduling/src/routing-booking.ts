@@ -4,6 +4,7 @@ import { sql } from 'kysely'
 import { findOneTimeEventType } from './availability.ts'
 import type { ServiceContext } from './context.ts'
 import { DomainError } from './errors.ts'
+import { publicAdmission } from './event-admission.ts'
 import { resolvedBookingHosts } from './hosts.ts'
 import { isUuid, jsonb } from './internal.ts'
 import { InvalidStoredQuestionsError } from './questions.ts'
@@ -237,6 +238,8 @@ export async function lockRoutingBookingReceipt(db: Db, claim: RoutingBookingCla
     .forShare()
     .executeTakeFirst()
   if (!form) throw routedBookingUnavailable()
+  if ((await publicAdmission(db, receipt.organizationId, true, 'routing.forms')) === false)
+    throw routedBookingUnavailable()
 
   const locked = await db
     .selectFrom('routing_receipts')

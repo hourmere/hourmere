@@ -558,6 +558,7 @@ describe.skipIf(!serverUrl)('availability', () => {
 
     it('shows the event type without location details', async () => {
       expect(await getPublicEventType(ctx, { handle: 'Linus', slug: 'CHAT' })).toEqual({
+        hideAttribution: false,
         handle: 'linus',
         slug: 'chat',
         title: 'Chat',

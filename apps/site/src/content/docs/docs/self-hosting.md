@@ -1009,6 +1009,23 @@ side by side once scoped keys exist:** old code treats scoped keys as full acces
 Follow backup/restore for rollback; do not simply restart an old binary against scoped
 keys or rewrite them to `full`. See [API keys](/docs/api-keys#upgrade-safely).
 
+### Upgrading existing booking widgets
+
+Keep `EMBED_ALLOWED_ORIGINS` as it is. Self-hosted installations and Cloud spaces
+without a plan keep the same allowed websites and framing headers. No space setup or
+snippet changes are needed. Each approved widget response still names just its parent
+origin in CSP `frame-ancestors`. Ordinary booking pages still refuse framing.
+
+Before assigning a Cloud plan, record which sites need each booking link. A space
+with no saved list starts with embedding blocked, even on Free. After assignment,
+a verified owner or admin can [allow those sites](/docs/embedding#allow-websites-for-a-cloud-space)
+under **Settings → Booking embeds**. Check each widget on its parent site.
+
+中文：升级时保留原有的 `EMBED_ALLOWED_ORIGINS`。自托管实例和未分配套餐的云端空间
+沿用原来的来源列表和嵌入安全响应头，无需重新设置或更换嵌入代码。首次分配云端套餐
+（包括 Free）前，请记下每个预约链接所需的网站。空间列表默认为空，禁止嵌入。
+分配后由已验证的所有者或管理员在“设置 → 嵌入预约页面”中添加来源，并逐站验证。
+
 ### Check legacy series booking addresses
 
 Before upgrading, check whether a personal profile uses the handle `series` and has an
@@ -1469,12 +1486,21 @@ independent encryption key. Capture never sends mail to the app.
 
 The application image built from this repository keeps a small “Powered by Hourmere” link
 on public booking pages and a “Create your own booking link” link on booking confirmations,
-including embedded pages. Self-hosted and hosted instances both retain these links; there
-is no setting to hide them. `HOSTED_SIGNUP_URL` configures their hosted service destination
+including embedded pages. Self-hosted installations always show these links.
+`HOSTED_SIGNUP_URL` configures their hosted service destination
 and defaults to `https://hourmere.com`, independently of your instance's `PUBLIC_URL`. Set
 the hosted sign-up page URL when available. The links send no booking details or tracking
-parameters, and suppress the referrer. Removing attribution may become an
-enterprise-license entitlement later; it is outside the current configuration.
+parameters, and suppress the referrer.
+
+Cloud hides the footer mark on booking pages and widgets only when the
+[space that owns the page](/docs/branding) has Pro or Team with attribution removal.
+The mark stays visible for Free and unassigned spaces and when the entitlement
+cannot be read. There is no toggle. Signup and legal links, other pages and emails
+stay unchanged.
+
+中文：自托管、云端 Free 和未分配套餐的空间始终保留“由 Hourmere 提供支持”。
+只有预约所属的云端 Pro 或 Team 空间获得移除署名权益后，预约页和嵌入页才会自动隐藏
+页脚署名。读取失败时保留署名。没有手动开关，注册链接、法律链接、其他页面和邮件均不变。
 
 ## SMS reminders
 

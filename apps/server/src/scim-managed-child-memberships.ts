@@ -1,5 +1,6 @@
 import { teamRoles } from '@hourmere/auth'
 import type { Database, Db } from '@hourmere/db'
+import { admission } from '@hourmere/db/entitlements'
 import {
   lockScimCredentialRevocation,
   revokeScimTeamCredentials,
@@ -254,6 +255,7 @@ export async function resumeManagedChildMemberships(trx: Transaction<Database>, 
     .returning(['child_organization_id as childId', 'member_id as memberId'])
     .execute()
   for (const membership of resumed) {
+    await admission(trx, membership.childId, 'identity.scim')
     await recordScimChildMembership(trx, membership, 'reactivated')
   }
 }

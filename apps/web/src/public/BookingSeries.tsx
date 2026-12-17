@@ -325,7 +325,7 @@ export function BookingSeriesConfirmation({
   locale,
 }: {
   result: BookingSeriesCreation
-  event: Pick<PublicEventType, 'title' | 'branding'>
+  event: Pick<PublicEventType, 'title' | 'branding' | 'hideAttribution'>
   timeZone: string
   locale: string
 }) {
@@ -334,7 +334,7 @@ export function BookingSeriesConfirmation({
   const visitorFormat = seriesDateTime(locale, timeZone, clock, true)
   usePageTitle('Series confirmed')
   return (
-    <PublicLayout branding={event.branding} timeDisplay>
+    <PublicLayout branding={event.branding} hideAttribution={event.hideAttribution} timeDisplay>
       <section className="card public-card series-confirmation">
         <FocusHeading>{t('Series confirmed')}</FocusHeading>
         <p className="user-content" dir="auto">

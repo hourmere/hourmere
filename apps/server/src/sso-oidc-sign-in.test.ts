@@ -14,6 +14,7 @@ import {
 } from '@hourmere/auth'
 import { decryptCredential } from '@hourmere/calendars'
 import { createDb, type Db } from '@hourmere/db'
+import { configureEntitlements, enableCloudEntitlements } from '@hourmere/db/entitlements'
 import { suspendScimMembership } from '@hourmere/db/scim-suspension'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import type { Mailer, MailMessage } from '@hourmere/mail'
@@ -3512,6 +3513,26 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
         .execute(),
     ).toEqual([])
     expect((await attemptRow(pending)).consumed_at).toBeNull()
+  })
+
+  it('rechecks the owning team plan after mailbox proof without exposing the plan or creating an account', async () => {
+    const f = await provider()
+    await selectJit()
+    const { pending } = await pendingAdmission(f)
+    await proveMailbox(pending)
+    const before = await effects()
+    await sql`INSERT INTO organization_entitlements (organization_id, plan)
+      VALUES (${fixture.team}, 'free')`.execute(db)
+    enableCloudEntitlements(db)
+    try {
+      const result = await complete(pending)
+      expect(result.status).toBe(403)
+      expect(await result.json()).toEqual({ error: 'organization_membership_limit_reached' })
+      expect(await effects()).toEqual(before)
+      expect((await attemptRow(pending)).consumed_at).toBeNull()
+    } finally {
+      configureEntitlements(db)
+    }
   })
 
   it('rechecks JIT domain verification and limits concurrent admissions to the final slot', async () => {

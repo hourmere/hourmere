@@ -5,13 +5,16 @@ import {
   ENTITLEMENT_VERSION,
   type EntitlementContext,
   type EntitlementPolicy,
-  isEntitlementPolicy,
   resolveEntitlements,
   validEntitlementChange,
 } from '@hourmere/core/entitlements'
 import type { Db } from '@hourmere/db'
+import { readEntitlementPolicy } from '@hourmere/db/entitlements'
 import type { Config } from './config.ts'
-import { operatorEntitlementContext } from './entitlement-context.ts'
+import { organizationEntitlementContext } from './entitlement-context.ts'
+import { pauseDeniedAutomation } from './pause-denied-automation.ts'
+
+export { readEntitlementPolicy }
 
 const unassigned: EntitlementPolicy = { plan: null, overrides: {}, revision: 0 }
 
@@ -27,20 +30,21 @@ export type EntitlementOperation =
 
 export class EntitlementError extends Error {}
 
-/** Read on the caller's connection, after locking the resource's organization. */
-export async function readEntitlementPolicy(db: Db, organizationId: string) {
-  try {
-    const row = await db
-      .selectFrom('organization_entitlements')
-      .select(['plan', 'overrides', 'revision'])
-      .where('organization_id', '=', organizationId)
-      .executeTakeFirst()
-    const policy = row ?? unassigned
-    if (isEntitlementPolicy(policy)) return { status: 'known', policy } as const
-  } catch {
-    // Neither a failed read nor corrupt storage is a legacy organization.
+/** Resolve only the booking footer decision. No policy data crosses the public boundary. */
+export function bookingAttribution(db: Db, config: Config) {
+  if (config.HOURMERE_DEPLOYMENT !== 'cloud') return undefined
+  return async (organizationId: string) => {
+    const read = await readEntitlementPolicy(db, organizationId)
+    if (read.status === 'unknown' || read.policy.plan === null) return false
+    try {
+      // Attribution is independent of routing. Never run the routing namespace probe here.
+      const context = await organizationEntitlementContext(db, config, false, organizationId)
+      const effective = resolveEntitlements(context, read.policy)
+      return effective.status === 'known' && effective.features['branding.hideAttribution'] === true
+    } catch {
+      return false
+    }
   }
-  return { status: 'unknown' } as const
 }
 
 function proposedPolicy(context: EntitlementContext, current: EntitlementPolicy, change: Change) {
@@ -103,7 +107,7 @@ export async function operateEntitlements(
     if (operation.action === 'write' && operation.expectedRevision !== current.revision) {
       throw new EntitlementError('Stale revision. Show the organization policy again.')
     }
-    const context = await operatorEntitlementContext(trx, config, routingRequested, org.id)
+    const context = await organizationEntitlementContext(trx, config, routingRequested, org.id)
     const policy =
       operation.action === 'show' ? current : proposedPolicy(context, current, operation.change)
     const before = resolveEntitlements(context, operation.action === 'show' ? unassigned : current)
@@ -114,6 +118,7 @@ export async function operateEntitlements(
 
     if (operation.action === 'write') {
       await writeEntitlementPolicy(trx, org.id, current, policy, operation)
+      if (context.mode === 'cloud') await pauseDeniedAutomation(trx, org.id, policy)
     }
 
     return {

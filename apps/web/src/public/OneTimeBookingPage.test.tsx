@@ -22,6 +22,7 @@ const START = '2026-11-02T14:00:00Z'
 const PREFILL = { name: 'Prefilled Visitor', email: 'prefilled@example.invalid' }
 const QUESTION = { id: 'topic', label: 'Topic', type: 'short_text', required: true } as const
 const ONE_TIME_EVENT: OneTimeBookingPage['eventType'] = {
+  hideAttribution: false,
   title: EVENT.title,
   description: EVENT.description,
   durationMinutes: EVENT.durationMinutes,

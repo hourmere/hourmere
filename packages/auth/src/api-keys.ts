@@ -1,6 +1,7 @@
 import { apiKey } from '@better-auth/api-key'
 import type { EntitlementPlan } from '@hourmere/core/entitlements'
 import type { Db } from '@hourmere/db'
+import { EntitlementDenied, EntitlementUnavailable } from '@hourmere/db/entitlements'
 import type { BetterAuthPlugin } from 'better-auth'
 import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
 import { sql } from 'kysely'
@@ -17,6 +18,7 @@ import {
 import { API_KEY_PREFIX } from './caller.ts'
 import { ensurePersonalOrganization, isMember, isUuid } from './organizations.ts'
 import { liveSsoDelegationSummaries } from './sso-delegation-summaries.ts'
+import { nativeEntitlementError } from './team-entitlements.ts'
 import type { TeamSsoCapabilities } from './team-sso.ts'
 
 /**
@@ -25,6 +27,16 @@ import type { TeamSsoCapabilities } from './team-sso.ts'
  */
 export const API_KEY_RATE_LIMIT = { timeWindow: 60_000, maxRequests: 600 } as const
 
+// The native plugin can wrap a persistence error as a 500 carrying only its
+// message. Seat capacity is the only plan restriction on a new key binding.
+function keyAdmissionError(error: unknown) {
+  nativeEntitlementError(error)
+  if (!(error instanceof APIError && error.status === 'INTERNAL_SERVER_ERROR')) return
+  if (error.message === 'entitlement_denied')
+    nativeEntitlementError(new EntitlementDenied('team.members'))
+  if (error.message === 'service_unavailable') nativeEntitlementError(new EntitlementUnavailable())
+}
+
 export function nativeApiKey(options: Parameters<typeof apiKey>[0]) {
   const plugin = apiKey(options)
   const update = plugin.endpoints.updateApiKey
@@ -32,6 +44,7 @@ export function nativeApiKey(options: Parameters<typeof apiKey>[0]) {
     try {
       return await update(context)
     } catch (error) {
+      keyAdmissionError(error)
       // The native update catches persistence exceptions and wraps them as 500s.
       // Restore these two deliberate refusals after the audit transaction rolls back.
       if (error instanceof APIError && error.status === 'INTERNAL_SERVER_ERROR') {
@@ -51,6 +64,7 @@ export function nativeApiKey(options: Parameters<typeof apiKey>[0]) {
     try {
       return await create(context)
     } catch (error) {
+      keyAdmissionError(error)
       if (error instanceof APIError && error.message === API_KEY_TEAM_AUTHORIZATION_REVIEW_MESSAGE)
         throw new APIError('FORBIDDEN', {
           code: 'TEAM_AUTHORIZATION_REVIEW_REQUIRED',

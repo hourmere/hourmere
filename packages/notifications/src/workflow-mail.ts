@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Db } from '@hourmere/db'
+import { optionalAdmission } from '@hourmere/db/entitlements'
 import { sql } from 'kysely'
 import {
   lockNotificationEmailBudget,
@@ -64,13 +65,17 @@ async function available(
         OR s.workflow_reservation_id IS DISTINCT FROM ${excludedReservationId}::uuid)`.execute(db)
   const counts = rows[0]
   if (!counts) throw new Error('Workflow mail budget count unavailable')
+  const policy = await optionalAdmission(db, organizationId, 'workflows')
+  if (policy === false) return false
+  const ownerCap = limits.workflowOwnerMailMaxPerHour ?? 5
   const global = limits.mailMaxPerHour ?? 100
   const configured = limits.workflowMailMaxPerHour ?? 20
   const workflow = global > 0 ? Math.min(configured, Math.floor(global / 5)) : configured
   return (
     (global === 0 || Number(counts.global_hour) < global) &&
     Number(counts.workflow_hour) < workflow &&
-    Number(counts.owner_hour) < (limits.workflowOwnerMailMaxPerHour ?? 5) &&
+    Number(counts.owner_hour) <
+      Math.min(ownerCap, policy?.limits['workflows.mailPerHour'] ?? ownerCap) &&
     Number(counts.recipient_hour) < 1 &&
     Number(counts.recipient_day) < 3
   )

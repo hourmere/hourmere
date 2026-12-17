@@ -17,6 +17,7 @@ import {
 } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
 import { type AuditEvent, writeAuditEvent } from '@hourmere/db/audit'
+import { admission } from '@hourmere/db/entitlements'
 import { scimSuspended } from '@hourmere/db/scim-suspension'
 import { sql } from 'kysely'
 import type { ScimReply, ScimResourceHandler, ScimResourceRequest } from './scim.ts'
@@ -111,6 +112,7 @@ async function create(
           })
           .returning(['id', 'normalized_user_name'])
           .executeTakeFirstOrThrow()
+        await admission(trx, principal.organizationId, 'identity.scim')
         await writeAuditEvent(trx, {
           organizationId: principal.organizationId,
           ...audit,

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { createDb, type Db, isImportedBooking } from '@hourmere/db'
+import { optionalAdmission } from '@hourmere/db/entitlements'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { createFixtures, createTestUser, testContext } from '@hourmere/scheduling/testing'
 import { sql } from 'kysely'
@@ -169,13 +170,22 @@ describe.skipIf(!process.env.DATABASE_URL)('private attendee no-show webhooks', 
     const mutant = stripTypeScriptTypes(original.replace(before, after))
     return new Function(
       'randomUUID',
+      'optionalAdmission',
       'isImportedBooking',
       'sql',
       'WEBHOOK_DELIVERY_JOB',
       'SLACK_EVENTS',
       'slackPayload',
       `${mutant}; return captureBookingWebhook`,
-    )(randomUUID, isImportedBooking, sql, 'webhook-delivery', SLACK_EVENTS, slackPayload)
+    )(
+      randomUUID,
+      optionalAdmission,
+      isImportedBooking,
+      sql,
+      'webhook-delivery',
+      SLACK_EVENTS,
+      slackPayload,
+    )
   }
 
   it('source-copy negative control detects a missing global capture guard', async () => {

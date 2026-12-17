@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { createDb, type Db } from '@hourmere/db'
 import { auditActor, writeAuditEvent } from '@hourmere/db/audit'
+import { admission } from '@hourmere/db/entitlements'
 import { teamWriteTransaction } from '@hourmere/db/team-write'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -31,6 +32,7 @@ function sourceCopy(
   source = stripTypeScriptTypes(source.replace(from, to)).replace(/\bexport /g, '')
   const bindings = {
     barrier,
+    admission,
     auditActor,
     writeAuditEvent,
     teamWriteTransaction,

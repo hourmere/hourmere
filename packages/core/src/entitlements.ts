@@ -70,7 +70,9 @@ const maxima = {
 const defaults = { ...maxima, 'workflows.mailPerHour': 5, 'booking.inviteeReschedules': 5 }
 
 export type FeatureKey = keyof typeof minimumPlan
+export const featureKeys = Object.keys(minimumPlan) as FeatureKey[]
 export type LimitKey = keyof typeof maxima
+export const limitKeys = Object.keys(maxima) as LimitKey[]
 export type EntitlementOverrides = Partial<Record<FeatureKey, false> & Record<LimitKey, number>> & {
   'embed.origins'?: readonly string[]
 }

@@ -14,6 +14,7 @@ import { encryptCredential } from '../../packages/calendars/src/credentials.ts'
 import { GOOGLE_CALENDAR_SYNC_SCOPES } from '../../packages/calendars/src/google.ts'
 import { tokenAad } from '../../packages/calendars/src/index.ts'
 import { fakeGoogle, TEST_CALENDAR_KEY } from '../../packages/calendars/src/testing.ts'
+import type { EntitlementPlan } from '../../packages/core/src/entitlements.ts'
 import { localeCodes } from '../../packages/core/src/language.ts'
 import { createDb, createPool } from '../../packages/db/src/index.ts'
 import { createTestDatabase } from '../../packages/db/src/testing.ts'
@@ -170,6 +171,13 @@ export const DISABLED_TEAM_DIRECTORY_SLUG = 'DisabledDirectory'
 
 export const test = base.extend<{
   app: FixtureApp
+  attribution:
+    | {
+        deployment: 'cloud' | 'self-hosted'
+        personal: EntitlementPlan | null
+        team: EntitlementPlan
+      }
+    | undefined
   suppressFailureDom: undefined
   automaticMeet: boolean
   multiHostMeet: boolean
@@ -187,6 +195,7 @@ export const test = base.extend<{
   teamBookingBulkEnabled: boolean
   teamBookingBulkSmtp: OwnedListener | undefined
 }>({
+  attribution: [undefined, { option: true }],
   automaticMeet: [false, { option: true }],
   multiHostMeet: [false, { option: true }],
   uiAudit: [false, { option: true }],
@@ -226,6 +235,7 @@ export const test = base.extend<{
   app: async (
     {
       context,
+      attribution,
       automaticMeet,
       multiHostMeet,
       uiAudit,
@@ -411,15 +421,22 @@ export const test = base.extend<{
           .where('id', '=', personalEvent)
           .execute()
       const team = await f.organization('FixtureTeam')
-      if (cloudEmbeds)
+      if (cloudEmbeds || attribution)
         await db
           .insertInto('organization_entitlements')
           .values([
-            { organization_id: host.organizationId, plan: 'free' },
-            { organization_id: team, plan: 'team' },
+            {
+              organization_id: host.organizationId,
+              plan: attribution ? attribution.personal : 'free',
+            },
+            { organization_id: team, plan: attribution?.team ?? 'team' },
           ])
           .execute()
       await f.member(host.userId, team, 'owner')
+      if (attribution) {
+        // A team-owned event can also be listed under the host's personal handle.
+        await f.eventType(team, host.userId, { title: 'Shared call', slug: 'shared' })
+      }
       await f.eventType(team, null, {
         title: 'Team fixture call',
         slug: 'call',
@@ -433,10 +450,13 @@ export const test = base.extend<{
         timeZone: 'UTC',
       })
       await f.schedule(secondHost.userId, { timeZone: 'UTC' })
-      await f.member(secondHost.userId, team)
-      const thirdHost = multiHostMeet
-        ? await f.host({ handle: null, name: 'Third Unconnected Host', timeZone: 'UTC' })
-        : undefined
+      // Free and Pro allow just the owner. Extra hosts would block the attribution page itself.
+      const singleSeat = attribution?.deployment === 'cloud' && attribution.team !== 'team'
+      if (!singleSeat) await f.member(secondHost.userId, team)
+      const thirdHost =
+        multiHostMeet && !singleSeat
+          ? await f.host({ handle: null, name: 'Third Unconnected Host', timeZone: 'UTC' })
+          : undefined
       if (thirdHost) {
         await f.schedule(thirdHost.userId, { timeZone: 'UTC' })
         await f.member(thirdHost.userId, team)
@@ -485,41 +505,44 @@ export const test = base.extend<{
           .where('user_id', '=', secondHost.userId)
           .execute()
       }
-      const collectiveId = await f.eventType(team, null, {
-        title: 'Collective fixture call',
-        slug: 'collective',
-        ...(multiHostMeet ? { location: { kind: 'google_meet', autoCreate: true } } : {}),
-        minimumNoticeMinutes: 30,
-        hosts: [
-          { userId: host.userId },
-          { userId: secondHost.userId },
-          ...(thirdHost ? [{ userId: thirdHost.userId }] : []),
-        ],
-      })
-      await db
-        .updateTable('event_types')
-        .set({
-          scheduling_type: 'collective',
-          ...(multiHostMeet ? { conference_organizer_user_id: secondHost.userId } : {}),
+      let roundId: string | undefined
+      if (!singleSeat) {
+        const collectiveId = await f.eventType(team, null, {
+          title: 'Collective fixture call',
+          slug: 'collective',
+          ...(multiHostMeet ? { location: { kind: 'google_meet', autoCreate: true } } : {}),
+          minimumNoticeMinutes: 30,
+          hosts: [
+            { userId: host.userId },
+            { userId: secondHost.userId },
+            ...(thirdHost ? [{ userId: thirdHost.userId }] : []),
+          ],
         })
-        .where('id', '=', collectiveId)
-        .execute()
-      const roundId = await f.eventType(team, null, {
-        title: 'Round-robin fixture call',
-        ...(multiHostMeet ? { location: { kind: 'google_meet', autoCreate: true } } : {}),
-        slug: 'round',
-        minimumNoticeMinutes: 30,
-        hosts: [{ userId: host.userId }, { userId: secondHost.userId }],
-      })
-      await db
-        .updateTable('event_types')
-        .set({ scheduling_type: 'round_robin' })
-        .where('id', '=', roundId)
-        .execute()
-      await db
-        .insertInto('round_robin_state')
-        .values({ event_type_id: roundId, enabled: true })
-        .execute()
+        await db
+          .updateTable('event_types')
+          .set({
+            scheduling_type: 'collective',
+            ...(multiHostMeet ? { conference_organizer_user_id: secondHost.userId } : {}),
+          })
+          .where('id', '=', collectiveId)
+          .execute()
+        roundId = await f.eventType(team, null, {
+          title: 'Round-robin fixture call',
+          ...(multiHostMeet ? { location: { kind: 'google_meet', autoCreate: true } } : {}),
+          slug: 'round',
+          minimumNoticeMinutes: 30,
+          hosts: [{ userId: host.userId }, { userId: secondHost.userId }],
+        })
+        await db
+          .updateTable('event_types')
+          .set({ scheduling_type: 'round_robin' })
+          .where('id', '=', roundId)
+          .execute()
+        await db
+          .insertInto('round_robin_state')
+          .values({ event_type_id: roundId, enabled: true })
+          .execute()
+      }
       const directoryIds: string[] = []
       let teamDirectory: FixtureApp['teamDirectory'] = null
       if (teamPublicHome) {
@@ -719,6 +742,18 @@ export const test = base.extend<{
       })
       parentListener = await listenOwned(parent)
       const parentUrl = parentListener.url
+      // Admit the fixture parent for attribution tests only. Origin-management tests start empty.
+      if (attribution?.deployment === 'cloud') {
+        await db
+          .insertInto('organization_embed_origins')
+          .values([
+            { organization_id: team, origins: [parentUrl] },
+            ...(attribution.personal
+              ? [{ organization_id: host.organizationId, origins: [parentUrl] }]
+              : []),
+          ])
+          .execute()
+      }
       const authSecret = randomBytes(32).toString('base64')
       const fixtureAuth = () => {
         const signup = { mode: 'closed', allowedDomains: [] } as const
@@ -736,10 +771,11 @@ export const test = base.extend<{
           },
         })
       }
+      const cloud = cloudEmbeds || attribution?.deployment === 'cloud'
       const serverEnvironment = {
         DATABASE_URL: owned.url,
         BETTER_AUTH_SECRET: authSecret,
-        SIGNUP: cloudEmbeds ? 'open' : 'closed',
+        SIGNUP: cloud ? 'open' : 'closed',
         HOURMERE_ROLE: teamBookingBulkSmtp ? 'all' : 'web',
         ...stripe?.env,
         // SMTP availability enables waitlist admission. This web-only fixture never
@@ -761,12 +797,17 @@ export const test = base.extend<{
           SMTP_URL: `smtp://127.0.0.1:${teamBookingBulkSmtp.port}`,
           MAIL_FROM: 'Hourmere Fixture <fixture@hourmere.invalid>',
         }),
-        ...(cloudEmbeds && {
+        ...(cloud && {
           HOURMERE_DEPLOYMENT: 'cloud',
           CLOUD_DEFAULT_PLAN: 'free',
           FOLLOW_UP_HOST_NOTES_ENABLED: 'false',
         }),
         EMBED_ALLOWED_ORIGINS: cloudEmbeds ? `${parentUrl},${url}` : parentUrl,
+        ...(attribution && {
+          HOURMERE_DEPLOYMENT: attribution.deployment,
+          PRIVACY_POLICY_URL: 'https://operator.example.test/privacy',
+          TERMS_URL: 'https://operator.example.test/terms',
+        }),
         ...(uiAudit && { MCP_OAUTH_ENABLED: 'true' }),
         ...(notificationEditor && { FOLLOW_UP_HOST_NOTES_ENABLED: 'true' }),
         ...(slotSnippets && { SLOT_SNIPPETS_ENABLED: 'true' }),
@@ -902,7 +943,7 @@ export const test = base.extend<{
             .set({
               recurrence: { timeZone: 'UTC', allowedPatterns: ['weekly'], maxOccurrences: 4 },
             })
-            .where('id', 'in', [personalEvent, roundId])
+            .where('id', 'in', roundId ? [personalEvent, roundId] : [personalEvent])
             .execute()
         },
         teamBookingBulk: teamBookingBulkFixture(db, f, team, host.userId, secondHost.userId),

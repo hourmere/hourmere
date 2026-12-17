@@ -5,6 +5,7 @@ import { crc32 } from 'node:zlib'
 import { brandContrast } from '@hourmere/core'
 import { createDb, type Db } from '@hourmere/db'
 import { auditActor, writeAuditEvent } from '@hourmere/db/audit'
+import { admission, EntitlementUnavailable, entitlements } from '@hourmere/db/entitlements'
 import { teamWriteTransaction } from '@hourmere/db/team-write'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { sql } from 'kysely'
@@ -578,6 +579,9 @@ function serviceCopy(replacement?: readonly [string, string]) {
     'teamWriteTransaction',
     'allowsManagedTeamOperations',
     'lockVersionedTeamWrite',
+    'admission',
+    'entitlements',
+    'EntitlementUnavailable',
     `${script}; return {normalizeBrandLogo,getBranding,setBranding,uploadBrandLogo,getBrandLogo,getPublicBranding,getPublicBrandLogo,getEmailBranding}`,
   )(
     sql,
@@ -591,6 +595,9 @@ function serviceCopy(replacement?: readonly [string, string]) {
     teamWriteTransaction,
     allowsManagedTeamOperations,
     lockVersionedTeamWrite,
+    admission,
+    entitlements,
+    EntitlementUnavailable,
   ) as typeof import('./branding.ts')
 }
 describe('logo source-copy mutations', () => {

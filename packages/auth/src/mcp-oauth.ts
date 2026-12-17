@@ -6,6 +6,7 @@ import { cimd } from '@better-auth/cimd'
 import { fetchClientMetadataResource } from '@better-auth/cimd/node'
 import { mcp } from '@better-auth/mcp'
 import type { Database, Db } from '@hourmere/db'
+import { optionalAdmission } from '@hourmere/db/entitlements'
 import { scimProvisioned, scimSuspended } from '@hourmere/db/scim-suspension'
 import { APIError } from 'better-auth/api'
 import {
@@ -180,11 +181,13 @@ async function requireDelegation(
   userId: string,
   credentialId: string,
 ) {
-  if (consent.ssoDelegationStatus === null) return
   if (consent.ssoDelegationStatus === 'required') delegationRequired()
   const authority = { organizationId: consent.organization_id, userId, credentialId }
   if (consent.ssoDelegationStatus === 'valid')
     await db.transaction().execute((trx) => lockDelegation(trx, capabilities, authority))
+  if ((await optionalAdmission(db, consent.organization_id, 'api.mcpOAuth')) === false)
+    throw invalidGrant()
+  if (consent.ssoDelegationStatus === null) return
   const issuance = tokenIssuance.getStore()
   if (issuance) issuance.authority = authority
 }

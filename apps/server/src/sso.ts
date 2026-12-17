@@ -1,3 +1,5 @@
+import type { Db } from '@hourmere/db'
+import { admission, EntitlementDenied } from '@hourmere/db/entitlements'
 import { DomainError } from '@hourmere/scheduling'
 
 export const USE_SSO_RECOVERY = 'useSsoRecovery'
@@ -100,4 +102,21 @@ export function samlLinkRecoveryAvailable(capabilities: SsoCapabilities): boolea
  */
 export function requireSsoRetained(capabilities: SsoCapabilities): void {
   if (!ssoRetained(capabilities)) throw new DomainError('not_found', 'sso_disabled')
+}
+
+/** Protocol-neutral configuration can add trust through either enabled IdP.
+ * Required sign-in and recovery continue to follow the stored security policy. */
+export async function requireSsoConfiguration(
+  db: Db,
+  organizationId: string,
+  capabilities: SsoCapabilities,
+  protocols: readonly string[] = enabledSsoProtocols(capabilities),
+) {
+  const policy = await admission(db, organizationId)
+  if (!policy) return
+  const allowed = protocols.some(
+    (protocol) => policy.features[protocol === 'saml' ? 'identity.saml' : 'identity.oidc'],
+  )
+  if (!allowed)
+    throw new EntitlementDenied(protocols.includes('oidc') ? 'identity.oidc' : 'identity.saml')
 }

@@ -4,6 +4,7 @@ import { stripTypeScriptTypes } from 'node:module'
 import { z } from '@hono/zod-openapi'
 import * as auth from '@hourmere/auth'
 import { createDb, type Db } from '@hourmere/db'
+import { EntitlementDenied, EntitlementUnavailable } from '@hourmere/db/entitlements'
 import { createTestDatabase } from '@hourmere/db/testing'
 import * as scheduling from '@hourmere/scheduling'
 import { createFixtures } from '@hourmere/scheduling/testing'
@@ -131,6 +132,8 @@ function framework<T>(name: string, change?: Change): T {
       ...auth,
       ...scheduling,
       MeetingPollHostOutput,
+      EntitlementDenied,
+      EntitlementUnavailable,
       hasUnsafeJsonText,
       redactOneTimeLogDetails,
       ProtocolError,

@@ -1,8 +1,9 @@
 # Organization entitlements
 
 The Cloud packages below are owner decisions. Storage, Cloud provisioning, offline
-resolution and organization embed controls are implemented. Other wire fields and
-enforcement are proposed. References describe `f5108186f`. In the tables
+operator commands, server enforcement, organization embed controls and booking footer
+attribution are implemented. Discovery and entitlement UI remain separate.
+References describe `f5108186f`. In the tables
 `S/` means `apps/server/src/` and `P/` means `packages/`.
 
 ## Which organization applies?
@@ -48,6 +49,10 @@ Personal analytics stay available. Group capacity counts invitees, not members
    invalid policy is unknown, never null. Fail closed on admission, retain the mark
    and report temporary unavailability. Keep the Cloud stops at the instance layer.
 
+The Cloud startup profile requires `FOLLOW_UP_HOST_NOTES_ENABLED=false`. Under the
+[workflow text policy](workflows.md), this also keeps custom subjects and bodies
+off on Pro and Team. Built-in workflow mail remains available.
+
 Store the plan on the organization through a private one-to-one
 `organization_entitlements` row keyed by `auth.organization.id` with cascade,
 following `packages/db/migrations/0063_organization_branding.sql:8-14`.
@@ -67,9 +72,10 @@ spaces explicitly before rollout. A deliberate clear restores legacy behavior.
 
 ## Operator commands
 
-Migration `0218` and the offline CLI implement storage and policy previews. Embed requests
-use these policies after migration `0219`. Request charging remains inactive. Run the
-CLI with the migrated server's trusted environment and database access. Set
+Migration `0218` stores the policies used by Cloud requests and workers.
+Booking pages and branding previews use the same organization policy resolver as
+embed requests. Organization embed controls also require migration `0219`. Run the
+offline CLI with the migrated server's trusted environment and database access. Set
 `HOURMERE_DEPLOYMENT=cloud` only in the Cloud process environment. Unset, empty
 and `self-hosted` keep self-hosted behavior. The sign-up link has no effect on mode.
 The CLI loads the same [Cloud profile](cloud-deployment.md) as the server. Set
@@ -131,10 +137,26 @@ unassigned spaces ignore stored entries and have no organization editor.
 `HOURMERE_DEPLOYMENT=cloud`，默认按自托管处理。云端命令和服务使用相同的[部署配置](cloud-deployment.md)。
 新空间创建时会写入 `CLOUD_DEFAULT_PLAN` 指定的套餐，已有空间需在开放访问前逐一补齐。
 已分配套餐的空间在“设置”中管理嵌入来源。初始列表为空，禁止所有嵌入。只允许实例和运维策略均认可的来源。
-清除套餐后恢复实例列表，保留已保存的空间列表。请求计费尚未启用。
+清除套餐后恢复实例列表，保留已保存的空间列表。
+云端请求和后台任务按资源所属组织执行策略。云端强制禁用主持人备注，Pro 和 Team 同样只能使用内置工作流邮件正文和主题。
+降级保留原有记录，超额时可清理、撤销或取消。停用的自动化需手动重新启用，已跳过的任务不会补发。
 用 `show` 获取当前修订号，写入前用 `diff` 预览。发生冲突时重新读取并核对。
 `set` 必须明确替换全部限制，`restrict` 只能追加或收紧限制，`clear` 恢复未分配状态并递增修订号。
 命令输出仅供运维人员查看，操作人和原因中请勿填写密钥或客户信息。
+
+## Booking footer attribution
+
+For each booking page read, resolve `branding.hideAttribution` for its stored owner.
+The personal directory uses the personal organization, the team directory uses its
+published organization and each event uses its own organization, even under a personal
+handle. One-time links and embeds follow the event. Only `hideAttribution: true` removes
+the mark. Unknown policy, requests in progress, errors and missing fields keep it visible.
+Branding responses expose the same read-only boolean to authorized managers. There is no
+toggle. Manage links, polls, routing forms, legal links, signup links and mail are unchanged.
+
+云端 Pro 和 Team 空间获得该权益后，预约页及嵌入页自动隐藏页脚的“由 Hourmere 提供支持”。
+个人目录使用个人空间的权益，进入活动后按活动所属空间判断。品牌设置预览同步显示结果。
+自托管、免费、未分配套餐、权益受限或读取失败时均保留署名。法律链接、注册链接和邮件不变。
 
 ## Key register
 
@@ -164,10 +186,9 @@ security policy remain operator controls.
 | `links.active`, `links.activePerMember` | 1,000 active unexpired per org, 200 per ordinary team creator | P/scheduling/src/one-time-links.ts:20-22,152-170 |
 | `webhooks.destinations`, `slack.destinations`, `identity.scimTokens` | 10 webhooks including disabled, separately 1 Slack destination and 10 active SCIM tokens per org | P/webhooks/src/service.ts:238-253, P/webhooks/src/slack.ts:177-188, P/auth/src/scim-tokens.ts:12,111 |
 | `waitlist.livePerEvent`, `booking.inviteeReschedules` | 100 live entries/event including pending, 5 invitee reschedules by default | P/scheduling/src/waitlist.ts:43,515-524, S/config.ts:386 |
-| `api.requestsPerMinute` | Proposed shared budget below. Existing safety limits are 600/min per API key across REST and MCP and 120/min per MCP OAuth consent | P/auth/src/api-keys.ts:22-25, S/mcp/endpoint.ts:168-175,201-216 |
+| `api.requestsPerMinute` | Shared budget below. Existing safety limits are 600/min per API key across REST and MCP and 120/min per MCP OAuth consent | P/auth/src/api-keys.ts:22-25, S/mcp/endpoint.ts:168-175,201-216 |
 
-Propose **60 Free / 600 Pro and Team** per organization per UTC minute, pending
-sizing approval. Atomically increment a DB counter keyed by organization and database
+The shared budget is **60 Free / 600 Pro and Team** per organization per UTC minute. Atomically increment a DB counter keyed by organization and database
 minute after credential resolution, once per authenticated API-key REST or key/OAuth
 MCP request across replicas. Charge the credential's organization even when booking
 someone else's public event. The event owner controls feature access

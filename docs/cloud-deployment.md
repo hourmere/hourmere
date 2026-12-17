@@ -86,7 +86,8 @@ replaces overrides. Preserve existing assignments and restrictions unless a chan
 is intended. Verify the selected plans and rerun the query. **Open traffic only
 when it returns no rows.** Startup does not backfill existing organizations.
 
-## Later work
+## Organization limits and later work
 
-Other plan limits, request charging, billing,
-customer custom domains, offsite backup and monitoring remain separate work.
+Cloud requests and workers enforce [organization limits](entitlements.md#enforcement-and-downgrade).
+API keys and MCP OAuth consents share a request budget per organization and UTC minute.
+Billing, customer custom domains, offsite backup and monitoring remain separate work.

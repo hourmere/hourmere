@@ -18,7 +18,7 @@ import { WORKFLOW_MAX_DEFINITIONS_PER_OWNER, WORKFLOW_MAX_ENABLED_PER_EVENT } fr
 import { requireWorkflowsEnabled, type WorkflowSettings } from './operator-settings.ts'
 import { type WorkflowOwner, WorkflowOwnerSelectorSchema } from './ownership.ts'
 import { type WorkflowView, workflowView } from './reads.ts'
-import { validateWorkflowWriteDefinition } from './write-definition.ts'
+import { admitWorkflowDefinition, validateWorkflowWriteDefinition } from './write-definition.ts'
 
 export const CreateWorkflowInputSchema = WorkflowDefinitionSchema.extend({
   owner: WorkflowOwnerSelectorSchema,
@@ -223,6 +223,7 @@ export async function createWorkflowDefinition(
       .where('d.deleted_at', 'is', null)
       .execute()
     if (existing.length >= WORKFLOW_MAX_DEFINITIONS_PER_OWNER) throw limitReached()
+    let enabledPerEvent = 0
     if (definition.enabled) {
       const scopes = existing
         .filter((row) => row.enabled)
@@ -240,7 +241,12 @@ export async function createWorkflowDefinition(
           ? all + (perEvent.get(definition.scope.eventTypeId) ?? 0)
           : all + Math.max(0, ...perEvent.values())
       if (count >= WORKFLOW_MAX_ENABLED_PER_EVENT) throw limitReached()
+      enabledPerEvent = count + 1
     }
+    await admitWorkflowDefinition(trx, owner, definition, {
+      retained: existing.length + 1,
+      enabledPerEvent,
+    })
     const row = await trx
       .insertInto('workflow_definitions')
       .values({

@@ -28,7 +28,7 @@ import {
   WorkflowOwnerSelectorSchema,
 } from './ownership.ts'
 import { WORKFLOW_RECIPIENT_CLASSES } from './variables.ts'
-import { loadWorkflowDefinitionFacts } from './write-definition.ts'
+import { admitWorkflowDefinition, loadWorkflowDefinitionFacts } from './write-definition.ts'
 
 const Example = z.strictObject({
   eventTypeId: uuidSchema
@@ -112,6 +112,7 @@ export async function previewWorkflowCandidate(
     const owner = await writableOwner(trx, ctx, selector, ['workflows.preview'])
     const facts = await loadWorkflowDefinitionFacts(trx, candidate, owner, followUpHostNotesEnabled)
     const definition = validateWorkflowDefinition(candidate, facts)
+    await admitWorkflowDefinition(trx, owner, definition)
     const preview = renderPreview(definition, facts, example, followUpHostNotesEnabled)
     await (ctx.audit ?? workflowAuditPort).record(trx, {
       event: 'workflow.previewed',

@@ -1,3 +1,4 @@
+import { cloudEnabled, EntitlementDenied, entitlements } from '@hourmere/db/entitlements'
 // First-party activity reconstructed from retained bookings. Attendee rows are read only to
 // count current no-show markers; no names, emails or answers are selected.
 import { sql } from 'kysely'
@@ -74,7 +75,8 @@ export async function getBookingActivity(
   input: { startDate: unknown; endDate: unknown; timeZone: unknown },
 ): Promise<BookingActivity> {
   const range = activityRange(input)
-  if (!ctx.principal.customRoleAuthorization?.credential) return readActivity(ctx, range, false)
+  if (!cloudEnabled(ctx.db) && !ctx.principal.customRoleAuthorization?.credential)
+    return readActivity(ctx, range, false)
   return ctx.db
     .transaction()
     .setIsolationLevel('repeatable read')
@@ -82,11 +84,16 @@ export async function getBookingActivity(
       const member = await trx
         .selectFrom('auth.member as member')
         .leftJoin(
+          'personal_organizations as personal',
+          'personal.organization_id',
+          'member.organizationId',
+        )
+        .leftJoin(
           'team_member_authorizations as authorization',
           'authorization.member_id',
           'member.id',
         )
-        .select(['member.role', 'authorization.generation'])
+        .select(['member.role', 'authorization.generation', 'personal.user_id as personalOwner'])
         .where('member.organizationId', '=', ctx.principal.organization.id)
         .where('member.userId', '=', ctx.principal.user.id)
         .executeTakeFirst()
@@ -99,6 +106,11 @@ export async function getBookingActivity(
         fixedManager,
         member?.generation ?? null,
       )
+      if (member && !member.personalOwner && authorized) {
+        const policy = await entitlements(trx, ctx.principal.organization.id, { readOnly: true })
+        if (policy && !policy.features['team.analytics'])
+          throw new EntitlementDenied('team.analytics')
+      }
       return readActivity({ ...ctx, db: trx }, range, authorized)
     })
 }

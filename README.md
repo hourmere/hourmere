@@ -271,9 +271,14 @@ When upgrading from an older release, compare `sha256sum Caddyfile` with
 on macOS). If the hashes differ, run
 `docker compose up -d --wait --force-recreate --no-deps proxy`, then compare again.
 
-The application image retains small public attribution and booking-confirmation links to the
+Self-hosted installations retain small public attribution and booking-confirmation links to the
 hosted service. `HOSTED_SIGNUP_URL` sets their destination (default `https://hourmere.com`);
 there is no setting to hide them.
+
+`HOURMERE_DEPLOYMENT` defaults to `self-hosted`, which ignores stored plans. Cloud
+operators must set `cloud` consistently on web and worker processes. See
+[organization entitlements](docs/entitlements.md) for plan assignment, downgrade
+behavior and the shared API and MCP request budget.
 
 Set `PRIVACY_POLICY_URL` and `TERMS_URL` to your operator's absolute HTTP(S) legal-page
 URLs to display them in the app. Both default to empty, which hides the corresponding

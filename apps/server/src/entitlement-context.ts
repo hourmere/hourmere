@@ -1,10 +1,11 @@
 import type { EntitlementContext } from '@hourmere/core/entitlements'
 import type { Db } from '@hourmere/db'
+import { cloudEnabled, configureEntitlements } from '@hourmere/db/entitlements'
 import type { Config } from './config.ts'
 import { resolveRoutingFormsEnabled } from './routing-form-setting.ts'
 
-/** Instance capabilities for the offline operator. No host credentials or network probes. */
-export async function operatorEntitlementContext(
+/** Instance capabilities for resolving organization policy. No host credentials or network probes. */
+export async function organizationEntitlementContext(
   db: Db,
   config: Config,
   routingRequested: boolean,
@@ -23,6 +24,14 @@ export async function operatorEntitlementContext(
       warn: () => {},
     }))
   return instanceEntitlementContext(config, routing, organizationId, !!personal)
+}
+
+export function configureDeployment(db: Db, config: Config, routing: boolean) {
+  if (config.HOURMERE_DEPLOYMENT === 'cloud')
+    configureEntitlements(db, (id, personal) =>
+      instanceEntitlementContext(config, routing, id, personal),
+    )
+  else if (cloudEnabled(db)) configureEntitlements(db)
 }
 
 export function instanceEntitlementContext(
@@ -75,7 +84,7 @@ export function instanceEntitlementContext(
       branding: true,
       'branding.hideAttribution': true,
       'domain.custom': false,
-      'mail.templates': config.WORKFLOWS_ENABLED,
+      'mail.templates': config.WORKFLOWS_ENABLED && config.FOLLOW_UP_HOST_NOTES_ENABLED,
     },
   }
 }

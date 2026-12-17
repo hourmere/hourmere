@@ -9,8 +9,11 @@ import { createFixtures, createTestTeam, createTestUser } from '@hourmere/schedu
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApp } from './app.ts'
 import { loadConfig } from './config.ts'
+import { configureDeployment } from './entitlement-context.ts'
 import { cloudEmbedPolicy } from './organization-embed.ts'
+import { bookingAttribution } from './organization-entitlements.ts'
 import { instanceRoutes } from './routes/instance.ts'
+import { publicRoutes } from './routes/public.ts'
 import { APP_CSP } from './security-headers.ts'
 
 const publicUrl = 'https://book.example'
@@ -58,13 +61,18 @@ describe.skipIf(!process.env.DATABASE_URL)('organization embed admission and set
       DATABASE_URL: owned.url,
       PUBLIC_URL: publicUrl,
       BETTER_AUTH_SECRET: 'synthetic-embed-origin-tests-only-32-characters',
-      HOURMERE_DEPLOYMENT: mode,
-      CLOUD_DEFAULT_PLAN: 'free',
-      SIGNUP: 'open',
-      FOLLOW_UP_HOST_NOTES_ENABLED: 'false',
+      ...(mode !== 'default' && { HOURMERE_DEPLOYMENT: mode }),
+      ...(mode === 'cloud' && {
+        CLOUD_DEFAULT_PLAN: 'free',
+        SIGNUP: 'open',
+        FOLLOW_UP_HOST_NOTES_ENABLED: 'false',
+      }),
       EMBED_ALLOWED_ORIGINS: origins.join(','),
     })
-    const cloudEmbed = cloudEmbedPolicy(db, config, false, capabilities)
+    // Clients can have different deployment settings while sharing the same database.
+    const appDb = createDb(owned.pool)
+    configureDeployment(appDb, config, false)
+    const cloudEmbed = cloudEmbedPolicy(appDb, config, false, capabilities)
     const app = createApp({
       checkDb: async () => {},
       authHandler: async () => new Response(null, { status: 404 }),
@@ -73,8 +81,9 @@ describe.skipIf(!process.env.DATABASE_URL)('organization embed admission and set
       webDist: dist,
       embedOrigins: config.EMBED_ALLOWED_ORIGINS,
       cloudEmbed,
-      ssoTeamReads: { db, capabilities },
+      ssoTeamReads: { db: appDb, capabilities },
       routes: [
+        publicRoutes({ db: appDb, hideBookingAttribution: bookingAttribution(appDb, config) }),
         instanceRoutes({
           publicUrl,
           socialProviders: {},
@@ -124,6 +133,7 @@ describe.skipIf(!process.env.DATABASE_URL)('organization embed admission and set
     const owner = await session(team.as(user))
     return {
       owner,
+      handle,
       personal,
       team: team.id,
       personalPath: `/${handle}/intro`,
@@ -138,6 +148,75 @@ describe.skipIf(!process.env.DATABASE_URL)('organization embed admission and set
     expect(response.headers.get('x-frame-options')).toBe('DENY')
     expect(response.headers.get('content-security-policy')).toBeNull()
   }
+
+  it('keeps legacy origins and headers for default deployment and unassigned Cloud spaces', async () => {
+    const { owner, team, teamPath } = await space()
+    const origins = ['https://A.example:443/', local, a]
+    const legacy = client(owner, origins, 'default')
+    const cloud = client(owner, origins)
+    const verify = async () => {
+      for (const c of [legacy, cloud]) {
+        expect(await (await c.get()).json()).toEqual({ publicUrl, embedAllowedOrigins: [a, local] })
+        for (const parent of [a, local]) {
+          const response = await c.get(doc(teamPath, parent))
+          expect(response.status).toBe(200)
+          expect(response.headers.get('content-security-policy')).toBe(
+            APP_CSP.replace("frame-ancestors 'none'", `frame-ancestors ${parent}`),
+          )
+          expect(response.headers.get('x-frame-options')).toBeNull()
+          expect(response.headers.get('cache-control')).toBe('no-store')
+          expect(response.headers.get('referrer-policy')).toBe('no-referrer')
+        }
+        await denied(await c.get(doc(teamPath, b)))
+      }
+    }
+    await verify() // No policy row on upgrade.
+    await assign(team, 'free')
+    expect((await cloud.put([a])).status).toBe(200)
+    await denied(await cloud.get(doc(teamPath, local)))
+    expect((await legacy.get(doc(teamPath, local))).status).toBe(200)
+    await assign(team, null)
+    await verify() // Explicit clear with a narrower list still in storage.
+    await assign(team, 'free')
+    await denied(await cloud.get(doc(teamPath, local)))
+    expect((await cloud.get(doc(teamPath, a))).status).toBe(200)
+  })
+
+  it('isolates unrelated owners and rejects stale session reads and writes after a switch', async () => {
+    const first = await space()
+    const second = await space()
+    await assign(first.team, 'team')
+    await assign(second.team, 'team')
+    const left = client(first.owner)
+    const right = client(second.owner)
+    expect((await left.put([a])).status).toBe(200)
+    expect((await right.put([b])).status).toBe(200)
+    const foreign = await left.get(read, { [header]: second.team })
+    expect(foreign.status).toBe(409)
+    expect(await foreign.json()).toEqual({ error: 'organization_context_changed' })
+    expect((await left.put([a], second.team)).status).toBe(403)
+    expect((await left.put([a], second.team, second.team)).status).toBe(403)
+    expect(await (await left.get()).json()).toEqual({
+      publicUrl,
+      embedAllowedOrigins: [a],
+      embedMaxOrigins: 3,
+    })
+    expect(await (await right.get()).json()).toEqual({
+      publicUrl,
+      embedAllowedOrigins: [b],
+      embedMaxOrigins: 3,
+    })
+    // The request resolved the old principal just before the session switched.
+    await db
+      .updateTable('auth.session')
+      .set({ activeOrganizationId: first.personal })
+      .where('id', '=', first.owner.sessionId)
+      .execute()
+    expect((await left.get()).status).toBe(409)
+    expect((await left.put([b])).status).toBe(409)
+    await denied(await left.get(doc(first.teamPath, b)))
+    expect((await left.get(doc(first.teamPath, a))).status).toBe(200)
+  })
 
   it('uses the persisted booking owner for HTML and exact framing, regardless of the active session', async () => {
     const { owner, personal, team, personalPath, teamPath } = await space()
@@ -164,6 +243,29 @@ describe.skipIf(!process.env.DATABASE_URL)('organization embed admission and set
     await assign(personal, null)
     expect((await c.get(doc(personalPath, b))).status).toBe(200)
     await denied(await c.get(doc(teamPath, b)))
+  })
+
+  it('uses the team policy for attribution, framing and admission under a personal handle', async () => {
+    const { owner, team, personal, handle } = await space()
+    const f = createFixtures(db)
+    await f.eventType(team, owner.user.id, { slug: 'shared' })
+    await assign(personal, 'free')
+    await assign(team, 'team', { 'branding.hideAttribution': false })
+    const c = client(owner)
+    expect((await c.put([a])).status).toBe(200)
+    const page = `/api/v1/public/${handle}/shared`
+    const framed = doc(`/${handle}/shared`, a)
+    expect(await (await c.get(page)).json()).toHaveProperty('hideAttribution', false)
+    expect((await c.get(framed)).status).toBe(200)
+
+    await assign(team, 'team', { 'embed.widget': false })
+    expect(await (await c.get(page)).json()).toHaveProperty('hideAttribution', true)
+    await denied(await c.get(framed))
+
+    await f.member((await createTestUser(db)).id, team)
+    await assign(team, 'free')
+    expect((await c.get(page)).status).toBe(404)
+    await denied(await c.get(framed))
   })
 
   it('intersects in stored order after instance and policy shrink, then ignores storage on clear or self-host', async () => {

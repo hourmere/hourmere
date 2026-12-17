@@ -48,9 +48,9 @@ includes PostgreSQL 18.
 | `PGPASSWORD` | Unset | PostgreSQL client password when absent from the URL. Compose sets it from `POSTGRES_PASSWORD`; do not percent-encode this separate value. |
 | `PORT` | `3000` | Direct-server TCP port (`0`–`65535`). `0` lets the OS choose a port and requires an explicit `PUBLIC_URL`; links always use that configured external origin. In plain Compose, `.env` `PORT` changes the loopback host port; the container still listens on `3000`. The HTTPS override removes that host mapping, so `PORT` has no effect there. |
 | `PUBLIC_URL` | `http://localhost:<PORT>` | External HTTP(S) origin, with no path/query. Hourmere must be served at the root of its own host name (no path prefix) in every deployment. Use HTTPS publicly. Plain Compose defaults to `http://localhost:3000` independently of its host port setting. Bundled Caddy requires an HTTPS hostname origin without a port. |
-| `HOURMERE_DEPLOYMENT` | `self-hosted` | Leave unset, empty or `self-hosted` on your own instance. Only Hourmere Cloud uses `cloud`, which validates the Cloud profile at startup and assigns plans when spaces are created. Request quotas and billing remain inactive. |
+| `HOURMERE_DEPLOYMENT` | `self-hosted` | Leave unset, empty or `self-hosted` on your own instance. Only Hourmere Cloud uses `cloud`, which validates the Cloud profile at startup and assigns plans when spaces are created. Assigned spaces share a [request budget](/docs/api-conventions#organization-limits) across API keys and MCP OAuth consents. Billing remains inactive. |
 | `CLOUD_DEFAULT_PLAN` | Unset | Required in Cloud. Choose `free`, `pro` or `team` for new personal and team spaces. Ignored on self-hosted instances. Existing spaces keep their current policy. |
-| `HOSTED_SIGNUP_URL` | `https://hourmere.com` | Hosted service destination for public attribution and confirmation links. Set the hosted sign-up page URL when available; HTTP(S), no credentials, query or fragment. Independent of this instance’s `PUBLIC_URL`; attribution cannot be disabled. |
+| `HOSTED_SIGNUP_URL` | `https://hourmere.com` | Hosted service destination for public attribution and confirmation links. Set the hosted sign-up page URL when available; HTTP(S), no credentials, query or fragment. Independent of this instance’s `PUBLIC_URL`. Self-hosted installations always show attribution. |
 | `PRIVACY_POLICY_URL` | Unset | This instance operator's privacy policy. Absolute HTTP(S) URL, at most 2048 characters, without credentials, whitespace or control characters. Empty hides the privacy link. |
 | `TERMS_URL` | Unset | This instance operator's terms. Same URL rules as `PRIVACY_POLICY_URL`. Empty hides the terms link. |
 | `BETTER_AUTH_SECRET` | Required | At least 32 non-whitespace random characters. Signs sessions, protects sign-in tokens and derives the recipient mail-accounting HMAC key. Changing it signs people out, resets recipient mail counters and clears all waitlist entries (including contact details and pending work); instance counts remain. Retained poll voters or mailbox counters block startup with a replacement secret. See [meeting poll backup and recovery](/docs/self-hosting#meeting-poll-credentials-and-recovery). |
@@ -101,6 +101,39 @@ it is unset. Their per-IP limits are 5, 30 and 20 requests per minute respective
 exchanges, refreshes and failed token requests share the token endpoint budget. Provider
 429 responses carry `X-Retry-After` seconds; the authorization entrance limiter uses
 `Retry-After`.
+
+### Booking widgets and footer attribution
+
+Self-hosted installations and Cloud spaces without a plan use `EMBED_ALLOWED_ORIGINS`
+directly, even if a space has a saved list. They have no space editor. On upgrade,
+[existing widgets keep their framing rules](/docs/self-hosting#upgrading-existing-booking-widgets).
+
+For a Cloud space with a plan, the instance list is a ceiling. A verified owner or
+admin replaces the [space’s list](/docs/embedding#allow-websites-for-a-cloud-space)
+in **Settings → Booking embeds**. An empty or missing list blocks all embeds.
+Each new embed request checks the booking owner’s list against current instance
+and operator limits. Removing an origin takes effect as soon as the web process
+loads the new configuration. Clearing the plan restores the instance list.
+Saved entries can apply again after reassignment or when restrictions are lifted.
+If Cloud cannot resolve the booking owner or read its policy, it refuses the embed.
+
+Only Cloud Pro and Team spaces with the [attribution entitlement](/docs/branding)
+automatically hide **Powered by Hourmere** on their booking pages and widgets.
+Self-hosted installations and Free or unassigned spaces keep the mark. It also stays
+visible if the operator disables removal or the decision is pending or unavailable.
+Signup and legal links, other pages and mail are unaffected. `HOSTED_SIGNUP_URL`
+changes the destination only.
+
+中文：自托管实例和未分配套餐的云端空间直接使用 `EMBED_ALLOWED_ORIGINS`，
+忽略空间列表，也没有空间级编辑入口。升级后原有嵌入规则不变。已分配套餐的云端空间
+由已验证的所有者或管理员在“设置 → 嵌入预约页面”中替换列表。未设置或留空均禁止嵌入。
+每次请求都按预约所属空间的列表和当前运维限制检查，实例配置加载后立即生效。
+清除套餐后恢复实例列表，重新分配套餐或解除限制后，保存的来源可能再次生效。
+云端无法确定预约所属空间或读取其策略时，会拒绝嵌入。
+
+只有获得移除署名权益的云端 Pro 和 Team 空间会在预约页和嵌入页自动隐藏页脚署名。
+自托管、Free、未分配套餐、权益受限、加载中或读取失败时均保留署名。
+`HOSTED_SIGNUP_URL` 只改变链接目标。注册链接、法律链接、其他页面和邮件不受权益影响。
 
 ### Private webhook receivers
 

@@ -6,6 +6,7 @@ import * as auth from '@hourmere/auth'
 import * as calendars from '@hourmere/calendars'
 import { createDb, type Db } from '@hourmere/db'
 import { auditActor } from '@hourmere/db/audit'
+import { EntitlementDenied, EntitlementUnavailable } from '@hourmere/db/entitlements'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import * as scheduling from '@hourmere/scheduling'
 import { createFixtures } from '@hourmere/scheduling/testing'
@@ -81,6 +82,8 @@ function frameworkCopy(change?: Change) {
     '',
   )
   const bindings = {
+    EntitlementDenied,
+    EntitlementUnavailable,
     auditActor,
     z,
     ...auth,

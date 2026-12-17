@@ -3,6 +3,15 @@
 The canonical [MCP quickstart](https://hourmere.com/docs/mcp) covers API keys, OAuth,
 tools and protocol behavior.
 
+On Cloud, a tool denied by the resource owner's plan returns an error result
+containing JSON such as `{"error":"entitlement_denied","key":"team.analytics"}`.
+API keys and OAuth consents share the credential organization's [minute budget](entitlements.md#key-register)
+with REST. On HTTP 429 `rate_limited`, wait the number of seconds in `Retry-After`.
+
+中文：云端工具受资源所属组织的套餐限制时，错误结果包含 `entitlement_denied` 和受限的
+`key`。密钥与 OAuth 授权共用凭证所属组织的 REST 和 MCP 分钟额度。收到 HTTP 429 后，
+请等待 `Retry-After` 指定的秒数。
+
 Account and team deletion and recovery require the browser for self-service.
 No MCP tool, API-key CLI command, API key scope or OAuth grant authorizes them.
 [Emergency maintenance](deletion-operator.md) runs locally on the server under operator authority.
@@ -666,8 +675,8 @@ Checkout on the public booking page. See [Paid bookings](https://hourmere.com/do
 
 ## Store organization branding
 
-`get_branding` reads the current organization's saved logo reference, primary color and
-WCAG contrast results (`full` or `read` keys). `set_branding` accepts `brandPrimaryColor`
+`get_branding` reads the current organization's saved logo reference, primary color,
+WCAG contrast results and read-only `hideAttribution` preview (`full` or `read` keys). `set_branding` accepts `brandPrimaryColor`
 as `#RRGGBB` and `brandLogo` as an existing uploaded SHA-256 reference (`full` keys).
 Omitted fields stay unchanged; `null` clears a field. Personal owners and team
 owners/admins can use these tools; members cannot. Readable black or white button text

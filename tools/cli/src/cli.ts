@@ -768,6 +768,7 @@ export async function runCli(options: {
       printable(
         {
           error: code,
+          ...(error instanceof CliError && error.key !== undefined && { key: error.key }),
           ...(error instanceof CliError && error.detail !== undefined && { message: error.detail }),
           ...(error instanceof CliError && error.field !== undefined && { field: error.field }),
           ...(error instanceof CliError && error.meetingPoll),

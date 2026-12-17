@@ -3,6 +3,7 @@ import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { isIP } from 'node:net'
 import { interfaceLanguage } from '@hourmere/core/language'
 import type { Db } from '@hourmere/db'
+import { entitlements } from '@hourmere/db/entitlements'
 import { sql } from 'kysely'
 import { z } from 'zod'
 import {
@@ -169,12 +170,13 @@ export async function resolveWaitlistEvent(
   ref: WaitlistEventReference,
   lock = false,
   scimResourcesEnabled = false,
+  management = false,
 ): Promise<PublicEventTypeRecord> {
   let et = await (ref.team ? findPublicTeamEventType : findPublicEventType)(
     db,
     ref.handle,
     ref.slug,
-    { scimResourcesEnabled },
+    { scimResourcesEnabled, deferAdmission: management },
   )
   if (!et) throw new DomainError('not_found', 'event_type_not_found')
   if (
@@ -184,6 +186,7 @@ export async function resolveWaitlistEvent(
     et.eligibleHostUserIds.length !== 1
   )
     throw new DomainError('invalid', 'waitlist_unsupported')
+  if (!et.waitlistEnabled) throw new DomainError('conflict', 'waitlist_unavailable')
   let query = db
     .selectFrom('event_types')
     .select(['waitlist_enabled', 'is_active', 'deleted_at'])
@@ -200,6 +203,7 @@ export async function resolveWaitlistEvent(
       { lock: true, scimResourcesEnabled },
     )
     if (!et) throw new DomainError('not_found', 'event_type_not_found')
+    if (!et.waitlistEnabled) throw new DomainError('conflict', 'waitlist_unavailable')
     if (
       et.payment ||
       et.schedulingType !== 'individual' ||
@@ -215,6 +219,7 @@ export async function resolveWaitlistEventById(
   db: Db,
   eventTypeId: string,
   scimResourcesEnabled = false,
+  management = false,
 ): Promise<PublicEventTypeRecord | undefined> {
   const row = await db
     .selectFrom('event_types as et')
@@ -234,6 +239,7 @@ export async function resolveWaitlistEventById(
       },
       false,
       scimResourcesEnabled,
+      management,
     )
   } catch (error) {
     if (error instanceof DomainError) return undefined
@@ -522,6 +528,8 @@ export async function joinWaitlist(
       .where('status', 'in', LIVE)
       .executeTakeFirstOrThrow()
     if (Number(count.n) >= 100) return 'full' as const
+    const policy = await entitlements(db, et.organizationId)
+    if (policy && Number(count.n) >= policy.limits['waitlist.livePerEvent']) return 'full' as const
     if (!budget.allowed || Number(count.duplicate) > 0) return accepted()
     const expiresAt = new Date(Math.min(now.getTime() + 30 * DAY, parsed.end.getTime()))
     const entry = await db
@@ -800,7 +808,12 @@ export async function getWaitlistEntry(ctx: WaitlistContext, input: { token: str
       !LIVE.includes(entry.status) ||
       entry.expires_at <= now ||
       (entry.status === 'pending_verification' && entry.pending_expires_at <= now) ||
-      !(await resolveWaitlistEventById(db, entry.event_type_id, ctx.scimResourcesEnabled === true))
+      !(await resolveWaitlistEventById(
+        db,
+        entry.event_type_id,
+        ctx.scimResourcesEnabled === true,
+        true,
+      ))
     )
       throw invalidToken()
     return {

@@ -1,5 +1,6 @@
 import { createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { createDb, type Db } from '@hourmere/db'
+import { configureEntitlements, enableCloudEntitlements } from '@hourmere/db/entitlements'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import type { DBTransactionAdapter } from 'better-auth/adapters'
 import { sql } from 'kysely'
@@ -248,6 +249,40 @@ describe.skipIf(!serverUrl)('auth audit persistence', () => {
       actor.organizationId,
     )
     expect(JSON.stringify(await events(actor.organizationId))).not.toContain('Private new title')
+  })
+  it('freezes key issuance, moves and reactivation over seats without preventing revocation', async () => {
+    const { actor, target } = await teamFixture()
+    const metadata = { organizationId: actor.organizationId }
+    const created = await post('/api-key/create', { metadata }, actor)
+    const personal = await post('/api-key/create', {}, actor)
+    expect(created.status).toBe(200)
+    expect(personal.status).toBe(200)
+    const { id: keyId } = (await created.json()) as { id: string }
+    const { id: personalId } = (await personal.json()) as { id: string }
+    await db
+      .insertInto('auth.member')
+      .values({ ...metadata, userId: target.id, role: 'member', createdAt: new Date() })
+      .execute()
+    await db
+      .insertInto('organization_entitlements')
+      .values({ organization_id: actor.organizationId, plan: 'free' })
+      .execute()
+    enableCloudEntitlements(db)
+    try {
+      expect((await post('/api-key/update', { keyId, enabled: false }, actor)).status).toBe(200)
+      for (const [path, body] of [
+        ['create', { metadata }],
+        ['update', { keyId: personalId, metadata }],
+        ['update', { keyId, enabled: true }],
+      ] as const) {
+        const response = await post(`/api-key/${path}`, body, actor)
+        expect(response.status, path).toBe(403)
+        expect(await response.json()).toEqual({ error: 'entitlement_denied', key: 'team.members' })
+      }
+      expect((await post('/api-key/delete', { keyId }, actor)).status).toBe(200)
+    } finally {
+      configureEntitlements(db)
+    }
   })
   it('records key create, disable and delete without key material; isolates organizations', async () => {
     const actor = await account(),

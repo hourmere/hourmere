@@ -49,6 +49,7 @@ export {
   type DeleteWorkflowInput,
   DeleteWorkflowInputSchema,
   deleteWorkflow,
+  pauseWorkflowAutomation,
   type WorkflowDeleteContext,
 } from './deletes.ts'
 export {

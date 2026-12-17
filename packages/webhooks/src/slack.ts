@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { lockSharedTeamSsoProof, ssoHardOff } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
 import { type AuditAction, auditActor, writeAuditEvent } from '@hourmere/db/audit'
+import { admission, EntitlementDenied, planAdmission } from '@hourmere/db/entitlements'
 import { checkTeamWriteDeadline, teamWriteTransaction } from '@hourmere/db/team-write'
 import type { ServiceContext } from '@hourmere/scheduling'
 import { DomainError } from '@hourmere/scheduling/errors'
@@ -187,6 +188,9 @@ export async function createSlackDestination(
         'slack_destination_exists',
         'Only one Slack destination per organization',
       )
+    const policy = await planAdmission(trx, ctx.principal.organization.id, 'slack')
+    if (policy && policy.limits['slack.destinations'] < 1)
+      throw new EntitlementDenied('slack.destinations')
     const id = randomUUID()
     const ciphertext = encryptWebhookSecret(
       url,
@@ -227,6 +231,9 @@ export async function updateSlackDestination(
   return teamWriteTransaction(ctx.db.transaction(), async (trx) => {
     const row = await locked(trx, ctx, id)
     await filter(trx, ctx, data.eventTypeId)
+    if (url) key(settings)
+    if (data.isActive !== false || Object.keys(data).length !== 1)
+      await planAdmission(trx, row.organization_id, 'slack')
     const updated = await trx
       .updateTable('webhooks')
       .set({
@@ -327,6 +334,7 @@ export async function testSlackDestination(
         'slack_test_pending',
         'A Slack test message is already pending for this destination',
       )
+    await admission(trx, row.organization_id, 'slack')
     const eventType = row.events[0] as string
     const eventId = randomUUID()
     const delivery = await trx

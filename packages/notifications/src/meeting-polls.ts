@@ -8,6 +8,7 @@ import {
   teamSsoAccess,
 } from '@hourmere/auth'
 import type { Db, MeetingPollDeliveryRow, MeetingPollRow } from '@hourmere/db'
+import { optionalAdmission } from '@hourmere/db/entitlements'
 import { defineJob } from '@hourmere/jobs'
 import {
   type Mailer,
@@ -352,6 +353,8 @@ async function prepare(
         )
       ).rows.length
     )
+      return finish(db, row, at, 'skipped', 'recipient_unavailable')
+    if ((await optionalAdmission(db, row.organization_id, 'booking.polls')) === false)
       return finish(db, row, at, 'skipped', 'recipient_unavailable')
     if (row.attempts >= MEETING_POLL_RETENTION.deliveryMaxAttempts)
       return finish(db, row, at, 'skipped', 'attempts_exhausted')

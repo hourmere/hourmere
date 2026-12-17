@@ -1,5 +1,6 @@
 import type { Db } from '@hourmere/db'
 import { auditActor, writeAuditEvent } from '@hourmere/db/audit'
+import { admission } from '@hourmere/db/entitlements'
 import { teamWriteTransaction } from '@hourmere/db/team-write'
 import { assertBookingLocallyManaged } from './bookings.ts'
 import type { ServiceContext } from './context.ts'
@@ -53,6 +54,7 @@ export async function setAttendeeNoShow(
       noShowMarkedBy: attendee.no_show_marked_by,
     }
     if ((current.noShowMarkedAt !== null) === noShow) return current
+    if (noShow) await admission(trx, ctx.principal.organization.id)
     const result: AttendeeNoShow = {
       attendeeId: attendee.id,
       noShowMarkedAt: noShow ? new Date(now.epochMilliseconds).toISOString() : null,

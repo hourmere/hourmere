@@ -5,6 +5,7 @@ import {
   invitationRefusalCode,
   lockTeamInvitationAcceptance,
   maySignUp,
+  requireTeamSeats,
   type ScimClaimCompletion,
   type SignupPolicy,
   sanitizeInitialDisplayName,
@@ -13,6 +14,7 @@ import {
 } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
 import { auditActor, writeSsoAuditEvent, writeSsoSecurityFailure } from '@hourmere/db/audit'
+import { EntitlementDenied } from '@hourmere/db/entitlements'
 import { sql } from 'kysely'
 import type { SsoProviderRevision } from './sso-configuration.ts'
 import { databaseClock } from './sso-mailbox-proof.ts'
@@ -179,6 +181,13 @@ export async function admitSsoAccount(
         )
           throw new AdmissionRefused('blocked')
 
+        const entitlement = await requireTeamSeats(trx, organizationId)
+        if (
+          entitlement &&
+          !entitlement.features[method === 'saml' ? 'identity.saml' : 'identity.oidc']
+        )
+          throw new AdmissionRefused('blocked')
+
         // The application pool normally has no signup settings. Give the existing trigger the
         // same policy as the auth pool for this transaction, including first-user serialization
         // and its locked recheck of any invitation that provided the signup exception.
@@ -280,6 +289,8 @@ export async function admitSsoAccount(
             audit: auditActor(principal),
           })
           if (claimDecision?.refused) throw new AdmissionRefused('blocked')
+          if (claimDecision?.finish && entitlement && !entitlement.features['identity.scim'])
+            throw new AdmissionRefused('blocked')
           await claimDecision?.finish?.(trx, member)
           const accepted = await writeTeamInvitationAcceptance(trx, invitation, principal)
           if (method === 'saml') await requireLiveProof()
@@ -315,6 +326,7 @@ export async function admitSsoAccount(
         retriedDeadlock = true
         continue
       }
+      if (error instanceof EntitlementDenied) return { status: 'membership_limit' } as const
       const status =
         error instanceof AdmissionRefused
           ? error.status

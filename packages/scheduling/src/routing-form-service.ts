@@ -16,12 +16,14 @@ import { createHash } from 'node:crypto'
 import { ApiKeyScopeError, requireActiveApiKey } from '@hourmere/auth'
 import { isPublicTeamSlug } from '@hourmere/core'
 import type { Db } from '@hourmere/db'
+import { admission, EntitlementDenied, readAdmission } from '@hourmere/db/entitlements'
 import { teamWriteTransaction } from '@hourmere/db/team-write'
 import { sql } from 'kysely'
 import { servedHandle } from './availability.ts'
 import { canonicalJson } from './bookings.ts'
 import type { ServiceContext } from './context.ts'
 import { DomainError } from './errors.ts'
+import { eventFeatures, publicAdmission } from './event-admission.ts'
 import { SLUG_PATTERN } from './event-types.ts'
 import { lockOrganization } from './hosts.ts'
 import { isConstraintViolation, isUuid, jsonb, SQLSTATE } from './internal.ts'
@@ -875,6 +877,24 @@ export async function createRoutingForm(
           const previous = await lockedOperation(trx, operation)
           if (previous) return loadForm(trx, organizationId, previous.form_id)
         }
+        const policy = await admission(trx, organizationId, 'routing.forms')
+        if (policy) {
+          const { total, live } = await trx
+            .selectFrom('routing_forms')
+            .where('organization_id', '=', organizationId)
+            .select((eb) => [
+              eb.fn.countAll().as('total'),
+              eb.fn.countAll().filterWhere('archived_at', 'is', null).as('live'),
+            ])
+            .executeTakeFirstOrThrow()
+          // Leave the existing database ceiling and its conflict response in charge at capacity.
+          if (Number(total) < 1000 && Number(live) < 100) {
+            if (Number(total) >= policy.limits['routing.total'])
+              throw new EntitlementDenied('routing.total')
+            if (Number(live) >= policy.limits['routing.unarchived'])
+              throw new EntitlementDenied('routing.unarchived')
+          }
+        }
         const { id } = await trx
           .insertInto('routing_forms')
           .values({
@@ -1020,6 +1040,8 @@ export async function updateRoutingForm(
             'routing_form_not_published',
             'Publish the routing form before enabling it',
           )
+        if (enabled !== false || draft !== undefined || slug !== undefined)
+          await admission(trx, organizationId, 'routing.forms')
         await trx
           .updateTable('routing_forms')
           .set({
@@ -1205,6 +1227,16 @@ export async function publishRoutingForm(
           ),
         )
         await assertStableIdentities(trx, form, config)
+        const policy = await admission(trx, organizationId, 'routing.forms')
+        if (policy && policy.limits['routing.versionsPerForm'] < 1000) {
+          const { count } = await trx
+            .selectFrom('routing_form_versions')
+            .select((eb) => eb.fn.countAll().as('count'))
+            .where('form_id', '=', form.id)
+            .executeTakeFirstOrThrow()
+          if (Number(count) < 1000 && Number(count) >= policy.limits['routing.versionsPerForm'])
+            throw new EntitlementDenied('routing.versionsPerForm')
+        }
         const publishedAt = new Date(ctx.now().epochMilliseconds)
         const version = await trx
           .insertInto('routing_form_versions')
@@ -1285,6 +1317,7 @@ export async function previewRoutingForm(
       const form = await findForm(trx, organizationId, id, false)
       const config = validStoredConfig(form.draft)
       const answers = validateRoutingAnswers(config.questions, fields.answers)
+      await readAdmission(trx, organizationId, 'routing.forms')
       const match = evaluateRoutingForm(config, answers)
       const rules: RoutingPreviewRule[] = []
       for (const rule of config.rules) {
@@ -1382,7 +1415,8 @@ export async function resolvePublicRoutingForm(db: Db, address: PublicRoutingFor
   const form = await selectPublicPublishedForm(db, address)
     .select(['f.id as formId', 'f.organization_id as organizationId'])
     .executeTakeFirst()
-  if (!form) throw formNotFound()
+  if (!form || (await publicAdmission(db, form.organizationId, false, 'routing.forms')) === false)
+    throw formNotFound()
   return form
 }
 
@@ -1390,13 +1424,15 @@ export async function resolvePublicRoutingForm(db: Db, address: PublicRoutingFor
 export async function getPublicRoutingForm(db: Db, address: PublicRoutingFormAddress) {
   const form = await selectPublicPublishedForm(db, address)
     .select([
+      'f.organization_id as organizationId',
       'v.id as versionId',
       'v.questions',
       sql<string>`f.draft->>'title'`.as('title'),
       sql<string | null>`f.draft->>'description'`.as('description'),
     ])
     .executeTakeFirst()
-  if (!form) throw formNotFound()
+  if (!form || (await publicAdmission(db, form.organizationId, false, 'routing.forms')) === false)
+    throw formNotFound()
   const questions = (form.questions as unknown as RoutingQuestion[]).map((question) => {
     const { id, type, label, required } = question
     const fields = { id, label, required }
@@ -1522,7 +1558,19 @@ export async function submitRoutingForm(
       if (!form.enabled || form.published_version_id === null) throw formNotFound()
       if (form.published_version_id !== versionId) throw formChanged()
 
+      const policy = await publicAdmission(trx, form.organization_id, true, 'routing.forms')
+      if (policy === false) throw formNotFound()
       const events = await loadRoutingTargetEvents(trx, lockedEvents)
+      if (policy) {
+        for (const [id, event] of events) {
+          if (
+            eventFeatures(event.schedulingType, event.bookingMode, event.locations).some(
+              (key) => !policy.features[key],
+            )
+          )
+            events.delete(id)
+        }
+      }
       const resolved = candidates.find(
         ([, target]) =>
           target.kind === 'message' ||
@@ -1547,6 +1595,8 @@ export async function submitRoutingForm(
       if (instanceCount.count >= ROUTING_RECEIPT_LIMITS.perInstance)
         throw new RoutingAdmissionError()
 
+      if (policy && formCount.count >= policy.limits['routing.liveReceiptsPerForm'])
+        throw routingUnavailable()
       const createdAt = instanceCount.checkedAt
       const expiresAt = Temporal.Instant.fromEpochMilliseconds(createdAt.getTime()).add({
         minutes: ROUTING_RECEIPT_LIMITS.lifetimeMinutes,

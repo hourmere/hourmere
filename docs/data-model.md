@@ -373,8 +373,10 @@ with a null plan and empty overrides. Better Auth metadata stays untouched.
 
 `organization_api_minute_counters` uses the organization and UTC database minute as
 its primary key. Atomic increments return the count and the next minute boundary.
-Changing a plan or credential leaves these counts intact. A bounded cleanup helper
-deletes expired windows. Request charging and scheduled cleanup are not active yet.
+Changing a plan or credential leaves these counts intact. The Cloud worker deletes
+expired windows in bounded batches every minute. Cloud API keys and MCP OAuth
+consents share the credential organization's window when a plan is assigned.
+Browser sessions and anonymous traffic do not consume it.
 
 ### Organization embed origins
 

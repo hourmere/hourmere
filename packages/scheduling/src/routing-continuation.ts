@@ -10,6 +10,7 @@ import {
 import { MAX_NAME } from './bookings.ts'
 import type { PublicContext } from './context.ts'
 import { DomainError } from './errors.ts'
+import { publicAdmission } from './event-admission.ts'
 import { publicLocationOptions } from './location-options.ts'
 import { InvalidStoredQuestionsError } from './questions.ts'
 import {
@@ -101,6 +102,8 @@ async function readContinuation(
     .where('f.enabled', '=', true)
     .executeTakeFirst()
   if (!receipt) throw unavailable()
+  if ((await publicAdmission(ctx.db, receipt.organizationId, false, 'routing.forms')) === false)
+    throw unavailable()
 
   const decrypted = openRoutingAnswers(secret, 'continuation', receipt, receipt.ciphertext)
   if (decrypted === undefined) throw unavailable()

@@ -201,12 +201,14 @@ export function PublicLayout({
   children,
   wide = false,
   branding,
+  hideAttribution,
   languageDisabled = false,
   timeDisplay = false,
 }: {
   children: ReactNode
   wide?: boolean
   branding?: PublicBrand
+  hideAttribution?: boolean
   languageDisabled?: boolean
   timeDisplay?: boolean
 }) {
@@ -247,11 +249,13 @@ export function PublicLayout({
         logo={branding && <BrandLogo branding={branding} />}
         footer={
           <footer className="public-footer">
-            <a href={hostedSignupUrl} target="_blank" rel="noopener noreferrer">
-              {beforeBrand}
-              <Logo size={18} />
-              {afterBrand}
-            </a>
+            {hideAttribution !== true && (
+              <a href={hostedSignupUrl} target="_blank" rel="noopener noreferrer">
+                {beforeBrand}
+                <Logo size={18} />
+                {afterBrand}
+              </a>
+            )}
             <LegalLinks {...policyUrls} />
           </footer>
         }

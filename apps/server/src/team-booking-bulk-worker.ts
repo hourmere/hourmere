@@ -9,6 +9,7 @@ import {
 } from '@hourmere/auth'
 import { type Database, type Db, isConnectionTimeout } from '@hourmere/db'
 import { writeAuditEvent } from '@hourmere/db/audit'
+import { optionalAdmission } from '@hourmere/db/entitlements'
 import { type BookingNotifier, cancelTeamBookingBulkItem } from '@hourmere/scheduling'
 import { sql, type Transaction } from 'kysely'
 import { type BulkBookingOutcome, bulkOutcomeCounts } from './team-booking-bulk-state.ts'
@@ -247,6 +248,8 @@ async function processItem(db: Db, claim: Claim, options: BulkCancellationWorker
     await lockTeamSsoProof({ capabilities }, trx, identity, claim.organizationId, denied, {
       organizationLocked: true,
     })
+    if ((await optionalAdmission(trx, claim.organizationId, 'team.bulkCancel')) === false)
+      throw new BulkAuthorityLost()
     return actor
   }
 

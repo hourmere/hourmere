@@ -5,8 +5,9 @@ description: Embed a public booking page inline or in a popup.
 
 Hourmere offers an iframe widget for personal and team booking pages, including collective
 meetings and activated round-robin pools. Visitors
-use the same public booking flow without signing in. Both variants keep Powered by Hourmere
-branding. Embedded pages hide the page-level language picker and outer card frame while
+use the same public booking flow without signing in. Both variants follow the booking page
+owner’s [footer attribution](/docs/branding) on Cloud. Self-hosted widgets always show
+**Powered by Hourmere**. Embedded pages hide the page-level language picker and outer card frame while
 retaining the form's panels and spacing. An iframe isolates the booking page's styles, and
 a Shadow DOM protects the popup title and close control from your website's styles.
 
@@ -53,14 +54,14 @@ Open the parent page through its HTTP server, not a `file://` URL. `localhost` a
 `127.0.0.1` are different origins. A page on an origin outside the allow list receives a
 403 for the embed document and cannot display the booking flow. Copying code successfully
 does not verify that its destination website is allowed.
-The app's own origin has no exemption: embedding from `PUBLIC_URL` is refused unless that
-exact origin is also in `EMBED_ALLOWED_ORIGINS`, and is allowed when explicitly listed.
+The app's own origin has no exemption. To embed from `PUBLIC_URL`, include that exact
+origin in `EMBED_ALLOWED_ORIGINS` and, for a Cloud space with a plan, in its space list.
 The [origin check](https://github.com/hourmere/hourmere/blob/main/packages/core/src/embed.ts)
 applies the same allow-list rule to app and third-party origins.
 
 ## Allow websites for a Cloud space
 
-A space with a Cloud plan starts with embedding disabled. As an owner or admin,
+A Cloud space with a plan and no saved list blocks all embeds. As a verified owner or admin,
 open **Settings → Booking embeds** in the space that owns the booking link.
 Enter one operator-approved origin per line, up to the displayed limit, and select
 **Save origins**. Saving replaces the whole list. Save a blank list to block all embeds.
@@ -69,7 +70,8 @@ The Embed dialog shows only origins currently allowed for that space. If the ope
 narrows the list or reduces the limit, the first eligible entries in saved order remain
 active. Entries hidden by a restriction can become active again when it is lifted.
 Saving replaces those hidden entries too. Removing the Cloud plan restores the instance
-list. Self-hosted installations use the instance list directly.
+list. Reassigning a plan can reactivate saved entries. Self-hosted installations use
+the instance list directly.
 
 ## Content Security Policy and iframes
 
@@ -352,7 +354,7 @@ their existing idempotency scope and preserve the original booking's source.
   has no live preview, language selector, color picker or visitor-prefill fields. For an
   explicit widget language, add the documented language attribute yourself; the popup
   button's text and the booking interface language are separate choices.
-- Both modes retain Powered by Hourmere branding. The iframe isolates the booking form
+- The iframe isolates the booking form
   from your site's CSS; styling the surrounding page does not restyle the form.
 - Only reusable personal and team booking addresses are supported. Account pages,
   private management links and one-time booking links cannot be embedded. A hidden event

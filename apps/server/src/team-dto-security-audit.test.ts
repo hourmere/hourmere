@@ -597,6 +597,7 @@ describe.skipIf(!adminUrl)('team launch DTO and selector security audit', () => 
         app.request(url, { headers: actor ? { cookie: actor.cookie } : {} })
       const event = await body(await request(path))
       keys(event, [
+        'hideAttribution',
         'handle',
         'slug',
         'title',
@@ -859,6 +860,7 @@ describe.skipIf(!adminUrl)('team launch DTO and selector security audit', () => 
         })
         keys(slots, ['eventType', 'timeZone', 'slots', 'nextAfter'])
         keys(slots.eventType, [
+          'hideAttribution',
           'handle',
           'slug',
           'title',

@@ -316,6 +316,12 @@ interface Confirmed extends PublicBookingResult {
 }
 
 type BookingEvent = PublicEventType | OneTimeBookingPageData['eventType']
+
+// Keep the draft during metadata refreshes, but never revive a grant after failure or abort.
+function clearAttributionGrant(event: BookingEvent): BookingEvent {
+  return event.hideAttribution === true ? { ...event, hideAttribution: false } : event
+}
+
 interface DirectLink {
   identity: string
   intent: SlotIntent
@@ -434,6 +440,7 @@ function BookingFlow({
     refreshController.current?.abort()
     const controller = new AbortController()
     refreshController.current = controller
+    setEvent(clearAttributionGrant)
     setDurationRefresh({ status: 'loading' })
     try {
       const updated = oneTimeToken
@@ -535,6 +542,7 @@ function BookingFlow({
     else if (intent.status === 'invalid')
       done('We could not use the time details in this link. Please choose a time.')
     else {
+      setEvent(clearAttributionGrant)
       setDirectState({ identity, status: 'loading' })
       // The picker independently bounds the restored date to its navigable window.
       const day = dateKeyIn(Date.parse(intent.start), timeZone)
@@ -668,6 +676,7 @@ function BookingFlow({
     void checkSeries(async (signal) => {
       let policy = recurrence
       if (seriesPreview.status === 'stale') {
+        setEvent(clearAttributionGrant)
         const updated = await getEventType(handle, slug, signal, team)
         if (signal.aborted) return null
         setEvent(updated)
@@ -928,7 +937,12 @@ function BookingFlow({
   }
 
   return (
-    <PublicLayout wide branding={event.branding} timeDisplay>
+    <PublicLayout
+      wide
+      branding={event.branding}
+      hideAttribution={!directPending && !directError && !durationRefresh && event.hideAttribution}
+      timeDisplay
+    >
       <div className="booking-layout booking-page">
         <BookingEventInfo
           event={event}
@@ -1229,7 +1243,7 @@ function Confirmation({
   const title = t('{event} with {host}', { event: event.title, host: hostName })
   if (booking.source === 'import' || booking.managementPolicy === 'local_only_read_only') {
     return (
-      <PublicLayout branding={event.branding}>
+      <PublicLayout branding={event.branding} hideAttribution={event.hideAttribution}>
         <PublicStatus>
           {t('This imported booking is read-only and managed in the original system.')}
         </PublicStatus>
@@ -1237,7 +1251,7 @@ function Confirmation({
     )
   }
   return (
-    <PublicLayout branding={event.branding} timeDisplay>
+    <PublicLayout branding={event.branding} hideAttribution={event.hideAttribution} timeDisplay>
       <div className="card public-card confirmation">
         {booking.status === 'confirmed' && !ended && booking.conference?.status !== 'failed' && (
           <span className="confirmation-indicator" aria-hidden="true">

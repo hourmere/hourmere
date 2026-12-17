@@ -365,6 +365,7 @@ it('classifies every production worker by its source of authority', () => {
     'workflowJobs',
   ]
   const system = [
+    'apiMinuteCleanupJob',
     'auditLogRetentionJob',
     'calDavDispatchJob',
     'calDavSyncJob',

@@ -16,6 +16,7 @@ import {
   teamRoles,
 } from '@hourmere/auth'
 import { customRoleCatalogueV1 } from '@hourmere/core'
+import { cloudEnabled } from '@hourmere/db/entitlements'
 import { DomainError } from '@hourmere/scheduling'
 import type { Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
@@ -195,7 +196,7 @@ const summaryChecks: readonly TeamPermissionCheck[] = [
 ]
 
 export function customRoleRoutes(deps: FreshProofDeps & { enabled?: boolean }): RouteModule {
-  const enabled = deps.enabled === true
+  const enabled = deps.enabled === true && !cloudEnabled(deps.db)
   const runtimeOff = createMiddleware<CallerEnv>(async (_c, next) => {
     if (!enabled) throw disabled()
     await next()

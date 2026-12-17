@@ -11,7 +11,7 @@ import { WORKFLOW_MAX_ENABLED_PER_EVENT } from './limits.ts'
 import { requireWorkflowUpdateAllowed } from './operator-settings.ts'
 import { uuidSchema } from './ownership.ts'
 import { type WorkflowView, workflowView } from './reads.ts'
-import { validateWorkflowWriteDefinition } from './write-definition.ts'
+import { admitWorkflowDefinition, validateWorkflowWriteDefinition } from './write-definition.ts'
 
 export const UpdateWorkflowInputSchema = WorkflowDefinitionSchema.partial().extend({
   expectedRevision: z.number().int().min(1),
@@ -100,6 +100,7 @@ export async function updateWorkflowDefinition(
       .where('d.deleted_at', 'is', null)
       .where('d.id', '!=', id)
       .execute()
+    let enabledPerEvent = 0
     if (definition.enabled) {
       const scopes = existing
         .filter((row) => row.enabled)
@@ -117,8 +118,21 @@ export async function updateWorkflowDefinition(
           ? all + (perEvent.get(definition.scope.eventTypeId) ?? 0)
           : all + Math.max(0, ...perEvent.values())
       if (count >= WORKFLOW_MAX_ENABLED_PER_EVENT) throw limitReached()
+      enabledPerEvent = count + 1
     }
 
+    if (!disableOnly) {
+      // At a reduced limit a previously enabled rule can still narrow its scope.
+      const previous = WorkflowDefinitionSchema.parse(current.definition).scope
+      const expands =
+        !current.enabled ||
+        (previous.type === 'event_type' &&
+          (definition.scope.type !== 'event_type' ||
+            previous.eventTypeId !== definition.scope.eventTypeId))
+      await admitWorkflowDefinition(trx, owner, definition, {
+        enabledPerEvent: expands ? enabledPerEvent : 0,
+      })
+    }
     const { enabled, ...revision } = definition
     const edited = Object.keys(patch).some((key) => key !== 'enabled')
     const nextRevision = current.revision + (edited ? 1 : 0)

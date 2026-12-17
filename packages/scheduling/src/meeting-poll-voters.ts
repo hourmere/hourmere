@@ -23,6 +23,7 @@ import {
 import type { TeamSsoSession } from '@hourmere/auth'
 import { interfaceLanguage } from '@hourmere/core/language'
 import type { Db } from '@hourmere/db'
+import { admission, optionalAdmission } from '@hourmere/db/entitlements'
 import { teamWriteTransaction } from '@hourmere/db/team-write'
 import { sql } from 'kysely'
 import type { ServiceContext } from './context.ts'
@@ -312,6 +313,8 @@ export async function enrollMeetingPollVoter(
     const poll = await lockPublicPoll(trx, named, digest)
     if (!poll) throw pollNotFound()
     requireVotingOpen(poll, pollClosed)
+    if ((await optionalAdmission(trx, poll.organizationId, 'booking.polls')) === false)
+      throw pollNotFound()
     const ipDigest = admissionIpDigest(secret, poll.id, ctx.trustedIp)
     const counts = await admissionCounts(trx, poll.id, poll.at, ipDigest)
     if (counts.active >= MEETING_POLL_LIMITS.maxEnrollments) throw pollFull()
@@ -422,6 +425,15 @@ export async function verifyMeetingPollVoter(
     if (credential.purpose === 'verification' && !credential.live) throw pollNotFound()
     requireVotingOpen(poll, pollClosed)
     const voterId = credential.voter_id
+    if (
+      !(
+        credential.consumed ||
+        credential.withdrawn ||
+        (credential.purpose === 'voting' && credential.verified)
+      ) &&
+      (await optionalAdmission(trx, poll.organizationId, 'booking.polls')) === false
+    )
+      throw pollNotFound()
     if (credential.purpose === 'verification') {
       // Consumed by this voter's verification: a repeat returns the state and mints nothing.
       // A live unconsumed one belongs to a live reservation (its expiry bounds the credential).
@@ -499,6 +511,7 @@ export async function recoverMeetingPollVoter(
     if (!named) return
     const poll = await lockPublicPoll(trx, named)
     if (!poll || !votingOpenOrClosedEarly(poll)) return
+    if ((await optionalAdmission(trx, poll.organizationId, 'booking.polls')) === false) return
     const emailKey = meetingPollMailboxKey(secret, poll.id, email)
     const [voter] = await votersByMailbox(trx, poll, [emailKey])
     if (!voter || voter.status === 'withdrawn' || voter.expired) return
@@ -613,6 +626,7 @@ export async function inviteMeetingPollVoters(
       poll,
       plan.filter((entry) => entry.outcome === 'invited').map((entry) => entry.key),
     )
+    await admission(trx, poll.organizationId, 'booking.polls')
     const entries: MeetingPollInvitationEntry[] = []
     for (const { invitee, key, voter, outcome } of plan) {
       if (outcome === 'unchanged' && voter) {
@@ -722,6 +736,7 @@ export async function resendMeetingPollInvitation(
       throw new MeetingPollRateLimitError()
     if (counter.resendRetryAfter !== null)
       throw new MeetingPollRateLimitError(counter.resendRetryAfter)
+    await admission(trx, poll.organizationId, 'booking.polls')
     await retireCredentials(trx, poll, voter.id, 'voting', 'revoked')
     const credential = await issueCredential(trx, poll, voter.id, 'voting', poll.deadline, secret)
     await queueHostInvitationMail(trx, ctx, poll, voter.id, credential)

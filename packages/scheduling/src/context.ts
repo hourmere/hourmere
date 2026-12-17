@@ -55,6 +55,8 @@ export type AttendeeNoShowNotifier = (
  * build it the same way, so people and agents get exactly the same behavior.
  */
 export interface ServiceContext extends RecurringBookingAdmissionDeps {
+  /** Cloud-only presentation decision for a persisted page owner or authorized preview. */
+  hideBookingAttribution?: ((organizationId: string) => Promise<boolean>) | undefined
   notifyAttendeeNoShow?: AttendeeNoShowNotifier | undefined
   db: Db
   /** Server-generated correlation ID; never a raw header value. */
@@ -91,6 +93,8 @@ export interface ServiceContext extends RecurringBookingAdmissionDeps {
 
 /** For unauthenticated flows such as public booking pages and invitee links. */
 export interface PublicContext extends RecurringBookingAdmissionDeps {
+  /** Cloud-only presentation decision for a persisted page owner or authorized preview. */
+  hideBookingAttribution?: ((organizationId: string) => Promise<boolean>) | undefined
   paidCheckoutAvailable?: boolean | undefined
   /** Immutable team IDs the operator has opted into the public homepage catalog. */
   teamPublicHomeOrganizationIds?: readonly string[] | undefined

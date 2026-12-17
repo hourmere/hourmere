@@ -1,5 +1,6 @@
 import { interfaceLanguage } from '@hourmere/core/language'
 import type { Db } from '@hourmere/db'
+import { optionalAdmission } from '@hourmere/db/entitlements'
 import { defineJob, type EnqueueOptions } from '@hourmere/jobs'
 import { type Mailer, ownershipTransferEmail } from '@hourmere/mail'
 import { sql } from 'kysely'
@@ -74,6 +75,12 @@ export function ownershipTransferNoticeJob({
         }
         const recipient = await query.executeTakeFirst()
         if (!recipient) return
+        // Confirmations are security notices for a committed change.
+        if (
+          notice.kind === 'offered' &&
+          (await optionalAdmission(db, notice.organizationId, 'team.transfer')) === false
+        )
+          return
         await mailer.send(
           ownershipTransferEmail({
             to: recipient.email,
