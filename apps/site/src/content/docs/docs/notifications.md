@@ -13,6 +13,14 @@ helper (`@hourmere/notifications`), the `booking_notifications` table, and the b
 services ([`packages/scheduling/src/bookings.ts`](https://github.com/hourmere/hourmere/blob/main/packages/scheduling/src/bookings.ts)), which queue the jobs in the transaction of
 every booking change, whether it came over REST or MCP (last section).
 
+## Team deletion notices
+
+Team deletion and cancellation queue a separate private email per member with the
+receipt and UTC deadlines. If recovery overtakes delivery, the cancellation notice
+includes the original request time and deadlines and the stale warning is discarded.
+Future team bookings use the normal private cancellation outbox. Invitees and guests
+receive no information about the deletion. Recovery does not undo cancellations.
+
 ## Booking email branding
 
 Booking, reminder, follow-up, reschedule-request, waitlist and group-host HTML emails use

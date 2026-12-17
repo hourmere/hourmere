@@ -33,6 +33,12 @@ BEGIN
     team := OLD.id;
   ELSIF TG_TABLE_NAME IN ('member','invitation') THEN
     team := CASE WHEN TG_OP = 'DELETE' THEN OLD."organizationId" ELSE NEW."organizationId" END;
+    IF TG_OP = 'UPDATE' AND OLD."organizationId" <> team AND EXISTS (
+      SELECT FROM deletion_barriers WHERE scope = 'organization' AND subject_id = OLD."organizationId"::text
+    ) THEN
+      RAISE EXCEPTION 'Team unavailable'
+        USING ERRCODE = '23514', CONSTRAINT = 'team_access_suspended';
+    END IF;
     -- Root purges cascade through memberships. A normal departure cannot use this path.
     IF TG_OP = 'DELETE' THEN
       IF NOT EXISTS (SELECT FROM auth.organization WHERE id = team)
@@ -58,7 +64,13 @@ BEGIN
     team := NEW.organization_id;
   END IF;
 
-  IF TG_TABLE_NAME <> 'organization' THEN
+  -- Deletion locks every existing membership and invitation before installing
+  -- the barrier. Do not take the parent after an existing child row lock.
+  IF TG_TABLE_NAME IN ('member','invitation') THEN
+    IF TG_OP = 'INSERT' OR (TG_OP = 'UPDATE' AND OLD."organizationId" <> team) THEN
+      PERFORM FROM auth.organization WHERE id = team FOR KEY SHARE;
+    END IF;
+  ELSIF TG_TABLE_NAME <> 'organization' THEN
     PERFORM FROM auth.organization WHERE id = team FOR KEY SHARE;
   END IF;
   SELECT r.state INTO phase FROM deletion_barriers b
@@ -113,7 +125,7 @@ CREATE TRIGGER team_access_guard BEFORE INSERT ON mcp_oauth_intents
   FOR EACH ROW EXECUTE FUNCTION reject_frozen_team_access();
 -- Recovery step-ups never issue a session. Their parent proof and operation
 -- binding are checked by the SSO service at start and completion.
-CREATE TRIGGER team_access_guard BEFORE INSERT ON sso_attempts
+CREATE TRIGGER sso_attempts_team_access_guard BEFORE INSERT ON sso_attempts
   FOR EACH ROW WHEN (NOT (
     (NEW.kind = 'fresh_proof' AND NEW.operation = 'cancelTeamDeletion')
     OR (NEW.kind = 'link' AND NEW.operation IN ('oidcStepUp','samlStepUp','samlCompleteStepUp'))

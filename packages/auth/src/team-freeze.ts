@@ -28,6 +28,15 @@ export async function freezeTeamAccess(
   if (mapping) throw new TeamMappingDetachRequiredError()
 
   await retirePendingOwnershipTransfer(trx, { organizationId })
+  // Even a previously cancelled invitation can become pending during a
+  // provisioning retry. Serialize with that transition before retiring invites.
+  await trx
+    .selectFrom('auth.invitation')
+    .select('id')
+    .where('organizationId', '=', organizationId)
+    .orderBy('id')
+    .forUpdate()
+    .execute()
   await trx
     .updateTable('auth.invitation')
     .set({ status: 'canceled' })

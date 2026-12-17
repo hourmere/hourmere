@@ -11,9 +11,3 @@ in their own name through the invite form.
 The administrator list shows **No longer valid**, with derived `invalidReason: "inviter_left"`;
 cancellation remains allowed. Demotion while the inviter remains a member leaves validity
 unchanged. These checks do not rewrite the invitation's stored lifecycle.
-
-Team deletion and cancellation queue a separate private email per member with the
-receipt and UTC deadlines. If recovery overtakes delivery, the cancellation notice
-includes the original request time and deadlines and the stale warning is discarded.
-Future team bookings use the normal private cancellation outbox. Invitees and guests
-receive no information about the deletion. Recovery does not undo cancellations.
