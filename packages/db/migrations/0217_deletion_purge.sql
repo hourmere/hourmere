@@ -92,10 +92,6 @@ CREATE TABLE payment_settlement_exceptions (
   retention_expires_at timestamptz NOT NULL CHECK (isfinite(retention_expires_at))
 );
 
--- Some journal actions require structured details. Preserve the historical
--- verb separately so erasure never weakens the ordinary insert allow-list.
-ALTER TABLE audit_events ADD COLUMN erased_action text;
-
 -- Keep the match in one place for batch selection, the guard and the final
 -- scan. Match membership, invitation and key identities before their rows go.
 CREATE FUNCTION audit_erasure_keys(account uuid, org uuid)
@@ -137,21 +133,23 @@ DECLARE
   account uuid;
   org uuid;
 BEGIN
-  IF NEW.erased_action IS NULL AND (TG_OP = 'INSERT' OR OLD.erased_action IS NULL) THEN RETURN NEW; END IF;
+  -- Preserve the existing journal row shape. Some actions require details,
+  -- so reserve a verb prefix for their empty, anonymous representation.
+  IF NEW.target_type <> 'erased' AND NOT starts_with(NEW.action, 'erased_')
+    AND (TG_OP = 'INSERT' OR OLD.target_type <> 'erased') THEN RETURN NEW; END IF;
   SELECT max(b.subject_id) FILTER (WHERE b.scope='account')::uuid,
          max(b.subject_id) FILTER (WHERE b.scope='organization')::uuid INTO account, org
     FROM deletion_barriers b JOIN deletion_requests r USING (generation)
     WHERE r.generation = nullif(current_setting('hourmere.deletion_generation',true),'')::uuid
       AND r.state='purging';
   IF TG_OP='INSERT' OR audit_erasure_match(OLD, account, org) IS NOT TRUE
-    OR NEW.erased_action IS DISTINCT FROM coalesce(OLD.erased_action,OLD.action)
     OR NEW.id <> OLD.id OR NEW.occurred_at <> OLD.occurred_at
     OR NEW.organization_id IS DISTINCT FROM nullif(OLD.organization_id,org)
     OR NEW.actor_type <> 'anonymous' OR NEW.actor_id IS NOT NULL OR NEW.credential_type <> 'none'
     OR num_nonnulls(NEW.credential_id, NEW.credential_scope, NEW.oauth_client_id, NEW.oauth_grant_id) <> 0
     OR NEW.request_id IS NOT NULL OR NEW.details <> '{}' OR NEW.target_type <> 'erased'
     OR NEW.target_id <> 'erased'
-    OR NEW.action <> (CASE WHEN OLD.details='{}' THEN OLD.action ELSE 'deletion.erased' END)
+    OR NEW.action <> (CASE WHEN OLD.details='{}' THEN OLD.action ELSE 'erased_' || OLD.action END)
   THEN
     RAISE EXCEPTION 'Invalid journal erasure' USING ERRCODE='23514', CONSTRAINT='audit_erasure';
   END IF;

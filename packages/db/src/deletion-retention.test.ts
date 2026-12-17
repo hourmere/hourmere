@@ -349,7 +349,7 @@ describe.skipIf(!serverUrl)('deletion retention', () => {
         target_type: 'erased',
         target_id: 'erased',
         details: {},
-        erased_action: ['organization.updated', 'booking.created', 'membership.left'][index],
+        action: ['erased_organization.updated', 'booking.created', 'membership.left'][index],
       })
     expect(after[3]).toMatchObject({
       organization_id: survivor,

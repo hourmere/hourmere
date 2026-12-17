@@ -166,8 +166,7 @@ async function eraseAudit(trx: Tx, target: PurgeTarget, after: string | null, li
     ), erased AS (
       UPDATE audit_events e SET
         organization_id=nullif(organization_id,${target.organizationId}::uuid),
-        erased_action=coalesce(erased_action,action),
-        action=CASE WHEN details='{}' THEN action ELSE 'deletion.erased' END,
+        action=CASE WHEN details='{}' THEN action ELSE 'erased_' || action END,
         actor_type='anonymous',actor_id=NULL,credential_type='none',credential_id=NULL,
         credential_scope=NULL,oauth_client_id=NULL,oauth_grant_id=NULL,request_id=NULL,
         target_type='erased',target_id='erased',details='{}'

@@ -49,8 +49,8 @@ export async function assertRetention(pool: Pool) {
 
   await expect(
     pool.query(`INSERT INTO audit_events
-    (actor_type, credential_type, action, target_type, target_id, erased_action)
-    VALUES ('anonymous','none','deletion.erased','erased','erased','booking.created')`),
+    (actor_type, credential_type, action, target_type, target_id)
+    VALUES ('anonymous','none','erased_booking.created','erased','erased')`),
   ).rejects.toMatchObject({
     code: '23514',
     constraint: 'audit_erasure',

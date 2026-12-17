@@ -394,9 +394,10 @@ locally generated correlation identifiers, never copied from untrusted headers.
 Only the [retention purge](#retention) deletes journal events. Account and team
 purges redact matching rows under a database guard tied to the active purge
 generation and its subject barriers. The guard preserves timestamps and the
-original action in `erased_action`. For actions with structured details, the
-visible action becomes `deletion.erased` so ordinary inserts still have to
-satisfy the full details check. The actor becomes anonymous, the target
+original action. When the original event has details, the guard requires
+the reserved `erased_` prefix on its action, such as `erased_organization.updated`.
+This allows empty details while ordinary inserts still have to satisfy the full
+details check. The actor becomes anonymous, the target
 becomes a constant marker, and credentials, request IDs and details disappear.
 Surviving teams keep their retention choice. When the organization itself goes,
 the event loses its organization ID and follows the instance retention policy.

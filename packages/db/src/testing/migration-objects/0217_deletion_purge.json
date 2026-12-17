@@ -30,7 +30,7 @@
     "not_null public.erased_mail_suppressions.reason": "NOT NULL",
     "not_null public.payment_settlement_exceptions.retention_basis": "NOT NULL DEFAULT 'settlement'::text",
     "not_null public.payment_settlement_exceptions.retention_expires_at": "NOT NULL",
-    "trigger public.audit_events.audit_erasure": "CREATE TRIGGER audit_erasure BEFORE INSERT OR UPDATE ON public.audit_events FOR EACH ROW EXECUTE FUNCTION guard_audit_erasure() -- function SET search_path=public, pg_temp md5 79f95b72f30be3292174291f4afe4a3c",
+    "trigger public.audit_events.audit_erasure": "CREATE TRIGGER audit_erasure BEFORE INSERT OR UPDATE ON public.audit_events FOR EACH ROW EXECUTE FUNCTION guard_audit_erasure() -- function SET search_path=public, pg_temp md5 221c5e6b8163479a0a6333c449f24a96",
     "trigger public.bookings.bookings_group_guard": "CREATE TRIGGER bookings_group_guard BEFORE INSERT OR DELETE OR UPDATE ON public.bookings FOR EACH ROW EXECUTE FUNCTION guard_group_seat() -- function SET search_path=public, pg_temp md5 0c3847317f27c02723cae204ee8b8d60",
     "trigger public.bookings.bookings_required_hosts_immutable": "CREATE TRIGGER bookings_required_hosts_immutable BEFORE UPDATE OF required_host_user_ids, hosts_use_default_schedule ON public.bookings FOR EACH ROW EXECUTE FUNCTION immutable_required_booking_hosts() -- function SET search_path=public, pg_temp md5 0288375bd2df145d58139c1a5d9cf8f4",
     "trigger public.deletion_requests.deletion_event": "CREATE TRIGGER deletion_event AFTER INSERT OR UPDATE OF state ON public.deletion_requests FOR EACH ROW EXECUTE FUNCTION record_deletion_event() -- function SET search_path=pg_catalog, pg_temp md5 4601d8519b62af65e301491c1abdc65b",

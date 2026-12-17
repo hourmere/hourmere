@@ -33,7 +33,6 @@ export interface AuditEvents {
   credential_scope: string | null;
   credential_type: string;
   details: Generated<Json>;
-  erased_action: string | null;
   id: Generated<Int8>;
   oauth_client_id: string | null;
   oauth_grant_id: string | null;
