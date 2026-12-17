@@ -1,4 +1,5 @@
 import { apiKey } from '@better-auth/api-key'
+import type { EntitlementPlan } from '@hourmere/core/entitlements'
 import type { Db } from '@hourmere/db'
 import { EntitlementDenied, EntitlementUnavailable } from '@hourmere/db/entitlements'
 import type { BetterAuthPlugin } from 'better-auth'
@@ -208,6 +209,7 @@ export async function apiKeyRules(
   ctx: AuthMiddlewareContext,
   db: Db,
   scimResourcesEnabled = false,
+  cloudDefaultPlan?: EntitlementPlan,
 ) {
   const creating = ctx.path === '/api-key/create'
   if (!creating && ctx.path !== '/api-key/update') return
@@ -256,7 +258,8 @@ export async function apiKeyRules(
   }
   const metadata = withMetadata ? parseMetadata(body.metadata) : {}
   if (!withMetadata) return
-  const organizationId = metadata.organizationId ?? (await ensurePersonalOrganization(db, userId))
+  const organizationId =
+    metadata.organizationId ?? (await ensurePersonalOrganization(db, userId, cloudDefaultPlan))
   if (!(await isMember(db, userId, organizationId, scimResourcesEnabled))) {
     throw new APIError('FORBIDDEN', {
       message: API_KEY_ORGANIZATION_MEMBERSHIP_MESSAGE,

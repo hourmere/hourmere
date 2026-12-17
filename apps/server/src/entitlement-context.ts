@@ -1,6 +1,6 @@
 import type { EntitlementContext } from '@hourmere/core/entitlements'
 import type { Db } from '@hourmere/db'
-import { configureEntitlements } from '@hourmere/db/entitlements'
+import { cloudEnabled, configureEntitlements } from '@hourmere/db/entitlements'
 import type { Config } from './config.ts'
 import { resolveRoutingFormsEnabled } from './routing-form-setting.ts'
 
@@ -31,6 +31,7 @@ export function configureDeployment(db: Db, config: Config, routing: boolean) {
     configureEntitlements(db, (id, personal) =>
       instanceEntitlementContext(config, routing, id, personal),
     )
+  else if (cloudEnabled(db)) configureEntitlements(db)
 }
 
 export function instanceEntitlementContext(
@@ -83,9 +84,7 @@ export function instanceEntitlementContext(
       branding: true,
       'branding.hideAttribution': true,
       'domain.custom': false,
-      'mail.templates':
-        config.WORKFLOWS_ENABLED &&
-        (config.workflowTextEnabled ?? config.FOLLOW_UP_HOST_NOTES_ENABLED),
+      'mail.templates': config.WORKFLOWS_ENABLED && config.FOLLOW_UP_HOST_NOTES_ENABLED,
     },
   }
 }

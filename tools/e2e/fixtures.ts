@@ -739,7 +739,7 @@ export const test = base.extend<{
       const serverEnvironment = {
         DATABASE_URL: owned.url,
         BETTER_AUTH_SECRET: authSecret,
-        SIGNUP: 'closed',
+        SIGNUP: cloudEmbeds ? 'open' : 'closed',
         HOURMERE_ROLE: teamBookingBulkSmtp ? 'all' : 'web',
         ...stripe?.env,
         // SMTP availability enables waitlist admission. This web-only fixture never
@@ -761,7 +761,11 @@ export const test = base.extend<{
           SMTP_URL: `smtp://127.0.0.1:${teamBookingBulkSmtp.port}`,
           MAIL_FROM: 'Hourmere Fixture <fixture@hourmere.invalid>',
         }),
-        ...(cloudEmbeds && { HOURMERE_DEPLOYMENT: 'cloud' }),
+        ...(cloudEmbeds && {
+          HOURMERE_DEPLOYMENT: 'cloud',
+          CLOUD_DEFAULT_PLAN: 'free',
+          FOLLOW_UP_HOST_NOTES_ENABLED: 'false',
+        }),
         EMBED_ALLOWED_ORIGINS: cloudEmbeds ? `${parentUrl},${url}` : parentUrl,
         ...(uiAudit && { MCP_OAUTH_ENABLED: 'true' }),
         ...(notificationEditor && { FOLLOW_UP_HOST_NOTES_ENABLED: 'true' }),

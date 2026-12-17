@@ -216,7 +216,7 @@ export async function admitSsoAccount(
           })
         // A local signup or another team's admission may have won the unique email race.
         if (!user) throw new SignupRejectedDuringInsert()
-        await ensurePersonalOrganization(trx, user.id)
+        await ensurePersonalOrganization(trx, user.id, options.cloudDefaultPlan)
 
         const member = await trx
           .insertInto('auth.member')

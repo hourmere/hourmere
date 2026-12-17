@@ -48,6 +48,9 @@ const env = {
   DATABASE_URL: 'postgres://localhost/unused',
   BETTER_AUTH_SECRET: 'x'.repeat(32),
   HOURMERE_DEPLOYMENT: 'cloud',
+  CLOUD_DEFAULT_PLAN: 'free',
+  SIGNUP: 'open',
+  FOLLOW_UP_HOST_NOTES_ENABLED: 'false',
 }
 const cloud = loadConfig(env)
 
@@ -56,7 +59,8 @@ it('pins the standalone CLI error key allowlist to the resolver', () => {
 })
 it('keeps Cloud stops above configuration and leaves self-hosted host notes alone', () => {
   const enabled = { ...env, FOLLOW_UP_HOST_NOTES_ENABLED: 'true', PAID_BOOKINGS_ENABLED: 'true' }
-  expect(loadConfig(enabled)).toMatchObject({
+  expect(() => loadConfig(enabled)).toThrow('HOURMERE_DEPLOYMENT=cloud')
+  expect(cloud).toMatchObject({
     FOLLOW_UP_HOST_NOTES_ENABLED: false,
     PAID_BOOKINGS_ENABLED: false,
   })
@@ -232,6 +236,7 @@ describe.skipIf(!url)('resource owner admission and credential budgets', () => {
     const user = await createTestUser(db)
     const team = await createTestTeam(db, [{ user, role: 'owner' }])
     const legacy = createDb(owned.pool)
+    configureDeployment(legacy, cloud, true)
     configureDeployment(legacy, loadConfig({ ...env, HOURMERE_DEPLOYMENT: 'self-hosted' }), true)
     caller = team.as(user)
     const unassigned = await app().request(activity, { headers })
@@ -248,6 +253,14 @@ describe.skipIf(!url)('resource owner admission and credential budgets', () => {
       await expect(admission(trx, team.id)).rejects.toBeInstanceOf(EntitlementUnavailable)
       await sql`drop table pg_temp.organization_entitlements`.execute(trx)
     })
+  })
+  it('keeps the Cloud text ceiling on Team while allowing built-in workflow mail', async () => {
+    const owner = await createTestUser(db)
+    const team = await createTestTeam(db, [{ user: owner, role: 'owner' }])
+    await assign(team.id, 'team')
+    const policy = await admission(db, team.id, 'workflows')
+    expect(policy?.features['mail.templates']).toBe(false)
+    expect(policy?.features['mail.hostNotes']).toBe(false)
   })
   it('retains authorized branding reads and removal while suppressing public presentation and new writes', async () => {
     const user = await createTestUser(db)

@@ -404,13 +404,18 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     })
   }
 
-  function productionInstance({ scim = true, oidc = true } = {}) {
+  function productionInstance({ scim = true, oidc = true, cloud = false } = {}) {
     const config = loadConfig({
       DATABASE_URL: owned.url,
       BETTER_AUTH_SECRET: secret,
       PUBLIC_URL: publicUrl,
       SSO_ENCRYPTION_KEY: configurationKey.toString('base64'),
       SIGNUP: 'open',
+      ...(cloud && {
+        HOURMERE_DEPLOYMENT: 'cloud',
+        CLOUD_DEFAULT_PLAN: 'free',
+        FOLLOW_UP_HOST_NOTES_ENABLED: 'false',
+      }),
       SCIM_PROVISIONING_ENABLED: String(scim),
       SSO_OIDC_ENABLED: String(oidc),
       SSO_SAML_ENABLED: 'true',
@@ -3171,6 +3176,24 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
       ...before,
       mailboxTokens: String(Number(before.mailboxTokens) + 6),
     })
+  })
+
+  it('provisions only the new personal space on Cloud SSO admission', async () => {
+    vi.mocked(sendSsoRequest).mockImplementation(idp.send)
+    app = productionInstance({ cloud: true }).app
+    const f = await provider()
+    await selectJit()
+    const { pending } = await pendingAdmission(f)
+    await proveMailbox(pending)
+    expect((await complete(pending)).status).toBe(302)
+    const policies = await db
+      .selectFrom('auth.user as u')
+      .innerJoin('auth.member as m', 'm.userId', 'u.id')
+      .innerJoin('organization_entitlements as e', 'e.organization_id', 'm.organizationId')
+      .select(['m.role', 'e.plan', 'e.revision'])
+      .where('u.email', '=', f.email)
+      .execute()
+    expect(policies).toEqual([{ role: 'owner', plan: 'free', revision: 1 }])
   })
 
   it('uses one proved admission in the original browser to create a new member and personal space', async () => {

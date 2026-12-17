@@ -12,6 +12,7 @@ import {
   createAuthPool,
   createCallerResolver,
   createMcpOAuthResolver,
+  lockCustomRoleMaster,
   recordSsoAdmissionRemoval,
   type SignupPolicy,
   scimClaimAdmissionOnly,
@@ -351,7 +352,6 @@ export function productRoutes({
   departureHandoffs,
   accountDeletion,
   ownershipTransfer,
-  workflowTextEnabled = followUpHostNotesEnabled,
   workflowRunCursorSecret,
   workflowsEnabled,
   smtpConfigured,
@@ -362,8 +362,10 @@ export function productRoutes({
   paymentStatusSecret,
   auditLogRetentionDays = null,
   customRolesEnabled = false,
+  cloudDefaultPlan,
 }: {
   db: Db
+  cloudDefaultPlan?: Config['CLOUD_DEFAULT_PLAN']
   customRolesEnabled?: boolean | undefined
   paidBookingAvailability?: ServiceContext['paidBookingAvailability']
   paymentProvider?: PaymentProvider | undefined
@@ -418,7 +420,6 @@ export function productRoutes({
   meetingPollSecret?: string | undefined
   routingSecret?: string | undefined
   seriesAdmissionSecret?: string | undefined
-  workflowTextEnabled?: boolean | undefined
   workflowRunCursorSecret?: string | undefined
   smtpConfigured?: boolean | undefined
   webhooks?: import('@hourmere/webhooks').WebhookSettings
@@ -676,6 +677,7 @@ export function productRoutes({
     }),
     memberLeaveRoutes({
       db,
+      cloudDefaultPlan,
       recordAdmissionRemoval: oidcEnabled || samlEnabled ? recordSsoAdmissionRemoval : undefined,
     }),
     accountDeletionRoutes(accountDeletion),
@@ -690,7 +692,7 @@ export function productRoutes({
     // Recovery operations stay available when the operator pauses workflows.
     workflowRoutes({
       db,
-      followUpHostNotesEnabled: workflowTextEnabled,
+      followUpHostNotesEnabled,
       workflowRunCursorSecret,
       workflowsEnabled,
     }),
@@ -715,7 +717,6 @@ export function productTools({
   ssoCapabilities: sso = { ssoOidcEnabled: false, ssoSamlEnabled: false },
   routingFormsEnabled: routingEnabled = false,
   followUpHostNotesEnabled,
-  workflowTextEnabled = followUpHostNotesEnabled,
   workflowRunCursorSecret,
   workflowsEnabled,
   smsRemindersAvailable = false,
@@ -754,7 +755,6 @@ export function productTools({
   smsRemindersAvailable?: boolean | undefined
   paidBookingAvailability?: ServiceContext['paidBookingAvailability']
   followUpHostNotesEnabled?: boolean | undefined
-  workflowTextEnabled?: boolean | undefined
   workflowRunCursorSecret?: string | undefined
   successRedirectPolicy?: ServiceContext['successRedirectPolicy']
   calendarReplyOrganizer?: ServiceContext['calendarReplyOrganizer']
@@ -861,7 +861,7 @@ export function productTools({
     // Known workflow tools stay callable for recovery when hidden by operator-off.
     ...workflowTools({
       db,
-      followUpHostNotesEnabled: workflowTextEnabled,
+      followUpHostNotesEnabled,
       workflowRunCursorSecret,
       workflowsEnabled,
     }),
@@ -1094,7 +1094,7 @@ export function productionAppOptions({
       send: ssoOidcTransport,
       signup: config.signup,
       scimClaims: config.SCIM_PROVISIONING_ENABLED ? productionScimClaims : scimClaimAdmissionOnly,
-      session: { secret: config.BETTER_AUTH_SECRET },
+      session: { secret: config.BETTER_AUTH_SECRET, cloudDefaultPlan: config.CLOUD_DEFAULT_PLAN },
       readSession: readSsoSession,
     }),
     ssoSamlSignIn: samlSignInRoutes({
@@ -1102,12 +1102,13 @@ export function productionAppOptions({
       db,
       configurationKey: ssoConfigurationKey,
       signup: config.signup,
-      session: { secret: config.BETTER_AUTH_SECRET },
+      session: { secret: config.BETTER_AUTH_SECRET, cloudDefaultPlan: config.CLOUD_DEFAULT_PLAN },
       readSession: readSsoSession,
     }),
     // db is closed by the caller.
     routes: productRoutes({
       ...sso,
+      cloudDefaultPlan: config.CLOUD_DEFAULT_PLAN,
       customRolesEnabled,
       scimSignup: config.signup,
       ssoConfigurationKey,
@@ -1194,7 +1195,6 @@ export function productionAppOptions({
             enqueueRun: enqueueDepartureHandoffRun,
           }
         : undefined,
-      workflowTextEnabled: config.workflowTextEnabled,
       workflowRunCursorSecret: config.BETTER_AUTH_SECRET,
       workflowsEnabled,
     }),
@@ -1237,7 +1237,6 @@ export function productionAppOptions({
         webhookQueue,
         routingFormsEnabled,
         routingSecret: config.BETTER_AUTH_SECRET,
-        workflowTextEnabled: config.workflowTextEnabled,
         workflowRunCursorSecret: config.BETTER_AUTH_SECRET,
         workflowsEnabled,
         teamPublicHomeOrganizationIds: config.TEAM_PUBLIC_HOME_ORGANIZATION_IDS,
@@ -1282,7 +1281,8 @@ export function productionAuthOptions({
   return {
     pool,
     db,
-    leaveTeamMember: nativeTeamLeave(db, recordAdmissionRemoval),
+    cloudDefaultPlan: config.CLOUD_DEFAULT_PLAN,
+    leaveTeamMember: nativeTeamLeave(db, recordAdmissionRemoval, config.CLOUD_DEFAULT_PLAN),
     recordAdmissionRemoval,
     ssoCapabilities: sso,
     scimResourcesEnabled: config.SCIM_PROVISIONING_ENABLED,
@@ -1343,7 +1343,9 @@ async function start(
   restoreConsole: () => void,
 ): Promise<RunningServer> {
   const config = loadConfig(env)
-  if (config.HOURMERE_DEPLOYMENT === 'cloud') options = { ...options, customRolesEnabled: false }
+  if (config.HOURMERE_DEPLOYMENT === 'cloud' && options.customRolesEnabled) {
+    throw new Error('customRolesEnabled must be false in Cloud')
+  }
   const sso = productionSsoCapabilities(config)
   const routingFormsRequested = parseRoutingFormsEnabled(env.ROUTING_FORMS_ENABLED)
   const workflowsEnabled = config.WORKFLOWS_ENABLED
@@ -1365,6 +1367,12 @@ async function start(
   let runWorkflowJobs = false
   let routingFormsEnabled = false
   try {
+    if (config.HOURMERE_DEPLOYMENT === 'cloud') {
+      const master = await lockCustomRoleMaster(db)
+      if (master?.enabled !== false) {
+        throw new Error('custom_role_master_policy.enabled must be false in Cloud')
+      }
+    }
     // Only a web-serving role can claim /route. Skip the lookup entirely when off.
     if (role !== 'worker' && routingFormsRequested) {
       routingFormsEnabled = await resolveRoutingFormsEnabled({ db, routingFormsEnabled: true })
@@ -1823,8 +1831,7 @@ async function start(
                     workflowMailMaxPerHour: config.WORKFLOW_MAIL_MAX_PER_HOUR,
                     workflowOwnerMailMaxPerHour: config.WORKFLOW_OWNER_MAIL_MAX_PER_HOUR,
                   },
-                  followUpHostNotesEnabled: () =>
-                    config.workflowTextEnabled ?? config.FOLLOW_UP_HOST_NOTES_ENABLED,
+                  followUpHostNotesEnabled: () => config.FOLLOW_UP_HOST_NOTES_ENABLED,
                   captureWebhook: (trx, input, now): Promise<boolean> =>
                     captureWorkflowWebhook(jobs, webhookSettings, trx, input, now),
                 },
@@ -2004,6 +2011,7 @@ async function start(
         auth,
         resolveCaller: createCallerResolver({
           auth,
+          cloudDefaultPlan: config.CLOUD_DEFAULT_PLAN,
           db,
           ssoCapabilities: sso,
           customRolesEnabled: options.customRolesEnabled,

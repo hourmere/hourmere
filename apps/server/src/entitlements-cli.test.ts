@@ -73,6 +73,9 @@ describe.skipIf(!serverUrl)('private organization entitlement commands', () => {
       DATABASE_URL: owned.url,
       BETTER_AUTH_SECRET: 'x'.repeat(32),
       HOURMERE_DEPLOYMENT: 'cloud',
+      CLOUD_DEFAULT_PLAN: 'free',
+      SIGNUP: 'open',
+      FOLLOW_UP_HOST_NOTES_ENABLED: 'false',
       EMBED_ALLOWED_ORIGINS: 'https://a.test,https://b.test',
       WORKFLOW_OWNER_MAIL_MAX_PER_HOUR: '2',
     }
@@ -281,6 +284,7 @@ describe.skipIf(!serverUrl)('private organization entitlement commands', () => {
     const settings = {
       ...env,
       HOURMERE_DEPLOYMENT: undefined,
+      FOLLOW_UP_HOST_NOTES_ENABLED: undefined,
       HOSTED_SIGNUP_URL: 'https://cloud.example',
       BOOKING_MAX_INVITEE_RESCHEDULES: '9',
     }

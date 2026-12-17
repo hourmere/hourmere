@@ -59,6 +59,9 @@ describe.skipIf(!process.env.DATABASE_URL)('organization embed admission and set
       PUBLIC_URL: publicUrl,
       BETTER_AUTH_SECRET: 'synthetic-embed-origin-tests-only-32-characters',
       HOURMERE_DEPLOYMENT: mode,
+      CLOUD_DEFAULT_PLAN: 'free',
+      SIGNUP: 'open',
+      FOLLOW_UP_HOST_NOTES_ENABLED: 'false',
       EMBED_ALLOWED_ORIGINS: origins.join(','),
     })
     const cloudEmbed = cloudEmbedPolicy(db, config, false, capabilities)

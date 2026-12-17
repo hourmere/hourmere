@@ -1,6 +1,6 @@
 # Organization entitlements
 
-The Cloud packages below are owner decisions. Storage, operator commands, server enforcement
+The Cloud packages below are owner decisions. Storage, Cloud provisioning, operator commands, server enforcement
 and organization embed controls are implemented. Discovery and entitlement UI remain separate.
 References describe `f5108186f`. In the tables
 `S/` means `apps/server/src/` and `P/` means `packages/`.
@@ -48,6 +48,10 @@ Personal analytics stay available. Group capacity counts invitees, not members
    invalid policy is unknown, never null. Fail closed on admission, retain the mark
    and report temporary unavailability. Keep the Cloud stops at the instance layer.
 
+The Cloud startup profile requires `FOLLOW_UP_HOST_NOTES_ENABLED=false`. Under the
+[workflow text policy](workflows.md), this also keeps custom subjects and bodies
+off on Pro and Team. Built-in workflow mail remains available.
+
 Store the plan on the organization through a private one-to-one
 `organization_entitlements` row keyed by `auth.organization.id` with cascade,
 following `packages/db/migrations/0063_organization_branding.sql:8-14`.
@@ -72,6 +76,10 @@ Organization embed controls also require migration `0219`. Run the
 CLI with the migrated server's trusted environment and database access. Set
 `HOURMERE_DEPLOYMENT=cloud` only in the Cloud process environment. Unset, empty
 and `self-hosted` keep self-hosted behavior. The sign-up link has no effect on mode.
+The CLI loads the same [Cloud profile](cloud-deployment.md) as the server. Set
+`CLOUD_DEFAULT_PLAN`, `SIGNUP=open` and `FOLLOW_UP_HOST_NOTES_ENABLED=false` in Cloud.
+New spaces receive the configured plan on creation. Backfill existing spaces before
+opening traffic.
 Treat command output as private. Use operator IDs and ticket references without secrets
 or customer data for actor and reason.
 
@@ -124,9 +132,12 @@ unassigned spaces ignore stored entries and have no organization editor.
 ### 运维命令
 
 迁移后用服务端的可信环境执行上面的命令。仅在云端环境设置
-`HOURMERE_DEPLOYMENT=cloud`，默认按自托管处理。云端请求和后台任务按资源所属组织执行策略。
+`HOURMERE_DEPLOYMENT=cloud`，默认按自托管处理。云端命令和服务使用相同的[部署配置](cloud-deployment.md)。
+新空间创建时会写入 `CLOUD_DEFAULT_PLAN` 指定的套餐，已有空间需在开放访问前逐一补齐。
+已分配套餐的空间在“设置”中管理嵌入来源。初始列表为空，禁止所有嵌入。只允许实例和运维策略均认可的来源。
+清除套餐后恢复实例列表，保留已保存的空间列表。
+云端请求和后台任务按资源所属组织执行策略。云端强制禁用主持人备注，Pro 和 Team 同样只能使用内置工作流邮件正文和主题。
 降级保留原有记录，超额时可清理、撤销或取消。停用的自动化需手动重新启用，已跳过的任务不会补发。
-已分配套餐的空间在“设置”中管理嵌入来源。初始列表为空，禁止所有嵌入。只允许实例和运维策略均认可的来源。清除套餐后恢复实例列表，保留已保存的空间列表。
 用 `show` 获取当前修订号，写入前用 `diff` 预览。发生冲突时重新读取并核对。
 `set` 必须明确替换全部限制，`restrict` 只能追加或收紧限制，`clear` 恢复未分配状态并递增修订号。
 命令输出仅供运维人员查看，操作人和原因中请勿填写密钥或客户信息。
