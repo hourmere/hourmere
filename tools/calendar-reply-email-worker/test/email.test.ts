@@ -58,6 +58,48 @@ it.each([429, 500, 503, 599, 'offline'])(
   },
 )
 
+it.each([
+  ['missing URL', { CALENDAR_REPLY_INGRESS_SECRET: env.CALENDAR_REPLY_INGRESS_SECRET }],
+  ['malformed URL', { ...env, HOURMERE_INGRESS_URL: 'invalid-url-with-private-data' }],
+  ['non-HTTPS URL', { ...env, HOURMERE_INGRESS_URL: 'http://app.example.test/private' }],
+  [
+    'URL with credentials',
+    { ...env, HOURMERE_INGRESS_URL: 'https://user:private@app.example.test/' },
+  ],
+  ['missing secret', { HOURMERE_INGRESS_URL: env.HOURMERE_INGRESS_URL }],
+  ['short secret', { ...env, CALENDAR_REPLY_INGRESS_SECRET: 'x'.repeat(31) }],
+  ['oversized secret', { ...env, CALENDAR_REPLY_INGRESS_SECRET: 'x'.repeat(1025) }],
+  [
+    'secret with whitespace',
+    { ...env, CALENDAR_REPLY_INGRESS_SECRET: `${env.CALENDAR_REPLY_INGRESS_SECRET} x` },
+  ],
+] as const)('temp-fails with a redacted diagnostic for %s', async (_, bindings) => {
+  const send = mockIngress(202)
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  for (const MODE of [undefined, 'forward'] as const) {
+    const message = mail()
+    await expect(worker.email(message, { ...bindings, MODE }, {})).rejects.toThrow(
+      /^Calendar reply ingress temporarily unavailable$/,
+    )
+    expect(log.mock.calls).toEqual([['Calendar reply ingress configuration invalid']])
+    log.mockClear()
+    expect(message.setReject).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
+  }
+})
+
+it('drops invalid or oversized mail even when forwarding is misconfigured', async () => {
+  const send = mockIngress(202)
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const broken = { ...env, HOURMERE_INGRESS_URL: '' }
+  for (const message of [mail(0), mail(cap + 1), { ...mail(), to: 'a\r\nb' }]) {
+    await worker.email(message, broken, {})
+    expect(message.setReject).not.toHaveBeenCalled()
+  }
+  expect(send).not.toHaveBeenCalled()
+  expect(log).not.toHaveBeenCalled()
+})
+
 it('allows exactly one MiB and stops on streaming overflow even if rawSize lies', async () => {
   const send = mockIngress(202)
   await worker.email(mail(cap), env, {})

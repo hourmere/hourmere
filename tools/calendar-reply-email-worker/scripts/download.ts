@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
-import { decryptCapture } from '../src/capture.ts'
+import { decryptCapture } from '../src/sample-capture.ts'
 
 async function download() {
   const [bucket, id, directory] = process.argv.slice(2)

@@ -2,7 +2,7 @@ import {
   calendarReplyCanonical,
   calendarReplyHeaderLimit,
 } from '../../../packages/mail/src/calendar-reply-transport.ts'
-import { type CaptureBindings, capture } from './capture.ts'
+import { type CaptureBindings, capture } from './sample-capture.ts'
 
 interface Message {
   to: string
@@ -12,7 +12,7 @@ interface Message {
 }
 
 type Env =
-  | { MODE?: 'forward'; HOURMERE_INGRESS_URL: string; CALENDAR_REPLY_INGRESS_SECRET: string }
+  | { MODE?: 'forward'; HOURMERE_INGRESS_URL?: string; CALENDAR_REPLY_INGRESS_SECRET?: string }
   | ({ MODE: 'capture' } & CaptureBindings)
 
 const maxBytes = 1024 * 1024
@@ -62,24 +62,38 @@ async function prepare(message: Message, env: Env) {
   for (const [name, value] of Object.entries(headers)) size += name.length + value.length + 4
   if (size > calendarReplyHeaderLimit) return
 
-  const body = await readRaw(message)
-  if (!body) return
-  if (env.MODE === 'capture') {
-    await capture({ to, from }, body, env)
+  // Drop invalid mail before checking the forwarding bindings. Neither stream
+  // nor capture errors should expose private data or trigger a forwarding retry.
+  let body: Uint8Array<ArrayBuffer> | undefined
+  try {
+    body = await readRaw(message)
+    if (!body) return
+    if (env.MODE === 'capture') {
+      await capture({ to, from }, body, env)
+      return
+    }
+  } catch {
+    console.error('Calendar reply preparation failed')
     return
   }
   if (env.MODE !== undefined && env.MODE !== 'forward') return
-  const url = new URL(env.HOURMERE_INGRESS_URL)
+
+  const secret = env.CALENDAR_REPLY_INGRESS_SECRET
+  const url = new URL(env.HOURMERE_INGRESS_URL ?? '')
   if (
     url.protocol !== 'https:' ||
-    !/^[!-~]{32,1024}$/.test(env.CALENDAR_REPLY_INGRESS_SECRET ?? '')
-  )
-    return
+    url.username ||
+    url.password ||
+    typeof secret !== 'string' ||
+    !/^[!-~]{32,1024}$/.test(secret)
+  ) {
+    throw new Error('Invalid ingress bindings')
+  }
   const hash = hex(await crypto.subtle.digest('SHA-256', body))
   const canonical = calendarReplyCanonical(timestamp, deliveryId, to, from, hash)
   const key = await crypto.subtle.importKey(
     'raw',
-    encoder.encode(env.CALENDAR_REPLY_INGRESS_SECRET),
+    encoder.encode(secret),
     { name: 'HMAC', hash: 'SHA-256' },
     false,
     ['sign'],
@@ -100,9 +114,10 @@ export default {
     try {
       request = await prepare(message, env)
     } catch {
-      // Stream, configuration and storage exceptions can include private data.
-      console.error('Calendar reply preparation failed')
-      return
+      // URL and Request errors can expose the endpoint. A broken binding must
+      // not silently discard otherwise deliverable mail.
+      console.error('Calendar reply ingress configuration invalid')
+      throw new Error('Calendar reply ingress temporarily unavailable')
     }
     if (!request) return
     const response = await fetch(request).catch(() => undefined)

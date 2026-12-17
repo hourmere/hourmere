@@ -184,6 +184,11 @@ under `vars` in `wrangler.jsonc` to your direct HTTPS ingress URL, for example
 secret configured on the staging server when prompted. During rotation, allow the previous
 value on the server only until the new Worker secret is active and verified.
 
+If the HTTPS URL or signing secret is missing or malformed, the forwarding Worker logs
+a fixed diagnostic and throws so the sender can retry. Check both bindings promptly.
+A well-formed secret that differs from the server's still results in `401` and a dropped
+delivery.
+
 ```sh
 npx wrangler secret put CALENDAR_REPLY_INGRESS_SECRET
 npx wrangler deploy
@@ -205,6 +210,8 @@ returns `404`, so forwarding to it silently drops mail.
 转发时使用默认环境，填写完整的 HTTPS 入口地址和与服务器一致的签名密钥。在专用域启用
 Email Routing，把全收规则或支持子地址的 `rsvp` 规则指向对应 Worker。全收规则也会收取
 无关邮件。确认信封地址保留 `+token` 且认证结果可信后，才可在测试实例验证转发。
+入口地址或密钥缺失、格式错误时，转发 Worker 只记录固定提示并抛出临时错误，供发件方重试。
+若密钥格式正确但与服务器不一致，服务器会返回 `401`，该邮件仍会被丢弃。
 
 ### Owner prerequisites
 
@@ -443,7 +450,7 @@ Replies after CANCEL follow the cancelled-booking rule.
 | Replay and out-of-order mail | Verify the signed ingress timestamp and delivery IDs, then enforce booking state, exact issued sequence, bounded sent/received times and atomic per-attendee ordering. Duplicate transport delivery, semantic replay and a late/cancelled revision cannot emit another notice. No user-supplied Date or transport arrival time decides which status wins. |
 | Oversized or malicious MIME and attachment bombs | Cap both encoded stream and decoded bytes, calendar content lines/property sizes, parts, nesting and processing time. Limit the raw request body to 1 MiB and all custom headers to 8 KiB in total. Starting parsing limits are 64 KiB total decoded calendar data, 32 parts, and MIME depth four. Enforce streaming limits with missing or dishonest lengths. Support bounded 7bit, 8bit, quoted-printable and base64. Decode transfer encoding before unfolding calendar lines and require valid UTF-8 with a UTF-8 charset parameter for non-ASCII content. Never expand archives/TNEF, decompress attachments, recurse into attached mail, fetch in-message URLs, or render HTML. Ignore binary attachments within the overall budget. Verify ceilings against real samples before launch. |
 | Injection or roster disclosure | Only normalized enum, persisted attendee identity and safe timestamps reach the host-facing surface. Apply existing escaping to stored display names. Discard mail subjects, free text, URL, HTML, attachment names, calendar `COMMENT`, `DESCRIPTION`, `ATTACH`, `VALARM` and arbitrary parameters. Recheck current host access for display and any notice; no exposure in public, invitee-management or cross-space views. |
-| Loops, bounces and auto-replies | Ignore DSNs, autoresponder/list traffic and unrecognized mail before applying state. Neither the app nor any adapter replies or bounces. Adapters accept and drop unmatched, oversize or invalid mail. Never call `setReject()` or return SMTP 5xx for these deliveries. Temp-fail only when the app returns 5xx or `429`, or is unreachable. The Worker throws (SMTP 4xx) or the pipe exits 75, so the sending MTA retries. An MTA retry gets a new delivery ID, so dedupe by SHA-256 of the body plus the envelope recipient. Queue at most one logical notice per committed status transition, separately from booking lifecycle mail. Any host email goes only to a currently authorized host and carries no calendar attachment. Recheck authorization, revision and current transition before dispatch. A newer same-status watermark leaves the transition current. An SMTP handoff already in flight cannot be recalled and an uncertain handoff can still deliver twice if retried. |
+| Loops, bounces and auto-replies | Ignore DSNs, autoresponder/list traffic and unrecognized mail before applying state. Neither the app nor any adapter replies or bounces. Adapters accept and drop unmatched, oversize or invalid mail. Never call `setReject()` or return SMTP 5xx for these deliveries. Temp-fail when the app returns 5xx or `429`, is unreachable, or the forwarding Worker lacks a valid HTTPS URL or signing secret. The Worker throws (SMTP 4xx) or the pipe exits 75, so the sending MTA retries. An MTA retry gets a new delivery ID, so dedupe by SHA-256 of the body plus the envelope recipient. Queue at most one logical notice per committed status transition, separately from booking lifecycle mail. Any host email goes only to a currently authorized host and carries no calendar attachment. Recheck authorization, revision and current transition before dispatch. A newer same-status watermark leaves the transition current. An SMTP handoff already in flight cannot be recalled and an uncertain handoff can still deliver twice if retried. |
 | Raw mail privacy | Push leaves no provider pointer. The ingress stores encrypted raw mail and delivery receipts with a 24-hour expiration. The hourly notification cleanup hard-deletes expired spool rows in bounded batches, including when ingress is disabled. Terminal outcomes erase raw bytes immediately. The forwarding Worker keeps no mailbox copy. Phase A retains encrypted samples separately in private R2 with a seven-day lifecycle rule. State Cloudflare's mail processing in the privacy disclosure. Keep redacted outcome codes, counters and opaque correlation IDs for at most 30 days. No bodies, subjects, addresses, raw headers, alias tokens or signed download URLs in general logs, job payloads, failure reports or host messages. Align mailbox/provider retention, backup behavior, operator access and privacy disclosures before enabling. |
 
 ## Sample corpus and real-client collection

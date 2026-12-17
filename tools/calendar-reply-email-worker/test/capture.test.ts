@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { capture, decryptCapture } from '../src/capture.ts'
+import { capture, decryptCapture } from '../src/sample-capture.ts'
 
 const envelope = { to: 'rsvp+sample@example.test', from: 'guest@example.test' }
 const raw = new Uint8Array([
