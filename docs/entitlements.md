@@ -1,7 +1,7 @@
 # Organization entitlements
 
-Design only. The Cloud packages below are owner decisions. Keys, storage, wire fields
-and enforcement are proposed. References describe `f5108186f`. In the tables
+The Cloud packages below are owner decisions. Storage and offline resolution are implemented.
+Wire fields and enforcement are proposed. References describe `f5108186f`. In the tables
 `S/` means `apps/server/src/` and `P/` means `packages/`.
 
 ## Which organization applies?
@@ -63,6 +63,51 @@ Read through the same organization lock on writes, preserving existing quota loc
 operator-selected plan before exposing them, including new personal and
 team spaces (`packages/auth/src/index.ts:550-566,637-641`). Backfill existing Cloud
 spaces explicitly before rollout. A deliberate clear restores legacy behavior.
+
+## Operator commands
+
+Migration `0218` and the offline CLI implement storage and policy previews. No request,
+worker or public endpoint consumes these policies or charges the counter yet. Run the
+CLI with the migrated server's trusted environment and database access. Set
+`HOURMERE_DEPLOYMENT=cloud` only in the Cloud process environment. Unset, empty
+and `self-hosted` keep self-hosted behavior. The sign-up link has no effect on mode.
+Treat command output as private. Use operator IDs and ticket references without secrets
+or customer data for actor and reason.
+
+```sh
+cli=apps/server/src/entitlements-cli.ts
+org=00000000-0000-4000-8000-000000000001
+node "$cli" show "$org"
+node "$cli" diff set "$org" --plan team --overrides '{"team.members":8}'
+node "$cli" set "$org" --plan team --overrides '{"team.members":8}' \
+  --expected-revision 0 --actor ops-17 --reason pilot
+node "$cli" restrict "$org" --overrides '{"team.members":5,"webhooks":false}' \
+  --expected-revision 1 --actor ops-17 --reason capacity
+node "$cli" clear "$org" --expected-revision 2 --actor ops-17 --reason rollback
+```
+
+Use the actual UUID and current `policy.revision` from `show`. Its diff compares effective
+values with an unassigned organization on this instance. Prefix any change with `diff`
+and omit the three audit flags to preview it against the current policy. The preview
+does not reserve a revision. On conflict, read and review again. Every successful write
+advances the revision, including a clear. `set` replaces all restrictions, so pass
+`--overrides '{}'` to remove them. `restrict` merges a nonempty patch into an assigned
+plan and refuses increases. Use flat keys, false, nonnegative integers and canonical
+origin subsets. A subsequent instance reduction still wins. A failed read stops the
+command without offering a default plan.
+
+The report describes the organization ceiling. Host eligibility still depends on
+the resource. The offline CLI cannot verify a payment account, so it leaves paid
+bookings off. Custom roles and domain serving remain unwired in production.
+`origins` is the operator ceiling for the future organization list.
+
+### 运维命令
+
+迁移后用服务端的可信环境执行上面的命令。仅在云端环境设置
+`HOURMERE_DEPLOYMENT=cloud`，默认按自托管处理。当前只保存和预览策略，尚未对请求执行限制或计费。
+用 `show` 获取当前修订号，写入前用 `diff` 预览。发生冲突时重新读取并核对。
+`set` 必须明确替换全部限制，`restrict` 只能追加或收紧限制，`clear` 恢复未分配状态并递增修订号。
+命令输出仅供运维人员查看，操作人和原因中请勿填写密钥或客户信息。
 
 ## Key register
 

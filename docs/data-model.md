@@ -357,6 +357,22 @@ for worker cadence and retention behavior.
 
 ## Tables
 
+### Organization entitlements
+
+Migration `0218_organization_entitlements.sql` adds three private tables in `public`.
+All reference `auth.organization.id` with cascade on deletion. Existing organizations
+receive no rows. The [operator CLI](entitlements.md#operator-commands) locks the
+organization for update before reading `organization_entitlements`, including on first
+assignment. A missing row means revision zero. Each write advances the revision by one
+and appends matching before/after policies, actor and reason to
+`organization_entitlement_history` in the same transaction. A clear retains the row
+with a null plan and empty overrides. Better Auth metadata stays untouched.
+
+`organization_api_minute_counters` uses the organization and UTC database minute as
+its primary key. Atomic increments return the count and the next minute boundary.
+Changing a plan or credential leaves these counts intact. A bounded cleanup helper
+deletes expired windows. Request charging and scheduled cleanup are not active yet.
+
 ### Organization branding
 
 Migration `0063_organization_branding.sql` adds `organization_branding`, keyed by organization, with nullable

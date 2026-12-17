@@ -45,6 +45,7 @@ export {
 export { mailRecipientHash } from './mail-recipient-hash.ts'
 export type * from './meeting-poll-types.ts'
 export { runMigrations } from './migrate.ts'
+export { countOrganizationApiRequest, purgeExpiredApiMinutes } from './organization-api-counters.ts'
 export {
   deleteUnreferencedRoutingVersions,
   purgeExpiredRoutingReceipts,

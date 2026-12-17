@@ -264,6 +264,9 @@ const schema = z
     SUCCESS_REDIRECT_ALLOW_IP_HOSTS: optional(z.enum(['true', 'false'])).transform(
       (value) => value === 'true',
     ),
+    HOURMERE_DEPLOYMENT: optional(z.enum(['self-hosted', 'cloud'])).transform(
+      (mode) => mode ?? 'self-hosted',
+    ),
     // Public attribution points to the hosted service, independently of this instance.
     HOSTED_SIGNUP_URL: optional(
       z.url({ protocol: /^https?$/ }).refine(

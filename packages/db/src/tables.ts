@@ -1291,6 +1291,13 @@ export interface OneTimeBookingLinks {
   used_at: Timestamp | null;
 }
 
+export interface OrganizationApiMinuteCounters {
+  expires_at: Generated<Timestamp | null>;
+  minute_start: Generated<Timestamp>;
+  organization_id: string;
+  request_count: Generated<number>;
+}
+
 export interface OrganizationBranding {
   brand_logo: string | null;
   brand_primary_color: string | null;
@@ -1301,6 +1308,24 @@ export interface OrganizationBrandLogos {
   data: Buffer;
   hash: string;
   organization_id: string;
+}
+
+export interface OrganizationEntitlementHistory {
+  actor: string;
+  after_policy: Json;
+  before_policy: Json;
+  created_at: Generated<Timestamp>;
+  organization_id: string;
+  reason: string;
+  revision: number;
+}
+
+export interface OrganizationEntitlements {
+  organization_id: string;
+  overrides: Generated<Json>;
+  plan: string | null;
+  revision: Generated<number>;
+  updated_at: Generated<Timestamp>;
 }
 
 export interface OrganizationOperations {
@@ -2280,8 +2305,11 @@ export interface DB {
   meeting_polls: MeetingPolls;
   notification_email_sends: NotificationEmailSends;
   one_time_booking_links: OneTimeBookingLinks;
+  organization_api_minute_counters: OrganizationApiMinuteCounters;
   organization_brand_logos: OrganizationBrandLogos;
   organization_branding: OrganizationBranding;
+  organization_entitlement_history: OrganizationEntitlementHistory;
+  organization_entitlements: OrganizationEntitlements;
   organization_operations: OrganizationOperations;
   organization_ownership_transfer_budgets: OrganizationOwnershipTransferBudgets;
   organization_ownership_transfers: OrganizationOwnershipTransfers;
