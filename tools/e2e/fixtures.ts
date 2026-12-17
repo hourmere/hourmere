@@ -74,6 +74,7 @@ export interface FixtureApp {
   } | null
   stripe?: ReturnType<typeof stripeFixture>
   setEmbedSnippet: (snippet: string, contentSecurityPolicy?: string) => void
+  removeEmbedParent: () => Promise<void>
   configureMixedDirection: (content: {
     title: string
     description: string
@@ -182,6 +183,7 @@ export const test = base.extend<{
   teamPublicHome: boolean
   recurringBookingsEnabled: boolean
   calendarRepliesEnabled: boolean
+  cloudEmbeds: boolean
   teamBookingBulkEnabled: boolean
   teamBookingBulkSmtp: OwnedListener | undefined
 }>({
@@ -197,6 +199,7 @@ export const test = base.extend<{
   teamPublicHome: [false, { option: true }],
   recurringBookingsEnabled: [false, { option: true }],
   calendarRepliesEnabled: [false, { option: true }],
+  cloudEmbeds: [false, { option: true }],
   teamBookingBulkEnabled: [false, { option: true }],
   teamBookingBulkSmtp: async ({ teamBookingBulkEnabled }, use) => {
     const smtp = teamBookingBulkEnabled ? await listenOwned(fakeSmtpServer().server) : undefined
@@ -235,6 +238,7 @@ export const test = base.extend<{
       teamPublicHome,
       recurringBookingsEnabled,
       calendarRepliesEnabled,
+      cloudEmbeds,
       teamBookingBulkSmtp,
     },
     use,
@@ -407,6 +411,14 @@ export const test = base.extend<{
           .where('id', '=', personalEvent)
           .execute()
       const team = await f.organization('FixtureTeam')
+      if (cloudEmbeds)
+        await db
+          .insertInto('organization_entitlements')
+          .values([
+            { organization_id: host.organizationId, plan: 'free' },
+            { organization_id: team, plan: 'team' },
+          ])
+          .execute()
       await f.member(host.userId, team, 'owner')
       await f.eventType(team, null, {
         title: 'Team fixture call',
@@ -749,7 +761,8 @@ export const test = base.extend<{
           SMTP_URL: `smtp://127.0.0.1:${teamBookingBulkSmtp.port}`,
           MAIL_FROM: 'Hourmere Fixture <fixture@hourmere.invalid>',
         }),
-        EMBED_ALLOWED_ORIGINS: parentUrl,
+        ...(cloudEmbeds && { HOURMERE_DEPLOYMENT: 'cloud' }),
+        EMBED_ALLOWED_ORIGINS: cloudEmbeds ? `${parentUrl},${url}` : parentUrl,
         ...(uiAudit && { MCP_OAUTH_ENABLED: 'true' }),
         ...(notificationEditor && { FOLLOW_UP_HOST_NOTES_ENABLED: 'true' }),
         ...(slotSnippets && { SLOT_SNIPPETS_ENABLED: 'true' }),
@@ -815,6 +828,12 @@ export const test = base.extend<{
       await use({
         url,
         parentUrl,
+        removeEmbedParent: async () => {
+          if (!cloudEmbeds || !appListener || !app) throw new Error('Expected Cloud embed fixture')
+          await app.close()
+          serverEnvironment.EMBED_ALLOWED_ORIGINS = url
+          app = await startApp(appListener, ssoOptOut)
+        },
         personalPath: '/fixture-host/call',
         hostSeries: hostSeriesFixture(db, f, team, host.userId),
         seedCalendarReplies: async () => {

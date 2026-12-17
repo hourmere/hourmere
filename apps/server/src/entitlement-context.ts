@@ -23,15 +23,17 @@ export async function operatorEntitlementContext(
       routingFormsEnabled: true,
       warn: () => {},
     }))
-  return instanceContext(config, routing, organizationId, !!personal)
+  return instanceEntitlementContext(config, routing, organizationId, !!personal)
 }
 
 export function configureDeployment(db: Db, config: Config, routing: boolean) {
   if (config.HOURMERE_DEPLOYMENT === 'cloud')
-    configureEntitlements(db, (id, personal) => instanceContext(config, routing, id, personal))
+    configureEntitlements(db, (id, personal) =>
+      instanceEntitlementContext(config, routing, id, personal),
+    )
 }
 
-function instanceContext(
+export function instanceEntitlementContext(
   config: Config,
   routing: boolean,
   organizationId: string,

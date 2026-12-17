@@ -1,7 +1,8 @@
 # Organization entitlements
 
-The Cloud packages below are owner decisions. Storage, operator commands and server enforcement
-are implemented. Discovery, UI and embed changes remain separate. References describe `f5108186f`. In the tables
+The Cloud packages below are owner decisions. Storage, operator commands, server enforcement
+and organization embed controls are implemented. Discovery and entitlement UI remain separate.
+References describe `f5108186f`. In the tables
 `S/` means `apps/server/src/` and `P/` means `packages/`.
 
 ## Which organization applies?
@@ -66,7 +67,8 @@ spaces explicitly before rollout. A deliberate clear restores legacy behavior.
 
 ## Operator commands
 
-Migration `0218` stores the policies used by Cloud requests and workers. Run the
+Migration `0218` stores the policies used by Cloud requests and workers.
+Organization embed controls also require migration `0219`. Run the
 CLI with the migrated server's trusted environment and database access. Set
 `HOURMERE_DEPLOYMENT=cloud` only in the Cloud process environment. Unset, empty
 and `self-hosted` keep self-hosted behavior. The sign-up link has no effect on mode.
@@ -98,13 +100,33 @@ command without offering a default plan.
 The report describes the organization ceiling. Host eligibility still depends on
 the resource. The offline CLI cannot verify a payment account, so it leaves paid
 bookings off. Custom roles and domain serving remain unwired in production.
-`origins` is the operator ceiling for the future organization list.
+`origins` is the operator ceiling for the separate organization list.
+
+### Website embed controls
+
+An assigned Cloud space starts with no approved parents. A verified owner or admin
+replaces the list in **Settings → Booking embeds**, or sends a same-origin session
+`PUT /api/v1/organizations/{organizationId}/embed-origins` with
+`X-Expected-Organization-Id` and `{"origins":["https://www.example.com"]}`.
+Use `{"origins":[]}` to stop embedding. API keys, MCP and the CLI cannot manage it.
+Only exact origins accepted by the instance and any operator restriction can be saved.
+`GET /api/v1/instance/embed` returns the active space’s effective list to eligible
+member sessions. Its optional `embedMaxOrigins` is the lower of the policy limit and
+the number of eligible instance origins, or zero when the widget is disabled.
+
+For each Cloud document the server resolves the booking owner and filters saved origins
+by the current ceiling, keeping the first eligible entries in saved order up to the
+limit. Clearing the plan restores the instance list. Stored entries survive a clear
+or a temporary restriction and can apply again on reassignment or restoration.
+Saving again replaces even currently filtered entries. Self-hosted installations and
+unassigned spaces ignore stored entries and have no organization editor.
 
 ### 运维命令
 
 迁移后用服务端的可信环境执行上面的命令。仅在云端环境设置
 `HOURMERE_DEPLOYMENT=cloud`，默认按自托管处理。云端请求和后台任务按资源所属组织执行策略。
 降级保留原有记录，超额时可清理、撤销或取消。停用的自动化需手动重新启用，已跳过的任务不会补发。
+已分配套餐的空间在“设置”中管理嵌入来源。初始列表为空，禁止所有嵌入。只允许实例和运维策略均认可的来源。清除套餐后恢复实例列表，保留已保存的空间列表。
 用 `show` 获取当前修订号，写入前用 `diff` 预览。发生冲突时重新读取并核对。
 `set` 必须明确替换全部限制，`restrict` 只能追加或收紧限制，`clear` 恢复未分配状态并递增修订号。
 命令输出仅供运维人员查看，操作人和原因中请勿填写密钥或客户信息。

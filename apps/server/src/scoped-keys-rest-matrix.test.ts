@@ -258,6 +258,7 @@ const classes = {
     'POST /api/v1/conference-connections/zoom/authorize',
     'POST /api/v1/conference-connections/zoom/authorize-meetings',
     'GET /api/v1/instance/embed',
+    'PUT /api/v1/organizations/{organizationId}/embed-origins',
     'GET /api/v1/mcp-oauth/connections',
     'DELETE /api/v1/mcp-oauth/connections/{id}',
     'POST /api/v1/mcp-oauth/consent',
@@ -664,7 +665,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
             ? 'booking_not_found'
             : template === '/api/v1/readiness/self'
               ? 'readiness_access_denied'
-              : template === '/api/v1/instance/embed'
+              : template === '/api/v1/instance/embed' || template.endsWith('/embed-origins')
                 ? 'embed_configuration_access_denied'
                 : template === scimSsoBindingPath ||
                     template === scimClaimRenewalPath ||
@@ -1421,6 +1422,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
           operation === 'GET /api/v1/public/branding/{organizationId}/logo/{hash}'
             ? 'public, max-age=31536000, immutable'
             : operation === 'GET /api/v1/instance/embed' ||
+                operation.endsWith('/embed-origins') ||
                 operation.includes('/provisioning-tokens') ||
                 operation.endsWith(scimSsoBindingPath) ||
                 operation.endsWith(scimClaimRenewalPath) ||

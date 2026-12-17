@@ -62,8 +62,7 @@ function copy(code: string, state: InstanceState, snippet = embedSnippet): Dialo
     publicBookingPath,
     CopyButton,
     UserContentMessage,
-    loadInstance: () => {},
-    useLoad: () => [state, () => {}],
+    useEmbedConfiguration: () => [state, () => {}],
     useI18n: () => ({ t: (text: string) => text }),
   }
   return new Function(

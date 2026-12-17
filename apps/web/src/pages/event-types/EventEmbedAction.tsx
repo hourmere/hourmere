@@ -3,16 +3,13 @@ import { embedOrigin, publicBookingPath } from '@hourmere/core/embed'
 import { embedSnippet } from '@hourmere/core/embed-snippet'
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { api, unwrap } from '../../api/client.ts'
 import { errorMessage } from '../../api/errors.ts'
 import type { EventType } from '../../api/resources.ts'
 import { CopyButton } from '../../components/CopyButton.tsx'
 import { UserContentMessage } from '../../components/UserContent.tsx'
-import { useLoad } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { UiText } from '../../i18n/translate.ts'
-
-const loadInstance = (signal: AbortSignal) => unwrap(api.GET('/api/v1/instance/embed', { signal }))
+import { useEmbedConfiguration } from '../use-embed-configuration.ts'
 
 export interface EventEmbedProps {
   event: EventType
@@ -182,7 +179,12 @@ export function EventEmbedAction({
         />
       )}
       {open && !disabled && (
-        <EventEmbedDialog event={event} bookingPath={bookingPath} onClose={close} />
+        <EventEmbedDialog
+          key={event.organizationId}
+          event={event}
+          bookingPath={bookingPath}
+          onClose={close}
+        />
       )}
     </span>
   )
@@ -265,7 +267,7 @@ function EventEmbedDialog({
   const { t } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
   const id = useId()
-  const [instance, retry] = useLoad(loadInstance)
+  const [instance, retry] = useEmbedConfiguration(event.organizationId)
   const [mode, setMode] = useState<'inline' | 'popup'>('inline')
   const [height, setHeight] = useState('720')
   const [buttonLabel, setButtonLabel] = useState(t('Book a meeting'))
@@ -336,20 +338,28 @@ function EventEmbedDialog({
           )}
         </p>
       ) : origins.length === 0 ? (
-        <div className="alert alert-info">
-          <p>
+        instance.status === 'ready' && instance.data.embedMaxOrigins !== undefined ? (
+          <p className="alert alert-info">
             {t(
-              'Embedding is disabled. The instance operator must set EMBED_ALLOWED_ORIGINS and restart the web process. For example:',
+              'No websites can embed bookings for this space. Owners and admins can review the list in Settings.',
             )}
           </p>
-          <pre className="embed-config">
-            <code>
-              {
-                'PUBLIC_URL=https://hourmere.example.com\nEMBED_ALLOWED_ORIGINS=https://www.example.com,https://blog.example.com'
-              }
-            </code>
-          </pre>
-        </div>
+        ) : (
+          <div className="alert alert-info">
+            <p>
+              {t(
+                'Embedding is disabled. The instance operator must set EMBED_ALLOWED_ORIGINS and restart the web process. For example:',
+              )}
+            </p>
+            <pre className="embed-config">
+              <code>
+                {
+                  'PUBLIC_URL=https://hourmere.example.com\nEMBED_ALLOWED_ORIGINS=https://www.example.com,https://blog.example.com'
+                }
+              </code>
+            </pre>
+          </div>
+        )
       ) : (
         <div>
           <p>{t('Allowed website origins')}</p>

@@ -621,6 +621,21 @@ async function publicEventMetadata(
   return { ...page, ...(branding && { branding }), ...(recurrence && { recurrence }) }
 }
 
+/** Match public booking semantics, including hidden events accessible by direct link. */
+export async function publicBookingOrganization(
+  db: Db,
+  bookingPath: string,
+  scimResourcesEnabled: boolean,
+) {
+  const [, first, second, third] = bookingPath.split('/')
+  if (!first || !second) return
+  const event =
+    first === 'team' && third
+      ? await findPublicTeamEventType(db, second, third, { scimResourcesEnabled })
+      : await findPublicEventType(db, first, second, { scimResourcesEnabled })
+  return event?.organizationId
+}
+
 export interface PublicEventOgImage {
   title: string
   durationMinutes: number

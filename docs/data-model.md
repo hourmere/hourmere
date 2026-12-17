@@ -375,6 +375,16 @@ expired windows in bounded batches every minute. Cloud API keys and MCP OAuth
 consents share the credential organization's window when a plan is assigned.
 Browser sessions and anonymous traffic do not consume it.
 
+### Organization embed origins
+
+Migration `0219_organization_embed_origins.sql` adds one optional row per organization,
+with a cascading foreign key to `auth.organization` and an ordered array of at most
+32 distinct origins. No existing space is backfilled. A missing or empty row denies
+embedding for assigned Cloud spaces. Writes lock the active organization before reading
+the policy and replace the array and append the audit event atomically. A public Cloud
+embed resolves the booking owner and reads policy and list in one repeatable-read
+snapshot. See [website embed controls](entitlements.md#website-embed-controls).
+
 ### Organization branding
 
 Migration `0063_organization_branding.sql` adds `organization_branding`, keyed by organization, with nullable
