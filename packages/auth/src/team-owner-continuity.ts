@@ -1,5 +1,5 @@
 import type { Db } from '@hourmere/db'
-import { scimSuspended } from '@hourmere/db/scim-suspension'
+import { memberSuspended } from '@hourmere/db/scim-suspension'
 import { MemberDepartureOwnerRequiredError } from './member-departure.ts'
 import { teamRoles } from './team-management.ts'
 
@@ -7,14 +7,16 @@ import { teamRoles } from './team-management.ts'
 export async function assertTeamOwnerRemains(
   db: Db,
   organizationId: string,
-  departingUserId: string,
+  departingUserId?: string,
 ): Promise<void> {
   const others = await db
     .selectFrom('auth.member')
     .select('role')
     .where('organizationId', '=', organizationId)
-    .where('userId', '!=', departingUserId)
-    .where((eb) => eb.not(scimSuspended(organizationId, eb.ref('userId'), true)))
+    .$if(departingUserId !== undefined, (query) =>
+      query.where('userId', '!=', departingUserId as string),
+    )
+    .where((eb) => eb.not(memberSuspended(organizationId, eb.ref('userId'))))
     .where((eb) =>
       eb.exists(
         eb

@@ -99,7 +99,7 @@ const STORAGE_NAMES = new RegExp(
 // The modules that own workflow data access, including guarded definition and history reads.
 // Deletion retires pending runs; capture writes enrollments, runs, claims and skip history.
 const DATA_ACCESS = [
-  'apps/server/src/account-deletion.ts',
+  'apps/server/src/team-deletion-unpublish.ts',
   'apps/server/src/deletion-dispatch.ts',
   'packages/workflows/src/reads.ts',
   'packages/workflows/src/creates.ts',
@@ -689,7 +689,7 @@ describe('booking workflow operator setting and published operations', () => {
       const source = readFileSync(new URL(file, root), 'utf8')
       if (
         file === 'apps/server/src/deletion-dispatch.ts' ||
-        file === 'apps/server/src/account-deletion.ts'
+        file === 'apps/server/src/team-deletion-unpublish.ts'
       ) {
         const allowed = file.endsWith('/deletion-dispatch.ts')
           ? 'workflow_runs'

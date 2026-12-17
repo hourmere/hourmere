@@ -487,10 +487,18 @@ async function stageSamlCompletion(
         .forShare()
         .executeTakeFirst()
     }
+    const stepUp = ceremony?.kind === 'step_up'
     const local =
       actor &&
-      (await lockOidcLinkActor(trx, organizationId, actor, scimResourcesEnabled, scimEnrollment))
-    await lockOidcProvider(trx, provider, true, 'saml')
+      (await lockOidcLinkActor(
+        trx,
+        organizationId,
+        actor,
+        scimResourcesEnabled,
+        scimEnrollment,
+        stepUp,
+      ))
+    await lockOidcProvider(trx, provider, true, 'saml', stepUp)
     const correlated = correlatedSamlRequest(
       trx,
       provider,

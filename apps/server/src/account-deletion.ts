@@ -5,7 +5,7 @@ import {
   MemberDepartureOwnerRequiredError,
   revokeAccountAccess,
 } from '@hourmere/auth'
-import { type Database, type Db, type DeletionRequests, setRoutingTargetHealth } from '@hourmere/db'
+import type { Database, Db, DeletionRequests } from '@hourmere/db'
 import {
   type BookingNotifier,
   cancelDeletionBookings,
@@ -15,14 +15,14 @@ import {
 import { type Selectable, sql, type Transaction } from 'kysely'
 import {
   type DeletionQueue,
-  deadlines,
   digest,
-  estimatedDeadlines,
   queueDeletionMail,
   signature,
   warning,
 } from './account-deletion-mail.ts'
+import { createDeletionRequest, estimatedDeadlines, receipt } from './deletion-lifecycle.ts'
 import { cancelDeletionProviderCleanup, disconnectDeletionProviders } from './deletion-providers.ts'
+import { unpublishConfiguration } from './team-deletion-unpublish.ts'
 
 type Trx = Transaction<Database>
 type Session = { id: string; userId: string; impersonatedBy?: string | null }
@@ -340,69 +340,6 @@ async function proofTarget(deps: AccountDeletionDeps, code: string, action: stri
   return proof
 }
 
-async function unpublish(trx: Trx, locked: Locked, request: Request) {
-  const {
-    user: { id: userId },
-    personalOrganizationId: personal,
-  } = locked
-  const { generation, requested_at: at } = request
-  const { rows: events } = await sql<{ id: string; organization_id: string }>`
-   SELECT e.id,e.organization_id FROM event_types e
-   WHERE e.deleted_at IS NULL AND (e.organization_id=${personal}::uuid OR e.owner_user_id=${userId}
-    OR EXISTS (SELECT FROM event_type_hosts h WHERE h.event_type_id=e.id AND h.user_id=${userId}))
-   ORDER BY e.id FOR UPDATE`.execute(trx)
-  const ids = events.map((e) => e.id)
-  await sql`UPDATE event_types SET is_active=false,updated_at=${at} WHERE id=ANY(${ids}::uuid[]) AND is_active`.execute(
-    trx,
-  )
-  for (const org of new Set(events.map((e) => e.organization_id))) {
-    await setRoutingTargetHealth(
-      trx,
-      org,
-      events
-        .filter((e) => e.organization_id === org)
-        .map((e) => ({ eventTypeId: e.id, health: 'unavailable' })),
-      at,
-    )
-  }
-  await sql`UPDATE one_time_booking_links SET state='revoked',revoked_at=${at}
-   WHERE state='active' AND (organization_id=${personal}::uuid OR event_type_id=ANY(${ids}::uuid[]))`.execute(
-    trx,
-  )
-  await sql`INSERT INTO deletion_work(generation,kind,target_id,completed_at)
-   SELECT ${generation},'poll_disabled',id::text,${at} FROM meeting_polls WHERE organization_id=${personal}::uuid OR event_type_id=ANY(${ids}::uuid[])`.execute(
-    trx,
-  )
-  if (!personal) return
-  await trx
-    .updateTable('routing_forms')
-    .set({ enabled: false })
-    .where('organization_id', '=', personal)
-    .where('enabled', '=', true)
-    .execute()
-  await trx
-    .updateTable('workflow_definitions')
-    .set({ enabled: false })
-    .where('organization_id', '=', personal)
-    .where('enabled', '=', true)
-    .execute()
-  await trx
-    .updateTable('webhooks')
-    .set({ is_active: false })
-    .where('organization_id', '=', personal)
-    .where('is_active', '=', true)
-    .execute()
-}
-
-function receipt(request: Request) {
-  return {
-    receipt: request.receipt,
-    state: request.state,
-    requestedAt: request.requested_at.toISOString(),
-    ...deadlines(request),
-  }
-}
-
 export async function confirmDeletion(
   deps: AccountDeletionDeps,
   headers: Headers,
@@ -445,20 +382,7 @@ export async function confirmDeletion(
       .forUpdate()
       .executeTakeFirstOrThrow()
     await liveSession(trx, session)
-    const request = await trx
-      .insertInto('deletion_requests')
-      .columns([
-        'scope',
-        'subject_id',
-        'requested_by',
-        'requested_at',
-        'cancel_before',
-        'purge_before',
-      ])
-      .expression(sql`SELECT 'account',${userId},${userId},t,t+interval '672 hours',t+interval '720 hours'
-    FROM (SELECT date_trunc('milliseconds',clock_timestamp()) AS t) instant`)
-      .returningAll()
-      .executeTakeFirstOrThrow()
+    const request = await createDeletionRequest(trx, 'account', userId, userId)
     const generation = request.generation
     const consumed = await trx
       .updateTable('deletion_proofs')
@@ -502,7 +426,13 @@ export async function confirmDeletion(
         })),
       ])
       .execute()
-    await unpublish(trx, locked, request)
+    await unpublishConfiguration(
+      trx,
+      personalOrganizationId,
+      generation,
+      request.requested_at,
+      userId,
+    )
     const context = {
       generation,
       userId,
@@ -569,11 +499,15 @@ export async function cancelDeletion(deps: AccountDeletionDeps, code: string) {
   })
 }
 
-export async function deletionStatus(db: Db, id: string) {
+export async function deletionStatus(
+  db: Db,
+  id: string,
+  scope: 'account' | 'organization' = 'account',
+) {
   const request = await db
     .selectFrom('deletion_requests')
     .selectAll()
-    .where('scope', '=', 'account')
+    .where('scope', '=', scope)
     .where('receipt', '=', id)
     .executeTakeFirst()
   if (!request) throw denied()

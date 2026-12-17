@@ -29,6 +29,7 @@ import {
   type ScimClaimBinding,
   scimClaimBinding,
 } from './sso-scim-claim.ts'
+import { teamRecoveryReceipt } from './team-deletion-sso.ts'
 
 export { LINK_SSO_ACCOUNT }
 export const OIDC_COMPLETE_LINK = 'oidcCompleteLink'
@@ -43,6 +44,7 @@ export async function lockOidcLinkActor(
   actor: OidcTestActor,
   scimResourcesEnabled = false,
   lockTeamForClaim = false,
+  samlStepUp = false,
 ) {
   const user = await trx
     .selectFrom('auth.user')
@@ -58,12 +60,17 @@ export async function lockOidcLinkActor(
     : team.forShare()
   ).executeTakeFirst()
   if (!organization) throw new OidcAttemptRefused()
+  // A signed SAML step-up can be staged without active selection only for
+  // a pending team's recovery owner. Completion checks the exact bound proof.
+  const recovering = samlStepUp && !!(await teamRecoveryReceipt(trx, organizationId, user.id))
   const member = await trx
     .selectFrom('auth.member')
     .select(['id', 'role'])
     .where('organizationId', '=', organizationId)
     .where('userId', '=', user.id)
-    .where((eb) => eb.not(scimSuspended(organizationId, user.id, scimResourcesEnabled)))
+    .$if(!recovering, (q) =>
+      q.where((eb) => eb.not(scimSuspended(organizationId, user.id, scimResourcesEnabled))),
+    )
     .forShare()
     .executeTakeFirst()
   if (!member) throw new OidcAttemptRefused()
@@ -73,7 +80,9 @@ export async function lockOidcLinkActor(
     .select('sign_in_source')
     .where('id', '=', actor.id)
     .where('userId', '=', user.id)
-    .where(sql<string>`lower("activeOrganizationId")`, '=', organizationId)
+    .$if(!recovering, (q) =>
+      q.where(sql<string>`lower("activeOrganizationId")`, '=', organizationId),
+    )
     .forShare()
     .executeTakeFirst()
   if (!session) throw new OidcAttemptRefused()

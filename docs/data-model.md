@@ -622,8 +622,8 @@ reruns cannot restore erased targets. See the [0060 rollout note](../packages/db
   demotion take the same organization row write lock before checking current owner role
   tokens and writing the membership. Native and REST management paths share this rule.
   Owners cannot be demoted or administratively removed; only their own safe departure
-  is allowed. Team deletion and ownership transfer are unavailable at launch; rejected
-  deletion requests cannot cascade into booking history.
+  is allowed. Native team deletion remains closed. The separate owner-confirmed flow records a
+  pending request without cascading into booking history.
 - **Native team creation and joining commit together.** Better Auth's organization,
   creator-owner membership and session activation use one PostgreSQL transaction.
   Invitation acceptance likewise commits its accepted status, membership and session
@@ -3071,3 +3071,21 @@ cleanup and records unresolved copies on failure or expiry. Recovery invalidates
 grants and leaves publications disabled. Committed private cancellation notices continue
 through the notification outbox, even after recovery. Uncertain payments remain separate
 reconciliation work. The purge intent has no consumer in this release.
+
+## Pending team deletion
+
+Migration `0216_team_deletion.sql` binds each eligible recovery to the original owner
+and membership IDs in `team_deletion_owners`. Account work keeps its existing
+`linked_team` intent, with a generated foreign key to the exact team generation.
+The actor, organization, memberships, policy, linked requests and browser session
+serialize approval and recovery. Read the barrier in a separate statement after
+waiting for the team lock. Recovery counts only live owners and, where required,
+a live accepted SSO recovery owner. It clears only its own barrier.
+
+The organization retains its case-folded slug and domain claims. Release the slug
+under the folded advisory lock when deleting the purging root. Existing rename
+reservations keep their deadlines. Revoked grants, invitations and SCIM tokens stay
+inactive. Only a request-bound challenge can step up with SSO during suspension.
+Reopening requires a new sign-in to select the team and explicit republication.
+Each member notice has an opaque work key. Delivery clears the temporary membership
+reference. The private receipt contains neither member identities nor addresses.

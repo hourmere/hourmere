@@ -1,6 +1,6 @@
 import type { Database, Db } from '@hourmere/db'
 import { auditActor, writeSsoAuditEvent } from '@hourmere/db/audit'
-import { scimSuspended } from '@hourmere/db/scim-suspension'
+import { memberSuspended, scimSuspended } from '@hourmere/db/scim-suspension'
 import { sql, type Transaction } from 'kysely'
 import { jsonArrayFrom } from 'kysely/helpers/postgres'
 import type { Principal } from './caller.ts'
@@ -18,7 +18,7 @@ export const ssoRecoveryOwner = sql<boolean>`EXISTS (
   SELECT 1 FROM sso_recovery_owners WHERE member_id = "member".id
 )`.as('recoveryOwner')
 
-function currentRecoveryOwners(db: Db) {
+function currentRecoveryOwners(db: Db, proposedLiveTeam = false) {
   return db
     .selectFrom('sso_recovery_owners as recovery')
     .innerJoin('auth.member as member', (join) =>
@@ -30,7 +30,11 @@ function currentRecoveryOwners(db: Db) {
     .innerJoin('auth.user as account', 'account.id', 'member.userId')
     .where('account.emailVerified', '=', true)
     .where((eb) =>
-      eb.not(scimSuspended(eb.ref('member.organizationId'), eb.ref('member.userId'), true)),
+      eb.not(
+        proposedLiveTeam
+          ? memberSuspended(eb.ref('member.organizationId'), eb.ref('member.userId'))
+          : scimSuspended(eb.ref('member.organizationId'), eb.ref('member.userId'), true),
+      ),
     )
     .where(sql<boolean>`'owner' = ANY (
       SELECT btrim(token) FROM unnest(string_to_array("member".role, ',')) AS roles(token)
@@ -86,10 +90,12 @@ export function currentSsoRecoveryOwner(db: Db, organizationId: string, userId?:
     .executeTakeFirst()
 }
 
-export async function hasOtherSsoRecoveryOwner(db: Db, organizationId: string, userId: string) {
+export async function hasOtherSsoRecoveryOwner(db: Db, organizationId: string, userId?: string) {
   return Boolean(
-    await recoveryOwnersInOrganization(db, organizationId)
-      .where('recovery.user_id', '!=', userId)
+    await currentRecoveryOwners(db, true)
+      .select('recovery.member_id')
+      .where('recovery.organization_id', '=', organizationId)
+      .$if(userId !== undefined, (query) => query.where('recovery.user_id', '!=', userId as string))
       .limit(1)
       .executeTakeFirst(),
   )

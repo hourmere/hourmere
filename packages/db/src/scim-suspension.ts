@@ -197,9 +197,7 @@ export function scimManagedMember(
 }
 
 /**
- * Embed the live team suspension and account-wide deletion barrier in an
- * existing membership or host-eligibility statement. Recovery clears only the
- * latter so any independent directory restriction continues to apply.
+ * Ordinary team membership and host-eligibility checks include both barriers.
  *
  * Turning off SCIM resources stops directory writes. Both kinds of persisted suspension
  * must still restrict access. Existing callers also pass their SCIM capability here.
@@ -208,6 +206,18 @@ export function scimSuspended(
   organizationId: Expression<string> | string,
   userId: Expression<string> | string,
   _managedChildren: boolean,
+) {
+  return sql<boolean>`(${memberSuspended(organizationId, userId)} OR EXISTS (
+    SELECT 1 FROM deletion_barriers AS team_barrier
+    WHERE team_barrier.scope = 'organization' AND team_barrier.subject_id = ${organizationId}::uuid::text
+  ))`
+}
+
+/** Ownership continuity and recovery evaluate the proposed live team. Neither
+ * may count a suspended member or an account that is itself being deleted. */
+export function memberSuspended(
+  organizationId: Expression<string> | string,
+  userId: Expression<string> | string,
 ) {
   const suspended = sql<boolean>`CASE WHEN EXISTS (
     SELECT 1 FROM scim_membership_blocks AS block
