@@ -52,7 +52,7 @@ export const branding = {
   // Organization embed origins.
   'Booking embeds': '嵌入预约页面',
   'Could not load embedding settings.': '无法加载嵌入设置。',
-  'The instance limit for this space is {max}.': '此实例为该空间设置的来源上限为 {max} 个。',
+  'The instance limit for this space is {max}.': '此实例允许该空间最多添加{max}个来源。',
   'Enter one approved origin per line, such as https://example.com. Saving replaces the entire list. An empty list blocks all embeds.':
     '每行输入一个已获批准的来源，例如 https://example.com。保存会替换整个列表。留空并保存即可禁止所有嵌入。',
   'Enter exact HTTPS origins without paths or wildcards. HTTP is allowed only on loopback addresses.':
