@@ -17,6 +17,7 @@ import { organization } from 'better-auth/plugins/organization'
 import type { GoogleOptions, MicrosoftOptions } from 'better-auth/social-providers'
 import pg from 'pg'
 import { parse } from 'pg-connection-string'
+import { activePersonalOrganization } from './account-access.ts'
 import { API_KEY_RATE_LIMIT, apiKeyDelegationSummaries, nativeApiKey } from './api-keys.ts'
 import { authAuditRecords } from './audit.ts'
 import { AUTH_SESSION_LIFETIME_SECONDS } from './browser-session.ts'
@@ -41,6 +42,7 @@ import { createTeamRolePolicy, teamMembershipLimit } from './team-role-policy.ts
 import { ssoHardOff, ssoRetained, type TeamSsoCapabilities, withScimResources } from './team-sso.ts'
 import { nativeTeamSso } from './team-sso-native.ts'
 
+export { revokeAccountAccess } from './account-access.ts'
 export { type ApiKeyScope, parsePersistedApiKeyMetadata } from './api-key-metadata.ts'
 export {
   API_KEY_CLI_OPERATIONS,
@@ -191,6 +193,7 @@ export {
   type TeamMemberRemoval,
   type TeamMemberRemovalInput,
 } from './team-member-removal.ts'
+export { assertTeamOwnerRemains } from './team-owner-continuity.ts'
 export {
   lockTeamInvitationAcceptance,
   teamMembershipLimit,
@@ -564,12 +567,14 @@ export function createAuth({
                   ? provider
                   : 'unknown'
             const organizationId = session.activeOrganizationId
+            const sessionDb = teamRolePolicy.transaction() ?? db
+            if (organizationId) await activePersonalOrganization(sessionDb, session.userId)
             return {
               data: {
                 signInSource,
                 activeOrganizationId:
                   organizationId ||
-                  (await ensurePersonalOrganization(db, session.userId, cloudDefaultPlan)),
+                  (await ensurePersonalOrganization(sessionDb, session.userId, cloudDefaultPlan)),
               },
             }
           },
@@ -753,6 +758,7 @@ export {
 export {
   advanceSsoRecoveryRevision,
   currentSsoRecoveryOwner,
+  hasOtherSsoRecoveryOwner,
   removeSsoRecoveryOwner,
   SsoRecoveryRequiredError,
   type SsoRecoveryTeam,

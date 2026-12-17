@@ -17,6 +17,7 @@ import {
 } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
 import { type AuditEvent, writeAuditEvent } from '@hourmere/db/audit'
+import { scimSuspended } from '@hourmere/db/scim-suspension'
 import { sql } from 'kysely'
 import type { ScimReply, ScimResourceHandler, ScimResourceRequest } from './scim.ts'
 import { scimUnfinishedClaimsForMailbox } from './scim-claim-conflicts.ts'
@@ -132,6 +133,9 @@ async function create(
               sql<boolean>`'owner' = ANY (SELECT btrim(token) FROM unnest(string_to_array(auth.member.role, ',')) AS token)`,
             )
             .where('auth.user.emailVerified', '=', true)
+            .where((eb) =>
+              eb.not(scimSuspended(principal.organizationId, eb.ref('auth.member.userId'), true)),
+            )
             .orderBy('auth.member.createdAt')
             .orderBy('auth.member.id')
             .executeTakeFirst()

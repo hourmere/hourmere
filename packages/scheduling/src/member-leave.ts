@@ -15,6 +15,7 @@ import type { EntitlementPlan } from '@hourmere/core/entitlements'
 import type { Database } from '@hourmere/db'
 import { auditActor, writeAuditEvent } from '@hourmere/db/audit'
 import { retirePendingOwnershipTransfer } from '@hourmere/db/ownership-transfer'
+import { scimSuspended } from '@hourmere/db/scim-suspension'
 import {
   checkTeamWriteBeforeAuthorityChange,
   checkTeamWriteDeadline,
@@ -98,6 +99,16 @@ export async function leaveTeamMember(
           .select('role')
           .where('organizationId', '=', actor.organizationId)
           .where('userId', '!=', actor.userId)
+          .where((eb) => eb.not(scimSuspended(actor.organizationId, eb.ref('userId'), true)))
+          .where((eb) =>
+            eb.exists(
+              eb
+                .selectFrom('auth.user')
+                .select('id')
+                .whereRef('auth.user.id', '=', 'auth.member.userId')
+                .where('emailVerified', '=', true),
+            ),
+          )
           .execute()
         if (!otherMembers.some((member) => teamRoles(member.role).includes('owner'))) {
           throw new MemberDepartureOwnerRequiredError()

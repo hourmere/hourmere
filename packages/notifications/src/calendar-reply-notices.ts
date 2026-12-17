@@ -1,5 +1,6 @@
 import { interfaceLanguage } from '@hourmere/core/language'
 import {
+  bookingDispatchBlocked,
   type CalendarReplyTransition,
   type CaptureCalendarReplyTransition,
   type Db,
@@ -250,7 +251,12 @@ export function calendarReplyNoticeJob({
             if (await notificationEmailBudget(trx, limits, receipt, false, now, recipient.email))
               return
             const current = await currentRecipient(trx, notice, id, user_id, scimResourcesEnabled)
-            if (!current || current.email !== recipient.email) return
+            if (
+              !current ||
+              current.email !== recipient.email ||
+              (await bookingDispatchBlocked(trx, notice.bookingId))
+            )
+              return
             signal.throwIfAborted()
             await mailer.send(
               calendarReplyEmail({

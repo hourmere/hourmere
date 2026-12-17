@@ -130,6 +130,7 @@ function serviceCopy(
     MemberDepartureBlockedError,
     MemberDepartureOwnerRequiredError,
     teamRoles,
+    scimSuspended,
     DomainError,
     getTeamMemberDepartureImpact,
     ...management,
@@ -1081,8 +1082,8 @@ describe.skipIf(!serverUrl)('safe team departure through HTTP', () => {
           "const ownerSnapshot = await trx.selectFrom('auth.member').select('role').where('organizationId', '=', input.teamId).where('userId', '!=', principal.user.id).execute()\n      const actor = await checkTeamManagementAccess(",
         ],
         [
-          "const otherMembers = await trx\n          .selectFrom('auth.member')\n          .select('role')\n          .where('organizationId', '=', actor.organizationId)\n          .where('userId', '!=', actor.userId)\n          .execute()",
-          'const otherMembers = ownerSnapshot',
+          "if (!otherMembers.some((member) => teamRoles(member.role).includes('owner')))",
+          "if (!ownerSnapshot.some((member) => teamRoles(member.role).includes('owner')))",
         ],
       ])
       await expect(verifyOwnerRace([entry, entry], copy)).rejects.toThrow(

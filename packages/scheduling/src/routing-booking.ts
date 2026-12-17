@@ -186,6 +186,9 @@ export async function findRoutingBookingReceipt(
     .where('r.token_hash', '=', tokenDigest)
     .where('r.consumed_booking_id', 'is', null)
     .where('r.expires_at', '>', routingReceiptCheckedAt(ctx.receiptNow))
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='organization' AND subject_id=f.organization_id::text)`,
+    )
     .where('f.enabled', '=', true)
     .where('f.archived_at', 'is', null)
     .executeTakeFirst()

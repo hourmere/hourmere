@@ -3,6 +3,7 @@ import { decryptCredential } from '@hourmere/calendars'
 import { createDb, type Db } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import emailWorker from '../../../../tools/calendar-reply-email-worker/src/index.ts'
 import { createApp } from '../app.ts'
 import { CALENDAR_REPLIES_PATH, type CalendarReplyIngressDeps } from './calendar-replies.ts'
 
@@ -125,6 +126,38 @@ describe.skipIf(!databaseUrl)('calendar replies adapter transport', () => {
       .where('delivery_key', '=', deliveryKey)
       .executeTakeFirst()
   }
+
+  it('accepts the reference Email Worker delivery without rewriting MIME or SMTP addresses', async () => {
+    const ingress = app({ now: Date.now })
+    const url = `https://hourmere.invalid${CALENDAR_REPLIES_PATH}`
+    const from = 'Guest@Sender.test'
+    const send = vi.fn(async (request: Request) =>
+      ingress.request(request, undefined, {
+        incoming: { socket: { remoteAddress: '192.0.2.1' } },
+      }),
+    )
+    vi.stubGlobal('fetch', send)
+    try {
+      await emailWorker.email(
+        { to: mailbox, from, rawSize: raw.length, raw: new Blob([raw]).stream() },
+        { HOURMERE_INGRESS_URL: url, CALENDAR_REPLY_INGRESS_SECRET: currentSecret },
+        {},
+      )
+      expect(send).toHaveBeenCalledTimes(1)
+      expect((await send.mock.results[0]?.value)?.status).toBe(202)
+      const id = send.mock.calls[0]?.[0].headers.get('Hourmere-Inbound-Delivery-Id')
+      const row = await receipt(id ?? '')
+      if (!row?.encrypted_payload) throw new Error('Missing delivery')
+      const aad = `calendar-reply-spool:v1:${row.delivery_key.toString('hex')}`
+      expect(JSON.parse(decryptCredential(encryptionKey, aad, row.encrypted_payload))).toEqual({
+        bodyBase64: raw.toString('base64'),
+        envelopeTo: mailbox,
+        envelopeFrom: from,
+      })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 
   it.each([
     ['current', currentSecret, ''],

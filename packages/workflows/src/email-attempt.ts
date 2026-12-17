@@ -415,6 +415,17 @@ export async function attemptWorkflowEmail(
 ) {
   const marked = await markWorkflowEmailAttempt(ctx, claim, recipientClaimId)
   if (typeof marked === 'string') return marked
-  const outcome = await sendWorkflowSmtpAttempt(ctx.mailer, marked.message)
+  // Deletion or lifecycle retirement may have revoked a leased run while
+  // this worker was between the committed marker and SMTP.
+  const live = await ctx.db
+    .selectFrom('workflow_runs')
+    .select('id')
+    .where('id', '=', claim.runId)
+    .where('state', '=', 'claimed')
+    .where('claim_token', '=', claim.token)
+    .executeTakeFirst()
+  const outcome = live
+    ? await sendWorkflowSmtpAttempt(ctx.mailer, marked.message)
+    : 'known_not_sent'
   return finishWorkflowEmailAttempt(ctx, claim, recipientClaimId, outcome)
 }

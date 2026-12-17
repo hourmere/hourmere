@@ -256,6 +256,9 @@ const schema = z
       ),
     ),
     SCIM_PROVISIONING_ENABLED: scimProvisioningEnabled,
+    ACCOUNT_DELETION_ENABLED: optional(
+      z.enum(['true', 'false'], { error: 'ACCOUNT_DELETION_ENABLED must be true, false or empty' }),
+    ).transform((value) => value === 'true'),
     TEAM_OWNERSHIP_TRANSFER_ENABLED: optional(
       z.enum(['true', 'false'], {
         error: 'TEAM_OWNERSHIP_TRANSFER_ENABLED must be true, false or empty',

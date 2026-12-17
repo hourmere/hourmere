@@ -41,7 +41,7 @@ describe.skipIf(!databaseUrl)('Cloud organization provisioning', () => {
     }
   })
 
-  async function signIn(mode: string) {
+  async function signIn(mode: string, email = `${randomUUID()}@example.test`) {
     const config = loadConfig(environment(mode))
     const unexpected = async (): Promise<never> => {
       throw new Error('Unexpected mail or queue call')
@@ -68,7 +68,6 @@ describe.skipIf(!databaseUrl)('Cloud organization provisioning', () => {
         query = new URL(url).hash.slice(1)
       },
     })
-    const email = `${randomUUID()}@example.test`
     await auth.api.signInMagicLink({
       body: { email, callbackURL: '/' },
       headers: new Headers({ origin }),
@@ -141,6 +140,28 @@ describe.skipIf(!databaseUrl)('Cloud organization provisioning', () => {
       }
     },
   )
+
+  it('provisions the Cloud default when sign-in repairs a missing personal space', async () => {
+    const user = await db
+      .insertInto('auth.user')
+      .values({ name: 'Legacy', email: `${randomUUID()}@example.test`, emailVerified: true })
+      .returning(['id', 'email'])
+      .executeTakeFirstOrThrow()
+    const { personal } = await signIn('cloud', user.email)
+    expect(personal.user_id).toBe(user.id)
+    expect(
+      await db
+        .selectFrom('organization_entitlements as e')
+        .innerJoin(
+          'organization_entitlement_history as h',
+          'h.organization_id',
+          'e.organization_id',
+        )
+        .select(['e.plan', 'e.revision', 'h.reason'])
+        .where('e.organization_id', '=', personal.organization_id)
+        .execute(),
+    ).toEqual([{ plan: 'pro', revision: 1, reason: 'CLOUD_DEFAULT_PLAN' }])
+  })
 
   it('rolls back personal and team creation if the history write fails', async () => {
     const { auth, personal } = await signIn('cloud')

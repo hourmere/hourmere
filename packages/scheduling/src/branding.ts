@@ -3,6 +3,7 @@ import { brandContrast } from '@hourmere/core'
 import type { Db } from '@hourmere/db'
 import { auditActor, writeAuditEvent } from '@hourmere/db/audit'
 import { teamWriteTransaction } from '@hourmere/db/team-write'
+import { sql } from 'kysely'
 import sharp from 'sharp'
 import { z } from 'zod'
 import type { ServiceContext } from './context.ts'
@@ -308,6 +309,17 @@ export async function getPublicBrandPrimaryColor(db: Db, organizationId: string)
   return publicPrimaryColor(row?.brand_primary_color ?? null)
 }
 
+// Recovery alone must not restore a personal page or a previously shared logo URL.
+export function personalPagePublished(user: 'p.user_id' | 'po.user_id') {
+  const id = sql.ref(user)
+  return sql<boolean>`NOT EXISTS (
+    SELECT FROM deletion_work w WHERE w.kind='profile_unpublished' AND w.target_id=${id}::text
+  ) OR EXISTS (
+    SELECT FROM personal_organizations space JOIN event_types e ON e.organization_id=space.organization_id
+    WHERE space.user_id=${id} AND e.is_active AND e.deleted_at IS NULL AND NOT e.is_hidden
+  )`
+}
+
 async function readBranding(db: Db, organizationId: string) {
   const row = await db
     .selectFrom('organization_branding as b')
@@ -328,6 +340,10 @@ async function readBranding(db: Db, organizationId: string) {
       'u.name as user_name',
       'p.handle',
     ])
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='organization' AND subject_id=b.organization_id::text)`,
+    )
+    .where(sql<boolean>`(${personalPagePublished('po.user_id')})`)
     .where('b.organization_id', '=', organizationId)
     .executeTakeFirst()
   if (!row) return undefined

@@ -20,7 +20,13 @@ export type BookingEvent =
     }
   /** `bookingId` is the new booking, the one that replaced the old. */
   | { type: 'rescheduled'; bookingId: string; start: Temporal.Instant }
-  | { type: 'cancelled'; bookingId: string; seriesAction?: 'bulk_cancel'; handoff?: 'source' }
+  | {
+      type: 'cancelled'
+      bookingId: string
+      seriesAction?: 'bulk_cancel'
+      handoff?: 'source'
+      deletionGeneration?: string
+    }
   | { type: 'reschedule_requested'; bookingId: string; requestId: string }
   | { type: 'reschedule_request_expired'; bookingId: string; requestId: string }
 

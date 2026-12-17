@@ -99,6 +99,8 @@ const STORAGE_NAMES = new RegExp(
 // The modules that own workflow data access, including guarded definition and history reads.
 // Deletion retires pending runs; capture writes enrollments, runs, claims and skip history.
 const DATA_ACCESS = [
+  'apps/server/src/account-deletion.ts',
+  'apps/server/src/deletion-dispatch.ts',
   'packages/workflows/src/reads.ts',
   'packages/workflows/src/creates.ts',
   'packages/workflows/src/updates.ts',
@@ -685,7 +687,17 @@ describe('booking workflow operator setting and published operations', () => {
     expect(executionNames.test('selectFrom("workflow_runs")')).toBe(true)
     for (const file of DATA_ACCESS) {
       const source = readFileSync(new URL(file, root), 'utf8')
-      if (file === 'packages/workflows/src/reads.ts') {
+      if (
+        file === 'apps/server/src/deletion-dispatch.ts' ||
+        file === 'apps/server/src/account-deletion.ts'
+      ) {
+        const allowed = file.endsWith('/deletion-dispatch.ts')
+          ? 'workflow_runs'
+          : 'workflow_definitions'
+        expect(source).toContain(allowed)
+        for (const table of STORAGE_TABLES.filter((name) => name !== allowed))
+          expect(source).not.toMatch(new RegExp(`\\b(?:${table}|${rowType(table)})\\b`, 'i'))
+      } else if (file === 'packages/workflows/src/reads.ts') {
         expect(source).toContain('workflow_run_history')
         for (const table of STORAGE_TABLES.filter(
           (table) => ![...DEFINITION_TABLES, 'workflow_run_history'].includes(table),

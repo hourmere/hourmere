@@ -204,6 +204,7 @@ function isSsoTrustPath(path: string, method: string): boolean {
     /^\/api\/v1\/scim\/team-mappings(?:\/|$)/i.test(path) ||
     /^\/api\/v1\/organizations\/[^/]+\/provisioning\/sso-binding\/?$/i.test(path) ||
     /^\/api\/v1\/organizations\/[^/]+\/provisioning\/users\/[^/]+\/renew-claim\/?$/i.test(path) ||
+    /^\/api\/v1\/account\/deletion(?:\/|$)/i.test(path) ||
     /^\/api\/v1\/teams\/[^/]+\/ownership-transfer(?:\/|$)/i.test(path) ||
     /^\/api\/auth\/(?:sign-in\/sso|sso\/(?:callback|oidc\/complete|saml2\/(?:complete|sp\/(?:acs|metadata))))(?:\/|$)/i.test(
       path,

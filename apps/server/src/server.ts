@@ -140,10 +140,13 @@ import {
   workflowJobs,
 } from '@hourmere/workflows'
 import { sql } from 'kysely'
+import type { AccountDeletionDeps } from './account-deletion.ts'
+import { accountDeletionMailJob, type DeletionQueue } from './account-deletion-mail.ts'
 import { type AppDeps, createApp } from './app.ts'
 import { calendarReplySpoolEncryptionKey } from './calendar-reply-spool-codec.ts'
 import { CALENDAR_REPLY_WORKER_JOB, calendarReplyWorkerJob } from './calendar-reply-worker.ts'
 import { type Config, loadConfig } from './config.ts'
+import { deletionProviderCleanupJob } from './deletion-provider-job.ts'
 import {
   DEPARTURE_HANDOFF_RUN_RECOVERY_JOB,
   departureHandoffRunJobs,
@@ -183,6 +186,7 @@ import {
   ownershipTransferNoticeJob,
 } from './ownership-transfer-notices.ts'
 import { paymentRefundJob } from './payment-refund-job.ts'
+import { accountDeletionRoutes } from './routes/account-deletion.ts'
 import { analyticsRoutes } from './routes/analytics.ts'
 import { auditLogRoutes } from './routes/audit-log.ts'
 import { availabilityTroubleshootingRoutes } from './routes/availability-troubleshooting.ts'
@@ -342,6 +346,7 @@ export function productRoutes({
   routingSecret,
   routingBookingReceiptNow,
   departureHandoffs,
+  accountDeletion,
   ownershipTransfer,
   workflowRunCursorSecret,
   workflowsEnabled,
@@ -391,6 +396,7 @@ export function productRoutes({
   routingBookingReceiptNow?: () => Temporal.Instant
   /** The running server supplies this only when the operator enables departure handoffs. */
   departureHandoffs?: DepartureHandoffs
+  accountDeletion?: AccountDeletionDeps | undefined
   ownershipTransfer?: OwnershipTransferDeps | undefined
   successRedirectAllowIpHosts?: boolean
   successRedirectPolicy?: ServiceContext['successRedirectPolicy']
@@ -448,6 +454,7 @@ export function productRoutes({
       ...(customRolesEnabled && { customRolesDb: db }),
       socialProviders,
       scimProvisioningEnabled,
+      accountDeletionEnabled: accountDeletion !== undefined,
       teamOwnershipTransferEnabled: ownershipTransfer !== undefined,
       automaticMeet,
       smsRemindersAvailable,
@@ -667,6 +674,7 @@ export function productRoutes({
       cloudDefaultPlan,
       recordAdmissionRemoval: oidcEnabled || samlEnabled ? recordSsoAdmissionRemoval : undefined,
     }),
+    accountDeletionRoutes(accountDeletion),
     ownershipTransferRoutes(ownershipTransfer),
     analyticsRoutes({ db }),
     readinessRoutes({
@@ -902,6 +910,7 @@ export interface ProductionAppDeps extends RecurringBookingAdmissionDeps {
   enqueueBulkCancellation?: EnqueueBulkCancellation
   /** The job queue SSO mailbox proof emails are enqueued on. */
   mailboxProofQueue: MailboxProofQueue
+  deletionQueue?: DeletionQueue | undefined
   ownershipTransferNoticeQueue?: OwnershipTransferNoticeQueue | undefined
   scimMappingNotices: ScimMappingNoticeQueue
   ssoLinkRemovalQueue?: SsoLinkRemovalQueue | undefined
@@ -943,6 +952,7 @@ export function productionAppOptions({
   enqueueCalendarWritebackRecovery,
   enqueueBulkCancellation,
   mailboxProofQueue,
+  deletionQueue,
   ownershipTransferNoticeQueue,
   scimMappingNotices,
   ssoLinkRemovalQueue,
@@ -1101,6 +1111,18 @@ export function productionAppOptions({
       publicUrl: config.PUBLIC_URL,
       db,
       invitationMailLimits,
+      accountDeletion:
+        config.ACCOUNT_DELETION_ENABLED && deletionQueue
+          ? {
+              db,
+              secret: config.BETTER_AUTH_SECRET,
+              readSession: readSsoSession,
+              notify,
+              publicUrl: config.PUBLIC_URL,
+              queue: deletionQueue,
+              transferEnabled: ownershipTransfer !== undefined,
+            }
+          : undefined,
       ownershipTransfer,
       waitlistSecret: config.BETTER_AUTH_SECRET,
       paymentStatusSecret: config.BETTER_AUTH_SECRET,
@@ -1708,6 +1730,12 @@ async function start(
         publicUrl: config.PUBLIC_URL,
         mailer: noticeMailer,
       }),
+      accountDeletionMailJob(
+        db,
+        config.BETTER_AUTH_SECRET,
+        noticeMailer,
+        config.ACCOUNT_DELETION_ENABLED,
+      ),
       ownershipTransferNoticeJob({ db, publicUrl: config.PUBLIC_URL, mailer: noticeMailer }),
       calendarReplyNoticeJob({
         db,
@@ -1818,6 +1846,14 @@ async function start(
             ),
           ]
         : []),
+      deletionProviderCleanupJob({
+        db,
+        calendar: calendarDeps,
+        caldav: caldavWriteDeps,
+        zoom: zoomConference,
+        meetings: createZoomMeetingsClient(),
+        enabled: config.ACCOUNT_DELETION_ENABLED,
+      }),
       calendarSyncJob(calendarDeps),
       bookingCalendarJob(calendarDeps),
       bookingCalendarRecoveryJob(
@@ -1872,6 +1908,7 @@ async function start(
     await emailNotifier(trx, event, now)
     if (!('requestId' in event)) await calendarNotifier(trx, event)
     if (caldavCalendar && !('requestId' in event)) await caldavNotifier(trx, event)
+    if (event.type === 'cancelled' && event.deletionGeneration) return
     await webhookNotifier(trx, event, now)
     // Core notification intents precede workflow capture in the booking's transaction.
     await captureWorkflowBooking(trx, event, now, config.BETTER_AUTH_SECRET, { workflowsEnabled })
@@ -1999,6 +2036,7 @@ async function start(
             { singletonKey: connectionId, transaction: trx },
           ),
         mailboxProofQueue: jobs,
+        deletionQueue: jobs,
         ownershipTransferNoticeQueue: jobs,
         scimMappingNotices: jobs,
         ssoLinkRemovalQueue: jobs,

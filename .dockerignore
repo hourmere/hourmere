@@ -13,3 +13,4 @@ coverage
 tools/zapier-hourmere
 .claude
 tools/n8n-nodes-hourmere
+tools/calendar-reply-email-worker
