@@ -105,8 +105,8 @@ export const shared = {
   'This action is unavailable in this space. Check its features and limits.':
     '当前空间暂不支持此操作。请查看空间可用的功能和额度。',
   'Member limit for this space (including the owner) — {limit}. Invitations require an open seat.':
-    '当前空间最多可有 {limit} 名成员（含所有者）。有空余名额时才能邀请新成员。',
-  '{feature} — limit for this space: {limit}.': '{feature}在当前空间的上限为 {limit}。',
+    '当前空间最多可有{limit}名成员（含所有者）。有空余名额时才能邀请新成员。',
+  '{feature} — limit for this space: {limit}.': '{feature}在当前空间的上限为{limit}。',
   'Unavailable in this space — Team analytics.': '当前空间无法使用以下功能：团队分析。',
   'Unavailable in this space — Round robin.': '当前空间无法使用以下功能：轮询分配。',
   'Unavailable in this space — Collective.': '当前空间无法使用以下功能：集体会议。',
