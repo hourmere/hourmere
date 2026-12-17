@@ -1,12 +1,15 @@
 import { createHmac } from 'node:crypto'
-import type { Db, DeletionProofs, DeletionRequests } from '@hourmere/db'
+import type { Db, DeletionProofs } from '@hourmere/db'
 import { defineJob, type EnqueueOptions } from '@hourmere/jobs'
 import type { Mailer } from '@hourmere/mail'
 import { type Selectable, sql } from 'kysely'
 import { z } from 'zod'
+import { deadlines, estimatedDeadlines } from './deletion-lifecycle.ts'
+import { sendTeamNotice } from './team-deletion-mail.ts'
 
 const name = 'account-deletion-email'
 const payload = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('team'), id: z.uuid(), generation: z.uuid() }),
   z.strictObject({ kind: z.literal('challenge'), id: z.uuid() }),
   z.strictObject({ kind: z.enum(['pending', 'cancelled']), id: z.uuid() }),
 ])
@@ -37,9 +40,6 @@ export function signature(secret: string, p: Selectable<DeletionProofs>) {
     p.revision,
   )
 }
-export function deadlines(r: Pick<Selectable<DeletionRequests>, 'cancel_before' | 'purge_before'>) {
-  return { cancelBefore: r.cancel_before.toISOString(), purgeBefore: r.purge_before.toISOString() }
-}
 export function warning(
   zh: boolean,
   { cancelBefore, purgeBefore }: ReturnType<typeof deadlines>,
@@ -56,6 +56,7 @@ export function accountDeletionMailJob(db: Db, secret: string, mailer: Mailer, e
     payload,
     handler: async (notice, { signal }) => {
       if (!enabled) return
+      if (notice.kind === 'team') return sendTeamNotice(db, mailer, notice, signal)
       const proof =
         notice.kind === 'challenge'
           ? await db
@@ -156,9 +157,4 @@ export function accountDeletionMailJob(db: Db, secret: string, mailer: Mailer, e
       }
     },
   })
-}
-
-export function estimatedDeadlines(at: Date) {
-  const after = (hours: number) => new Date(at.getTime() + hours * 3600000).toISOString()
-  return { cancelBefore: after(672), purgeBefore: after(720) }
 }

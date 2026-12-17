@@ -10,6 +10,7 @@ import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { type SsoFixture, ssoFixture } from '../../../packages/db/src/sso-storage-fixtures.ts'
 import { disableSsoEnforcement, ssoOperatorRecoveryEmailJob } from './sso-operator-recovery.ts'
+import { waitBehindTeamDeletion } from './team-deletion-sso-fixtures.ts'
 
 const script = fileURLToPath(new URL('./sso-operator-recovery-cli.ts', import.meta.url))
 const execute = promisify(execFile)
@@ -188,6 +189,29 @@ describe.skipIf(!databaseUrl)('SSO operator recovery maintenance', () => {
         .where('organization_id', '=', organizationId)
         .execute(),
     ).toEqual([])
+  })
+
+  it('cannot downgrade recovery proof after waiting behind team deletion', async () => {
+    const client = await owned.pool.connect()
+    const team = await ssoFixture(client).finally(() => client.release())
+    const policy = await db
+      .insertInto('sso_policies')
+      .values({ organization_id: team.team, require_sso: true })
+      .returningAll()
+      .executeTakeFirstOrThrow()
+    const enqueue = vi.fn(async () => 'queued')
+    const disable = () => disableSsoEnforcement(db, { enqueue }, team.team)
+    const { result } = await waitBehindTeamDeletion(db, team, disable)
+    expect(result).toBe('unknown_team')
+    expect(await disable()).toBe('unknown_team')
+    expect(
+      await db
+        .selectFrom('sso_policies')
+        .selectAll()
+        .where('organization_id', '=', team.team)
+        .executeTakeFirst(),
+    ).toEqual(policy)
+    expect(enqueue).not.toHaveBeenCalled()
   })
 
   it('leaves a notice retryable when SMTP is unavailable', async () => {

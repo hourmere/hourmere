@@ -186,19 +186,28 @@ export async function lockOrganization(db: Db, id: string): Promise<void> {
       .executeTakeFirst()
     if (!user) throw new DomainError('not_found', 'event_type_not_found', 'No such event type')
   }
-  // Account deletion locks the personal owner for update first. This separate
-  // statement sees its committed barrier even if the user lock had to wait.
+  // Personal deletion already serialized on the owner above. A team can be
+  // deleted while THIS statement waits, so its snapshot cannot authorize a write.
   const row = await db
     .selectFrom('auth.organization')
     .select('id')
-    .select(
-      sql<boolean>`exists (select from deletion_barriers
-      where scope='organization' and subject_id="auth"."organization".id::text)`.as('blocked'),
-    )
     .where('id', '=', id)
+    .$if(!!personal, (query) =>
+      query.where(sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers
+        WHERE scope='organization' AND subject_id="auth"."organization".id::text)`),
+    )
     .forShare()
     .executeTakeFirst()
-  if (!row || row.blocked)
+  const teamBlocked =
+    !personal &&
+    row &&
+    (await db
+      .selectFrom('deletion_barriers')
+      .select('subject_id')
+      .where('scope', '=', 'organization')
+      .where('subject_id', '=', row.id)
+      .executeTakeFirst())
+  if (!row || teamBlocked)
     throw new DomainError('not_found', 'event_type_not_found', 'No such event type')
   recordTeamWriteOrganizationLock(db, id)
 }

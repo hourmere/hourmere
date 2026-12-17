@@ -18,7 +18,11 @@ export async function disconnectDeletionProviders(
   },
 ) {
   const { userId, generation } = input
-  await discardDeletionDispatch(trx, input)
+  await discardDeletionDispatch(trx, {
+    generation,
+    userId,
+    organizationId: input.personalOrganizationId,
+  })
 
   // Drain connection-bound sync/writeback before reading event mappings. OAuth
   // completion is fenced by the caller's user lock and session revocation.

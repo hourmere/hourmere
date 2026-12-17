@@ -53,41 +53,72 @@ export async function deletionBookingOrganizations(db: Db, userId: string) {
   return rows.map((row) => row.organization_id)
 }
 
-interface AccountDeletion {
+interface Deletion {
   userId: string
-  personalOrganizationId: string | null
   generation: string
   requestedAt: Date
   notify: BookingNotifier
 }
+interface AccountDeletion extends Deletion {
+  personalOrganizationId: string | null
+}
+interface TeamDeletion extends Deletion {
+  organizationId: string
+}
+
+export function cancelDeletionBookings(trx: Transaction<Database>, input: AccountDeletion) {
+  return cancelAffectedBookings(trx, input)
+}
+
+export function cancelTeamDeletionBookings(trx: Transaction<Database>, input: TeamDeletion) {
+  return cancelAffectedBookings(trx, input)
+}
 
 /** The caller owns the actor, affected organization and lifecycle locks through commit.
  * Snapshot all candidates before the first cancellation. Work rows outlive recovery. */
-export async function cancelDeletionBookings(
+async function cancelAffectedBookings(
   trx: Transaction<Database>,
-  { userId, personalOrganizationId, generation, requestedAt, notify }: AccountDeletion,
+  input: AccountDeletion | TeamDeletion,
 ) {
+  const { userId, generation, requestedAt, notify } = input
+  const team = 'organizationId' in input
   await trx
     .selectFrom('deletion_requests')
     .select('generation')
     .where('generation', '=', generation)
-    .where('scope', '=', 'account')
-    .where('subject_id', '=', userId)
+    .where('scope', '=', team ? 'organization' : 'account')
+    .where('subject_id', '=', team ? input.organizationId : userId)
+    .where('requested_by', '=', userId)
     .where('state', '=', 'pending')
     .forUpdate()
     .executeTakeFirstOrThrow()
   const now = Temporal.Instant.fromEpochMilliseconds(requestedAt.getTime())
-  const personal = trx
+  const managed = trx
     .selectFrom('bookings as b')
     .where('b.status', 'in', ['confirmed', 'pending_payment'])
-    .innerJoin('personal_organizations as p', 'p.organization_id', 'b.organization_id')
-    .where('p.user_id', '=', userId)
-    .where('b.organization_id', '=', personalOrganizationId ?? sql<string>`NULL`)
     .select('b.id')
+  // A team's owner acts for every host in that team, never for meetings they
+  // host elsewhere. Account requests additionally follow the departing host.
+  const affected = team
+    ? managed
+        .where('b.organization_id', '=', input.organizationId)
+        .where(
+          'b.organization_id',
+          'not in',
+          trx.selectFrom('personal_organizations').select('organization_id'),
+        )
+    : hostedBookings(trx, userId)
+        .select('b.id')
+        .union(
+          managed
+            .innerJoin('personal_organizations as p', 'p.organization_id', 'b.organization_id')
+            .where('p.user_id', '=', userId)
+            .where('b.organization_id', '=', input.personalOrganizationId ?? sql<string>`NULL`),
+        )
   const candidates = await trx
     .selectFrom('bookings as b')
     .select(['b.id', 'b.organization_id', 'b.series_occurrence_id', 'b.status'])
-    .where('b.id', 'in', hostedBookings(trx, userId).select('b.id').union(personal))
+    .where('b.id', 'in', affected)
     .where((eb) =>
       eb.or([
         eb('b.start_at', '>', requestedAt),

@@ -43,6 +43,7 @@ const REQUIRED_READS: Readonly<Record<string, string>> = {
   getTeamPermissions: 'GET /api/v1/teams/{teamId}/permissions',
   listCustomTeamRoles: 'GET /api/v1/teams/{teamId}/roles',
   getCustomTeamRole: 'GET /api/v1/teams/{teamId}/roles/{roleId}',
+  previewTeamDeletion: 'GET /api/v1/team/deletion',
   previewAccountDeletion: 'GET /api/v1/account/deletion',
   getOwnershipTransfer: 'GET /api/v1/teams/{teamId}/ownership-transfer',
   previewDepartureHandoff: 'GET /api/v1/team/bookings/{id}/handoff-preview',

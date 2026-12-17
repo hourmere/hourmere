@@ -406,6 +406,11 @@ export const API_KEY_REST_OPERATIONS: readonly ApiKeyRestOperation[] = Object.fr
   rest('POST', '/api/v1/account/deletion/recovery', 'session_only', 'browser_recovery'),
   rest('POST', '/api/v1/account/deletion/cancel', 'session_only', 'browser_recovery'),
   rest('POST', '/api/v1/account/deletion/status', 'session_only', 'browser_recovery'),
+  rest('GET', '/api/v1/team/deletion', 'session_only', 'session_only'),
+  rest('POST', '/api/v1/team/deletion/challenge', 'session_only', 'session_only'),
+  rest('POST', '/api/v1/team/deletion', 'session_only', 'session_only'),
+  rest('POST', '/api/v1/team/deletion/cancel', 'session_only', 'session_only'),
+  rest('POST', '/api/v1/team/deletion/status', 'session_only', 'session_only'),
   rest('GET', '/api/v1/teams/{teamId}/ownership-transfer', 'session_only', 'session_only'),
   rest('POST', '/api/v1/teams/{teamId}/ownership-transfer', 'session_only', 'session_only'),
   rest(

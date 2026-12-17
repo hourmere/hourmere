@@ -5501,6 +5501,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/team/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Review team impact, export option and estimated UTC deadlines as the active team owner */
+        get: operations["previewTeamDeletion"];
+        put?: never;
+        /** Approve destructive team deletion after separate slug confirmation and fresh proof */
+        post: operations["requestTeamDeletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/team/deletion/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recover an unpublished team by receipt as an eligible original owner with fresh proof */
+        post: operations["cancelTeamDeletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/team/deletion/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm the exact slug and impact to obtain a browser-bound proof challenge */
+        post: operations["challengeTeamDeletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/team/deletion/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check completion and UTC deadlines with a private team receipt from any space */
+        post: operations["getTeamDeletionStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/team/invitations": {
         parameters: {
             query?: never;
@@ -24638,6 +24707,451 @@ export interface operations {
             };
             /** @description The handoff queue is temporarily unavailable. */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewTeamDeletion: {
+        parameters: {
+            query: {
+                organizationId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Confirm this exact slug and revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        bookings: number;
+                        estimated: {
+                            /** Format: date-time */
+                            cancelBefore: string;
+                            /** Format: date-time */
+                            purgeBefore: string;
+                        };
+                        exportPath: string;
+                        integrations: number;
+                        members: number;
+                        /** Format: uuid */
+                        organizationId: string;
+                        revision: string;
+                        slug: string;
+                        warning: {
+                            en: string;
+                            "zh-CN": string;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Access denied or fresh proof required in this browser */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"] & {
+                        /** Format: uuid */
+                        attemptId?: string;
+                        /** Format: date-time */
+                        expiresAt?: string;
+                        proofMethods?: string[];
+                        providerIds?: string[];
+                    };
+                };
+            };
+            /** @description Deletion or required protocol disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Review changed team, ownership or impact. Detach active directory mappings before deletion. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    requestTeamDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {boolean} */
+                    confirm: true;
+                    /** Format: uuid */
+                    organizationId: string;
+                    /** Format: uuid */
+                    proofAttemptId: string;
+                    revision: string;
+                    slug: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Receipt with exact UTC deadlines */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: date-time */
+                        cancelBefore: string;
+                        /** Format: date-time */
+                        purgeBefore: string;
+                        /** Format: uuid */
+                        receipt: string;
+                        /** Format: date-time */
+                        requestedAt: string;
+                        state: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Access denied or fresh proof required in this browser */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"] & {
+                        /** Format: uuid */
+                        attemptId?: string;
+                        /** Format: date-time */
+                        expiresAt?: string;
+                        proofMethods?: string[];
+                        providerIds?: string[];
+                    };
+                };
+            };
+            /** @description Deletion or required protocol disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Review changed team, ownership or impact. Detach active directory mappings before deletion. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cancelTeamDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {boolean} */
+                    confirm: true;
+                    /** Format: uuid */
+                    proofAttemptId?: string;
+                    /** Format: uuid */
+                    receipt: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Receipt with exact UTC deadlines */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: date-time */
+                        cancelBefore: string;
+                        /** Format: date-time */
+                        purgeBefore: string;
+                        /** Format: uuid */
+                        receipt: string;
+                        /** Format: date-time */
+                        requestedAt: string;
+                        state: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Access denied or fresh proof required in this browser */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"] & {
+                        /** Format: uuid */
+                        attemptId?: string;
+                        /** Format: date-time */
+                        expiresAt?: string;
+                        proofMethods?: string[];
+                        providerIds?: string[];
+                    };
+                };
+            };
+            /** @description Deletion or required protocol disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Review changed team, ownership or impact. Detach active directory mappings before deletion. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    challengeTeamDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    organizationId: string;
+                    revision: string;
+                    slug: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Access denied or fresh proof required in this browser */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"] & {
+                        /** Format: uuid */
+                        attemptId?: string;
+                        /** Format: date-time */
+                        expiresAt?: string;
+                        proofMethods?: string[];
+                        providerIds?: string[];
+                    };
+                };
+            };
+            /** @description Deletion or required protocol disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Review changed team, ownership or impact. Detach active directory mappings before deletion. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getTeamDeletionStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    receipt: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Status and aggregate cleanup results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: date-time */
+                        cancelBefore: string;
+                        failedCancellationNotices: number;
+                        pendingExternalCopies: number;
+                        /** Format: date-time */
+                        purgeBefore: string;
+                        /** Format: uuid */
+                        receipt: string;
+                        /** Format: date-time */
+                        requestedAt: string;
+                        state: string;
+                        unresolvedExternalCopies: number;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Access denied or fresh proof required in this browser */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"] & {
+                        /** Format: uuid */
+                        attemptId?: string;
+                        /** Format: date-time */
+                        expiresAt?: string;
+                        proofMethods?: string[];
+                        providerIds?: string[];
+                    };
+                };
+            };
+            /** @description Deletion or required protocol disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Review changed team, ownership or impact. Detach active directory mappings before deletion. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

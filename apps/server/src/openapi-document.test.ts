@@ -14,6 +14,8 @@ it('attaches the team proof middleware to every private team read in the server 
     ).map((operation) => honoId(operation.id)),
     // These projections are account-owned or instance-wide.
     'GET /api/v1/account/deletion',
+    // Team deletion checks the bound team and fresh proof under its own locks.
+    'GET /api/v1/team/deletion',
     'GET /api/v1/profile',
     'GET /api/v1/schedules',
     'GET /api/v1/schedules/:id',
@@ -79,6 +81,11 @@ it('attaches the team proof middleware to every private team write in the server
     'POST /api/v1/account/deletion/recovery',
     'POST /api/v1/account/deletion/cancel',
     'POST /api/v1/account/deletion/status',
+    // Team deletion checks the bound team and fresh proof under its own locks.
+    'POST /api/v1/team/deletion/challenge',
+    'POST /api/v1/team/deletion',
+    'POST /api/v1/team/deletion/cancel',
+    'POST /api/v1/team/deletion/status',
     'PATCH /api/v1/profile/name',
     'PUT /api/v1/profile',
     'POST /api/v1/schedules/default',

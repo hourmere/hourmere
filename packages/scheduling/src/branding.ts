@@ -320,6 +320,16 @@ export function personalPagePublished(user: 'p.user_id' | 'po.user_id') {
   )`
 }
 
+// The team directory and its logo stay unpublished until an owner republishes a listing.
+export function teamPagePublished() {
+  return sql<boolean>`(NOT EXISTS (
+    SELECT FROM deletion_work w WHERE w.kind='team_unpublished' AND w.target_id=o.id::text
+  ) OR EXISTS (
+    SELECT FROM event_types e WHERE e.organization_id=o.id AND e.is_active
+      AND e.deleted_at IS NULL AND NOT e.is_hidden AND e.owner_user_id IS NULL
+  ))`
+}
+
 async function readBranding(db: Db, organizationId: string) {
   const row = await db
     .selectFrom('organization_branding as b')
@@ -344,6 +354,7 @@ async function readBranding(db: Db, organizationId: string) {
       sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='organization' AND subject_id=b.organization_id::text)`,
     )
     .where(sql<boolean>`(${personalPagePublished('po.user_id')})`)
+    .where(teamPagePublished())
     .where('b.organization_id', '=', organizationId)
     .executeTakeFirst()
   if (!row) return undefined

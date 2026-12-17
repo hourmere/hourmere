@@ -234,6 +234,7 @@ import { ssoPolicyRoutes } from './routes/sso-policy.ts'
 import { ssoRecoveryEnrollmentRoutes } from './routes/sso-recovery-enrollment.ts'
 import { teamBookingBulkPreviewRoutes } from './routes/team-booking-bulk-preview.ts'
 import { teamBookingRoutes } from './routes/team-bookings.ts'
+import { teamDeletionRoutes } from './routes/team-deletion.ts'
 import { teamInvitationRoutes } from './routes/team-invitations.ts'
 import { webhookRoutes } from './routes/webhooks.ts'
 import { workflowRoutes } from './routes/workflows.ts'
@@ -275,13 +276,15 @@ import { createWorkerHealthApp } from './worker-health.ts'
  * (Setting-off behaviour in docs/sso.md).
  */
 export function productionSsoCapabilities(
-  config: Pick<Config, 'SSO_OIDC_ENABLED' | 'SSO_SAML_ENABLED' | 'SCIM_PROVISIONING_ENABLED'>,
+  config: Pick<Config, 'SSO_OIDC_ENABLED' | 'SSO_SAML_ENABLED' | 'SCIM_PROVISIONING_ENABLED'> &
+    Partial<Pick<Config, 'ACCOUNT_DELETION_ENABLED'>>,
 ): SsoCapabilities {
   return withScimResources(
     {
       ssoOidcEnabled: config.SSO_OIDC_ENABLED,
       ssoSamlEnabled: config.SSO_SAML_ENABLED,
       ssoOperatorSetting: true,
+      ...(config.ACCOUNT_DELETION_ENABLED && { accountDeletionEnabled: true }),
     },
     config.SCIM_PROVISIONING_ENABLED,
   )
@@ -441,7 +444,12 @@ export function productRoutes({
   WorkflowSettings): RouteModule[] {
   const microsoftCalendarEnabled = microsoftCalendar !== undefined
   const ssoCapabilities = withScimResources(
-    { ssoOidcEnabled: oidcEnabled, ssoSamlEnabled: samlEnabled, ssoOperatorSetting },
+    {
+      ssoOidcEnabled: oidcEnabled,
+      ssoSamlEnabled: samlEnabled,
+      ssoOperatorSetting,
+      ...(accountDeletion && { accountDeletionEnabled: true }),
+    },
     scimResourcesEnabled,
   )
   return [
@@ -679,6 +687,7 @@ export function productRoutes({
       recordAdmissionRemoval: oidcEnabled || samlEnabled ? recordSsoAdmissionRemoval : undefined,
     }),
     accountDeletionRoutes(accountDeletion),
+    teamDeletionRoutes(accountDeletion && { ...accountDeletion, capabilities: ssoCapabilities }),
     ownershipTransferRoutes(ownershipTransfer),
     analyticsRoutes({ db }),
     readinessRoutes({

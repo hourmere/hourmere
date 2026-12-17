@@ -151,7 +151,11 @@ export type {
   PublicContext,
   ServiceContext,
 } from './context.ts'
-export { cancelDeletionBookings, deletionBookingOrganizations } from './deletion-bookings.ts'
+export {
+  cancelDeletionBookings,
+  cancelTeamDeletionBookings,
+  deletionBookingOrganizations,
+} from './deletion-bookings.ts'
 export { DomainError, type DomainErrorKind, RESERVED_ERROR_CODES } from './errors.ts'
 export {
   activateRoundRobin,

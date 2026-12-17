@@ -29,6 +29,7 @@ import { createRateLimiter, type RateLimiter, rateLimitKey } from './rate-limit.
 import {
   isCustomRoleProofOperation,
   isOwnershipTransferProofOperation,
+  isTeamDeletionProofOperation,
   requireSsoRetained,
   SCIM_MAPPING_CONSENT,
   type SsoCapabilities,
@@ -247,6 +248,8 @@ function attemptEnabled(
     return capabilities.ssoSamlEnabled
   if (isCustomRoleProofOperation(attempt.operation))
     return customRolesEnabled === true && attempt.kind === 'fresh_proof'
+  if (isTeamDeletionProofOperation(attempt.operation))
+    return capabilities.accountDeletionEnabled === true && attempt.kind === 'fresh_proof'
   if (isOwnershipTransferProofOperation(attempt.operation))
     return ownershipTransferEnabled === true && attempt.kind === 'fresh_proof'
   return attempt.operation === SCIM_MAPPING_CONSENT
@@ -265,6 +268,7 @@ export async function deliverMailboxProof(
   signal?: AbortSignal,
 ): Promise<void> {
   if (
+    !deps.capabilities.accountDeletionEnabled &&
     !deps.customRolesEnabled &&
     !deps.ownershipTransferEnabled &&
     !deps.scimMappingConsentEnabled &&
@@ -362,7 +366,12 @@ export async function consumeMailboxProof(
   input: { attemptId: string; token: string },
   presenter: Presenter,
 ): Promise<boolean> {
-  if (!deps.customRolesEnabled && !deps.ownershipTransferEnabled && !deps.scimMappingConsentEnabled)
+  if (
+    !deps.capabilities.accountDeletionEnabled &&
+    !deps.customRolesEnabled &&
+    !deps.ownershipTransferEnabled &&
+    !deps.scimMappingConsentEnabled
+  )
     requireSsoRetained(deps.capabilities)
   const clock = deps.now ?? databaseClock
   return deps.db.transaction().execute(async (trx) => {
@@ -506,6 +515,7 @@ export function mailboxProofRoutes(deps: {
       ): Promise<Response | { input: T; presenter: Presenter; language: InterfaceLanguage }> {
         // While every protocol is off: before Origin, input, rate limits or any lookup.
         if (
+          !deps.capabilities.accountDeletionEnabled &&
           !deps.customRolesEnabled &&
           !deps.ownershipTransferEnabled &&
           !scimMappingConsentEnabled

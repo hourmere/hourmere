@@ -180,6 +180,7 @@ export {
   liveSsoDelegationSummaries,
   type SsoDelegationSummary,
 } from './sso-delegation-summaries.ts'
+export { freezeTeamAccess, TeamMappingDetachRequiredError } from './team-freeze.ts'
 export {
   checkTeamManagementAccess,
   checkTeamManagementMembership,
