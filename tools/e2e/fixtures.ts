@@ -140,6 +140,7 @@ export interface FixtureApp {
   hostCounts: () => Promise<number[]>
   rows: () => Promise<{ source: string; status: string }[]>
   seedAnalyticsHistory: () => Promise<void>
+  setTeamPlan: (plan: EntitlementPlan | null) => Promise<void>
   authorizeHost: (teamRole?: 'owner' | 'member') => Promise<void>
   authorizeTeamSession: (
     actor?: 'owner' | 'member' | 'other-team',
@@ -1865,6 +1866,14 @@ export const test = base.extend<{
             (row) => row.title,
           ),
         seedAnalyticsHistory: () => seedAnalyticsHistory(db, host, personalEvent),
+        setTeamPlan: async (plan) => {
+          await db
+            .updateTable('organization_entitlements')
+            .set({ plan, revision: sql<number>`revision + 1` })
+            .where('organization_id', '=', team)
+            .returning('revision')
+            .executeTakeFirstOrThrow()
+        },
         authorizeHost: async (teamRole) => {
           if (teamRole)
             await db

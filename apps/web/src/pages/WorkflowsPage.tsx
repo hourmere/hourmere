@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { api, type Schemas, unwrap } from '../api/client.ts'
-import { isOrganizationContextChanged, RequestError } from '../api/errors.ts'
+import {
+  ENTITLEMENT_DENIED,
+  isEntitlementDenied,
+  isOrganizationContextChanged,
+  RequestError,
+} from '../api/errors.ts'
 import { EmptyState } from '../components/EmptyState.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { PageSkeleton } from '../components/PageSkeleton.tsx'
+import { EntitlementHint } from '../EntitlementHint.tsx'
 import { useLoad, usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import { PATHS, workflowEditPath, workflowRunHistoryPath } from '../paths.ts'
@@ -42,6 +48,7 @@ const actions = {
 type Action = keyof typeof actions
 type Selection = { action: Action; workflow: Workflow }
 const failures = {
+  entitlement: ENTITLEMENT_DENIED,
   stale: 'This workflow changed. Review the latest version before trying again.',
   context: 'Your space changed. Reload before making changes.',
   unavailable: 'This workflow is unavailable.',
@@ -77,6 +84,14 @@ export default function WorkflowsPage() {
             </Link>
           )}
         </PageHeader>
+        <EntitlementHint
+          keys={[
+            'workflows',
+            'workflows.retained',
+            'workflows.enabledPerEvent',
+            'workflows.mailPerHour',
+          ]}
+        />
       </div>
       {canRead ? (
         <WorkflowList
@@ -220,6 +235,7 @@ async function applyAction(
     }
     return action
   } catch (error) {
+    if (isEntitlementDenied(error)) return 'entitlement'
     if (isOrganizationContextChanged(error)) return 'context'
     if (error instanceof RequestError) {
       if (error.code === 'workflow_revision_conflict') return 'stale'

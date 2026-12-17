@@ -140,6 +140,12 @@ check(
   ({ interfaceParityErrors }) => {
     for (const [operationId, path, tool, command] of [
       [
+        'getOrganizationEntitlements',
+        '/api/v1/organizations/{organizationId}/entitlements',
+        'get_organization_entitlements',
+        'entitlements',
+      ],
+      [
         'listSsoProviders',
         '/api/v1/team/sso/providers',
         'list_sso_providers',

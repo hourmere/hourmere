@@ -3211,6 +3211,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations/{organizationId}/entitlements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the current organization’s effective features and limits
+         * @description The path must match the active session organization or the organization bound to a read or full API key. Unavailable discovery means unknown.
+         */
+        get: operations["getOrganizationEntitlements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations/{organizationId}/provisioning-tokens": {
         parameters: {
             query?: never;
@@ -9114,6 +9134,7 @@ export interface components {
         Me: {
             /** @description The organization the caller acts in */
             organization: {
+                entitlements?: components["schemas"]["OrganizationEntitlements"] & unknown;
                 /** Format: uuid */
                 id: string;
                 name: string;
@@ -9688,6 +9709,71 @@ export interface components {
                 url: string;
             }[];
             text: string;
+        };
+        /** @description Effective organization ceilings. Membership, role, provider and resource checks still apply. */
+        OrganizationEntitlements: {
+            features: {
+                "api.mcpOAuth": boolean;
+                "booking.group": boolean;
+                "booking.oneTimeLinks": boolean;
+                "booking.paid": boolean;
+                "booking.polls": boolean;
+                "booking.recurring": boolean;
+                "booking.slotSnippets": boolean;
+                "booking.waitlist": boolean;
+                branding: boolean;
+                "branding.hideAttribution": boolean;
+                "domain.custom": boolean;
+                "embed.widget": boolean;
+                "identity.oidc": boolean;
+                "identity.saml": boolean;
+                "identity.scim": boolean;
+                "mail.hostNotes": boolean;
+                "mail.sms": boolean;
+                "mail.templates": boolean;
+                "meetings.googleMeet": boolean;
+                "meetings.microsoftTeams": boolean;
+                "meetings.zoom": boolean;
+                "routing.forms": boolean;
+                slack: boolean;
+                "team.analytics": boolean;
+                "team.bulkCancel": boolean;
+                "team.collective": boolean;
+                "team.customRoles": boolean;
+                "team.handoffs": boolean;
+                "team.publicHome": boolean;
+                "team.roundRobin": boolean;
+                "team.transfer": boolean;
+                webhooks: boolean;
+                workflows: boolean;
+            };
+            limits: {
+                /** @description Shared API/MCP budget per UTC minute, or null for no additional organization budget. */
+                "api.requestsPerMinute": number | null;
+                "booking.inviteeReschedules": number;
+                "embed.maxOrigins": number;
+                "identity.scimTokens": number;
+                "links.active": number;
+                "links.activePerMember": number;
+                "routing.liveReceiptsPerForm": number;
+                "routing.total": number;
+                "routing.unarchived": number;
+                "routing.versionsPerForm": number;
+                "slack.destinations": number;
+                "team.members": number;
+                "team.pendingInvites": number;
+                "waitlist.livePerEvent": number;
+                "webhooks.destinations": number;
+                "workflows.enabledPerEvent": number;
+                "workflows.mailPerHour": number;
+                "workflows.retained": number;
+            };
+            /**
+             * @description Null for self-hosted or unassigned organizations. Never infer Free from null.
+             * @enum {string|null}
+             */
+            plan: "free" | "pro" | "team" | null;
+            revision: number;
         };
         PreviewRoutingForm: {
             /** @description Map question UUIDs to text or select option UUIDs. Omit or use null for an unanswered optional question. */
@@ -18421,6 +18507,82 @@ export interface operations {
                 };
             };
             /** @description embed_configuration_unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getOrganizationEntitlements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Effective organization entitlements */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationEntitlements"];
+                };
+            };
+            /** @description invalid_request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session or API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description sso_required or team_management_access_denied. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description service_unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;

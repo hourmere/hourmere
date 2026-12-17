@@ -9,6 +9,7 @@ import {
   snippetTimeZone,
 } from '@hourmere/core/slot-snippet'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { ENTITLEMENT_DENIED, isEntitlementDenied } from '../../api/errors.ts'
 import type { EventType, Profile } from '../../api/resources.ts'
 import { timeZoneNames } from '../../components/TimeZonePicker.tsx'
 import { useI18n } from '../../i18n/runtime.tsx'
@@ -268,9 +269,13 @@ function Picker({
       } catch {
         setStatus(null)
       }
-    } catch {
+    } catch (error) {
       if (current())
-        setStatus('We could not prepare the preview. Nothing was copied. Please try again.')
+        setStatus(
+          isEntitlementDenied(error)
+            ? ENTITLEMENT_DENIED
+            : 'We could not prepare the preview. Nothing was copied. Please try again.',
+        )
     } finally {
       if (current()) setBusy(false)
     }
@@ -390,7 +395,8 @@ function Picker({
         rejectSnippet(error)
         if (current()) {
           stop()
-          if (error instanceof SlotSnippetError) setStatus(formattingMessage(error))
+          if (isEntitlementDenied(error)) setStatus(ENTITLEMENT_DENIED)
+          else if (error instanceof SlotSnippetError) setStatus(formattingMessage(error))
           else
             setStatus((previous) =>
               previous === 'Checking selected times…'

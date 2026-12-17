@@ -58,6 +58,13 @@ Ask the client to list tools, then call `whoami` to verify the user and organiza
 changing bookings. The endpoint is stateless: it does not issue a session ID or maintain a
 standing GET event stream. Authentication failures return HTTP 401; rate limits return 429.
 
+## Read the current space’s features and limits
+
+Call `get_organization_entitlements` with `{}` using a `read` or `full` key or an authorized
+MCP OAuth grant. The CLI equivalent is `hourmere entitlements`. The result contains
+`plan`, `features`, `limits` and `revision` for the credential’s organization.
+A null plan uses instance settings. A failed read means the policy is unknown.
+
 ## API key scopes
 
 `tools/list` includes only tools allowed by the key's scope. `whoami` returns `apiKeyScope`
@@ -148,6 +155,7 @@ Series cancellation is a booking write on REST (both series cancel POSTs), MCP (
 | `end_webhook_secret_grace` | — | `webhooks end-secret-grace` | `full` |
 | `list_webhook_deliveries` | — | `webhooks deliveries` | `full, read` |
 | `whoami` | — | `whoami` | `full, read, bookings` |
+| `get_organization_entitlements` | — | `entitlements` | `full, read` |
 | `find_available_slots` | — | `slots` | `full, read, bookings` |
 | `find_available_slots` | `personal` | `slots` | `full, read, bookings` |
 | `find_available_slots` | `team` | `slots` | `full, read, bookings` |
@@ -951,7 +959,7 @@ parts of its link, `https://<host>/<handle>/<slug>`.
 
 | Tool | What it does | Hints |
 |---|---|---|
-| `whoami` | The key's user, the organization it acts in and the key id (same data as `GET /api/v1/me`) | read-only |
+| `whoami` | The key's user, the organization it acts in and the key id (the identity fields of `GET /api/v1/me`) | read-only |
 | `get_profile` | Your booking-page handle, time zone, language, clock and week start | read-only |
 | `update_profile` | Your profile settings, including the admin clock and week start | write |
 | `list_event_types` | Compact, paginated summaries of visible event types in the key's organization | read-only |

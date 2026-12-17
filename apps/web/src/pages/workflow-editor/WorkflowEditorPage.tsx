@@ -5,6 +5,7 @@ import { RequestError } from '../../api/errors.ts'
 import { loadEventTypes } from '../../api/resources.ts'
 import { PageHeader } from '../../components/PageHeader.tsx'
 import { PageSkeleton } from '../../components/PageSkeleton.tsx'
+import { EntitlementHint } from '../../EntitlementHint.tsx'
 import { useLoad, usePageTitle } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import { PATHS } from '../../paths.ts'
@@ -55,6 +56,15 @@ export function WorkflowEditorPage({
         </p>
       )}
       <PageHeader title={t(title)} />
+      <EntitlementHint
+        keys={[
+          'workflows',
+          'workflows.retained',
+          'workflows.enabledPerEvent',
+          'workflows.mailPerHour',
+          'webhooks',
+        ]}
+      />
       {canOpen ? (
         <EditorLoad
           key={JSON.stringify([me.user.id, organizationId, personal, id, version])}

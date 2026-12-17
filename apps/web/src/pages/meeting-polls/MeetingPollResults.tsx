@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
-import { isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
+import {
+  ENTITLEMENT_DENIED,
+  isEntitlementDenied,
+  isOrganizationContextChanged,
+  RequestError,
+} from '../../api/errors.ts'
 import { OrganizationContextConflict } from '../../components/OrganizationContextConflict.tsx'
 import { PageHeader } from '../../components/PageHeader.tsx'
 import { PageSkeleton } from '../../components/PageSkeleton.tsx'
+import { EntitlementHint, useEntitlementDenied } from '../../EntitlementHint.tsx'
 import { zoned } from '../../format.ts'
 import { useLoad, useMounted, usePageTitle } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
@@ -56,6 +62,7 @@ function readIssue(error: unknown) {
 }
 
 function writeIssue(error: unknown): WriteIssue {
+  if (isEntitlementDenied(error)) return { kind: 'message', message: ENTITLEMENT_DENIED }
   const access = readIssue(error)
   if (access) return access
   switch (error instanceof RequestError ? error.code : undefined) {
@@ -245,6 +252,7 @@ function ResultsView({
     chosenSlot &&
     (Date.parse(booking.start) !== Date.parse(chosenSlot.startAt) ||
       Date.parse(booking.end) !== Date.parse(chosenSlot.endAt))
+  const denied = useEntitlementDenied(['booking.polls'])
   const canSchedule = poll.status === 'open' || poll.status === 'closed'
   const format = zoned(poll.displayTimeZone, formatLocale, clock)
   const candidates = results.candidates.map((candidate) =>
@@ -330,6 +338,7 @@ function ResultsView({
 
   return (
     <div data-testid="meeting-poll-results">
+      <EntitlementHint keys={['booking.polls']} />
       <section className="panel" aria-labelledby="meeting-poll-title">
         <h2 id="meeting-poll-title" dir="auto">
           {poll.title}
@@ -384,7 +393,11 @@ function ResultsView({
           results={results}
           candidates={candidates}
           disabled={
-            busy || rosterLocked || Boolean(attempt || confirming) || issue?.kind === 'refresh'
+            denied ||
+            busy ||
+            rosterLocked ||
+            Boolean(attempt || confirming) ||
+            issue?.kind === 'refresh'
           }
           busy={busy && Boolean(attempt)}
           onRefresh={issue ? undefined : refresh}

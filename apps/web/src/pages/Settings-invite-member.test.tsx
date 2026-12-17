@@ -96,6 +96,37 @@ async function fillAndSubmit(email = EMAIL) {
 }
 
 describe('inviting a team member in settings', () => {
+  it('refreshes the seat limit after a native denial without losing the invitation draft', async () => {
+    let changed = false
+    const api = server({
+      'GET /api/v1/me': () =>
+        json(200, {
+          ...TEAM_ME,
+          organization: {
+            ...TEAM_ME.organization,
+            entitlements: {
+              plan: changed ? 'pro' : 'team',
+              revision: changed ? 2 : 1,
+              limits: { 'team.members': changed ? 1 : 100, 'team.pendingInvites': 3 },
+              features: {},
+            },
+          },
+        }),
+      [INVITE_ROUTE]: () => {
+        changed = true
+        return json(403, { error: 'entitlement_denied', key: 'team.members' })
+      },
+    })
+    renderApp(PATHS.settings)
+    const { invitationForm, emailInput } = await fillAndSubmit()
+    expect(await within(invitationForm).findByText(/Invitations require an open seat/)).toBeTruthy()
+    expect(within(invitationForm).getByText(/Pending team invitations.*3/)).toBeTruthy()
+    expect(within(invitationForm).getByRole('alert').textContent).toMatch(/member limit/)
+    expect(emailInput.value).toBe(EMAIL)
+    expect(api.to('GET /api/v1/me')).toHaveLength(2)
+    expect(api.to(INVITE_ROUTE)).toHaveLength(1)
+  })
+
   it.each(['owner', 'admin', 'member, admin'])(
     'lets a current %s queue only a member invitation and refreshes pending state',
     async (role) => {

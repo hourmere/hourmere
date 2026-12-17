@@ -36,6 +36,8 @@ import {
 } from '../../../packages/calendars/src/testing.ts'
 import { createOneTimeBookingLink } from '../../../packages/scheduling/src/one-time-links.ts'
 import { createApp } from './app.ts'
+import { loadConfig } from './config.ts'
+import { entitlementDiscovery } from './entitlement-discovery.ts'
 import { productRoutes } from './server.ts'
 
 const scopes = ['full', 'read', 'bookings'] as const
@@ -142,6 +144,7 @@ const classes = {
     'POST /api/v1/public/teams/{handle}/{slug}/waitlist/resend',
   ],
   other_read: [
+    'GET /api/v1/organizations/{organizationId}/entitlements',
     'GET /api/v1/routing-forms',
     'GET /api/v1/routing-forms/{id}',
     'GET /api/v1/branding',
@@ -479,6 +482,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
       app = createApp({
         checkDb: async () => {},
         authHandler: auth.handler,
+        discoverEntitlements: entitlementDiscovery(
+          db,
+          loadConfig({ DATABASE_URL: database.url, BETTER_AUTH_SECRET: secret }),
+          true,
+        ),
         resolveCaller,
         publicUrl,
         routes: productRoutes({
@@ -587,6 +595,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
                 : { token: 'unavailable' }
         expectedStatus = template.endsWith('/recover') ? 202 : 404
       }
+      if (template.endsWith('/entitlements')) path = path.replace('{organizationId}', teamId)
       if (template === '/api/v1/bookings/export.csv') path += `?from=${start}&to=${end}`
       if (template.startsWith('/api/v1/booking-series/')) {
         id = randomUUID()
@@ -1431,7 +1440,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
         expect(response.headers.get('cache-control')).toBe(
           operation === 'GET /api/v1/public/branding/{organizationId}/logo/{hash}'
             ? 'public, max-age=31536000, immutable'
-            : operation === 'GET /api/v1/instance/embed' ||
+            : operation === 'GET /api/v1/me' ||
+                operation.endsWith('/entitlements') ||
+                operation === 'GET /api/v1/instance/embed' ||
                 operation.endsWith('/embed-origins') ||
                 operation.includes('/provisioning-tokens') ||
                 operation.endsWith(scimSsoBindingPath) ||

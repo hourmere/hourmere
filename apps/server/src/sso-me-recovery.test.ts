@@ -193,7 +193,7 @@ describe.skipIf(!databaseUrl)('SSO recovery targets in /me', () => {
     ] as const) {
       const response = await server.request('/api/v1/me', { headers: await browser(user) })
       expect(response.status).toBe(200)
-      expect(response.headers.get('cache-control')).toBe('no-store')
+      expect(response.headers.get('cache-control')).toBe('private, no-store')
       expect(await response.json()).toEqual({
         user: { id: user.id, email: user.email, name: user.name },
         personalOrganizationId: user.principal.organization.id,

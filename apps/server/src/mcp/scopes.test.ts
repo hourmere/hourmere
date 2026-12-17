@@ -17,6 +17,7 @@ const URL = 'http://localhost:4186'
 const scopes = ['full', 'read', 'bookings'] as const
 const all = [
   'whoami',
+  'get_organization_entitlements',
   'get_public_team',
   'find_available_slots',
   'preview_booking_series',
@@ -195,6 +196,7 @@ const writes = new Set([
   'resend_waitlist_verification',
 ])
 const otherReads = new Set([
+  'get_organization_entitlements',
   'list_routing_forms',
   'get_routing_form',
   'get_branding',
@@ -572,6 +574,7 @@ describe('CLI scope parity', () => {
     ['branding get', 'get_branding'],
     ['branding set', 'set_branding'],
     ['whoami', 'whoami'],
+    ['entitlements', 'get_organization_entitlements'],
     ['profile', 'get_profile'],
     ['update-profile', 'update_profile'],
     ['catalog', 'list_event_types'],

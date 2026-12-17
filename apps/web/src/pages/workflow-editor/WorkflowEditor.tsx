@@ -1,7 +1,12 @@
 import { type FormEvent, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, type Schemas, unwrap } from '../../api/client.ts'
-import { errorMessage, isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
+import {
+  errorMessage,
+  isEntitlementDenied,
+  isOrganizationContextChanged,
+  RequestError,
+} from '../../api/errors.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import { msg, type UiText } from '../../i18n/translate.ts'
 import { PATHS } from '../../paths.ts'
@@ -190,7 +195,8 @@ export function WorkflowEditor({
       if (!signal.aborted) navigate(PATHS.workflows, { replace: true })
     } catch (error) {
       if (signal.aborted) return
-      if (isOrganizationContextChanged(error)) setBlock('context')
+      if (isEntitlementDenied(error)) setProblem(errorMessage(error))
+      else if (isOrganizationContextChanged(error)) setBlock('context')
       else if (error instanceof RequestError && error.code === 'workflow_revision_conflict')
         setBlock('stale')
       else if (error instanceof RequestError && (error.status === 403 || error.status === 404))

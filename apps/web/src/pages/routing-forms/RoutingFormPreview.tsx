@@ -5,7 +5,12 @@ import {
 } from '@hourmere/scheduling/routing-form-config'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import type { Schemas } from '../../api/client.ts'
-import { isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
+import {
+  ENTITLEMENT_DENIED,
+  isEntitlementDenied,
+  isOrganizationContextChanged,
+  RequestError,
+} from '../../api/errors.ts'
 import { ErrorSummary, Field, type FieldErrors } from '../../components/forms.tsx'
 import { OrganizationContextConflict } from '../../components/OrganizationContextConflict.tsx'
 import { UserContentLines } from '../../components/UserContent.tsx'
@@ -16,7 +21,7 @@ type Answers = Schemas['PreviewRoutingForm']['answers']
 type Result = Schemas['RoutingFormPreview']
 type EventTitle = (id: string) => string | undefined
 type PreviewState =
-  | { status: 'idle' | 'loading' | 'denied' | 'error' | 'stale' }
+  | { status: 'idle' | 'loading' | 'entitlement' | 'denied' | 'error' | 'stale' }
   | { status: 'result'; result: Result }
   | { status: 'context'; error: unknown }
 
@@ -130,7 +135,9 @@ function PreviewFields({
       )
     } catch (error) {
       if (request.signal.aborted) return
-      if (isOrganizationContextChanged(error)) {
+      if (isEntitlementDenied(error)) {
+        setState({ status: 'entitlement' })
+      } else if (isOrganizationContextChanged(error)) {
         setState({ status: 'context', error })
       } else if (error instanceof RequestError && error.code === 'invalid_routing_answers') {
         // The sample already passed the same validator against the loaded revision.
@@ -211,6 +218,7 @@ function PreviewFields({
         </p>
       )}
       {state.status === 'context' && <OrganizationContextConflict error={state.error} />}
+      {state.status === 'entitlement' && <p role="status">{t(ENTITLEMENT_DENIED)}</p>}
       {state.status === 'denied' && (
         <p className="alert alert-error" role="alert" data-testid="routing-preview-denied">
           {t("You don't have permission to do that.")}

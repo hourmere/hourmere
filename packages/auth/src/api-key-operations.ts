@@ -270,6 +270,7 @@ export const API_KEY_REST_OPERATIONS: readonly ApiKeyRestOperation[] = Object.fr
   rest('POST', '/api/v1/mcp-oauth/request', 'session_only', 'session_only'),
   rest('POST', '/api/v1/mcp-oauth/select', 'session_only', 'session_only'),
   rest('GET', '/api/v1/me', 'booking_read', 'key'),
+  rest('GET', '/api/v1/organizations/{organizationId}/entitlements', 'other_read', 'key'),
   rest('GET', '/api/v1/profile', 'booking_read', 'key'),
   rest('PUT', '/api/v1/profile', 'other_write', 'key'),
   rest('PATCH', '/api/v1/profile/name', 'other_write', 'key'),
@@ -575,6 +576,9 @@ export const API_KEY_MCP_OPERATIONS: readonly ApiKeyMcpOperation[] = Object.free
   mcp('end_webhook_secret_grace', 'other_write', ['POST /api/v1/webhooks/{id}/end-secret-grace']),
   mcp('list_webhook_deliveries', 'other_read', ['GET /api/v1/webhooks/{id}/deliveries']),
   mcp('whoami', 'booking_read', ['GET /api/v1/me']),
+  mcp('get_organization_entitlements', 'other_read', [
+    'GET /api/v1/organizations/{organizationId}/entitlements',
+  ]),
   mcp('find_available_slots', 'booking_read', [
     'GET /api/v1/public/{handle}/{slug}',
     'GET /api/v1/public/{handle}/{slug}/slots',
@@ -815,6 +819,7 @@ export const API_KEY_CLI_OPERATIONS: readonly ApiKeyCliOperation[] = Object.free
   cli('polls reminder-opt-out', 'opt_out_meeting_poll_reminder'),
 
   cli('whoami', 'whoami'),
+  cli('entitlements', 'get_organization_entitlements'),
   cli('routing-forms list', 'list_routing_forms'),
   cli('routing-forms get', 'get_routing_form'),
   cli('routing-forms create', 'create_routing_form'),

@@ -2,7 +2,9 @@
 
 The Cloud packages below are owner decisions. Storage, Cloud provisioning, offline
 operator commands, server enforcement, organization embed controls and booking footer
-attribution are implemented. Discovery and entitlement UI remain separate.
+attribution, discovery and dashboard hints are implemented. See the
+[Cloud plans guide](https://hourmere.com/docs/cloud-plans) and
+[discovery contract](api-conventions.md#organization-entitlements).
 References describe `f5108186f`. In the tables
 `S/` means `apps/server/src/` and `P/` means `packages/`.
 

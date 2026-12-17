@@ -15,6 +15,29 @@ const membership = {
 }
 
 describe('fresh slot picker permission checks', () => {
+  it('rechecks snippet access before preparing a preview or copying it', async () => {
+    const api = fakeApi({
+      'GET /api/v1/me': () =>
+        json(200, {
+          ...ME,
+          organization: {
+            ...ME.organization,
+            entitlements: {
+              plan: 'pro',
+              revision: 2,
+              features: { 'booking.slotSnippets': false },
+              limits: {},
+            },
+          },
+        }),
+    })
+    await expect(verifySlotPickerAccess(ME, event, PROFILE)).rejects.toMatchObject({
+      status: 403,
+      code: 'entitlement_denied',
+    })
+    expect(api.to(eventRoute)).toHaveLength(0)
+  })
+
   it('allows the current saved personal owner', async () => {
     const api = fakeApi({
       ...signedInAs(ME),

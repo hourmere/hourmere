@@ -57,6 +57,13 @@ In these documentation examples, replace `https://hourmere.example.com` with the
 `PUBLIC_URL` and `hm_…` with your API key. The endpoint is `<PUBLIC_URL>/mcp`; API keys are
 sent as `Authorization: Bearer <key>`. Session cookies do not authenticate MCP.
 
+## Read the current space’s features and limits
+
+Call `get_organization_entitlements` with `{}` using a `read` or `full` key or an authorized
+MCP OAuth grant. The CLI equivalent is `hourmere entitlements`. The result contains
+`plan`, `features`, `limits` and `revision` for the credential’s organization.
+A null plan uses instance settings. A failed read means the policy is unknown.
+
 ## Key scopes and tool discovery
 
 `tools/list` includes only tools allowed by the key's scope; `whoami` returns `apiKeyScope`.
@@ -141,6 +148,7 @@ Series cancellation is a booking write on REST (both series cancel POSTs), MCP (
 | `end_webhook_secret_grace` | — | `webhooks end-secret-grace` | `full` |
 | `list_webhook_deliveries` | — | `webhooks deliveries` | `full, read` |
 | `whoami` | — | `whoami` | `full, read, bookings` |
+| `get_organization_entitlements` | — | `entitlements` | `full, read` |
 | `find_available_slots` | — | `slots` | `full, read, bookings` |
 | `find_available_slots` | `personal` | `slots` | `full, read, bookings` |
 | `find_available_slots` | `team` | `slots` | `full, read, bookings` |

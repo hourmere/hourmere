@@ -154,6 +154,7 @@ import {
   enqueueDepartureHandoffRunJob,
 } from './departure-handoff-run-jobs.ts'
 import { configureDeployment } from './entitlement-context.ts'
+import { type DiscoverEntitlements, entitlementDiscovery } from './entitlement-discovery.ts'
 import { httpServerOptions } from './http-timeouts.ts'
 import { auditLogTools } from './mcp/audit-log.ts'
 import { availabilityTroubleshootingTools } from './mcp/availability-troubleshooting.ts'
@@ -162,6 +163,7 @@ import { brandingTools } from './mcp/branding.ts'
 import { catalogTools } from './mcp/catalog.ts'
 import { departureHandoffParticipantTools } from './mcp/departure-handoff-participant.ts'
 import { mcpEndpoint } from './mcp/endpoint.ts'
+import { organizationEntitlementsTool } from './mcp/entitlements.ts'
 import { eventTypeTools } from './mcp/event-types.ts'
 import { integrationTools } from './mcp/integrations.ts'
 import { meetingPollHostTools } from './mcp/meeting-poll-host.ts'
@@ -717,6 +719,7 @@ export function productRoutes({
 /** The same tool registry is used by the running server and capability contract tests. */
 export function productTools({
   db,
+  discoverEntitlements,
   departureHandoffs,
   webhooks = { enabled: false },
   webhookQueue,
@@ -752,6 +755,7 @@ export function productTools({
   auditLogRetentionDays = null,
 }: {
   db: Db
+  discoverEntitlements?: DiscoverEntitlements
   departureHandoffs?: DepartureHandoffs | undefined
   /** AUDIT_LOG_RETENTION_DAYS: days, or null (the default) to keep events forever. */
   auditLogRetentionDays?: number | null
@@ -789,6 +793,7 @@ export function productTools({
   const microsoftCalendarEnabled = microsoftCalendar !== undefined
   return [
     whoamiTool,
+    organizationEntitlementsTool(discoverEntitlements),
     publicTeamTool({
       db,
       hideBookingAttribution,
@@ -997,6 +1002,12 @@ export function productionAppOptions({
         : stripeAccountVerified
           ? 'available'
           : 'stripe_unverified'
+  const discoverEntitlements = entitlementDiscovery(
+    db,
+    config,
+    routingFormsEnabled,
+    paidBookingAvailability === 'available',
+  )
   const paymentProvider =
     paidBookingAvailability === 'available' && config.stripe
       ? createStripePaymentProvider(config.stripe, config.PUBLIC_URL, stripeTransport)
@@ -1086,6 +1097,7 @@ export function productionAppOptions({
     authHandler: auth.handler,
     resolveCaller,
     teamPermissionsDb: db,
+    discoverEntitlements,
     publicUrl: config.PUBLIC_URL,
     embedOrigins: config.EMBED_ALLOWED_ORIGINS,
     cloudEmbed,
@@ -1230,6 +1242,7 @@ export function productionAppOptions({
         : {}),
       tools: productTools({
         db,
+        discoverEntitlements,
         slotSnippetsEnabled: config.SLOT_SNIPPETS_ENABLED,
         waitlistSecret: config.BETTER_AUTH_SECRET,
         meetingPollSecret: config.BETTER_AUTH_SECRET,

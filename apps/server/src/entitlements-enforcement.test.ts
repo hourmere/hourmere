@@ -31,8 +31,10 @@ import { entitlementKeys } from '../../../tools/cli/src/client.ts'
 import { createApp } from './app.ts'
 import { loadConfig } from './config.ts'
 import { configureDeployment } from './entitlement-context.ts'
+import { type DiscoverEntitlements, entitlementDiscovery } from './entitlement-discovery.ts'
 import { bookingTools } from './mcp/bookings.ts'
 import { mcpEndpoint } from './mcp/endpoint.ts'
+import { organizationEntitlementsTool } from './mcp/entitlements.ts'
 import { runTool } from './mcp/tools.ts'
 import { operateEntitlements } from './organization-entitlements.ts'
 import { analyticsRoutes } from './routes/analytics.ts'
@@ -80,16 +82,21 @@ describe.skipIf(!url)('resource owner admission and credential budgets', () => {
     configureDeployment(db, cloud, true)
   })
   afterAll(async () => owned?.drop())
-  function app(database = db) {
+  function app(database = db, config = cloud) {
+    const discoverEntitlements = entitlementDiscovery(database, config, true)
     return createApp({
       publicUrl,
       teamPermissionsDb: database,
+      discoverEntitlements,
       checkDb: async () => {},
       authHandler: async () => new Response(null, { status: 404 }),
       resolveCaller: async () => ({ ok: true, principal: caller, setCookie: [] }),
       routes: [analyticsRoutes({ db: database }), publicRoutes({ db: database })],
       mcp: mcpEndpoint({
-        tools: bookingTools({ db: database }),
+        tools: [
+          organizationEntitlementsTool(discoverEntitlements),
+          ...bookingTools({ db: database }),
+        ],
         oauth: {
           resolve: async () =>
             caller.kind === 'oauth'
@@ -132,6 +139,74 @@ describe.skipIf(!url)('resource owner admission and credential budgets', () => {
           .executeTakeFirstOrThrow()
       ).total,
     )
+  it('projects only effective policy for a member, including lowered limits and read-key CLI parity', async () => {
+    const owner = await createTestUser(db)
+    const member = await createTestUser(db)
+    const team = await createTestTeam(db, [
+      { user: owner, role: 'owner' },
+      { user: member, role: 'member' },
+    ])
+    const server = app()
+    const path = `/api/v1/organizations/${team.id}/entitlements`
+    caller = session(team.as(member))
+    const read = async () => {
+      const response = await server.request(path, {
+        headers: caller.kind === 'api_key' ? headers : {},
+      })
+      expect(response.status).toBe(200)
+      return response.json() as ReturnType<DiscoverEntitlements>
+    }
+    expect(await read()).toMatchObject({
+      plan: null,
+      revision: 0,
+      limits: { 'api.requestsPerMinute': null },
+    })
+    await assign(team.id, 'team', {
+      'team.analytics': false,
+      'team.members': 4,
+      'embed.origins': [],
+    })
+    const expected = await read()
+    expect(expected).toMatchObject({
+      plan: 'team',
+      revision: 1,
+      features: { 'team.analytics': false, 'team.roundRobin': true, 'mail.templates': false },
+      limits: { 'team.members': 4, 'api.requestsPerMinute': 600 },
+    })
+    expect(Object.keys(expected).sort()).toEqual(['features', 'limits', 'plan', 'revision'])
+    expect(Object.keys(expected.features).sort()).toEqual([...featureKeys].sort())
+    expect(Object.keys(expected.limits).sort()).toEqual([...limitKeys].sort())
+    expect(await (await server.request('/api/v1/me')).json()).toMatchObject({
+      organization: { entitlements: expected },
+    })
+    caller = { ...team.as(member), kind: 'api_key', apiKeyScope: 'read', apiKeyId: randomUUID() }
+    expect(await read()).toEqual(expected)
+    let stdout = ''
+    expect(
+      await runCli({
+        argv: ['entitlements'],
+        env: { HOURMERE_URL: publicUrl, HOURMERE_API_KEY: 'hm_fixture' },
+        stdin: (async function* () {})(),
+        stdout: (line) => {
+          stdout += line
+        },
+        stderr: () => {},
+        fetch: async (input, init) => server.request(input, init),
+      }),
+    ).toBe(0)
+    expect(JSON.parse(stdout)).toEqual(expected)
+    caller = session(member.principal)
+    expect((await server.request(path)).status).toBe(404)
+    await assign(team.id, 'free', {}, 1)
+    caller = session(team.as(member))
+    expect(await read()).toMatchObject({
+      plan: 'free',
+      revision: 2,
+      features: { 'team.roundRobin': false },
+      limits: { 'team.members': 1 },
+    })
+  })
+
   it('checks scope and live role before plan, preserves personal analytics and transports the same denial', async () => {
     const owner = await createTestUser(db)
     const member = await createTestUser(db)
@@ -242,7 +317,14 @@ describe.skipIf(!url)('resource owner admission and credential budgets', () => {
     const unassigned = await app().request(activity, { headers })
     expect(unassigned.status).toBe(200)
     await assign(team.id, 'free', { 'api.requestsPerMinute': 0 })
-    const self = await app(legacy).request(activity, { headers })
+    const selfHosted = app(legacy, loadConfig({ ...env, HOURMERE_DEPLOYMENT: 'self-hosted' }))
+    const path = `/api/v1/organizations/${team.id}/entitlements`
+    expect(await (await selfHosted.request(path, { headers })).json()).toMatchObject({
+      plan: null,
+      revision: 0,
+      limits: { 'api.requestsPerMinute': null, 'team.members': 100 },
+    })
+    const self = await selfHosted.request(activity, { headers })
     expect(self.status).toBe(200)
     expect(await self.text()).toBe(await unassigned.text())
     expect(await usage(team.id)).toBe(0)
@@ -251,6 +333,14 @@ describe.skipIf(!url)('resource owner admission and credential budgets', () => {
         trx,
       )
       await expect(admission(trx, team.id)).rejects.toBeInstanceOf(EntitlementUnavailable)
+      caller = session(team.as(user))
+      const unknown = app(trx)
+      const me = await unknown.request('/api/v1/me')
+      expect(me.status).toBe(200)
+      expect(await me.json()).not.toHaveProperty('organization.entitlements')
+      const direct = await unknown.request(path)
+      expect(direct.status).toBe(503)
+      expect(await direct.json()).toEqual({ error: 'service_unavailable' })
       await sql`drop table pg_temp.organization_entitlements`.execute(trx)
     })
   })

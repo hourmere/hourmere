@@ -7,6 +7,7 @@ import { errorMessage } from '../../api/errors.ts'
 import type { EventType } from '../../api/resources.ts'
 import { CopyButton } from '../../components/CopyButton.tsx'
 import { UserContentMessage } from '../../components/UserContent.tsx'
+import { EntitlementHint, useEntitlementDenied } from '../../EntitlementHint.tsx'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { UiText } from '../../i18n/translate.ts'
 import { useEmbedConfiguration } from '../use-embed-configuration.ts'
@@ -267,6 +268,8 @@ function EventEmbedDialog({
   const { t } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
   const id = useId()
+  const widgetDenied = useEntitlementDenied(['embed.widget'])
+  const denied = useEntitlementDenied(['embed.maxOrigins']) || widgetDenied
   const [instance, retry] = useEmbedConfiguration(event.organizationId)
   const [mode, setMode] = useState<'inline' | 'popup'>('inline')
   const [height, setHeight] = useState('720')
@@ -329,7 +332,9 @@ function EventEmbedDialog({
       <p id={`${id}-description`}>
         {t('This booking link uses the saved version. Unsaved changes are not included.')}
       </p>
-      {instance.status === 'loading' ? (
+      {denied ? (
+        <EntitlementHint keys={widgetDenied ? ['embed.widget'] : ['embed.maxOrigins']} />
+      ) : instance.status === 'loading' ? (
         <p role="status">{t('Loading instance settings…')}</p>
       ) : origins === undefined ? (
         <p role="status">
@@ -377,7 +382,7 @@ function EventEmbedDialog({
           {t('Try again')}
         </button>
       )}
-      {!event.isActive ? (
+      {denied ? null : !event.isActive ? (
         <p>{t('This event type is inactive. Enable it and save before generating embed code.')}</p>
       ) : !bookingPath ? (
         <p>{t('Complete the saved event setup before generating embed code.')}</p>

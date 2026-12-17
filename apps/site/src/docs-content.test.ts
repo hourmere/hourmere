@@ -608,6 +608,10 @@ describe('complete public documentation', () => {
         ?.trimEnd()
       expect(seriesCancellationPolicy).toBeDefined()
       const fieldPolicy = source.match(/An optional `field` string[\s\S]*?older servers\./)?.[0]
+      const entitlements = source
+        .match(/^### Organization entitlements\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
+        ?.trimEnd()
+      expect(entitlements).toContain('organization.entitlements')
       const scopePolicy = source
         .match(/^### API key scopes\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
         ?.replace('](/docs/api-keys)', '](https://hourmere.com/docs/api-keys)')
@@ -674,6 +678,8 @@ describe('complete public documentation', () => {
           '### Validation error fields',
           '',
           fieldPolicy,
+          '',
+          entitlements,
           '',
           scopePolicy,
           '',

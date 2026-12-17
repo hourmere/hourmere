@@ -3,6 +3,7 @@ import { type FormEvent, useState } from 'react'
 import { api, unwrap } from '../api/client.ts'
 import { errorMessage, isOrganizationContextChanged, RequestError } from '../api/errors.ts'
 import { ErrorSummary, Field } from '../components/forms.tsx'
+import { EntitlementHint } from '../EntitlementHint.tsx'
 import { useMounted } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import type { UiText } from '../i18n/translate.ts'
@@ -18,6 +19,7 @@ export function EmbedOriginSettings({ organizationId }: { organizationId: string
   return (
     <section className="panel" aria-labelledby="embed-heading">
       <h2 id="embed-heading">{t('Booking embeds')}</h2>
+      <EntitlementHint keys={['embed.widget']} />
       {state.status === 'ready' &&
       state.data.embedAllowedOrigins &&
       state.data.embedMaxOrigins !== undefined ? (

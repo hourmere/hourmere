@@ -26,6 +26,7 @@ import {
   useTeamOwnershipTransfer,
 } from '../components/team-members/TeamOwnershipTransfer.tsx'
 import { UserContentMessage } from '../components/UserContent.tsx'
+import { EntitlementHint } from '../EntitlementHint.tsx'
 import { useI18n } from '../i18n/runtime.tsx'
 import type { MessageKey, UiText } from '../i18n/translate.ts'
 import { PATHS } from '../paths.ts'
@@ -223,6 +224,7 @@ export function TeamMembers({
         <h2 id="team-members-heading" ref={heading} tabIndex={-1}>
           {t('Team members')}
         </h2>
+        <EntitlementHint keys={['team.members']} />
         <p className="hint">{t('Pending invitations are not members or hosts.')}</p>
         <p className="hint">
           {t(

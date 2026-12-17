@@ -37,6 +37,70 @@ function settings(routes: Routes = {}) {
 }
 
 describe('organization embed settings', () => {
+  it('explains restricted embeds and integrations without exposing a plan on a personal space with no assignment', async () => {
+    let plan: string | null = 'free'
+    settings({
+      'GET /api/v1/me': () =>
+        json(200, {
+          ...ME,
+          organization: {
+            ...ME.organization,
+            entitlements: {
+              plan,
+              revision: 1,
+              features: { 'embed.widget': false, slack: false, webhooks: false },
+              limits: { 'embed.maxOrigins': 0 },
+            },
+          },
+        }),
+      [READ]: () => json(200, { ...initial, embedMaxOrigins: 0, embedAllowedOrigins: [] }),
+    })
+    await screen.findByLabelText(LABEL)
+    for (const key of ['embed.widget', 'webhooks', 'slack']) {
+      await waitFor(() =>
+        expect(document.querySelector(`[data-entitlement="${key}"]`)?.textContent).toContain(
+          'Unavailable in this space',
+        ),
+      )
+    }
+    plan = null
+    fireEvent.focus(window)
+    await waitFor(() => expect(document.querySelector('[data-entitlement]')).toBeNull())
+  })
+
+  it('refreshes the actual website limit on a denial and keeps the rejected draft', async () => {
+    let revision = 1
+    const calls = settings({
+      'GET /api/v1/me': () =>
+        json(200, {
+          ...ME,
+          organization: {
+            ...ME.organization,
+            entitlements: {
+              plan: 'pro',
+              revision,
+              features: { 'embed.widget': true },
+              limits: { 'embed.maxOrigins': revision === 1 ? 5 : 1 },
+            },
+          },
+        }),
+      [READ]: () => json(200, { ...initial, embedMaxOrigins: revision === 1 ? 2 : 1 }),
+      [WRITE]: () => {
+        revision++
+        return json(403, { error: 'entitlement_denied', key: 'embed.maxOrigins' })
+      },
+    })
+    const input = await screen.findByLabelText<HTMLTextAreaElement>(LABEL)
+    expect(screen.queryByText(/limit for this space.*5/)).toBeNull()
+    const draft = 'https://one.example.test\nhttps://two.example.test'
+    fireEvent.change(input, { target: { value: draft } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save origins' }))
+    expect(await screen.findByText('The instance limit for this space is 1.')).toBeTruthy()
+    expect(screen.getByLabelText<HTMLTextAreaElement>(LABEL).value).toBe(draft)
+    expect(calls.to(WRITE)).toHaveLength(1)
+    expect(calls.to(READ)).toHaveLength(2)
+  })
+
   it('replaces and clears the whole list by keyboard with the opening organization', async () => {
     const user = userEvent.setup()
     const calls = settings()
