@@ -61,6 +61,7 @@ export {
   type PublicEventTypeSummary,
   type PublicHost,
   type PublicTeam,
+  publicBookingOrganization,
   type SlotView,
 } from './availability.ts'
 export {

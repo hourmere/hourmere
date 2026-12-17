@@ -74,6 +74,10 @@ recorded. New detail keys require deliberate schema and documentation review. Th
 [SSO actions](#sso-actions) and [workflow actions](#workflow-actions) have their own
 allow-lists and value checks.
 
+`organization.embed_origins_updated` records a successful whole-list replacement,
+including a clear, with the organization as target and empty details. The journal
+does not store website addresses.
+
 `organization.updated` records `oldSlug` and `newSlug` together when the address changes.
 `oldSlug` preserves the previous spelling for well-formed legacy slugs and is null for
 legacy addresses outside the allowed format. `nameChanged: true` records a display-name
@@ -82,7 +86,7 @@ change without retaining either name. Previous events can have empty details.
 | Area | Actions |
 | --- | --- |
 | Membership | `membership.invited`, `membership.accepted`, `membership.invitation_rejected`, `membership.removed`, `membership.left`, `membership.role_changed`, `membership.invitation_cancelled` |
-| Organization | `organization.created`, `organization.updated`, `organization.branding_updated` |
+| Organization | `organization.created`, `organization.updated`, `organization.branding_updated`, `organization.embed_origins_updated` |
 | API keys | `api_key.created`, `api_key.updated`, `api_key.revoked`, `api_key.reenabled` |
 | SCIM provisioning tokens | `scim_token.created`, `scim_token.rotated`, `scim_token.revoked` |
 | SCIM Users | `scim_user.created`, `scim_user.claimed`, `scim_user.claim_renewed`, `scim_user.updated`, `scim_user.deactivated`, `scim_user.credentials_revoked`, `scim_user.reactivated`, `scim_user.retired` |

@@ -48,6 +48,7 @@ import {
   redactOneTimeLogDetails,
 } from './one-time-link-privacy.ts'
 import { authenticated, ErrorBody, json, type RouteModule } from './openapi.ts'
+import { allowsCloudEmbed, type CloudEmbed } from './organization-embed.ts'
 import { OwnershipTransferRateLimitError } from './ownership-transfer.ts'
 import { pwaStatic } from './pwa-static.ts'
 import { createRateLimiter, rateLimit, routeRateLimits } from './rate-limit.ts'
@@ -112,6 +113,7 @@ export interface AppDeps {
   publicUrl: string
   /** Exact parent origins allowed to embed dedicated public booking pages. */
   embedOrigins?: readonly string[] | undefined
+  cloudEmbed?: CloudEmbed | undefined
   /**
    * HSTS_MAX_AGE in seconds (default DEFAULT_HSTS_MAX_AGE); Strict-Transport-Security is only
    * sent when publicUrl is https on a real host name.
@@ -484,6 +486,7 @@ export function createApp({
   teamPermissionsDb,
   publicUrl,
   embedOrigins = [],
+  cloudEmbed,
   hstsMaxAge = DEFAULT_HSTS_MAX_AGE,
   trustedProxies = [],
   webDist,
@@ -725,7 +728,6 @@ export function createApp({
     '*',
     securityHeaders({
       hsts: strictTransportSecurity(publicUrl, hstsMaxAge),
-      embedOrigins,
       routingFormsEnabled,
     }),
   )
@@ -768,8 +770,14 @@ export function createApp({
   app.use('/embed/*', async (c, next) => {
     c.header('Cache-Control', 'no-store')
     c.header('Referrer-Policy', 'no-referrer')
-    if (!embedParent(new URL(c.req.url), embedOrigins))
+    const url = new URL(c.req.url)
+    const parent = embedParent(url, embedOrigins)
+    if (
+      !parent ||
+      (cloudEmbed && !(await allowsCloudEmbed(cloudEmbed, url, parent, scimResourcesEnabled)))
+    )
       return c.json({ error: 'embedding_not_allowed' }, 403)
+    c.set('approvedEmbedParent', parent)
     await next()
   })
   app.use('/oauth/*', async (c, next) => {

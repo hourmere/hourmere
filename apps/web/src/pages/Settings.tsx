@@ -24,6 +24,7 @@ import { useUnsavedChanges } from '../unsaved-changes.tsx'
 import { BrandSettings } from './BrandSettings.tsx'
 import { CustomRoleRenewal, useCustomRolePermissions } from './custom-roles/CustomRoleRenewal.tsx'
 import { CustomRolesSettings, useCustomRolesSettings } from './custom-roles/CustomRolesSettings.tsx'
+import { EmbedOriginSettings } from './EmbedOriginSettings.tsx'
 import { ProvisioningTokens } from './ProvisioningTokens.tsx'
 import { ScimDirectoryClaims } from './ScimDirectoryClaims.tsx'
 import { ScimTeamMappings } from './ScimTeamMappings.tsx'
@@ -270,6 +271,10 @@ export function SettingsPage() {
               : null
         }
       />
+      {me.principal.kind === 'session' &&
+        (personal ? me.personalOrganizationId === organizationId : canEditTeamDetails) && (
+          <EmbedOriginSettings key={`embeds-${organizationId}`} organizationId={organizationId} />
+        )}
       <section className="panel slack-integrations" aria-labelledby="integrations-heading">
         <h2 id="integrations-heading">{t('Integrations')}</h2>
         <div className="stack">

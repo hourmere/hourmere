@@ -38,10 +38,9 @@ not allow `https://example.com`, `https://preview.example.com` or
 instance setting, shared by personal and team embeds; hosts cannot change it in the dialog.
 See [configuration](/docs/configuration) and [self-hosting](/docs/self-hosting) for operator setup.
 
-The allowed-origins list is not secret. Any signed-in account can read it, including
-any newly registered account when sign-up is open (`SIGNUP=open`). Do not include hostnames
-you need to keep private. The **Allowed website origins** section of the Embed dialog
-displays the list returned by `GET /api/v1/instance/embed`; see the access details below.
+On self-hosted installations and Cloud spaces without a plan, signed-in accounts can
+read the instance list, including new accounts when sign-up is open (`SIGNUP=open`).
+Keep private hostnames out of it.
 
 For a local parent website running on port 4321, for example:
 
@@ -58,6 +57,19 @@ The app's own origin has no exemption: embedding from `PUBLIC_URL` is refused un
 exact origin is also in `EMBED_ALLOWED_ORIGINS`, and is allowed when explicitly listed.
 The [origin check](https://github.com/hourmere/hourmere/blob/main/packages/core/src/embed.ts)
 applies the same allow-list rule to app and third-party origins.
+
+## Allow websites for a Cloud space
+
+A space with a Cloud plan starts with embedding disabled. As an owner or admin,
+open **Settings → Booking embeds** in the space that owns the booking link.
+Enter one operator-approved origin per line, up to the displayed limit, and select
+**Save origins**. Saving replaces the whole list. Save a blank list to block all embeds.
+
+The Embed dialog shows only origins currently allowed for that space. If the operator
+narrows the list or reduces the limit, the first eligible entries in saved order remain
+active. Entries hidden by a restriction can become active again when it is lifted.
+Saving replaces those hidden entries too. Removing the Cloud plan restores the instance
+list. Self-hosted installations use the instance list directly.
 
 ## Content Security Policy and iframes
 
@@ -85,7 +97,7 @@ the parent uses a strict policy.
    **View and share** panel, or open the event row's **…** menu (announced as **More actions
    for** the event title) and choose **Embed**.
 2. Check **Allowed website origins** for the site where you will paste the code. If the
-   dialog says embedding is disabled, ask the instance operator to configure it as above.
+   list is empty, check the space settings and the instance configuration above.
 3. Choose **Embed mode**. **Inline**, the default, puts the booking form directly in the
    page. **Initial height (pixels)** starts at **720** and accepts a whole number from
    **240** to **2000**; the widget resizes automatically after loading. **Popup button**
@@ -107,17 +119,16 @@ not update a snippet already pasted into your website.
 
 The dialog loads allowed website origins through the session-authenticated
 `GET /api/v1/instance/embed` endpoint. The public `GET /api/v1/instance` endpoint exposes
-only the optional `embedEnabled` flag, never the origin list. Every signed-in account,
-including ordinary team members and newly registered accounts, can read the list;
-API keys and MCP OAuth tokens cannot. The
+only the optional instance-wide `embedEnabled` flag, never the origin list. Eligible
+sessions, including ordinary team members, can read their current space’s effective
+list. API keys and MCP OAuth tokens cannot. The
 [endpoint](https://github.com/hourmere/hourmere/blob/main/apps/server/src/routes/instance.ts)
 requires a web session and current organization membership, with no administrator role
 check. The [session resolver](https://github.com/hourmere/hourmere/blob/main/packages/auth/src/caller.ts)
 falls back to the account's personal organization, so team membership is not required.
 The [Embed dialog](https://github.com/hourmere/hourmere/blob/main/apps/web/src/pages/event-types/EventEmbedAction.tsx)
 fetches that endpoint and displays its `embedAllowedOrigins` list.
-If embedding is disabled, ask the instance operator to set `EMBED_ALLOWED_ORIGINS` using
-the example above and restart the web process. You can still copy the code while waiting
+If a website is missing, check with the space owner and the instance operator. You can still copy the code while waiting
 for that configuration. A loading or unavailable configuration does not confirm whether
 embedding is enabled. Loading shows only a neutral progress message; contact the operator
 if the configuration remains unavailable after loading. The dialog does not load the booking widget inside the admin page;

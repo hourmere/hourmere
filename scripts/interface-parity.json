@@ -1,4 +1,8 @@
 {
+  "replaceEmbedOrigins": {
+    "exemption": "browser-session-only",
+    "reason": "Replacing allowed website origins requires an owner or admin browser session bound to the current space."
+  },
   "getTeamPermissions": {
     "exemption": "browser-session-only",
     "reason": "Team permission decisions describe the current member's browser session."

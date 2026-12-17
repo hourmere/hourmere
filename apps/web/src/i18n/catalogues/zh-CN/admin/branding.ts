@@ -49,4 +49,19 @@ export const branding = {
   // Branding.
   'Black or white button text is selected automatically for at least 4.5:1 contrast. Contrast against white (#FFFFFF) is reported separately.':
     '系统会自动选择黑色或白色按钮文字，确保对比度至少为 4.5:1。与白色（#FFFFFF）的对比度会单独显示。',
+  // Organization embed origins.
+  'Booking embeds': '嵌入预约页面',
+  'Could not load embedding settings.': '无法加载嵌入设置。',
+  'The instance limit for this space is {max}.': '此实例为该空间设置的来源上限为 {max} 个。',
+  'Enter one approved origin per line, such as https://example.com. Saving replaces the entire list. An empty list blocks all embeds.':
+    '每行输入一个已获批准的来源，例如 https://example.com。保存会替换整个列表。留空并保存即可禁止所有嵌入。',
+  'Enter exact HTTPS origins without paths or wildcards. HTTP is allowed only on loopback addresses.':
+    '请输入完整的 HTTPS 来源，不含路径或通配符。仅回环地址允许使用 HTTP。',
+  'The list exceeds the limit for this space.': '列表中的来源数量超过了此空间的上限。',
+  'This instance does not allow one or more of these origins. Check with the operator.':
+    '此实例不允许其中的一个或多个来源。请向运维人员确认。',
+  'Save origins': '保存来源',
+  'Origins saved.': '来源已保存。',
+  'No websites can embed bookings for this space. Owners and admins can review the list in Settings.':
+    '目前没有网站可以嵌入此空间的预约页面。所有者和管理员可在设置中查看来源列表。',
 } as const

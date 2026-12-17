@@ -37,6 +37,7 @@ export const auditDetails = {
   'organization.ownership_transferred': [],
   'organization.updated': ['oldSlug', 'newSlug', 'nameChanged'],
   'organization.created': [],
+  'organization.embed_origins_updated': [],
   'organization.branding_updated': ['logo', 'primaryColor'],
   'membership.invitation_cancelled': [],
   'membership.invitation_rejected': [],
