@@ -1,7 +1,7 @@
 import type { Db } from '@hourmere/db'
 import { scimSuspended } from '@hourmere/db/scim-suspension'
 import { recordTeamWriteOrganizationLock } from '@hourmere/db/team-write'
-import type { Expression } from 'kysely'
+import { type Expression, sql } from 'kysely'
 import { DomainError } from './errors.ts'
 
 const invalidHosts = () =>
@@ -186,22 +186,19 @@ export async function lockOrganization(db: Db, id: string): Promise<void> {
       .executeTakeFirst()
     if (!user) throw new DomainError('not_found', 'event_type_not_found', 'No such event type')
   }
+  // Account deletion locks the personal owner for update first. This separate
+  // statement sees its committed barrier even if the user lock had to wait.
   const row = await db
     .selectFrom('auth.organization')
     .select('id')
+    .select(
+      sql<boolean>`exists (select from deletion_barriers
+      where scope='organization' and subject_id="auth"."organization".id::text)`.as('blocked'),
+    )
     .where('id', '=', id)
     .forShare()
     .executeTakeFirst()
-  if (
-    row &&
-    (await db
-      .selectFrom('deletion_barriers')
-      .select('generation')
-      .where('scope', '=', 'organization')
-      .where('subject_id', '=', row.id)
-      .executeTakeFirst())
-  )
+  if (!row || row.blocked)
     throw new DomainError('not_found', 'event_type_not_found', 'No such event type')
-  if (!row) throw new DomainError('not_found', 'event_type_not_found', 'No such event type')
   recordTeamWriteOrganizationLock(db, id)
 }

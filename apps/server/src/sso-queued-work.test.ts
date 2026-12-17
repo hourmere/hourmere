@@ -337,6 +337,9 @@ it('classifies every production worker by its source of authority', () => {
     'webhookDeliveryJob',
   ]
   const lifecycle = [
+    // Proof or request generation is rechecked after dequeue.
+    'accountDeletionMailJob',
+    'deletionProviderCleanupJob',
     'bookingCalendarJob',
     'bookingCalendarRecoveryJob',
     'bookingConferenceJob',

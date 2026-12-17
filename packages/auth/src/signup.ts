@@ -1,7 +1,6 @@
 import type { Db } from '@hourmere/db'
 import { sql } from 'kysely'
 import type pg from 'pg'
-import { suspendedMailbox } from './account-access.ts'
 
 /** Who may create an account (SIGNUP). Suspended mailboxes remain reserved. */
 export const SIGNUP_MODES = ['open', 'first-user', 'closed'] as const
@@ -26,6 +25,19 @@ export interface SignupPolicy {
 export const EMAIL_DOMAIN = /^(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$/
 
 const domainOf = (email: string) => email.slice(email.lastIndexOf('@') + 1).toLowerCase()
+
+function suspendedMailbox(db: Db, email: string) {
+  return db
+    .selectFrom('auth.user as account')
+    .innerJoin('deletion_barriers as barrier', (join) =>
+      join
+        .on('barrier.scope', '=', 'account')
+        .on(sql<boolean>`barrier.subject_id = account.id::text`),
+    )
+    .where('account.email', '=', email.toLowerCase())
+    .select('account.id')
+    .executeTakeFirst()
+}
 
 /**
  * Whether a new account may be created for `email` now. Suspended accounts cannot

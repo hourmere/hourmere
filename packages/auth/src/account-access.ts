@@ -4,19 +4,6 @@ import { lockScimCredentialRevocation } from '@hourmere/db/scim-suspension'
 import { APIError } from 'better-auth/api'
 import { sql, type Transaction } from 'kysely'
 
-export function suspendedMailbox(db: Db, email: string) {
-  return db
-    .selectFrom('auth.user as account')
-    .innerJoin('deletion_barriers as barrier', (join) =>
-      join
-        .on('barrier.scope', '=', 'account')
-        .on(sql<boolean>`barrier.subject_id = account.id::text`),
-    )
-    .where('account.email', '=', email.toLowerCase())
-    .select('account.id')
-    .executeTakeFirst()
-}
-
 /** Read the barrier alongside the personal-space marker, including for legacy
  * users with no marker. Never bootstrap a suspended account. */
 export async function activePersonalOrganization(db: Db, userId: string) {
