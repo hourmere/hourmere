@@ -1036,8 +1036,18 @@ docker compose up -d --wait --force-recreate --no-deps proxy`)
       databaseOnly: true,
     },
     {
-      name: 'actual recovery',
+      name: 'offline deletion replay before restart',
       section: guide.split('For actual recovery,')[1]?.split('## Upgrade and roll back')[0],
+      calls: [
+        'compose run --rm --no-deps app npm run db:migrate',
+        'compose run --rm --no-deps app node apps/server/src/deletion-replay-cli.ts',
+      ],
+    },
+    {
+      name: 'actual recovery',
+      section: guide
+        .split('### Restart after verification')[1]
+        ?.split('## Upgrade and roll back')[0],
       calls: [
         'compose build',
         'compose create proxy',
@@ -1050,7 +1060,9 @@ docker compose up -d --wait --force-recreate --no-deps proxy`)
     },
     {
       name: 'actual recovery with separate worker',
-      section: guide.split('For actual recovery,')[1]?.split('## Upgrade and roll back')[0],
+      section: guide
+        .split('### Restart after verification')[1]
+        ?.split('## Upgrade and roll back')[0],
       workerSelected: true,
       calls: [
         'compose build',

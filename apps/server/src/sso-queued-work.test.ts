@@ -340,6 +340,8 @@ it('classifies every production worker by its source of authority', () => {
     // Proof or request generation is rechecked after dequeue.
     'accountDeletionMailJob',
     'deletionProviderCleanupJob',
+    // Purge rechecks the irreversible cutoff, request generation and worker lease.
+    'deletionPurgeJobs',
     'bookingCalendarJob',
     'bookingCalendarRecoveryJob',
     'bookingConferenceJob',

@@ -37,7 +37,20 @@ const STORAGE_LAYER =
 const ERROR_RECOGNISER = 'apps/server/src/sso-storage-errors.ts'
 // The modules that own SSO data access, each with the only tables it may name.
 const DATA_OWNERS: Readonly<Record<string, readonly string[]>> = {
-  'apps/server/src/team-deletion.ts': ['sso_policies', 'sso_providers'],
+  'apps/server/src/team-deletion.ts': ['sso_policies', 'sso_providers', 'sso_recovery_owners'],
+  'apps/server/src/deletion-purge.ts': ['sso_policies'],
+  'packages/db/src/deletion-erasure-assertions.ts': [
+    'sso_recovery_owners',
+    'sso_recovery_nominations',
+  ],
+  'packages/db/src/deletion-erasure.ts': [
+    'sso_attempts',
+    'sso_domains',
+    'sso_identity_links',
+    'sso_providers',
+    'sso_recovery_nominations',
+    'sso_recovery_owners',
+  ],
   'apps/server/src/account-deletion.ts': ['sso_policies'],
   'packages/auth/src/account-access.ts': ['sso_recovery_nominations'],
   'packages/auth/src/team-freeze.ts': [

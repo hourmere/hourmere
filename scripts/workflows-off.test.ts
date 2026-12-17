@@ -64,6 +64,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 // support modules (test files are not production sources). A new module is not exempt because
 // of its name: it must be added here by name.
 const STORAGE_SUPPORT = [
+  'packages/db/src/deletion-erasure-assertions.ts',
   'packages/db/src/workflow-storage-protections.ts',
   'packages/db/src/workflow-storage-execution-protections.ts',
   'packages/db/src/workflow-storage-creation-keys-protections.ts',
@@ -99,6 +100,7 @@ const STORAGE_NAMES = new RegExp(
 // The modules that own workflow data access, including guarded definition and history reads.
 // Deletion retires pending runs; capture writes enrollments, runs, claims and skip history.
 const DATA_ACCESS = [
+  'packages/db/src/deletion-erasure.ts',
   'apps/server/src/team-deletion-unpublish.ts',
   'apps/server/src/deletion-dispatch.ts',
   'packages/workflows/src/reads.ts',
@@ -687,7 +689,19 @@ describe('booking workflow operator setting and published operations', () => {
     expect(executionNames.test('selectFrom("workflow_runs")')).toBe(true)
     for (const file of DATA_ACCESS) {
       const source = readFileSync(new URL(file, root), 'utf8')
-      if (
+      if (file === 'packages/db/src/deletion-erasure.ts') {
+        const allowed = [
+          'workflow_runs',
+          'workflow_creation_keys',
+          'workflow_recipient_claims',
+          'workflow_run_history',
+          'workflow_definitions',
+        ]
+        for (const table of STORAGE_TABLES)
+          expect(new RegExp(`\\b(?:${table}|${rowType(table)})\\b`, 'i').test(source), table).toBe(
+            allowed.includes(table),
+          )
+      } else if (
         file === 'apps/server/src/deletion-dispatch.ts' ||
         file === 'apps/server/src/team-deletion-unpublish.ts'
       ) {

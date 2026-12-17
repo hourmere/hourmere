@@ -742,6 +742,12 @@ workers for a drill until SMTP, provider credentials and outbound webhooks
 have been isolated: restored queued jobs can otherwise send duplicate messages or modify
 real calendars. Never restore over a running app, and never delete a production `db-data`
 volume as an upgrade or troubleshooting step.
+After isolating the drill, verify deletion replay as described below.
+
+For actual recovery, take the old deployment offline before reusing its hostname/ports.
+Use the backed-up secrets and revision with the new persisted deployment settings above.
+Do not overwrite the prepared `.env` again. Restore the database as above and complete
+the replay checks before restarting services.
 
 ### Replay deletion exclusions
 
@@ -770,7 +776,8 @@ Build the restore image first if using source. Run only these one-off commands
 in a private terminal against the isolated restore.
 
 ```sh
-docker compose run --rm --no-deps app npm run db:migrate
+unset COMPOSE_FILE
+docker compose run --rm --no-deps app npm run db:migrate &&
 docker compose run --rm --no-deps app node apps/server/src/deletion-replay-cli.ts
 ```
 
@@ -798,10 +805,8 @@ before enabling deletion. Keep the feature off until acceptance is complete.
 
 ### Restart after verification
 
-For actual recovery, take the old deployment offline before reusing its hostname/ports.
-Use the backed-up secrets and revision with the new persisted deployment settings above;
-do not overwrite the prepared `.env` again. Restore the database as above, then create the
-proxy container and copy its saved state into the new volumes before starting it:
+After verification, create the proxy container and copy its saved state into the
+new volumes before starting it.
 
 ```sh
 unset COMPOSE_FILE

@@ -135,7 +135,7 @@ DECLARE
 BEGIN
   -- Preserve the existing journal row shape. Some actions require details,
   -- so reserve a verb prefix for their empty, anonymous representation.
-  IF NEW.target_type <> 'erased' AND NOT starts_with(NEW.action, 'erased_')
+  IF NEW.target_type IS DISTINCT FROM 'erased' AND starts_with(NEW.action, 'erased_') IS NOT TRUE
     AND (TG_OP = 'INSERT' OR OLD.target_type <> 'erased') THEN RETURN NEW; END IF;
   SELECT max(b.subject_id) FILTER (WHERE b.scope='account')::uuid,
          max(b.subject_id) FILTER (WHERE b.scope='organization')::uuid INTO account, org
