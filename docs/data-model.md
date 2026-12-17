@@ -3034,3 +3034,27 @@ Public poll transport request budgets use `meeting_poll_request_limits` (migrati
 a purpose-bound keyed IP digest, bounded positive request count and reset timestamp. REST
 and MCP share the same 60-second windows; expired rows are deleted in bounded batches
 during requests. No mailbox, raw IP or capability is stored in this table.
+
+## Pending account deletion
+
+Migration `0215_deletion_lifecycle.sql` introduces one open `deletion_requests` row per
+scope and subject. The random generation fences work. A separate private receipt exposes
+dates and aggregate results without identifying the account. PostgreSQL supplies the
+request instant and enforces cancellation and purge deadlines at 672 and 720 elapsed hours.
+This stage leaves the request pending after the cutoff. No purge worker runs yet.
+
+Lock the account, affected organizations in ID order, memberships, SSO policies and open
+requests in subject order. Retry when the affected set grows. Count only eligible remaining
+owners, including a recovery owner under enforced SSO. Record the exact generation of any
+blocking team already pending at this user's request. Account recovery leaves those requests
+alone. Check session and proof validity after waits and consume the mailbox proof in the
+same transaction as the state change. Recovery checks database wall time again on update.
+
+`deletion_barriers` suspends the user and personal space while preserving team records.
+Credential issuance serializes with the actor lock. `deletion_work` pins booking and provider
+targets and records discarded dispatches. A cleanup worker can use isolated provider grants
+for up to 15 minutes without refreshing them. It removes them from storage before attempting
+cleanup and records unresolved copies on failure or expiry. Recovery invalidates outstanding
+grants and leaves publications disabled. Committed private cancellation notices continue
+through the notification outbox, even after recovery. Uncertain payments remain separate
+reconciliation work. The purge intent has no consumer in this release.

@@ -6,6 +6,7 @@ import { scimSuspended } from '@hourmere/db/scim-suspension'
 import { APIError } from 'better-auth/api'
 import type { OrganizationOptions } from 'better-auth/plugins/organization'
 import { sql, type Transaction } from 'kysely'
+import { activePersonalOrganization } from './account-access.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -78,12 +79,8 @@ export function* slugCandidates(base: string, attempts = 10): Generator<string> 
  * times and concurrently for the same user.
  */
 export async function ensurePersonalOrganization(db: Db, userId: string): Promise<string> {
-  const existing = await db
-    .selectFrom('personal_organizations')
-    .select('organization_id')
-    .where('user_id', '=', userId)
-    .executeTakeFirst()
-  if (existing) return existing.organization_id
+  const existing = await activePersonalOrganization(db, userId)
+  if (existing) return existing
 
   // Inside a caller's transaction (a native auth transaction), create on its connection.
   const inTransaction = <T>(work: (trx: Db) => Promise<T>) =>
@@ -100,12 +97,8 @@ export async function ensurePersonalOrganization(db: Db, userId: string): Promis
       .executeTakeFirst()
     if (!user) throw new Error(`cannot create a personal organization: user ${userId} not found`)
 
-    const created = await trx
-      .selectFrom('personal_organizations')
-      .select('organization_id')
-      .where('user_id', '=', userId)
-      .executeTakeFirst()
-    if (created) return created.organization_id
+    const created = await activePersonalOrganization(trx, userId)
+    if (created) return created
 
     const name = personalOrganizationName(user)
     const now = new Date()

@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { ssoHardOff, type TeamSsoSession, teamSsoAccess } from '@hourmere/auth'
-import { type Db, isImportedBooking, type WebhookDeliveries, type Webhooks } from '@hourmere/db'
+import {
+  bookingDispatchBlocked,
+  type Db,
+  isImportedBooking,
+  type WebhookDeliveries,
+  type Webhooks,
+} from '@hourmere/db'
 import { writeAuditEvent } from '@hourmere/db/audit'
 import { defineJob, type EnqueueOptions } from '@hourmere/jobs'
 import type { AttendeeNoShowNotifier, BookingEvent, BookingNotifier } from '@hourmere/scheduling'
@@ -798,6 +804,10 @@ async function attemptWebhook(
   credentials: WebhookCredentials,
 ): Promise<{ retry: boolean; outcome: 'pending' | 'delivered' | 'failed' }> {
   const deliveryId = delivery.id
+  if (delivery.booking_id && (await bookingDispatchBlocked(trx, delivery.booking_id))) {
+    await skipWebhookDelivery(trx, deliveryId, 'disabled')
+    return { retry: false, outcome: 'failed' }
+  }
   // pg-boss also counts runs lost to a killed worker, whose transaction rolled back.
   const attempt = Math.min(13, Math.max(delivery.attempts + 1, jobAttempt))
   const timestamp = Math.floor(now.epochMilliseconds / 1000).toString()

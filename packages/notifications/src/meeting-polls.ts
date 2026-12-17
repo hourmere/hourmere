@@ -344,6 +344,15 @@ async function prepare(
       (row.lease_until && row.lease_until > at)
     )
       return
+    if (
+      (
+        await sql`SELECT FROM deletion_work WHERE kind='poll_disabled' AND target_id=${poll.id}
+        UNION ALL SELECT FROM deletion_barriers WHERE scope='account' AND subject_id=${row.host_user_id}`.execute(
+          db,
+        )
+      ).rows.length
+    )
+      return finish(db, row, at, 'skipped', 'recipient_unavailable')
     if (row.attempts >= MEETING_POLL_RETENTION.deliveryMaxAttempts)
       return finish(db, row, at, 'skipped', 'attempts_exhausted')
     // The budget lock precedes final eligibility reads. Only the reservation is inside
@@ -485,6 +494,16 @@ async function deliver(
     const anchor = performance.now()
     const claim = await prepare(deps, request, checkInvitation)
     if (!claim) return
+    const live = await deps.db
+      .selectFrom('meeting_poll_deliveries')
+      .select('id')
+      .where('id', '=', request.id)
+      .where('state', '=', 'processing')
+      .where(sql<boolean>`NOT EXISTS (SELECT FROM deletion_work WHERE kind='poll_disabled' AND target_id=meeting_poll_deliveries.poll_id::text)
+        AND NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='account' AND subject_id=meeting_poll_deliveries.host_user_id::text)`)
+      .where('lease_id', '=', claim.leaseId)
+      .executeTakeFirst()
+    if (!live) return
     let failure: ReturnType<typeof failureCode> | undefined
     try {
       const remaining = Math.floor(claim.remaining - (performance.now() - anchor))

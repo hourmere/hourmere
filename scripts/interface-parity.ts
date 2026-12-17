@@ -8,6 +8,12 @@ const METHODS = ['get', 'head', 'options', 'trace', 'post', 'put', 'patch', 'del
 export type HttpMethod = (typeof METHODS)[number]
 const WRITE_METHODS: ReadonlySet<HttpMethod> = new Set(['post', 'put', 'patch', 'delete'])
 
+const ACCOUNT_RECOVERY_ROUTES: Readonly<Record<string, string>> = {
+  challengeAccountRecovery: 'POST /api/v1/account/deletion/recovery',
+  cancelAccountDeletion: 'POST /api/v1/account/deletion/cancel',
+  getAccountDeletionStatus: 'POST /api/v1/account/deletion/status',
+}
+
 const INVITEE_CHECKOUT_ROUTES: Readonly<Record<string, string>> = {
   startPublicCheckout: 'POST /api/v1/public/{handle}/{slug}/checkout',
   getPublicCheckoutStatus: 'POST /api/v1/public/checkout/status',
@@ -37,6 +43,7 @@ const REQUIRED_READS: Readonly<Record<string, string>> = {
   getTeamPermissions: 'GET /api/v1/teams/{teamId}/permissions',
   listCustomTeamRoles: 'GET /api/v1/teams/{teamId}/roles',
   getCustomTeamRole: 'GET /api/v1/teams/{teamId}/roles/{roleId}',
+  previewAccountDeletion: 'GET /api/v1/account/deletion',
   getOwnershipTransfer: 'GET /api/v1/teams/{teamId}/ownership-transfer',
   previewDepartureHandoff: 'GET /api/v1/team/bookings/{id}/handoff-preview',
   readDepartureHandoffProposal: 'GET /api/v1/team/bookings/{id}/handoff-offers/{offerId}',
@@ -89,6 +96,7 @@ export type InterfaceParityMapping = Record<
   string,
   | { mcp: string; cli: string }
   | { exemption: 'browser-session-only'; reason: string }
+  | { exemption: 'browser-recovery-only'; reason: string }
   | { exemption: 'invitee-checkout'; reason: string }
   | { mcpReference: string; cliUpload: string; reason: string }
 >
@@ -323,6 +331,20 @@ export function interfaceParityErrors(
         errors.push(
           `${operationId}: browser-session-only exemption requires OpenAPI security exactly [{session: []}]; add the MCP tool and CLI command instead.`,
         )
+      }
+      continue
+    }
+    if (keys.length === 2 && entry.exemption === 'browser-recovery-only') {
+      const operation = writes.get(operationId)
+      if (
+        !Object.hasOwn(ACCOUNT_RECOVERY_ROUTES, operationId) ||
+        !operation ||
+        operation.route !== ACCOUNT_RECOVERY_ROUTES[operationId] ||
+        !Array.isArray(operation.security) ||
+        operation.security.length !== 0 ||
+        !oneLineReason(entry.reason)
+      ) {
+        errors.push(`${operationId}: invalid browser recovery route or security.`)
       }
       continue
     }

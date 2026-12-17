@@ -197,7 +197,9 @@ export function scimManagedMember(
 }
 
 /**
- * Embed the account's live team suspension in an existing authorization statement.
+ * Embed the live team suspension and account-wide deletion barrier in an
+ * existing membership or host-eligibility statement. Recovery clears only the
+ * latter so any independent directory restriction continues to apply.
  *
  * Turning off SCIM resources stops directory writes. Both kinds of persisted suspension
  * must still restrict access. Existing callers also pass their SCIM capability here.
@@ -221,5 +223,8 @@ export function scimSuspended(
     SELECT 1 FROM scim_team_managed_memberships AS managed_source
     WHERE managed_source.child_organization_id = ${organizationId}::uuid
       AND managed_source.user_id = ${userId}::uuid AND managed_source.suspended_at IS NOT NULL
+  ) OR EXISTS (
+    SELECT 1 FROM deletion_barriers AS barrier
+    WHERE barrier.scope = 'account' AND barrier.subject_id = ${userId}::uuid::text
   ))`
 }

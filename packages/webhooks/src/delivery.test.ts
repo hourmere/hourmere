@@ -458,6 +458,15 @@ describe.skipIf(!serverUrl)('durable organization booking webhooks', () => {
       ...deliveryQueries,
       importProbe,
       'select "expires_at" from "webhook_secret_graces" where "webhook_id" = $1',
+      compact(`
+        SELECT FROM bookings b WHERE b.id=$1 AND (
+          EXISTS (SELECT FROM deletion_barriers d WHERE
+            (d.scope='organization' AND d.subject_id=b.organization_id::text)
+            OR (d.scope='account' AND d.subject_id=ANY(b.required_host_user_ids::text[])))
+          OR EXISTS (SELECT FROM deletion_work w
+            WHERE w.kind='discarded_booking' AND w.target_id=b.id::text)
+        )
+      `),
       'update "webhook_deliveries" set "attempts" = $1, "last_attempt_at" = $2, "http_status" = $3, "last_error" = $4, "status" = $5, "delivered_at" = $6 where "id" = $7',
       'commit',
     ])

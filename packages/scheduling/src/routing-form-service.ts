@@ -1339,6 +1339,9 @@ function selectLivePublishedForms(db: Db) {
         .onRef('v.organization_id', '=', 'f.organization_id'),
     )
     .where('f.archived_at', 'is', null)
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='organization' AND subject_id=f.organization_id::text)`,
+    )
     .where('f.enabled', '=', true)
 }
 

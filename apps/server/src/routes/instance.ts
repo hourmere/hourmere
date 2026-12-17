@@ -52,6 +52,7 @@ const Instance = z
       description:
         'Whether the operator enabled SCIM provisioning and owner token creation and rotation',
     }),
+    accountDeletionEnabled: z.literal(true).optional(),
     teamOwnershipTransferEnabled: z.literal(true).optional().openapi({
       description: 'Present when the operator enabled browser-based team ownership transfer',
     }),
@@ -121,6 +122,7 @@ export function instanceRoutes({
   followUpHostNotesEnabled = true,
   embedAllowedOrigins,
   scimProvisioningEnabled = false,
+  accountDeletionEnabled = false,
   teamOwnershipTransferEnabled = false,
   slotSnippetsEnabled = false,
   ssoOidcEnabled = false,
@@ -145,6 +147,7 @@ export function instanceRoutes({
   /** Normalized EMBED_ALLOWED_ORIGINS; undefined preserves unknown capability readiness. */
   embedAllowedOrigins?: readonly string[]
   scimProvisioningEnabled?: boolean
+  accountDeletionEnabled?: boolean
   teamOwnershipTransferEnabled?: boolean
   slotSnippetsEnabled?: boolean
   ssoOidcEnabled?: boolean
@@ -176,6 +179,7 @@ export function instanceRoutes({
     workflowsEnabled: areWorkflowsEnabled({ workflowsEnabled }),
     recurringBookingsEnabled: recurringBookingAdmissionEnabled({ recurringBookingsEnabled }),
     scimProvisioningEnabled,
+    ...(accountDeletionEnabled && { accountDeletionEnabled: true }),
     ...(teamOwnershipTransferEnabled && { teamOwnershipTransferEnabled: true }),
     signIn: {
       email: true,

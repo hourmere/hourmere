@@ -1,8 +1,9 @@
 import type { Db } from '@hourmere/db'
 import { sql } from 'kysely'
 import type pg from 'pg'
+import { suspendedMailbox } from './account-access.ts'
 
-/** Who may create an account (SIGNUP). Existing users can always sign in. */
+/** Who may create an account (SIGNUP). Suspended mailboxes remain reserved. */
 export const SIGNUP_MODES = ['open', 'first-user', 'closed'] as const
 export type SignupMode = (typeof SIGNUP_MODES)[number]
 
@@ -27,10 +28,11 @@ export const EMAIL_DOMAIN = /^(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$/
 const domainOf = (email: string) => email.slice(email.lastIndexOf('@') + 1).toLowerCase()
 
 /**
- * Whether a new account may be created for `email` now. Looks at the database only when the
- * answer depends on it: a restricted address needs a live team invitation or the first slot.
+ * Whether a new account may be created for `email` now. Suspended accounts cannot
+ * bypass their access barrier through an open domain or a new invitation.
  */
 export async function maySignUp(db: Db, policy: SignupPolicy, email: string): Promise<boolean> {
+  if (await suspendedMailbox(db, email)) return false
   if (policy.mode === 'open' || policy.allowedDomains.includes(domainOf(email))) return true
   const invitation = await db
     .selectFrom('auth.invitation')
@@ -75,6 +77,8 @@ export async function hasAccount(db: Db, email: string): Promise<boolean> {
     .selectFrom('auth.user')
     .select('id')
     .where('email', '=', email.toLowerCase())
+    .where(sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope = 'account'
+      AND subject_id = auth."user".id::text)`)
     .executeTakeFirst()
   return user !== undefined
 }

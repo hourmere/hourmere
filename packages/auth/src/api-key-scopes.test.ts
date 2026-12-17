@@ -129,7 +129,14 @@ const restContract = {
     'POST /api/v1/public/teams/{handle}/{slug}/waitlist',
     'POST /api/v1/public/teams/{handle}/{slug}/waitlist/resend',
   ],
+  // Account actions and mailbox recovery never accept keys.
   session_only: [
+    'GET /api/v1/account/deletion',
+    'POST /api/v1/account/deletion/challenge',
+    'POST /api/v1/account/deletion',
+    'POST /api/v1/account/deletion/recovery',
+    'POST /api/v1/account/deletion/cancel',
+    'POST /api/v1/account/deletion/status',
     'POST /api/v1/team/sso/domains',
     'POST /api/v1/team/sso/domains/{domainId}/verify',
     'DELETE /api/v1/team/sso/domains/{domainId}',

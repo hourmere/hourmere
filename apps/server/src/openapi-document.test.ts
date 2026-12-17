@@ -13,6 +13,7 @@ it('attaches the team proof middleware to every private team read in the server 
       ['optional_key', 'public_metadata'].includes(operation.authentication),
     ).map((operation) => honoId(operation.id)),
     // These projections are account-owned or instance-wide.
+    'GET /api/v1/account/deletion',
     'GET /api/v1/profile',
     'GET /api/v1/schedules',
     'GET /api/v1/schedules/:id',
@@ -73,6 +74,11 @@ it('attaches the team proof middleware to every private team write in the server
     'POST /api/v1/routing-forms/:id/preview',
     'POST /api/v1/mcp-oauth/request',
     // These write a caller-owned profile, availability schedule or integration.
+    'POST /api/v1/account/deletion/challenge',
+    'POST /api/v1/account/deletion',
+    'POST /api/v1/account/deletion/recovery',
+    'POST /api/v1/account/deletion/cancel',
+    'POST /api/v1/account/deletion/status',
     'PATCH /api/v1/profile/name',
     'PUT /api/v1/profile',
     'POST /api/v1/schedules/default',

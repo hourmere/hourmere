@@ -193,6 +193,9 @@ export async function listSchedules(ctx: ServiceContext): Promise<Schedule[]> {
     .selectFrom('schedules')
     .selectAll()
     .where('user_id', '=', ctx.principal.user.id)
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='account' AND subject_id=schedules.user_id::text)`,
+    )
     .orderBy('id')
     .execute()
   return rows.map(toSchedule)
@@ -214,6 +217,9 @@ export async function listScheduleCatalog(
     .selectFrom('schedules')
     .select(['id', 'name', 'time_zone', 'is_default'])
     .where('user_id', '=', ctx.principal.user.id)
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='account' AND subject_id=schedules.user_id::text)`,
+    )
   if (after !== undefined) query = query.where('id', '>', after)
   const rows = await query
     .orderBy('id')
@@ -494,6 +500,9 @@ async function ownSchedule(db: Db, ctx: ServiceContext, id: string) {
     .selectAll()
     .where('id', '=', id)
     .where('user_id', '=', ctx.principal.user.id)
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='account' AND subject_id=schedules.user_id::text)`,
+    )
     .executeTakeFirst()
   if (!row) throw notFound()
   return row
@@ -508,6 +517,21 @@ async function lockSchedulesOf(trx: Db, userId: string) {
   await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`hourmere.schedules:${userId}`}, 0))`.execute(
     trx,
   )
+  await trx
+    .selectFrom('auth.user')
+    .select('id')
+    .where('id', '=', userId)
+    .forKeyShare()
+    .executeTakeFirst()
+  if (
+    await trx
+      .selectFrom('deletion_barriers')
+      .select('subject_id')
+      .where('scope', '=', 'account')
+      .where('subject_id', '=', userId)
+      .executeTakeFirst()
+  )
+    throw notFound()
 }
 
 async function unsetDefault(trx: Db, userId: string) {

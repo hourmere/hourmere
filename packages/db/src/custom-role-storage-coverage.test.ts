@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { sql } from 'kysely'
 import type pg from 'pg'
 import { describe, expect, it } from 'vitest'
 import { checkTeamManagementMembership } from '../../auth/src/team-management.ts'
@@ -176,36 +177,47 @@ async function fixedRows(pool: pg.Pool, includeSessionSourceDefault = false) {
 }
 
 async function assertExistingFixedChecks(pool: pg.Pool) {
-  const db = createDb(pool)
-  for (const [userId, role] of [
-    [owner, 'owner'],
-    [admin, 'admin'],
-    [member, 'member'],
-    [multiRole, 'admin'],
-    [partiallyKnown, 'member'],
-  ] as const) {
-    await expect(
-      checkTeamManagementMembership(db, userId, teamId, false, false, true),
-    ).resolves.toMatchObject({ role, personal: false })
-  }
-  await expect(checkTeamManagementMembership(db, unknown, teamId)).rejects.toMatchObject({
-    code: 'team_management_access_denied',
-  })
-  await expect(
-    checkTeamManagementMembership(db, personalOwner, personalId, false, true),
-  ).resolves.toMatchObject({ role: 'owner', personal: true })
-  await db.transaction().execute(async (trx) => {
-    await trx
-      .selectFrom('auth.organization')
-      .select('id')
-      .where('id', '=', teamId)
-      .forUpdate()
-      .executeTakeFirstOrThrow()
-    await expect(assertTeamOwnerRemains(trx, teamId, owner)).rejects.toMatchObject({
-      code: 'member_departure_owner_required',
+  await createDb(pool)
+    .transaction()
+    .execute(async (db) => {
+      // Historical schemas have no deletion lifecycle. Give the current
+      // authorization queries an empty session-local barrier in those copies.
+      const { rows } = await sql<{
+        missing: boolean
+      }>`SELECT to_regclass('public.deletion_barriers') IS NULL AS missing`.execute(db)
+      if (rows[0]?.missing) {
+        await sql`CREATE TEMP TABLE deletion_barriers (scope text, subject_id text) ON COMMIT DROP`.execute(
+          db,
+        )
+      }
+      for (const [userId, role] of [
+        [owner, 'owner'],
+        [admin, 'admin'],
+        [member, 'member'],
+        [multiRole, 'admin'],
+        [partiallyKnown, 'member'],
+      ] as const) {
+        await expect(
+          checkTeamManagementMembership(db, userId, teamId, false, false, true),
+        ).resolves.toMatchObject({ role, personal: false })
+      }
+      await expect(checkTeamManagementMembership(db, unknown, teamId)).rejects.toMatchObject({
+        code: 'team_management_access_denied',
+      })
+      await expect(
+        checkTeamManagementMembership(db, personalOwner, personalId, false, true),
+      ).resolves.toMatchObject({ role: 'owner', personal: true })
+      await db
+        .selectFrom('auth.organization')
+        .select('id')
+        .where('id', '=', teamId)
+        .forUpdate()
+        .executeTakeFirstOrThrow()
+      await expect(assertTeamOwnerRemains(db, teamId, owner)).rejects.toMatchObject({
+        code: 'member_departure_owner_required',
+      })
+      await expect(assertTeamOwnerRemains(db, teamId, admin)).resolves.toBeUndefined()
     })
-    await expect(assertTeamOwnerRemains(trx, teamId, admin)).resolves.toBeUndefined()
-  })
 }
 
 async function assertEmptyCustomAuthority(pool: pg.Pool) {

@@ -192,6 +192,16 @@ export async function lockOrganization(db: Db, id: string): Promise<void> {
     .where('id', '=', id)
     .forShare()
     .executeTakeFirst()
+  if (
+    row &&
+    (await db
+      .selectFrom('deletion_barriers')
+      .select('generation')
+      .where('scope', '=', 'organization')
+      .where('subject_id', '=', row.id)
+      .executeTakeFirst())
+  )
+    throw new DomainError('not_found', 'event_type_not_found', 'No such event type')
   if (!row) throw new DomainError('not_found', 'event_type_not_found', 'No such event type')
   recordTeamWriteOrganizationLock(db, id)
 }

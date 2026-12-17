@@ -28,6 +28,7 @@ export {
   lockCalendarReplySpool,
   recordCalendarReplyReceipt,
 } from './calendar-reply-spool.ts'
+export { bookingDispatchBlocked } from './deletion-dispatch.ts'
 export { importedBookingCondition } from './imported-booking-condition.ts'
 export { importedBookingIds, isImportedBooking } from './imported-bookings.ts'
 export {

@@ -355,10 +355,12 @@ interface ManagedTarget {
  */
 async function resolveManagedTarget(db: Db, hash: Buffer): Promise<ManagedTarget | undefined> {
   const { rows } = await sql<{ id: string; from_email: boolean }>`
-    SELECT id, false AS from_email FROM bookings WHERE manage_token_hash = ${hash} AND (payment_hold_expires_at IS NULL OR payment_confirmed_at IS NOT NULL)
+    SELECT id, false AS from_email FROM bookings WHERE NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='organization' AND subject_id=bookings.organization_id::text) AND manage_token_hash = ${hash} AND (payment_hold_expires_at IS NULL OR payment_confirmed_at IS NOT NULL)
     UNION ALL
-    SELECT booking_id, true FROM booking_notifications
-     WHERE manage_token_hash = ${hash} AND outcome = 'sent'`.execute(db)
+    SELECT booking_id, true FROM booking_notifications n
+     WHERE NOT EXISTS (SELECT FROM deletion_barriers d JOIN bookings b ON d.subject_id=b.organization_id::text WHERE d.scope='organization' AND b.id=n.booking_id) AND manage_token_hash = ${hash} AND outcome = 'sent'`.execute(
+    db,
+  )
   // One hash in both tables would take 2^256 luck; the booking's own token would win.
   const row = rows.find((r) => !r.from_email) ?? rows[0]
   if (!row) return undefined
