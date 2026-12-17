@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
+import { writeEntitlementPolicy } from '@hourmere/auth'
 import {
   type EffectiveEntitlements,
   ENTITLEMENT_VERSION,
@@ -8,8 +9,7 @@ import {
   resolveEntitlements,
   validEntitlementChange,
 } from '@hourmere/core/entitlements'
-import type { Db, Json } from '@hourmere/db'
-import { sql } from 'kysely'
+import type { Db } from '@hourmere/db'
 import type { Config } from './config.ts'
 import { operatorEntitlementContext } from './entitlement-context.ts'
 
@@ -113,35 +113,7 @@ export async function operateEntitlements(
     }
 
     if (operation.action === 'write') {
-      const values = {
-        plan: policy.plan,
-        overrides: sql<Json>`${JSON.stringify(policy.overrides)}::jsonb`,
-        revision: policy.revision,
-      }
-      if (current.revision === 0) {
-        await trx
-          .insertInto('organization_entitlements')
-          .values({ organization_id: org.id, ...values })
-          .execute()
-      } else {
-        await trx
-          .updateTable('organization_entitlements')
-          .set(values)
-          .where('organization_id', '=', org.id)
-          .returning('revision')
-          .executeTakeFirstOrThrow()
-      }
-      await trx
-        .insertInto('organization_entitlement_history')
-        .values({
-          organization_id: org.id,
-          revision: policy.revision,
-          before_policy: sql`${JSON.stringify(current)}::jsonb`,
-          after_policy: sql`${JSON.stringify(policy)}::jsonb`,
-          actor: operation.actor,
-          reason: operation.reason,
-        })
-        .execute()
+      await writeEntitlementPolicy(trx, org.id, current, policy, operation)
     }
 
     return {

@@ -2,6 +2,7 @@ import { EMAIL_DOMAIN, SIGNUP_MODES, type SignupPolicy } from '@hourmere/auth'
 import { calendarEncryptionKey } from '@hourmere/calendars'
 import { conferenceEncryptionKey } from '@hourmere/conferences'
 import { embedOrigin } from '@hourmere/core/embed'
+import type { EntitlementPlan } from '@hourmere/core/entitlements'
 import { DEFAULT_CONNECTION_TIMEOUT_MS } from '@hourmere/db'
 import { parseSsoPrivateTargets } from '@hourmere/outbound/sso-private-targets'
 import { isSingleLineText } from '@hourmere/scheduling/text'
@@ -16,6 +17,26 @@ import { loadStripeConfig, type StripeConfig } from './stripe-config.ts'
 // docker compose passes unset optional variables as empty strings.
 const optional = <T extends z.ZodType>(schema: T) =>
   z.preprocess((v) => (v === '' ? undefined : v), schema.optional())
+
+// Check the raw Cloud environment before loading any provider credentials. Signup
+// and host notes have different self-hosted defaults, so require explicit values.
+const cloudOff = optional(z.literal('false'))
+const cloudEmpty = z.literal('', { error: 'Must be empty or unset in Cloud' }).optional()
+const cloudProfile = z.object({
+  CLOUD_DEFAULT_PLAN: z.enum(['free', 'pro', 'team']),
+  SIGNUP: z.literal('open'),
+  SIGNUP_ALLOWED_DOMAINS: cloudEmpty,
+  FOLLOW_UP_HOST_NOTES_ENABLED: z.literal('false'),
+  WEBHOOK_PRIVATE_TARGETS: cloudEmpty,
+  SSO_PRIVATE_TARGETS: cloudEmpty,
+  CALDAV_PRIVATE_TARGETS: cloudEmpty,
+  SMS_PROVIDER: cloudEmpty,
+  PAID_BOOKINGS_ENABLED: cloudOff,
+  CALENDAR_REPLIES_ENABLED: cloudOff,
+  CALENDAR_REPLY_RSVP_TRUE: cloudOff,
+  // Guard against a mistaken opt-in. This does not enable a production switch.
+  CUSTOM_ROLES_ENABLED: cloudOff,
+})
 
 export const scimProvisioningEnabled = optional(
   z.enum(['true', '1', 'on', 'false', '0', 'off'], {
@@ -864,6 +885,7 @@ export type Config = Omit<
   | 'DATABASE_CONNECTION_TIMEOUT'
 > & {
   PUBLIC_URL: string
+  CLOUD_DEFAULT_PLAN?: EntitlementPlan
   trustedProxies: string[]
   signup: SignupPolicy
   /** HTTP_*_TIMEOUT, in milliseconds. */
@@ -880,6 +902,12 @@ function oauthClient(clientId?: string, clientSecret?: string): OAuthClient | un
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const cloud = env.HOURMERE_DEPLOYMENT === 'cloud' ? cloudProfile.safeParse(env) : undefined
+  if (cloud && !cloud.success) {
+    throw new Error(
+      `invalid configuration: HOURMERE_DEPLOYMENT=cloud\n${z.prettifyError(cloud.error)}`,
+    )
+  }
   const parsed = schema.safeParse(resolveSmsSecretFiles(env))
   if (!parsed.success) {
     throw new Error(`invalid configuration: ${z.prettifyError(parsed.error)}`)
@@ -900,6 +928,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   } = c
   return {
     ...rest,
+    ...(cloud && { CLOUD_DEFAULT_PLAN: cloud.data.CLOUD_DEFAULT_PLAN }),
     trustedProxies: TRUSTED_PROXIES ?? [],
     signup: { mode: SIGNUP, allowedDomains: SIGNUP_ALLOWED_DOMAINS ?? [] },
     httpTimeouts: {

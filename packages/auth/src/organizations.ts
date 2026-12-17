@@ -1,11 +1,13 @@
 import { randomBytes } from 'node:crypto'
 import { isPublicTeamSlug, isReservedName } from '@hourmere/core'
+import type { EntitlementPlan } from '@hourmere/core/entitlements'
 import type { Database, Db } from '@hourmere/db'
 import { retirePendingOwnershipTransfer } from '@hourmere/db/ownership-transfer'
 import { scimSuspended } from '@hourmere/db/scim-suspension'
 import { APIError } from 'better-auth/api'
 import type { OrganizationOptions } from 'better-auth/plugins/organization'
 import { sql, type Transaction } from 'kysely'
+import { provisionCloudPlan } from './organization-entitlements.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -73,11 +75,15 @@ export function* slugCandidates(base: string, attempts = 10): Generator<string> 
 
 /**
  * Returns the id of the user's personal organization, creating it when it does not exist:
- * the organization, the user's `owner` membership and the `personal_organizations` marker,
+ * the organization, owner membership, personal marker and any Cloud plan and history
  * in one transaction (the caller's, when `db` is a transaction). Safe to call any number of
  * times and concurrently for the same user.
  */
-export async function ensurePersonalOrganization(db: Db, userId: string): Promise<string> {
+export async function ensurePersonalOrganization(
+  db: Db,
+  userId: string,
+  cloudDefaultPlan?: EntitlementPlan,
+): Promise<string> {
   const existing = await db
     .selectFrom('personal_organizations')
     .select('organization_id')
@@ -138,6 +144,7 @@ export async function ensurePersonalOrganization(db: Db, userId: string): Promis
       .insertInto('personal_organizations')
       .values({ user_id: userId, organization_id: organizationId })
       .execute()
+    if (cloudDefaultPlan) await provisionCloudPlan(trx, organizationId, cloudDefaultPlan)
     return organizationId
   })
 }
@@ -213,6 +220,7 @@ export function organizationSlugTaken() {
 export function organizationGuards(
   db: Db,
   transaction: () => Transaction<Database> | undefined = () => undefined,
+  cloudDefaultPlan?: EntitlementPlan,
 ): NonNullable<OrganizationOptions['organizationHooks']> {
   // Hooks that run inside a native auth transaction (invitation acceptance) read through
   // its connection rather than wait for an application connection while holding it.
@@ -229,6 +237,13 @@ export function organizationGuards(
       // Better Auth passes the persistence data here. Returning a patch would bring
       // creation-only request fields such as keepCurrentActiveOrganization back into it.
       if (organization.slug !== undefined) organization.slug = normalizeSlug(organization.slug)
+    },
+    // Both HTTP and trusted auth.api creation run inside nativeTeamTransactions.
+    afterCreateOrganization: async ({ organization }) => {
+      if (!cloudDefaultPlan) return
+      const trx = transaction()
+      if (!trx) throw new Error('Cloud team creation requires a transaction')
+      await provisionCloudPlan(trx, organization.id, cloudDefaultPlan)
     },
     // A display-name-only edit must still work for an existing legacy reserved slug.
     beforeUpdateOrganization: async ({ organization }) => {

@@ -361,7 +361,10 @@ for worker cadence and retention behavior.
 
 Migration `0218_organization_entitlements.sql` adds three private tables in `public`.
 All reference `auth.organization.id` with cascade on deletion. Existing organizations
-receive no rows. The [operator CLI](entitlements.md#operator-commands) locks the
+receive no rows from the migration. In [Cloud](cloud-deployment.md), creation of a
+personal or team organization writes its operator-selected plan and history at revision
+one in the same transaction. Self-hosted creation leaves both tables untouched.
+The [operator CLI](entitlements.md#operator-commands) locks the
 organization for update before reading `organization_entitlements`, including on first
 assignment. A missing row means revision zero. Each write advances the revision by one
 and appends matching before/after policies, actor and reason to

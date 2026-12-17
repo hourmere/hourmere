@@ -1,5 +1,6 @@
 import { createRoute, z } from '@hono/zod-openapi'
 import {
+  type AuthConfig,
   MemberDepartureBlockedError,
   MemberDepartureOwnerRequiredError,
   type SsoAdmissionRemoval,
@@ -23,7 +24,10 @@ const Handling = z.object({
 })
 
 export function memberLeaveRoutes(
-  deps: ServiceDeps & { recordAdmissionRemoval?: SsoAdmissionRemoval | undefined },
+  deps: ServiceDeps & {
+    recordAdmissionRemoval?: SsoAdmissionRemoval | undefined
+    cloudDefaultPlan?: AuthConfig['cloudDefaultPlan']
+  },
 ): RouteModule {
   return ({ app, caller }) => {
     app.openapi(
@@ -83,6 +87,8 @@ export function memberLeaveRoutes(
               expectedOrganizationId: expectedOrganizationId ?? '',
             },
             deps.recordAdmissionRemoval,
+            undefined,
+            deps.cloudDefaultPlan,
           )
           return c.json(result, 200)
         } catch (error) {

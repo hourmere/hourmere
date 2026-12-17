@@ -1,6 +1,6 @@
 # Organization entitlements
 
-The Cloud packages below are owner decisions. Storage and offline resolution are implemented.
+The Cloud packages below are owner decisions. Storage, Cloud provisioning and offline resolution are implemented.
 Wire fields and enforcement are proposed. References describe `f5108186f`. In the tables
 `S/` means `apps/server/src/` and `P/` means `packages/`.
 
@@ -71,6 +71,10 @@ worker or public endpoint consumes these policies or charges the counter yet. Ru
 CLI with the migrated server's trusted environment and database access. Set
 `HOURMERE_DEPLOYMENT=cloud` only in the Cloud process environment. Unset, empty
 and `self-hosted` keep self-hosted behavior. The sign-up link has no effect on mode.
+The CLI loads the same [Cloud profile](cloud-deployment.md) as the server. Set
+`CLOUD_DEFAULT_PLAN`, `SIGNUP=open` and `FOLLOW_UP_HOST_NOTES_ENABLED=false` in Cloud.
+New spaces receive the configured plan on creation. Backfill existing spaces before
+opening traffic.
 Treat command output as private. Use operator IDs and ticket references without secrets
 or customer data for actor and reason.
 
@@ -104,7 +108,9 @@ bookings off. Custom roles and domain serving remain unwired in production.
 ### 运维命令
 
 迁移后用服务端的可信环境执行上面的命令。仅在云端环境设置
-`HOURMERE_DEPLOYMENT=cloud`，默认按自托管处理。当前只保存和预览策略，尚未对请求执行限制或计费。
+`HOURMERE_DEPLOYMENT=cloud`，默认按自托管处理。云端命令和服务使用相同的[部署配置](cloud-deployment.md)。
+新空间创建时会写入 `CLOUD_DEFAULT_PLAN` 指定的套餐，已有空间需在开放访问前逐一补齐。
+当前尚未对请求执行套餐限制或计费。
 用 `show` 获取当前修订号，写入前用 `diff` 预览。发生冲突时重新读取并核对。
 `set` 必须明确替换全部限制，`restrict` 只能追加或收紧限制，`clear` 恢复未分配状态并递增修订号。
 命令输出仅供运维人员查看，操作人和原因中请勿填写密钥或客户信息。
