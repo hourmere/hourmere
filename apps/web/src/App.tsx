@@ -248,7 +248,16 @@ function takeRoutingContinuation(): RoutingContinuation | undefined {
 export function createAppRouter() {
   // Clear the capability before the router snapshots the initial address or renders a page.
   const continuation = takeRoutingContinuation()
-  return createBrowserRouter([{ path: '*', element: <App continuation={continuation} /> }])
+  const initial = window.location
+  const documentAddress = initial.pathname.startsWith('/embed/')
+    ? initial.pathname + initial.search
+    : undefined
+  return createBrowserRouter([
+    {
+      path: '*',
+      element: <App continuation={continuation} embedDocument={documentAddress} />,
+    },
+  ])
 }
 
 function RoutingFormGate({
@@ -317,10 +326,23 @@ function PageDescription() {
  * pages (/{handle}/{slug}). The old top-level addresses (/api-keys, /settings, …) are not
  * kept: they are free for public pages.
  */
-export function App({ continuation }: { continuation?: RoutingContinuation | undefined }) {
+export function App({
+  continuation,
+  embedDocument,
+}: {
+  continuation?: RoutingContinuation | undefined
+  embedDocument?: string | undefined
+}) {
   const { pathname, search, hash } = useLocation()
+  // The current document's frame-ancestors belongs to exactly one booking address.
+  // Re-enter server admission before rendering any destination under a different policy.
+  const reload = embedDocument !== undefined && pathname + search !== embedDocument
+  useLayoutEffect(() => {
+    if (reload) window.location.reload()
+  }, [reload])
   const mailboxProof = useMatch(PATHS.mailboxProof)
   useAdminPwa(mailboxProof ? '/' : pathname)
+  if (reload) return null
   const admin = matchRoutes(appRoutes, pathname)?.some(
     ({ route }) => route.handle?.surface === 'admin',
   )

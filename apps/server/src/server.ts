@@ -180,6 +180,7 @@ import { workflowTools } from './mcp/workflows.ts'
 import { nativeTeamLeave } from './native-team-leave.ts'
 import { installOneLineConsole } from './one-line-console.ts'
 import type { RouteModule } from './openapi.ts'
+import { type CloudEmbed, cloudEmbedPolicy } from './organization-embed.ts'
 import type { OwnershipTransferDeps } from './ownership-transfer.ts'
 import {
   type OwnershipTransferNoticeQueue,
@@ -317,6 +318,7 @@ export function productRoutes({
   followUpHostNotesEnabled = true,
   smsRemindersAvailable = false,
   embedAllowedOrigins,
+  cloudEmbed,
   scimProvisioningEnabled = false,
   scimResourcesEnabled,
   scimSignup,
@@ -373,6 +375,7 @@ export function productRoutes({
   followUpHostNotesEnabled?: boolean
   smsRemindersAvailable?: boolean
   embedAllowedOrigins?: readonly string[]
+  cloudEmbed?: CloudEmbed | undefined
   scimProvisioningEnabled?: boolean
   scimResourcesEnabled?: boolean | undefined
   /** Instance address eligibility for directory claim renewal. */
@@ -464,6 +467,7 @@ export function productRoutes({
       slotSnippetsEnabled,
       hostedSignupUrl,
       embedAllowedOrigins,
+      cloudEmbed,
       privacyPolicyUrl,
       termsUrl,
       ssoOidcEnabled: oidcEnabled,
@@ -991,6 +995,7 @@ export function productionAppOptions({
     : undefined
   const ssoPrivateTargets = config.SSO_PRIVATE_TARGETS
   const sso = productionSsoCapabilities(config)
+  const cloudEmbed = cloudEmbedPolicy(db, config, routingFormsEnabled, sso)
   const ownershipTransfer =
     config.TEAM_OWNERSHIP_TRANSFER_ENABLED && ownershipTransferNoticeQueue
       ? {
@@ -1059,6 +1064,7 @@ export function productionAppOptions({
     teamPermissionsDb: db,
     publicUrl: config.PUBLIC_URL,
     embedOrigins: config.EMBED_ALLOWED_ORIGINS,
+    cloudEmbed,
     hstsMaxAge: config.HSTS_MAX_AGE,
     trustedProxies: config.trustedProxies,
     webDist: config.WEB_DIST,
@@ -1139,6 +1145,7 @@ export function productionAppOptions({
       seriesAdmissionSecret: config.BETTER_AUTH_SECRET,
       calendarReplyOrganizer,
       embedAllowedOrigins: config.EMBED_ALLOWED_ORIGINS,
+      cloudEmbed,
       slotSnippetsEnabled: config.SLOT_SNIPPETS_ENABLED,
       teamPublicHomeOrganizationIds: config.TEAM_PUBLIC_HOME_ORGANIZATION_IDS,
       successRedirectPolicy,

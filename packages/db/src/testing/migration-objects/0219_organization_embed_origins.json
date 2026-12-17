@@ -1,0 +1,9 @@
+{
+  "migration": "0219_organization_embed_origins.sql",
+  "objects": {
+    "constraint public.organization_embed_origins.organization_embed_origins_organization_id_fkey": "FOREIGN KEY (organization_id) REFERENCES auth.organization(id) ON DELETE CASCADE",
+    "constraint public.organization_embed_origins.organization_embed_origins_origins_check": "CHECK (valid_organization_embed_origins(origins))",
+    "constraint public.organization_embed_origins.organization_embed_origins_pkey": "PRIMARY KEY (organization_id)",
+    "not_null public.organization_embed_origins.origins": "NOT NULL"
+  }
+}

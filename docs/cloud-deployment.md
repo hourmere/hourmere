@@ -51,6 +51,11 @@ organization, plan and history entry commit together. History records actor
 `system` and reason `CLOUD_DEFAULT_PLAN`. Changing the default leaves existing
 spaces untouched. A missing or cleared plan is unassigned, never implicitly Free.
 
+After migration `0219`, assigned spaces use [organization embed controls](entitlements.md#website-embed-controls).
+New spaces start with no approved website origins. Before switching existing spaces
+to a plan, review their embeds and arrange for an owner or admin to approve the
+required origins within `EMBED_ALLOWED_ORIGINS` and any operator restrictions.
+
 Inventory every existing personal and team UUID in the Cloud database. To find
 spaces needing assignment, use this read-only query in the private operator session.
 
@@ -83,5 +88,5 @@ when it returns no rows.** Startup does not backfill existing organizations.
 
 ## Later work
 
-Plan storage and previews are available. Request-level plan enforcement, billing,
+Other plan limits, request charging, billing,
 customer custom domains, offsite backup and monitoring remain separate work.

@@ -589,5 +589,9 @@
   "approveScimTeamMapping": {
     "exemption": "browser-session-only",
     "reason": "Each team owner must record independent consent with fresh browser administration proof."
+  },
+  "replaceEmbedOrigins": {
+    "exemption": "browser-session-only",
+    "reason": "Replacing allowed website origins requires an owner or admin browser session bound to the current space."
   }
 }

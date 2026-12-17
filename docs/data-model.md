@@ -376,6 +376,16 @@ its primary key. Atomic increments return the count and the next minute boundary
 Changing a plan or credential leaves these counts intact. A bounded cleanup helper
 deletes expired windows. Request charging and scheduled cleanup are not active yet.
 
+### Organization embed origins
+
+Migration `0219_organization_embed_origins.sql` adds one optional row per organization,
+with a cascading foreign key to `auth.organization` and an ordered array of at most
+32 distinct origins. No existing space is backfilled. A missing or empty row denies
+embedding for assigned Cloud spaces. Writes lock the active organization before reading
+the policy and replace the array and append the audit event atomically. A public Cloud
+embed resolves the booking owner and reads policy and list in one repeatable-read
+snapshot. See [website embed controls](entitlements.md#website-embed-controls).
+
 ### Organization branding
 
 Migration `0063_organization_branding.sql` adds `organization_branding`, keyed by organization, with nullable

@@ -654,7 +654,14 @@ describe('GET /api/v1/instance', () => {
     expect(instance?.properties).not.toHaveProperty('embedAllowedOrigins')
     const embedOperation = doc.paths['/api/v1/instance/embed']?.get
     expect(embedOperation?.security).toEqual([{ session: [] }])
-    expect(Object.keys(embedOperation?.responses ?? {})).toEqual(['200', '401', '403', '429'])
+    expect(Object.keys(embedOperation?.responses ?? {})).toEqual([
+      '200',
+      '401',
+      '403',
+      '409',
+      '429',
+      '503',
+    ])
     const configuration = doc.components.schemas.EmbedConfiguration
     expect(configuration?.properties).toHaveProperty('embedAllowedOrigins', {
       type: 'array',

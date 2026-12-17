@@ -9,17 +9,36 @@ import {
   recurringBookingAdmissionEnabled,
 } from '@hourmere/scheduling'
 import { workflowsEnabled as areWorkflowsEnabled, type WorkflowSettings } from '@hourmere/workflows'
+import type { MiddlewareHandler } from 'hono'
 import { createMiddleware } from 'hono/factory'
+import { routeBodyLimit } from '../body-limit.ts'
 import type { CallerEnv } from '../caller.ts'
-import { errorResponses, json, type RouteModule } from '../openapi.ts'
+import { ErrorBody, errorResponses, json, type RouteModule } from '../openapi.ts'
+import {
+  type CloudEmbed,
+  hostEmbedConfiguration,
+  replaceEmbedOrigins,
+} from '../organization-embed.ts'
+import { EXPECTED_ORGANIZATION_HEADER } from '../team-management.ts'
 import { RECURRING_BOOKING_ADMISSION_DESCRIPTION } from './bookings.ts'
 
 const PublicUrl = z.url().openapi({
   description: 'The public origin of this instance, configured by its operator',
 })
+const originList = z.array(z.string().max(2048)).max(32)
+const expectedOrganization = z.object({
+  'x-expected-organization-id': z.string().optional().openapi({
+    description: 'Bind to the current space. Required for writes.',
+  }),
+})
+const unavailable = { description: 'embed_configuration_unavailable', content: json(ErrorBody) }
 const EmbedConfiguration = z
   .object({
     publicUrl: PublicUrl,
+    embedMaxOrigins: z.number().int().min(0).max(32).optional().openapi({
+      description:
+        'Maximum number of eligible origins for a space with its own list. Zero when disabled.',
+    }),
     embedAllowedOrigins: z.array(z.url()).max(32).optional().openapi({
       description:
         'Exact website origins approved for embedding; empty when disabled, absent when unknown',
@@ -121,6 +140,7 @@ export function instanceRoutes({
   automaticZoom = false,
   followUpHostNotesEnabled = true,
   embedAllowedOrigins,
+  cloudEmbed,
   scimProvisioningEnabled = false,
   accountDeletionEnabled = false,
   teamOwnershipTransferEnabled = false,
@@ -146,6 +166,7 @@ export function instanceRoutes({
   followUpHostNotesEnabled?: boolean
   /** Normalized EMBED_ALLOWED_ORIGINS; undefined preserves unknown capability readiness. */
   embedAllowedOrigins?: readonly string[]
+  cloudEmbed?: CloudEmbed | undefined
   scimProvisioningEnabled?: boolean
   accountDeletionEnabled?: boolean
   teamOwnershipTransferEnabled?: boolean
@@ -200,6 +221,8 @@ export function instanceRoutes({
     const sessionOnly = createMiddleware<CallerEnv>(async (c, next) => {
       if (c.var.principal.kind !== 'session')
         return c.json({ error: 'embed_configuration_access_denied' }, 403)
+      if (c.req.method === 'PUT' && !c.req.header(EXPECTED_ORGANIZATION_HEADER))
+        return c.json({ error: 'organization_context_changed' }, 409)
       await next()
     })
     app.openapi(
@@ -238,9 +261,10 @@ export function instanceRoutes({
         path: '/api/v1/instance/embed',
         summary: 'Read the embed configuration for the signed-in host interface',
         description:
-          'Requires a verified web session and current organization membership. Returns the operator-approved website origins to hosts generating booking widgets; these origins are never included in public instance discovery. API keys and MCP OAuth tokens cannot read this browser-session-only configuration. An absent origin list means unknown configuration; an empty list means embedding is disabled.',
+          'Requires a verified web session and current organization membership. Returns only the current organization’s effective website origins to hosts generating booking widgets; these origins are never included in public instance discovery. API keys and MCP OAuth tokens cannot read this browser-session-only configuration. An absent origin list means unknown configuration; an empty list means embedding is disabled.',
         tags: ['Instance'],
         security: [{ session: [] }],
+        request: { headers: expectedOrganization },
         middleware: [privateHeaders, caller, sessionOnly] as [
           typeof privateHeaders,
           typeof caller,
@@ -252,11 +276,73 @@ export function instanceRoutes({
             content: json(EmbedConfiguration),
           },
           ...errorResponses({
-            403: 'embed_configuration_access_denied: requires a verified web session',
+            403: 'embed_configuration_access_denied or sso_required',
+            409: 'organization_context_changed',
           }),
+          503: unavailable,
         },
       }),
-      (c) => c.json(embedConfiguration, 200),
+      async (c) => {
+        const expected = c.req.header(EXPECTED_ORGANIZATION_HEADER)
+        if (expected !== undefined && expected.toLowerCase() !== c.var.principal.organization.id)
+          return c.json({ error: 'organization_context_changed' }, 409)
+        if (!cloudEmbed) return c.json(embedConfiguration, 200)
+        const effective = await hostEmbedConfiguration(cloudEmbed, c.var.principal)
+        return c.json({ publicUrl, ...effective }, 200)
+      },
+    )
+    const limit: MiddlewareHandler<CallerEnv> = routeBodyLimit(400 * 1024)
+    app.openapi(
+      createRoute({
+        method: 'put',
+        path: '/api/v1/organizations/{organizationId}/embed-origins',
+        operationId: 'replaceEmbedOrigins',
+        summary: 'Replace the current organization’s website embed origins',
+        description:
+          'Assigned Cloud spaces only. Requires a verified owner or admin session and X-Expected-Organization-Id. Supply exact HTTPS origins within the operator ceiling (HTTP only on loopback). An empty list disables embedding.',
+        tags: ['Instance'],
+        security: [{ session: [] }],
+        middleware: [privateHeaders, caller, sessionOnly, limit] as [
+          typeof privateHeaders,
+          typeof caller,
+          typeof sessionOnly,
+          typeof limit,
+        ],
+        request: {
+          params: z.object({ organizationId: z.uuid() }),
+          headers: expectedOrganization.required(),
+          body: { required: true, content: json(z.strictObject({ origins: originList })) },
+        },
+        responses: {
+          200: {
+            description: 'Canonical origins in saved order',
+            content: json(z.object({ origins: originList })),
+          },
+          ...errorResponses({
+            400: 'invalid_request or embed_origin_not_allowed',
+            409: 'organization_context_changed',
+          }),
+          403: {
+            description:
+              'embed_configuration_access_denied, team_management_access_denied, forbidden or entitlement_denied',
+            content: json(
+              ErrorBody.extend({ key: z.enum(['embed.widget', 'embed.maxOrigins']).optional() }),
+            ),
+          },
+          503: unavailable,
+        },
+      }),
+      async (c) => {
+        const result = await replaceEmbedOrigins(
+          cloudEmbed,
+          c.var.principal,
+          c.req.valid('param').organizationId.toLowerCase(),
+          c.req.header(EXPECTED_ORGANIZATION_HEADER),
+          c.req.valid('json').origins,
+        )
+        if ('error' in result) return c.json(result, 403)
+        return c.json(result, 200)
+      },
     )
   }
 }
