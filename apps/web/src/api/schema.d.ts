@@ -7478,6 +7478,8 @@ export interface components {
             /** @description Readable button text, currently #FFFFFF or #000000 */
             buttonTextColor: string | null;
             buttonTextContrast: number | null;
+            /** @description Read-only booking footer preview for this organization */
+            hideAttribution: boolean;
         };
         BulkCancellationPreview: {
             /** Format: uuid */
@@ -9617,6 +9619,8 @@ export interface components {
             branding?: components["schemas"]["PublicBranding"];
             description: string | null;
             durationMinutes: number;
+            /** @description Hide only the Powered by Hourmere mark on this booking page when true */
+            hideAttribution: boolean;
             host: {
                 /** @description An existing first-party raster image path; external profile pictures are omitted */
                 image?: string;
@@ -9810,6 +9814,8 @@ export interface components {
             description: string | null;
             durationMinutes: number;
             handle: string;
+            /** @description Hide only the Powered by Hourmere mark on this booking page when true */
+            hideAttribution: boolean;
             host: {
                 /** @description An existing first-party raster image path; external profile pictures are omitted */
                 image?: string;
@@ -9892,6 +9898,8 @@ export interface components {
                 title: string;
             }[];
             handle: string;
+            /** @description Hide only the Powered by Hourmere mark on this booking page when true */
+            hideAttribution: boolean;
             host: {
                 /** @description An existing first-party raster image path; external profile pictures are omitted */
                 image?: string;
@@ -9982,6 +9990,8 @@ export interface components {
                 slug: string;
                 title: string;
             }[];
+            /** @description Hide only the Powered by Hourmere mark on this booking page when true */
+            hideAttribution: boolean;
             team: {
                 name: string;
                 slug: string;

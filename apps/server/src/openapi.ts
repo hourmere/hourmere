@@ -80,6 +80,7 @@ export type RouteModule = (shared: {
 /** What a route module needs to call the service layer; server.ts provides it. */
 export interface ServiceDeps extends RecurringBookingAdmissionDeps {
   db: Db
+  hideBookingAttribution?: ServiceContext['hideBookingAttribution']
   successRedirectPolicy?: ServiceContext['successRedirectPolicy']
   smsRemindersAvailable?: ServiceContext['smsRemindersAvailable']
   paidBookingAvailability?: ServiceContext['paidBookingAvailability']
@@ -100,6 +101,7 @@ export function serviceContext(
     automaticMeet,
     automaticZoom,
     microsoftCalendarEnabled,
+    hideBookingAttribution,
     successRedirectPolicy,
     smsRemindersAvailable,
     paidBookingAvailability,
@@ -116,6 +118,7 @@ export function serviceContext(
     automaticMeet,
     automaticZoom,
     microsoftCalendarEnabled,
+    hideBookingAttribution,
     successRedirectPolicy,
     smsRemindersAvailable,
     paidBookingAvailability,

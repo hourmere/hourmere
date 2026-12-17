@@ -5,8 +5,9 @@ description: Embed a public booking page inline or in a popup.
 
 Hourmere offers an iframe widget for personal and team booking pages, including collective
 meetings and activated round-robin pools. Visitors
-use the same public booking flow without signing in. Both variants keep Powered by Hourmere
-branding. Embedded pages hide the page-level language picker and outer card frame while
+use the same public booking flow without signing in. Both variants follow the booking page
+owner’s [footer attribution](/docs/branding) on Cloud. Self-hosted widgets always show
+**Powered by Hourmere**. Embedded pages hide the page-level language picker and outer card frame while
 retaining the form's panels and spacing. An iframe isolates the booking page's styles, and
 a Shadow DOM protects the popup title and close control from your website's styles.
 
@@ -352,7 +353,7 @@ their existing idempotency scope and preserve the original booking's source.
   has no live preview, language selector, color picker or visitor-prefill fields. For an
   explicit widget language, add the documented language attribute yourself; the popup
   button's text and the booking interface language are separate choices.
-- Both modes retain Powered by Hourmere branding. The iframe isolates the booking form
+- The iframe isolates the booking form
   from your site's CSS; styling the surrounding page does not restyle the form.
 - Only reusable personal and team booking addresses are supported. Account pages,
   private management links and one-time booking links cannot be embedded. A hidden event

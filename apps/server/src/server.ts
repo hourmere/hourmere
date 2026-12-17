@@ -183,6 +183,7 @@ import { installOneLineConsole } from './one-line-console.ts'
 import type { RouteModule } from './openapi.ts'
 import { apiMinuteCleanupJob } from './organization-budget.ts'
 import { type CloudEmbed, cloudEmbedPolicy } from './organization-embed.ts'
+import { bookingAttribution } from './organization-entitlements.ts'
 import type { OwnershipTransferDeps } from './ownership-transfer.ts'
 import {
   type OwnershipTransferNoticeQueue,
@@ -328,6 +329,7 @@ export function productRoutes({
   scimResourcesEnabled,
   scimSignup,
   slotSnippetsEnabled = false,
+  hideBookingAttribution,
   teamPublicHomeOrganizationIds,
   ssoConfigurationKey,
   ssoOidcTransport,
@@ -386,6 +388,7 @@ export function productRoutes({
   /** Instance address eligibility for directory claim renewal. */
   scimSignup?: SignupPolicy | undefined
   slotSnippetsEnabled?: boolean
+  hideBookingAttribution?: ServiceContext['hideBookingAttribution']
   teamPublicHomeOrganizationIds?: readonly string[] | undefined
   /** Operator-managed key for encrypted provider configuration; does not enable SSO. */
   ssoConfigurationKey?: Buffer | undefined
@@ -518,7 +521,7 @@ export function productRoutes({
     profileRoutes({ db }),
     scheduleRoutes({ db }),
     webhookRoutes({ db, ...webhooks, workflowsEnabled }),
-    brandingRoutes({ db }),
+    brandingRoutes({ db, hideBookingAttribution }),
     auditLogRoutes({ db, auditLogRetentionDays }),
     ssoRoutes({ db, capabilities: ssoCapabilities }),
     customRoleRoutes({ db, publicUrl, capabilities: ssoCapabilities, enabled: customRolesEnabled }),
@@ -584,6 +587,7 @@ export function productRoutes({
     }),
     publicRoutes({
       db,
+      hideBookingAttribution,
       teamPublicHomeOrganizationIds,
       calendarReplyOrganizer,
       routingFormsEnabled: routingEnabled,
@@ -616,6 +620,7 @@ export function productRoutes({
     }),
     oneTimeBookingRoutes({
       db,
+      hideBookingAttribution,
       calendarReplyOrganizer,
       smsRemindersAvailable,
       notify,
@@ -721,6 +726,7 @@ export function productTools({
   smtpConfigured,
   publicUrl,
   slotSnippetsEnabled = false,
+  hideBookingAttribution,
   teamPublicHomeOrganizationIds,
   // Hard-off unless the running server passes its configured capabilities.
   ssoCapabilities: sso = { ssoOidcEnabled: false, ssoSamlEnabled: false },
@@ -756,6 +762,7 @@ export function productTools({
   routingBookingReceiptNow?: (() => Temporal.Instant) | undefined
   smtpConfigured?: boolean | undefined
   slotSnippetsEnabled?: boolean | undefined
+  hideBookingAttribution?: ServiceContext['hideBookingAttribution']
   teamPublicHomeOrganizationIds?: readonly string[] | undefined
   /** Hard-off unless the running server passes its configured capabilities. */
   ssoCapabilities?: SsoCapabilities | undefined
@@ -783,6 +790,7 @@ export function productTools({
     whoamiTool,
     publicTeamTool({
       db,
+      hideBookingAttribution,
       teamPublicHomeOrganizationIds,
       scimResourcesEnabled: sso.scimResourcesEnabled,
     }),
@@ -793,6 +801,7 @@ export function productTools({
       waitlistSecret,
       smtpConfigured,
       smsRemindersAvailable,
+      hideBookingAttribution,
       notify,
       notifyAttendeeNoShow,
       automaticMeet,
@@ -810,7 +819,7 @@ export function productTools({
       smsRemindersAvailable,
       paidBookingAvailability,
     }),
-    ...brandingTools({ db }),
+    ...brandingTools({ db, hideBookingAttribution }),
     ...auditLogTools({ db, auditLogRetentionDays }),
     ...eventTypeTools({
       db,
@@ -976,6 +985,7 @@ export function productionAppOptions({
 }: ProductionAppDeps): AppDeps {
   configureDeployment(db, config, routingFormsEnabled)
   if (config.HOURMERE_DEPLOYMENT === 'cloud') customRolesEnabled = false
+  const hideBookingAttribution = bookingAttribution(db, config)
   const workflowsEnabled = config.WORKFLOWS_ENABLED
   const paidBookingAvailability = !config.stripe
     ? 'stripe_not_configured'
@@ -1160,6 +1170,7 @@ export function productionAppOptions({
       embedAllowedOrigins: config.EMBED_ALLOWED_ORIGINS,
       cloudEmbed,
       slotSnippetsEnabled: config.SLOT_SNIPPETS_ENABLED,
+      hideBookingAttribution,
       teamPublicHomeOrganizationIds: config.TEAM_PUBLIC_HOME_ORGANIZATION_IDS,
       successRedirectPolicy,
       bookingMaxInviteeReschedules: config.BOOKING_MAX_INVITEE_RESCHEDULES,
@@ -1248,6 +1259,7 @@ export function productionAppOptions({
         routingSecret: config.BETTER_AUTH_SECRET,
         workflowRunCursorSecret: config.BETTER_AUTH_SECRET,
         workflowsEnabled,
+        hideBookingAttribution,
         teamPublicHomeOrganizationIds: config.TEAM_PUBLIC_HOME_ORGANIZATION_IDS,
         ssoCapabilities: sso,
       }),

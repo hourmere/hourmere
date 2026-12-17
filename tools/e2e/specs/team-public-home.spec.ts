@@ -81,6 +81,7 @@ test('the visit exposes only public directory data and every listed link complet
   const directoryHtml = await page.content()
   expectPrivateValuesAbsent(teamDirectory.privateValues, directoryHtml, 'Directory DOM')
   const directory = {
+    hideAttribution: false,
     team: { name: AUDIT_TEAM_NAME, slug: TEAM_DIRECTORY_SLUG },
     eventTypes: listedEvents,
   }
@@ -289,6 +290,7 @@ test('publication follows a renamed SSO-enforced team and cannot transfer to a r
   const current = await visitWithResponse(page, app.url, newPath, newApi)
   expect(current.status()).toBe(200)
   expect(await current.json()).toEqual({
+    hideAttribution: false,
     team: { name: AUDIT_TEAM_NAME, slug: newSlug },
     eventTypes: listedEvents,
   })

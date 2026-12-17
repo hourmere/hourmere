@@ -1,7 +1,8 @@
 # Organization entitlements
 
-The Cloud packages below are owner decisions. Storage, Cloud provisioning, operator commands, server enforcement
-and organization embed controls are implemented. Discovery and entitlement UI remain separate.
+The Cloud packages below are owner decisions. Storage, Cloud provisioning, offline
+operator commands, server enforcement, organization embed controls and booking footer
+attribution are implemented. Discovery and entitlement UI remain separate.
 References describe `f5108186f`. In the tables
 `S/` means `apps/server/src/` and `P/` means `packages/`.
 
@@ -72,8 +73,9 @@ spaces explicitly before rollout. A deliberate clear restores legacy behavior.
 ## Operator commands
 
 Migration `0218` stores the policies used by Cloud requests and workers.
-Organization embed controls also require migration `0219`. Run the
-CLI with the migrated server's trusted environment and database access. Set
+Booking pages and branding previews use the same organization policy resolver as
+embed requests. Organization embed controls also require migration `0219`. Run the
+offline CLI with the migrated server's trusted environment and database access. Set
 `HOURMERE_DEPLOYMENT=cloud` only in the Cloud process environment. Unset, empty
 and `self-hosted` keep self-hosted behavior. The sign-up link has no effect on mode.
 The CLI loads the same [Cloud profile](cloud-deployment.md) as the server. Set
@@ -141,6 +143,20 @@ unassigned spaces ignore stored entries and have no organization editor.
 用 `show` 获取当前修订号，写入前用 `diff` 预览。发生冲突时重新读取并核对。
 `set` 必须明确替换全部限制，`restrict` 只能追加或收紧限制，`clear` 恢复未分配状态并递增修订号。
 命令输出仅供运维人员查看，操作人和原因中请勿填写密钥或客户信息。
+
+## Booking footer attribution
+
+For each booking page read, resolve `branding.hideAttribution` for its stored owner.
+The personal directory uses the personal organization, the team directory uses its
+published organization and each event uses its own organization, even under a personal
+handle. One-time links and embeds follow the event. Only `hideAttribution: true` removes
+the mark. Unknown policy, requests in progress, errors and missing fields keep it visible.
+Branding responses expose the same read-only boolean to authorized managers. There is no
+toggle. Manage links, polls, routing forms, legal links, signup links and mail are unchanged.
+
+云端 Pro 和 Team 空间获得该权益后，预约页及嵌入页自动隐藏页脚的“由 Hourmere 提供支持”。
+个人目录使用个人空间的权益，进入活动后按活动所属空间判断。品牌设置预览同步显示结果。
+自托管、免费、未分配套餐、权益受限或读取失败时均保留署名。法律链接、注册链接和邮件不变。
 
 ## Key register
 

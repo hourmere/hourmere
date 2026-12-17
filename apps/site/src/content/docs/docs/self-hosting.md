@@ -1412,12 +1412,11 @@ independent encryption key. Capture never sends mail to the app.
 
 The application image built from this repository keeps a small “Powered by Hourmere” link
 on public booking pages and a “Create your own booking link” link on booking confirmations,
-including embedded pages. Self-hosted and hosted instances both retain these links; there
-is no setting to hide them. `HOSTED_SIGNUP_URL` configures their hosted service destination
+including embedded pages. Self-hosted installations always show these links.
+Cloud booking pages follow the [owning space’s plan](/docs/branding). `HOSTED_SIGNUP_URL` configures their hosted service destination
 and defaults to `https://hourmere.com`, independently of your instance's `PUBLIC_URL`. Set
 the hosted sign-up page URL when available. The links send no booking details or tracking
-parameters, and suppress the referrer. Removing attribution may become an
-enterprise-license entitlement later; it is outside the current configuration.
+parameters, and suppress the referrer.
 
 ## SMS reminders
 

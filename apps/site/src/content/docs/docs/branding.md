@@ -20,8 +20,14 @@ management links and emails follow their booking's owning space. The viewer's si
 workspace never chooses the brand. Branding is read when a page loads or an email is sent,
 so edits also affect later views and messages for existing bookings.
 
-**Powered by Hourmere** and existing signup links remain on both self-hosted and cloud
-pages, including embeds. There is no setting to hide them.
+On Hourmere Cloud, Pro and Team spaces with attribution removal automatically hide
+**Powered by Hourmere** in the footer of their booking directories, booking forms,
+one-time links, confirmations and embedded booking pages. The branding preview shows
+the same result, even without a custom logo or colour. There is no switch. Self-hosted
+installations, Free spaces and spaces without a plan always show the mark.
+
+This affects only the footer mark. Legal links, confirmation signup links, management
+pages, polls, routing forms and all Hourmere wording in email stay unchanged.
 
 ## Save settings
 
@@ -86,7 +92,9 @@ changes require `full`. Role checks still apply to every credential. Every logo 
 and every saved change is recorded in the [audit log](/docs/audit-log) with the credential
 used and which setting changed, never the image or the colour.
 
-REST uses `GET /api/v1/branding` and `PATCH /api/v1/branding`. Send only the fields to change:
+REST uses `GET /api/v1/branding` and `PATCH /api/v1/branding`. The response includes
+`hideAttribution` for the booking preview. This field is read-only. Send only the fields
+you want to change.
 
 ```json
 {
@@ -159,7 +167,7 @@ edited fields and reload before restoring an older logo reference.
 
 ## Current limits
 
-- There are no custom fonts, theme CSS, per-event branding or removal of Hourmere attribution.
+- There are no custom fonts, theme CSS or per-event branding settings.
 - Exact brand colours can change to meet contrast requirements. The administrative
   `backgroundContrast` still reports contrast against white only; rendered pages use
   separate palettes for their light and dark surfaces.

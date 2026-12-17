@@ -701,6 +701,11 @@ Optional `privacyPolicyUrl` and `termsUrl` are this instance operator's legal-pa
 configured with `PRIVACY_POLICY_URL` and `TERMS_URL`. Each field is omitted when unset or
 empty, including on self-hosted instances; clients hide the corresponding link.
 
+Public host, team and event reads include a boolean `hideAttribution` for the page owner.
+One-time booking links return it on `eventType`. The branding settings response includes it
+for the current authorized space’s preview. It is read-only. Clients keep the footer mark
+unless the current page explicitly returns `true`. Responses omit plans and policy details.
+
 `GET /api/v1/me` returns the caller, the organization they act in and whether they used a
 session or an API key. Its additive `personalOrganizationId` is the caller's own personal
 organization UUID, derived from the stored ownership marker independently of the active

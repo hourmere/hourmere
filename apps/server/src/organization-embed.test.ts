@@ -9,8 +9,11 @@ import { createFixtures, createTestTeam, createTestUser } from '@hourmere/schedu
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApp } from './app.ts'
 import { loadConfig } from './config.ts'
+import { configureDeployment } from './entitlement-context.ts'
 import { cloudEmbedPolicy } from './organization-embed.ts'
+import { bookingAttribution } from './organization-entitlements.ts'
 import { instanceRoutes } from './routes/instance.ts'
+import { publicRoutes } from './routes/public.ts'
 import { APP_CSP } from './security-headers.ts'
 
 const publicUrl = 'https://book.example'
@@ -64,7 +67,10 @@ describe.skipIf(!process.env.DATABASE_URL)('organization embed admission and set
       FOLLOW_UP_HOST_NOTES_ENABLED: 'false',
       EMBED_ALLOWED_ORIGINS: origins.join(','),
     })
-    const cloudEmbed = cloudEmbedPolicy(db, config, false, capabilities)
+    // Clients can have different deployment settings while sharing the same database.
+    const appDb = createDb(owned.pool)
+    configureDeployment(appDb, config, false)
+    const cloudEmbed = cloudEmbedPolicy(appDb, config, false, capabilities)
     const app = createApp({
       checkDb: async () => {},
       authHandler: async () => new Response(null, { status: 404 }),
@@ -73,8 +79,9 @@ describe.skipIf(!process.env.DATABASE_URL)('organization embed admission and set
       webDist: dist,
       embedOrigins: config.EMBED_ALLOWED_ORIGINS,
       cloudEmbed,
-      ssoTeamReads: { db, capabilities },
+      ssoTeamReads: { db: appDb, capabilities },
       routes: [
+        publicRoutes({ db: appDb, hideBookingAttribution: bookingAttribution(appDb, config) }),
         instanceRoutes({
           publicUrl,
           socialProviders: {},
@@ -124,6 +131,7 @@ describe.skipIf(!process.env.DATABASE_URL)('organization embed admission and set
     const owner = await session(team.as(user))
     return {
       owner,
+      handle,
       personal,
       team: team.id,
       personalPath: `/${handle}/intro`,
@@ -164,6 +172,29 @@ describe.skipIf(!process.env.DATABASE_URL)('organization embed admission and set
     await assign(personal, null)
     expect((await c.get(doc(personalPath, b))).status).toBe(200)
     await denied(await c.get(doc(teamPath, b)))
+  })
+
+  it('uses the team policy for attribution, framing and admission under a personal handle', async () => {
+    const { owner, team, personal, handle } = await space()
+    const f = createFixtures(db)
+    await f.eventType(team, owner.user.id, { slug: 'shared' })
+    await assign(personal, 'free')
+    await assign(team, 'team', { 'branding.hideAttribution': false })
+    const c = client(owner)
+    expect((await c.put([a])).status).toBe(200)
+    const page = `/api/v1/public/${handle}/shared`
+    const framed = doc(`/${handle}/shared`, a)
+    expect(await (await c.get(page)).json()).toHaveProperty('hideAttribution', false)
+    expect((await c.get(framed)).status).toBe(200)
+
+    await assign(team, 'team', { 'embed.widget': false })
+    expect(await (await c.get(page)).json()).toHaveProperty('hideAttribution', true)
+    await denied(await c.get(framed))
+
+    await f.member((await createTestUser(db)).id, team)
+    await assign(team, 'free')
+    expect((await c.get(page)).status).toBe(404)
+    await denied(await c.get(framed))
   })
 
   it('intersects in stored order after instance and policy shrink, then ignores storage on clear or self-host', async () => {

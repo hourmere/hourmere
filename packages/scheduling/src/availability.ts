@@ -534,6 +534,7 @@ export async function getOneTimeBookingPage(
   return {
     eventType: {
       ...(branding && { branding }),
+      hideAttribution: (await ctx.hideBookingAttribution?.(eventType.organizationId)) === true,
       title: page.title,
       description: page.description,
       durationMinutes: page.durationMinutes,
@@ -560,6 +561,7 @@ export function eventTypeNotFound(): DomainError {
 
 /** What a public booking page shows. Location details are only revealed once booked. */
 export interface PublicEventType {
+  hideAttribution: boolean
   payment?: EventPayment
   paymentAvailable?: boolean
   recurrence?: EventRecurrence
@@ -625,7 +627,12 @@ async function publicEventMetadata(
     event.bookingMode === 'group' || event.payment
       ? undefined
       : publicEventRecurrence(event.recurrence, ctx)
-  return { ...page, ...(branding && { branding }), ...(recurrence && { recurrence }) }
+  return {
+    ...page,
+    hideAttribution: (await ctx.hideBookingAttribution?.(event.organizationId)) === true,
+    ...(branding && { branding }),
+    ...(recurrence && { recurrence }),
+  }
 }
 
 /** Match public booking semantics, including hidden events accessible by direct link. */
@@ -676,6 +683,7 @@ function publicEventType(
 ): PublicEventType {
   if (!et) throw eventTypeNotFound()
   return {
+    hideAttribution: false,
     handle: et.handle,
     slug: et.slug,
     title: et.title,
@@ -726,6 +734,7 @@ export interface PublicEventTypeSummary extends PublicDirectoryEvent {
 
 /** The public team homepage identity and its listed events. */
 export interface PublicTeam {
+  hideAttribution: boolean
   team: { name: string; slug: string }
   eventTypes: PublicDirectoryEvent[]
 }
@@ -805,6 +814,7 @@ export async function getPublicTeam(
   if (policy === false) throw publicTeamNotFound()
 
   return {
+    hideAttribution: (await ctx.hideBookingAttribution?.(team.id)) === true,
     team: { name: team.name, slug: team.slug },
     eventTypes: team.events
       .filter((event) => {
@@ -841,6 +851,7 @@ export async function getPublicTeam(
 
 /** What the host's page at /{handle} shows: who they are and what can be booked. */
 export interface PublicHost {
+  hideAttribution: boolean
   branding?: PublicBranding
   handle: string
   host: { name: string; timeZone: string; image?: string }
@@ -919,6 +930,8 @@ export async function getPublicHost(
   }
   return {
     ...(branding && { branding }),
+    hideAttribution:
+      !!personal && (await ctx.hideBookingAttribution?.(personal.organization_id)) === true,
     handle: profile.handle,
     host: {
       name: profile.name.trim() || profile.handle,

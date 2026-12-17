@@ -217,6 +217,7 @@ describe.skipIf(!serverUrl)('public routes', () => {
     const res = await get('/api/v1/public/ada/intro')
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({
+      hideAttribution: false,
       smsRemindersEnabled: false,
       handle: 'ada',
       slug: 'intro',
@@ -327,6 +328,7 @@ describe.skipIf(!serverUrl)('public routes', () => {
     expect(res.status).toBe(200)
     expect(res.headers.get('cache-control')).toBe('no-store')
     expect(await res.json()).toEqual({
+      hideAttribution: false,
       handle: 'grace',
       host: { name: 'grace', timeZone: 'Europe/Berlin' },
       eventTypes: [

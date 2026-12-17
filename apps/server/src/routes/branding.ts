@@ -27,6 +27,9 @@ import {
 
 export const BrandingView = z
   .object({
+    hideAttribution: z
+      .boolean()
+      .openapi({ description: 'Read-only booking footer preview for this organization' }),
     brandLogo: z.string().nullable(),
     brandPrimaryColor: z.string().nullable(),
     buttonTextColor: z
