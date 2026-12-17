@@ -1,0 +1,414 @@
+# Custom domains for booking pages
+
+**Design for implementation.** Cloud Pro and Team include one custom hostname per
+organization ([plan decision](entitlements.md#which-organization-applies)). Everything
+below about serving that hostname is proposed. No domain is enabled by this document.
+Code references use `9b186d639`. In references, `S/` means `apps/server/src/`,
+`W/` means `apps/web/src/` and `P/` means `packages/`.
+
+## What the invitee sees
+
+A team connects `meet.example.org` and shares
+`https://meet.example.org/team/Acme/demo`. The invitee chooses a time, books and
+sees confirmation at that address. The main URL
+`https://hourmere.app/team/Acme/demo` keeps working throughout. Use the same
+paths on both hosts so switching back requires no slug migration or redirect chain.
+
+| Surface | Decision |
+| --- | --- |
+| Reusable events | Serve only `GET`/`HEAD /:handle/:slug` and `/team/:teamSlug/:slug` on the custom host. Preserve exact team slug case. Include hidden events by direct link and the normal group, series and waitlist options when eligible. No apex, wildcard, path prefix, root landing page, directory or short aliases. |
+| Booking UI | Serve a minimal full-window HTML page with the booking form in a dedicated cross-origin frame on `PUBLIC_URL` (the **main origin**). Give the frame an accessible title, responsive layout, keyboard access and a visible “Open on Hourmere” main link for blocked frames. Keep customer scripts, analytics and custom HTML out. |
+| Inline and popup embeds | Offer the branded full-page URL from the widget. Serve the script, translations and actual `/embed/…` frame on main even for branded events. No customer-hosted widget code or nested widget frames. A saved snippet must remain safe after the customer sells the domain. |
+| Main only | Sign-in, invitations, admin, all API routes (including public reads and writes), MCP, OAuth, SSO, discovery, webhooks, PWA, profiles, team home, polls, routing, one-time links, handoffs, waitlist verification/offers, manage, cancel, reschedule and checkout. No SPA fallback on custom hosts. For a payable event on self-hosted, use main from the outset and redirect an incoming valid alias there before collecting input. |
+
+These boundaries follow `W/App.tsx:103-112,157-183,217-221` and
+`P/core/src/embed.ts:31-56`. A second copy of the full SPA would use the current
+origin for its API client and private links (`W/api/client.ts:54-64`,
+`W/public/AddToCalendar.tsx:71`, `W/public/BookingSeries.tsx:351-356`,
+`W/public/BookingPage.tsx:1393-1399`). Keeping the form on main also preserves
+the one-time display of a manage link on installations without mail. Checkout
+holds origin-local state and has a configured return origin
+(`W/public/BookingPage.tsx:804-822`, `S/server.ts:1011-1019`).
+
+## Who can connect a name
+
+Use one explicit serving decision for management admission, DNS workers, TLS,
+routing and link generation. Resolve the **persisted resource owner's** organization.
+A session's active space matters only for management. A valid certificate, DNS
+answer or plan name alone grants no access.
+
+* **Cloud** requires an enabled instance, a live organization, an assigned Pro or
+  Team plan and effective `domain.custom === true` after restrictions. Free,
+  unassigned, cleared and explicitly restricted spaces cannot activate. Continue
+  enforcing seat and event admission separately. Preserve all Cloud hard stops
+  (`docs/cloud-deployment.md:11-26,30-34`).
+* **Self-hosted** defaults off. An operator may opt in with the same DNS, edge,
+  proof and isolation rules, without a plan or billing check. Keep attribution.
+  Require an HTTPS main origin, a distinct operator-controlled ingress target,
+  a private TLS approval listener and working verification workers. Proposed
+  `CUSTOM_DOMAINS_ENABLED` and `CUSTOM_DOMAINS_TARGET` must agree across web and
+  workers. A kill switch takes precedence over stored state.
+* Today the instance ceiling is false (`S/entitlement-context.ts:29-35,80-87`).
+  `P/core/src/entitlements.ts:43-46,139-158` also excludes this key for null
+  plans, including self-hosted. Add a narrow self-hosted exception there and
+  reflect it in discovery. `P/db/src/entitlements.ts:82-101,120-139` returns
+  null in two modes, so success of a generic admission check is insufficient.
+  Unknown policy or database failure denies issuance and custom traffic, leaves
+  management status “temporarily unavailable” and selects main for new links.
+  Never persist a downgrade on a failed read.
+
+Use main-origin, verified owner/admin browser sessions only (personal owner for a
+personal space). Require current membership, live SSO where enforced, matching
+path and active organization, exact write Origin, `X-Expected-Organization-Id`
+and expected revision under the organization lock. Reject API keys and OAuth.
+Follow `S/organization-embed.ts:106-149` and `CONTRIBUTING.md:537-570`.
+
+Propose `GET /api/v1/organizations/{organizationId}/booking-domain` for status,
+`POST …/challenges` for a new proof, `POST …/verify` to request a bounded check
+and `DELETE` on the resource to disconnect. Register writes in OpenAPI with
+session-only parity exemptions. Use private no-store responses. Return the TXT
+value once, offer rotation if lost, and show canonical host, record names, last
+outcome, next retry and expiry. Give no other tenant's identity on conflict.
+Allow authorized inspection and removal after loss of grant. Audit actor,
+organization, transition, generation and reason atomically, without proofs or
+request contents. Treat simultaneous browser tabs as competing writers.
+
+## Proof and lifecycle
+
+Accept a dedicated, previously unused public subdomain. Normalize once for storage,
+SNI, HTTP authority and lookup. Use lowercase ASCII DNS labels of 1–63 characters,
+no edge hyphens, and fit the full TXT owner in 253 characters. Strip one terminal
+root dot from DNS answers. Reject ambiguous web input including trailing dots,
+ports, credentials, encoded separators, control characters, IPs and URL syntax.
+Check the public suffix list including private suffixes and require a label above
+the registrable domain. Reject local/reserved names, all operator-owned zones
+(including the main site's registrable domain, ingress, mail and admin), and
+Unicode and `xn--` labels in v1. Show the exact ASCII name before confirmation.
+Review confusing ASCII lookalikes and impersonation reports manually. Require a
+fresh host because old service workers can intercept navigation. Warn that broad
+parent-domain cookies may reach the edge and that certificate names become public.
+
+Use the generation and digest pattern in `S/sso-domains.ts:57-76,220-246` and
+`P/db/migrations/0074_sso_configuration.sql:136-178` in **separate** storage.
+Booking verification conveys no mailbox, login or SSO authority in either direction.
+
+Publish the operator target first. These are example records for Cloud.
+
+| Owner | Type | Value |
+| --- | --- | --- |
+| `_hourmere-booking.meet.example.org.` | TXT | `hourmere-booking=<random challenge>` |
+| `meet.example.org.` | CNAME | `domains.hourmere.app.` |
+
+1. Generate 32 random bytes per attempt. Store only a SHA-256 digest bound to
+   purpose, instance, organization, canonical host and generation. The separate
+   TXT owner avoids coexistence with the CNAME. Keep **both** records published.
+   A stale CNAME, ACME success or another organization's public TXT cannot claim a name.
+2. The worker queries trusted validating recursive resolvers with bounded response
+   size, time and concurrency. Join chunks within each TXT record, require one
+   unambiguous matching booking proof and a direct CNAME to the configured target.
+   Reject aliases at the TXT owner, proxy flattening, loops and unexpected targets.
+   Require the target's public A/AAAA answers to match operator ingress addresses.
+   Never fetch a user-supplied URL, follow DNS to an arbitrary socket or accept
+   a tenant-supplied resolver. Check restrictive CAA and broken IPv6 before ACME.
+3. Perform DNS outside transactions. Lock the organization then the claim, compare
+   revision, generation, expiry and current grant using database time, and atomically
+   claim the globally unique hostname. Pending requests reserve no global name.
+   Allow one outstanding attempt per organization. Disconnect before replacing an
+   active host. Race losers receive a generic conflict. Stale worker completions
+   cannot extend, resurrect or displace a binding.
+
+| State | Entry and exit | TLS and HTTP |
+| --- | --- | --- |
+| Pending | Challenge expires in 48 h. Check on demand and with jittered backoff. Both proofs must pass before the deadline. Expire abandoned attempts. | No approval, page or link. |
+| Verified | Reserve the name, start a 24 h proof lease and queue a controlled TLS probe. Retry transient issuance failures within budget. | Eligible for `ask` only while proof and grant are current. No public content until a trusted handshake succeeds. |
+| Active | Probe the configured ingress IP with this SNI, verify chain, hostname and expiry, then recheck the same generation and grant before publishing. | Allow the matching page and new share links. Continue proof and certificate checks. |
+| Suspended | Confirmed DNS mismatch/removal, proof lapse, expired TLS, emergency block or deletion pending. Stop on the first definitive negative. Notify the owner on main. | No approval, content or redirect. Require operator release for abuse and a fresh challenge for reactivation. |
+| Retiring | Known downgrade, restriction, clear or voluntary disconnect. Retain a short-lived mapping only for safe redirects and cleanup. | No approval or new links. Redirect only under the conditions below. |
+| Released | Remove the binding after cleanup and quarantine. | No routing. Any subsequent owner starts with a fresh generation and proof. |
+
+Recheck both records every six hours with jitter, including before renewal windows.
+Require two independent positive views for initial proof and lease extension.
+Treat timeout, SERVFAIL or conflicting resolver views as unknown. Retry after
+5, 15 and 60 minutes with
+jitter, and never extend on uncertainty. During uncertainty withhold new issuance
+and new links. Previously active content may continue only to the last proven
+deadline. Check expiry on every decision even if workers stop. After expiry, old
+TXT cannot revive a name. Account for resolver TTLs in the detection window.
+DNS recycling that preserves both records cannot be detected by polling alone.
+Cap each generation at one year, notify 30 days ahead and let the owner stage
+one next-generation digest with its own 48 h deadline. Replace the TXT value in
+place. During propagation, two old answers can extend only to the original cap,
+mixed views are unknown and two new answers atomically promote the next generation
+and discard the old digest. A lapse suspends service even during rotation.
+Suspected transfer requires immediate suspension and a fresh proof. Never
+automatically transfer a disputed binding.
+
+## Ingress and certificates
+
+**Current deployment.** `Caddyfile:1-20` filters URIs and headers globally and
+proxies only `{$PUBLIC_URL}` to `{$APP_UPSTREAM:app:3000}`, preserving Host.
+Plain Compose publishes loopback only (`docker-compose.yml:24-29,124-136`).
+`docker-compose.proxy.yml:1-48` removes that port, trusts the fixed proxy IP,
+runs `caddy:2.11-alpine` on TCP 80/443 and UDP 443, and mounts the file read-only
+plus persistent `/data` and `/config`. The separate worker has no ingress
+network (`docker-compose.worker.yml:7-27`). Cloud uses `https://hourmere.app`
+as main. Verify the live Cloud ingress against this reference before rollout.
+
+**Opt-in change.** Keep the exact main site and its ordinary automatic HTTPS.
+Add a separate HTTPS catch-all with `tls { on_demand }`, explicit Let's Encrypt
+ACME issuer for customer names, global `on_demand_tls` pointing `ask` at a
+private listener, and `servers { strict_sni_host on }`. Validate the adapted
+configuration against these requirements. Preserve the log filter, proxy trust and
+volume mounts. Keep the default single-host installation unchanged. Select an
+opt-in config through Compose and extend the digest helper to hash the file
+actually mounted (`scripts/compose-up.sh:9-23`). Never generate a site block
+from tenant input. A custom reverse proxy must provide the same boundaries.
+
+* Use a dedicated unpublished listener such as `app:9081` on ingress. Authorize
+  only the exact proxy socket peer, with network isolation and mTLS across hosts.
+  Neither public site proxies to that port. Deny the internal path on the public
+  listener before static fallback. No forwarded client identity for this check.
+* `GET /internal/tls/ask?domain=meet.example.org` accepts exactly one valid
+  name. Return empty `204` only for a live verified or active binding with
+  fresh proof, effective grant, no block and permission under issuance budgets.
+  Otherwise return `403`, `429` for throttling or `503` on failure. No redirects,
+  default success or stale positive cache. Target single-digit milliseconds with
+  an indexed local DB lookup and short timeout. No DNS, probes, provider calls
+  or application sessions during a handshake. See [Caddy ask](https://caddyserver.com/docs/caddyfile/options#on-demand-tls).
+* Route HTTP-01 and TLS-ALPN-01 challenges to Caddy itself. For other HTTP,
+  allow only an approved host and safe booking path to upgrade to HTTPS.
+  Suppress automatic catch-all reflection of arbitrary Host values. Require
+  strict SNI/authority agreement on HTTPS, including HTTP/2 and HTTP/3.
+  Keep TLS and HTTP authorization separate. A cached certificate can outlive a
+  grant and a cold cache may require approval even for existing material.
+* A controlled handshake warms the cache before publishing. Run it from the
+  ingress side or a web process with a configured fixed destination, never from
+  a worker assuming it shares the proxy network. Probe every active name daily,
+  including idle domains. Let Caddy manage renewal and keys, track actual
+  `notAfter` and renewal failures and alert at 14 and 7 days remaining.
+  Test the pinned image's cold-load, retry and renewal permission behavior before
+  rollout. Do not assume one `ask` per order or per renewal. Reconcile the set of
+  managed certificates with eligible bindings independently of HTTP traffic.
+  See [on-demand TLS and issuer fallback](https://caddyserver.com/docs/automatic-https#on-demand-tls).
+
+### Capacity and abuse controls
+
+Use durable quotas across replicas. Initial operator defaults are five challenges
+per organization per day, one manual check per minute per claim and 20 checks
+per source IP per hour. Apply bounded handshake concurrency, per-IP limits and
+a global circuit breaker at ingress **before** `ask`. Its peer is always the proxy.
+Limit unknown-name lookups with a bounded negative cache, invalidate on verification
+and shed excess work before consuming the booking pool.
+
+Queue new activations, coalesce by exact name and grant short issuance windows.
+Start with 100 new names per ACME account per three hours, 20 per registrable
+domain per week and two initial attempts per name per hour. After a failed
+attempt close the window, reconcile actual orders/failures and back off with
+jitter. Reserve separate capacity for renewals and existing certificate loads.
+These application limits cannot count Caddy's internal retries exactly. Watch
+CA errors, stop admitting new names near limits and honor `Retry-After`.
+
+[Let's Encrypt production limits](https://letsencrypt.org/docs/rate-limits/)
+are token buckets. Recheck before rollout. Budget for 300 new orders per account
+per 3 h, 50 certificates per registered domain per 7 days and 5 per exact
+identifier set per 7 days (both global across accounts), and 5 failed
+authorizations per identifier per account per hour. Other users of the same
+registered domain consume shared capacity. Eligible ARI replacements are exempt.
+Do not assume every retry or renewal qualifies. Revocation does not refund quota.
+Keep one durable account, one certificate per host and persistent key storage.
+Use a local ACME fake in CI and isolated staging for operator rehearsals.
+Request higher limits ahead of bulk onboarding, never rotate accounts to evade them.
+
+## Request and browser boundaries
+
+1. **Classify before dispatch.** At ingress reject absent, duplicate, conflicting
+   or malformed authority, absolute-form tricks and unexpected ports. Normalize
+   the default HTTPS port consistently. Strip forwarded host and internal routing
+   headers, retain the original validated Host and set forwarded protocol and
+   client address only at the trusted edge. Require the configured proxy peer for
+   custom traffic. `S/client-ip.ts:29-73` establishes IP trust only. Check the
+   authority again before `S/app.ts:739-756,879-898,1024-1077` can dispatch to
+   auth, API, static assets or the general SPA. Route the exact main host normally
+   and preserve the loopback-only health check (`Dockerfile:40-43`). Unknown
+   authorities get a generic 421 or TLS refusal, never the main site.
+2. **Resolve host and path together.** For a custom page, require an active
+   binding and a canonical `publicBookingPath`. Reject encoded separators, dot
+   segments and ambiguous decoding before URL normalization. Look up the actual
+   event and owner with the semantics of `P/scheduling/src/availability.ts:638-650`.
+   Require owner equality in the same consistent read. A team member's personal
+   event cannot be served on the team's host. Use a uniform 404 for foreign,
+   absent or unsupported paths and 503 for unavailable policy. Return no
+   organization IDs, plan details, reflected hostnames or cross-tenant metadata.
+3. **Keep the form on main.** The outer page has no executable script. It frames
+   a dedicated main route with the normalized path and an opaque binding
+   generation reference. The reference is public context, never a credential.
+   Resolve it again server-side and derive the sole allowed frame ancestor from
+   that live record. Pin the event ID as well as the binding generation in the
+   frame's short-lived signed context. Reissue only after another successful lookup.
+   Use a booking-only entry point without the general SPA router. Pin the
+   initial document address and force a new server admission on any path or
+   query change, including history navigation. The existing reload guard
+   covers only widgets (`W/App.tsx:254-265,342-351`).
+   Restrict framing to this dedicated response. No third-party parent can nest
+   the outer page. Never add the custom host to the general widget allowlist.
+   Treat this as a distinct full-page mode. Today direct slot hints require a
+   top-level window and widget mode suppresses recurrence
+   (`W/public/BookingPage.tsx:183-191,399-400`). Carry only validated language
+   and paired `start`/`durationMinutes` hints into the signed context. Recheck
+   exact availability before preselection. Preserve eligible series and leave
+   ordinary widget restrictions intact.
+4. **Recheck at use.** Carry that context on main-origin form requests for event
+   details, branding, slots, preview, creation, series and waitlist. Verify its
+   integrity and scope, live binding, owner, event and policy before returning
+   data, including cached logos and idempotent replays. Check under the write
+   transaction's locks before effects. Reuse public scheduling services, rate
+   limits, body limits, idempotency and privacy rules (`S/routes/public.ts:812-848,908-929,977-1022,1103-1164`).
+   Guard early group replay too (`P/scheduling/src/bookings.ts:1545-1608`).
+   A stale frame must stop and offer a fresh main link, never silently retry a
+   POST elsewhere. Ordinary unbound main requests keep their existing contract.
+5. **Isolate origins.** Strip Cookie and Authorization on the customer leg and
+   suppress Set-Cookie there. Keep main cookies host-only, Secure and HttpOnly
+   with existing SameSite policy. Never widen Domain or depend on third-party
+   cookies. Use credential-omitting same-origin public fetches in the frame,
+   ignore ambient sessions for that form and require exact main Origin and JSON
+   on its writes. No credentialed CORS, wildcard origin or new auth trust.
+   Preserve session CSRF checks, Better Auth base URL, OAuth redirect allowlists,
+   state, PKCE, MCP issuer and audience (`S/caller.ts:13-21,57-65`,
+   `S/server.ts:1325-1334`, `P/auth/src/index.ts:413-446`,
+   `P/auth/src/mcp-oauth.ts:87-90,453`). No return-to supplied by Host or query.
+6. **Constrain both documents.** Outer CSP defaults to `'none'`, permits
+   `frame-src` only for main and a fixed hash for layout CSS, and denies
+   ancestors, forms and base URLs. Set X-Frame-Options DENY there. Use the
+   existing self-only application CSP inside, replacing `frame-ancestors` and
+   removing DENY only for the validated frame (`S/security-headers.ts:25-38,162-174`).
+   Use no-referrer, nosniff and no-store for both, including errors. Bypass
+   shared HTML caches, never key content by path alone. No service worker or
+   HSTS preload/includeSubDomains on customer names. Send no tokens, answers,
+   booking data or redirect targets to the outer page, even via postMessage.
+   Open manage links and explicit Continue actions outside the frame with
+   `noopener noreferrer`. Keep the saved continuation validation and replay
+   snapshot (`docs/data-model.md:1128-1156`). No automatic success navigation.
+
+### Link policy
+
+Use a server-side helper with the persisted organization, event and link purpose.
+Keep `PUBLIC_URL` immutable. **Main is the permanent canonical URL** for search,
+recovery and private actions. An active alias is the preferred public share URL.
+Never derive either from an inbound header. Generate absolute links from a trusted
+origin plus validated path components. Resolve again at generation or send time,
+including queued work after downgrade. Do not rewrite previously delivered mail.
+
+| Producer | Rule |
+| --- | --- |
+| Share, copy and email snippets | Replace the current browser-origin assumption (`W/paths.ts:55-64`). Use the active alias for reusable event links, including plain text and HTML slot suggestions. Preserve validated `start` and `durationMinutes` (`P/scheduling/src/open-time-snippets.ts:141-165`, `P/core/src/slot-snippet.ts:237-238,355-364`). On failure or for paid events use main. |
+| Metadata | Point `rel=canonical` and `og:url` to main without query. Use the configured main image endpoint (`S/event-og-preview.ts:199-209`). Preserve listed-only preview lookup (`P/scheduling/src/availability.ts:660-668`). No discovery metadata for hidden events. |
+| Notifications and ICS | Keep confirmation, reminder and change links such as `/booking#token=…` and `/app/bookings/…` on main (`P/notifications/src/index.ts:427-435,1457,1511`). Preserve sender, organizer, join URL, location, root UID `@hourmere` and SEQUENCE across reschedules and cancellation. Neither emailed nor downloaded ICS needs a new URL or management secret (`P/notifications/src/index.ts:154-155,1372-1378`, `P/mail/src/ics.ts:152-171`, `W/public/ics.ts:1-4,58-75`). |
+| Embeds | Keep both snippet URLs on main (`P/core/src/embed-snippet.ts:28-42`). Resolve any “open full page” link inside the frame at use time. Preserve exact parent, source, rotating ID, restrictive sandbox and opt-in navigation handshake (`W/embed/widget.ts:160-173,251-294`). Use the same owner policy for admission and CSP (`S/app.ts:783-795`, `S/organization-embed.ts:49-63,82-104`). A domain grant never grants `embed.widget`. Existing snippets need no change. |
+
+## Downgrade, removal and abuse
+
+On a known loss of grant, transition the binding in the entitlement write
+transaction (`S/organization-entitlements.ts:96-121`). Recheck independently
+on each read so a delayed worker cannot keep a domain live. Stop publishing
+the alias and deny `ask` immediately. Keep bookings, baseline notifications,
+main URLs and management rights intact (`docs/entitlements.md:209-227`).
+An upgrade requires explicit reactivation and fresh proof.
+
+For up to **24 hours** after ordinary disconnect or downgrade, while the previous
+proof is unexpired, both DNS records still match, and a valid cached certificate
+is available, answer only matching owner-checked public page GET/HEAD requests
+with a no-store **302** to the same main booking path. Revalidate DNS during
+retirement without extending the deadline. Rebuild Location from main, allow
+only validated slot and language fields and set an explicit empty fragment so
+browsers do not inherit a caller's fragment. Never forward input URLs, arbitrary
+queries, credentials or writes. No redirect on proof loss, unknown status,
+security suspension, organization deletion or operator stop. A changed DNS
+record, cold cache or expired certificate can prevent even this redirect.
+Communicate the main alternative before planned removal.
+
+End service first, then remove the customer CNAME and TXT. Quarantine a retired
+name for seven days and until cleanup completes. A retiring name remains
+exclusive but frees the organization's slot for a different hostname.
+Age out unresolved suspensions
+into quarantine after seven days unless under operator hold. Reuse requires a
+new claim and new TXT. On purge remove tenant references and keep only the
+minimum time-limited cleanup record. Do not restore approvals from backups.
+A stale CNAME must resolve to a deny-by-default service, never a claimable
+third-party target. Retain control of retired ingress targets.
+
+Cancel pending probes and renewal work. Reconcile certificates by exact name
+and generation, including late orders. After the redirect window, evict cached
+material and remove the exact certificate, private key and metadata from managed
+storage under exclusive maintenance. For stock Caddy without safe live eviction,
+drain and stop the affected proxy, verify no newer owner or shared certificate,
+use a tested version-specific offline cleanup procedure, restart and verify
+denial plus main and neighboring site health. Never delete a volume, unrelated
+keys or ACME account. Encrypt backups and age out copies under retention.
+Revocation is a separate incident action for compromise or misissuance.
+Removal cannot erase public certificate transparency history or recall old links.
+
+## Operator runbook and cost
+
+1. **Prepare.** Keep switches off. Migrate on an isolated deployment, check
+   worker schedules, main health and matching configuration. Reserve a stable
+   target with public ingress addresses. For bundled Compose use IPv4 A only
+   (`README.md:146-178,543-549`). Open TCP 80/443 and UDP 443 as documented.
+   Keep Caddy storage persistent and backed up. Verify CAA permits the issuer.
+   Validate the selected file in the pinned image, then use
+   `./scripts/compose-up.sh -d --wait` with the appropriate build/image selection.
+   Expect a brief proxy restart on file changes. Keep the Caddy admin API private.
+2. **Canary.** Rehearse with a controlled domain and staging issuer in separate
+   storage. Check `dig +short TXT _hourmere-booking.meet.example.org` and
+   `dig +short CNAME meet.example.org` privately. Inspect target A/AAAA,
+   chain, SAN and dates with a TLS client sending the exact SNI. Test main
+   and branded bookings with cookies blocked, both widget modes, wrong owner,
+   spoofed forwarding, mismatched SNI, public access to the approval path,
+   DNS loss, downgrade and restart. Only then enable a small Cloud cohort.
+3. **Operate.** Monitor proof age, due-job lag, approvals by outcome, lookup
+   latency, orders, authorization failures, expiry, redirect and cleanup backlog.
+   Use aggregate labels and restricted audit IDs. Keep raw names out of metrics,
+   redact SNI and ask errors where necessary and never log proofs, URIs, cookies
+   or Location. For pending checks inspect propagation, TXT chunking, flattening
+   and worker lag. For TLS faults inspect CAA, port reachability, stale AAAA,
+   account limits and persistence before retrying. Never reset storage to retry.
+4. **Contain and roll back.** For phishing, transfer or proof loss, block the
+   host and invalidate approvals immediately, preserve minimal audit evidence,
+   notify the verified owner via main and require new proof after review. For a
+   fleet incident disable serving and issuance first, verify main fallback, then
+   restore the single-host config with the digest helper. Keep storage and run
+   cleanup. After restore, replay deletion exclusions before startup
+   (`docs/cloud-deployment.md:89-96`), invalidate old leases, reconcile current
+   policy and ownership and warm only reverified hosts.
+
+Let's Encrypt has [no certificate fee](https://letsencrypt.org/about/).
+Customers maintain their own domain and DNS. No dedicated IP or paid certificate
+per tenant is planned. With 1,000 active hosts, four checks/day × two resolvers
+× two records gives about 16,000 DNS lookups/day before target checks and
+retries, plus 1,000 daily TLS probes. At 100 activations per three hours, queue
+roughly 30 hours for a 1,000-host launch at a steady pace, longer under shared
+limits. Budget for handshake CPU, indexed policy reads, certificate storage and
+encrypted backups, monitoring, abuse handling and DNS support. Measure those
+costs during the pilot before increasing limits. Multiple edges require coordinated
+ACME challenges, locks and shared secure storage before scaling out.
+
+## Implementation contracts
+
+Each row is a separately testable slice intended for about a day or less. Ship
+behind the default-off switch until the final exercise. All new names above are
+proposals. No migration number has been allocated.
+
+| Work | Deliverable and acceptance | Migration |
+| --- | --- | --- |
+| Claim storage | Private `booking_domains` with organization FK, canonical name, immutable ID, generation, revision, current and staged digests, deadlines, state, check outcome, TLS observations and due index. Enforce valid shapes, one live claim per organization and one exclusive verified/held name globally. Unverified attempts cannot squat. Race two owners and reject stale generations. | **needs reservation** |
+| Operational storage | Durable quota windows, issuance leases and bounded quarantine/cleanup records surviving organization purge without retaining tenant identity. Serialize reuse against held names. Test quota races, expiry, purge and restore. For both migrations ship catalog expectations, constraint coverage, predecessor preservation, fresh/no-op migration tests and DB types. | **needs reservation** |
+| Entitlement and management | Add switch, resolver, discovery, session-only OpenAPI operations, parity entries, generated API types and audit. Test Cloud tiers, null, override, self-host, unknown, SSO, foreign space and stale revision. | None |
+| Verification worker | Issue, rotate and recheck TXT plus CNAME, expire leases and notify. Test fake DNS disagreement, replay, takeover, blocked targets and stopped workers. | None |
+| TLS admission | Private indexed `ask`, quotas, activation queue and pinned probes. Test malformed names, direct callers, unavailable DB, concurrent handshakes, expired proof and downgrade during issuance. | None |
+| Edge integration | Opt-in Caddy/Compose config, digest handling and trusted ingress. Exercise fake ACME issuance, renewal, restart, SNI mismatch, redaction, main health and unreachable internal routes. | None |
+| Host routing | Dispatch before SPA, scope pages and metadata by owner, render the isolated shell and validate frame context. Test personal/team, hidden events, paid fallback, reserved paths and spoofed headers. | None |
+| Booking services | Carry and validate binding context on reads, writes and replays. Test cross-tenant logos, slug reuse, downgrade races, group, series and waitlist. Keep main callers unchanged. | None |
+| Browser flow | Dedicated main form, anonymous requests, CSP and private action handling. Test branded slot suggestions, series, history navigation, blocked cookies, denied framing, no data leakage, accessible fallback, success links and cancellation. | None |
+| Share and embed | Centralize purpose-based URLs. Test main and branded shares, slot links, worker downgrade, ICS identity, old widgets and hostile parents. | None |
+| Management UI | Add English and Simplified Chinese setup, copyable DNS records, status, retry, rotation, disconnect and warnings. Test unknown readiness, lost access and space switches. | None |
+| Retirement | Wire plan changes, deletion, redirects, cleanup and abuse holds. Test cached and cold TLS, lost DNS, safe Location, late renewal and unrelated certificate survival. | None |
+| Release | Publish operator and user guides, run the staging canary, restore and rollback drills, verify quotas and incident alerts. Require explicit operator enablement. | None |
