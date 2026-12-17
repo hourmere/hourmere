@@ -279,6 +279,12 @@ const teamRest = new Map<string, readonly string[]>([
 // A private endpoint may use an organization selector for isolation and still
 // authorize exclusively by relationship to the account or hosted booking.
 const independentRest: ReadonlySet<string> = new Set([
+  'GET /api/v1/account/deletion',
+  'POST /api/v1/account/deletion/challenge',
+  'POST /api/v1/account/deletion',
+  'POST /api/v1/account/deletion/recovery',
+  'POST /api/v1/account/deletion/cancel',
+  'POST /api/v1/account/deletion/status',
   'GET /api/v1/bookings',
   'GET /api/v1/bookings/{id}',
   'GET /api/v1/booking-series',

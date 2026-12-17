@@ -1368,6 +1368,46 @@ forwarding everything to every host exposes other bookings. Use monitored manual
 instead. Forwarding lets a person read the reply; it does not sync attendance into their
 calendar or make them the organizer.
 
+### Stage a Cloudflare Email Worker
+
+Hourmere Cloud reserves `hourmere.app` for calendar replies. Self-hosters can use a dedicated
+domain they control. Keep `CALENDAR_REPLIES_ENABLED=false` in production and retain the
+manual procedure above. Use only controlled test accounts for staging.
+
+1. Configure SMTP and the [calendar reply settings](/docs/configuration#email-and-registration) on the test
+   instance. Set `CALENDAR_REPLY_DOMAIN` to the receiving domain. Confirm that the receiver
+   supplies a trustworthy topmost `Authentication-Results` header before setting
+   `CALENDAR_REPLY_TRUSTED_AUTHSERV_ID`.
+2. From the checkout, run `cd tools/calendar-reply-email-worker` and `npm ci --ignore-scripts`.
+   Authenticate Wrangler to your Cloudflare account. Set `HOURMERE_INGRESS_URL` under
+   `vars` in `wrangler.jsonc` to the final HTTPS endpoint on your test server, for example
+   `https://hourmere.example.com/api/inbound/calendar-replies`.
+3. Run `npx wrangler secret put CALENDAR_REPLY_INGRESS_SECRET` and enter the test server’s
+   current ingress secret at the prompt. Run `npx wrangler deploy` for the default forward
+   mode. Enable replies only on the prepared test instance. A disabled endpoint returns
+   `404` and the Worker drops the delivery. A missing or malformed HTTPS URL or secret
+   causes a temporary failure so the sender can retry. A validly formatted secret that
+   differs from the server’s causes a `401` and the Worker drops the delivery.
+4. Enable Cloudflare Email Routing on the dedicated domain and review its DNS changes.
+   Set the catch-all action to **Send to a Worker** and choose `hourmere-calendar-replies`.
+   A catch-all includes unrelated mail. To narrow the rule, enable subaddressing and
+   route `rsvp` instead. Check that the envelope retains the complete `+token`, including
+   when the visible To header differs.
+
+For controlled sample collection before forwarding, follow the
+[Phase A capture instructions](https://github.com/hourmere/hourmere/blob/main/docs/calendar-replies.md#reference-cloudflare-email-worker).
+Use a separate capture Worker, a private R2 bucket with seven-day expiration and an
+independent encryption key. Capture never sends mail to the app.
+
+中文：Hourmere Cloud 的日历回复专用域是 `hourmere.app`。自托管请使用自己的专用域，
+生产环境保持关闭。按上述步骤在测试实例配置收件域和可信认证来源，安装 Worker 依赖，
+填写完整 HTTPS 入口地址，通过 Wrangler 密钥提示输入与服务器一致的签名密钥并部署。
+地址或密钥缺失、格式错误时，Worker 会抛出临时错误，供发件方重试。若密钥格式正确但与
+服务器不一致，服务器会返回 `401`，Worker 会丢弃邮件。
+在 Email Routing 中将全收规则或启用子地址的 `rsvp` 规则指向转发 Worker，核对信封中的
+`+token` 完整保留。全收规则也会接收无关邮件。采样时请改用独立的采样 Worker 和密钥，
+并为私有 R2 桶设置 7 天自动删除规则。
+
 ## Public attribution
 
 The application image built from this repository keeps a small “Powered by Hourmere” link

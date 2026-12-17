@@ -26,6 +26,7 @@ const unqueuedRecipients = sql`
 
 const duePoll = sql`
   p.status = 'open' AND p.deadline_at > decision.at AND p.deadline_at <= decision.at + ${lead}
+  AND NOT EXISTS (SELECT FROM deletion_work WHERE kind='poll_disabled' AND target_id=p.id::text)
   AND p.deadline_at > p.created_at + ${lead}`
 
 /** The minute email worker queues a bounded page of due reminders before dispatching. */

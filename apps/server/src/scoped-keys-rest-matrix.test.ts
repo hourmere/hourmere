@@ -213,7 +213,14 @@ const classes = {
     'POST /api/v1/webhooks/{id}/rotate-secret',
     'POST /api/v1/webhooks/{id}/end-secret-grace',
   ],
+  // Account actions and mailbox recovery never accept keys.
   session_only: [
+    'GET /api/v1/account/deletion',
+    'POST /api/v1/account/deletion/challenge',
+    'POST /api/v1/account/deletion',
+    'POST /api/v1/account/deletion/recovery',
+    'POST /api/v1/account/deletion/cancel',
+    'POST /api/v1/account/deletion/status',
     'POST /api/v1/team/sso/domains',
     'POST /api/v1/team/sso/domains/{domainId}/verify',
     'DELETE /api/v1/team/sso/domains/{domainId}',
@@ -585,6 +592,16 @@ describe.skipIf(!process.env.DATABASE_URL)(
         }
       }
       if (kind === 'session_only') {
+        if (template.startsWith('/api/v1/account/deletion')) {
+          return {
+            method,
+            path,
+            payload,
+            headers,
+            expectedStatus: 404,
+            nativeError: 'account_deletion_disabled',
+          }
+        }
         if (template === scimSsoBindingPath && method === 'PUT') {
           headers.origin = publicUrl
           headers['X-Expected-Organization-Id'] = teamId

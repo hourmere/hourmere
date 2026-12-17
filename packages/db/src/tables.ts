@@ -755,6 +755,45 @@ export interface CustomRoles {
   organization_id: string;
 }
 
+export interface DeletionBarriers {
+  generation: string;
+  scope: string;
+  subject_id: string;
+}
+
+export interface DeletionProofs {
+  action: string;
+  browser_digest: string | null;
+  consumed_at: Timestamp | null;
+  generation: string | null;
+  id: Generated<string>;
+  issued_at: Generated<Timestamp>;
+  mailbox_digest: string;
+  revision: string;
+  session_id: string | null;
+  user_id: string;
+}
+
+export interface DeletionRequests {
+  cancel_before: Timestamp;
+  generation: Generated<string>;
+  purge_before: Timestamp;
+  receipt: Generated<string>;
+  requested_at: Timestamp;
+  requested_by: string;
+  scope: string;
+  state: Generated<string>;
+  subject_id: string;
+}
+
+export interface DeletionWork {
+  completed_at: Timestamp | null;
+  generation: string;
+  kind: string;
+  payload: Generated<Json>;
+  target_id: string;
+}
+
 export interface DepartureBookingHandoffs {
   applied_at: Timestamp;
   applying_user_id: string;
@@ -2271,6 +2310,10 @@ export interface DB {
   custom_role_master_policy: CustomRoleMasterPolicy;
   custom_role_revisions: CustomRoleRevisions;
   custom_roles: CustomRoles;
+  deletion_barriers: DeletionBarriers;
+  deletion_proofs: DeletionProofs;
+  deletion_requests: DeletionRequests;
+  deletion_work: DeletionWork;
   departure_booking_handoffs: DepartureBookingHandoffs;
   departure_handoff_calendar_cleanup: DepartureHandoffCalendarCleanup;
   departure_handoff_deliveries: DepartureHandoffDeliveries;

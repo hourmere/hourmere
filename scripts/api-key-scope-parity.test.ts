@@ -20,7 +20,12 @@ function inventory(): ScopeInterfaceInventory {
     ).map((operation) => ({
       method: operation.method.toLowerCase(),
       path: operation.path,
-      security: operation.authentication === 'session_only' ? [{ session: [] }] : [{ apiKey: [] }],
+      security:
+        operation.authentication === 'browser_recovery'
+          ? []
+          : operation.authentication === 'session_only'
+            ? [{ session: [] }]
+            : [{ apiKey: [] }],
     })),
     mcp: API_KEY_MCP_OPERATIONS.filter((operation) => operation.mode === undefined).map(
       (operation) => ({

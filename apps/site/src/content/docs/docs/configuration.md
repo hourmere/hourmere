@@ -57,6 +57,7 @@ includes PostgreSQL 18.
 | `WEB_DIST` | Unset | Built SPA directory. Not forwarded by the default Compose file: Docker sets `/app/apps/web/dist`; development uses Vite instead. |
 | `EMBED_ALLOWED_ORIGINS` | Unset | Up to 32 comma-separated exact HTTPS website origins permitted to embed public booking pages. Empty disables embedding; no wildcards or paths. Loopback HTTP is accepted for local development. The app's own origin also requires an explicit entry. Assigned Cloud spaces can narrow this list. Other spaces expose the full list to signed-in accounts, including newly registered accounts when `SIGNUP=open`. Do not include hostnames you need to keep private. See [embed configuration visibility](/docs/embedding#copy-from-the-editor) for the endpoint and UI. |
 | `TEAM_PUBLIC_HOME_ORGANIZATION_IDS` | Unset | Up to 256 comma-separated organization UUIDs to enable [team home catalogues](/docs/team-public-home). Empty keeps every team home off. Surrounding whitespace and empty entries are ignored, including a trailing comma. Case is normalized. Invalid nonempty entries fail startup. Compose forwards this setting. |
+| `ACCOUNT_DELETION_ENABLED` | `false` | Keep [account deletion](/docs/api-conventions#account-deletion) off until account, team, purge and recovery UI acceptance is complete. This release has no purge worker. For isolated testing, use `true` on both app and worker with working mail delivery. Recreate both services together. Disabling the routes does not lift an existing suspension. |
 | `TEAM_OWNERSHIP_TRANSFER_ENABLED` | `false` | Set `true` to enable the browser-only [team ownership transfer](/docs/api-conventions#team-ownership-transfer) in team member settings. Set the same value on web and any separate worker so the worker can deliver verification emails. Recreate both services after a change. Unset or empty uses the default. Only `true` and `false` are valid nonempty values. The Compose worker inherits this setting from the app. |
 | `ROUTING_FORMS_ENABLED` | `true` | Set `false` and restart the server to turn off [routing forms](/docs/routing-forms). Unset or empty uses the server default. Only `true` and `false` are accepted as nonempty values. Invalid values fail startup. Compose forwards this setting. With the default or explicit `true`, a legacy personal `route` handle keeps routing off and triggers a startup warning. |
 | `RECURRING_BOOKINGS_ENABLED` | `false` | Controls admission of new [recurring bookings](/docs/recurring-bookings). Only `true` and `false` are accepted as nonempty values. Unset and empty values use the server default. Setup leaves it empty in `.env`; Compose forwards it to the app and its inherited worker. Turning it off preserves saved event rules, existing series, management access and scheduled delivery. |
@@ -264,6 +265,19 @@ new reply addresses. Existing reply organizers still need their receiving domain
 configuration and the same `BETTER_AUTH_SECRET` so updates and cancellations can reuse them. Rotating the auth secret also makes up to 24 hours of in-flight ingress spool rows unreadable.
 
 在启用日历回复的测试实例中，符合条件的新预订使用专用回复地址。已有预订沿用其组织者地址。关闭此设置后，系统停止分配新的回复地址。为确保改期和取消继续使用原地址，请保留接收域名、有效的 SMTP 配置和原有的 `BETTER_AUTH_SECRET`。
+
+For the [reference Email Worker](/docs/self-hosting#stage-a-cloudflare-email-worker),
+Hourmere Cloud reserves `hourmere.app`. Self-hosters use their own dedicated
+`CALENDAR_REPLY_DOMAIN`. Keep production at `CALENDAR_REPLIES_ENABLED=false`. Configure
+`MODE` and `HOURMERE_INGRESS_URL` on the Worker. The default `forward` mode needs the
+current `CALENDAR_REPLY_INGRESS_SECRET` as a Worker secret. The separate `capture`
+environment needs a private R2 binding (`CAPTURE_BUCKET`) with seven-day expiration and
+a distinct Worker secret (`CAPTURE_KEY`, 32 random bytes in standard base64).
+
+中文：Hourmere Cloud 使用 `hourmere.app` 专收日历回复，自托管请配置自己的专用域。
+生产环境保持关闭。按 [Worker 部署指南](/docs/self-hosting#stage-a-cloudflare-email-worker)
+在转发 Worker 上配置完整的 HTTPS 地址和当前签名密钥。采样环境使用单独的加密密钥
+和设有 7 天自动删除规则的私有 R2 桶。
 
 For missing mail or spam placement, follow [email troubleshooting](/docs/troubleshooting#sign-in-emails-do-not-arrive-or-go-to-spam).
 

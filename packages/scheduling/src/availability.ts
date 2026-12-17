@@ -25,7 +25,12 @@ import { publicAvatarImage } from '@hourmere/core/public-avatar'
 import type { Database, Db, Json } from '@hourmere/db'
 import { type Expression, type ExpressionBuilder, sql } from 'kysely'
 import { jsonArrayFrom } from 'kysely/helpers/postgres'
-import { getPublicBranding, getPublicBrandPrimaryColor, type PublicBranding } from './branding.ts'
+import {
+  getPublicBranding,
+  getPublicBrandPrimaryColor,
+  type PublicBranding,
+  personalPagePublished,
+} from './branding.ts'
 import {
   automaticMeet,
   automaticZoom,
@@ -228,6 +233,9 @@ async function findPersonalEventType(
       'u.name',
       'u.image',
     ])
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='account' AND subject_id=p.user_id::text)`,
+    )
     .where('et.is_active', '=', true)
     .where('et.deleted_at', 'is', null)
   if (options.listedOnly) query = query.where('et.is_hidden', '=', false)
@@ -825,6 +833,10 @@ export async function getPublicHost(
           .selectFrom('profiles as p')
           .innerJoin('auth.user as u', 'u.id', 'p.user_id')
           .select(['p.user_id', 'p.handle', 'p.time_zone', 'u.name', 'u.image'])
+          .where(
+            sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='account' AND subject_id=p.user_id::text)`,
+          )
+          .where(sql<boolean>`(${personalPagePublished('p.user_id')})`)
           .where('p.handle', '=', h)
           .executeTakeFirst()
   if (!profile) throw new DomainError('not_found', 'host_not_found', 'No such booking page')

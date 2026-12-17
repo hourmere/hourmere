@@ -187,6 +187,7 @@ const CONTINUATION_SERVICE = 'packages/scheduling/src/routing-continuation.ts'
 const ROUTED_BOOKING_SERVICE = 'packages/scheduling/src/routing-booking.ts'
 const SHARED_SERVICES = [...CONFIGURATION_SERVICES, CONTINUATION_SERVICE, ROUTED_BOOKING_SERVICE]
 const STORAGE_SERVICES = [
+  'apps/server/src/account-deletion.ts',
   'packages/db/src/routing-lifecycle.ts',
   'packages/scheduling/src/booking-export.ts',
   ...SHARED_SERVICES,

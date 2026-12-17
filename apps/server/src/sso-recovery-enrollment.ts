@@ -140,6 +140,7 @@ async function currentOwner(trx: Db, organizationId: string, userId: string) {
     .select(['id', 'role'])
     .where('organizationId', '=', organizationId)
     .where('userId', '=', userId)
+    .where((eb) => eb.not(scimSuspended(organizationId, userId, true)))
     .forShare()
     .executeTakeFirst()
   return member && teamRoles(member.role).includes('owner') ? member.id : undefined

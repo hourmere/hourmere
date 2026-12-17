@@ -341,6 +341,12 @@ return `403 session_required` on refresh.
 | `POST /api/v1/team/members/{memberUserId}/removal` | Browser session only | — |
 | `GET /api/v1/team/members/{memberUserId}/removal-handling` | Browser session only | — |
 | `POST /api/v1/teams/{teamId}/leave` | Browser session only | — |
+| `GET /api/v1/account/deletion` | Browser session only | — |
+| `POST /api/v1/account/deletion/challenge` | Browser session only | — |
+| `POST /api/v1/account/deletion` | Browser session only | — |
+| `POST /api/v1/account/deletion/recovery` | Same-origin browser recovery or private receipt | — |
+| `POST /api/v1/account/deletion/cancel` | Same-origin browser recovery or private receipt | — |
+| `POST /api/v1/account/deletion/status` | Same-origin browser recovery or private receipt | — |
 | `GET /api/v1/teams/{teamId}/ownership-transfer` | Browser session only | — |
 | `POST /api/v1/teams/{teamId}/ownership-transfer` | Browser session only | — |
 | `POST /api/v1/teams/{teamId}/ownership-transfer/{transferId}/confirm` | Browser session only | — |

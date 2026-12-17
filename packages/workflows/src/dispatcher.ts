@@ -1,6 +1,6 @@
 // Internal due-work machinery. A ready claim still needs a fenced attempt marker.
 import { randomUUID } from 'node:crypto'
-import { type Db, isImportedBooking } from '@hourmere/db'
+import { bookingDispatchBlocked, type Db, isImportedBooking } from '@hourmere/db'
 import { defineJob } from '@hourmere/jobs'
 import { sql } from 'kysely'
 import { z } from 'zod'
@@ -262,7 +262,13 @@ async function recoverWorkflowEmailMarker(
 export async function workflowRunEligibility(trx: Db, locked: LockedRun) {
   const { booking, definition, enrollment, run } = locked
   const retired = { reason: 'retired' } as const
-  if (!definition || definition.deleted_at !== null || !booking) return retired
+  if (
+    !definition ||
+    definition.deleted_at !== null ||
+    !booking ||
+    (await bookingDispatchBlocked(trx, booking.id))
+  )
+    return retired
   if (!definition.enabled) return { reason: 'workflow_disabled' } as const
   if (
     booking.status !== (enrollment.trigger === 'booking.cancelled' ? 'cancelled' : 'confirmed') ||

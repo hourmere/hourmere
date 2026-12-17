@@ -31,6 +31,8 @@ export interface SmsRequest {
   organizationId: string
   /** Internal booking eligibility check under the reservation fence; never provider data. */
   beforeReserve?: ((transaction: Db) => Promise<boolean>) | undefined
+  /** Recheck revocation after the committed reservation, immediately before HTTP. */
+  beforeDispatch?: (() => Promise<boolean>) | undefined
 }
 
 export function digest(secret: string, purpose: string, value: string): Buffer {
@@ -165,6 +167,8 @@ export function createSmsService(deps: {
       if (reservation) return { providerMessageId: reservation }
       let result: { providerMessageId: string }
       try {
+        if (input.beforeDispatch && !(await input.beforeDispatch()))
+          throw new SmsError('sms_suppressed')
         result = await deps.provider.sendSms({
           to,
           body: input.body,
@@ -186,7 +190,8 @@ export function createSmsService(deps: {
               : null,
             status: rateLimited
               ? 'rate_limited'
-              : error instanceof SmsError && error.code === 'sms_provider_rejected'
+              : error instanceof SmsError &&
+                  (error.code === 'sms_provider_rejected' || error.code === 'sms_suppressed')
                 ? 'failed'
                 : 'unknown',
             updated_at: sql`clock_timestamp()`,

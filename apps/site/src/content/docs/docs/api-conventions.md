@@ -1035,6 +1035,34 @@ inaccessible role targets receive the same denial. Browser context mismatches us
 409 or uniform 403 rules above. The server-only Better Auth add-member operation is not an HTTP
 onboarding path; joining a team requires accepting a member invitation.
 
+### Account deletion
+
+Account deletion is disabled by default. This release supports testing the pending and recovery
+states only. **It does not purge data.** A request stays pending after the cancellation deadline.
+
+1. In a verified browser session, `GET /api/v1/account/deletion` shows a warning, estimated UTC
+   deadlines, the bookings CSV export path, ownership blockers and a preview revision. Export
+   before confirming. If a team needs a replacement owner, arrange an accepted transfer where
+   available or request deletion of that team first. Enforced SSO also needs a recovery owner.
+2. Send the revision to `POST /api/v1/account/deletion/challenge`. Enter the code from the
+   existing verified mailbox in the same browser. Within ten minutes, send `revision`, `code`
+   and `confirm: true` to `POST /api/v1/account/deletion`. Refresh the preview if ownership
+   changed. An exact retry within the proof lifetime returns the original receipt and deadlines.
+3. Access stops immediately. Save the private receipt. Send it as `receipt` to
+   `POST /api/v1/account/deletion/status` to see the exact UTC deadlines, pending and unresolved
+   external copies and failed cancellation deliveries. Already delivered copies may remain.
+4. Before 672 elapsed hours (28 days), send `email` to `POST /api/v1/account/deletion/recovery`.
+   The response is the same for unknown addresses. Send the new ten-minute code as `code` with
+   `confirm: true` to `POST /api/v1/account/deletion/cancel`. The cutoff applies even when
+   cleanup is late. The scheduled deletion deadline is 720 hours (30 days) after confirmation.
+
+All POSTs require JSON and the configured browser origin. API keys, OAuth, MCP and the CLI
+cannot perform these operations. Codes and receipts belong in request bodies only.
+Recovery requires signing in again, reconnecting providers and explicitly republishing.
+The personal page and logo remain unavailable until a listed personal event is published.
+Cancelled meetings, refund obligations and separate team deletion requests remain in effect.
+Manage imported bookings in their source systems.
+
 ### Team ownership transfer
 
 Instances can enable a dedicated transfer in **Settings → Members** with

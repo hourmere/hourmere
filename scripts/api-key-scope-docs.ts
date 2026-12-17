@@ -43,6 +43,7 @@ const boundaryNames = {
   key: 'Session or API key',
   optional_key: 'Public or manage token; check a supplied key',
   session_only: 'Browser session only',
+  browser_recovery: 'Same-origin browser recovery or private receipt',
   public_metadata: 'Public; no key needed',
 } as const
 const privateHandoffOperations = new Set([

@@ -1,7 +1,27 @@
 {
-  "replaceEmbedOrigins": {
+  "previewAccountDeletion": {
     "exemption": "browser-session-only",
-    "reason": "Replacing allowed website origins requires an owner or admin browser session bound to the current space."
+    "reason": "Only the verified account holder in their original browser session may start deletion."
+  },
+  "challengeAccountDeletion": {
+    "exemption": "browser-session-only",
+    "reason": "Only the verified account holder in their original browser session may start deletion."
+  },
+  "requestAccountDeletion": {
+    "exemption": "browser-session-only",
+    "reason": "Only the verified account holder in their original browser session may start deletion."
+  },
+  "challengeAccountRecovery": {
+    "exemption": "browser-recovery-only",
+    "reason": "After session revocation only same-origin mailbox recovery and private receipt checks are available."
+  },
+  "cancelAccountDeletion": {
+    "exemption": "browser-recovery-only",
+    "reason": "After session revocation only same-origin mailbox recovery and private receipt checks are available."
+  },
+  "getAccountDeletionStatus": {
+    "exemption": "browser-recovery-only",
+    "reason": "After session revocation only same-origin mailbox recovery and private receipt checks are available."
   },
   "getTeamPermissions": {
     "exemption": "browser-session-only",
@@ -569,5 +589,9 @@
   "approveScimTeamMapping": {
     "exemption": "browser-session-only",
     "reason": "Each team owner must record independent consent with fresh browser administration proof."
+  },
+  "replaceEmbedOrigins": {
+    "exemption": "browser-session-only",
+    "reason": "Replacing allowed website origins requires an owner or admin browser session bound to the current space."
   }
 }

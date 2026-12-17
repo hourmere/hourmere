@@ -20,7 +20,12 @@ export interface ApiKeyOperation {
 export interface ApiKeyRestOperation extends ApiKeyOperation {
   readonly method: string
   readonly path: string
-  readonly authentication: 'key' | 'optional_key' | 'session_only' | 'public_metadata'
+  readonly authentication:
+    | 'key'
+    | 'optional_key'
+    | 'session_only'
+    | 'browser_recovery'
+    | 'public_metadata'
 }
 
 export interface ApiKeyMcpOperation extends ApiKeyOperation {
@@ -395,6 +400,12 @@ export const API_KEY_REST_OPERATIONS: readonly ApiKeyRestOperation[] = Object.fr
     'session_only',
   ),
   rest('POST', '/api/v1/teams/{teamId}/leave', 'session_only', 'session_only'),
+  rest('GET', '/api/v1/account/deletion', 'session_only', 'session_only'),
+  rest('POST', '/api/v1/account/deletion/challenge', 'session_only', 'session_only'),
+  rest('POST', '/api/v1/account/deletion', 'session_only', 'session_only'),
+  rest('POST', '/api/v1/account/deletion/recovery', 'session_only', 'browser_recovery'),
+  rest('POST', '/api/v1/account/deletion/cancel', 'session_only', 'browser_recovery'),
+  rest('POST', '/api/v1/account/deletion/status', 'session_only', 'browser_recovery'),
   rest('GET', '/api/v1/teams/{teamId}/ownership-transfer', 'session_only', 'session_only'),
   rest('POST', '/api/v1/teams/{teamId}/ownership-transfer', 'session_only', 'session_only'),
   rest(
