@@ -75,6 +75,7 @@ export interface FixtureApp {
   } | null
   stripe?: ReturnType<typeof stripeFixture>
   setEmbedSnippet: (snippet: string, contentSecurityPolicy?: string) => void
+  removeEmbedParent: () => Promise<void>
   configureMixedDirection: (content: {
     title: string
     description: string
@@ -190,6 +191,7 @@ export const test = base.extend<{
   teamPublicHome: boolean
   recurringBookingsEnabled: boolean
   calendarRepliesEnabled: boolean
+  cloudEmbeds: boolean
   teamBookingBulkEnabled: boolean
   teamBookingBulkSmtp: OwnedListener | undefined
 }>({
@@ -206,6 +208,7 @@ export const test = base.extend<{
   teamPublicHome: [false, { option: true }],
   recurringBookingsEnabled: [false, { option: true }],
   calendarRepliesEnabled: [false, { option: true }],
+  cloudEmbeds: [false, { option: true }],
   teamBookingBulkEnabled: [false, { option: true }],
   teamBookingBulkSmtp: async ({ teamBookingBulkEnabled }, use) => {
     const smtp = teamBookingBulkEnabled ? await listenOwned(fakeSmtpServer().server) : undefined
@@ -245,6 +248,7 @@ export const test = base.extend<{
       teamPublicHome,
       recurringBookingsEnabled,
       calendarRepliesEnabled,
+      cloudEmbeds,
       teamBookingBulkSmtp,
     },
     use,
@@ -417,15 +421,19 @@ export const test = base.extend<{
           .where('id', '=', personalEvent)
           .execute()
       const team = await f.organization('FixtureTeam')
-      await f.member(host.userId, team, 'owner')
-      if (attribution) {
+      if (cloudEmbeds || attribution)
         await db
           .insertInto('organization_entitlements')
           .values([
-            { organization_id: host.organizationId, plan: attribution.personal },
-            { organization_id: team, plan: attribution.team },
+            {
+              organization_id: host.organizationId,
+              plan: attribution ? attribution.personal : 'free',
+            },
+            { organization_id: team, plan: attribution?.team ?? 'team' },
           ])
           .execute()
+      await f.member(host.userId, team, 'owner')
+      if (attribution) {
         // A team-owned event can also be listed under the host's personal handle.
         await f.eventType(team, host.userId, { title: 'Shared call', slug: 'shared' })
       }
@@ -728,6 +736,18 @@ export const test = base.extend<{
       })
       parentListener = await listenOwned(parent)
       const parentUrl = parentListener.url
+      // Admit the fixture parent for attribution tests only. Origin-management tests start empty.
+      if (attribution?.deployment === 'cloud') {
+        await db
+          .insertInto('organization_embed_origins')
+          .values([
+            { organization_id: team, origins: [parentUrl] },
+            ...(attribution.personal
+              ? [{ organization_id: host.organizationId, origins: [parentUrl] }]
+              : []),
+          ])
+          .execute()
+      }
       const authSecret = randomBytes(32).toString('base64')
       const fixtureAuth = () => {
         const signup = { mode: 'closed', allowedDomains: [] } as const
@@ -770,7 +790,8 @@ export const test = base.extend<{
           SMTP_URL: `smtp://127.0.0.1:${teamBookingBulkSmtp.port}`,
           MAIL_FROM: 'Hourmere Fixture <fixture@hourmere.invalid>',
         }),
-        EMBED_ALLOWED_ORIGINS: parentUrl,
+        ...(cloudEmbeds && { HOURMERE_DEPLOYMENT: 'cloud' }),
+        EMBED_ALLOWED_ORIGINS: cloudEmbeds ? `${parentUrl},${url}` : parentUrl,
         ...(attribution && {
           HOURMERE_DEPLOYMENT: attribution.deployment,
           PRIVACY_POLICY_URL: 'https://operator.example.test/privacy',
@@ -841,6 +862,12 @@ export const test = base.extend<{
       await use({
         url,
         parentUrl,
+        removeEmbedParent: async () => {
+          if (!cloudEmbeds || !appListener || !app) throw new Error('Expected Cloud embed fixture')
+          await app.close()
+          serverEnvironment.EMBED_ALLOWED_ORIGINS = url
+          app = await startApp(appListener, ssoOptOut)
+        },
         personalPath: '/fixture-host/call',
         hostSeries: hostSeriesFixture(db, f, team, host.userId),
         seedCalendarReplies: async () => {

@@ -154,6 +154,20 @@ describe('saved event embed dialog', () => {
     expect(screen.queryByText(UNKNOWN)).toBeNull()
   })
 
+  it('binds discovery to the saved event space and gives space-specific guidance for an empty list', async () => {
+    const event = eventType()
+    let expected: string | null = null
+    await openAction(event, '/ada/intro-call', {
+      'GET /api/v1/instance/embed': ({ headers }) => {
+        expected = headers.get('X-Expected-Organization-Id')
+        return json(200, { ...instance([]), embedMaxOrigins: 2 })
+      },
+    })
+    await screen.findByText(/No websites can embed bookings for this space/)
+    expect(expected).toBe(event.organizationId)
+    expect(screen.queryByText(DISABLED)).toBeNull()
+  })
+
   it.each([401, 403, 503])(
     'keeps HTTP %i neutral and retries instance discovery',
     async (status) => {

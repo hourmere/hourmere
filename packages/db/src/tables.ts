@@ -1349,6 +1349,11 @@ export interface OrganizationBrandLogos {
   organization_id: string;
 }
 
+export interface OrganizationEmbedOrigins {
+  organization_id: string;
+  origins: string[];
+}
+
 export interface OrganizationEntitlementHistory {
   actor: string;
   after_policy: Json;
@@ -2351,6 +2356,7 @@ export interface DB {
   organization_api_minute_counters: OrganizationApiMinuteCounters;
   organization_brand_logos: OrganizationBrandLogos;
   organization_branding: OrganizationBranding;
+  organization_embed_origins: OrganizationEmbedOrigins;
   organization_entitlement_history: OrganizationEntitlementHistory;
   organization_entitlements: OrganizationEntitlements;
   organization_operations: OrganizationOperations;

@@ -2699,12 +2699,15 @@ export interface paths {
         };
         /**
          * Read the embed configuration for the signed-in host interface
-         * @description Requires a verified web session and current organization membership. Returns the operator-approved website origins to hosts generating booking widgets; these origins are never included in public instance discovery. API keys and MCP OAuth tokens cannot read this browser-session-only configuration. An absent origin list means unknown configuration; an empty list means embedding is disabled.
+         * @description Requires a verified web session and current organization membership. Returns only the current organization’s effective website origins to hosts generating booking widgets; these origins are never included in public instance discovery. API keys and MCP OAuth tokens cannot read this browser-session-only configuration. An absent origin list means unknown configuration; an empty list means embedding is disabled.
          */
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Bind to the current space. Required for writes. */
+                    "x-expected-organization-id"?: string;
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -2728,8 +2731,17 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description embed_configuration_access_denied: requires a verified web session */
+                /** @description embed_configuration_access_denied or sso_required */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description organization_context_changed */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2739,6 +2751,15 @@ export interface paths {
                 };
                 /** @description The API key's rate limit is used up */
                 429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description embed_configuration_unavailable */
+                503: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -3223,6 +3244,26 @@ export interface paths {
          * @description Read-only generation for personal owners and team owners/admins; read, bookings and full API keys are accepted. Requires SLOT_SNIPPETS_ENABLED. Chooses the earliest available alternatives, up to count, from a range of at most 31 elapsed days. Uses the ordinary slot engine and shared email formatter. Active hidden events are allowed; links can be forwarded. No booking, reservation or private capability is created. Taken links offer the ordinary booking page to choose another time. Omitted locale and displayTimeZone use profile preferences; duration defaults to the event length.
          */
         post: operations["generateOpenTimeSnippet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organizationId}/embed-origins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the current organization’s website embed origins
+         * @description Assigned Cloud spaces only. Requires a verified owner or admin session and X-Expected-Organization-Id. Supply exact HTTPS origins within the operator ceiling (HTTP only on loopback). An empty list disables embedding.
+         */
+        put: operations["replaceEmbedOrigins"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8015,6 +8056,8 @@ export interface components {
         EmbedConfiguration: {
             /** @description Exact website origins approved for embedding; empty when disabled, absent when unknown */
             embedAllowedOrigins?: string[];
+            /** @description Maximum number of eligible origins for a space with its own list. Zero when disabled. */
+            embedMaxOrigins?: number;
             /**
              * Format: uri
              * @description The public origin of this instance, configured by its operator
@@ -18199,6 +18242,96 @@ export interface operations {
             };
             /** @description The API key's rate limit is used up */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    replaceEmbedOrigins: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Bind to the current space. Required for writes. */
+                "x-expected-organization-id": string;
+            };
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    origins: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Canonical origins in saved order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        origins: string[];
+                    };
+                };
+            };
+            /** @description invalid_request or embed_origin_not_allowed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session or API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description embed_configuration_access_denied, team_management_access_denied, forbidden or entitlement_denied sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": (components["schemas"]["Error"] & {
+                        /** @enum {string} */
+                        key?: "embed.widget" | "embed.maxOrigins";
+                    }) | components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_context_changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The API key's rate limit is used up */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description embed_configuration_unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -22,10 +22,19 @@ export async function organizationEntitlementContext(
       routingFormsEnabled: true,
       warn: () => {},
     }))
+  return instanceEntitlementContext(config, routing, organizationId, !!personal)
+}
+
+export function instanceEntitlementContext(
+  config: Config,
+  routing: boolean,
+  organizationId: string,
+  personal: boolean,
+): EntitlementContext {
   // loadConfig validates prerequisites for Zoom, Meet, Microsoft Calendar, webhooks and SMS.
   return {
     mode: config.HOURMERE_DEPLOYMENT,
-    personal: !!personal,
+    personal,
     origins: config.EMBED_ALLOWED_ORIGINS,
     limits: {
       'workflows.mailPerHour': config.WORKFLOW_OWNER_MAIL_MAX_PER_HOUR,

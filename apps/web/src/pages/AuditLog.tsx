@@ -68,7 +68,15 @@ export const AUDIT_ACTIONS: readonly (readonly [MessageKey, readonly string[]])[
       'membership.invitation_cancelled',
     ],
   ],
-  ['Space', ['organization.created', 'organization.updated', 'organization.branding_updated']],
+  [
+    'Space',
+    [
+      'organization.created',
+      'organization.updated',
+      'organization.branding_updated',
+      'organization.embed_origins_updated',
+    ],
+  ],
   ['API keys', ['api_key.created', 'api_key.updated', 'api_key.revoked', 'api_key.reenabled']],
   [
     'SCIM provisioning',

@@ -2,7 +2,6 @@
 // and a Content-Security-Policy and opener isolation on HTML pages.
 
 import { isIP } from 'node:net'
-import { embedParent } from '@hourmere/core/embed'
 import type { Context, MiddlewareHandler } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { isOneTimeLinkPath } from './one-time-link-privacy.ts'
@@ -108,10 +107,16 @@ export function isManagedSeriesRequest(c: Context): boolean {
   )
 }
 
+declare module 'hono' {
+  interface ContextVariableMap {
+    /** Set only after the dedicated booking document passes embed admission. */
+    approvedEmbedParent?: string
+  }
+}
+
 export interface SecurityHeadersOptions {
   /** The Strict-Transport-Security value (see strictTransportSecurity); none if undefined. */
   hsts?: string | undefined
-  embedOrigins?: readonly string[] | undefined
   routingFormsEnabled?: boolean | undefined
 }
 
@@ -126,7 +131,6 @@ export interface SecurityHeadersOptions {
  */
 export function securityHeaders({
   hsts,
-  embedOrigins = [],
   routingFormsEnabled = false,
 }: SecurityHeadersOptions = {}): MiddlewareHandler {
   return createMiddleware(async (c, next) => {
@@ -158,7 +162,7 @@ export function securityHeaders({
     setDefault('X-Frame-Options', 'DENY')
     if (HTML.test(headers.get('content-type') ?? '')) {
       const url = new URL(c.req.url)
-      const parent = embedParent(url, embedOrigins)
+      const parent = c.var.approvedEmbedParent
       if (parent) {
         headers.delete('X-Frame-Options')
         headers.set(
