@@ -265,6 +265,19 @@ configuration and the same `BETTER_AUTH_SECRET` so updates and cancellations can
 
 在启用日历回复的测试实例中，符合条件的新预订使用专用回复地址。已有预订沿用其组织者地址。关闭此设置后，系统停止分配新的回复地址。为确保改期和取消继续使用原地址，请保留接收域名、有效的 SMTP 配置和原有的 `BETTER_AUTH_SECRET`。
 
+For the [reference Email Worker](/docs/self-hosting#stage-a-cloudflare-email-worker),
+Hourmere Cloud reserves `hourmere.app`. Self-hosters use their own dedicated
+`CALENDAR_REPLY_DOMAIN`. Keep production at `CALENDAR_REPLIES_ENABLED=false`. Configure
+`MODE` and `HOURMERE_INGRESS_URL` on the Worker. The default `forward` mode needs the
+current `CALENDAR_REPLY_INGRESS_SECRET` as a Worker secret. The separate `capture`
+environment needs a private R2 binding (`CAPTURE_BUCKET`) with seven-day expiration and
+a distinct Worker secret (`CAPTURE_KEY`, 32 random bytes in standard base64).
+
+中文：Hourmere Cloud 使用 `hourmere.app` 专收日历回复，自托管请配置自己的专用域。
+生产环境保持关闭。按 [Worker 部署指南](/docs/self-hosting#stage-a-cloudflare-email-worker)
+在转发 Worker 上配置完整的 HTTPS 地址和当前签名密钥。采样环境使用单独的加密密钥
+和设有 7 天自动删除规则的私有 R2 桶。
+
 For missing mail or spam placement, follow [email troubleshooting](/docs/troubleshooting#sign-in-emails-do-not-arrive-or-go-to-spam).
 
 With `first-user`, the first person who signs in can register; after that the domain allowlist

@@ -95,7 +95,7 @@ Diagnostics record `protected_calendar_organizer_missing` or
 | Deployment | Options | Recommendation |
 | --- | --- | --- |
 | All deployments | Signed raw-MIME push through the ingress contract below. | Required. |
-| Hourmere Cloud | A dedicated reply-only domain on Cloudflare Email Routing, registered separately and configured on a Cloudflare Free zone with catch-all or subaddressing to a reference Email Worker. | Recommended. It cannot be an hourmere&#46;com subdomain because Email Routing needs exclusive control of the root MX and hourmere&#46;com uses Zoho MX. The owner has yet to choose the domain. [Cloudflare Email Routing MX requirements](https://developers.cloudflare.com/email-service/reference/troubleshooting/#conflicts-with-external-mail-providers) |
+| Hourmere Cloud | The dedicated reply-only domain is **`hourmere.app`**. Its Cloudflare zone has no existing mail service. | Use the [reference Email Worker](#reference-cloudflare-email-worker). Keep the existing Zoho MX for hourmere&#46;com unchanged. [Cloudflare Email Routing MX requirements](https://developers.cloudflare.com/email-service/reference/troubleshooting/#conflicts-with-external-mail-providers) |
 | Self-hosted | Use the reference Cloudflare Worker on the operator's own domain, an MTA pipe (Postfix `pipe` or Exim transport) running `hourmere-inbound-pipe` with Authentication-Results from OpenDMARC or rspamd, or a small relay for a provider that passes raw MIME and the envelope (Mailgun `mime` or SendGrid raw). | Start with push. Self-hosting has no Cloudflare dependency. IMAP polling over TLS with a dedicated mailbox and mailbox-scoped credential is a later option. Its `Delivered-To` envelope evidence is weaker. Use a durable UID/UIDVALIDITY cursor and bounded batches, and acknowledge or remove mail only after a durable outcome. |
 
 Adapters send `POST /api/inbound/calendar-replies` with `Content-Type: message/rfc822`
@@ -144,6 +144,67 @@ intact alias, independently of visible recipient headers, and meet the push cont
 [Resend inbound mail](https://resend.com/docs/dashboard/receiving/introduction) ·
 [Webhook verification](https://resend.com/docs/webhooks/verify-webhooks-requests) ·
 [Received email fields](https://resend.com/docs/api-reference/emails/retrieve-received-email)
+
+### Reference Cloudflare Email Worker
+
+Keep `CALENDAR_REPLIES_ENABLED=false` in production. For an approved staging run, use a
+dedicated test domain and controlled accounts. From the repository root, run
+`cd tools/calendar-reply-email-worker` and `npm ci --ignore-scripts`. Authenticate
+Wrangler to the intended Cloudflare account. Choose **one** target for the routing rule.
+
+**Phase A sample capture.** Create a private R2 bucket named `hourmere-reply-samples`
+(or change the `CAPTURE_BUCKET` binding in [wrangler.jsonc](../tools/calendar-reply-email-worker/wrangler.jsonc)).
+Set an enabled object lifecycle rule on the whole bucket to delete objects after **7 days**
+before collecting any mail. The Worker does not configure expiration. Generate a separate
+random 32-byte key, store it as standard base64 in a secret manager and paste it at the
+secret prompt. Keep keys out of command arguments, Wrangler variables and source files.
+
+```sh
+npx wrangler secret put CAPTURE_KEY --env capture
+npx wrangler deploy --env capture
+```
+
+The capture environment (`MODE=capture`) uses AES-256-GCM to encrypt the raw MIME and
+envelope under a random UUID object name. It never calls the app. A failed capture is
+dropped, so check that each expected sample arrived. On a private workstation with
+Wrangler read access, inject `CAPTURE_KEY` through the environment. Set `SAMPLE_ID` to
+the object UUID from R2 and `OUTPUT_DIR` to a new absolute directory outside the checkout.
+
+```sh
+npm run download -- hourmere-reply-samples "$SAMPLE_ID" "$OUTPUT_DIR"
+```
+
+Restrict access to the decrypted `message.eml` and `envelope.json` and delete local
+copies after analysis. R2 lifecycle rules cannot remove downloads. Disconnect the capture
+rule when collection ends.
+
+**Signed push.** In the default environment (`MODE=forward`), set `HOURMERE_INGRESS_URL`
+under `vars` in `wrangler.jsonc` to your direct HTTPS ingress URL, for example
+`https://hourmere.example.com/api/inbound/calendar-replies`. Enter the same random
+secret configured on the staging server when prompted. During rotation, allow the previous
+value on the server only until the new Worker secret is active and verified.
+
+```sh
+npx wrangler secret put CALENDAR_REPLY_INGRESS_SECRET
+npx wrangler deploy
+```
+
+**Routing.** Enable Email Routing on the dedicated zone and review its required DNS records.
+Use **Send to a Worker** for a catch-all rule, or enable subaddressing and route `rsvp`
+to the Worker. Select `hourmere-calendar-replies-capture` for Phase A or
+`hourmere-calendar-replies` for signed push. A catch-all also sends unrelated mail to the
+Worker. Only the app matches issued aliases. Confirm that `message.to` retains the full
+`+token` and the receiver supplies trustworthy authentication results before enabling
+processing. Check the [owner prerequisites](#owner-prerequisites) below. A disabled app
+returns `404`, so forwarding to it silently drops mail.
+
+中文：Hourmere Cloud 已选定 `hourmere.app` 专收日历回复，生产环境保持
+`CALENDAR_REPLIES_ENABLED=false`。采样只用获批的测试域和受控账号。先为私有 R2 桶设置
+7 天自动删除规则，再按上面的采样命令配置独立的 32 字节随机密钥（标准 Base64）并部署。
+在本机通过环境变量传入 `CAPTURE_KEY`，按对象 UUID 下载到仓库外的新目录，分析后删除明文。
+转发时使用默认环境，填写完整的 HTTPS 入口地址和与服务器一致的签名密钥。在专用域启用
+Email Routing，把全收规则或支持子地址的 `rsvp` 规则指向对应 Worker。全收规则也会收取
+无关邮件。确认信封地址保留 `+token` 且认证结果可信后，才可在测试实例验证转发。
 
 ### Owner prerequisites
 
@@ -383,7 +444,7 @@ Replies after CANCEL follow the cancelled-booking rule.
 | Oversized or malicious MIME and attachment bombs | Cap both encoded stream and decoded bytes, calendar content lines/property sizes, parts, nesting and processing time. Limit the raw request body to 1 MiB and all custom headers to 8 KiB in total. Starting parsing limits are 64 KiB total decoded calendar data, 32 parts, and MIME depth four. Enforce streaming limits with missing or dishonest lengths. Support bounded 7bit, 8bit, quoted-printable and base64. Decode transfer encoding before unfolding calendar lines and require valid UTF-8 with a UTF-8 charset parameter for non-ASCII content. Never expand archives/TNEF, decompress attachments, recurse into attached mail, fetch in-message URLs, or render HTML. Ignore binary attachments within the overall budget. Verify ceilings against real samples before launch. |
 | Injection or roster disclosure | Only normalized enum, persisted attendee identity and safe timestamps reach the host-facing surface. Apply existing escaping to stored display names. Discard mail subjects, free text, URL, HTML, attachment names, calendar `COMMENT`, `DESCRIPTION`, `ATTACH`, `VALARM` and arbitrary parameters. Recheck current host access for display and any notice; no exposure in public, invitee-management or cross-space views. |
 | Loops, bounces and auto-replies | Ignore DSNs, autoresponder/list traffic and unrecognized mail before applying state. Neither the app nor any adapter replies or bounces. Adapters accept and drop unmatched, oversize or invalid mail. Never call `setReject()` or return SMTP 5xx for these deliveries. Temp-fail only when the app returns 5xx or `429`, or is unreachable. The Worker throws (SMTP 4xx) or the pipe exits 75, so the sending MTA retries. An MTA retry gets a new delivery ID, so dedupe by SHA-256 of the body plus the envelope recipient. Queue at most one logical notice per committed status transition, separately from booking lifecycle mail. Any host email goes only to a currently authorized host and carries no calendar attachment. Recheck authorization, revision and current transition before dispatch. A newer same-status watermark leaves the transition current. An SMTP handoff already in flight cannot be recalled and an uncertain handoff can still deliver twice if retried. |
-| Raw mail privacy | Push leaves no provider pointer. The ingress stores encrypted raw mail and delivery receipts with a 24-hour expiration. The hourly notification cleanup hard-deletes expired spool rows in bounded batches, including when ingress is disabled. Terminal outcomes erase raw bytes immediately. The Cloudflare zone keeps no mailbox copy. State Cloudflare's mail processing in the privacy disclosure. Keep redacted outcome codes, counters and opaque correlation IDs for at most 30 days. No bodies, subjects, addresses, raw headers, alias tokens or signed download URLs in general logs, job payloads, failure reports or host messages. Align mailbox/provider retention, backup behavior, operator access and privacy disclosures before enabling. |
+| Raw mail privacy | Push leaves no provider pointer. The ingress stores encrypted raw mail and delivery receipts with a 24-hour expiration. The hourly notification cleanup hard-deletes expired spool rows in bounded batches, including when ingress is disabled. Terminal outcomes erase raw bytes immediately. The forwarding Worker keeps no mailbox copy. Phase A retains encrypted samples separately in private R2 with a seven-day lifecycle rule. State Cloudflare's mail processing in the privacy disclosure. Keep redacted outcome codes, counters and opaque correlation IDs for at most 30 days. No bodies, subjects, addresses, raw headers, alias tokens or signed download URLs in general logs, job payloads, failure reports or host messages. Align mailbox/provider retention, backup behavior, operator access and privacy disclosures before enabling. |
 
 ## Sample corpus and real-client collection
 
@@ -451,7 +512,7 @@ are met.
 
 - Approve the strict alignment and exact-address policy with its expected compatibility
   losses, and the residual same-domain risk for status-only writes.
-- Cloud uses a dedicated reply domain with a Worker. Confirm in staging that `message.to`
+- For the Cloud Worker, confirm in staging that `message.to`
   keeps `+token`, and how a multi-RCPT delivery is invoked.
 - Confirm eligible roots, reply cutoff, timestamp tolerance, storage TTLs and whether
   host notices should be offered. Keep c2 separate.
