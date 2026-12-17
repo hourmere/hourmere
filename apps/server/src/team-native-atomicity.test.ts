@@ -2,8 +2,15 @@ import { createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createRequire, stripTypeScriptTypes } from 'node:module'
 import { pathToFileURL } from 'node:url'
-import { createAuth, createAuthPool, createCallerResolver } from '@hourmere/auth'
+import {
+  createAuth,
+  createAuthPool,
+  createCallerResolver,
+  createScimToken,
+  revokeScimToken,
+} from '@hourmere/auth'
 import { createDb, type Db } from '@hourmere/db'
+import { configureEntitlements, enableCloudEntitlements } from '@hourmere/db/entitlements'
 import {
   createTestDatabase,
   type TestDatabase,
@@ -109,6 +116,7 @@ describe.skipIf(!serverUrl)('native team write durability through HTTP and Postg
     vi.spyOn(console, 'log').mockImplementation(() => {})
   })
   afterEach(() => {
+    configureEntitlements(db)
     vi.useRealTimers()
     vi.restoreAllMocks()
   })
@@ -557,7 +565,8 @@ describe.skipIf(!serverUrl)('native team write durability through HTTP and Postg
     }
   }
 
-  async function verifyMembershipLimit(factory = createAuth) {
+  async function verifyMembershipLimit(factory = createAuth, cloud = false) {
+    if (cloud) enableCloudEntitlements(db)
     const app = instance(factory)
     const f = await invitationFixture()
     const second = await account()
@@ -579,28 +588,35 @@ describe.skipIf(!serverUrl)('native team write durability through HTTP and Postg
       })
       .returning('id')
       .executeTakeFirstOrThrow()
-    const existing = await db
-      .insertInto('auth.user')
-      .values(
-        Array.from({ length: 98 }, () => ({
-          name: 'Synthetic existing team member',
-          email: `${randomUUID()}@outside.example`,
-          emailVerified: true,
-        })),
+    if (cloud) {
+      await owned.pool.query(
+        'INSERT INTO organization_entitlements (organization_id, plan, overrides) VALUES ($1, $2, $3)',
+        [f.team.id, 'team', { 'team.members': 2 }],
       )
-      .returning('id')
-      .execute()
-    await db
-      .insertInto('auth.member')
-      .values(
-        existing.map((user) => ({
-          organizationId: f.team.id,
-          userId: user.id,
-          role: 'member',
-          createdAt: new Date(),
-        })),
-      )
-      .execute()
+    } else {
+      const existing = await db
+        .insertInto('auth.user')
+        .values(
+          Array.from({ length: 98 }, () => ({
+            name: 'Synthetic existing team member',
+            email: `${randomUUID()}@outside.example`,
+            emailVerified: true,
+          })),
+        )
+        .returning('id')
+        .execute()
+      await db
+        .insertInto('auth.member')
+        .values(
+          existing.map((user) => ({
+            organizationId: f.team.id,
+            userId: user.id,
+            role: 'member',
+            createdAt: new Date(),
+          })),
+        )
+        .execute()
+    }
     const holder = await owned.pool.connect()
     const pending: Promise<Response>[] = []
     let responses: Response[]
@@ -647,13 +663,17 @@ describe.skipIf(!serverUrl)('native team write durability through HTTP and Postg
     expect(
       Number(count.total),
       'concurrent recipients cannot both consume the last membership slot',
-    ).toBe(100)
+    ).toBe(cloud ? 2 : 100)
     expect(responses.map((response) => response.status).sort()).toEqual([200, 403])
     const refused = responses.find((response) => response.status === 403) as Response
-    expect(await refused.json()).toEqual({
-      code: 'ORGANIZATION_MEMBERSHIP_LIMIT_REACHED',
-      message: 'Organization membership limit reached',
-    })
+    expect(await refused.json()).toEqual(
+      cloud
+        ? { error: 'entitlement_denied', key: 'team.members' }
+        : {
+            code: 'ORGANIZATION_MEMBERSHIP_LIMIT_REACHED',
+            message: 'Organization membership limit reached',
+          },
+    )
     const states = await db
       .selectFrom('auth.invitation')
       .select('status')
@@ -676,6 +696,63 @@ describe.skipIf(!serverUrl)('native team write durability through HTTP and Postg
 
   it('serializes different recipients competing for the last team membership slot', async () => {
     await verifyMembershipLimit()
+  })
+
+  it('serializes the last Cloud seat under the native organization lock', async () => {
+    await verifyMembershipLimit(createAuth, true)
+  })
+
+  it('denies new invitations and SCIM tokens only after verification, preserving revocation', async () => {
+    const app = instance()
+    const { team, owner, recipient } = await invitationFixture()
+    await db
+      .updateTable('auth.session')
+      .set({ activeOrganizationId: team.id })
+      .where('id', '=', owner.sessionId)
+      .execute()
+    const invite = (cookie: string) =>
+      app.request('/api/auth/organization/invite-member', {
+        method: 'POST',
+        headers: {
+          cookie,
+          origin,
+          'content-type': 'application/json',
+          'x-expected-organization-id': team.id,
+        },
+        body: JSON.stringify({ organizationId: team.id, email: `${randomUUID()}@outside.example` }),
+      })
+    const actor = { userId: owner.id, sessionId: owner.sessionId, organizationId: team.id }
+    const token = () => createScimToken(db, { ...actor, name: 'managed' })
+    await owned.pool.query(
+      'INSERT INTO organization_entitlements (organization_id, plan, overrides) VALUES ($1, $2, $3)',
+      [team.id, 'free', { 'identity.scimTokens': 0 }],
+    )
+    // Explicit assignment cannot affect a self-hosted process.
+    const existing = await token()
+    expect((await invite(owner.cookie)).status).toBe(200)
+    enableCloudEntitlements(db)
+    const forbidden = await invite(recipient.cookie)
+    expect(await forbidden.json()).not.toHaveProperty('key')
+    expect(forbidden.ok).toBe(false)
+    const full = await invite(owner.cookie)
+    expect(full.status).toBe(403)
+    expect(await full.json()).toEqual({ error: 'entitlement_denied', key: 'team.members' })
+    await expect(token()).rejects.toMatchObject({ key: 'identity.scimTokens' })
+    await owned.pool.query(
+      'UPDATE organization_entitlements SET plan=$2, overrides=$3, revision=2 WHERE organization_id=$1',
+      [team.id, 'team', { 'team.pendingInvites': 2, 'identity.scim': false }],
+    )
+    const capped = await invite(owner.cookie)
+    expect(capped.status).toBe(403)
+    expect(await capped.json()).toEqual({ error: 'entitlement_denied', key: 'team.pendingInvites' })
+    await expect(token()).rejects.toMatchObject({ key: 'identity.scim' })
+    const revoked = await revokeScimToken(db, { ...actor, tokenId: existing.token.id })
+    expect(revoked.revokedAt).toBeInstanceOf(Date)
+    await owned.pool.query(
+      'UPDATE organization_entitlements SET plan=null, overrides=$2, revision=3 WHERE organization_id=$1',
+      [team.id, {}],
+    )
+    expect((await invite(owner.cookie)).status).toBe(200)
   })
 
   it('accepts two teams concurrently on the same trusted session for ten rounds', async () => {

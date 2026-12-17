@@ -7,6 +7,7 @@ import {
   type PoolOptions,
   poolTimeouts,
 } from '@hourmere/db'
+import { inheritEntitlements } from '@hourmere/db/entitlements'
 import { type Mailer, magicLinkEmail } from '@hourmere/mail'
 import { betterAuth } from 'better-auth'
 import type { DBTransactionAdapter } from 'better-auth/adapters'
@@ -176,6 +177,7 @@ export {
   liveSsoDelegationSummaries,
   type SsoDelegationSummary,
 } from './sso-delegation-summaries.ts'
+export { requireTeamSeats } from './team-entitlements.ts'
 export {
   checkTeamManagementAccess,
   checkTeamManagementMembership,
@@ -384,7 +386,10 @@ export function createAuth({
   )
   const teamSso = nativeTeamSso(db, ssoCapabilities)
   const auth = betterAuth({
-    database: teamTransactionAdapter(createDb(pool), teamRolePolicy.withTransaction),
+    database: teamTransactionAdapter(
+      inheritEntitlements(createDb(pool), db),
+      teamRolePolicy.withTransaction,
+    ),
     disabledPaths: [
       // Hourmere uses social providers only for sign-in. Browser sessions must not read
       // or refresh their credentials or manage linked accounts through unused endpoints.

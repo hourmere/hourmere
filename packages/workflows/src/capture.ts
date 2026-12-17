@@ -3,6 +3,7 @@
 // content, so execution identity/history never duplicate answers or recipient addresses.
 import { createHmac } from 'node:crypto'
 import { type Db, isImportedBooking } from '@hourmere/db'
+import { optionalAdmission } from '@hourmere/db/entitlements'
 import { type BookingEvent, parseQuestions } from '@hourmere/scheduling'
 import {
   DEFAULT_NOTIFICATIONS,
@@ -190,6 +191,9 @@ export async function captureBookingWorkflows(
         trigger: trigger as WorkflowTriggerType,
       })
   }
+  // Cancellation and rescheduling must retire previous work even after a downgrade.
+  const policy = await optionalAdmission(trx, booking.organization_id, 'workflows')
+  if (policy === false) return
   const eventType = await trx
     .selectFrom('event_types')
     .selectAll()
@@ -265,6 +269,7 @@ export async function captureBookingWorkflows(
       .where('revision', '=', capturedRevision)
       .executeTakeFirstOrThrow()
     const definition = WorkflowDefinitionSchema.parse(revision.definition)
+    if (policy && !policy.features.webhooks && definition.actions[0]?.type === 'webhook') continue
     const trigger = definition.trigger.type
     const timer = trigger === 'before_start' || trigger === 'after_end'
     if (

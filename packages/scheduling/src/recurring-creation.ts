@@ -29,6 +29,7 @@ import {
 } from './conferences.ts'
 import type { BookingNotifier, PublicContext } from './context.ts'
 import { DomainError } from './errors.ts'
+import { publicEventAdmission } from './event-admission.ts'
 import { lockOrganization } from './hosts.ts'
 import { engineValidation, isConstraintViolation, jsonb, SQLSTATE, timestamp } from './internal.ts'
 import { createNotificationSnapshot } from './notification-settings.ts'
@@ -151,6 +152,7 @@ export function createPublicBookingSeries(
   return createBookingSeries(ctx, input, options, (db, lock) =>
     findPublicEventType(db, input.handle, input.slug, {
       ...lock,
+      deferAdmission: true,
       scimResourcesEnabled: ctx.scimResourcesEnabled,
     }),
   )
@@ -164,6 +166,7 @@ export function createPublicTeamBookingSeries(
   return createBookingSeries(ctx, input, options, (db, lock) =>
     findPublicTeamEventType(db, input.handle, input.slug, {
       ...lock,
+      deferAdmission: true,
       scimResourcesEnabled: ctx.scimResourcesEnabled,
     }),
   )
@@ -199,6 +202,8 @@ async function createBookingSeries(
   const replay = await findReplay(ctx.db, request.scope, enabled)
   if (replay) return replay
   if (!enabled || input.waitlistToken !== undefined) throw recurrenceNotSupported()
+  if (!(await publicEventAdmission(ctx.db, event, false, 'booking.recurring')))
+    throw recurrenceNotSupported()
   if (!actorDigest) {
     console.error('Series admission requires a trusted actor digest')
     throw seriesCheckUnavailable()
@@ -231,6 +236,8 @@ async function createBookingSeries(
 
       const committed = await findReplay(trx, request.scope)
       if (committed) return committed
+      if (!(await publicEventAdmission(trx, current, true, 'booking.recurring')))
+        throw recurrenceNotSupported()
       const lockedRetryAfter = await admissionRetryAfter(trx, current, actorDigest)
       if (lockedRetryAfter !== undefined) throw new BookingSeriesRateLimitError(lockedRetryAfter)
 

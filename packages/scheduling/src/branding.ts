@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { brandContrast } from '@hourmere/core'
 import type { Db } from '@hourmere/db'
 import { auditActor, writeAuditEvent } from '@hourmere/db/audit'
+import { admission, EntitlementUnavailable, entitlements } from '@hourmere/db/entitlements'
 import { teamWriteTransaction } from '@hourmere/db/team-write'
 import sharp from 'sharp'
 import { z } from 'zod'
@@ -175,6 +176,7 @@ export async function setBranding(ctx: BrandingContext, input: unknown) {
         .executeTakeFirst())
     )
       throw new DomainError('not_found', 'brand_logo_not_found')
+    if (brandLogo || brandPrimaryColor) await admission(trx, org, 'branding')
     if (brandLogo !== undefined || brandPrimaryColor !== undefined) {
       const changes = {
         ...(brandLogo !== undefined ? { brand_logo: brandLogo } : {}),
@@ -256,6 +258,7 @@ export async function uploadBrandLogo(ctx: BrandingContext, data: Buffer, conten
   const hash = createHash('sha256').update(normalized).digest('hex')
   return write(ctx, 'branding.upload_logo', async (trx) => {
     const org = ctx.principal.organization.id
+    await admission(trx, org, 'branding')
     await trx
       .insertInto('organization_brand_logos')
       .values({ organization_id: org, hash, data: normalized })
@@ -298,8 +301,19 @@ function publicPrimaryColor(color: string | null): string | null {
     : null
 }
 
+// On a policy outage keep baseline notices and management links usable.
+async function displayBranding(db: Db, organizationId: string) {
+  try {
+    return (await entitlements(db, organizationId, { readOnly: true }))?.features.branding ?? true
+  } catch (error) {
+    if (error instanceof EntitlementUnavailable) return false
+    throw error
+  }
+}
+
 /** The public palette for consumers that do not use or decode the space's logo. */
 export async function getPublicBrandPrimaryColor(db: Db, organizationId: string) {
+  if (!(await displayBranding(db, organizationId))) return null
   const row = await db
     .selectFrom('organization_branding')
     .select('brand_primary_color')
@@ -309,6 +323,7 @@ export async function getPublicBrandPrimaryColor(db: Db, organizationId: string)
 }
 
 async function readBranding(db: Db, organizationId: string) {
+  if (!(await displayBranding(db, organizationId))) return undefined
   const row = await db
     .selectFrom('organization_branding as b')
     .innerJoin('auth.organization as o', 'o.id', 'b.organization_id')

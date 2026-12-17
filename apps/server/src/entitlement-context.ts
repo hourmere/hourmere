@@ -1,5 +1,6 @@
 import type { EntitlementContext } from '@hourmere/core/entitlements'
 import type { Db } from '@hourmere/db'
+import { configureEntitlements } from '@hourmere/db/entitlements'
 import type { Config } from './config.ts'
 import { resolveRoutingFormsEnabled } from './routing-form-setting.ts'
 
@@ -22,10 +23,24 @@ export async function operatorEntitlementContext(
       routingFormsEnabled: true,
       warn: () => {},
     }))
+  return instanceContext(config, routing, organizationId, !!personal)
+}
+
+export function configureDeployment(db: Db, config: Config, routing: boolean) {
+  if (config.HOURMERE_DEPLOYMENT === 'cloud')
+    configureEntitlements(db, (id, personal) => instanceContext(config, routing, id, personal))
+}
+
+function instanceContext(
+  config: Config,
+  routing: boolean,
+  organizationId: string,
+  personal: boolean,
+): EntitlementContext {
   // loadConfig validates prerequisites for Zoom, Meet, Microsoft Calendar, webhooks and SMS.
   return {
     mode: config.HOURMERE_DEPLOYMENT,
-    personal: !!personal,
+    personal,
     origins: config.EMBED_ALLOWED_ORIGINS,
     limits: {
       'workflows.mailPerHour': config.WORKFLOW_OWNER_MAIL_MAX_PER_HOUR,
@@ -66,7 +81,9 @@ export async function operatorEntitlementContext(
       branding: true,
       'branding.hideAttribution': true,
       'domain.custom': false,
-      'mail.templates': config.WORKFLOWS_ENABLED,
+      'mail.templates':
+        config.WORKFLOWS_ENABLED &&
+        (config.workflowTextEnabled ?? config.FOLLOW_UP_HOST_NOTES_ENABLED),
     },
   }
 }

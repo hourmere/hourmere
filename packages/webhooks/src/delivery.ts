@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { ssoHardOff, type TeamSsoSession, teamSsoAccess } from '@hourmere/auth'
 import { type Db, isImportedBooking, type WebhookDeliveries, type Webhooks } from '@hourmere/db'
 import { writeAuditEvent } from '@hourmere/db/audit'
+import { cloudEnabled, optionalAdmission } from '@hourmere/db/entitlements'
 import { defineJob, type EnqueueOptions } from '@hourmere/jobs'
 import type { AttendeeNoShowNotifier, BookingEvent, BookingNotifier } from '@hourmere/scheduling'
 import type { WorkflowAuditPort, WorkflowTriggerType } from '@hourmere/workflows'
@@ -100,6 +101,8 @@ export async function captureWorkflowWebhook(
     .executeTakeFirst()
   if (!booking || (await isImportedBooking(trx, booking.id))) return false
 
+  if ((await optionalAdmission(trx, booking.organization_id, 'workflows', 'webhooks')) === false)
+    return false
   const eventType = 'workflow.executed'
   const endpoint = await trx
     .selectFrom('webhooks')
@@ -232,14 +235,18 @@ async function captureBookingWebhook(
   // Share locks serialize opt-out/deletion with capture, and are always taken by ID.
   // The switch above covers both kinds. Slack posts only SLACK_EVENTS: attendance changes
   // stay signed-webhook events.
+  const policy = await optionalAdmission(trx, booking.organization_id)
+  if (policy === false) return
   const slackEvent = (SLACK_EVENTS as readonly WebhookEventType[]).includes(eventType)
   const endpoints = await trx
     .selectFrom('webhooks')
     .select(['id', 'destination_kind'])
     .where((eb) =>
       eb.or([
-        eb('destination_kind', '=', 'webhook'),
-        ...(settings.encryptionKey && slackEvent ? [eb('destination_kind', '=', 'slack')] : []),
+        ...(policy?.features.webhooks !== false ? [eb('destination_kind', '=', 'webhook')] : []),
+        ...(policy?.features.slack !== false && settings.encryptionKey && slackEvent
+          ? [eb('destination_kind', '=', 'slack')]
+          : []),
       ]),
     )
     .where((eb) =>
@@ -532,13 +539,14 @@ async function sendWorkflowWebhook(
   return deps.db.transaction().execute(async (trx) => {
     // Keep the endpoint/delivery sender locks for pause, rotation and acknowledgement.
     // The workflow lifecycle locks were released when the marker committed.
+    const policy = await optionalAdmission(trx, identity.organization_id, 'workflows', 'webhooks')
     const endpoint = await lockEndpoint(trx)
     if (!endpoint) return false
     const delivery = await lockDelivery(trx).executeTakeFirst()
     if (delivery?.status !== 'pending') return false
     const { run, firstAttempt, recordOutcome } = admitted
     const attemptAt = now()
-    if (!workflowWebhookSubscribed(endpoint, delivery, run.eventTypeId)) {
+    if (policy === false || !workflowWebhookSubscribed(endpoint, delivery, run.eventTypeId)) {
       await skipWebhookDelivery(trx, deliveryId, 'disabled', firstAttempt)
       await recordOutcome(trx, attemptAt, 'failed')
       return false
@@ -616,6 +624,7 @@ export async function deliverWebhook(
     .selectFrom('webhook_deliveries')
     .innerJoin('webhooks', 'webhooks.id', 'webhook_deliveries.webhook_id')
     .select(['webhook_id', 'destination_kind'])
+    .$if(cloudEnabled(deps.db), (q) => q.select('webhooks.organization_id'))
     .where('webhook_deliveries.id', '=', deliveryId)
     .executeTakeFirst()
   if (!found) return
@@ -646,6 +655,14 @@ export async function deliverWebhook(
         trx,
       )
     }
+    // Lock the persisted owner before the endpoint, matching operator downgrades.
+    const policy = found.organization_id
+      ? await optionalAdmission(
+          trx,
+          found.organization_id,
+          found.destination_kind === 'slack' ? 'slack' : 'webhooks',
+        )
+      : null
     // Endpoint first, then delivery: deletion cascades in that order too.
     const endpoint = await trx
       .selectFrom('webhooks')
@@ -663,6 +680,10 @@ export async function deliverWebhook(
     if (delivery?.status !== 'pending') return false
     if (delivery.workflow_run_id != null) return 'workflow'
     if (delivery.booking_id && (await isImportedBooking(trx, delivery.booking_id))) return false
+    if (policy === false) {
+      await skipWebhookDelivery(trx, deliveryId, 'disabled')
+      return false
+    }
     const filterMismatch =
       endpoint.destination_kind === 'slack' &&
       endpoint.event_type_id !== null &&

@@ -23,6 +23,10 @@ export const ErrorBody = z
   .object({
     error: z.string().openapi({ description: 'Machine-readable code, e.g. unauthorized' }),
     errorAlias: ErrorAlias.optional(),
+    key: z
+      .string()
+      .optional()
+      .openapi({ description: 'Feature or capacity key for a 403 entitlement_denied response.' }),
     field: z
       .string()
       .optional()
@@ -137,7 +141,10 @@ export function errorResponses(descriptions: Partial<Record<ErrorStatus, string>
     responses[Number(status) as ErrorStatus] = { description, content: json(ErrorBody) }
   }
   responses[401] = { description: 'No valid session or API key', content: json(ErrorBody) }
-  responses[429] = { description: "The API key's rate limit is used up", content: json(ErrorBody) }
+  responses[429] = {
+    description: 'API key or organization limit reached. Retry-After gives the delay in seconds.',
+    content: json(ErrorBody),
+  }
   return responses
 }
 

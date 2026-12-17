@@ -1,4 +1,5 @@
 {
+  "getBookingActivity": { "mcp": "get_booking_activity", "cli": "booking-activity" },
   "getTeamPermissions": {
     "exemption": "browser-session-only",
     "reason": "Team permission decisions describe the current member's browser session."

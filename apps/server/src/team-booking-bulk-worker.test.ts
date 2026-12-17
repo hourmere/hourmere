@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { setTimeout } from 'node:timers/promises'
 import { removeTeamMember } from '@hourmere/auth'
 import { createDb, type Db } from '@hourmere/db'
+import { configureEntitlements, enableCloudEntitlements } from '@hourmere/db/entitlements'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { createJobs } from '@hourmere/jobs'
 import {
@@ -654,6 +655,26 @@ describe.skipIf(!bootstrap)('team booking bulk cancellation worker', () => {
       expect(await audit(f.team.id, 'booking.cancelled')).toEqual([])
     },
   )
+
+  it('settles queued cancellations after a downgrade without cancelling or backfilling', async () => {
+    const f = await fixture()
+    const { id } = await f.booking()
+    const batchId = await f.admit([id])
+    enableCloudEntitlements(db)
+    try {
+      await sql`INSERT INTO organization_entitlements (organization_id, plan, overrides)
+        VALUES (${f.team.id}, 'team', '{"team.bulkCancel":false}')`.execute(db)
+      await run(batchId)
+      expect(await itemRows(batchId)).toMatchObject([{ outcome: 'authorization_lost' }])
+      await sql`UPDATE organization_entitlements SET revision=2, overrides='{}'
+        WHERE organization_id=${f.team.id}`.execute(db)
+      await run(batchId)
+      expect(await bookingState(id)).toEqual({ status: 'confirmed' })
+      expect(await queuedNotifications(id)).toEqual([])
+    } finally {
+      configureEntitlements(db)
+    }
+  })
 
   it('stops pending writes when the submitting session switches teams', async () => {
     const f = await fixture()

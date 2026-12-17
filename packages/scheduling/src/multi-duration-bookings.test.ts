@@ -4,6 +4,7 @@ import { stripTypeScriptTypes } from 'node:module'
 import { parsePersistedApiKeyMetadata } from '@hourmere/auth'
 import { createDb, type Db, importedBookingIds, isImportedBooking } from '@hourmere/db'
 import { auditActor, writeAuditEvent } from '@hourmere/db/audit'
+import * as entitlementGuards from '@hourmere/db/entitlements'
 import { teamWriteTransaction } from '@hourmere/db/team-write'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { sql } from 'kysely'
@@ -30,6 +31,7 @@ import * as changeDeadlines from './change-deadlines.ts'
 import * as conferences from './conferences.ts'
 import type { PublicContext, ServiceContext } from './context.ts'
 import { DomainError } from './errors.ts'
+import * as eventAdmission from './event-admission.ts'
 import { activateRoundRobin, createEventType } from './event-types.ts'
 import * as groupSeatAdmission from './group-seat-admission.ts'
 import * as hosts from './hosts.ts'
@@ -91,6 +93,8 @@ function manageSourceCopy(...changes: Change[]): ManageApi {
     '',
   )
   const bindings = {
+    ...entitlementGuards,
+    ...eventAdmission,
     ...availability,
     assertBookingLocallyManaged,
     assertInviteeRescheduleAllowed,
@@ -118,6 +122,8 @@ function sourceCopy(...changes: Change[]): Api {
       .replace(/^export \{[^\n]+\} from '[^']+'\n/gm, ''),
   ).replace(/\bexport /g, '')
   const bindings = {
+    ...entitlementGuards,
+    ...eventAdmission,
     auditActor,
     writeAuditEvent,
     teamWriteTransaction,

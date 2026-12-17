@@ -148,6 +148,7 @@ import {
   departureHandoffRunJobs,
   enqueueDepartureHandoffRunJob,
 } from './departure-handoff-run-jobs.ts'
+import { configureDeployment } from './entitlement-context.ts'
 import { httpServerOptions } from './http-timeouts.ts'
 import { auditLogTools } from './mcp/audit-log.ts'
 import { availabilityTroubleshootingTools } from './mcp/availability-troubleshooting.ts'
@@ -176,6 +177,7 @@ import { workflowTools } from './mcp/workflows.ts'
 import { nativeTeamLeave } from './native-team-leave.ts'
 import { installOneLineConsole } from './one-line-console.ts'
 import type { RouteModule } from './openapi.ts'
+import { apiMinuteCleanupJob } from './organization-budget.ts'
 import type { OwnershipTransferDeps } from './ownership-transfer.ts'
 import {
   type OwnershipTransferNoticeQueue,
@@ -342,6 +344,7 @@ export function productRoutes({
   routingBookingReceiptNow,
   departureHandoffs,
   ownershipTransfer,
+  workflowTextEnabled = followUpHostNotesEnabled,
   workflowRunCursorSecret,
   workflowsEnabled,
   smtpConfigured,
@@ -406,6 +409,7 @@ export function productRoutes({
   meetingPollSecret?: string | undefined
   routingSecret?: string | undefined
   seriesAdmissionSecret?: string | undefined
+  workflowTextEnabled?: boolean | undefined
   workflowRunCursorSecret?: string | undefined
   smtpConfigured?: boolean | undefined
   webhooks?: import('@hourmere/webhooks').WebhookSettings
@@ -674,7 +678,7 @@ export function productRoutes({
     // Recovery operations stay available when the operator pauses workflows.
     workflowRoutes({
       db,
-      followUpHostNotesEnabled,
+      followUpHostNotesEnabled: workflowTextEnabled,
       workflowRunCursorSecret,
       workflowsEnabled,
     }),
@@ -699,6 +703,7 @@ export function productTools({
   ssoCapabilities: sso = { ssoOidcEnabled: false, ssoSamlEnabled: false },
   routingFormsEnabled: routingEnabled = false,
   followUpHostNotesEnabled,
+  workflowTextEnabled = followUpHostNotesEnabled,
   workflowRunCursorSecret,
   workflowsEnabled,
   smsRemindersAvailable = false,
@@ -737,6 +742,7 @@ export function productTools({
   smsRemindersAvailable?: boolean | undefined
   paidBookingAvailability?: ServiceContext['paidBookingAvailability']
   followUpHostNotesEnabled?: boolean | undefined
+  workflowTextEnabled?: boolean | undefined
   workflowRunCursorSecret?: string | undefined
   successRedirectPolicy?: ServiceContext['successRedirectPolicy']
   calendarReplyOrganizer?: ServiceContext['calendarReplyOrganizer']
@@ -843,7 +849,7 @@ export function productTools({
     // Known workflow tools stay callable for recovery when hidden by operator-off.
     ...workflowTools({
       db,
-      followUpHostNotesEnabled,
+      followUpHostNotesEnabled: workflowTextEnabled,
       workflowRunCursorSecret,
       workflowsEnabled,
     }),
@@ -945,6 +951,8 @@ export function productionAppOptions({
   ssoRecoveryEnrollmentQueue,
   recurringBookingsEnabled,
 }: ProductionAppDeps): AppDeps {
+  configureDeployment(db, config, routingFormsEnabled)
+  if (config.HOURMERE_DEPLOYMENT === 'cloud') customRolesEnabled = false
   const workflowsEnabled = config.WORKFLOWS_ENABLED
   const paidBookingAvailability = !config.stripe
     ? 'stripe_not_configured'
@@ -1157,6 +1165,7 @@ export function productionAppOptions({
             enqueueRun: enqueueDepartureHandoffRun,
           }
         : undefined,
+      workflowTextEnabled: config.workflowTextEnabled,
       workflowRunCursorSecret: config.BETTER_AUTH_SECRET,
       workflowsEnabled,
     }),
@@ -1199,6 +1208,7 @@ export function productionAppOptions({
         webhookQueue,
         routingFormsEnabled,
         routingSecret: config.BETTER_AUTH_SECRET,
+        workflowTextEnabled: config.workflowTextEnabled,
         workflowRunCursorSecret: config.BETTER_AUTH_SECRET,
         workflowsEnabled,
         teamPublicHomeOrganizationIds: config.TEAM_PUBLIC_HOME_ORGANIZATION_IDS,
@@ -1236,6 +1246,7 @@ export function productionAuthOptions({
   invitationMailLimits,
   jobs,
 }: ProductionAuthDeps): AuthConfig {
+  configureDeployment(db, config, false)
   const sso = productionSsoCapabilities(config)
   const recordAdmissionRemoval =
     sso.ssoOidcEnabled || sso.ssoSamlEnabled ? recordSsoAdmissionRemoval : undefined
@@ -1303,6 +1314,7 @@ async function start(
   restoreConsole: () => void,
 ): Promise<RunningServer> {
   const config = loadConfig(env)
+  if (config.HOURMERE_DEPLOYMENT === 'cloud') options = { ...options, customRolesEnabled: false }
   const sso = productionSsoCapabilities(config)
   const routingFormsRequested = parseRoutingFormsEnabled(env.ROUTING_FORMS_ENABLED)
   const workflowsEnabled = config.WORKFLOWS_ENABLED
@@ -1328,6 +1340,7 @@ async function start(
     if (role !== 'worker' && routingFormsRequested) {
       routingFormsEnabled = await resolveRoutingFormsEnabled({ db, routingFormsEnabled: true })
     }
+    configureDeployment(db, config, routingFormsEnabled)
     await db.transaction().execute((trx) => ensureWaitlistKey(trx, config.BETTER_AUTH_SECRET))
     await db.transaction().execute((trx) => ensureMeetingPollKey(trx, config.BETTER_AUTH_SECRET))
     // An explicitly paused worker still skips previously captured runs as they come due.
@@ -1657,6 +1670,7 @@ async function start(
       ...configuredSmsJobs(config, db),
       paymentHoldsExpiryJob(() => expirePaymentHolds({ db })),
       paymentRefundJob(db, config.stripe, options.stripeTransport),
+      ...(config.HOURMERE_DEPLOYMENT === 'cloud' ? [apiMinuteCleanupJob(db)] : []),
       ...(config.MCP_OAUTH_ENABLED ? [mcpOAuthCleanupJob(db)] : []),
       ...signInEmailJobs({
         db,
@@ -1774,7 +1788,8 @@ async function start(
                     workflowMailMaxPerHour: config.WORKFLOW_MAIL_MAX_PER_HOUR,
                     workflowOwnerMailMaxPerHour: config.WORKFLOW_OWNER_MAIL_MAX_PER_HOUR,
                   },
-                  followUpHostNotesEnabled: () => config.FOLLOW_UP_HOST_NOTES_ENABLED,
+                  followUpHostNotesEnabled: () =>
+                    config.workflowTextEnabled ?? config.FOLLOW_UP_HOST_NOTES_ENABLED,
                   captureWebhook: (trx, input, now): Promise<boolean> =>
                     captureWorkflowWebhook(jobs, webhookSettings, trx, input, now),
                 },

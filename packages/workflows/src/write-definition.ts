@@ -1,4 +1,5 @@
 import type { Db } from '@hourmere/db'
+import { admission, EntitlementDenied } from '@hourmere/db/entitlements'
 import { parseQuestions } from '@hourmere/scheduling'
 import {
   validateWorkflowDefinition,
@@ -82,4 +83,28 @@ export async function loadWorkflowDefinitionFacts(
       ]),
     ),
   }
+}
+
+/** Called only after ownership, referenced resources and hard instance limits are checked.
+ * The owner lock serializes both counts against other edits and creations. */
+export async function admitWorkflowDefinition(
+  trx: Db,
+  owner: WorkflowOwner,
+  definition: WorkflowDefinition,
+  growth: { retained?: number; enabledPerEvent?: number } = {},
+) {
+  const action = definition.actions[0]
+  const policy = await admission(trx, owner.organizationId, 'workflows')
+  if (!policy) return
+  if (action?.type === 'webhook' && !policy.features.webhooks)
+    throw new EntitlementDenied('webhooks')
+  if (action?.type === 'email' && action.content && !policy.features['mail.templates'])
+    throw new EntitlementDenied('mail.templates')
+  if (growth.retained !== undefined && growth.retained > policy.limits['workflows.retained'])
+    throw new EntitlementDenied('workflows.retained')
+  if (
+    growth.enabledPerEvent !== undefined &&
+    growth.enabledPerEvent > policy.limits['workflows.enabledPerEvent']
+  )
+    throw new EntitlementDenied('workflows.enabledPerEvent')
 }

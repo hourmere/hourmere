@@ -8,6 +8,7 @@
     "./testing": "./src/testing.ts",
     "./migration-replay": "./src/testing/migration-replay.ts",
     "./test-database-registry": "./src/test-database-registry.ts",
+    "./entitlements": "./src/entitlements.ts",
     "./audit": "./src/audit.ts",
     "./ownership-transfer": "./src/ownership-transfer.ts",
     "./scim-suspension": "./src/scim-suspension.ts",
@@ -17,6 +18,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@hourmere/core": "*",
     "kysely": "0.29.9",
     "pg": "8.23.1"
   },

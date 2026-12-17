@@ -1,7 +1,7 @@
 # Organization entitlements
 
-The Cloud packages below are owner decisions. Storage and offline resolution are implemented.
-Wire fields and enforcement are proposed. References describe `f5108186f`. In the tables
+The Cloud packages below are owner decisions. Storage, operator commands and server enforcement
+are implemented. Discovery, UI and embed changes remain separate. References describe `f5108186f`. In the tables
 `S/` means `apps/server/src/` and `P/` means `packages/`.
 
 ## Which organization applies?
@@ -66,8 +66,7 @@ spaces explicitly before rollout. A deliberate clear restores legacy behavior.
 
 ## Operator commands
 
-Migration `0218` and the offline CLI implement storage and policy previews. No request,
-worker or public endpoint consumes these policies or charges the counter yet. Run the
+Migration `0218` stores the policies used by Cloud requests and workers. Run the
 CLI with the migrated server's trusted environment and database access. Set
 `HOURMERE_DEPLOYMENT=cloud` only in the Cloud process environment. Unset, empty
 and `self-hosted` keep self-hosted behavior. The sign-up link has no effect on mode.
@@ -104,7 +103,8 @@ bookings off. Custom roles and domain serving remain unwired in production.
 ### 运维命令
 
 迁移后用服务端的可信环境执行上面的命令。仅在云端环境设置
-`HOURMERE_DEPLOYMENT=cloud`，默认按自托管处理。当前只保存和预览策略，尚未对请求执行限制或计费。
+`HOURMERE_DEPLOYMENT=cloud`，默认按自托管处理。云端请求和后台任务按资源所属组织执行策略。
+降级保留原有记录，超额时可清理、撤销或取消。停用的自动化需手动重新启用，已跳过的任务不会补发。
 用 `show` 获取当前修订号，写入前用 `diff` 预览。发生冲突时重新读取并核对。
 `set` 必须明确替换全部限制，`restrict` 只能追加或收紧限制，`clear` 恢复未分配状态并递增修订号。
 命令输出仅供运维人员查看，操作人和原因中请勿填写密钥或客户信息。
@@ -137,10 +137,9 @@ security policy remain operator controls.
 | `links.active`, `links.activePerMember` | 1,000 active unexpired per org, 200 per ordinary team creator | P/scheduling/src/one-time-links.ts:20-22,152-170 |
 | `webhooks.destinations`, `slack.destinations`, `identity.scimTokens` | 10 webhooks including disabled, separately 1 Slack destination and 10 active SCIM tokens per org | P/webhooks/src/service.ts:238-253, P/webhooks/src/slack.ts:177-188, P/auth/src/scim-tokens.ts:12,111 |
 | `waitlist.livePerEvent`, `booking.inviteeReschedules` | 100 live entries/event including pending, 5 invitee reschedules by default | P/scheduling/src/waitlist.ts:43,515-524, S/config.ts:386 |
-| `api.requestsPerMinute` | Proposed shared budget below. Existing safety limits are 600/min per API key across REST and MCP and 120/min per MCP OAuth consent | P/auth/src/api-keys.ts:22-25, S/mcp/endpoint.ts:168-175,201-216 |
+| `api.requestsPerMinute` | Shared budget below. Existing safety limits are 600/min per API key across REST and MCP and 120/min per MCP OAuth consent | P/auth/src/api-keys.ts:22-25, S/mcp/endpoint.ts:168-175,201-216 |
 
-Propose **60 Free / 600 Pro and Team** per organization per UTC minute, pending
-sizing approval. Atomically increment a DB counter keyed by organization and database
+The shared budget is **60 Free / 600 Pro and Team** per organization per UTC minute. Atomically increment a DB counter keyed by organization and database
 minute after credential resolution, once per authenticated API-key REST or key/OAuth
 MCP request across replicas. Charge the credential's organization even when booking
 someone else's public event. The event owner controls feature access

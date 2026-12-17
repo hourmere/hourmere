@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { ssoHardOff, type TeamSsoCapabilities } from '@hourmere/auth'
 import type { Database } from '@hourmere/db'
 import { auditActor } from '@hourmere/db/audit'
+import { admission } from '@hourmere/db/entitlements'
 import { sql, type Transaction } from 'kysely'
 import { selectDurationMinutes } from './availability.ts'
 import {
@@ -368,6 +369,7 @@ async function applyLockedDepartureHandoff(
   if (recipientIds.length !== terms.recipientKeys.length)
     throw new DomainError('conflict', 'handoff_consent_required')
 
+  await admission(trx, source.organizationId, 'team.handoffs')
   const policy = await trx
     .selectFrom('event_types')
     .select(['notifications', 'reschedule_cutoff_minutes', 'cancel_cutoff_minutes'])

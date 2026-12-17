@@ -86,6 +86,7 @@ const PACKAGE_EXPORTS = [
   'ownsEventType',
   'ownsWebhook',
   'parseWorkflowDefinition',
+  'pauseWorkflowAutomation',
   'previewWorkflow',
   // Pure rendering has no delivery or other side effects.
   'renderWorkflowEmail',
@@ -414,7 +415,12 @@ describe('workflow implementation flag', () => {
     const creationImports = new Set(['node:crypto', ...writeImports])
     const previewImports = new Set(['@hourmere/auth', '@hourmere/core', '@hourmere/db/team-write'])
     const readImports = new Set(['@hourmere/scheduling/sealed-secret', 'kysely'])
-    const dispatcherImports = new Set(['node:crypto', 'kysely', '@hourmere/jobs'])
+    const dispatcherImports = new Set([
+      'node:crypto',
+      'kysely',
+      '@hourmere/jobs',
+      '@hourmere/db/entitlements',
+    ])
     // The renderer reads static notification catalogues and text helpers without the mailer.
     const emailImports = new Set(['@hourmere/mail/catalogue', '@hourmere/mail/text'])
     const emailAttemptImports = new Set([
@@ -425,6 +431,7 @@ describe('workflow implementation flag', () => {
     ])
     const executionImports = new Set(['@hourmere/mail', '@hourmere/notifications/workflow-mail'])
     const captureImports = new Set([
+      '@hourmere/db/entitlements',
       'node:crypto',
       'kysely',
       '@hourmere/scheduling/notification-settings',
@@ -446,6 +453,10 @@ describe('workflow implementation flag', () => {
           (specifier) =>
             !specifier.startsWith('./') &&
             !allowed.has(specifier) &&
+            !(
+              file === 'packages/workflows/src/write-definition.ts' &&
+              specifier === '@hourmere/db/entitlements'
+            ) &&
             !(file === 'packages/workflows/src/audit.ts' && auditImports.has(specifier)) &&
             !(file === 'packages/workflows/src/creates.ts' && creationImports.has(specifier)) &&
             !(file === 'packages/workflows/src/updates.ts' && writeImports.has(specifier)) &&

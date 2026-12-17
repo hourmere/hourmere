@@ -13,6 +13,7 @@ import {
 import type { Database, Db } from '@hourmere/db'
 import { auditActor, writeAuditEvent } from '@hourmere/db/audit'
 import { advanceAffectedMembership } from '@hourmere/db/custom-role-authorization'
+import { admission } from '@hourmere/db/entitlements'
 import { retirePendingOwnershipTransfer } from '@hourmere/db/ownership-transfer'
 import { scimManagedMember, scimSuspended } from '@hourmere/db/scim-suspension'
 import { checkTeamWriteDeadline } from '@hourmere/db/team-write'
@@ -398,7 +399,10 @@ export async function createOwnershipTransfer(
       },
       beforeProof: async (trx) => {
         await ensureActorDeadline(trx, actorDeadline)
-        if (!previous) return
+        if (!previous) {
+          await admission(trx, organizationId, 'team.transfer')
+          return
+        }
         const expired = await retirePendingOwnershipTransfer(trx, {
           organizationId,
           transferId: previous.id,
@@ -419,6 +423,7 @@ export async function createOwnershipTransfer(
         }
       },
       mutate: async (trx) => {
+        await admission(trx, organizationId, 'team.transfer')
         await debitBudget(trx, organizationId, 'initiate')
         const offer = await trx
           .insertInto('organization_ownership_transfers')
@@ -605,6 +610,7 @@ export async function confirmOwnershipTransfer(
           })
           if (terminal) return retired
           if (!effective(initiator)) throw denied()
+          await admission(trx, organizationId, 'team.transfer')
         },
         mutate: async (trx) => {
           if (!initiator || !recipient) throw denied()

@@ -1,3 +1,4 @@
+import { configureEntitlements, enableCloudEntitlements } from '@hourmere/db/entitlements'
 import '@hono/zod-openapi'
 import {
   createHash,
@@ -595,6 +596,30 @@ describe.skipIf(!serverUrl)('MCP OAuth provider foundation', () => {
         expires_at: await databaseTime(client, 300),
       }),
     )
+
+  it('checks the bound Cloud policy again before consent and token rotation', async () => {
+    const s = await session()
+    const team = await createTestTeam(db, [{ user: s.user, role: 'owner' }])
+    const tokens = await connected(s, team.id)
+    const consent = await begin(s, team.id)
+    await sql`INSERT INTO organization_entitlements (organization_id, plan, overrides)
+      VALUES (${team.id}, 'team', '{"api.mcpOAuth":false}')`.execute(db)
+    enableCloudEntitlements(db)
+    try {
+      const denied = await api('consent', s, {
+        oauthQuery: consent.oauthQuery,
+        intentId: consent.intentId,
+        accept: true,
+      })
+      expect(denied.status).toBe(403)
+      expect(await denied.json()).toEqual({ error: 'entitlement_denied', key: 'api.mcpOAuth' })
+      const rotation = await refresh(tokens.refresh_token)
+      expect(rotation.status).toBe(400)
+      expect(await rotation.json()).toMatchObject({ error: 'invalid_grant' })
+    } finally {
+      configureEntitlements(db)
+    }
+  })
 
   it('keeps existing refresh and MCP caller query counts', async () => {
     const s = await session(),

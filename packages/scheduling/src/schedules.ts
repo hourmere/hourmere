@@ -11,6 +11,7 @@ import {
 } from '@hourmere/core'
 import type { InterfaceLanguage } from '@hourmere/core/language'
 import type { Db, Json } from '@hourmere/db'
+import { admission } from '@hourmere/db/entitlements'
 import { sql } from 'kysely'
 import {
   type CatalogPage,
@@ -122,6 +123,7 @@ export async function saveScheduleAvailability(
         'Make another schedule the default instead',
       )
     }
+    await admission(trx, ctx.principal.organization.id)
     if (isDefault === true && !current.schedule.isDefault) {
       await unsetDefault(trx, ctx.principal.user.id)
     }
@@ -243,6 +245,7 @@ export async function createSchedule(ctx: ServiceContext, input: ScheduleInput):
       .where('user_id', '=', userId)
       .where('is_default', '=', true)
       .executeTakeFirst()
+    await admission(trx, ctx.principal.organization.id)
     if (hasDefault && isDefault) await unsetDefault(trx, userId)
     return trx
       .insertInto('schedules')
@@ -300,6 +303,7 @@ export async function confirmDefaultSchedule(
         'Choose an existing schedule as your default in Availability',
       )
     }
+    await admission(trx, ctx.principal.organization.id)
     const weeklyHours: WeeklyHours = {
       monday: [{ start: '09:00', end: '17:00' }],
       tuesday: [{ start: '09:00', end: '17:00' }],
@@ -350,6 +354,7 @@ export async function updateSchedule(
       )
     }
     const makeDefault = isDefault === true && !current.is_default
+    await admission(trx, ctx.principal.organization.id)
     if (makeDefault) await unsetDefault(trx, userId)
     if (!makeDefault && Object.keys(changes).length === 0) return current
     return trx
@@ -446,6 +451,7 @@ export async function putScheduleOverride(
         throw new DomainError('invalid', 'too_many_overrides')
       }
     }
+    await admission(trx, ctx.principal.organization.id)
     const row = await trx
       .insertInto('schedule_overrides')
       .values({ schedule_id: schedule.id, date: day, intervals: hours })

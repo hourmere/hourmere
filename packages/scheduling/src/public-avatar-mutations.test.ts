@@ -10,6 +10,7 @@ import {
   servedHandle,
 } from './availability.ts'
 import { DomainError } from './errors.ts'
+import { eventFeatures, publicAdmission, publicEventAdmission } from './event-admission.ts'
 import { parseQuestions } from './questions.ts'
 
 function sourceCopy<T>(name: string, end: string, replacement?: [string, string]): T {
@@ -23,6 +24,9 @@ function sourceCopy<T>(name: string, end: string, replacement?: [string, string]
   }
   source = stripTypeScriptTypes(source).replace(/\bexport /g, '')
   return new Function(
+    'publicAdmission',
+    'publicEventAdmission',
+    'eventFeatures',
     'servedHandle',
     'SLUG',
     'parseLocation',
@@ -32,6 +36,9 @@ function sourceCopy<T>(name: string, end: string, replacement?: [string, string]
     'getPublicBranding',
     `${source}; return ${name}`,
   )(
+    publicAdmission,
+    publicEventAdmission,
+    eventFeatures,
     servedHandle,
     /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/,
     parseLocation,

@@ -872,6 +872,7 @@ export type Config = Omit<
   databaseConnectionTimeout: number
   /** Social sign-in providers whose credentials are set. */
   socialProviders: { google?: OAuthClient; microsoft?: OAuthClient }
+  workflowTextEnabled?: boolean
   stripe?: StripeConfig
 }
 
@@ -900,6 +901,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   } = c
   return {
     ...rest,
+    // Apply deployment stops to both the web and worker composition roots,
+    // even on unassigned spaces. Keep provider configuration for cleanup.
+    ...(c.HOURMERE_DEPLOYMENT === 'cloud' && {
+      PAID_BOOKINGS_ENABLED: false,
+      // Workflow templates also require the original operator text switch.
+      workflowTextEnabled: c.FOLLOW_UP_HOST_NOTES_ENABLED,
+      FOLLOW_UP_HOST_NOTES_ENABLED: false,
+      SMS_PROVIDER: undefined,
+    }),
     trustedProxies: TRUSTED_PROXIES ?? [],
     signup: { mode: SIGNUP, allowedDomains: SIGNUP_ALLOWED_DOMAINS ?? [] },
     httpTimeouts: {

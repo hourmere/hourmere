@@ -275,6 +275,11 @@ The application image retains small public attribution and booking-confirmation 
 hosted service. `HOSTED_SIGNUP_URL` sets their destination (default `https://hourmere.com`);
 there is no setting to hide them.
 
+`HOURMERE_DEPLOYMENT` defaults to `self-hosted`, which ignores stored plans. Cloud
+operators must set `cloud` consistently on web and worker processes. See
+[organization entitlements](docs/entitlements.md) for plan assignment, downgrade
+behavior and the shared API and MCP request budget.
+
 Set `PRIVACY_POLICY_URL` and `TERMS_URL` to your operator's absolute HTTP(S) legal-page
 URLs to display them in the app. Both default to empty, which hides the corresponding
 link; self-hosted installations do not inherit Hourmere Cloud's policies. The hosted
@@ -451,8 +456,7 @@ Configure event-type reminders and follow-ups through REST, MCP
 Follow-up rules may carry bounded plain-text host notes. These are sent from the instance's
 mail domain to unverified invitee addresses; operators can disable writes and sending of
 notes with `FOLLOW_UP_HOST_NOTES_ENABLED=false` (self-hosting default: `true`). Configure
-web and worker identically. Hourmere Cloud must explicitly set this to `false` until
-reviewed host-text abuse controls are implemented. See [notification settings and host-note policy](https://hourmere.com/docs/notifications#configure-reminders-and-follow-ups).
+web and worker identically. Hourmere Cloud always disables follow-up host notes. See [notification settings and host-note policy](https://hourmere.com/docs/notifications#configure-reminders-and-follow-ups).
 
 Organization owners can view first-party [booking activity](https://hourmere.com/docs/analytics) at
 `/app/analytics`: daily creations, reschedules and actual cancellations, without visitor

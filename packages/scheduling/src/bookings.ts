@@ -12,6 +12,7 @@ import {
   type Json,
 } from '@hourmere/db'
 import { auditActor, writeAuditEvent } from '@hourmere/db/audit'
+import { admission, entitlements, optionalAdmission } from '@hourmere/db/entitlements'
 import { recordTeamWriteOrganizationLock, teamWriteTransaction } from '@hourmere/db/team-write'
 import { type InferResult, sql, type Transaction } from 'kysely'
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max'
@@ -61,6 +62,7 @@ import {
 } from './conferences.ts'
 import type { BookingEvent, BookingNotifier, PublicContext, ServiceContext } from './context.ts'
 import { DomainError } from './errors.ts'
+import { publicEventAdmission } from './event-admission.ts'
 import { admitGroupSlot, lockGroupBooking } from './group-seat-admission.ts'
 import { bookingHostIds, lockOrganization, resolvedBookingHosts } from './hosts.ts'
 import {
@@ -406,8 +408,15 @@ async function inviteeRescheduleCount(db: Db, id: string): Promise<number> {
 export async function assertInviteeRescheduleAllowed(
   ctx: PublicContext,
   id: string,
+  organizationId: string,
+  options: { readOnly?: boolean } = {},
 ): Promise<void> {
-  if ((await inviteeRescheduleCount(ctx.db, id)) >= (ctx.bookingMaxInviteeReschedules ?? 5)) {
+  const policy = await entitlements(ctx.db, organizationId, options)
+  const maximum = Math.min(
+    ctx.bookingMaxInviteeReschedules ?? 5,
+    policy?.limits['booking.inviteeReschedules'] ?? Infinity,
+  )
+  if ((await inviteeRescheduleCount(ctx.db, id)) >= maximum) {
     throw new DomainError(
       'conflict',
       'booking_reschedule_limit',
@@ -1537,6 +1546,7 @@ export async function createPublicBooking(
   if (replay) return replay
   return publicBooking(ctx, input, origin, (db, options) =>
     findPublicEventType(db, input.handle, input.slug, {
+      deferAdmission: !options?.lock,
       ...options,
       scimResourcesEnabled: ctx.scimResourcesEnabled,
     }),
@@ -1553,6 +1563,7 @@ export async function createPublicTeamBooking(
   if (replay) return replay
   return publicBooking(ctx, input, origin, (db, options) =>
     findPublicTeamEventType(db, input.handle, input.slug, {
+      deferAdmission: !options?.lock,
       ...options,
       scimResourcesEnabled: ctx.scimResourcesEnabled,
     }),
@@ -1861,6 +1872,8 @@ async function publicBooking(
     if (replay) return { ...replay, replayed: true }
   }
 
+  if (!(await publicEventAdmission(ctx.db, et, false)))
+    throw bookingEventUnavailable(oneTimeLink !== undefined)
   // Fails fast before taking the lock; checked again against the current questions.
   validateResponses(et.questions, input.responses ?? {})
   const attendees = prepareBookingAttendees(input)
@@ -2572,6 +2585,14 @@ async function rescheduleLocked(
   const paid = await assertBookingLocallyManaged(trx, old.id, true)
   // The status cannot change while the row is locked; the time check waits for the locks.
   if (old.status === 'cancelled') throw bookingCancelled()
+  if (carryManageToken)
+    await admission(
+      trx,
+      old.organization_id,
+      ...(old.group_slot_id ? ['booking.group' as const] : []),
+    )
+  else if ((await optionalAdmission(trx, old.organization_id)) === false)
+    throw new DomainError('conflict', 'event_type_unavailable')
   if (old.group_slot_id)
     return rescheduleGroupLocked(
       ctx,
@@ -2583,7 +2604,8 @@ async function rescheduleLocked(
       selectedDuration,
       expectedGroupSlotId,
     )
-  if (!carryManageToken) await assertInviteeRescheduleAllowed({ ...ctx, db: trx }, old.id)
+  if (!carryManageToken)
+    await assertInviteeRescheduleAllowed({ ...ctx, db: trx }, old.id, old.organization_id)
 
   const [hosts, attendees] = await Promise.all([
     trx.selectFrom('booking_hosts').select('user_id').where('booking_id', '=', old.id).execute(),
@@ -2968,7 +2990,7 @@ async function rescheduleGroupLocked(
     return { booking: await loadBooking(trx, old.id), manageToken: null }
   if (!carry) {
     assertInviteeChangeOpen('reschedule', toInstant(old.start_at), cutoffsOf(old), now)
-    await assertInviteeRescheduleAllowed({ ...ctx, db: trx }, old.id)
+    await assertInviteeRescheduleAllowed({ ...ctx, db: trx }, old.id, old.organization_id)
   }
   const attendees = await trx
     .selectFrom('booking_attendees')
@@ -3633,6 +3655,7 @@ export async function requestReschedule(
         'booking_reschedule_deadline_passed',
         "The invitee's deadline for rescheduling this booking has passed. Move it yourself or contact the invitee.",
       )
+    await admission(trx, row.organization_id)
     await trx
       .updateTable('booking_reschedule_requests')
       .set({ state: 'replaced', resolved_at: now.toString() })

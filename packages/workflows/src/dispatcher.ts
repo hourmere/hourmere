@@ -1,6 +1,7 @@
 // Internal due-work machinery. A ready claim still needs a fenced attempt marker.
 import { randomUUID } from 'node:crypto'
 import { type Db, isImportedBooking } from '@hourmere/db'
+import { optionalAdmission } from '@hourmere/db/entitlements'
 import { defineJob } from '@hourmere/jobs'
 import { sql } from 'kysely'
 import { z } from 'zod'
@@ -318,6 +319,14 @@ export async function workflowRunEligibility(trx: Db, locked: LockedRun) {
     )
     if (due.epochMilliseconds !== run.due_at.getTime()) return retired
   }
+  // Re-evaluate even after a claim and on every retry. Custom mail falls back to
+  // the built-in copy without changing the immutable captured revision.
+  const policy = await optionalAdmission(trx, run.organization_id, 'workflows')
+  const action = captured.data.actions[0]
+  if (policy === false || (policy && action?.type === 'webhook' && !policy.features.webhooks))
+    return { reason: 'workflow_disabled' } as const
+  if (policy && !policy.features['mail.templates'] && action?.type === 'email')
+    delete action.content
   return { reason: undefined, booking, eventType, captured: captured.data }
 }
 

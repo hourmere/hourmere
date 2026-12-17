@@ -7,9 +7,11 @@ import {
   type SlotSnippetAddress,
   SlotSnippetError,
 } from '@hourmere/core/slot-snippet'
+import { readAdmission } from '@hourmere/db/entitlements'
 import { listPublicSlots, listPublicTeamSlots, selectDurationMinutes } from './availability.ts'
 import type { ServiceContext } from './context.ts'
 import { DomainError } from './errors.ts'
+import { eventFeatures } from './event-admission.ts'
 import { isUuid } from './internal.ts'
 import { allowsManagedTeamOperations } from './team-permission.ts'
 
@@ -135,6 +137,12 @@ export async function generateOpenTimeSnippet(
           allowedDurationsMinutes: event.allowed_durations_minutes,
         },
         input.durationMinutes,
+      )
+      await readAdmission(
+        db,
+        event.organization_id,
+        'booking.slotSnippets',
+        ...eventFeatures(event.scheduling_type, event.booking_mode, event.locations),
       )
       const query = {
         handle: address.kind === 'personal' ? address.handle : address.teamSlug,

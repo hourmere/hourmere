@@ -4,14 +4,17 @@ import {
   ENTITLEMENT_VERSION,
   type EntitlementContext,
   type EntitlementPolicy,
-  isEntitlementPolicy,
   resolveEntitlements,
   validEntitlementChange,
 } from '@hourmere/core/entitlements'
 import type { Db, Json } from '@hourmere/db'
+import { readEntitlementPolicy } from '@hourmere/db/entitlements'
 import { sql } from 'kysely'
 import type { Config } from './config.ts'
 import { operatorEntitlementContext } from './entitlement-context.ts'
+import { pauseDeniedAutomation } from './pause-denied-automation.ts'
+
+export { readEntitlementPolicy }
 
 const unassigned: EntitlementPolicy = { plan: null, overrides: {}, revision: 0 }
 
@@ -26,22 +29,6 @@ export type EntitlementOperation =
   | { action: 'write'; change: Change; expectedRevision: number; actor: string; reason: string }
 
 export class EntitlementError extends Error {}
-
-/** Read on the caller's connection, after locking the resource's organization. */
-export async function readEntitlementPolicy(db: Db, organizationId: string) {
-  try {
-    const row = await db
-      .selectFrom('organization_entitlements')
-      .select(['plan', 'overrides', 'revision'])
-      .where('organization_id', '=', organizationId)
-      .executeTakeFirst()
-    const policy = row ?? unassigned
-    if (isEntitlementPolicy(policy)) return { status: 'known', policy } as const
-  } catch {
-    // Neither a failed read nor corrupt storage is a legacy organization.
-  }
-  return { status: 'unknown' } as const
-}
 
 function proposedPolicy(context: EntitlementContext, current: EntitlementPolicy, change: Change) {
   const revision = current.revision + 1
@@ -142,6 +129,7 @@ export async function operateEntitlements(
           reason: operation.reason,
         })
         .execute()
+      if (context.mode === 'cloud') await pauseDeniedAutomation(trx, org.id, policy)
     }
 
     return {

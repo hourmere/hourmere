@@ -368,6 +368,7 @@ describe.skipIf(!serverUrl)('routing targets in stored event types', () => {
       deleted: false,
       bookingMode: 'individual',
       schedulingType: 'individual',
+      locations: null,
       payment: 'none',
       questions: bookingQuestions,
     })

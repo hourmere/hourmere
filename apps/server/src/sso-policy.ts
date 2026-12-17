@@ -6,6 +6,7 @@ import { HTTPException } from 'hono/http-exception'
 import { sql } from 'kysely'
 import { z } from 'zod'
 import {
+  requireSsoConfiguration,
   requireSsoEnabled,
   requireSsoRetained,
   type SsoCapabilities,
@@ -49,7 +50,7 @@ async function getTestedProviders(db: Db, capabilities: SsoCapabilities, organiz
     ({ testStatus, ownerTestStatus }) => testStatus === 'passed' && ownerTestStatus === 'passed',
   )
   if (!tested.length) throw new DomainError('conflict', 'sso_test_required')
-  return tested.map(({ id }) => id)
+  return tested
 }
 
 function policyDomains(db: Db, organizationId: string, providerIds?: string[]) {
@@ -142,13 +143,23 @@ export async function setSsoPolicy(
         const testedProviders = enablesEnforcement
           ? await getTestedProviders(trx, deps.capabilities, organizationId)
           : undefined
-        domains = policyDomains(trx, organizationId, testedProviders)
+        domains = policyDomains(
+          trx,
+          organizationId,
+          testedProviders?.map(({ id }) => id),
+        )
         // The recheck worker takes only the domain-name lock. Read verification after waiting.
         const names = await domains.select('d.name').orderBy('d.name').execute()
         for (const { name } of names) await lockSsoDomain(trx, name)
         await requireVerifiedDomain(domains)
         if (enablesEnforcement && !(await currentSsoRecoveryOwner(trx, organizationId)))
           throw new DomainError('conflict', 'sso_recovery_required')
+        await requireSsoConfiguration(
+          trx,
+          organizationId,
+          deps.capabilities,
+          testedProviders?.map(({ protocol }) => protocol),
+        )
       },
       consumeRecovery: async (trx, binding, now) => {
         if (!eligibleForRecovery || (!recoveryRequired && input.proofAttemptId !== undefined))

@@ -3,6 +3,15 @@
 The canonical [MCP quickstart](https://hourmere.com/docs/mcp) covers API keys, OAuth,
 tools and protocol behavior.
 
+On Cloud, a tool denied by the resource owner's plan returns an error result
+containing JSON such as `{"error":"entitlement_denied","key":"team.analytics"}`.
+API keys and OAuth consents share the credential organization's [minute budget](entitlements.md#key-register)
+with REST. On HTTP 429 `rate_limited`, wait the number of seconds in `Retry-After`.
+
+中文：云端工具受资源所属组织的套餐限制时，错误结果包含 `entitlement_denied` 和受限的
+`key`。密钥与 OAuth 授权共用凭证所属组织的 REST 和 MCP 分钟额度。收到 HTTP 429 后，
+请等待 `Retry-After` 指定的秒数。
+
 Create an API key at `/app/api-keys`. Choose **Bookings** (`bookings`, the default) for an
 AI booking agent, **Read** (`read`) for analytics/reporting, or **Full account access**
 (`full`) only for software you trust to change your account configuration. The one-time

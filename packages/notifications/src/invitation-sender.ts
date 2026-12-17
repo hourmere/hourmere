@@ -9,6 +9,7 @@ import {
   teamSsoAccess,
 } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
+import { entitlements } from '@hourmere/db/entitlements'
 import {
   type Mailer,
   type MailMessage,
@@ -143,6 +144,7 @@ async function invitationAuthorizationIsCurrent(
   deps: InvitationEmailSenderDeps,
   invitation: NonNullable<Awaited<ReturnType<typeof lockedDelivery>>>['invitation'],
   authorizedByUserId: string,
+  scimIssued: boolean,
 ) {
   if (!invitationRoleAllowed(invitation.role)) return false
   // A resend's authorizing administrator cannot revive a departed inviter's link.
@@ -175,7 +177,17 @@ async function invitationAuthorizationIsCurrent(
   }
   if (await invitationRecipientIsMember(db, invitation.organizationId, invitation.email))
     return false
-  return true
+  // Invitation and delivery locks are already held. Avoid taking a parent
+  // lock in reverse order during this dispatch-only eligibility check.
+  const policy = await entitlements(db, invitation.organizationId, { readOnly: true })
+  if (!policy) return true
+  if (scimIssued && !policy.features['identity.scim']) return false
+  const { total } = await db
+    .selectFrom('auth.member')
+    .select((eb) => eb.fn.countAll<string>().as('total'))
+    .where('organizationId', '=', invitation.organizationId)
+    .executeTakeFirstOrThrow()
+  return Number(total) < policy.limits['team.members']
 }
 
 async function claimAttempt(deps: InvitationEmailSenderDeps, request: InvitationEmailRequest) {
@@ -207,7 +219,13 @@ async function claimAttempt(deps: InvitationEmailSenderDeps, request: Invitation
     await lockNotificationEmailBudget(trx)
     const authorizedByUserId = delivery.authorized_by_user_id ?? invitation.inviterId
     const authorized =
-      (await invitationAuthorizationIsCurrent(trx, deps, invitation, authorizedByUserId)) &&
+      (await invitationAuthorizationIsCurrent(
+        trx,
+        deps,
+        invitation,
+        authorizedByUserId,
+        delivery.scim_issued,
+      )) &&
       (
         await currentInvitationSsoAccess(
           trx,
@@ -296,7 +314,15 @@ async function currentMessage(deps: InvitationEmailSenderDeps, claim: Claim) {
       await terminal(trx, claim, 'skipped', 'invitation_ineligible', now)
       return
     }
-    if (!(await invitationAuthorizationIsCurrent(trx, deps, invitation, authorizedByUserId))) {
+    if (
+      !(await invitationAuthorizationIsCurrent(
+        trx,
+        deps,
+        invitation,
+        authorizedByUserId,
+        delivery.scim_issued,
+      ))
+    ) {
       await terminal(trx, claim, 'skipped', 'invitation_ineligible', now)
       return
     }

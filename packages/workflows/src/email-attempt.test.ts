@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createDb, type Db, guardPoolErrors } from '@hourmere/db'
+import { enableCloudEntitlements } from '@hourmere/db/entitlements'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { createSmtpMailer, type Mailer, type MailMessage } from '@hourmere/mail'
 import { createNotificationSnapshot } from '@hourmere/scheduling/notification-settings'
@@ -279,6 +280,46 @@ describe.skipIf(!process.env.DATABASE_URL)('workflow email attempts', () => {
     expect(recipient.next_attempt_at).toBeInstanceOf(Date)
     return atInstant(recipient.next_attempt_at as Date)
   }
+
+  it.each([
+    { overrides: { workflows: false }, outcome: 'stale' },
+    { overrides: { 'workflows.mailPerHour': 0 }, outcome: 'budget_suppressed' },
+    { overrides: { 'mail.templates': false }, outcome: 'sent' },
+  ])(
+    'rechecks $overrides after claim and before the email attempt marker',
+    async ({ overrides, outcome }) => {
+      const scenario = await fixture(true)
+      const claim = await scenario.claim()
+      const cloud = createDb(owned.pool)
+      enableCloudEntitlements(cloud)
+      await db
+        .insertInto('organization_entitlements')
+        .values({
+          organization_id: scenario.team.id,
+          plan: 'team',
+          overrides: sql`${JSON.stringify(overrides)}::jsonb`,
+        })
+        .execute()
+      const sent: MailMessage[] = []
+      const context = scenario.execution(
+        observeSmtp(mailer, (message) => sent.push(message)),
+        cloud,
+      )
+      expect(await attemptWorkflowEmail(context, claim, scenario.firstRecipient.id)).toBe(outcome)
+      if (outcome === 'sent') {
+        expect(sent).toHaveLength(1)
+        expect(sent[0]?.subject).not.toBe(scenario.title)
+        expect(sent[0]?.text).not.toContain(PRIVATE_BODY)
+      } else {
+        expect(sent).toEqual([])
+        expect(await scenario.savedRun()).toMatchObject({
+          state: 'skipped',
+          skip_reason: outcome === 'stale' ? 'workflow_disabled' : 'budget_suppressed',
+        })
+        expect(await db.selectFrom('workflow_mail_reservations').selectAll().execute()).toEqual([])
+      }
+    },
+  )
 
   it.each(['connection', 'greeting', 'authentication'] as const)(
     'retries a failed %s with the same reservation, recipient intent and Message-ID',

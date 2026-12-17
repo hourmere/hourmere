@@ -1,5 +1,6 @@
 import type { Db } from '@hourmere/db'
 import { auditActor } from '@hourmere/db/audit'
+import { admission } from '@hourmere/db/entitlements'
 import { teamWriteTransaction } from '@hourmere/db/team-write'
 import { sql } from 'kysely'
 import { findOneTimeEventType, selectDurationMinutes } from './availability.ts'
@@ -11,6 +12,7 @@ import {
   prepareBookingAttendees,
 } from './bookings.ts'
 import { DomainError } from './errors.ts'
+import { eventFeatures } from './event-admission.ts'
 import { isUuid } from './internal.ts'
 import { LOCATION_OPTION_LIMITS } from './location-options.ts'
 import { ensureMeetingPollKey } from './meeting-poll-key.ts'
@@ -143,6 +145,7 @@ export async function finalizeMeetingPoll(
       try {
         current = await findOneTimeEventType(db, poll.event_type_id, {
           ...options,
+          deferAdmission: true,
           scimResourcesEnabled: ctx.scimResourcesEnabled,
         })
       } catch (error) {
@@ -183,6 +186,12 @@ export async function finalizeMeetingPoll(
           poll.duration_minutes,
         )
         if (!fingerprint.equals(poll.settings_fingerprint)) throw eventChanged()
+        await admission(
+          trx,
+          poll.organization_id,
+          'booking.polls',
+          ...eventFeatures(current.schedulingType, current.bookingMode, current.locations),
+        )
         try {
           selectDurationMinutes(current, poll.duration_minutes)
         } catch (error) {
