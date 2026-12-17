@@ -880,6 +880,30 @@ describe.skipIf(!serverUrl)('booking notifications', () => {
     },
   )
 
+  it.each(['pro', 'team'] as const)(
+    'keeps Hourmere in host, invitee and guest confirmations for a %s booking',
+    async (plan) => {
+      const { organizationId, bookingId, hostEmail } = await booked({ guests: true })
+      await db
+        .insertInto('organization_entitlements')
+        .values({ organization_id: organizationId, plan })
+        .execute()
+      const { mailer, sent } = testMailer()
+      await sendBookingNotification(deps(mailer), bookingId, 'confirmed')
+      expect(sent.map((mail) => mail.to)).toEqual([
+        hostEmail,
+        'ada@example.com',
+        'charles@example.com',
+      ])
+      for (const mail of sent) {
+        // Use booleans so a failure cannot print the private links in the message.
+        expect(mail.text.startsWith('Hourmere\n')).toBe(true)
+        expect(mail.html?.includes('>Hourmere</p>')).toBe(true)
+        expect(mail.text.includes('via Hourmere.')).toBe(true)
+      }
+    },
+  )
+
   it('brands host and invitee mail only from the booking organization', async () => {
     const own = await booked()
     const other = await booked()

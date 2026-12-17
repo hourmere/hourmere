@@ -101,6 +101,39 @@ exchanges, refreshes and failed token requests share the token endpoint budget. 
 429 responses carry `X-Retry-After` seconds; the authorization entrance limiter uses
 `Retry-After`.
 
+### Booking widgets and footer attribution
+
+Self-hosted installations and Cloud spaces without a plan use `EMBED_ALLOWED_ORIGINS`
+directly, even if a space has a saved list. They have no space editor. On upgrade,
+[existing widgets keep their framing rules](/docs/self-hosting#upgrading-existing-booking-widgets).
+
+For a Cloud space with a plan, the instance list is a ceiling. A verified owner or
+admin replaces the [space’s list](/docs/embedding#allow-websites-for-a-cloud-space)
+in **Settings → Booking embeds**. An empty or missing list blocks all embeds.
+Each new embed request checks the booking owner’s list against current instance
+and operator limits. Removing an origin takes effect as soon as the web process
+loads the new configuration. Clearing the plan restores the instance list.
+Saved entries can apply again after reassignment or when restrictions are lifted.
+If Cloud cannot resolve the booking owner or read its policy, it refuses the embed.
+
+Only Cloud Pro and Team spaces with the [attribution entitlement](/docs/branding)
+automatically hide **Powered by Hourmere** on their booking pages and widgets.
+Self-hosted installations and Free or unassigned spaces keep the mark. It also stays
+visible if the operator disables removal or the decision is pending or unavailable.
+Signup and legal links, other pages and mail are unaffected. `HOSTED_SIGNUP_URL`
+changes the destination only.
+
+中文：自托管实例和未分配套餐的云端空间直接使用 `EMBED_ALLOWED_ORIGINS`，
+忽略空间列表，也没有空间级编辑入口。升级后原有嵌入规则不变。已分配套餐的云端空间
+由已验证的所有者或管理员在“设置 → 嵌入预约页面”中替换列表。未设置或留空均禁止嵌入。
+每次请求都按预约所属空间的列表和当前运维限制检查，实例配置加载后立即生效。
+清除套餐后恢复实例列表，重新分配套餐或解除限制后，保存的来源可能再次生效。
+云端无法确定预约所属空间或读取其策略时，会拒绝嵌入。
+
+只有获得移除署名权益的云端 Pro 和 Team 空间会在预约页和嵌入页自动隐藏页脚署名。
+自托管、Free、未分配套餐、权益受限、加载中或读取失败时均保留署名。
+`HOSTED_SIGNUP_URL` 只改变链接目标。注册链接、法律链接、其他页面和邮件不受权益影响。
+
 ### Private webhook receivers
 
 **Hourmere Cloud MUST NEVER set `WEBHOOK_PRIVATE_TARGETS`.** The offline deployment
