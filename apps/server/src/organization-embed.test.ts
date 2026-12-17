@@ -58,10 +58,12 @@ describe.skipIf(!process.env.DATABASE_URL)('organization embed admission and set
       DATABASE_URL: owned.url,
       PUBLIC_URL: publicUrl,
       BETTER_AUTH_SECRET: 'synthetic-embed-origin-tests-only-32-characters',
-      HOURMERE_DEPLOYMENT: mode,
-      CLOUD_DEFAULT_PLAN: 'free',
-      SIGNUP: 'open',
-      FOLLOW_UP_HOST_NOTES_ENABLED: 'false',
+      ...(mode !== 'default' && { HOURMERE_DEPLOYMENT: mode }),
+      ...(mode === 'cloud' && {
+        CLOUD_DEFAULT_PLAN: 'free',
+        SIGNUP: 'open',
+        FOLLOW_UP_HOST_NOTES_ENABLED: 'false',
+      }),
       EMBED_ALLOWED_ORIGINS: origins.join(','),
     })
     const cloudEmbed = cloudEmbedPolicy(db, config, false, capabilities)
@@ -138,6 +140,75 @@ describe.skipIf(!process.env.DATABASE_URL)('organization embed admission and set
     expect(response.headers.get('x-frame-options')).toBe('DENY')
     expect(response.headers.get('content-security-policy')).toBeNull()
   }
+
+  it('keeps legacy origins and headers for default deployment and unassigned Cloud spaces', async () => {
+    const { owner, team, teamPath } = await space()
+    const origins = ['https://A.example:443/', local, a]
+    const legacy = client(owner, origins, 'default')
+    const cloud = client(owner, origins)
+    const verify = async () => {
+      for (const c of [legacy, cloud]) {
+        expect(await (await c.get()).json()).toEqual({ publicUrl, embedAllowedOrigins: [a, local] })
+        for (const parent of [a, local]) {
+          const response = await c.get(doc(teamPath, parent))
+          expect(response.status).toBe(200)
+          expect(response.headers.get('content-security-policy')).toBe(
+            APP_CSP.replace("frame-ancestors 'none'", `frame-ancestors ${parent}`),
+          )
+          expect(response.headers.get('x-frame-options')).toBeNull()
+          expect(response.headers.get('cache-control')).toBe('no-store')
+          expect(response.headers.get('referrer-policy')).toBe('no-referrer')
+        }
+        await denied(await c.get(doc(teamPath, b)))
+      }
+    }
+    await verify() // No policy row on upgrade.
+    await assign(team, 'free')
+    expect((await cloud.put([a])).status).toBe(200)
+    await denied(await cloud.get(doc(teamPath, local)))
+    expect((await legacy.get(doc(teamPath, local))).status).toBe(200)
+    await assign(team, null)
+    await verify() // Explicit clear with a narrower list still in storage.
+    await assign(team, 'free')
+    await denied(await cloud.get(doc(teamPath, local)))
+    expect((await cloud.get(doc(teamPath, a))).status).toBe(200)
+  })
+
+  it('isolates unrelated owners and rejects stale session reads and writes after a switch', async () => {
+    const first = await space()
+    const second = await space()
+    await assign(first.team, 'team')
+    await assign(second.team, 'team')
+    const left = client(first.owner)
+    const right = client(second.owner)
+    expect((await left.put([a])).status).toBe(200)
+    expect((await right.put([b])).status).toBe(200)
+    const foreign = await left.get(read, { [header]: second.team })
+    expect(foreign.status).toBe(409)
+    expect(await foreign.json()).toEqual({ error: 'organization_context_changed' })
+    expect((await left.put([a], second.team)).status).toBe(403)
+    expect((await left.put([a], second.team, second.team)).status).toBe(403)
+    expect(await (await left.get()).json()).toEqual({
+      publicUrl,
+      embedAllowedOrigins: [a],
+      embedMaxOrigins: 3,
+    })
+    expect(await (await right.get()).json()).toEqual({
+      publicUrl,
+      embedAllowedOrigins: [b],
+      embedMaxOrigins: 3,
+    })
+    // The request resolved the old principal just before the session switched.
+    await db
+      .updateTable('auth.session')
+      .set({ activeOrganizationId: first.personal })
+      .where('id', '=', first.owner.sessionId)
+      .execute()
+    expect((await left.get()).status).toBe(409)
+    expect((await left.put([b])).status).toBe(409)
+    await denied(await left.get(doc(first.teamPath, b)))
+    expect((await left.get(doc(first.teamPath, a))).status).toBe(200)
+  })
 
   it('uses the persisted booking owner for HTML and exact framing, regardless of the active session', async () => {
     const { owner, personal, team, personalPath, teamPath } = await space()

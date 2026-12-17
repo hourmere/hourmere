@@ -1,5 +1,5 @@
 import type { FrameLocator, Page } from '@playwright/test'
-import { expect, test } from '../fixtures.ts'
+import { expect, fillInvitee, pickSlot, test } from '../fixtures.ts'
 
 async function expectFooter(view: Page | FrameLocator, visible: boolean) {
   const footer = view.getByRole('contentinfo')
@@ -50,8 +50,38 @@ for (const [deployment, personal, team, showPersonal, showTeam] of [
   })
 }
 
-test.describe('cross-space booking links', () => {
+test.describe('Cloud Pro booking links', () => {
   test.use({ attribution: { deployment: 'cloud', personal: 'pro', team: 'free' } })
+
+  test('a Pro confirmation keeps signup and its private manage page keeps attribution', async ({
+    page,
+    app,
+  }) => {
+    const slots = page.waitForResponse((r) => r.url().includes('/slots') && r.status() === 200)
+    await page.goto(app.url + app.personalPath)
+    await slots
+    await pickSlot(page, page)
+    await fillInvitee(page)
+    await page.getByRole('button', { name: 'Confirm booking' }).click()
+    await expect(page.getByRole('heading', { name: 'You’re booked', exact: true })).toBeVisible()
+    await expectFooter(page, false)
+    await expect(page.getByRole('link', { name: 'Create your own booking link' })).toHaveAttribute(
+      'href',
+      'https://hourmere.com',
+    )
+
+    // Keep the private fragment out of navigation diagnostics.
+    const managePage = `${app.url}/booking`
+    const link = await page.getByLabel('Your link to change or cancel this booking').inputValue()
+    expect(link.startsWith(`${managePage}#token=`)).toBe(true)
+    await page.goto(managePage)
+    await expect(page.getByRole('heading', { name: 'Open your booking link' })).toBeVisible()
+    await page.evaluate((hash) => {
+      window.location.hash = hash
+    }, link.slice(managePage.length))
+    await expect(page.getByRole('heading', { name: 'Your booking', exact: true })).toBeVisible()
+    await expectFooter(page, true)
+  })
 
   test('a personal page grant does not follow a team link through loading, failure or retry', async ({
     page,
