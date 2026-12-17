@@ -295,24 +295,6 @@ calendar entry previously delivered to that recipient.
 空操作推进版本并且不发邮件。用相同请求和密钥重试会返回已保存的取消记录，不会重复发送。
 预约人选中的任一未开始场次已到取消截止时间时，整个请求失败。新系列准入关闭时仍可取消已有系列。
 
-### Organization limits
-
-After authorization, an assigned Cloud plan can deny a feature or capacity with HTTP
-403 and `{"error":"entitlement_denied","key":"team.members"}`. The CLI preserves
-both fields. Public availability and booking responses hide plan details. If policy
-resolution fails, admission is temporarily unavailable. An over-capacity team can
-still remove members, cancel bookings and revoke access.
-
-API keys and MCP OAuth consents share the [organization budget](entitlements.md#key-register)
-of the credential's organization, including when booking elsewhere. A full window
-returns HTTP 429 `rate_limited` with `Retry-After` in seconds. Existing credential
-limits still apply. Browser sessions and anonymous visitors do not use the budget.
-
-中文：通过授权后，云端套餐限制会返回 HTTP 403、`entitlement_denied` 和受限的 `key`。
-公开页面不显示套餐信息。策略读取失败时暂停新操作。超额团队仍可移除成员、取消预约和撤销权限。
-API 密钥与 MCP OAuth 共用凭证所属组织的分钟额度，跨组织预约也计入。HTTP 429 时按
-`Retry-After` 指定的秒数等待。浏览器会话和匿名访问不计入。
-
 ### Validation error fields
 
 An optional `field` string identifies a stable validation field name. Known values are
