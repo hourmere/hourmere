@@ -1,12 +1,5 @@
 [API conventions](https://hourmere.com/docs/api-conventions).
 
-### Account deletion
-
-The [browser flow](https://hourmere.com/docs/api-conventions#account-deletion) uses
-`/api/v1/account/deletion` for preview and confirmation. The instance flag defaults off.
-The confirmed session is revoked immediately, so only same-origin recovery with a fresh
-mailbox code or status with a private receipt remains available. Never put either in a URL.
-
 ### Booking source compatibility
 
 `Booking.source` adds `"import"` to the response values `"web"`, `"embed"`, `"api"`
