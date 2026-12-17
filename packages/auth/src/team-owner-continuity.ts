@@ -1,4 +1,5 @@
 import type { Db } from '@hourmere/db'
+import { scimSuspended } from '@hourmere/db/scim-suspension'
 import { MemberDepartureOwnerRequiredError } from './member-departure.ts'
 import { teamRoles } from './team-management.ts'
 
@@ -13,6 +14,16 @@ export async function assertTeamOwnerRemains(
     .select('role')
     .where('organizationId', '=', organizationId)
     .where('userId', '!=', departingUserId)
+    .where((eb) => eb.not(scimSuspended(organizationId, eb.ref('userId'), true)))
+    .where((eb) =>
+      eb.exists(
+        eb
+          .selectFrom('auth.user')
+          .select('id')
+          .whereRef('auth.user.id', '=', 'auth.member.userId')
+          .where('emailVerified', '=', true),
+      ),
+    )
     .execute()
   if (!others.some((member) => teamRoles(member.role).includes('owner'))) {
     throw new MemberDepartureOwnerRequiredError()

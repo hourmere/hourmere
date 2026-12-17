@@ -323,6 +323,29 @@ check('rejects an unregistered MCP tool', ({ interfaceParityErrors }) => {
   ).toContain('createBooking: MCP tool "nonexistent_tool" is not registered.')
 })
 
+it('restricts browser recovery to the exact post-revocation routes without bearer security', () => {
+  const operation = {
+    method: 'post' as const,
+    path: '/api/v1/account/deletion/cancel',
+    operationId: 'cancelAccountDeletion',
+    security: [],
+  }
+  const check = (rest: InterfaceInventory['rest']) =>
+    interfaceParityErrors(
+      { ...baseline, rest },
+      {
+        cancelAccountDeletion: {
+          exemption: 'browser-recovery-only',
+          reason: 'The session has been revoked.',
+        },
+      },
+    )
+  expect(check([operation])).toEqual([])
+  expect(check([{ ...operation, path: '/api/v1/bookings' }])).toHaveLength(1)
+  expect(check([{ ...operation, security: [{ apiKey: [] }] }])).toHaveLength(1)
+  expect(check([{ ...operation, operationId: 'createBooking' }])).not.toEqual([])
+})
+
 it('limits the invitee checkout exemption to the published Stripe flow', () => {
   const mapping = {
     startPublicCheckout: { exemption: 'invitee-checkout', reason: 'Hosted payment.' },

@@ -12,6 +12,9 @@ with REST. On HTTP 429 `rate_limited`, wait the number of seconds in `Retry-Afte
 `key`。密钥与 OAuth 授权共用凭证所属组织的 REST 和 MCP 分钟额度。收到 HTTP 429 后，
 请等待 `Retry-After` 指定的秒数。
 
+Account deletion and recovery are browser-only. No MCP tool, CLI command, API key
+scope or OAuth grant authorizes them. A pending account loses offline access immediately.
+
 Create an API key at `/app/api-keys`. Choose **Bookings** (`bookings`, the default) for an
 AI booking agent, **Read** (`read`) for analytics/reporting, or **Full account access**
 (`full`) only for software you trust to change your account configuration. The one-time

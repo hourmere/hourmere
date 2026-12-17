@@ -1,7 +1,7 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
-import { createDb, type Db, isImportedBooking } from '@hourmere/db'
+import { bookingDispatchBlocked, createDb, type Db, isImportedBooking } from '@hourmere/db'
 import { auditActor, writeAuditEvent } from '@hourmere/db/audit'
 import { admission, cloudEnabled, optionalAdmission } from '@hourmere/db/entitlements'
 import { teamWriteTransaction } from '@hourmere/db/team-write'
@@ -219,6 +219,7 @@ describe.skipIf(!serverUrl)('no-show webhook delivery through the real marking s
     const mutant = new Function(
       'cloudEnabled',
       'optionalAdmission',
+      'bookingDispatchBlocked',
       'isImportedBooking',
       'decryptWebhookSecret',
       'webhookSignature',
@@ -227,6 +228,7 @@ describe.skipIf(!serverUrl)('no-show webhook delivery through the real marking s
     )(
       cloudEnabled,
       optionalAdmission,
+      bookingDispatchBlocked,
       isImportedBooking,
       decryptWebhookSecret,
       webhookSignature,

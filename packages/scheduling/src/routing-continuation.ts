@@ -1,3 +1,4 @@
+import { sql } from 'kysely'
 import {
   checkSlotRange,
   eventSlots,
@@ -95,6 +96,9 @@ async function readContinuation(
     .where('r.consumed_booking_id', 'is', null)
     .where('r.expires_at', '>', checkedAt)
     .where('f.archived_at', 'is', null)
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='organization' AND subject_id=f.organization_id::text)`,
+    )
     .where('f.enabled', '=', true)
     .executeTakeFirst()
   if (!receipt) throw unavailable()

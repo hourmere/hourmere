@@ -64,6 +64,9 @@ export async function getProfile(ctx: ServiceContext): Promise<Profile> {
   const row = await ctx.db
     .selectFrom('profiles')
     .select(['handle', 'time_zone', 'locale', 'clock', 'week_start', 'created_at', 'updated_at'])
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='account' AND subject_id=profiles.user_id::text)`,
+    )
     .where('user_id', '=', ctx.principal.user.id)
     .executeTakeFirst()
   if (!row) throw notFound()
@@ -84,6 +87,24 @@ export async function putProfile(
   const timeZone = validTimeZone(input.timeZone)
   const locale = validLocale(input.locale)
   const userId = ctx.principal.user.id
+  // Wait for any account transition, then recheck with a fresh statement snapshot.
+  if (!ctx.db.isTransaction)
+    return ctx.db.transaction().execute((db) => putProfile({ ...ctx, db }, input))
+  await ctx.db
+    .selectFrom('auth.user')
+    .select('id')
+    .where('id', '=', userId)
+    .forKeyShare()
+    .executeTakeFirst()
+  if (
+    await ctx.db
+      .selectFrom('deletion_barriers')
+      .select('subject_id')
+      .where('scope', '=', 'account')
+      .where('subject_id', '=', userId)
+      .executeTakeFirst()
+  )
+    throw notFound()
   // A claim-reserved handle (`route`) is never newly claimed, but whoever already holds it
   // keeps it on every save. Both checks compare with the stored handle inside this one upsert:
   // the row is proposed only if the caller holds the handle in the statement's snapshot, and

@@ -806,6 +806,9 @@ export async function lockPublicPoll(
   const poll = await trx
     .selectFrom('meeting_polls')
     .select(['id', 'organization_id', 'event_type_id', 'status'])
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_work WHERE kind='poll_disabled' AND target_id=meeting_polls.id::text)`,
+    )
     .where('id', '=', named.id)
     .where('organization_id', '=', named.organization_id)
     .$if(publicTokenDigest !== undefined, (query) =>

@@ -18,6 +18,7 @@ const publicOperations = new Set(
 
 // These reads do not use the active team to scope their data.
 const accountReads = new Set([
+  'GET /api/v1/account/deletion',
   'GET /api/v1/profile',
   'GET /api/v1/schedules',
   'GET /api/v1/schedules/{id}',

@@ -4,6 +4,10 @@ import type { HttpBindings } from '@hono/node-server'
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import { encryptCredential } from '@hourmere/calendars'
 import { type Db, isConnectionTimeout, recordCalendarReplyReceipt } from '@hourmere/db'
+import {
+  calendarReplyCanonical,
+  calendarReplyHeaderLimit,
+} from '@hourmere/mail/calendar-reply-transport'
 import type { MiddlewareHandler } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { apiBodyLimit, routeBodyLimit } from '../body-limit.ts'
@@ -12,7 +16,6 @@ import { CALENDAR_REPLY_MAX_BODY_BYTES } from '../config.ts'
 import { createRateLimiter, rateLimitKey } from '../rate-limit.ts'
 
 export const CALENDAR_REPLIES_PATH = '/api/inbound/calendar-replies'
-const MAX_CUSTOM_HEADER_BYTES = 8 * 1024
 const MAX_CLOCK_SKEW_SECONDS = 300
 const nonAscii = /\P{ASCII}/u
 
@@ -47,7 +50,7 @@ const checkCustomHeaders = createMiddleware<{ Bindings: Partial<HttpBindings> }>
     for (const [name, value] of headerFields(c.req.raw.headers, raw)) {
       if (name.startsWith('hourmere-inbound-') || name.startsWith('hourmere-envelope-')) {
         size += Buffer.byteLength(name) + Buffer.byteLength(value, raw ? 'latin1' : 'utf8') + 4
-        if (size > MAX_CUSTOM_HEADER_BYTES || (singleHeaders.has(name) && seen.has(name))) {
+        if (size > calendarReplyHeaderLimit || (singleHeaders.has(name) && seen.has(name))) {
           return c.json({ error: 'invalid_request' }, 400)
         }
         seen.add(name)
@@ -188,7 +191,13 @@ export function mountCalendarReplies(
         return c.json({ error: 'invalid_request' }, 400)
       }
       const bodyHash = createHash('sha256').update(body).digest('hex')
-      const canonical = ['v1', timestamp, deliveryId, envelopeTo, envelopeFrom, bodyHash].join('\n')
+      const canonical = calendarReplyCanonical(
+        timestamp,
+        deliveryId,
+        envelopeTo,
+        envelopeFrom,
+        bodyHash,
+      )
       const supplied = Buffer.from(signature, 'hex')
       const matches = (key: string) =>
         timingSafeEqual(createHmac('sha256', key).update(canonical).digest(), supplied)

@@ -69,6 +69,7 @@ function fixture(scope: ApiKeyScope) {
 const cases = API_KEY_REST_OPERATIONS.flatMap((operation) =>
   scopes.flatMap((scope) =>
     operation.authentication !== 'session_only' &&
+    operation.authentication !== 'browser_recovery' &&
     operation.authentication !== 'public_metadata' &&
     !expectedScopes[operation.operationClass].includes(scope)
       ? [{ scope, operation }]

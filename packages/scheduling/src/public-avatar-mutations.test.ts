@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { publicAvatarImage } from '@hourmere/core/public-avatar'
 import type { Db } from '@hourmere/db'
+import { sql } from 'kysely'
 import { describe, expect, it } from 'vitest'
 import {
   type findPublicEventType,
@@ -9,6 +10,7 @@ import {
   parseLocation,
   servedHandle,
 } from './availability.ts'
+import { personalPagePublished } from './branding.ts'
 import { DomainError } from './errors.ts'
 import { eventFeatures, publicAdmission, publicEventAdmission } from './event-admission.ts'
 import { parseQuestions } from './questions.ts'
@@ -27,6 +29,8 @@ function sourceCopy<T>(name: string, end: string, replacement?: [string, string]
     'publicAdmission',
     'publicEventAdmission',
     'eventFeatures',
+    'sql',
+    'personalPagePublished',
     'servedHandle',
     'SLUG',
     'parseLocation',
@@ -39,6 +43,8 @@ function sourceCopy<T>(name: string, end: string, replacement?: [string, string]
     publicAdmission,
     publicEventAdmission,
     eventFeatures,
+    sql,
+    personalPagePublished,
     servedHandle,
     /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/,
     parseLocation,

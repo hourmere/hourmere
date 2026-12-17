@@ -10,6 +10,7 @@ import {
   type TestDatabaseTemplate,
 } from '@hourmere/db/testing'
 import { createFixtures, createTestUser } from '@hourmere/scheduling/testing'
+import { sql } from 'kysely'
 import { expect, it, vi } from 'vitest'
 import { snapshotSchema } from '../../db/src/upgrade-schema-snapshot.ts'
 import { encryptWebhookSecret } from './crypto.ts'
@@ -39,7 +40,12 @@ it.skipIf(!process.env.DATABASE_URL)(
       )
       owned = await template.clone(undefined, { migrate: false, tag: 'slack_upgrade' })
       const db = createDb(owned.pool)
-      const user = await createTestUser(db)
+      const user = await db.transaction().execute(async (trx) => {
+        // Keep current bootstrap reads local to the historical fixture.
+        await sql`CREATE TEMP TABLE deletion_barriers (scope text, subject_id text, generation uuid)
+          ON COMMIT DROP`.execute(trx)
+        return createTestUser(trx)
+      })
       const id = randomUUID()
       await db
         .insertInto('webhooks')

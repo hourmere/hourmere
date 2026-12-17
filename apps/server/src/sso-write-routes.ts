@@ -9,6 +9,11 @@ const publicOperations = new Set(
 
 const writeExceptions = new Set([
   // The caller owns these settings independently of the active organization.
+  'POST /api/v1/account/deletion',
+  'POST /api/v1/account/deletion/challenge',
+  'POST /api/v1/account/deletion/recovery',
+  'POST /api/v1/account/deletion/cancel',
+  'POST /api/v1/account/deletion/status',
   'PATCH /api/v1/profile/name',
   'PUT /api/v1/profile',
   'POST /api/v1/schedules/default',

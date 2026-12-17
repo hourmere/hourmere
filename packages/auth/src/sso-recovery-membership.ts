@@ -27,6 +27,11 @@ function currentRecoveryOwners(db: Db) {
         .onRef('member.organizationId', '=', 'recovery.organization_id')
         .onRef('member.userId', '=', 'recovery.user_id'),
     )
+    .innerJoin('auth.user as account', 'account.id', 'member.userId')
+    .where('account.emailVerified', '=', true)
+    .where((eb) =>
+      eb.not(scimSuspended(eb.ref('member.organizationId'), eb.ref('member.userId'), true)),
+    )
     .where(sql<boolean>`'owner' = ANY (
       SELECT btrim(token) FROM unnest(string_to_array("member".role, ',')) AS roles(token)
     )`)
@@ -79,6 +84,15 @@ export function currentSsoRecoveryOwner(db: Db, organizationId: string, userId?:
   return (userId === undefined ? owners : owners.where('recovery.user_id', '=', userId))
     .limit(1)
     .executeTakeFirst()
+}
+
+export async function hasOtherSsoRecoveryOwner(db: Db, organizationId: string, userId: string) {
+  return Boolean(
+    await recoveryOwnersInOrganization(db, organizationId)
+      .where('recovery.user_id', '!=', userId)
+      .limit(1)
+      .executeTakeFirst(),
+  )
 }
 
 /** Better Auth has already refused the departure. Classify its early sole-owner response. */
@@ -155,11 +169,8 @@ export async function removeSsoRecoveryOwner(
     .executeTakeFirst()
   await checkProof()
   if (isOwner && policy?.require_sso) {
-    const replacement = await recoveryOwnersInOrganization(trx, organizationId)
-      .where('recovery.user_id', '!=', userId)
-      .limit(1)
-      .executeTakeFirst()
-    if (!replacement) throw new SsoRecoveryRequiredError()
+    if (!(await hasOtherSsoRecoveryOwner(trx, organizationId, userId)))
+      throw new SsoRecoveryRequiredError()
   }
   const removed = await trx
     .deleteFrom('sso_recovery_owners')

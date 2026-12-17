@@ -568,6 +568,7 @@ function serviceCopy(replacement?: readonly [string, string]) {
     source.replace(/^import\b[\s\S]*?from\s+['"][^'"]+['"]\n/gm, ''),
   ).replace(/\bexport /g, '')
   return new Function(
+    'sql',
     'createHash',
     'brandContrast',
     'sharp',
@@ -583,6 +584,7 @@ function serviceCopy(replacement?: readonly [string, string]) {
     'EntitlementUnavailable',
     `${script}; return {normalizeBrandLogo,getBranding,setBranding,uploadBrandLogo,getBrandLogo,getPublicBranding,getPublicBrandLogo,getEmailBranding}`,
   )(
+    sql,
     createHash,
     brandContrast,
     sharp,

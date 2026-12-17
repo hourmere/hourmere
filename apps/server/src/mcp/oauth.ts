@@ -204,6 +204,16 @@ export function mcpOAuthBroker({
     return row
   }
   async function lockOrganization(trx: Db, organizationId: string, userId?: string) {
+    // Lock the actor before the team. Native approval may subsequently write
+    // the code and consent on another connection while we hold the team lock.
+    if (userId !== undefined) {
+      await trx
+        .selectFrom('auth.user')
+        .select('id')
+        .where('id', '=', userId)
+        .forKeyShare()
+        .executeTakeFirst()
+    }
     // Hold the team before its grants, intents or policy. Suspension takes it exclusively.
     const locked = await trx
       .selectFrom('auth.organization')
@@ -310,7 +320,7 @@ export function mcpOAuthBroker({
     if (writing) {
       const target = await intent.select('organization_id').executeTakeFirst()
       if (!target) throw expired()
-      await lockOrganization(trx, target.organization_id)
+      await lockOrganization(trx, target.organization_id, p.user.id)
     }
     const row = await intent.selectAll().forUpdate().executeTakeFirst()
     if (
