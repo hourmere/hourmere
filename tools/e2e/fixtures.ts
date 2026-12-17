@@ -14,6 +14,7 @@ import { encryptCredential } from '../../packages/calendars/src/credentials.ts'
 import { GOOGLE_CALENDAR_SYNC_SCOPES } from '../../packages/calendars/src/google.ts'
 import { tokenAad } from '../../packages/calendars/src/index.ts'
 import { fakeGoogle, TEST_CALENDAR_KEY } from '../../packages/calendars/src/testing.ts'
+import type { EntitlementPlan } from '../../packages/core/src/entitlements.ts'
 import { localeCodes } from '../../packages/core/src/language.ts'
 import { createDb, createPool } from '../../packages/db/src/index.ts'
 import { createTestDatabase } from '../../packages/db/src/testing.ts'
@@ -169,6 +170,13 @@ export const DISABLED_TEAM_DIRECTORY_SLUG = 'DisabledDirectory'
 
 export const test = base.extend<{
   app: FixtureApp
+  attribution:
+    | {
+        deployment: 'cloud' | 'self-hosted'
+        personal: EntitlementPlan | null
+        team: EntitlementPlan
+      }
+    | undefined
   suppressFailureDom: undefined
   automaticMeet: boolean
   multiHostMeet: boolean
@@ -185,6 +193,7 @@ export const test = base.extend<{
   teamBookingBulkEnabled: boolean
   teamBookingBulkSmtp: OwnedListener | undefined
 }>({
+  attribution: [undefined, { option: true }],
   automaticMeet: [false, { option: true }],
   multiHostMeet: [false, { option: true }],
   uiAudit: [false, { option: true }],
@@ -223,6 +232,7 @@ export const test = base.extend<{
   app: async (
     {
       context,
+      attribution,
       automaticMeet,
       multiHostMeet,
       uiAudit,
@@ -408,6 +418,17 @@ export const test = base.extend<{
           .execute()
       const team = await f.organization('FixtureTeam')
       await f.member(host.userId, team, 'owner')
+      if (attribution) {
+        await db
+          .insertInto('organization_entitlements')
+          .values([
+            { organization_id: host.organizationId, plan: attribution.personal },
+            { organization_id: team, plan: attribution.team },
+          ])
+          .execute()
+        // A team-owned event can also be listed under the host's personal handle.
+        await f.eventType(team, host.userId, { title: 'Shared call', slug: 'shared' })
+      }
       await f.eventType(team, null, {
         title: 'Team fixture call',
         slug: 'call',
@@ -750,6 +771,11 @@ export const test = base.extend<{
           MAIL_FROM: 'Hourmere Fixture <fixture@hourmere.invalid>',
         }),
         EMBED_ALLOWED_ORIGINS: parentUrl,
+        ...(attribution && {
+          HOURMERE_DEPLOYMENT: attribution.deployment,
+          PRIVACY_POLICY_URL: 'https://operator.example.test/privacy',
+          TERMS_URL: 'https://operator.example.test/terms',
+        }),
         ...(uiAudit && { MCP_OAUTH_ENABLED: 'true' }),
         ...(notificationEditor && { FOLLOW_UP_HOST_NOTES_ENABLED: 'true' }),
         ...(slotSnippets && { SLOT_SNIPPETS_ENABLED: 'true' }),

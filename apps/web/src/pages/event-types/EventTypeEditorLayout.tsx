@@ -29,6 +29,7 @@ function useSavedBranding(organization: Me['organization'], canRead: boolean) {
       return {
         id,
         logoSrc,
+        hideAttribution: brand.hideAttribution,
         branding: { name, primaryColor: brand.brandPrimaryColor, logoUrl: null, logoDataUrl: null },
       }
     },
@@ -43,7 +44,7 @@ function previewEvent(
   me: Me,
   profile: Profile | null,
   smsRemindersAvailable: boolean | undefined,
-  branding: Schemas['PublicEventType']['branding'],
+  brand: ReturnType<typeof useSavedBranding>,
   payment: EventPayment | null,
 ): Schemas['PublicEventType'] {
   const duration = parseWhole(draft.durationMinutes)
@@ -95,7 +96,8 @@ function previewEvent(
     ...(!me.organization.personal && {
       team: { name: me.organization.name, slug: me.organization.slug },
     }),
-    ...(branding && { branding }),
+    hideAttribution: brand?.hideAttribution === true,
+    ...(brand && { branding: brand.branding }),
     ...(payment && { payment }),
   }
 }
@@ -139,7 +141,7 @@ export function EventTypeEditorLayout({
 
   const preview = (wide || open) && (
     <BookingPagePreview
-      event={previewEvent(draft, me, profile, smsRemindersAvailable, brand?.branding, payment)}
+      event={previewEvent(draft, me, profile, smsRemindersAvailable, brand, payment)}
       timePreferences={timePreferences}
       {...(brand?.logoSrc && { logoSrc: brand.logoSrc })}
     />

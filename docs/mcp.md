@@ -663,8 +663,8 @@ Checkout on the public booking page. See [Paid bookings](https://hourmere.com/do
 
 ## Store organization branding
 
-`get_branding` reads the current organization's saved logo reference, primary color and
-WCAG contrast results (`full` or `read` keys). `set_branding` accepts `brandPrimaryColor`
+`get_branding` reads the current organization's saved logo reference, primary color,
+WCAG contrast results and read-only `hideAttribution` preview (`full` or `read` keys). `set_branding` accepts `brandPrimaryColor`
 as `#RRGGBB` and `brandLogo` as an existing uploaded SHA-256 reference (`full` keys).
 Omitted fields stay unchanged; `null` clears a field. Personal owners and team
 owners/admins can use these tools; members cannot. Readable black or white button text

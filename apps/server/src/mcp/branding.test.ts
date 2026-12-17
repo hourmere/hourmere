@@ -16,6 +16,7 @@ const principal: McpCaller = {
   organization: { id: randomUUID(), name: 'Personal', slug: 'host', personal: true },
 }
 const view = {
+  hideAttribution: false,
   brandLogo: null,
   brandPrimaryColor: '#123456',
   buttonTextColor: '#FFFFFF',

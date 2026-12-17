@@ -33,6 +33,25 @@ async function open() {
 }
 
 describe('branding settings', () => {
+  it('reflects the effective attribution in both previews without sending it as a setting', async () => {
+    const api = fakeApi({
+      ...signedInAs(ME),
+      ...profile(),
+      [READ]: () => json(200, { ...BRAND, hideAttribution: true }),
+      [WRITE]: ({ body }) => json(200, { ...BRAND, ...(body as object), hideAttribution: false }),
+    })
+    const form = await open()
+    expect(within(form).getAllByText('Sample introduction call')).toHaveLength(2)
+    expect(within(form).queryByText('Powered by Hourmere')).toBeNull()
+    fireEvent.change(within(form).getByLabelText('Primary colour'), {
+      target: { value: '#123456' },
+    })
+    await userEvent.click(within(form).getByRole('button', { name: 'Save branding' }))
+    await within(form).findByText('Branding saved.')
+    expect(api.to(WRITE)[0]?.body).toEqual({ brandPrimaryColor: '#123456' })
+    expect(within(form).getAllByText('Powered by Hourmere')).toHaveLength(2)
+  })
+
   it('previews unsaved colours with readable light and dark booking samples', async () => {
     const api = fakeApi({ ...signedInAs(ME), ...profile(), [READ]: () => json(200, BRAND) })
     const form = await open()
@@ -67,6 +86,7 @@ describe('branding settings', () => {
     await selectAdminLanguage(userEvent, 'zh-CN')
     expect(within(form).getByRole('region', { name: '浅色预览' })).toBeDefined()
     expect(within(form).getByRole('region', { name: '深色预览' })).toBeDefined()
+    expect(within(form).getAllByText('由 Hourmere 提供支持')).toHaveLength(2)
     expect(within(form).getByText(/与白色（#FFFFFF）的对比度会单独显示。/)).toBeDefined()
     expect(within(form).getByText(/最长边不超过 512 像素/)).toBeDefined()
   })

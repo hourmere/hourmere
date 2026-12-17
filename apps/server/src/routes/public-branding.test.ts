@@ -2,9 +2,12 @@ import { createHash, randomBytes } from 'node:crypto'
 import { createDb, type Db } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { createFixtures, type Fixtures } from '@hourmere/scheduling/testing'
+import { sql } from 'kysely'
 import sharp from 'sharp'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApp } from '../app.ts'
+import { loadConfig } from '../config.ts'
+import { bookingAttribution } from '../organization-entitlements.ts'
 import { bookingRoutes } from './bookings.ts'
 import { oneTimeBookingRoutes } from './one-time-bookings.ts'
 import { publicRoutes } from './public.ts'
@@ -28,15 +31,18 @@ describe.skipIf(!serverUrl)('public organization branding isolation', () => {
   afterAll(async () => {
     await owned?.drop()
   })
-  const appWith = () =>
+  const appWith = (
+    hideBookingAttribution?: ReturnType<typeof bookingAttribution>,
+    teamPublicHomeOrganizationIds?: string[],
+  ) =>
     createApp({
       publicUrl: 'http://localhost:3000',
       checkDb: async () => {},
       authHandler: async () => new Response(null, { status: 404 }),
       resolveCaller: async () => ({ ok: false, error: 'unauthorized', setCookie: [] }),
       routes: [
-        publicRoutes({ db, now }),
-        oneTimeBookingRoutes({ db, now }),
+        publicRoutes({ db, now, hideBookingAttribution, teamPublicHomeOrganizationIds }),
+        oneTimeBookingRoutes({ db, now, hideBookingAttribution }),
         bookingRoutes({ db, now }),
       ],
     })
@@ -51,6 +57,80 @@ describe.skipIf(!serverUrl)('public organization branding isolation', () => {
       .values({ organization_id: org, brand_primary_color: color, brand_logo: logo ? hash : null })
       .execute()
   }
+  it('projects only the page owner’s effective Cloud grant, including restrictions and failed reads', async () => {
+    const host = await f.host()
+    const slug = `team-${randomBytes(5).toString('hex')}`
+    const team = await f.organization(slug)
+    await f.member(host.userId, team, 'owner')
+    await f.eventType(host.organizationId, host.userId, { slug: 'intro' })
+    await f.eventType(team, host.userId, { slug: 'shared' })
+    await f.eventType(team, null, { slug: 'intro', hosts: [{ userId: host.userId }] })
+    const config = loadConfig({
+      DATABASE_URL: owned.url,
+      BETTER_AUTH_SECRET: 'x'.repeat(32),
+      HOURMERE_DEPLOYMENT: 'cloud',
+      TEAM_PUBLIC_HOME_ORGANIZATION_IDS: team,
+    })
+    const cloud = appWith(bookingAttribution(db, config), [team])
+    const selfHosted = appWith(
+      bookingAttribution(db, { ...config, HOURMERE_DEPLOYMENT: 'self-hosted' }),
+      [team],
+    )
+    const personalPath = `/api/v1/public/${host.handle}`
+    const teamPath = `/api/v1/public/teams/${slug}`
+    const get = async (app: typeof cloud, path: string) => {
+      const response = await app.request(path)
+      expect(response.status).toBe(200)
+      expect(response.headers.get('cache-control')).toBe('no-store')
+      return response.json() as Promise<Record<string, unknown>>
+    }
+    expect(await get(cloud, personalPath)).toHaveProperty('hideAttribution', false)
+    await db
+      .insertInto('organization_entitlements')
+      .values([
+        { organization_id: host.organizationId, plan: 'free' },
+        { organization_id: team, plan: 'team', overrides: { webhooks: false } },
+      ])
+      .execute()
+    for (const path of [personalPath, `${personalPath}/intro`]) {
+      expect(
+        await get(cloud, `${path}?organizationId=${team}&hideAttribution=true`),
+      ).toHaveProperty('hideAttribution', false)
+    }
+    for (const path of [teamPath, `${teamPath}/intro`, `${personalPath}/shared`]) {
+      const visible = await get(selfHosted, path)
+      expect(visible.hideAttribution).toBe(false)
+      expect(await get(cloud, path)).toEqual({ ...visible, hideAttribution: true })
+    }
+    await db.transaction().execute(async (trx) => {
+      await sql`CREATE TEMP TABLE organization_entitlements (wrong_column int) ON COMMIT DROP`.execute(
+        trx,
+      )
+      await sql`SAVEPOINT failed_read`.execute(trx)
+      const unavailable = appWith(bookingAttribution(trx, config))
+      expect(await get(unavailable, `${teamPath}/intro`)).toHaveProperty('hideAttribution', false)
+      await sql`ROLLBACK TO SAVEPOINT failed_read`.execute(trx)
+    })
+    await db
+      .updateTable('organization_entitlements')
+      .set({
+        revision: 2,
+        overrides: { 'branding.hideAttribution': false },
+      })
+      .where('organization_id', '=', team)
+      .execute()
+    expect(await get(cloud, `${personalPath}/shared`)).toHaveProperty('hideAttribution', false)
+    await db
+      .updateTable('organization_entitlements')
+      .set({
+        revision: 3,
+        plan: null,
+        overrides: {},
+      })
+      .where('organization_id', '=', team)
+      .execute()
+    expect(await get(cloud, teamPath)).toHaveProperty('hideAttribution', false)
+  })
   it('uses the personal owner or team organization, including one-time and managed pages', async () => {
     const host = await f.host({ timeZone: 'UTC' })
     await f.schedule(host.userId, { timeZone: 'UTC' })
@@ -63,7 +143,23 @@ describe.skipIf(!serverUrl)('public organization branding isolation', () => {
     await brand(team, '#000000')
     const other = await f.host()
     await brand(other.organizationId, '#AABBCC', true)
-    const app = appWith()
+    await db
+      .insertInto('organization_entitlements')
+      .values([
+        { organization_id: host.organizationId, plan: 'pro' },
+        { organization_id: team, plan: 'team' },
+      ])
+      .execute()
+    const app = appWith(
+      bookingAttribution(
+        db,
+        loadConfig({
+          DATABASE_URL: owned.url,
+          BETTER_AUTH_SECRET: 'x'.repeat(32),
+          HOURMERE_DEPLOYMENT: 'cloud',
+        }),
+      ),
+    )
     const get = async (path: string) => {
       const response = await app.request(path)
       expect(response.status).toBe(200)
@@ -71,6 +167,7 @@ describe.skipIf(!serverUrl)('public organization branding isolation', () => {
     }
     const personalPath = `/api/v1/public/${host.handle}`
     const personal = await get(`${personalPath}/intro`)
+    expect(personal.hideAttribution).toBe(true)
     expect(personal.branding).toMatchObject({
       primaryColor: '#FFFFFF',
       logoDataUrl: null,
@@ -97,6 +194,7 @@ describe.skipIf(!serverUrl)('public organization branding isolation', () => {
       })
       .execute()
     expect((await get(`/api/v1/book/${token}`)).eventType).toMatchObject({
+      hideAttribution: true,
       branding: personal.branding,
     })
     const created = await app.request(`${teamPath}/bookings`, {
@@ -111,7 +209,9 @@ describe.skipIf(!serverUrl)('public organization branding isolation', () => {
     const result = (await created.json()) as { manageToken: string }
     const headers = { 'x-manage-token': result.manageToken }
     const managed = await app.request('/api/v1/bookings/manage', { headers })
-    expect(((await managed.json()) as { branding: unknown }).branding).toEqual({
+    const management = (await managed.json()) as { branding: unknown }
+    expect(management).not.toHaveProperty('hideAttribution')
+    expect(management.branding).toEqual({
       name: teamSlug,
       primaryColor: '#000000',
       logoDataUrl: null,

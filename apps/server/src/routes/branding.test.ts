@@ -9,9 +9,11 @@ import * as Branding from '@hourmere/scheduling'
 import { createTestTeam, createTestUser } from '@hourmere/scheduling/testing'
 import sharp from 'sharp'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { loadConfig } from '../config.ts'
 import * as OpenApi from '../openapi.ts'
+import { bookingAttribution } from '../organization-entitlements.ts'
 import * as Team from '../team-management.ts'
-import type { brandingRoutes } from './branding.ts'
+import { brandingRoutes } from './branding.ts'
 import {
   openApiDocument,
   productApp,
@@ -52,6 +54,7 @@ describe.skipIf(!process.env.DATABASE_URL)('branding REST', () => {
   it.each([
     ['colour', { brandPrimaryColor: 'red' }],
     ['logo reference', { brandLogo: 'abc' }],
+    ['read-only attribution', { hideAttribution: true }],
   ])('returns invalid_request for a malformed %s', async (_field, body) => {
     const user = await createTestUser(db)
     const response = await app.request('/api/v1/branding', {
@@ -64,6 +67,54 @@ describe.skipIf(!process.env.DATABASE_URL)('branding REST', () => {
     })
     expect(response.status).toBe(400)
     expect(await response.json()).toMatchObject({ error: 'invalid_request' })
+  })
+  it('previews the authorized space’s current attribution independently of saved branding', async () => {
+    const owner = await createTestUser(db)
+    const member = await createTestUser(db)
+    const team = await createTestTeam(db, [
+      { user: owner, role: 'owner' },
+      { user: member, role: 'member' },
+    ])
+    await db
+      .insertInto('organization_entitlements')
+      .values({ organization_id: team.id, plan: 'pro' })
+      .execute()
+    const config = loadConfig({
+      DATABASE_URL: owned.url,
+      BETTER_AUTH_SECRET: 'x'.repeat(32),
+      HOURMERE_DEPLOYMENT: 'cloud',
+    })
+    const cloud = productApp(db, principals, [
+      brandingRoutes({ db, hideBookingAttribution: bookingAttribution(db, config) }),
+    ])
+    const read = (principal: Principal) =>
+      cloud.request('/api/v1/branding', {
+        headers: { authorization: `Bearer ${token(principal)}` },
+      })
+    expect(await (await read(owner.principal)).json()).toHaveProperty('hideAttribution', false)
+    expect(await (await read(team.as(owner))).json()).toHaveProperty('hideAttribution', true)
+    expect((await read(team.as(member))).status).toBe(403)
+    const updated = await cloud.request('/api/v1/branding', {
+      method: 'PATCH',
+      headers: {
+        authorization: `Bearer ${token(team.as(owner))}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ brandPrimaryColor: '#112233' }),
+    })
+    expect(await updated.json()).toMatchObject({
+      hideAttribution: true,
+      brandPrimaryColor: '#112233',
+    })
+    await db
+      .updateTable('organization_entitlements')
+      .set({ revision: 2, plan: 'free' })
+      .where('organization_id', '=', team.id)
+      .execute()
+    expect(await (await read(team.as(owner))).json()).toMatchObject({
+      hideAttribution: false,
+      brandPrimaryColor: '#112233',
+    })
   })
   it('limits raw uploads and serves only normalized images with safe headers', async () => {
     const user = await createTestUser(db),

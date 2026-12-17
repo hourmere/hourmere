@@ -11,7 +11,7 @@ import {
 import type { Db, Json } from '@hourmere/db'
 import { sql } from 'kysely'
 import type { Config } from './config.ts'
-import { operatorEntitlementContext } from './entitlement-context.ts'
+import { organizationEntitlementContext } from './entitlement-context.ts'
 
 const unassigned: EntitlementPolicy = { plan: null, overrides: {}, revision: 0 }
 
@@ -27,7 +27,7 @@ export type EntitlementOperation =
 
 export class EntitlementError extends Error {}
 
-/** Read on the caller's connection, after locking the resource's organization. */
+/** Read on the caller's connection. Writers lock the resource's organization first. */
 export async function readEntitlementPolicy(db: Db, organizationId: string) {
   try {
     const row = await db
@@ -41,6 +41,23 @@ export async function readEntitlementPolicy(db: Db, organizationId: string) {
     // Neither a failed read nor corrupt storage is a legacy organization.
   }
   return { status: 'unknown' } as const
+}
+
+/** Resolve only the booking footer decision. No policy data crosses the public boundary. */
+export function bookingAttribution(db: Db, config: Config) {
+  if (config.HOURMERE_DEPLOYMENT !== 'cloud') return undefined
+  return async (organizationId: string) => {
+    const read = await readEntitlementPolicy(db, organizationId)
+    if (read.status === 'unknown' || read.policy.plan === null) return false
+    try {
+      // Attribution is independent of routing. Never run the routing namespace probe here.
+      const context = await organizationEntitlementContext(db, config, false, organizationId)
+      const effective = resolveEntitlements(context, read.policy)
+      return effective.status === 'known' && effective.features['branding.hideAttribution'] === true
+    } catch {
+      return false
+    }
+  }
 }
 
 function proposedPolicy(context: EntitlementContext, current: EntitlementPolicy, change: Change) {
@@ -103,7 +120,7 @@ export async function operateEntitlements(
     if (operation.action === 'write' && operation.expectedRevision !== current.revision) {
       throw new EntitlementError('Stale revision. Show the organization policy again.')
     }
-    const context = await operatorEntitlementContext(trx, config, routingRequested, org.id)
+    const context = await organizationEntitlementContext(trx, config, routingRequested, org.id)
     const policy =
       operation.action === 'show' ? current : proposedPolicy(context, current, operation.change)
     const before = resolveEntitlements(context, operation.action === 'show' ? unassigned : current)

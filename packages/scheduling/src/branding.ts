@@ -96,8 +96,15 @@ async function read(db: Db, organizationId: string) {
     .executeTakeFirst()
   return view(row ?? { brand_logo: null, brand_primary_color: null })
 }
+// Resolve the preview only after authorization and outside any write transaction.
+async function preview(ctx: ServiceContext, brand: ReturnType<typeof view>) {
+  const hideAttribution = await ctx.hideBookingAttribution?.(ctx.principal.organization.id)
+  return { ...brand, hideAttribution: hideAttribution === true }
+}
+
 export async function getBranding(ctx: ServiceContext) {
-  return authorizedRead(ctx, (db) => read(db, ctx.principal.organization.id))
+  const brand = await authorizedRead(ctx, (db) => read(db, ctx.principal.organization.id))
+  return preview(ctx, brand)
 }
 
 async function authorizedRead<T>(ctx: ServiceContext, action: (db: Db) => Promise<T>) {
@@ -163,7 +170,7 @@ export async function setBranding(ctx: BrandingContext, input: unknown) {
       'invalid_brand_color',
       'Use a primary colour in #RRGGBB format and a valid uploaded logo reference',
     )
-  return write(ctx, 'branding.update', async (trx) => {
+  const brand = await write(ctx, 'branding.update', async (trx) => {
     const org = ctx.principal.organization.id
     const { brandLogo, brandPrimaryColor } = parsed.data
     if (
@@ -201,6 +208,7 @@ export async function setBranding(ctx: BrandingContext, input: unknown) {
       })
     return read(trx, org)
   })
+  return preview(ctx, brand)
 }
 /** Decode pixels and re-encode: metadata and appended HTML/scripts never survive. */
 export async function normalizeBrandLogo(data: Buffer, contentType: string) {
@@ -255,7 +263,7 @@ export async function uploadBrandLogo(ctx: BrandingContext, data: Buffer, conten
   await authorize(ctx.db, ctx, 'branding.upload_logo')
   const normalized = await normalizeBrandLogo(data, contentType)
   const hash = createHash('sha256').update(normalized).digest('hex')
-  return write(ctx, 'branding.upload_logo', async (trx) => {
+  const brand = await write(ctx, 'branding.upload_logo', async (trx) => {
     const org = ctx.principal.organization.id
     await trx
       .insertInto('organization_brand_logos')
@@ -270,6 +278,7 @@ export async function uploadBrandLogo(ctx: BrandingContext, data: Buffer, conten
     await auditBranding(ctx, trx, { logo: 'uploaded' })
     return read(trx, org)
   })
+  return preview(ctx, brand)
 }
 export async function getBrandLogo(ctx: ServiceContext, hash: string) {
   const row = await authorizedRead(ctx, (db) =>

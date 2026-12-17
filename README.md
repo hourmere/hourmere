@@ -271,7 +271,7 @@ When upgrading from an older release, compare `sha256sum Caddyfile` with
 on macOS). If the hashes differ, run
 `docker compose up -d --wait --force-recreate --no-deps proxy`, then compare again.
 
-The application image retains small public attribution and booking-confirmation links to the
+Self-hosted installations retain small public attribution and booking-confirmation links to the
 hosted service. `HOSTED_SIGNUP_URL` sets their destination (default `https://hourmere.com`);
 there is no setting to hide them.
 

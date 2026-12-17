@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { Link, useParams } from 'react-router'
+import type { Schemas } from '../api/client.ts'
 import { UserContentLines } from '../components/UserContent.tsx'
 import { usePageTitle } from '../hooks.ts'
 import { formatDuration } from '../i18n/duration.ts'
@@ -10,7 +11,7 @@ import { failureMessage, getTeamHome, PublicRequestError } from './api.ts'
 import { locationLabel } from './BookingDetails.tsx'
 import { collapseBlankLines } from './description.ts'
 import { FocusHeading, PublicLayout, PublicStatus } from './PublicLayout.tsx'
-import { teamSlug, useRequest } from './paths.ts'
+import { type RequestState, teamSlug, useRequest } from './paths.ts'
 
 const unavailableTitle = 'This team page is unavailable.'
 const errorTitle = 'Couldn’t load this team page.'
@@ -27,17 +28,32 @@ function TeamHomeUnavailable() {
 
 export function TeamHomePage() {
   const slug = teamSlug(useParams().teamSlug ?? '')
+  if (slug) return <TeamHomeContent key={slug} slug={slug} />
   return (
     <PublicLayout>
-      {slug ? <TeamHomeContent key={slug} slug={slug} /> : <TeamHomeUnavailable />}
+      <TeamHomeUnavailable />
     </PublicLayout>
   )
 }
 
 function TeamHomeContent({ slug }: { slug: string }) {
-  const { t, ui, locale } = useI18n()
   const load = useCallback((signal: AbortSignal) => getTeamHome(slug, signal), [slug])
   const [state, reload] = useRequest(load)
+  return (
+    <PublicLayout hideAttribution={state.status === 'ready' && state.data.hideAttribution}>
+      <TeamHomeResult state={state} reload={reload} />
+    </PublicLayout>
+  )
+}
+
+function TeamHomeResult({
+  state,
+  reload,
+}: {
+  state: RequestState<Schemas['PublicTeam']>
+  reload: () => void
+}) {
+  const { t, ui, locale } = useI18n()
   const error = state.status === 'error' ? state.error : undefined
   const unavailable = error instanceof PublicRequestError && error.status === 404
   const title =

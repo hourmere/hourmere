@@ -1,7 +1,7 @@
 # Organization entitlements
 
-The Cloud packages below are owner decisions. Storage and offline resolution are implemented.
-Wire fields and enforcement are proposed. References describe `f5108186f`. In the tables
+The Cloud packages below are owner decisions. Storage, offline resolution and booking
+footer attribution are implemented. Other wire fields and enforcement are proposed. References describe `f5108186f`. In the tables
 `S/` means `apps/server/src/` and `P/` means `packages/`.
 
 ## Which organization applies?
@@ -66,8 +66,8 @@ spaces explicitly before rollout. A deliberate clear restores legacy behavior.
 
 ## Operator commands
 
-Migration `0218` and the offline CLI implement storage and policy previews. No request,
-worker or public endpoint consumes these policies or charges the counter yet. Run the
+Migration `0218` and the offline CLI implement storage and policy previews. Booking pages
+and branding previews use the attribution grant. Request charging remains off. Run the
 CLI with the migrated server's trusted environment and database access. Set
 `HOURMERE_DEPLOYMENT=cloud` only in the Cloud process environment. Unset, empty
 and `self-hosted` keep self-hosted behavior. The sign-up link has no effect on mode.
@@ -104,10 +104,24 @@ bookings off. Custom roles and domain serving remain unwired in production.
 ### 运维命令
 
 迁移后用服务端的可信环境执行上面的命令。仅在云端环境设置
-`HOURMERE_DEPLOYMENT=cloud`，默认按自托管处理。当前只保存和预览策略，尚未对请求执行限制或计费。
+`HOURMERE_DEPLOYMENT=cloud`，默认按自托管处理。预约页和品牌预览已使用署名权益，尚未对请求计费。
 用 `show` 获取当前修订号，写入前用 `diff` 预览。发生冲突时重新读取并核对。
 `set` 必须明确替换全部限制，`restrict` 只能追加或收紧限制，`clear` 恢复未分配状态并递增修订号。
 命令输出仅供运维人员查看，操作人和原因中请勿填写密钥或客户信息。
+
+## Booking footer attribution
+
+For each booking page read, resolve `branding.hideAttribution` for its stored owner.
+The personal directory uses the personal organization, the team directory uses its
+published organization and each event uses its own organization, even under a personal
+handle. One-time links and embeds follow the event. Only `hideAttribution: true` removes
+the mark. Unknown policy, requests in progress, errors and missing fields keep it visible.
+Branding responses expose the same read-only boolean to authorized managers. There is no
+toggle. Manage links, polls, routing forms, legal links, signup links and mail are unchanged.
+
+云端 Pro 和 Team 空间获得该权益后，预约页及嵌入页自动隐藏页脚的“由 Hourmere 提供支持”。
+个人目录使用个人空间的权益，进入活动后按活动所属空间判断。品牌设置预览同步显示结果。
+自托管、免费、未分配套餐、权益受限或读取失败时均保留署名。法律链接、注册链接和邮件不变。
 
 ## Key register
 

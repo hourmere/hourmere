@@ -59,7 +59,7 @@ const ownSiteReferences: Record<string, readonly string[]> = {
     "www.hourmere.com. Application instances do not publish Hourmere's policy. Review its",
   ],
   [`${siteDocs}/configuration.md`]: [
-    '| `HOSTED_SIGNUP_URL` | `https://hourmere.com` | Hosted service destination for public attribution and confirmation links. Set the hosted sign-up page URL when available; HTTP(S), no credentials, query or fragment. Independent of this instance’s `PUBLIC_URL`; attribution cannot be disabled. |',
+    '| `HOSTED_SIGNUP_URL` | `https://hourmere.com` | Hosted service destination for public attribution and confirmation links. Set the hosted sign-up page URL when available; HTTP(S), no credentials, query or fragment. Independent of this instance’s `PUBLIC_URL`. Self-hosted installations always show attribution. |',
     'PRIVACY_POLICY_URL=https://hourmere.com/privacy',
     'TERMS_URL=https://hourmere.com/terms',
   ],

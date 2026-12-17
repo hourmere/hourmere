@@ -3,8 +3,8 @@ import type { Db } from '@hourmere/db'
 import type { Config } from './config.ts'
 import { resolveRoutingFormsEnabled } from './routing-form-setting.ts'
 
-/** Instance capabilities for the offline operator. No host credentials or network probes. */
-export async function operatorEntitlementContext(
+/** Instance capabilities for resolving organization policy. No host credentials or network probes. */
+export async function organizationEntitlementContext(
   db: Db,
   config: Config,
   routingRequested: boolean,
