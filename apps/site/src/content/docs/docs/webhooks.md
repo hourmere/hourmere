@@ -159,8 +159,8 @@ end grace immediately so delivery can resume with the current secret.
 ### Operator-trusted private destinations
 
 Self-hosters may set `WEBHOOK_PRIVATE_TARGETS`, empty by default, to at most 32
-comma-separated entries. **Hourmere Cloud MUST NEVER set this setting.** The codebase has
-no hosted execution-mode flag; `HOSTED_SIGNUP_URL` is attribution only. Every process with
+comma-separated entries. **Hourmere Cloud MUST NEVER set this setting.** The offline entitlement
+preview does not restrict webhook traffic. `HOSTED_SIGNUP_URL` is attribution only. Every process with
 a nonempty allowlist emits a startup warning without its values.
 
 Entries use exact `hostname:port` (one port), `IPv4[/CIDR]:port[-port]`, or
