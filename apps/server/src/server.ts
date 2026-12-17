@@ -785,12 +785,12 @@ export function productTools({
     }),
     ...bookingTools({
       db,
-      hideBookingAttribution,
       calendarReplyOrganizer,
       paidCheckoutAvailable: paidBookingAvailability === 'available',
       waitlistSecret,
       smtpConfigured,
       smsRemindersAvailable,
+      hideBookingAttribution,
       notify,
       notifyAttendeeNoShow,
       automaticMeet,
