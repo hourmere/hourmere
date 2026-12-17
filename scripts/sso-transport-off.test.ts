@@ -180,15 +180,16 @@ describe('SSO transport permits only domain TXT and guarded SSO ceremonies', () 
       PROFILE,
     ])
     expect(read('apps/server/src/config.ts')).toMatch(/^ {4}SSO_PRIVATE_TARGETS: optional\(/m)
-    // The loader names it twice: its schema key and its error message. The server
-    // passes it on once, and no other production module reads the setting.
+    // The Cloud profile rejects the setting before the regular schema and its
+    // error message. The server passes it on once, only to guarded sign-in.
+    expect(read('apps/server/src/config.ts')).toMatch(/^ {2}SSO_PRIVATE_TARGETS: cloudEmpty,$/m)
     expect(sources.filter((file) => /\bSSO_PRIVATE_TARGETS\b/.test(read(file)))).toEqual([
       'apps/server/src/config.ts',
       'apps/server/src/server.ts',
       TARGETS,
       PROFILE,
     ])
-    expect(read('apps/server/src/config.ts').match(/\bSSO_PRIVATE_TARGETS\b/g)).toHaveLength(2)
+    expect(read('apps/server/src/config.ts').match(/\bSSO_PRIVATE_TARGETS\b/g)).toHaveLength(3)
     expect(read('apps/server/src/server.ts').match(/\bSSO_PRIVATE_TARGETS\b/g)).toHaveLength(1)
   })
 })

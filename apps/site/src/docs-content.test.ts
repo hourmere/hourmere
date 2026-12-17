@@ -33,6 +33,10 @@ const ownSiteReferences: Record<string, readonly string[]> = {
     'instance must explicitly set `https://hourmere.com/privacy` and `https://hourmere.com/terms`.',
     '[security@hourmere.com](mailto:security@hourmere.com), not in a public issue. See [SECURITY.md](SECURITY.md).',
   ],
+  'docs/cloud-deployment.md': [
+    '`PRIVACY_POLICY_URL=https://hourmere.com/privacy` and',
+    '`TERMS_URL=https://hourmere.com/terms`. Serve the application at the HTTPS root.',
+  ],
   'docs/website.md': [
     '`Origin` is mandatory: only `https://hourmere.com` and',
     '`https://www.hourmere.com` are accepted in production. Loopback development is',

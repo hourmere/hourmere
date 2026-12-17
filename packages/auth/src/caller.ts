@@ -1,3 +1,4 @@
+import type { EntitlementPlan } from '@hourmere/core/entitlements'
 import type { Db } from '@hourmere/db'
 import { scimProvisioned, scimSuspended } from '@hourmere/db/scim-suspension'
 import { sql } from 'kysely'
@@ -93,6 +94,7 @@ export function createCallerResolver({
   ssoCapabilities: protocolCapabilities = ssoHardOff,
   scimResourcesEnabled = false,
   customRolesEnabled = false,
+  cloudDefaultPlan,
 }: {
   auth: Auth
   db: Db
@@ -100,6 +102,7 @@ export function createCallerResolver({
   /** Whether directory resource management is enabled on this instance. */
   scimResourcesEnabled?: boolean
   customRolesEnabled?: boolean | undefined
+  cloudDefaultPlan?: EntitlementPlan | undefined
 }): CallerResolver {
   const ssoCapabilities = withScimResources(protocolCapabilities, scimResourcesEnabled)
   const resourceCapability = ssoCapabilities.scimResourcesEnabled
@@ -251,7 +254,8 @@ export function createCallerResolver({
       .executeTakeFirst()
     const stored = persisted ? parsePersistedApiKeyMetadata(persisted.metadata) : null
     if (!stored) return { ok: false, error: 'unauthorized', setCookie: [] }
-    const organizationId = stored.organizationId ?? (await ensurePersonalOrganization(db, userId))
+    const organizationId =
+      stored.organizationId ?? (await ensurePersonalOrganization(db, userId, cloudDefaultPlan))
     const membership = await inOrganization(userId, organizationId, { apiKeyId: result.key.id })
     // Keys belong to verified users only; one from before that rule (or planted in an
     // account whose real owner has not signed in yet) does not work. Read in the same
@@ -303,7 +307,7 @@ export function createCallerResolver({
       (active ? await inOrganization(userId, active, membershipOptions) : undefined) ??
       (await inOrganization(
         userId,
-        await ensurePersonalOrganization(db, userId),
+        await ensurePersonalOrganization(db, userId, cloudDefaultPlan),
         membershipOptions,
       ))
     if (!membership) return { ok: false, error: 'unauthorized', setCookie }

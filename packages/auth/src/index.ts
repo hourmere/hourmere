@@ -1,3 +1,4 @@
+import type { EntitlementPlan } from '@hourmere/core/entitlements'
 import { type InterfaceLanguage, resolveAdminLanguage } from '@hourmere/core/language'
 import {
   clearMailSuppression,
@@ -151,6 +152,7 @@ export {
   MemberDepartureOwnerRequiredError,
 } from './member-departure.ts'
 export { canReadPrivateTeamRoster } from './member-read-privacy.ts'
+export { writeEntitlementPolicy } from './organization-entitlements.ts'
 export { ensurePersonalOrganization } from './organizations.ts'
 export {
   assertSignupEnforced,
@@ -274,6 +276,8 @@ export interface OAuthClient {
 }
 
 export interface AuthConfig {
+  /** Trusted operator selection for new Cloud spaces only. */
+  cloudDefaultPlan?: EntitlementPlan | undefined
   customRolesEnabled?: boolean | undefined
   /** Better Auth's own pool, from createAuthPool. */
   pool: pg.Pool
@@ -352,6 +356,7 @@ export {
 } from './browser-session.ts'
 
 export function createAuth({
+  cloudDefaultPlan,
   pool,
   db,
   baseURL,
@@ -544,7 +549,7 @@ export function createAuth({
           },
           // Runs after the user row is committed.
           after: async (user) => {
-            await ensurePersonalOrganization(db, user.id)
+            await ensurePersonalOrganization(db, user.id, cloudDefaultPlan)
           },
         },
       },
@@ -568,7 +573,8 @@ export function createAuth({
               data: {
                 signInSource,
                 activeOrganizationId:
-                  organizationId || (await ensurePersonalOrganization(sessionDb, session.userId)),
+                  organizationId ||
+                  (await ensurePersonalOrganization(sessionDb, session.userId, cloudDefaultPlan)),
               },
             }
           },
@@ -584,6 +590,7 @@ export function createAuth({
         ssoCapabilities,
         teamSso.before,
         scimResourcesEnabled,
+        cloudDefaultPlan,
       ),
     },
     plugins: [
@@ -643,7 +650,7 @@ export function createAuth({
           // An invitation is accepted only by someone who proved they own the invited address.
           requireEmailVerificationOnInvitation: true,
           membershipLimit: teamMembershipLimit,
-          organizationHooks: organizationGuards(db, teamRolePolicy.transaction),
+          organizationHooks: organizationGuards(db, teamRolePolicy.transaction, cloudDefaultPlan),
         }),
         teamRolePolicy.transaction,
       ),

@@ -1,4 +1,5 @@
 import { AUTH_SESSION_LIFETIME_SECONDS, createBrowserSession } from '@hourmere/auth'
+import type { EntitlementPlan } from '@hourmere/core/entitlements'
 import type { Db } from '@hourmere/db'
 import { auditActor, writeSsoAuditEvent } from '@hourmere/db/audit'
 import { scimSuspended } from '@hourmere/db/scim-suspension'
@@ -11,6 +12,8 @@ import { ssoProofLifetime } from './sso-oidc-limits.ts'
 import type { verifyOidcIdToken } from './sso-oidc-verifier.ts'
 
 export interface OidcSessionOptions {
+  /** Operator-selected plan for new personal spaces created during OIDC or SAML admission. */
+  cloudDefaultPlan?: EntitlementPlan | undefined
   secret: string
   expiresIn?: number | undefined
 }

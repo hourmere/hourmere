@@ -69,6 +69,9 @@ describe.skipIf(!serverUrl)('public organization branding isolation', () => {
       DATABASE_URL: owned.url,
       BETTER_AUTH_SECRET: 'x'.repeat(32),
       HOURMERE_DEPLOYMENT: 'cloud',
+      CLOUD_DEFAULT_PLAN: 'free',
+      SIGNUP: 'open',
+      FOLLOW_UP_HOST_NOTES_ENABLED: 'false',
       TEAM_PUBLIC_HOME_ORGANIZATION_IDS: team,
     })
     const cloud = appWith(bookingAttribution(db, config), [team])
@@ -157,6 +160,9 @@ describe.skipIf(!serverUrl)('public organization branding isolation', () => {
           DATABASE_URL: owned.url,
           BETTER_AUTH_SECRET: 'x'.repeat(32),
           HOURMERE_DEPLOYMENT: 'cloud',
+          CLOUD_DEFAULT_PLAN: 'free',
+          SIGNUP: 'open',
+          FOLLOW_UP_HOST_NOTES_ENABLED: 'false',
         }),
       ),
     )

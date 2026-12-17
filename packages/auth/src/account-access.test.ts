@@ -93,6 +93,9 @@ describe.skipIf(!serverUrl)('account access during deletion', () => {
       .executeTakeFirstOrThrow()
     await barrier(db, id)
     await expect(ensurePersonalOrganization(db, id)).rejects.toMatchObject({ status: 'FORBIDDEN' })
+    await expect(ensurePersonalOrganization(db, id, 'pro')).rejects.toMatchObject({
+      status: 'FORBIDDEN',
+    })
     expect(
       await db
         .selectFrom('personal_organizations')
@@ -115,6 +118,9 @@ describe.skipIf(!serverUrl)('account access during deletion', () => {
       WHERE "organizationId"=${team.id} AND "userId"=${second.id}`.execute(db)
     expect(await hasOtherSsoRecoveryOwner(db, team.id, first.id)).toBe(true)
     await barrier(db, second.id)
+    await expect(ensurePersonalOrganization(db, second.id, 'pro')).rejects.toMatchObject({
+      status: 'FORBIDDEN',
+    })
     expect(await isMember(db, second.id, team.id)).toBe(false)
     expect(await isMember(db, first.id, team.id)).toBe(true)
     await expect(assertTeamOwnerRemains(db, team.id, first.id)).rejects.toMatchObject({
