@@ -198,7 +198,7 @@ exports[`event-type notification OpenAPI contract > publishes additive open resp
             },
           },
         },
-        "description": "insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof.",
+        "description": "insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof.",
       },
       "404": {
         "content": {
@@ -228,7 +228,7 @@ exports[`event-type notification OpenAPI contract > publishes additive open resp
             },
           },
         },
-        "description": "The API key's rate limit is used up",
+        "description": "API key or organization limit reached. Retry-After gives the delay in seconds.",
       },
     },
     "security": [

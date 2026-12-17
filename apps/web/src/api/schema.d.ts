@@ -787,7 +787,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1120,7 +1120,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1526,7 +1526,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. */
+                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1775,7 +1775,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description conference_access_denied or conference_session_required. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. */
+                /** @description conference_access_denied or conference_session_required. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1979,7 +1979,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+                /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2045,7 +2045,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2129,7 +2129,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description insufficient_role; team_management_access_denied; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+                /** @description insufficient_role; team_management_access_denied; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2208,7 +2208,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description insufficient_role; team_management_access_denied; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+                /** @description insufficient_role; team_management_access_denied; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2286,7 +2286,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2808,7 +2808,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3227,7 +3227,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. */
+                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4485,7 +4485,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. */
+                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4551,7 +4551,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. */
+                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4665,7 +4665,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. */
+                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -11634,7 +11634,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: requires the personal owner or a team owner/admin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: requires the personal owner or a team owner/admin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11708,7 +11708,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11767,7 +11767,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11839,7 +11839,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied or insufficient_role. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied or insufficient_role. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12198,7 +12198,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12248,7 +12248,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12325,7 +12325,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12546,7 +12546,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12613,7 +12613,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_scope. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_scope. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12690,7 +12690,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden or insufficient_scope. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description Forbidden or insufficient_scope. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12771,7 +12771,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12854,7 +12854,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12935,7 +12935,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13018,7 +13018,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13101,7 +13101,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13195,7 +13195,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Personal ownership or verified browser team-admin access required; team_management_access_denied for team agent credentials. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description Personal ownership or verified browser team-admin access required; team_management_access_denied for team agent credentials. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13479,7 +13479,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role, team_management_access_denied or forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role, team_management_access_denied or forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13563,7 +13563,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role, team_management_access_denied or forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role, team_management_access_denied or forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13646,7 +13646,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role, team_management_access_denied or forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role, team_management_access_denied or forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13734,7 +13734,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role, team_management_access_denied or forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role, team_management_access_denied or forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13877,7 +13877,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin, or session_required for an API key without a matching Google or Microsoft connection or a browser session that expires during the request. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin, or session_required for an API key without a matching Google or Microsoft connection or a browser session that expires during the request. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14287,7 +14287,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin or session_required when the browser session becomes invalid during the request. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin or session_required when the browser session becomes invalid during the request. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14367,7 +14367,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin or session_required when the browser session becomes invalid during the request. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin or session_required when the browser session becomes invalid during the request. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14436,7 +14436,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin or session_required when the browser session becomes invalid during the request. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin or session_required when the browser session becomes invalid during the request. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14983,7 +14983,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin; microsoft_teams_host_session_required: adding a Microsoft Teams location, changing its host, reactivating or duplicating it requires the assigned host’s signed-in session. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin; microsoft_teams_host_session_required: adding a Microsoft Teams location, changing its host, reactivating or duplicating it requires the assigned host’s signed-in session. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15057,7 +15057,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role; team_management_access_denied; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role; team_management_access_denied; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15127,7 +15127,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role; team_management_access_denied; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role; team_management_access_denied; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15195,7 +15195,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15278,7 +15278,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin; microsoft_teams_host_session_required: adding a Microsoft Teams location, changing its host, reactivating or duplicating it requires the assigned host’s signed-in session. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin; microsoft_teams_host_session_required: adding a Microsoft Teams location, changing its host, reactivating or duplicating it requires the assigned host’s signed-in session. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15360,7 +15360,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_scope: API keys need full scope. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_scope: API keys need full scope. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15443,7 +15443,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin; microsoft_teams_host_session_required: adding a Microsoft Teams location, changing its host, reactivating or duplicating it requires the assigned host’s signed-in session. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin; microsoft_teams_host_session_required: adding a Microsoft Teams location, changing its host, reactivating or duplicating it requires the assigned host’s signed-in session. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15528,7 +15528,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15611,7 +15611,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15678,7 +15678,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15752,7 +15752,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15831,7 +15831,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15896,7 +15896,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15977,7 +15977,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_scope. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_scope. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16051,7 +16051,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16447,7 +16447,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16525,7 +16525,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16618,7 +16618,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16692,7 +16692,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16777,7 +16777,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16862,7 +16862,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16971,7 +16971,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17076,7 +17076,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17173,7 +17173,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17267,7 +17267,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17352,7 +17352,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17439,7 +17439,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17525,7 +17525,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17612,7 +17612,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18275,7 +18275,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18344,7 +18344,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20945,7 +20945,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied, insufficient_scope, cross_origin_write. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied, insufficient_scope, cross_origin_write. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21026,7 +21026,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied, insufficient_scope, cross_origin_write. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied, insufficient_scope, cross_origin_write. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21105,7 +21105,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied, insufficient_scope, cross_origin_write. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied, insufficient_scope, cross_origin_write. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21186,7 +21186,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied, insufficient_scope, cross_origin_write. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied, insufficient_scope, cross_origin_write. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21269,7 +21269,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied, insufficient_scope, cross_origin_write. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied, insufficient_scope, cross_origin_write. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21352,7 +21352,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied, insufficient_scope, forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied, insufficient_scope, forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21444,7 +21444,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied, insufficient_scope, cross_origin_write. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied, insufficient_scope, cross_origin_write. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21531,7 +21531,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21578,7 +21578,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21658,7 +21658,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21725,7 +21725,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. */
+            /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21796,7 +21796,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21896,7 +21896,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21963,7 +21963,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22047,7 +22047,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22106,7 +22106,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description scim_mapping_access_denied. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description scim_mapping_access_denied. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22172,7 +22172,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description scim_mapping_access_denied or scim_mapping_privileged_member. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. */
+            /** @description scim_mapping_access_denied or scim_mapping_privileged_member. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22249,7 +22249,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description scim_mapping_access_denied or scim_mapping_privileged_member. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. */
+            /** @description scim_mapping_access_denied or scim_mapping_privileged_member. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22424,7 +22424,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22511,7 +22511,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22588,7 +22588,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22677,7 +22677,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22759,7 +22759,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24593,7 +24593,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24761,7 +24761,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27124,7 +27124,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27213,7 +27213,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27290,7 +27290,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27376,7 +27376,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27461,7 +27461,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27538,7 +27538,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27632,7 +27632,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27714,7 +27714,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: the owner is not the personal owner or a team the caller owns or administers in the organization it acts in. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: the owner is not the personal owner or a team the caller owns or administers in the organization it acts in. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27786,7 +27786,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_scope or cross-origin session write. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_scope or cross-origin session write. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27853,7 +27853,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27925,7 +27925,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_scope or cross-origin session write. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_scope or cross-origin session write. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -28008,7 +28008,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_scope or cross-origin session write. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_scope or cross-origin session write. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -28088,7 +28088,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -28293,7 +28293,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_scope or cross-origin session write. entitlement_denied: The organization lacks the requested feature or capacity (key).. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_scope or cross-origin session write. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;

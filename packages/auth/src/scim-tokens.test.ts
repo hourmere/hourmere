@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { createDb, type Db } from '@hourmere/db'
 import { auditActor, writeAuditEvent } from '@hourmere/db/audit'
+import { admission, EntitlementDenied } from '@hourmere/db/entitlements'
 import { teamWriteTransaction } from '@hourmere/db/team-write'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { sql } from 'kysely'
@@ -20,6 +21,8 @@ function sourceCopy(replacement?: [string, string]): typeof service {
   }
   source = stripTypeScriptTypes(source.replace(/^import .*\n/gm, '')).replace(/\bexport /g, '')
   return new Function(
+    'admission',
+    'EntitlementDenied',
     'createHash',
     'randomBytes',
     'sql',
@@ -31,6 +34,8 @@ function sourceCopy(replacement?: [string, string]): typeof service {
     'teamWriteTransaction',
     `${source}; return {createScimToken,listScimTokens,rotateScimToken,revokeScimToken,authenticateScimToken}`,
   )(
+    admission,
+    EntitlementDenied,
     createHash,
     randomBytes,
     sql,

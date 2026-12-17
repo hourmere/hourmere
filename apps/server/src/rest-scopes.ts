@@ -247,7 +247,7 @@ export function installRestApiKeyScopes(
               description:
                 forbiddenDescription +
                 (policy?.authentication === 'key' || policy?.authentication === 'session_only'
-                  ? '. entitlement_denied: The organization lacks the requested feature or capacity (key).'
+                  ? `. entitlement_denied: The organization lacks the requested feature or capacity (key)${protectedByScope ? '' : '.'}`
                   : '') +
                 (protectedByScope
                   ? '. insufficient_scope: This API key does not allow this operation.'

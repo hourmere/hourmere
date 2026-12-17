@@ -12,6 +12,7 @@ import {
 import * as calendars from '@hourmere/calendars'
 import { createDb, type Db, importedBookingIds, isImportedBooking } from '@hourmere/db'
 import { auditActor, writeAuditEvent } from '@hourmere/db/audit'
+import { admission, entitlements, optionalAdmission } from '@hourmere/db/entitlements'
 import { recordTeamWriteOrganizationLock, teamWriteTransaction } from '@hourmere/db/team-write'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { createJobs } from '@hourmere/jobs'
@@ -37,6 +38,7 @@ import { latestBookingId } from '../../../packages/scheduling/src/booking-chain.
 import * as bookingPage from '../../../packages/scheduling/src/booking-page.ts'
 import * as changeDeadlines from '../../../packages/scheduling/src/change-deadlines.ts'
 import * as conferences from '../../../packages/scheduling/src/conferences.ts'
+import { publicEventAdmission } from '../../../packages/scheduling/src/event-admission.ts'
 import * as groupSeatAdmission from '../../../packages/scheduling/src/group-seat-admission.ts'
 import * as hosts from '../../../packages/scheduling/src/hosts.ts'
 import {
@@ -98,6 +100,10 @@ async function guestRoutesCopy(before: string, after: string): Promise<GuestRout
       recordTeamWriteOrganizationLock,
       teamWriteTransaction,
       parsePersistedApiKeyMetadata,
+      admission,
+      entitlements,
+      optionalAdmission,
+      publicEventAdmission,
       createHash,
       randomBytes,
       importedBookingIds,
