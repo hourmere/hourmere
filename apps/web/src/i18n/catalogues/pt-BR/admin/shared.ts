@@ -60,4 +60,7 @@ export const shared = {
     'A equipe atingiu o limite de convites. Resolva os convites pendentes antes de convidar mais pessoas.',
   // Account and team deletion
   Settings: 'Configurações',
+  // Custom booking domain
+  Retry: 'Tentar novamente',
+  Dismiss: 'Fechar',
 } as const

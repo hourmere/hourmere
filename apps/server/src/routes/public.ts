@@ -37,8 +37,10 @@ import {
   startPublicCheckout,
   WaitlistRateLimitError,
 } from '@hourmere/scheduling'
+import type { Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { routeBodyLimit } from '../body-limit.ts'
+import { frameHeader } from '../custom-domain-routing.ts'
 import { localeDescription } from '../i18n/locale-description.ts'
 import { ErrorBody, json, Question, type RouteModule } from '../openapi.ts'
 import {
@@ -65,6 +67,30 @@ import {
 } from './bookings.ts'
 import { PublicBranding } from './public-branding.ts'
 import { publicRoutingFormRoutes } from './public-routing-forms.ts'
+
+function bookingContext(c: Context, ctx: PublicContext): PublicContext {
+  return c.var.bookingBinding ? { ...ctx, bookingBinding: c.var.bookingBinding } : ctx
+}
+
+/** Read the event, availability or selected logo in the same snapshot as the grant. */
+function bookingRead<T>(c: Context, ctx: PublicContext, read: (ctx: PublicContext) => Promise<T>) {
+  const binding = c.var.bookingBinding
+  if (!binding) return read(ctx)
+  return ctx.db
+    .transaction()
+    .setIsolationLevel('repeatable read')
+    .setAccessMode('read only')
+    .execute(async (db) => {
+      await binding.validate(db, false)
+      const hide = ctx.hideBookingAttribution
+      return read({
+        ...ctx,
+        db,
+        bookingBinding: binding,
+        hideBookingAttribution: hide && ((id) => hide(id, db)),
+      })
+    })
+}
 
 /** Only creation can offer a continuation; manage, cancel and reschedule never do. */
 export const PublicBookingResult = BookingWithToken.extend({
@@ -830,13 +856,16 @@ export function publicRoutes({
       }),
       async (c) => {
         const { organizationId, hash } = c.req.valid('param')
-        const data = await getPublicBrandLogo(db, organizationId, hash)
+        const data = await bookingRead(c, ctx, ({ db }) =>
+          getPublicBrandLogo(db, organizationId, hash),
+        )
         return new Response(new Uint8Array(data), {
           headers: {
             'Content-Type': 'image/png',
             'X-Content-Type-Options': 'nosniff',
             'Content-Security-Policy': "default-src 'none'; sandbox",
             'Cache-Control': 'public, max-age=31536000, immutable',
+            Vary: frameHeader,
             'Content-Disposition': 'inline; filename="logo.png"',
           },
         })
@@ -920,7 +949,8 @@ export function publicRoutes({
             429: rateLimited,
           },
         }),
-        async (c) => c.json(await target.get(ctx, c.req.valid('param')), 200),
+        async (c) =>
+          c.json(await bookingRead(c, ctx, (page) => target.get(page, c.req.valid('param'))), 200),
       )
 
       app.openapi(
@@ -960,13 +990,15 @@ export function publicRoutes({
         }),
         async (c) => {
           const { start, end, durationMinutes, locationOptionId } = c.req.valid('query')
-          const slots = await target.slots(ctx, {
-            ...c.req.valid('param'),
-            start: Temporal.Instant.from(start),
-            end: Temporal.Instant.from(end),
-            durationMinutes,
-            locationOptionId,
-          })
+          const slots = await bookingRead(c, ctx, (page) =>
+            target.slots(page, {
+              ...c.req.valid('param'),
+              start: Temporal.Instant.from(start),
+              end: Temporal.Instant.from(end),
+              durationMinutes,
+              locationOptionId,
+            }),
+          )
           return c.json({ data: slots }, 200)
         },
       )
@@ -1005,10 +1037,12 @@ export function publicRoutes({
           },
         }),
         async (c) => {
-          const preview = await target.preview(ctx, {
-            ...c.req.valid('param'),
-            ...c.req.valid('json'),
-          })
+          const preview = await bookingRead(c, ctx, (page) =>
+            target.preview(page, {
+              ...c.req.valid('param'),
+              ...c.req.valid('json'),
+            }),
+          )
           return c.json(BookingSeriesPreview.parse(preview), 200)
         },
         (result, c) => {
@@ -1070,7 +1104,7 @@ export function publicRoutes({
               : undefined
           const result = BookingSeriesCreation.parse(
             await target.bookSeries(
-              ctx,
+              bookingContext(c, ctx),
               {
                 ...c.req.valid('param'),
                 ...c.req.valid('json'),
@@ -1134,7 +1168,12 @@ export function publicRoutes({
           async (c) => {
             if (!waitlistSecret) return c.json({ error: 'waitlist_unavailable' }, 409)
             if (!smtpConfigured) return c.json({ error: 'waitlist_smtp_not_configured' }, 409)
-            const context = { ...ctx, secret: waitlistSecret, publicUrl, trustedIp: c.var.clientIp }
+            const context = {
+              ...bookingContext(c, ctx),
+              secret: waitlistSecret,
+              publicUrl,
+              trustedIp: c.var.clientIp,
+            }
             const reference = { ...c.req.valid('param'), team: target.team }
             const body = c.req.valid('json')
             try {
@@ -1195,7 +1234,7 @@ export function publicRoutes({
         async (c) => {
           const body = c.req.valid('json')
           const { replayed, ...result } = await target.book(
-            ctx,
+            bookingContext(c, ctx),
             {
               ...c.req.valid('param'),
               start: Temporal.Instant.from(body.start),

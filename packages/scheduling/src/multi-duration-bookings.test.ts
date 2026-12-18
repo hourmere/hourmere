@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { expectKilled, guardCopy } from '../../../scripts/source-copy-guard.ts'
 import * as availability from './availability.ts'
+import * as bookingBinding from './booking-binding.ts'
 import { latestBookingId } from './booking-chain.ts'
 import * as bookingPage from './booking-page.ts'
 import {
@@ -135,6 +136,7 @@ function sourceCopy(...changes: Change[]): Api {
     sql,
     z,
     ...availability,
+    ...bookingBinding,
     ...bookingPage,
     latestBookingId,
     ...changeDeadlines,

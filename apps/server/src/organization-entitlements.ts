@@ -34,12 +34,17 @@ export class EntitlementError extends Error {}
 /** Resolve only the booking footer decision. No policy data crosses the public boundary. */
 export function bookingAttribution(db: Db, config: Config) {
   if (config.HOURMERE_DEPLOYMENT !== 'cloud') return undefined
-  return async (organizationId: string) => {
-    const read = await readEntitlementPolicy(db, organizationId)
+  return async (organizationId: string, connection = db) => {
+    const read = await readEntitlementPolicy(connection, organizationId)
     if (read.status === 'unknown' || read.policy.plan === null) return false
     try {
       // Attribution is independent of routing. Never run the routing namespace probe here.
-      const context = await organizationEntitlementContext(db, config, false, organizationId)
+      const context = await organizationEntitlementContext(
+        connection,
+        config,
+        false,
+        organizationId,
+      )
       const effective = resolveEntitlements(context, read.policy)
       return effective.status === 'known' && effective.features['branding.hideAttribution'] === true
     } catch {
