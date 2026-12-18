@@ -1,0 +1,100 @@
+{
+	# Keep certificate management automatic. Specify redirects ourselves so
+	# an arbitrary HTTP Host can never become a Location.
+	auto_https disable_redirects
+	servers {
+		strict_sni_host on
+	}
+	on_demand_tls {
+		ask http://app:9081/internal/tls/ask
+	}
+	log default {
+		level WARN
+		format filter {
+			# Free-form messages and issuer errors can contain SNI or the ask URL.
+			wrap json {
+				message_key ""
+			}
+			request>uri replace "REDACTED"
+			request>headers delete
+			request>host delete
+			request>tls delete
+			resp_headers delete
+			error delete
+			identifier delete
+			identifiers delete
+			subjects delete
+			server_name delete
+		}
+	}
+}
+
+(boundary) {
+	@invalid expression `!{http.request.orig_uri}.startsWith("/") || !{http.request.hostport}.matches("^[a-zA-Z0-9.-]+(:{args[0]})?$")`
+	respond @invalid 421
+	@private path /internal/tls/ask /internal/tls/ask/*
+	respond @private 403
+}
+
+(forward) {
+	header_up -Forwarded
+	header_up -X-Forwarded-Host
+	header_up -X-Forwarded-Port
+	header_up -X-Hourmere-Client-IP
+}
+
+(anonymous) {
+	import forward
+	header_up -Cookie
+	header_up -Authorization
+	header_up -X-Hourmere-Booking-Context
+	header_down -Set-Cookie
+}
+
+{$PUBLIC_URL} {
+	import boundary 443
+	reverse_proxy app:3000 {
+		import forward
+	}
+}
+
+https:// {
+	tls {
+		on_demand
+		issuer acme https://acme-v02.api.letsencrypt.org/directory
+	}
+	import boundary 443
+	reverse_proxy app:3000 {
+		import anonymous
+	}
+}
+
+http:// {
+	route {
+		import boundary 80
+		@main expression `"https://" + {host}.lowerAscii() == "{$PUBLIC_URL}".lowerAscii()`
+		redir @main {$PUBLIC_URL}{uri} 308
+
+		# Check the exact booking with the public router, never the TLS ask
+		# endpoint. Discard the entire response and any user-supplied query.
+		@booking {
+			method GET HEAD
+			vars_regexp {http.request.orig_uri} ^/(team/)?[a-zA-Z0-9-]+/[a-z0-9-]+([?].*)?$
+		}
+		header Cache-Control no-store
+		reverse_proxy @booking app:3000 {
+			import anonymous
+			method HEAD
+			header_up Host {host}
+			header_up X-Forwarded-Proto https
+			@approved status 200 302
+			handle_response @approved {
+				redir https://{host}{path}# 302
+			}
+			handle_response {
+				respond 421
+			}
+		}
+		respond 421
+	}
+}

@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -8,6 +9,7 @@ const root = new URL('../', import.meta.url)
 const base = readFileSync(new URL('docker-compose.yml', root), 'utf8')
 const proxy = readFileSync(new URL('docker-compose.proxy.yml', root), 'utf8')
 const worker = readFileSync(new URL('docker-compose.worker.yml', root), 'utf8')
+const edge = readFileSync(new URL('docker-compose.custom-domains.yml', root), 'utf8')
 const caddy = readFileSync(new URL('Caddyfile', root), 'utf8')
 const hasCompose = spawnSync('docker', ['compose', 'version'], { encoding: 'utf8' }).status === 0
 
@@ -28,7 +30,7 @@ interface Service {
 // Interpolate synthetic values in an isolated directory, never the operator's .env.
 // This uses Compose's real merge semantics; it needs the CLI, but no Docker daemon.
 function render(
-  overrides: ('proxy' | 'worker')[] = [],
+  overrides: ('proxy' | 'worker' | 'custom-domains')[] = [],
   env: Record<string, string> = {},
   proxySource = proxy,
 ) {
@@ -38,7 +40,10 @@ function render(
     const files = ['docker-compose.yml']
     for (const override of overrides) {
       const file = `docker-compose.${override}.yml`
-      writeFileSync(join(dir, file), override === 'proxy' ? proxySource : worker)
+      writeFileSync(
+        join(dir, file),
+        { proxy: proxySource, worker, 'custom-domains': edge }[override],
+      )
       files.push(file)
     }
     writeFileSync(
@@ -114,6 +119,48 @@ describe.skipIf(!hasCompose)('Caddy deployment (requires Compose CLI)', () => {
       )
     }
     verifyDigestLabel()
+  })
+
+  it('keeps single-host defaults and isolates the opt-in listener from the worker and host', () => {
+    const standard = render(['proxy']).services
+    expect(standard.app.environment.CUSTOM_DOMAINS_ENABLED).toBe('false')
+    expect(standard.app.environment.CUSTOM_DOMAINS_ASK_ADDRESS).toBeUndefined()
+    expect(standard.app.environment.CUSTOM_DOMAINS_PROXY_IP).toBeUndefined()
+    const { services } = render(['proxy', 'worker', 'custom-domains'], {
+      CUSTOM_DOMAINS_ENABLED: 'true',
+      CUSTOM_DOMAINS_TARGET: 'edge.example.test',
+      CUSTOM_DOMAINS_RESOLVERS: '10.0.0.1,10.0.0.2',
+      CUSTOM_DOMAINS_INGRESS_IPS: '192.0.2.2',
+      PROXY_SUBNET: '172.30.63.0/28',
+      PROXY_DYNAMIC_RANGE: '172.30.63.8/29',
+      PROXY_IP: '172.30.63.2',
+      CUSTOM_DOMAINS_ASK_ADDRESS: '172.30.63.3',
+      CUSTOM_DOMAINS_PROXY_IP: '172.30.63.9',
+      TRUSTED_PROXIES: '0.0.0.0/0',
+    })
+    const { app, worker, proxy, db } = services
+    expect(app.environment).toMatchObject({
+      CUSTOM_DOMAINS_ASK_ADDRESS: '172.30.63.3',
+      CUSTOM_DOMAINS_ASK_PORT: '9081',
+      CUSTOM_DOMAINS_PROXY_IP: '172.30.63.2',
+      TRUSTED_PROXIES: '172.30.63.2',
+    })
+    expect(app.networks.ingress?.ipv4_address).toBe(app.environment.CUSTOM_DOMAINS_ASK_ADDRESS)
+    expect(proxy.networks).toEqual({
+      ingress: { ipv4_address: app.environment.CUSTOM_DOMAINS_PROXY_IP },
+    })
+    expect(worker.environment.CUSTOM_DOMAINS_ASK_ADDRESS).toBeUndefined()
+    expect(worker.environment.CUSTOM_DOMAINS_PROXY_IP).toBeUndefined()
+    for (const key of ['ENABLED', 'TARGET', 'RESOLVERS', 'INGRESS_IPS']) {
+      const name = `CUSTOM_DOMAINS_${key}`
+      expect(worker.environment[name]).toBe(app.environment[name])
+    }
+    for (const service of [worker, db]) expect(Object.keys(service.networks)).toEqual(['default'])
+    for (const service of [app, worker, db]) expect(service.ports ?? []).toEqual([])
+    expect(proxy.ports).toEqual(standard.proxy.ports)
+    expect(proxy.volumes?.filter((v) => v.target !== '/etc/caddy/Caddyfile')).toEqual(
+      standard.proxy.volumes?.filter((v) => v.target !== '/etc/caddy/Caddyfile'),
+    )
   })
 
   it('keeps the plain deployment on loopback with an unpublished database', () => {
@@ -239,6 +286,12 @@ describe.skipIf(!hasCompose)('separate worker deployment (requires Compose CLI)'
       expect(services.app.environment.HOURMERE_ROLE).toBe('web')
       expect(services.worker.environment.HOURMERE_ROLE).toBe('worker')
     },
+  )
+})
+
+it('preserves every byte of the single-host Caddyfile, including its log filter', () => {
+  expect(createHash('sha256').update(caddy).digest('hex')).toBe(
+    '0277698e63e789a8911bf1a8f21a00206a918b55bc9587fe8e11cb748f60be75',
   )
 })
 

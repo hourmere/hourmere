@@ -3,7 +3,8 @@
 **Management, verification, TLS admission, host routing and custom-domain booking
 services are off by default.** Cloud Pro and Team
 include one custom hostname per organization ([plan decision](entitlements.md#which-organization-applies)).
-Public rollout still requires edge integration and the release exercise.
+The bundled edge is available for isolated rehearsals. Public rollout still
+requires the release exercise.
 No domain is enabled by this document.
 Code references use `9b186d639`. In references, `S/` means `apps/server/src/`,
 `W/` means `apps/web/src/` and `P/` means `packages/`.
@@ -73,7 +74,7 @@ are reserved automatically. The switch enables management, private TLS approval
 and booking pages for active bindings. TLS requires both the [verification worker
 configuration](#verification-worker-configuration) and [private listener
 settings](#private-tls-service-in-the-web-process). The proposed manual
-`POST …/verify` and edge setup remain pending.
+`POST …/verify` remains pending.
 Keep production traffic on main until all release prerequisites are met.
 
 `GET /api/v1/instance` exposes only the common `customDomainsEnabled` flag for this
@@ -275,15 +276,23 @@ plus persistent `/data` and `/config`. The separate worker has no ingress
 network (`docker-compose.worker.yml:7-27`). Cloud uses `https://hourmere.app`
 as main. Verify the live Cloud ingress against this reference before rollout.
 
-**Opt-in change.** Keep the exact main site and its ordinary automatic HTTPS.
+**Opt-in deployment.** Follow the [self-hosting instructions](https://hourmere.com/docs/self-hosting#custom-booking-domains)
+to append `docker-compose.custom-domains.yml` to the bundled HTTPS selection.
+It mounts `Caddyfile.custom-domains` in place of `Caddyfile`. The startup helper
+hashes the mounted file on every run. Keep the exact main site and its ordinary automatic HTTPS.
 Add a separate HTTPS catch-all with `tls { on_demand }`, explicit Let's Encrypt
 ACME issuer for customer names, global `on_demand_tls` pointing `ask` at a
 private listener, and `servers { strict_sni_host on }`. Validate the adapted
 configuration against these requirements. Preserve the log filter, proxy trust and
-volume mounts. Keep the default single-host installation unchanged. Select an
-opt-in config through Compose and extend the digest helper to hash the file
-actually mounted (`scripts/compose-up.sh:9-23`). Never generate a site block
+volume mounts. Keep the default single-host installation unchanged. Never generate a site block
 from tenant input. A custom reverse proxy must provide the same boundaries.
+
+Run `node scripts/custom-domain-edge.integration.ts` on a Docker test host with
+the repository dependencies and cached `hourmere:local` and `caddy:2.11-alpine`
+images. The isolated Compose project publishes no ports. It validates the real
+file offline, then uses internal issuers, the real private listener with fake
+admission decisions and a synthetic public upstream. It recreates the proxy
+and verifies cold load and renewal against the same test CA.
 
 * Use a dedicated unpublished listener such as `app:9081` on ingress. Authorize
   only the exact proxy socket peer, with network isolation and mTLS across hosts.

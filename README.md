@@ -171,12 +171,24 @@ published yet**; Compose builds the checked-out source. Application and job migr
 automatically (`AUTO_MIGRATE=true`). Open `/sign-in` and claim the first account immediately;
 `SIGNUP=first-user` restricts later registration as described below.
 
-Use `./scripts/compose-up.sh` for starts and upgrades. It hashes the current host `Caddyfile`
+Use `./scripts/compose-up.sh` for starts and upgrades. It hashes the selected host file (normally `Caddyfile`)
 on each run and makes Compose recreate only the proxy when that content changes, including
-operator edits. This briefly interrupts HTTPS while Caddy restarts. Keep editing the root
-`Caddyfile`; retain its global log filter that removes request URIs and request/response
+operator edits. This briefly interrupts HTTPS while Caddy restarts. Edit the selected file
+in the repository root and retain its global log filter that removes request URIs and request/response
 headers. Review upstream changes alongside customizations before starting the new revision.
 Direct `docker compose up` bypasses this digest update.
+
+**Custom booking domains are off by default.** Keep `CUSTOM_DOMAINS_ENABLED=false`
+in production. For an [isolated rehearsal](https://hourmere.com/docs/self-hosting#custom-booking-domains),
+append `docker-compose.custom-domains.yml` to the bundled HTTPS selection. It mounts
+`Caddyfile.custom-domains` and keeps TLS approval private. Preserve both Caddy volumes
+and back up both host files before switching.
+
+**自定义预约域名默认关闭。** 生产环境请保持 `CUSTOM_DOMAINS_ENABLED=false`。
+仅在[隔离演练](https://hourmere.com/docs/self-hosting#custom-booking-domains)中，
+将 `docker-compose.custom-domains.yml` 追加到内置 HTTPS 配置末尾。
+启动脚本会计算实际挂载的 `Caddyfile.custom-domains` 的摘要。请勿公开 TLS 审批端口，
+切换前备份两个配置文件并保留 Caddy 的两个数据卷。
 
 Select `plain` for an existing proxy or an explicitly acknowledged private loopback trial.
 It keeps the app on `127.0.0.1:3000` and PostgreSQL unpublished. For your own proxy, set its
