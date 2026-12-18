@@ -14,6 +14,26 @@ const cloud = {
 }
 
 describe('Cloud deployment profile', () => {
+  it.each(['web', 'worker', 'all'])(
+    'separates template editing from notes on %s',
+    (HOURMERE_ROLE) => {
+      for (const flag of [undefined, '', 'false', 'true']) {
+        const env = { ...cloud, HOURMERE_ROLE, CLOUD_WORKFLOW_TEMPLATES_ENABLED: flag }
+        expect(loadConfig(env)).toMatchObject({
+          CLOUD_WORKFLOW_TEMPLATES_ENABLED: flag === 'true',
+          FOLLOW_UP_HOST_NOTES_ENABLED: false,
+        })
+        expect(() => loadConfig({ ...env, FOLLOW_UP_HOST_NOTES_ENABLED: 'true' })).toThrow(
+          'FOLLOW_UP_HOST_NOTES_ENABLED',
+        )
+      }
+      for (const flag of ['TRUE', '1', 'on', ' true '])
+        expect(() =>
+          loadConfig({ ...cloud, HOURMERE_ROLE, CLOUD_WORKFLOW_TEMPLATES_ENABLED: flag }),
+        ).toThrow('CLOUD_WORKFLOW_TEMPLATES_ENABLED')
+    },
+  )
+
   it.each(['free', 'pro', 'team'])('accepts the operator-selected %s plan', (plan) => {
     const config = loadConfig({
       ...cloud,
@@ -80,6 +100,7 @@ describe('Cloud deployment profile', () => {
       ...base,
       HOURMERE_DEPLOYMENT: mode,
       CLOUD_DEFAULT_PLAN: 'unknown',
+      CLOUD_WORKFLOW_TEMPLATES_ENABLED: 'ignored',
       CUSTOM_ROLES_ENABLED: 'true',
       PAID_BOOKINGS_ENABLED: 'true',
       WEBHOOK_PRIVATE_TARGETS: '10.0.0.1:443',
@@ -89,6 +110,7 @@ describe('Cloud deployment profile', () => {
     expect(config.CLOUD_DEFAULT_PLAN).toBeUndefined()
     expect(config).toMatchObject({
       HOURMERE_DEPLOYMENT: 'self-hosted',
+      CLOUD_WORKFLOW_TEMPLATES_ENABLED: false,
       signup: { mode: 'first-user' },
       FOLLOW_UP_HOST_NOTES_ENABLED: true,
       PAID_BOOKINGS_ENABLED: true,

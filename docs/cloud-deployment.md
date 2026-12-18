@@ -19,11 +19,30 @@ feature settings.
 | `SMS_PROVIDER` | Empty | Leave Twilio credentials, senders and SMS hash key unset, including file inputs. |
 | `CUSTOM_ROLES_ENABLED` | Unset or `false` | A mistaken opt-in is rejected. This variable cannot enable custom roles. |
 | `FOLLOW_UP_HOST_NOTES_ENABLED` | Explicitly `false` | The self-hosted default allows notes. |
+| `CLOUD_WORKFLOW_TEMPLATES_ENABLED` | Leave unset, empty or `false` | Only literal `true` opts into the editor pilot. Other values fail Cloud startup. |
 | `CALENDAR_REPLIES_ENABLED`, `CALENDAR_REPLY_RSVP_TRUE` | Both `false` | Keep reply ingress and RSVP requests off until the hourmere.app receive path passes acceptance and the startup checks are revised. Leave ingress settings unset. |
 
 Empty means unset or the empty string. Startup also requires the database master
 switch `custom_role_master_policy.enabled` to be false and rejects the in-process
 `customRolesEnabled` test option. Custom role management and renewal stay disabled.
+
+## Workflow template editor
+
+Stop old writers and workers. Apply migration `0222` with both host text switches
+off. The migration creates no pilot approvals. Keep the editor off in production
+pending [sender and abuse-control acceptance](host-text-safety.md). For isolated
+testing use the same setting on `web`, `worker` and `all`. The editor requires
+workflows, explicit Pro or Team assignment, both effective features and a private
+`host_mail_scopes` organization entry with `pilot_approved` set. A global or
+organization suspension takes precedence. There is no tenant control for this
+approval. A plan assignment or an upgrade cannot grant approval by itself.
+
+Check discovery as an authorized member and preview a booker-only draft. Even
+with the editor enabled, **Cloud workers always send built-in workflow email**.
+Keep `FOLLOW_UP_HOST_NOTES_ENABLED=false`. To close the editor, turn its switch
+off on all roles and recreate them together. Preserve safety state, blocks and
+usage. On restore, follow [the Cloud reconciliation steps](deletion-operator.md#restore-cloud-template-safety)
+before reopening traffic. Self-hosted installations ignore the Cloud switch.
 
 ## Production environment
 

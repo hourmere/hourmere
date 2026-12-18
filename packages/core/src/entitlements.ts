@@ -158,6 +158,9 @@ export function resolveEntitlements(
       overrides[key] !== false
   }
 
+  // Unassigned Cloud spaces retain legacy workflows, never custom mail.
+  if (cloud && (!plan || !features.workflows)) features['mail.templates'] = false
+
   const limits: EffectiveEntitlements['limits'] = { ...defaults }
   for (const key of Object.keys(maxima) as LimitKey[]) {
     const ceiling = context.limits?.[key] ?? defaults[key]

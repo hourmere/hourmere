@@ -116,6 +116,7 @@ export {
   WorkflowRunHistoryEntrySchema,
   type WorkflowView,
 } from './reads.ts'
+export { workflowTemplateScope } from './template-policy.ts'
 export {
   type WorkflowBookingInstants,
   type WorkflowCaptureSkipReason,

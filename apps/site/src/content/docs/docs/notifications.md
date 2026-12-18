@@ -144,6 +144,11 @@ consent and complaints are reviewed and implemented, in addition to the shared l
 above. There is no automatic hosted-mode detection; attribution URLs do not
 select this policy. See [configuration](/docs/configuration#email-and-registration).
 
+The separate Cloud workflow editor pilot lets approved [Pro and Team spaces](/docs/cloud-plans)
+save and preview custom email for the booker only. It requires no opt-in during
+booking. **Sent workflow messages still use built-in copy**, even after enabling
+a workflow. Self-hosted workflow text continues to follow the host-notes setting.
+
 ## Meeting poll deadlines
 
 While voting is open, a host invitee or verified public-link voter who has yet to vote

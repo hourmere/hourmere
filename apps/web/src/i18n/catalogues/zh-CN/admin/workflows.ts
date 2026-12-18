@@ -147,4 +147,12 @@ export const workflows = {
   'Email exceeded the size limit': '邮件内容超过大小限制',
   'Workflow was disabled': '工作流当时已禁用',
   'Workflows were disabled on this instance': '此实例当时已禁用工作流',
+  // Cloud workflow templates
+  'We could not verify whether custom email text is available.':
+    '暂时无法确认能否使用自定义邮件内容。',
+  'Custom email text is unavailable in this space.': '当前空间无法使用自定义邮件内容。',
+  'You can save and preview custom text. Sent emails still use built-in text.':
+    '可以保存和预览自定义内容。实际发送的邮件仍使用内置模板。',
+  'Select only the booker to use custom text, or remove all translations.':
+    '如需使用自定义内容，请仅选择预约者作为收件人。也可以移除所有译文。',
 } as const

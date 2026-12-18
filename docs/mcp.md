@@ -810,6 +810,16 @@ Non-host team administrators must use a browser session. See the
 [no-show guide](https://hourmere.com/docs/no-shows) for marker behavior and key scopes.
 
 
+For Cloud custom email, check both `workflows` and `mail.templates` with
+`get_organization_entitlements` in the key's space. Only approved Pro or Team
+spaces can save or preview custom copy, with `recipients: ["booker"]`. Cloud sends
+built-in copy even when the synthetic preview shows custom text. Omit `content`
+from a replacement email action to remove it. Follow-up notes stay disabled.
+
+中文：Cloud 自定义邮件须在密钥所属空间查询 `workflows` 和 `mail.templates` 两项权益。
+仅限获准试点的 Pro 或 Team 空间，且收件人只能是预约者。预览可显示自定义文案，
+实际发送仍使用内置文案。替换邮件动作时省略 `content` 可移除自定义文案。
+
 `update_workflow` / `workflows update` requires `full` scope and accepts `id`,
 `expectedRevision` and changed definition fields. REST uses `PATCH /api/v1/workflows/{id}`
 with the same body except `id`. Omitted fields are preserved; supplied arrays replace their

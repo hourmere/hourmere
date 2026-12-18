@@ -60,6 +60,9 @@ requested refunds in the failed state for manual reconciliation. Verify the
 merchant, original charge and refund history before any further payment action.
 Replay is safe to repeat.
 
+For a Cloud restore, also follow [Restore Cloud template safety](deletion-operator.md#restore-cloud-template-safety)
+with the Cloud profile and migration 0222 or later.
+
 Keep the existing rotation (seven daily and four weekly copies on Cloud).
 Inventory actual dump, snapshot, replica, archive and point-in-time recovery
 ages. Confirm each affected copy expires within 720 hours of live completion

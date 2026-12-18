@@ -114,3 +114,27 @@ in a restricted drill record. Use synthetic accounts and isolate outbound traffi
    Repeat replay to check idempotence. Check provider and payment outcomes
    before admitting traffic. Retire each exclusion and its replicas only
    after the last affected copy has verifiably expired.
+
+## Restore Cloud template safety
+
+Use the original `HOURMERE_DEPLOYMENT=cloud` profile, apply migration 0222
+and keep `CLOUD_WORKFLOW_TEMPLATES_ENABLED=false` during restore. After the
+operator verifies the complete receipt inventory, replay suspends custom
+workflow mail across the instance. It advances the safety generation and
+records the transition in the restricted journal before processing any
+exclusion. A failed purge leaves that stop in place. Repeating replay while
+suspended preserves the generation. Self-hosted replay skips this step.
+
+Account purge invalidates approvals involving the account in surviving
+teams. Their mailbox blocks and booking counts remain. Organization purge
+removes that organization's controls, blocks and identity links. Keyed
+charges continue to count until their usual limits expire.
+
+The exclusion inventory cannot reconstruct blocks, reports, charges or
+provider outcomes recorded after a snapshot. Keep custom mail stopped on
+every restore, including restores without deletion exclusions. Reconcile
+these records, suppressions and all stops against separately protected
+current evidence. If any evidence is missing, keep the stop in place.
+Restored activations must never authorize delivery. Explicit operator
+release and fresh activation are required for future bookings. This release
+only sends built-in Cloud workflow copy and offers no release command.

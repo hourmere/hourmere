@@ -459,6 +459,12 @@ notes with `FOLLOW_UP_HOST_NOTES_ENABLED=false` (self-hosting default: `true`). 
 web and worker identically. Hourmere Cloud must explicitly set this to `false` until
 reviewed host-text abuse controls are implemented. See [notification settings and host-note policy](https://hourmere.com/docs/notifications#configure-reminders-and-follow-ups).
 
+Cloud operators should also leave `CLOUD_WORKFLOW_TEMPLATES_ENABLED=false`. This
+separate pilot setting allows approved Pro and Team spaces to save and preview
+booker-only workflow email. Cloud still sends built-in copy. Self-hosted workflow
+templates continue to follow the host-notes setting. See the
+[deployment guide](docs/cloud-deployment.md#workflow-template-editor).
+
 Organization owners can view first-party [booking activity](https://hourmere.com/docs/analytics) at
 `/app/analytics`: daily creations, reschedules and actual cancellations, without visitor
 tracking or attendee details.

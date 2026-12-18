@@ -64,7 +64,11 @@ describe.skipIf(!serverUrl)('organization automation entitlements', () => {
       { user, role: 'owner' },
       { user: member, role: 'member' },
     ])
-    const ctx = { ...testContext(db, team.as(user), () => now), workflowsEnabled: true }
+    const ctx = {
+      ...testContext(db, team.as(user), () => now),
+      workflowsEnabled: true,
+      workflowTemplates: { mode: 'cloud' as const, enabled: true },
+    }
     const unauthorized = { ...ctx, principal: team.as(member) }
     const eventTypeId = await createFixtures(db).eventType(team.id, null, {
       hosts: [{ userId: user.id }],
@@ -135,7 +139,9 @@ describe.skipIf(!serverUrl)('organization automation entitlements', () => {
   it('keeps legacy automation for unassigned Cloud and ignores plan rows when self-hosted', async () => {
     const { ctx, request, id } = await fixture()
     const body = { ...request(), actions: [custom] }
-    const first = await createWorkflow(ctx, body)
+    await expect(createWorkflow(ctx, body)).rejects.toMatchObject(denied('mail.templates'))
+    const builtin = request()
+    const first = await createWorkflow(ctx, builtin)
     await db
       .insertInto('organization_entitlements')
       .values({
@@ -144,8 +150,8 @@ describe.skipIf(!serverUrl)('organization automation entitlements', () => {
         overrides: { webhooks: false, slack: false, workflows: false },
       })
       .execute()
-    const local = { ...ctx, db: createDb(owned.pool) }
-    expect(await createWorkflow(local, body)).toEqual(first)
+    const local = { ...ctx, db: createDb(owned.pool), workflowTemplates: undefined }
+    expect(await createWorkflow(local, builtin)).toEqual(first)
     await expect(
       createWorkflow(local, { ...body, idempotencyKey: randomUUID() }),
     ).resolves.toMatchObject({ enabled: true })

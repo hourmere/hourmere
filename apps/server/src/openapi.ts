@@ -129,7 +129,7 @@ export function serviceContext(
   }
 }
 
-type ErrorStatus = 400 | 403 | 404 | 409
+type ErrorStatus = 400 | 403 | 404 | 409 | 503
 
 /**
  * Documents an authenticated route's error responses, all with the Error shape: the given

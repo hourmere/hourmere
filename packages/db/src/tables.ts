@@ -1078,6 +1078,107 @@ export interface GroupSlots {
   zoom_connection_id: string | null;
 }
 
+export interface HostMailAttempts {
+  attempted_at: Generated<Timestamp>;
+  claim_id: string;
+  correlation_hash: Buffer | null;
+  id: Generated<string>;
+  outcome: Generated<string>;
+  scope_id: string;
+}
+
+export interface HostMailBlocks {
+  blocked_at: Generated<Timestamp>;
+  mailbox_hash: Buffer;
+  organization_id: string;
+}
+
+export interface HostMailCaptures {
+  activation_id: string;
+  booking_id: string;
+  enrollment_id: string;
+  instance_generation: number;
+  organization_generation: number;
+  organization_id: string;
+  revision: number;
+  workflow_id: string;
+}
+
+export interface HostMailChainCounts {
+  deliveries: Generated<number>;
+  mailbox_hash: Buffer;
+  organization_id: string;
+  root_booking_id: string;
+}
+
+export interface HostMailCharges {
+  activator_hash: Buffer;
+  author_hash: Buffer;
+  charged_at: Generated<Timestamp>;
+  claim_id: string;
+  mailbox_hash: Buffer;
+  organization_id: string | null;
+  scope_id: string;
+}
+
+export interface HostMailFeedback {
+  attempt_id: string | null;
+  correlation_hash: Buffer | null;
+  provider_event_id: string;
+  received_at: Generated<Timestamp>;
+  scope_id: string | null;
+}
+
+export interface HostMailJournal {
+  actor: Generated<string>;
+  affected: number | null;
+  event: string;
+  evidence_id: string | null;
+  generation: number | null;
+  id: Generated<string>;
+  occurred_at: Generated<Timestamp>;
+  reason: string | null;
+  scope_id: string;
+  suspended: boolean | null;
+  was_suspended: boolean | null;
+}
+
+export interface HostMailProvenance {
+  activated_at: Timestamp | null;
+  activation_id: string | null;
+  activator_user_id: string | null;
+  author_user_id: string;
+  instance_generation: number | null;
+  organization_generation: number | null;
+  organization_id: string;
+  revision: number;
+  workflow_id: string;
+}
+
+export interface HostMailReports {
+  claim_id: string;
+  reported_at: Generated<Timestamp>;
+  scope_id: string;
+}
+
+export interface HostMailScopes {
+  changed_at: Generated<Timestamp>;
+  generation: Generated<number>;
+  id: Generated<string>;
+  organization_id: string | null;
+  pilot_approved: Generated<boolean>;
+  suspended: Generated<boolean>;
+}
+
+export interface HostMailTokens {
+  claim_id: string;
+  issued_at: Generated<Timestamp>;
+  purpose: string;
+  scope_id: string;
+  token_hash: Buffer;
+  used_at: Timestamp | null;
+}
+
 export interface ImportItems {
   contract_version: number;
   deleted_at: Timestamp | null;
@@ -2372,6 +2473,17 @@ export interface DB {
   group_slot_host_mail_receipts: GroupSlotHostMailReceipts;
   group_slot_host_messages: GroupSlotHostMessages;
   group_slots: GroupSlots;
+  host_mail_attempts: HostMailAttempts;
+  host_mail_blocks: HostMailBlocks;
+  host_mail_captures: HostMailCaptures;
+  host_mail_chain_counts: HostMailChainCounts;
+  host_mail_charges: HostMailCharges;
+  host_mail_feedback: HostMailFeedback;
+  host_mail_journal: HostMailJournal;
+  host_mail_provenance: HostMailProvenance;
+  host_mail_reports: HostMailReports;
+  host_mail_scopes: HostMailScopes;
+  host_mail_tokens: HostMailTokens;
   import_items: ImportItems;
   import_sources: ImportSources;
   invitation_deliveries: InvitationDeliveries;

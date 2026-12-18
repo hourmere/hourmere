@@ -58,6 +58,32 @@ const enabled = {
 }
 
 describe('Workflow lifecycle', () => {
+  it('blocks custom activation on unknown access but preserves disable and delete', async () => {
+    const custom = {
+      ...workflow,
+      actions: [
+        {
+          type: 'email',
+          recipients: ['booker'],
+          content: { en: { subject: 'Test', body: 'Body' } },
+        },
+      ],
+    } satisfies Schemas['Workflow']
+    const active = { ...custom, id: teamWorkflow.id, name: 'Active workflow', enabled: true }
+    fakeApi({ ...signedIn, ...enabled, [list]: () => page([custom, active]) })
+    renderApp(PATHS.workflows)
+    const activate = await screen.findByRole<HTMLButtonElement>('button', {
+      name: `Enable ${custom.name}`,
+    })
+    expect(activate.disabled).toBe(true)
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: `Disable ${active.name}` }).disabled,
+    ).toBe(false)
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: `Delete ${custom.name}` }).disabled,
+    ).toBe(false)
+  })
+
   it('explains a downgrade while keeping authorized cleanup available and forgets stale hints offline', async () => {
     let offline = false
     fakeApi({

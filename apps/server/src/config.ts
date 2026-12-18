@@ -27,6 +27,7 @@ const cloudProfile = z.object({
   SIGNUP: z.literal('open'),
   SIGNUP_ALLOWED_DOMAINS: cloudEmpty,
   FOLLOW_UP_HOST_NOTES_ENABLED: z.literal('false'),
+  CLOUD_WORKFLOW_TEMPLATES_ENABLED: optional(z.enum(['true', 'false'])),
   WEBHOOK_PRIVATE_TARGETS: cloudEmpty,
   SSO_PRIVATE_TARGETS: cloudEmpty,
   CALDAV_PRIVATE_TARGETS: cloudEmpty,
@@ -890,6 +891,7 @@ export type Config = Omit<
 > & {
   PUBLIC_URL: string
   CLOUD_DEFAULT_PLAN?: EntitlementPlan
+  CLOUD_WORKFLOW_TEMPLATES_ENABLED: boolean
   trustedProxies: string[]
   signup: SignupPolicy
   /** HTTP_*_TIMEOUT, in milliseconds. */
@@ -932,6 +934,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   } = c
   return {
     ...rest,
+    CLOUD_WORKFLOW_TEMPLATES_ENABLED: cloud?.data.CLOUD_WORKFLOW_TEMPLATES_ENABLED === 'true',
     ...(cloud && { CLOUD_DEFAULT_PLAN: cloud.data.CLOUD_DEFAULT_PLAN }),
     trustedProxies: TRUSTED_PROXIES ?? [],
     signup: { mode: SIGNUP, allowedDomains: SIGNUP_ALLOWED_DOMAINS ?? [] },

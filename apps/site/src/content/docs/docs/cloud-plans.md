@@ -18,10 +18,10 @@ page always uses the plan of the space that owns the event.
 - **Team** includes Pro features and adds multiple members, round robin, collective
   scheduling and team analytics. The shared budget is 600 requests per minute.
 
-**Custom domains and custom email templates are planned for Pro and Team but are
-unavailable in Cloud v1.** Custom domains need support for serving booking pages on
-your domain. Email templates need abuse controls for text written by hosts.
-Built-in workflow emails remain available.
+Custom domains are planned for Pro and Team. The custom workflow email editor
+is off by default. Approved Pro and Team spaces can save and preview custom text
+when the booker is the only recipient. **Cloud still sends built-in workflow
+emails**, even if you enable a custom workflow. Follow-up host notes stay off.
 
 Personal spaces stay single-owner even on Team. Personal analytics are available on
 every plan. Adding seats for invitees to a group event does not add team members.
@@ -63,8 +63,9 @@ unknown. A null plan uses the installation’s settings without a Cloud tier.
 - **Pro** 包含 Free 的功能，仍限一名成员。预约页及嵌入页会隐藏上述署名，API 和 MCP 每分钟共用 600 次请求额度。
 - **Team** 包含 Pro 的功能，另外支持多名成员、轮询分配、集体会议和团队分析。API 和 MCP 每分钟共用 600 次请求额度。
 
-**自定义域名和自定义邮件模板属于 Pro 和 Team 的规划功能，Cloud v1 暂不提供。**
-自定义域名还需支持通过你的域名提供预约页。邮件模板还需完善对主持人自填文字的滥用防护。内置工作流邮件仍可使用。
+自定义域名属于 Pro 和 Team 的规划功能。自定义工作流邮件编辑器默认关闭。
+获准试点的 Pro 和 Team 空间可保存和预览仅发给预约者的自定义文案。
+**即使启用自定义工作流，Cloud 实际发送的邮件仍使用内置文案。** 跟进邮件的主持人备注继续关闭。
 
 个人空间始终只有所有者一人，所有套餐都支持个人分析。团体活动的参与者名额不占用团队成员名额。
 集成服务仍需相应的账号连接和实例配置。

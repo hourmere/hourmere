@@ -97,7 +97,12 @@ describe('entitlement catalogue v1', () => {
     { plan: 'team', features: team, members: 100, budget: 600 },
     {
       plan: null,
-      features: { ...team, 'branding.hideAttribution': false, 'domain.custom': false },
+      features: {
+        ...team,
+        'branding.hideAttribution': false,
+        'domain.custom': false,
+        'mail.templates': false,
+      },
       members: 100,
       budget: null,
     },

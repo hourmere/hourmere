@@ -29,6 +29,7 @@ export {
   recordCalendarReplyReceipt,
 } from './calendar-reply-spool.ts'
 export { bookingDispatchBlocked } from './deletion-dispatch.ts'
+export { purgeHostMailEvidence } from './host-mail-retention.ts'
 export { importedBookingCondition } from './imported-booking-condition.ts'
 export { importedBookingIds, isImportedBooking } from './imported-bookings.ts'
 export {

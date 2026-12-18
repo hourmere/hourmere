@@ -46,7 +46,7 @@ import { workflowsEnabledGuard, workflowsGuard, workflowUpdateGuard } from '../w
 
 /** Shown on every workflow operation, in OpenAPI and MCP discovery alike. */
 export const WORKFLOWS_AVAILABILITY =
-  'Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available.'
+  'Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Cloud custom email requires an approved Pro or Team space with workflows and mail.templates enabled, and only the booker as recipient. Synthetic preview can show custom copy. Cloud delivery still uses built-in messages.'
 
 const triggerTypes = (option: 'delayMinutes' | 'offsetMinutes') =>
   WorkflowTriggerSchema.options
@@ -133,7 +133,7 @@ const WorkflowAction = z
         .optional()
         .openapi({
           description:
-            'Custom subject and body per locale; other locales use the built-in template',
+            'Custom subject and body per locale. Cloud accepts booker-only drafts and previews in approved spaces. Cloud sends built-in copy.',
         }),
     }),
     z.object({ type: z.literal('webhook'), webhookId: z.uuid() }),
@@ -262,6 +262,7 @@ export function workflowRoutes({
   db,
   followUpHostNotesEnabled,
   workflowRunCursorSecret,
+  workflowTemplates,
   workflowsEnabled,
 }: {
   db: Db
@@ -300,6 +301,7 @@ export function workflowRoutes({
     db,
     principal,
     followUpHostNotesEnabled,
+    workflowTemplates,
     workflowsEnabled,
     prepareOrganizationWrite: async (trx: Db) => {
       await organizationContextWriteLock(principal)(trx)
@@ -354,7 +356,8 @@ export function workflowRoutes({
           },
           ...errorResponses({
             400: 'invalid_request or invalid_workflow',
-            403: 'insufficient_scope or cross-origin session write',
+            403: 'insufficient_scope, cross-origin session write or entitlement_denied with the denied key',
+            503: 'service_unavailable when policy cannot be verified',
             404: 'workflows_disabled or workflow_not_found',
             409: 'idempotency_key_reused, workflow_limit_reached or organization_context_changed',
           }),
@@ -393,7 +396,8 @@ export function workflowRoutes({
           200: { description: 'Synthetic workflow preview', content: json(WorkflowPreview) },
           ...errorResponses({
             400: 'invalid_request, invalid_workflow or render_limit',
-            403: 'insufficient_scope or cross-origin session write',
+            403: 'insufficient_scope, cross-origin session write or entitlement_denied with the denied key',
+            503: 'service_unavailable when policy cannot be verified',
             404: 'workflows_disabled or workflow_not_found',
             409: 'organization_context_changed',
           }),
@@ -433,7 +437,8 @@ export function workflowRoutes({
           200: { description: 'Updated workflow', content: json(Workflow) },
           ...errorResponses({
             400: 'invalid_request or invalid_workflow',
-            403: 'insufficient_scope or cross-origin session write',
+            403: 'insufficient_scope, cross-origin session write or entitlement_denied with the denied key',
+            503: 'service_unavailable when policy cannot be verified',
             404: 'workflows_disabled or workflow_not_found',
             409: 'workflow_revision_conflict, workflow_limit_reached or organization_context_changed',
           }),

@@ -78,6 +78,7 @@ export async function captureBookingWorkflows(
   now: Temporal.Instant,
   secret: string,
   audit: WorkflowAuditPort = workflowAuditPort,
+  settings: WorkflowSettings = {},
 ): Promise<void> {
   if (!trx.isTransaction) throw new Error('Workflow capture needs the booking transaction')
   if (event.type !== 'created' && event.type !== 'rescheduled' && event.type !== 'cancelled') return
@@ -367,6 +368,36 @@ export async function captureBookingWorkflows(
     if (reason) continue
     const action = definition.actions[0]
     if (action?.type !== 'email') continue
+    // A new timer may snapshot a current approval. Replaying an enrollment,
+    // carrying a timer or changing a plan cannot add one later. This evidence
+    // does not enable delivery: Cloud workers still use only built-in copy.
+    if (
+      settings.workflowTemplates?.mode === 'cloud' &&
+      settings.workflowTemplates.enabled &&
+      policy?.features['mail.templates'] &&
+      event.type === 'created' &&
+      !event.series &&
+      timer &&
+      action.content &&
+      action.recipients.length === 1 &&
+      action.recipients[0] === 'booker'
+    ) {
+      await sql`
+        insert into host_mail_captures
+          (enrollment_id, organization_id, booking_id, workflow_id, revision, activation_id,
+           instance_generation, organization_generation)
+        select ${enrollment.id}, p.organization_id, ${booking.id}, p.workflow_id, p.revision,
+               p.activation_id, p.instance_generation, p.organization_generation
+        from host_mail_provenance p
+        join host_mail_scopes org on org.organization_id = p.organization_id
+          and org.generation = p.organization_generation and org.pilot_approved and not org.suspended
+        join host_mail_scopes instance on instance.organization_id is null
+          and instance.generation = p.instance_generation and not instance.suspended
+        where p.organization_id = ${booking.organization_id} and p.workflow_id = ${row.id}
+          and p.revision = ${capturedRevision} and p.activation_id is not null
+        for share of p, org, instance
+      `.execute(trx)
+    }
     const seen = new Set<string>()
     for (const recipient of recipients.filter((r) => action.recipients.includes(r.kind))) {
       const hash = workflowRecipientHash(recipient.email, secret)
@@ -413,9 +444,10 @@ export async function captureCreatedWorkflows(
   now: Temporal.Instant,
   secret: string,
   audit?: WorkflowAuditPort,
+  settings: WorkflowSettings = {},
 ): Promise<void> {
   if (event.type !== 'created') return
-  await captureBookingWorkflows(trx, event, now, secret, audit)
+  await captureBookingWorkflows(trx, event, now, secret, audit, settings)
 }
 
 function guardedCapture(capture: typeof captureBookingWorkflows) {
@@ -427,7 +459,8 @@ function guardedCapture(capture: typeof captureBookingWorkflows) {
       secret: string,
       settings: WorkflowSettings = {},
     ) => {
-      if (workflowsEnabled(settings)) await capture(trx, event, now, secret, workflowAuditPort)
+      if (workflowsEnabled(settings))
+        await capture(trx, event, now, secret, workflowAuditPort, settings)
     },
   )
 }

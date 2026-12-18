@@ -25,12 +25,17 @@ import {
   workflowRunWindow,
 } from './dispatcher.ts'
 import { renderWorkflowEmail, type WorkflowEmailAction, type WorkflowEmailInput } from './email.ts'
+import type { WorkflowSettings } from './operator-settings.ts'
 import { templatePlaceholders } from './variables.ts'
 
-interface WorkflowEmailMarkerContext extends WorkflowDispatchContext {
+interface WorkflowEmailMarkerContext extends WorkflowDispatchContext, WorkflowSettings {
   budget: WorkflowMailLimits & { secret: string }
   followUpHostNotesEnabled: () => boolean
   scimResourcesEnabled?: boolean
+}
+
+function deliveryTextEnabled(ctx: WorkflowEmailMarkerContext) {
+  return ctx.workflowTemplates?.mode !== 'cloud' && ctx.followUpHostNotesEnabled()
 }
 
 type RecipientSkip = 'budget_suppressed' | 'existing_notification' | 'render_limit'
@@ -102,7 +107,7 @@ async function workflowEmailInput(
   recipient: Awaited<ReturnType<typeof liveEmailAudience>>[number],
 ): Promise<WorkflowEmailInput> {
   const locale = interfaceLanguage(recipient.locale)
-  let hostTextEnabled = ctx.followUpHostNotesEnabled()
+  let hostTextEnabled = deliveryTextEnabled(ctx)
   const custom = hostTextEnabled && locale ? action.content?.[locale] : undefined
   const usesPublicPath =
     custom &&
@@ -112,7 +117,7 @@ async function workflowEmailInput(
   let publicPath: string | undefined
   if (usesPublicPath) {
     publicPath = await findPublicBookingPath(trx, eventType.id, ctx.scimResourcesEnabled === true)
-    hostTextEnabled = ctx.followUpHostNotesEnabled()
+    hostTextEnabled = deliveryTextEnabled(ctx)
   }
   const personal = eventType.owner_user_id !== null
   const eventScoped = captured.scope.type === 'event_type'
@@ -300,7 +305,7 @@ export async function markWorkflowEmailAttempt(
           .set({ lease_until: date(markerTime.add({ seconds: WORKFLOW_CLAIM_SECONDS })) })
           .where('id', '=', run.id)
           .execute()
-        if (rendered.contentSource === 'custom' && !ctx.followUpHostNotesEnabled())
+        if (rendered.contentSource === 'custom' && !deliveryTextEnabled(ctx))
           rendered = renderWorkflowEmail({ ...input, followUpHostNotesEnabled: false })
         await trx
           .updateTable('workflow_recipient_claims')

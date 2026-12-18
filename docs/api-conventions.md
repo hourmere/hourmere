@@ -322,6 +322,11 @@ Refresh when switching spaces and after a 403 `entitlement_denied`. Check actual
 features and limits even if the plan name and revision are unchanged. Permissions
 and resource eligibility still apply.
 
+In Cloud, `mail.templates` requires a positive Pro or Team grant and effective
+`workflows` in an approved space. A null Cloud plan never grants templates.
+Create, update and synthetic preview accept custom content only for `["booker"]`.
+Cloud delivery uses built-in mail regardless of the preview.
+
 ### API key scopes
 
 Keys have one immutable scope: `full`, `read` or `bookings`. The web creation form defaults

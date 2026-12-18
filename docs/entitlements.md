@@ -51,9 +51,15 @@ Personal analytics stay available. Group capacity counts invitees, not members
    invalid policy is unknown, never null. Fail closed on admission, retain the mark
    and report temporary unavailability. Keep the Cloud stops at the instance layer.
 
-The Cloud startup profile requires `FOLLOW_UP_HOST_NOTES_ENABLED=false`. Under the
-[workflow text policy](workflows.md), this also keeps custom subjects and bodies
-off on Pro and Team. Built-in workflow mail remains available.
+Cloud requires `FOLLOW_UP_HOST_NOTES_ENABLED=false` on every plan. The separate
+[workflow editor pilot](cloud-deployment.md#workflow-template-editor) defaults off.
+In Cloud, `mail.templates` requires explicit Pro or Team assignment, effective
+`workflows`, pilot approval, `CLOUD_WORKFLOW_TEMPLATES_ENABLED=true` and no stop or
+restriction. Missing and cleared plans cannot grant it. Losing either grant
+invalidates past approvals even if the operator later restores access. Re-enable
+explicitly for future bookings. Only booker-only custom copy can be saved or
+previewed. Cloud delivery always uses built-in copy, including for queued work.
+Self-hosted workflow copy still follows the notes switch.
 
 Store the plan on the organization through a private one-to-one
 `organization_entitlements` row keyed by `auth.organization.id` with cascade,
@@ -178,7 +184,7 @@ security policy remain operator controls.
 | `team.publicHome`, `team.transfer`, `team.bulkCancel`, `team.handoffs` | TEAM_PUBLIC_HOME_ORGANIZATION_IDS (already up to 256 UUIDs), TEAM_OWNERSHIP_TRANSFER_ENABLED, TEAM_BOOKING_BULK_CANCELLATION_ENABLED, DEPARTURE_HANDOFFS_ENABLED | S/config.ts:126-141,238-243,361-370, P/scheduling/src/availability.ts:694-707 |
 | `identity.scim`, `identity.oidc`, `identity.saml`, `api.mcpOAuth` | SCIM_PROVISIONING_ENABLED, SSO_OIDC_ENABLED, SSO_SAML_ENABLED, MCP_OAUTH_ENABLED. Gate new configuration, never weaken required authentication or deprovisioning | S/config.ts:237-250, P/auth/src/caller.ts:185-196 |
 | `booking.paid`, `mail.sms`, `team.customRoles` | Cloud veto above PAID_BOOKINGS_ENABLED, SMS_PROVIDER=twilio and DB master/team policy | S/server.ts:948-962,1107-1115, S/custom-role-mode.ts:25-38, S/routes/instance.ts:83-85 |
-| `branding`, `branding.hideAttribution`, `domain.custom`, `mail.templates` | Keep logo/color separate. Last three Pro+. Domain serving needs separate implementation. Propose gating custom workflow subjects/bodies, preserving built-in reminders and all Hourmere mail wording | S/routes/branding.ts:90-126, S/routes/workflows.ts:128-137, S/routes/event-types.ts:247, P/mail/src/booking.ts:468, README.md:538 |
+| `branding`, `branding.hideAttribution`, `domain.custom`, `mail.templates` | Keep logo/color separate. Last three Pro+. Domain serving needs separate implementation. The workflow editor pilot preserves built-in delivery | S/routes/branding.ts:90-126, S/routes/workflows.ts:128-137, S/routes/event-types.ts:247, P/mail/src/booking.ts:468, README.md:538 |
 
 | Limit keys | Current ceiling and counting unit | Evidence |
 | --- | --- | --- |

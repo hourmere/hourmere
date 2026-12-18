@@ -5,6 +5,7 @@ import {
   type MailSuppressionReason,
   mailRecipientHash,
   purgeExpiredCalendarReplyDedupe,
+  purgeHostMailEvidence,
   purgeMailFeedbackEvents,
 } from '@hourmere/db'
 import { defineJob } from '@hourmere/jobs'
@@ -207,6 +208,7 @@ async function purgeCalendarReplySpool(db: Db, signal: AbortSignal) {
 
 export function notificationEmailCleanupJob(deps: {
   db: Db
+  cloud?: boolean
   now?: (() => Temporal.Instant) | undefined
 }) {
   return defineJob({
@@ -219,7 +221,8 @@ export function notificationEmailCleanupJob(deps: {
       const now = new Date((deps.now?.() ?? Temporal.Now.instant()).epochMilliseconds)
       await purgeNotificationEmailSends(deps.db, now)
       await purgeBookingSeriesAdmissions(deps.db, now)
-      await purgeMailFeedbackEvents(deps.db, now)
+      if (deps.cloud) await purgeHostMailEvidence(deps.db)
+      await purgeMailFeedbackEvents(deps.db, now, deps.cloud)
       await purgeCalendarReplySpool(deps.db, signal)
       let deleted: number
       do {

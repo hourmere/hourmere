@@ -16,11 +16,7 @@ import { isTeamWorkflowCondition } from './WorkflowAudienceFields.tsx'
 import { WorkflowEditor } from './WorkflowEditor.tsx'
 import './workflow-editor.css'
 
-export function WorkflowEditorPage({
-  followUpHostNotesEnabled,
-}: {
-  followUpHostNotesEnabled: boolean
-}) {
+export function WorkflowEditorPage() {
   const { t } = useI18n()
   const { id } = useParams()
   const [version, setVersion] = useState(0)
@@ -72,7 +68,6 @@ export function WorkflowEditorPage({
           ownerKind={personal ? 'personal' : 'team'}
           ownerId={personal ? me.user.id : organizationId}
           organizationId={organizationId}
-          followUpHostNotesEnabled={followUpHostNotesEnabled}
           reload={() => setVersion((current) => current + 1)}
         />
       ) : permissions.status === 'fixed' && inSession && access.status === 'loading' ? (
@@ -91,14 +86,12 @@ function EditorLoad({
   ownerKind,
   ownerId,
   organizationId,
-  followUpHostNotesEnabled,
   reload,
 }: {
   id: string | undefined
   ownerKind: Schemas['WorkflowOwner']['kind']
   ownerId: string
   organizationId: string
-  followUpHostNotesEnabled: boolean
   reload: () => void
 }) {
   const load = useCallback(
@@ -149,7 +142,6 @@ function EditorLoad({
       {...state.data}
       owner={{ kind: ownerKind, id: ownerId }}
       organizationId={organizationId}
-      followUpHostNotesEnabled={followUpHostNotesEnabled}
       reload={reload}
     />
   )

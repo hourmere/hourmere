@@ -8,6 +8,7 @@ import {
 } from '@hourmere/core/entitlements'
 import type { Db } from '@hourmere/db'
 import { EntitlementUnavailable, readEntitlementPolicy } from '@hourmere/db/entitlements'
+import { workflowTemplateScope } from '@hourmere/workflows'
 import type { Config } from './config.ts'
 import { instanceEntitlementContext } from './entitlement-context.ts'
 
@@ -57,6 +58,8 @@ export function entitlementDiscovery(
     const effective = resolveEntitlements(context, read.policy)
     if (effective.status === 'unknown') throw new EntitlementUnavailable()
     const { plan, features, limits, revision } = effective
+    if (config.HOURMERE_DEPLOYMENT === 'cloud' && features['mail.templates'])
+      features['mail.templates'] = !!(await workflowTemplateScope(db, id))
     return { plan, features, limits, revision }
   }
 }

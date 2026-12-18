@@ -1,7 +1,7 @@
 // Internal due-work machinery. A ready claim still needs a fenced attempt marker.
 import { randomUUID } from 'node:crypto'
 import { bookingDispatchBlocked, type Db, isImportedBooking } from '@hourmere/db'
-import { optionalAdmission } from '@hourmere/db/entitlements'
+import { cloudEnabled, optionalAdmission } from '@hourmere/db/entitlements'
 import { defineJob } from '@hourmere/jobs'
 import { sql } from 'kysely'
 import { z } from 'zod'
@@ -331,8 +331,9 @@ export async function workflowRunEligibility(trx: Db, locked: LockedRun) {
   const action = captured.data.actions[0]
   if (policy === false || (policy && action?.type === 'webhook' && !policy.features.webhooks))
     return { reason: 'workflow_disabled' } as const
-  if (policy && !policy.features['mail.templates'] && action?.type === 'email')
-    delete action.content
+  // Editing and preview are the only Cloud capabilities in this release.
+  // Strip even approved content on every dispatch, including old runs and retries.
+  if (cloudEnabled(trx) && action?.type === 'email') delete action.content
   return { reason: undefined, booking, eventType, captured: captured.data }
 }
 
