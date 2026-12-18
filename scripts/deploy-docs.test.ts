@@ -1020,6 +1020,35 @@ docker compose up -d --wait --force-recreate --no-deps proxy`)
   })
 
   it.each([
+    ['site', guide],
+    ['repository', readFileSync(new URL('../docs/self-hosting.md', import.meta.url), 'utf8')],
+  ])('stops the %s replay procedure if the isolated migration fails', (_, source) => {
+    const commands = source
+      .split('## Replay deletion exclusions')[1]
+      ?.match(/```sh\n([\s\S]*?)\n```/)?.[1]
+    if (!commands) throw new Error('Missing deletion replay commands')
+    // A pasted block must stop even in an interactive shell without errexit.
+    const result = spawnSync(
+      'sh',
+      [
+        '-c',
+        `docker() {
+  printf '%s\\n' "$*"
+  [ -z "$COMPOSE_FILE$COMPOSE_PROJECT_NAME$APP_IMAGE" ] || return 9
+  return 7
+}
+${commands}`,
+      ],
+      {
+        encoding: 'utf8',
+        env: { COMPOSE_FILE: 'live.yml', COMPOSE_PROJECT_NAME: 'live', APP_IMAGE: 'live:latest' },
+      },
+    )
+    expect(result.stdout.trim()).toBe('compose run --rm --no-deps app npm run db:migrate')
+    expect(result.status).toBe(7)
+  })
+
+  it.each([
     {
       name: 'backup failure recovery',
       section: guide.split('If backup fails')[1]?.split('Set `backup_dir`')[0],

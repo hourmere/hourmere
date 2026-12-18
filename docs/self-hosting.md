@@ -22,7 +22,9 @@ apply the change with `./scripts/compose-up.sh -d --wait`.
 enabled, verify the current exclusion inventory independently of the restored
 dump. A backup taken before a request can contain both the account and queued
 work. Restore PostgreSQL and its pg-boss queues together. Never replace the
-inventory with one from the date of the backup.
+inventory with one from the date of the backup. Reconcile requests and
+cancellations since the snapshot separately. Pending requests may have no
+exclusion yet. Keep services offline if any change is unaccounted for.
 
 Before rollout, provision a durable shared directory outside database backups
 and deployment checkouts. Restrict it to the service UID (mode 0700). Mount
@@ -39,11 +41,20 @@ Compare the files with the independently secured list of issued exclusions.
 Investigate any discrepancy, unreadable entry or unexpected empty inventory
 before proceeding. With entries present, use a reviewed server image containing
 migration 0217 or later and the deployment's deletion-enabled configuration.
-Build the restore image first if using source. Run only these one-off commands
-in a private terminal against the isolated restore.
+For a drill, use a private copy of the current inventory. Mount it read-write
+on `app` as well as any separate `worker`. The one-off replay runs as `app`
+even when that service normally only serves the web UI. Keep the original
+`PUBLIC_URL` for replay and choose a free host `PORT` in plain mode.
+
+From the isolated checkout, use a private terminal with no exported deployment
+settings overriding its `.env`. For source installs, run
+`unset COMPOSE_FILE COMPOSE_PROJECT_NAME APP_IMAGE && docker compose build app`
+first. Check that only the database and isolated test infrastructure are
+running. Stop if the build, migration or replay fails.
 
 ```sh
-docker compose run --rm --no-deps app npm run db:migrate
+unset COMPOSE_FILE COMPOSE_PROJECT_NAME APP_IMAGE &&
+docker compose run --rm --no-deps app npm run db:migrate &&
 docker compose run --rm --no-deps app node apps/server/src/deletion-replay-cli.ts
 ```
 
@@ -58,7 +69,31 @@ and provider outcomes separately before reopening. Replayed cancellations can
 reconstruct a refund with a different provider key. The command places affected
 requested refunds in the failed state for manual reconciliation. Verify the
 merchant, original charge and refund history before any further payment action.
-Replay is safe to repeat.
+
+Repeat replay before restarting services. Require the same verified count
+and check that deleted accounts, teams, bookings and their queued jobs are
+absent. In a drill, keep an unrelated booking and a due notification as a
+control. After the checks pass, start the isolated services and confirm that
+only the control reaches the test inbox.
+
+A pre-request dump has no record of later cancellation deliveries. Replay
+reconstructs the cancellations without sending mail. `inspect` can count
+these unconfirmed deliveries in `failedCancellationNotices`. Check the
+original delivery records before considering any resend.
+
+中文：恢复时保持网站、入口和所有任务进程离线。演练使用最新排除清单的私有副本，
+与独立保存的回执逐项核对。待处理的请求可能还没有排除记录，须另行核对备份后
+的所有请求和撤销操作。无法核实时保持离线。将目录以读写方式挂载到 `app` 和独立的
+`worker`，重放命令使用 `app`。保留原来的密钥和 `PUBLIC_URL`，非代理模式另选
+空闲的宿主机端口。在隔离目录中确认 shell 环境没有覆盖恢复项目的 `.env`。
+源码部署先清除`COMPOSE_FILE`、`COMPOSE_PROJECT_NAME` 和 `APP_IMAGE`，再运行 `docker compose build app`。
+迁移成功后才可重放，在隐藏提示中逐个输入完整回执。任一步骤失败均不得启动服务。
+
+重放两次，确认两次退出码均为 0，核验数量均与清单相符，已删除的账户、团队、
+预约及关联任务均不存在。演练时保留一笔无关预约和已到期的通知，启动隔离服务后
+确认测试邮箱只收到对照邮件。删除请求前的备份缺少后续投递记录，重放只重建取消
+操作，不发邮件。`failedCancellationNotices` 可能包含这些无法确认的投递，
+请先核对原始投递记录，避免重复发送。
 
 Keep the existing rotation (seven daily and four weekly copies on Cloud).
 Inventory actual dump, snapshot, replica, archive and point-in-time recovery
