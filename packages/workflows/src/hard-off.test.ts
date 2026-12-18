@@ -14,6 +14,7 @@ import { DeleteWorkflowInputSchema, deleteWorkflow } from './deletes.ts'
 import * as hardOff from './hard-off.ts'
 import * as operatorSettings from './operator-settings.ts'
 import { PreviewWorkflowInputSchema, previewWorkflow, WorkflowPreviewSchema } from './preview.ts'
+import { workflowTemplateScope } from './template-policy.ts'
 import { UpdateWorkflowInputSchema, updateWorkflow } from './updates.ts'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
@@ -111,6 +112,8 @@ const PACKAGE_EXPORTS = [
   'workflowRecipientHash',
   'workflowReferences',
   'workflowRunTiming',
+  // Read-only pilot scope lookup shared by entitlement discovery and admission.
+  'workflowTemplateScope',
   'workflowTimerDueAt',
   // Read-only identity lookup for the shared webhook repair job's workflow rows.
   'workflowWebhookAuditIdentities',
@@ -223,6 +226,7 @@ describe('workflow implementation flag', () => {
     for (const [name, value] of Object.entries(operatorSettings))
       expect((workflows as Record<string, unknown>)[name], name).toBe(value)
     expect(Object.keys(workflows).sort()).toEqual(PACKAGE_EXPORTS)
+    expect(workflows.workflowTemplateScope).toBe(workflowTemplateScope)
     expect(workflows.createWorkflow).toBe(createWorkflow)
     expect(workflows.CreateWorkflowInputSchema).toBe(CreateWorkflowInputSchema)
     expect(workflows.updateWorkflow).toBe(updateWorkflow)
@@ -412,7 +416,9 @@ describe('workflow implementation flag', () => {
     // Authoring uses scope enforcement, SQL and the shared committing transaction.
     // These imports stay confined to the writers; hard-off.ts keeps its existing pin.
     const writeImports = new Set(['@hourmere/auth', '@hourmere/db/team-write', 'kysely'])
-    const creationImports = new Set(['node:crypto', ...writeImports])
+    const creationImports = new Set(['node:crypto', '@hourmere/db/entitlements', ...writeImports])
+    // The template policy locks approvals and generates opaque activation IDs.
+    const templateImports = new Set(['node:crypto', '@hourmere/db/entitlements', 'kysely'])
     const previewImports = new Set(['@hourmere/auth', '@hourmere/core', '@hourmere/db/team-write'])
     const readImports = new Set(['@hourmere/scheduling/sealed-secret', 'kysely'])
     const dispatcherImports = new Set([
@@ -456,6 +462,9 @@ describe('workflow implementation flag', () => {
             !(
               file === 'packages/workflows/src/write-definition.ts' &&
               specifier === '@hourmere/db/entitlements'
+            ) &&
+            !(
+              file === 'packages/workflows/src/template-policy.ts' && templateImports.has(specifier)
             ) &&
             !(file === 'packages/workflows/src/audit.ts' && auditImports.has(specifier)) &&
             !(file === 'packages/workflows/src/creates.ts' && creationImports.has(specifier)) &&

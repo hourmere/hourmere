@@ -14,7 +14,7 @@ interface TemplateContext extends WorkflowSettings {
 const invalid = () => new DomainError('invalid', 'invalid_workflow', 'Invalid workflow definition')
 
 /** Self-hosted service callers retain the existing notes default. Missing Cloud policy
- * must never inherit it, even when the database and process settings disagree. */
+ * must never inherit it, even when the database and deployment settings disagree. */
 function workflowTextEnabled(ctx: TemplateContext) {
   if (cloudEnabled(ctx.db) || ctx.workflowTemplates?.mode === 'cloud')
     return (
