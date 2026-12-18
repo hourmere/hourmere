@@ -1,4 +1,5 @@
 import { createDb, type Db } from '@hourmere/db'
+import { configureEntitlements, enableCloudEntitlements } from '@hourmere/db/entitlements'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { createJobs } from '@hourmere/jobs'
 import { createLogMailer, type MailMessage } from '@hourmere/mail'
@@ -80,6 +81,7 @@ describe.skipIf(!databaseUrl)('departure handoff booking mail in PostgreSQL', ()
     const sent: MailMessage[] = []
     const job = bookingNotificationJob({
       db,
+      followUpHostNotesEnabled: false,
       now,
       publicUrl: 'https://hourmere.example.test',
       secret: 'synthetic-notification-secret',
@@ -122,6 +124,7 @@ describe.skipIf(!databaseUrl)('departure handoff booking mail in PostgreSQL', ()
   })
 
   afterEach(async () => {
+    configureEntitlements(db)
     await db.deleteFrom('notification_email_sends').execute()
   })
 
@@ -231,9 +234,13 @@ describe.skipIf(!databaseUrl)('departure handoff booking mail in PostgreSQL', ()
       .execute()
   }
 
-  it.each([true, false])(
-    'preserves both calendar identities (cancellation first: %s)',
-    async (cancelFirst) => {
+  it.each([
+    ['self-hosted', true],
+    ['self-hosted', false],
+    ['cloud', true],
+  ] as const)(
+    'preserves both calendar identities and applies the %s mail policy (cancellation first: %s)',
+    async (deployment, cancelFirst) => {
       const fixture = await setup()
       const sourceId = fixture.booking.id
       const sourceRootId = await createFixtures(db).booking(
@@ -282,6 +289,14 @@ describe.skipIf(!databaseUrl)('departure handoff booking mail in PostgreSQL', ()
         bookingId: replacementId,
         kind: 'reminder',
       })
+      // Handoff takes no prose. Exercise a stored reason on the queued source cancellation.
+      const reason = 'Private handoff cancellation explanation'
+      await db
+        .updateTable('bookings')
+        .set({ cancel_reason: reason })
+        .where('id', '=', sourceId)
+        .execute()
+      if (deployment === 'cloud') enableCloudEntitlements(db)
       const worker = mail(newSender)
       const obsoleteReminder = requireJob(jobs, sourceId, 'reminder')
       const obsoleteConfirmation = requireJob(jobs, sourceId, 'confirmed')
@@ -305,8 +320,14 @@ describe.skipIf(!databaseUrl)('departure handoff booking mail in PostgreSQL', ()
         if (!cancellationMail || !confirmationMail) throw new Error('Missing handoff mail')
         expect(cancellationMail.subject).toMatch(/^Host changed · /)
         expect(confirmationMail.subject).toMatch(/^Host changed · /)
-        expect(cancellationMail.text).toContain('The original booking was cancelled.')
-        expect(confirmationMail.text).toContain('This booking replaces the original booking.')
+        for (const body of [cancellationMail.text, cancellationMail.html]) {
+          expect(body).toContain('The original booking was cancelled.')
+          expect(body?.includes(reason)).toBe(deployment === 'self-hosted')
+        }
+        for (const body of [confirmationMail.text, confirmationMail.html]) {
+          expect(body).toContain('This booking replaces the original booking.')
+          expect(body).not.toContain(reason)
+        }
         expect(cancellationMail.text).not.toContain('#token=')
         expect(confirmationMail.text.includes('#token=')).toBe(recipient === attendees[0])
 

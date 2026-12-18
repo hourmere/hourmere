@@ -57,6 +57,7 @@ import { readTeamsMeetingLocations } from '@hourmere/scheduling/teams-meeting-lo
 import { sql } from 'kysely'
 import { z } from 'zod'
 import {
+  inviteeBookingProse,
   lockBookingHostMembership,
   lockVerifiedHostAddress,
   sendAndRecordBookingEmail,
@@ -1260,7 +1261,6 @@ async function deliverBookingNotification(
     end: booking.end,
     location: booking.location,
     previous: data.previous,
-    cancelReason: booking.cancelReason,
     payment: payment?.summary,
   }
   // Persist before any SMTP call, with a compare-and-set: concurrent jobs and a changed
@@ -1440,6 +1440,7 @@ async function deliverBookingNotification(
         kind,
         {
           ...meeting,
+          cancelReason: inviteeBookingProse(deps.db, booking.cancelReason),
           location: bookingLocationForRecipient(
             meeting.location,
             booking.inviteePhone,
@@ -1486,6 +1487,7 @@ async function deliverBookingNotification(
             kind,
             {
               ...meeting,
+              cancelReason: booking.cancelReason,
               location: bookingLocationForRecipient(
                 meeting.location,
                 booking.inviteePhone,
