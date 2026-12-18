@@ -163,11 +163,22 @@ export async function recordMailFeedback(
   })
 }
 
-export function purgeMailFeedbackEvents(db: Db, now: Date) {
-  return db
-    .deleteFrom('mail_feedback_events')
-    .where('occurred_at', '<', new Date(now.getTime() - FEEDBACK_RETENTION_MS))
-    .executeTakeFirst()
+export function purgeMailFeedbackEvents(db: Db, now: Date, cloud = false) {
+  return (
+    db
+      .deleteFrom('mail_feedback_events')
+      .where('occurred_at', '<', new Date(now.getTime() - FEEDBACK_RETENTION_MS))
+      // A late callback keeps its evidence window from receipt. Only the
+      // bounded Cloud cleanup may retire that link and release the event.
+      .$if(cloud, (q) =>
+        q.where(
+          'provider_event_id',
+          'not in',
+          db.selectFrom('host_mail_feedback').select('provider_event_id'),
+        ),
+      )
+      .executeTakeFirst()
+  )
 }
 
 export async function findMailSuppression(

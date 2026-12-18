@@ -1,6 +1,7 @@
 import '@hono/zod-openapi'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
+import { get } from 'node:http'
 import { createServer } from 'node:net'
 import { createDb, type Db } from '@hourmere/db'
 import {
@@ -361,7 +362,18 @@ describe.skipIf(!serverUrl)('booking domain TLS admission', () => {
     })
     const ask = (port: number) => fetch(`http://127.0.0.1:${port}/internal/tls/ask?domain=${name}`)
     try {
-      expect((await ask(server.port)).status).toBe(403)
+      // The host router refuses direct loopback traffic. Even a request
+      // carrying the canonical main Host never reaches the private service.
+      expect((await ask(server.port)).status).toBe(421)
+      const request = get({
+        host: '127.0.0.1',
+        port: server.port,
+        path: `/internal/tls/ask?domain=${name}`,
+        headers: { Host: new URL(env.PUBLIC_URL).host },
+      })
+      const [response] = await once(request, 'response')
+      response.resume()
+      expect(response.statusCode).toBe(403)
       expect((await ask(address.port)).status).toBe(204)
       await db.transaction().execute(async (trx) => {
         await sql`lock table booking_domains in access exclusive mode`.execute(trx)

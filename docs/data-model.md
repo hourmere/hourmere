@@ -1541,6 +1541,47 @@ against the predecessor schema. The upgrade test preserves a populated predecess
 configured reminders, follow-ups, booking snapshots, scheduled messages and receipts down to
 row versions, and compares fresh and upgraded schemas.
 
+## Cloud workflow mail safety
+
+Migration `0222_host_mail_safety.sql` installs private storage for the
+[host-written mail safeguards](host-text-safety.md). Its only seed is the
+instance row of `host_mail_scopes`, identified by a null organization. A
+separate row must explicitly approve each organization. Either scope can
+suspend custom text. Each transition advances the corresponding generation
+by one, including an organization losing its effective template grant.
+The normal tenant audit and discovery APIs expose no safety records.
+
+- `host_mail_provenance` records the author of an exact workflow revision.
+  Activation saves a second verified actor, a fresh activation ID and both
+  generations together. `host_mail_captures` binds that approval to an
+  enrollment in the same space, booking and revision. Later activations
+  leave these snapshots unchanged. No upgrade backfill infers an actor or
+  approves existing revisions, enrollments or carried timers. These rows
+  do not enable delivery. Cloud workflow mail still uses built-in copy.
+- `host_mail_blocks` keeps one keyed mailbox digest per organization,
+  independent of bookings, definitions and plan changes.
+  `host_mail_chain_counts` binds the original booking to one mailbox and a
+  nondecreasing count across successors. Neither expires with a token.
+- `host_mail_charges` admits one row per live recipient claim. It stores
+  purpose-specific mailbox and actor digests, so erasing an account or
+  removing a workflow cannot reset rolling usage. Organization erasure
+  detaches the organization ID and preserves the opaque scope ID.
+  `host_mail_tokens` stores only keyed token digests for distinct report and
+  unsubscribe actions. Each action inherits its mailbox from the charge.
+  A delivery has at most one `host_mail_reports` case.
+- `host_mail_attempts` links each attempt to its scoped charge.
+  `host_mail_feedback` holds unresolved events or links one deduplicated
+  provider event to one attempt through its scope and keyed correlation
+  digest. Matching the agent, attempt and recipient belongs to the future
+  feedback handler. The storage grants no permission to send or retry.
+- `host_mail_journal` is a separate, append-only operator record with opaque
+  references, actor classes, codes, counts and transition state. It has no
+  free-text payload, address, token or account field. The Cloud hourly email
+  cleanup uses database time and skips locked rows, deleting at most 100
+  per table per pass even when template editing is disabled. Tokens expire
+  after 30 days, delivery evidence and reports after 37 days, and control
+  history after 180 days. A parent remains until dependent evidence expires.
+
 ## Workflow execution storage
 
 Migration 0079 installs the execution storage of the [booking workflows design](workflows.md)

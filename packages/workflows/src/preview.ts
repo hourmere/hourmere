@@ -27,6 +27,7 @@ import {
   WORKFLOW_BOOKING_SOURCES,
   WorkflowOwnerSelectorSchema,
 } from './ownership.ts'
+import { checkTemplateCandidate } from './template-policy.ts'
 import { WORKFLOW_RECIPIENT_CLASSES } from './variables.ts'
 import { admitWorkflowDefinition, loadWorkflowDefinitionFacts } from './write-definition.ts'
 
@@ -106,14 +107,15 @@ export async function previewWorkflowCandidate(
   const parsed = PreviewWorkflowInputSchema.safeParse(input)
   if (!parsed.success) throw invalid('Invalid workflow preview')
   const { owner: selector, example = {}, ...candidate } = parsed.data
-  const { db, followUpHostNotesEnabled, principal } = ctx
+  const { db, principal } = ctx
   return teamWriteTransaction(db.transaction(), async (trx) => {
     await ctx.prepareOrganizationWrite?.(trx)
     const owner = await writableOwner(trx, ctx, selector, ['workflows.preview'])
-    const facts = await loadWorkflowDefinitionFacts(trx, candidate, owner, followUpHostNotesEnabled)
+    const textEnabled = checkTemplateCandidate(ctx, candidate)
+    const facts = await loadWorkflowDefinitionFacts(trx, candidate, owner, textEnabled)
     const definition = validateWorkflowDefinition(candidate, facts)
     await admitWorkflowDefinition(trx, owner, definition)
-    const preview = renderPreview(definition, facts, example, followUpHostNotesEnabled)
+    const preview = renderPreview(definition, facts, example, textEnabled)
     await (ctx.audit ?? workflowAuditPort).record(trx, {
       event: 'workflow.previewed',
       occurredAt: ctx.now?.() ?? Temporal.Now.instant(),

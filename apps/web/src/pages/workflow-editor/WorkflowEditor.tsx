@@ -22,6 +22,11 @@ import {
   WorkflowWebhookField,
 } from './WorkflowDefinitionFields.tsx'
 import { WorkflowPreviewPanel } from './WorkflowPreviewPanel.tsx'
+import {
+  bookerOnly,
+  useWorkflowTemplatePolicy,
+  WorkflowTemplateHint,
+} from './WorkflowTemplatePolicy.tsx'
 
 type Workflow = Schemas['Workflow']
 type WorkflowAction = Schemas['WorkflowAction']
@@ -56,14 +61,12 @@ export function WorkflowEditor({
   eventTypes,
   owner,
   organizationId,
-  followUpHostNotesEnabled,
   reload,
 }: {
   workflow: Workflow | null
   eventTypes: Schemas['EventType'][]
   owner: Schemas['WorkflowOwner']
   organizationId: string
-  followUpHostNotesEnabled: boolean
   reload: () => void
 }) {
   const { t, ui, requested } = useI18n()
@@ -89,8 +92,14 @@ export function WorkflowEditor({
   const recovery = useRef<HTMLButtonElement>(null)
   const creationKey = useRef<string | null>(null)
   const actionDrafts = useRef({ email: defaultEmail, webhook: defaultWebhook })
+  const policy = useWorkflowTemplatePolicy()
+  const templatesEnabled = policy === 'cloud' || policy === 'self-hosted'
   const hiddenText =
-    !followUpHostNotesEnabled && draft.action.type === 'email' && !!draft.action.content
+    (!templatesEnabled || replaceText) && draft.action.type === 'email' && !!draft.action.content
+  const incompatibleAudience =
+    policy === 'cloud' && draft.action.type === 'email' && !bookerOnly(draft.action)
+  const invalidTextAudience =
+    incompatibleAudience && draft.action.type === 'email' && !!draft.action.content && !hiddenText
 
   useUnsavedChanges(
     canSave &&
@@ -124,7 +133,7 @@ export function WorkflowEditor({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (operation.current || block) return
+    if (operation.current || block || invalidTextAudience) return
     const isPreview =
       (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'preview'
     if (isPreview ? !canPreview : !canSave) return
@@ -140,7 +149,7 @@ export function WorkflowEditor({
       trigger,
       conditions,
       actions: [
-        !followUpHostNotesEnabled && action.type === 'email'
+        hiddenText && action.type === 'email'
           ? { type: 'email' as const, recipients: action.recipients }
           : action,
       ],
@@ -294,7 +303,8 @@ export function WorkflowEditor({
                 recipients={action.recipients}
                 onChange={(recipients) => change({ action: { ...action, recipients } })}
               />
-              {followUpHostNotesEnabled && (
+              <WorkflowTemplateHint policy={policy} incompatibleAudience={incompatibleAudience} />
+              {templatesEnabled && !hiddenText && (!incompatibleAudience || action.content) && (
                 <WorkflowTranslations content={action.content} onChange={changeText} />
               )}
               {hiddenText && canSave && (
@@ -330,7 +340,7 @@ export function WorkflowEditor({
             <button
               className="button button-primary"
               type="submit"
-              disabled={hiddenText && !replaceText}
+              disabled={invalidTextAudience || (hiddenText && !replaceText)}
             >
               {t(workflow ? 'Save changes' : 'Create workflow')}
             </button>
@@ -352,7 +362,12 @@ export function WorkflowEditor({
               setPreviewLocale(language)
               setPreview(null)
             }}
-            preview={preview}
+            preview={
+              !templatesEnabled && preview?.emails.some((email) => email.contentSource === 'custom')
+                ? null
+                : preview
+            }
+            disabled={invalidTextAudience}
             loading={busy === 'preview'}
           />
         )}

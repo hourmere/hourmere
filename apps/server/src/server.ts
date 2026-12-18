@@ -156,7 +156,7 @@ import {
   departureHandoffRunJobs,
   enqueueDepartureHandoffRunJob,
 } from './departure-handoff-run-jobs.ts'
-import { configureDeployment } from './entitlement-context.ts'
+import { configureDeployment, workflowTemplatePolicy } from './entitlement-context.ts'
 import { type DiscoverEntitlements, entitlementDiscovery } from './entitlement-discovery.ts'
 import { httpServerOptions } from './http-timeouts.ts'
 import { auditLogTools } from './mcp/audit-log.ts'
@@ -366,6 +366,7 @@ export function productRoutes({
   accountDeletion,
   ownershipTransfer,
   workflowRunCursorSecret,
+  workflowTemplates,
   workflowsEnabled,
   smtpConfigured,
   recurringBookingsEnabled,
@@ -719,6 +720,7 @@ export function productRoutes({
       db,
       followUpHostNotesEnabled,
       workflowRunCursorSecret,
+      workflowTemplates,
       workflowsEnabled,
     }),
   ]
@@ -745,6 +747,7 @@ export function productTools({
   routingFormsEnabled: routingEnabled = false,
   followUpHostNotesEnabled,
   workflowRunCursorSecret,
+  workflowTemplates,
   workflowsEnabled,
   smsRemindersAvailable = false,
   paidBookingAvailability,
@@ -895,6 +898,7 @@ export function productTools({
       db,
       followUpHostNotesEnabled,
       workflowRunCursorSecret,
+      workflowTemplates,
       workflowsEnabled,
     }),
     ...ssoReadTools({ db, capabilities: sso }),
@@ -999,6 +1003,7 @@ export function productionAppOptions({
 }: ProductionAppDeps): AppDeps {
   configureDeployment(db, config, routingFormsEnabled)
   if (config.HOURMERE_DEPLOYMENT === 'cloud') customRolesEnabled = false
+  const customDomains = customDomainPolicy(config, routingFormsEnabled)
   const hideBookingAttribution = bookingAttribution(db, config)
   const workflowsEnabled = config.WORKFLOWS_ENABLED
   const paidBookingAvailability = !config.stripe
@@ -1109,6 +1114,9 @@ export function productionAppOptions({
     publicUrl: config.PUBLIC_URL,
     embedOrigins: config.EMBED_ALLOWED_ORIGINS,
     cloudEmbed,
+    domainRouting: config.CUSTOM_DOMAINS_TARGET
+      ? { db, policy: customDomains, secret: config.BETTER_AUTH_SECRET }
+      : undefined,
     hstsMaxAge: config.HSTS_MAX_AGE,
     trustedProxies: config.trustedProxies,
     webDist: config.WEB_DIST,
@@ -1190,7 +1198,7 @@ export function productionAppOptions({
       calendarReplyOrganizer,
       embedAllowedOrigins: config.EMBED_ALLOWED_ORIGINS,
       cloudEmbed,
-      customDomains: customDomainPolicy(config, routingFormsEnabled),
+      customDomains,
       slotSnippetsEnabled: config.SLOT_SNIPPETS_ENABLED,
       hideBookingAttribution,
       teamPublicHomeOrganizationIds: config.TEAM_PUBLIC_HOME_ORGANIZATION_IDS,
@@ -1238,6 +1246,7 @@ export function productionAppOptions({
           }
         : undefined,
       workflowRunCursorSecret: config.BETTER_AUTH_SECRET,
+      workflowTemplates: workflowTemplatePolicy(config),
       workflowsEnabled,
     }),
     mcp: mcpEndpoint({
@@ -1281,6 +1290,7 @@ export function productionAppOptions({
         routingFormsEnabled,
         routingSecret: config.BETTER_AUTH_SECRET,
         workflowRunCursorSecret: config.BETTER_AUTH_SECRET,
+        workflowTemplates: workflowTemplatePolicy(config),
         workflowsEnabled,
         hideBookingAttribution,
         teamPublicHomeOrganizationIds: config.TEAM_PUBLIC_HOME_ORGANIZATION_IDS,
@@ -1652,7 +1662,13 @@ async function start(
     smtpConfigured: Boolean(config.SMTP_URL && config.MAIL_FROM),
     log: (line) => console.info(line),
   })
-  const workflowWorker = { db, now: () => Temporal.Now.instant(), workflowsEnabled }
+  const workflowTemplates = workflowTemplatePolicy(config)
+  const workflowWorker = {
+    db,
+    now: () => Temporal.Now.instant(),
+    workflowsEnabled,
+    workflowTemplates,
+  }
   const bulkCancellationEnabled = config.TEAM_BOOKING_BULK_CANCELLATION_ENABLED
   const enqueueBulkCancellation: EnqueueBulkCancellation = (transaction, batchId, startAfter) =>
     jobs.enqueue(
@@ -1849,7 +1865,10 @@ async function start(
       scheduledBookingEmailRepairJob(notificationDeps, scheduledQueue),
       conferenceNotificationDispatchJob(notificationDeps),
       seriesNotificationDispatchJob(notificationDeps),
-      notificationEmailCleanupJob(notificationDeps),
+      notificationEmailCleanupJob({
+        ...notificationDeps,
+        cloud: config.HOURMERE_DEPLOYMENT === 'cloud',
+      }),
       calendarReplyWorkerJob(calendarReplyWorkerDeps),
       invitationEmailJob({
         ...notificationDeps,
@@ -1985,7 +2004,10 @@ async function start(
     if (event.type === 'cancelled' && event.deletionGeneration) return
     await webhookNotifier(trx, event, now)
     // Core notification intents precede workflow capture in the booking's transaction.
-    await captureWorkflowBooking(trx, event, now, config.BETTER_AUTH_SECRET, { workflowsEnabled })
+    await captureWorkflowBooking(trx, event, now, config.BETTER_AUTH_SECRET, {
+      workflowsEnabled,
+      workflowTemplates,
+    })
   }
   try {
     await jobs.start()

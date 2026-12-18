@@ -202,14 +202,10 @@ function SsoRecoveryRoute() {
 }
 
 function WorkflowRoute({ view = 'list' }: { view?: 'list' | 'editor' | 'history' }) {
-  const { workflowsEnabled, followUpHostNotesEnabled } = useOutletContext<{
-    workflowsEnabled: boolean | undefined
-    followUpHostNotesEnabled: boolean
-  }>()
+  const { workflowsEnabled } = useOutletContext<AppShellContext>()
   if (workflowsEnabled === undefined) return <PageSkeleton />
   if (!workflowsEnabled) return <AppNotFoundPage />
-  if (view === 'editor')
-    return <WorkflowEditorPage followUpHostNotesEnabled={followUpHostNotesEnabled} />
+  if (view === 'editor') return <WorkflowEditorPage />
   if (view === 'history') return <WorkflowRunHistoryPage />
   return <WorkflowsPage />
 }

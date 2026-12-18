@@ -24,6 +24,7 @@ import { deletionAudit } from './deletion-lifecycle.ts'
 import { denyLockout, type LockoutCase, type LockoutDeps } from './deletion-lockout.ts'
 import { countPurge, resumePurge } from './deletion-purge.ts'
 import { type Terminal, withDeletionTerminal } from './deletion-terminal.ts'
+import { configureDeployment } from './entitlement-context.ts'
 import { prepareTeamLockout } from './team-deletion.ts'
 
 const commands = z.enum([
@@ -193,6 +194,7 @@ export async function runDeletionOperator(args: string[], env: NodeJS.ProcessEnv
       }),
     )
     try {
+      if (command === 'dry-run') configureDeployment(db, config, false)
       // Receipts authorize private status lookups. The service delivers new
       // ones through its normal notices. Never echo them in terminal output.
       const { receipt: _privateReceipt, ...result } = await operate(db, config, command, io)

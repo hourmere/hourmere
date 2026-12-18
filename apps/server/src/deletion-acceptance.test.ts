@@ -573,6 +573,15 @@ describe.skipIf(!process.env.DATABASE_URL).each(['self-hosted', 'cloud'])('%s de
       const show = vi.fn()
       await replayExclusions(deps, { ask: async () => receipts.pop() ?? '', show })
       expect(show).toHaveBeenCalledWith({ verified: entries.length })
+      // Both locales replay the same inventory plus the latest exclusions.
+      // Cloud stops once, even with the template switch off. Self-host stays untouched.
+      expect(
+        (
+          await sql`SELECT suspended, generation FROM host_mail_scopes WHERE organization_id IS NULL`.execute(
+            db,
+          )
+        ).rows,
+      ).toEqual([{ suspended: mode === 'cloud', generation: mode === 'cloud' ? 2 : 1 }])
       await reuse()
     },
   )

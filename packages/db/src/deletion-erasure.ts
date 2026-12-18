@@ -1,4 +1,5 @@
 import { sql, type Transaction } from 'kysely'
+import { cloudEnabled } from './entitlements.ts'
 import type { Database } from './index.ts'
 
 type Trx = Transaction<Database>
@@ -92,6 +93,34 @@ const credential = 'SELECT id FROM credentials'
 const issuedByActor = `r.api_key_id IN (${credential}) OR r.oauth_consent_id IN (${credential})`
 const cancelledByActor = `r.cancelled_api_key_id IN (${credential}) OR r.cancelled_oauth_consent_id IN (${credential})`
 
+// Erase an account's approvals in surviving teams as well. Do not remove
+// those teams' blocks, chain counts or budget evidence. The irreversible
+// purge of the organization itself severs its mapping to the opaque journal
+// and delivery evidence, leaving the keyed rolling limits in force.
+const responsible = 's.actor IN (r.author_user_id,r.activator_user_id)'
+const hostMailSteps = [
+  remove(
+    'host_mail_captures',
+    `${owned} OR EXISTS (SELECT FROM host_mail_provenance p
+      WHERE (p.organization_id,p.workflow_id,p.revision)=(r.organization_id,r.workflow_id,r.revision)
+        AND s.actor IN (p.author_user_id,p.activator_user_id))`,
+    'enrollment_id',
+  ),
+  remove(
+    'host_mail_provenance',
+    `${owned} OR ${responsible}`,
+    'organization_id,workflow_id,revision',
+  ),
+  remove('host_mail_chain_counts', owned, 'root_booking_id'),
+  remove(
+    'host_mail_tokens',
+    'r.scope_id IN (SELECT id FROM host_mail_scopes WHERE organization_id=s.org)',
+    'token_hash',
+  ),
+  remove('host_mail_blocks', owned, 'organization_id,mailbox_hash'),
+  redact('host_mail_charges', owned, 'organization_id=NULL', 'claim_id'),
+]
+
 // SQL fragments are fixed here. Neither a stored checkpoint nor an operator
 // argument is ever interpolated as a table, column, or predicate.
 const steps: Step[] = [
@@ -109,6 +138,7 @@ const steps: Step[] = [
       (SELECT id::text FROM auth.member WHERE "userId"=s.actor)`,
     'generation,kind,target_id',
   ),
+  ...hostMailSteps,
   // Strip a revoked credential's replay binding while the identifier is
   // still available, including restored snapshots taken before revocation.
   {
@@ -354,7 +384,8 @@ async function availableSteps(trx: Trx) {
   const result = await sql<{
     installed: boolean
   }>`SELECT to_regclass('pgboss.job') IS NOT NULL AS installed`.execute(trx)
-  return result.rows[0]?.installed ? steps : steps.slice(1)
+  const plan = result.rows[0]?.installed ? steps : steps.slice(1)
+  return cloudEnabled(trx) ? plan : plan.filter((step) => !hostMailSteps.includes(step))
 }
 
 function checkpoint(step: Step) {
@@ -469,7 +500,9 @@ const roots = [
 async function inspect(trx: Trx, target: PurgeTarget, existsOnly: boolean, childrenOnly = false) {
   const plan = await availableSteps(trx)
   const targets = plan[0]?.table === 'pgboss.job' ? sql`, ${sql.raw(queueTargets)}` : sql``
-  const parts = (childrenOnly ? plan : [...plan, ...roots]).map(
+  const checks = childrenOnly ? plan : [...plan, ...roots]
+  if (!childrenOnly && cloudEnabled(trx)) checks.push(remove('host_mail_scopes'))
+  const parts = checks.map(
     (step) => sql`(SELECT 1 FROM ${sql.raw(step.table)} r
     CROSS JOIN subject s WHERE ${sql.raw(step.where)} ${existsOnly ? sql`LIMIT 1` : sql``})`,
   )

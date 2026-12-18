@@ -17,6 +17,11 @@ import { PATHS, workflowEditPath, workflowRunHistoryPath } from '../paths.ts'
 import { useMe, useSession } from '../session.tsx'
 import { useTeamManagementAccess } from '../team-management.tsx'
 import { useTeamPagePermissions } from '../team-page-permissions.ts'
+import {
+  bookerOnly,
+  useWorkflowTemplatePolicy,
+  WorkflowTemplateHint,
+} from './workflow-editor/WorkflowTemplatePolicy.tsx'
 
 type Workflow = Schemas['Workflow']
 type Owner = Schemas['WorkflowOwner']
@@ -262,6 +267,7 @@ function WorkflowListPage({
 }) {
   const { t } = useI18n()
   const permissions = useTeamPagePermissions()
+  const policy = useWorkflowTemplatePolicy()
   const canViewRuns = permissions.status === 'fixed' || permissions.allows('workflows.read_runs')
   const canEdit = permissions.status === 'fixed' || permissions.allows('workflows.update')
   const canAct = (action: Action) =>
@@ -289,7 +295,21 @@ function WorkflowListPage({
   )
   const [page, retry] = useLoad(load)
   const [selected, setSelection] = useState<Selection | null>(null)
-  const selection = selected && canAct(selected.action) ? selected : null
+  function canEnable(workflow: Workflow) {
+    return workflow.actions.every(
+      (action) =>
+        action.type !== 'email' ||
+        !action.content ||
+        policy === 'self-hosted' ||
+        (policy === 'cloud' && bookerOnly(action)),
+    )
+  }
+  const selection =
+    selected &&
+    canAct(selected.action) &&
+    (selected.action !== 'enable' || canEnable(selected.workflow))
+      ? selected
+      : null
   const [busy, setBusy] = useState(false)
   const trigger = useRef<string | null>(null)
   const cancel = useRef<HTMLButtonElement>(null)
@@ -334,6 +354,12 @@ function WorkflowListPage({
                   {workflow.name}
                 </h2>
                 <p>{t(workflow.enabled ? 'Enabled' : 'Disabled')}</p>
+                {workflow.actions.some((action) => action.type === 'email' && action.content) && (
+                  <WorkflowTemplateHint
+                    policy={policy}
+                    incompatibleAudience={!canEnable(workflow)}
+                  />
+                )}
               </div>
               {selection?.workflow.id === workflow.id ? (
                 // biome-ignore lint/a11y/useSemanticElements: independent buttons, as in ConfirmAction
@@ -402,7 +428,9 @@ function WorkflowListPage({
                         className="button button-small"
                         type="button"
                         aria-label={t(actions[action].accessibleLabel, { name: workflow.name })}
-                        disabled={selection !== null}
+                        disabled={
+                          selection !== null || (action === 'enable' && !canEnable(workflow))
+                        }
                         onClick={(event) => {
                           trigger.current = event.currentTarget.id
                           setSelection({ action, workflow })

@@ -391,9 +391,9 @@ describe.skipIf(!process.env.DATABASE_URL)('booking domain management', () => {
     expect((await ordinary.status()).status).toBe(403)
     expect((await ordinary.claim()).status).toBe(403)
     const foreignHost = c.client(team.id, { host: name })
-    expect((await foreignHost.status()).status).toBe(403)
-    expect((await foreignHost.claim()).status).toBe(403)
-    expect((await c.client(team.id, {}, `https://${name}`).status()).status).toBe(403)
+    expect((await foreignHost.status()).status).toBe(421)
+    expect((await foreignHost.claim()).status).toBe(421)
+    expect((await c.client(team.id, {}, `https://${name}`).status()).status).toBe(421)
     expect((await c.client(team.id, { [expected]: null }).claim()).status).toBe(409)
     expect((await c.client(team.id, { origin: null, referer: publicUrl }).claim()).status).toBe(403)
     expect((await c.client(team.id, { origin: 'https://other.customer.org' }).claim()).status).toBe(

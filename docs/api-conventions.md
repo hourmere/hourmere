@@ -327,6 +327,11 @@ and the organization's `domain.custom` feature. Only verified manager sessions
 may read or change claims, including on instances where API keys can read
 entitlements.
 
+In Cloud, `mail.templates` requires a positive Pro or Team grant and effective
+`workflows` in an approved space. A null Cloud plan never grants templates.
+Create, update and synthetic preview accept custom content only for `["booker"]`.
+Cloud delivery uses built-in mail regardless of the preview.
+
 ### API key scopes
 
 Keys have one immutable scope: `full`, `read` or `bookings`. The web creation form defaults

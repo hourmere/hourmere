@@ -1,7 +1,8 @@
 import '@hono/zod-openapi'
 import { freezeTeamAccess, revokeAccountAccess } from '@hourmere/auth'
-import { createDb, createPool, hasErasureResidue, hasRetentionResidue } from '@hourmere/db'
+import { createDb, createPool, type Db, hasErasureResidue, hasRetentionResidue } from '@hourmere/db'
 import { invalidateRestoredBookingDomains } from '@hourmere/db/booking-domains'
+import { cloudEnabled } from '@hourmere/db/entitlements'
 import { cancelDeletionBookings, cancelTeamDeletionBookings } from '@hourmere/scheduling'
 import { sql } from 'kysely'
 import { loadConfig } from './config.ts'
@@ -9,6 +10,7 @@ import { type Exclusion, readExclusions } from './deletion-exclusions.ts'
 import { deletionAudit } from './deletion-lifecycle.ts'
 import { claimPurge, drainPurge, type PurgeDeps, resumePurge } from './deletion-purge.ts'
 import { type Terminal, withDeletionTerminal } from './deletion-terminal.ts'
+import { configureDeployment } from './entitlement-context.ts'
 
 // A pre-request snapshot has neither a request nor barriers. Only the sealed,
 // external record can recreate them. All services must remain offline.
@@ -116,6 +118,40 @@ async function stage(deps: PurgeDeps, entry: Exclusion) {
   })
 }
 
+// The backup can predate a block, charge or suspension in *any* space. Even
+// when editing is off, invalidate restored activations and keep delivery stopped
+// pending reconciliation. Commit the stop before any individual replay can fail.
+async function suspendRestoredTemplates(db: Db) {
+  await db.transaction().execute(async (trx) => {
+    const scope = await trx
+      .selectFrom('host_mail_scopes')
+      .select(['id', 'suspended'])
+      .where('organization_id', 'is', null)
+      .forUpdate()
+      .executeTakeFirstOrThrow()
+    if (scope.suspended) return
+    const stopped = await trx
+      .updateTable('host_mail_scopes')
+      .set({ suspended: true, generation: sql`generation + 1` })
+      .where('id', '=', scope.id)
+      .returning('generation')
+      .executeTakeFirstOrThrow()
+    await trx
+      .insertInto('host_mail_journal')
+      .values({
+        scope_id: scope.id,
+        event: 'suspend',
+        actor: 'operator',
+        generation: stopped.generation,
+        reason: 'restore_replay',
+        was_suspended: false,
+        suspended: true,
+      })
+      .returning('scope_id')
+      .executeTakeFirstOrThrow()
+  })
+}
+
 export async function replayExclusions(deps: PurgeDeps, io: Terminal) {
   if (!deps.enabled) throw new Error('Deletion disabled')
   const entries = await readExclusions(deps)
@@ -131,6 +167,7 @@ export async function replayExclusions(deps: PurgeDeps, io: Terminal) {
       throw new Error('Incorrect receipt')
     }
   }
+  if (cloudEnabled(deps.db)) await suspendRestoredTemplates(deps.db)
   // A backup cannot attest to current ownership or in-flight issuance, even
   // for organizations outside the deletion inventory. Fence these first so
   // a failed purge and its retry cannot revive an approval.
@@ -158,6 +195,7 @@ if (import.meta.main) {
       if (process.argv.length !== 2 || !config.ACCOUNT_DELETION_ENABLED) return 1
       const db = createDb(createPool(config.DATABASE_URL))
       try {
+        configureDeployment(db, config, false)
         await replayExclusions(
           {
             db,

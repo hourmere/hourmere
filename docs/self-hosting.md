@@ -95,6 +95,9 @@ original delivery records before considering any resend.
 操作，不发邮件。`failedCancellationNotices` 可能包含这些无法确认的投递，
 请先核对原始投递记录，避免重复发送。
 
+For a Cloud restore, also follow [Restore Cloud template safety](deletion-operator.md#restore-cloud-template-safety)
+with the Cloud profile and migration 0222 or later.
+
 Keep the existing rotation (seven daily and four weekly copies on Cloud).
 Inventory actual dump, snapshot, replica, archive and point-in-time recovery
 ages. Confirm each affected copy expires within 720 hours of live completion

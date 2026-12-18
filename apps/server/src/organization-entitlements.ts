@@ -10,6 +10,7 @@ import {
 } from '@hourmere/core/entitlements'
 import type { Db } from '@hourmere/db'
 import { readEntitlementPolicy } from '@hourmere/db/entitlements'
+import { workflowTemplateScope } from '@hourmere/workflows'
 import type { Config } from './config.ts'
 import { organizationEntitlementContext } from './entitlement-context.ts'
 import { pauseDeniedAutomation } from './pause-denied-automation.ts'
@@ -108,6 +109,8 @@ export async function operateEntitlements(
       throw new EntitlementError('Stale revision. Show the organization policy again.')
     }
     const context = await organizationEntitlementContext(trx, config, routingRequested, org.id)
+    if (context.mode === 'cloud' && context.features['mail.templates'])
+      context.features['mail.templates'] = !!(await workflowTemplateScope(trx, org.id))
     const policy =
       operation.action === 'show' ? current : proposedPolicy(context, current, operation.change)
     const before = resolveEntitlements(context, operation.action === 'show' ? unassigned : current)
@@ -118,7 +121,7 @@ export async function operateEntitlements(
 
     if (operation.action === 'write') {
       await writeEntitlementPolicy(trx, org.id, current, policy, operation)
-      if (context.mode === 'cloud') await pauseDeniedAutomation(trx, org.id, policy)
+      if (context.mode === 'cloud') await pauseDeniedAutomation(trx, org.id, current, policy)
     }
 
     return {

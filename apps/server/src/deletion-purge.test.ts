@@ -9,6 +9,7 @@ import {
   createBookingDomain,
   rotateBookingDomain,
 } from '@hourmere/db/booking-domains'
+import { configureEntitlements, enableCloudEntitlements } from '@hourmere/db/entitlements'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { queuedSignInEmail } from '@hourmere/notifications'
 import { runPaymentRefunds } from '@hourmere/scheduling'
@@ -43,6 +44,7 @@ describe.skipIf(!process.env.DATABASE_URL)('deletion purge', () => {
   beforeEach(async () => {
     directory = await mkdtemp(join(tmpdir(), 'hourmere-exclusions-'))
     alert.mockClear()
+    configureEntitlements(db)
     deps = {
       db,
       alert,
@@ -490,11 +492,18 @@ describe.skipIf(!process.env.DATABASE_URL)('deletion purge', () => {
       await boss.stop()
     }
     const io = { ask: async () => receipt, show: vi.fn() }
+    enableCloudEntitlements(db)
+    const safety = () =>
+      sql`SELECT suspended, generation FROM host_mail_scopes
+      WHERE organization_id IS NULL`.execute(db)
+    await sql`INSERT INTO host_mail_blocks(organization_id, mailbox_hash)
+      VALUES (${team.id}, decode(repeat('01',32),'hex'))`.execute(db)
     await expect(
       replayExclusions(deps, { ...io, ask: async () => `${receipt} ` }),
     ).rejects.toThrow()
     await writeFile(entry, sealed.subarray(1))
     await expect(replayExclusions(deps, io)).rejects.toThrow()
+    expect((await safety()).rows).toEqual([{ suspended: false, generation: 1 }])
     await writeFile(entry, sealed)
     expect((await sql`SELECT FROM auth."user" WHERE id=${user.id}`.execute(db)).rows).toHaveLength(
       1,
@@ -503,10 +512,22 @@ describe.skipIf(!process.env.DATABASE_URL)('deletion purge', () => {
       BEGIN RETURN NULL; END $$;
       CREATE TRIGGER suppress_outbox_delete BEFORE DELETE ON sign_in_emails FOR EACH ROW EXECUTE FUNCTION suppress_outbox_delete()`)
     await expect(replayExclusions(deps, io)).rejects.toThrow('Replay incomplete')
+    expect((await safety()).rows).toEqual([{ suspended: true, generation: 2 }])
     expect((await status()).state).toBe('purging')
     await database.pool.query('DROP TRIGGER suppress_outbox_delete ON sign_in_emails')
     await replayExclusions(deps, io)
     await replayExclusions(deps, io)
+    expect((await safety()).rows).toEqual([{ suspended: true, generation: 2 }])
+    expect(
+      (
+        await sql`SELECT event,actor,j.generation FROM host_mail_journal j
+      JOIN host_mail_scopes s ON s.id=j.scope_id WHERE s.organization_id IS NULL
+      AND j.reason='restore_replay'`.execute(db)
+      ).rows,
+    ).toEqual([{ event: 'suspend', actor: 'operator', generation: 2 }])
+    expect(
+      (await sql`SELECT FROM host_mail_blocks WHERE organization_id=${team.id}`.execute(db)).rows,
+    ).toHaveLength(1)
     expect((await status()).state).toBe('purged')
     expect((await sql`SELECT FROM sign_in_emails`.execute(db)).rows).toHaveLength(1)
     expect(

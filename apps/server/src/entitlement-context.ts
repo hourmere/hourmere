@@ -6,6 +6,7 @@ import {
   EntitlementUnavailable,
   readEntitlementPolicy,
 } from '@hourmere/db/entitlements'
+import type { WorkflowSettings } from '@hourmere/workflows'
 import type { Config } from './config.ts'
 import { resolveRoutingFormsEnabled } from './routing-form-setting.ts'
 
@@ -29,6 +30,20 @@ export async function organizationEntitlementContext(
       warn: () => {},
     }))
   return instanceEntitlementContext(config, routing, organizationId, !!personal)
+}
+
+export function workflowTemplatePolicy(
+  config: Config,
+): NonNullable<WorkflowSettings['workflowTemplates']> {
+  const mode = config.HOURMERE_DEPLOYMENT
+  return {
+    mode,
+    enabled:
+      config.WORKFLOWS_ENABLED &&
+      (mode === 'cloud'
+        ? config.CLOUD_WORKFLOW_TEMPLATES_ENABLED === true
+        : config.FOLLOW_UP_HOST_NOTES_ENABLED),
+  }
 }
 
 export function configureDeployment(db: Db, config: Config, routing: boolean) {
@@ -105,7 +120,7 @@ export function instanceEntitlementContext(
       branding: true,
       'branding.hideAttribution': true,
       'domain.custom': config.CUSTOM_DOMAINS_ENABLED,
-      'mail.templates': config.WORKFLOWS_ENABLED && config.FOLLOW_UP_HOST_NOTES_ENABLED,
+      'mail.templates': workflowTemplatePolicy(config).enabled,
     },
   }
 }

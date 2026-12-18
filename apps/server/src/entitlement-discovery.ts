@@ -2,6 +2,7 @@ import { z } from '@hono/zod-openapi'
 import type { Principal } from '@hourmere/auth'
 import { type EffectiveEntitlements, featureKeys, limitKeys } from '@hourmere/core/entitlements'
 import type { Db } from '@hourmere/db'
+import { workflowTemplateScope } from '@hourmere/workflows'
 import type { Config } from './config.ts'
 import {
   effectiveOrganizationEntitlements,
@@ -48,6 +49,8 @@ export function entitlementDiscovery(
     context.features['booking.paid'] = paidAvailable
     const effective = await effectiveOrganizationEntitlements(db, context, id)
     const { plan, features, limits, revision } = effective
+    if (config.HOURMERE_DEPLOYMENT === 'cloud' && features['mail.templates'])
+      features['mail.templates'] = !!(await workflowTemplateScope(db, id))
     return { plan, features, limits, revision }
   }
 }

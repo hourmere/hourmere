@@ -59,7 +59,6 @@ const WIDE_PAGES: readonly string[] = [...PRIMARY_NAV, ...INTEGRATION_NAV]
 export type AppShellContext = {
   workflowsEnabled: boolean | undefined
   routingFormsEnabled: boolean | undefined
-  followUpHostNotesEnabled: boolean
   ssoOidcEnabled: boolean | undefined
   ssoSamlEnabled: boolean | undefined
   /**
@@ -425,8 +424,6 @@ function Shell() {
                 {
                   workflowsEnabled,
                   routingFormsEnabled,
-                  followUpHostNotesEnabled:
-                    instance.status === 'ready' && instance.data?.followUpHostNotesEnabled === true,
                   ssoOidcEnabled,
                   ssoSamlEnabled,
                   ssoStored,
