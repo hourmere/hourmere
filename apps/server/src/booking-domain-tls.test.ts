@@ -30,7 +30,7 @@ const env = {
   CUSTOM_DOMAINS_TARGET: 'domains.hourmere.com',
   CUSTOM_DOMAINS_ASK_ADDRESS: '127.0.0.1',
   CUSTOM_DOMAINS_PROXY_IP: '127.0.0.1',
-  CUSTOM_DOMAINS_RESERVED_ZONES: 'operator.net,github.io',
+  CUSTOM_DOMAINS_RESERVED_ZONES: 'operator.net,tenant.github.io',
 }
 
 function settings(url: string, cloud = true) {
@@ -51,21 +51,23 @@ function settings(url: string, cloud = true) {
 
 it('never starts by default, on a standalone worker, or with an unsafe ingress', () => {
   const { config } = settings('postgres://localhost/unused')
-  expect(bookingTlsSettings(config, {})).toBeNull()
-  expect(bookingTlsSettings(config, { ...env, CUSTOM_DOMAINS_ENABLED: 'false' })).toBeNull()
+  expect(
+    bookingTlsSettings(
+      loadConfig({ DATABASE_URL: config.DATABASE_URL, BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET }),
+      {},
+    ),
+  ).toBeNull()
+  expect(bookingTlsSettings({ ...config, CUSTOM_DOMAINS_ENABLED: false }, env)).toBeNull()
   expect(bookingTlsSettings({ ...config, HOURMERE_ROLE: 'worker' }, env)).toBeNull()
   for (const invalid of [
     { CUSTOM_DOMAINS_ASK_ADDRESS: '0.0.0.0' },
     { CUSTOM_DOMAINS_PROXY_IP: '10.0.0.0/8' },
     { CUSTOM_DOMAINS_PROXY_IP: 'edge' },
-    { CUSTOM_DOMAINS_TARGET: 'app.hourmere.com' },
-    { CUSTOM_DOMAINS_TARGET: '' },
+    { CUSTOM_DOMAINS_ASK_ADDRESS: '' },
+    { CUSTOM_DOMAINS_PROXY_IP: '' },
     { CUSTOM_DOMAINS_ASK_PORT: '0' },
   ])
     expect(() => bookingTlsSettings(config, { ...env, ...invalid })).toThrow('Invalid custom')
-  expect(() =>
-    bookingTlsSettings({ ...config, PUBLIC_URL: 'http://app.hourmere.com' }, env),
-  ).toThrow()
   expect(tlsRegistrableDomain('meet.tenant.github.io')).toBe('tenant.github.io')
   expect(tlsRegistrableDomain('meet.tenant.co.uk')).toBe('tenant.co.uk')
   expect(tlsRegistrableDomain('meet.café.org')).toBeNull()
@@ -101,7 +103,7 @@ describe.skipIf(!serverUrl)('booking domain TLS admission', () => {
     await fixture?.drop()
   })
 
-  async function claim(name = `meet-${randomUUID()}.example.org`, plan: string | null = 'pro') {
+  async function claim(name = `meet-${randomUUID()}.customer.org`, plan: string | null = 'pro') {
     const organizationId = randomUUID()
     await fixture.pool.query(
       `INSERT INTO auth.organization(id,name,slug,"createdAt") VALUES ($1,'Studio',$2,now())`,

@@ -1,6 +1,6 @@
 # Custom domains for booking pages
 
-**Management implemented, serving proposed.** Cloud Pro and Team include one custom hostname per
+**Management and TLS admission implemented, serving proposed.** Cloud Pro and Team include one custom hostname per
 organization ([plan decision](entitlements.md#which-organization-applies)). Everything
 below about serving that hostname is proposed. No domain is enabled by this document.
 Code references use `9b186d639`. In references, `S/` means `apps/server/src/`,
@@ -67,8 +67,9 @@ Keep `CUSTOM_DOMAINS_ENABLED=false` in production. For isolated testing, set it
 to `true` with an HTTPS `PUBLIC_URL` and a distinct bare `CUSTOM_DOMAINS_TARGET`.
 List additional operator zones such as admin domains in the comma-separated
 `CUSTOM_DOMAINS_RESERVED_ZONES`. The main, target and configured mail domains
-are reserved automatically. This switch only enables management. DNS checks
-(including the proposed manual `POST …/verify`), TLS and serving remain pending.
+are reserved automatically. Web processes also require the
+[private TLS settings](#private-tls-service-in-the-web-process). DNS checks
+(including the proposed manual `POST …/verify`) and serving remain pending.
 
 `GET /api/v1/instance` exposes only the common `customDomainsEnabled` flag for this
 feature. Check the current organization's `features["domain.custom"]` in
@@ -97,7 +98,7 @@ writers. Keep these operations in OpenAPI with session-only parity exemptions.
 Pro 或 Team 权益，自托管启用后无需套餐并保留署名。写入须带主站 Origin 和
 `X-Expected-Organization-Id`。首次申请传修订号 0，轮换或断开时传当前申请 ID 与修订号。
 TXT 值只返回一次，遗失后请轮换。遇到 409 请先刷新，503 表示暂时无法确认状态。
-失去权益后仍可查看和断开。当前版本尚不验证 DNS、签发证书或提供自定义域名访问。
+失去权益后仍可查看和断开。Web 进程还需配置私有 TLS 审批监听器和代理 IP。当前版本尚不验证 DNS 或提供自定义域名访问。
 
 ## Proof and lifecycle
 
@@ -194,7 +195,7 @@ from tenant input. A custom reverse proxy must provide the same boundaries.
   only the exact proxy socket peer, with network isolation and mTLS across hosts.
   Neither public site proxies to that port. Deny the internal path on the public
   listener before static fallback. No forwarded client identity for this check.
-* `GET /internal/tls/ask?domain=meet.example.org` accepts exactly one valid
+* `GET /internal/tls/ask?domain=meet.customer.org` accepts exactly one valid
   name. Return empty `204` only for a live verified or active binding with
   fresh proof, effective grant, no block and permission under issuance budgets.
   Otherwise return `403`, `429` for throttling or `503` on failure. No redirects,

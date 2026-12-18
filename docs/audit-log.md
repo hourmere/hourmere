@@ -82,7 +82,9 @@ For [booking domain management](custom-domains.md#management-api), the action
 records the manager's operation. A new pending challenge is `claimed`, a
 replacement is `rotated` and a replacement for a held name is `rotation_staged`.
 Voluntary disconnect records `disconnected` for a discarded pending attempt or
-`retired` for a held name. The `booking_domain_generation` target is the claim
+`retired` for a held name. The TLS service records `activated` on first success,
+`tls_checked` on a successful maintenance probe and `tls_failed` on a failed probe.
+The `booking_domain_generation` target is the claim
 UUID and affected generation UUID joined by a colon. Details stay empty. No
 hostname, TXT value, digest or request body enters the journal.
 
@@ -95,7 +97,7 @@ change without retaining either name. Previous events can have empty details.
 | --- | --- |
 | Membership | `membership.invited`, `membership.accepted`, `membership.invitation_rejected`, `membership.removed`, `membership.left`, `membership.role_changed`, `membership.invitation_cancelled` |
 | Organization | `organization.created`, `organization.updated`, `organization.branding_updated`, `organization.embed_origins_updated` |
-| Booking domains | `booking_domain.claimed`, `booking_domain.rotated`, `booking_domain.rotation_staged`, `booking_domain.disconnected`, `booking_domain.retired` |
+| Booking domains | `booking_domain.claimed`, `booking_domain.rotated`, `booking_domain.rotation_staged`, `booking_domain.disconnected`, `booking_domain.retired`, `booking_domain.activated`, `booking_domain.tls_checked`, `booking_domain.tls_failed` |
 | API keys | `api_key.created`, `api_key.updated`, `api_key.revoked`, `api_key.reenabled` |
 | SCIM provisioning tokens | `scim_token.created`, `scim_token.rotated`, `scim_token.revoked` |
 | SCIM Users | `scim_user.created`, `scim_user.claimed`, `scim_user.claim_renewed`, `scim_user.updated`, `scim_user.deactivated`, `scim_user.credentials_revoked`, `scim_user.reactivated`, `scim_user.retired` |

@@ -5,7 +5,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createTlsAskServer } from './booking-domain-tls-listener.ts'
 
 const prefix = '/internal/tls/ask?domain='
-const valid = `${prefix}Meet.Example.ORG`
+const valid = `${prefix}Meet.Customer.ORG`
 
 async function listen(peer = '127.0.0.1') {
   const ask = vi.fn<Parameters<typeof createTlsAskServer>[1]>().mockResolvedValue(204)
@@ -46,7 +46,7 @@ describe('private TLS approval listener', () => {
       expect(() => createTlsAskServer(peer, async () => 204)).toThrow()
     const { ask, send } = await listen('::ffff:127.0.0.1')
     expect(await send()).toBe(204)
-    expect(ask).toHaveBeenCalledExactlyOnceWith('meet.example.org')
+    expect(ask).toHaveBeenCalledExactlyOnceWith('meet.customer.org')
   })
 
   it('rejects ambiguous names and targets without looking them up', async () => {
@@ -56,25 +56,26 @@ describe('private TLS approval listener', () => {
       '127.0.0.1',
       '127.1',
       '[::1]',
-      'example.org',
+      'customer.org',
+      'meet.example.org',
       'tenant.github.io',
       'meet.example.invalid',
-      'Meet.Example.ORG.',
-      'meet..example.org',
-      '-meet.example.org',
-      'meet-.example.org',
-      'meet.example.org:443',
-      'xn--caf-dma.example.org',
-      'caf%C3%A9.example.org',
-      '%E2%84%AA.example.org',
-      'meet%2eexample.org',
-      'a%2Fmeet.example.org',
-      'meet.example.org%00',
-      'meet.example.org&domain=meet.example.org',
-      'meet.example.org&other=1',
+      'Meet.Customer.ORG.',
+      'meet..customer.org',
+      '-meet.customer.org',
+      'meet-.customer.org',
+      'meet.customer.org:443',
+      'xn--caf-dma.customer.org',
+      'caf%C3%A9.customer.org',
+      '%E2%84%AA.customer.org',
+      'meet%2ecustomer.org',
+      'a%2Fmeet.customer.org',
+      'meet.customer.org%00',
+      'meet.customer.org&domain=meet.customer.org',
+      'meet.customer.org&other=1',
     ])
       expect(await send(prefix + name), name).toBe(403)
-    for (const path of ['/internal/tls/ask', `/x/..${valid}`, `http://example.org${valid}`])
+    for (const path of ['/internal/tls/ask', `/x/..${valid}`, `http://customer.org${valid}`])
       expect(await send(path)).toBe(403)
     for (const method of ['HEAD', 'POST']) expect(await send(valid, method)).toBe(403)
     expect(ask).not.toHaveBeenCalled()

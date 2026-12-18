@@ -1,42 +1,24 @@
 import { resolveEntitlements } from '@hourmere/core/entitlements'
 import type { Db } from '@hourmere/db'
-import { isPrivateTargetAddress, isPublicHttpsUrl } from '@hourmere/outbound'
+import { isPrivateTargetAddress } from '@hourmere/outbound'
 import { sql } from 'kysely'
-import { parse } from 'tldts'
+import { getDomain } from 'tldts'
+import { bookingDomainName } from './booking-domain-name.ts'
 import type { Config } from './config.ts'
-import { instanceEntitlementContext } from './entitlement-context.ts'
+import { customDomainPolicy } from './custom-domain-policy.ts'
 
-/** Canonical ASCII only. Never let a URL parser repair malformed SNI. */
-export function tlsRegistrableDomain(name: string): string | null {
-  if (
-    name.length + '_hourmere-booking.'.length > 253 ||
-    !/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.){2,}[a-z]([a-z0-9-]{0,61}[a-z0-9])?$/.test(name) ||
-    /(^|\.)xn--/.test(name)
-  )
-    return null
-  const parsed = parse(name, { allowPrivateDomains: true })
-  if (
-    !parsed.domain ||
-    !parsed.subdomain ||
-    !(parsed.isIcann || parsed.isPrivate) ||
-    !isPublicHttpsUrl(new URL(`https://${name}`))
-  )
-    return null
-  return parsed.domain
+export function tlsRegistrableDomain(name: string, zones: readonly string[] = []): string | null {
+  if (bookingDomainName(name, zones) !== name) return null
+  return getDomain(name, { allowPrivateDomains: true })
 }
 
 export function bookingTlsSettings(config: Config, env: NodeJS.ProcessEnv) {
-  if (config.HOURMERE_ROLE === 'worker' || env.CUSTOM_DOMAINS_ENABLED !== 'true') return null
+  const policy = customDomainPolicy(config, false)
+  if (config.HOURMERE_ROLE === 'worker' || !policy) return null
   const bind = env.CUSTOM_DOMAINS_ASK_ADDRESS
   const peer = env.CUSTOM_DOMAINS_PROXY_IP
   const port = Number(env.CUSTOM_DOMAINS_ASK_PORT || '9081')
-  const main = new URL(config.PUBLIC_URL)
-  const target = env.CUSTOM_DOMAINS_TARGET
   if (
-    !isPublicHttpsUrl(main) ||
-    !target ||
-    !tlsRegistrableDomain(target) ||
-    target === main.hostname ||
     !bind ||
     !isPrivateTargetAddress(bind) ||
     !peer ||
@@ -47,23 +29,7 @@ export function bookingTlsSettings(config: Config, env: NodeJS.ProcessEnv) {
     port === config.PORT
   )
     throw new Error('Invalid custom domain TLS settings')
-  const zones = new Set<string>()
-  const mail = config.MAIL_FROM?.match(/@([^>\s]+)>?$/)?.[1]
-  for (const host of [
-    main.hostname,
-    target,
-    mail,
-    ...(env.CUSTOM_DOMAINS_RESERVED_ZONES || '').split(','),
-  ]) {
-    if (!host) continue
-    const zone = host.trim().toLowerCase().replace(/\.$/, '')
-    if (!/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$/.test(zone))
-      throw new Error('Invalid custom domain reserved zone')
-    const domain = parse(zone, { allowPrivateDomains: true }).domain
-    if (domain) zones.add(domain)
-    zones.add(zone)
-  }
-  return { bind, peer, port, zones, config }
+  return { bind, peer, port, policy, config }
 }
 
 export type TlsSettings = NonNullable<ReturnType<typeof bookingTlsSettings>>
@@ -71,14 +37,12 @@ export type TlsSettings = NonNullable<ReturnType<typeof bookingTlsSettings>>
 // One snapshot for proof, policy and the issuance window. The literal partial-index
 // predicate also rules out an arbitrary number of competing pending challenges.
 export async function tlsBinding(db: Db, settings: TlsSettings, name: string) {
-  const domain = tlsRegistrableDomain(name)
+  const domain = tlsRegistrableDomain(name, settings.policy.reservedZones)
   if (!domain) return null
-  for (const zone of settings.zones) {
-    if (name === zone || name.endsWith(`.${zone}`)) return null
-  }
   const row = await db
     .selectFrom('booking_domains as d')
     .innerJoin('auth.organization as o', 'o.id', 'd.organization_id')
+    .leftJoin('personal_organizations as p', 'p.organization_id', 'o.id')
     .leftJoin('organization_entitlements as e', 'e.organization_id', 'o.id')
     .leftJoin('booking_domain_issuance as i', 'i.claim_id', 'd.id')
     .select([
@@ -87,6 +51,7 @@ export async function tlsBinding(db: Db, settings: TlsSettings, name: string) {
       'd.state',
       'd.generation',
       'd.revision',
+      'p.organization_id as personal',
       'e.plan',
       'e.overrides',
       'e.revision as policyRevision',
@@ -104,22 +69,18 @@ export async function tlsBinding(db: Db, settings: TlsSettings, name: string) {
     .executeTakeFirst()
   if (!row) return undefined
   if (!row.live) return null
-  const { config } = settings
-  if (config.HOURMERE_DEPLOYMENT === 'cloud') {
-    if (row.policyRevision === null) return null
-    // This switch is local to TLS. Keep general product discovery off until
-    // management is installed. Personal status only affects team/identity keys.
-    const context = instanceEntitlementContext(config, false, row.organizationId, false)
-    context.features['domain.custom'] = true
-    const effective = resolveEntitlements(context, {
-      plan: row.plan,
-      overrides: row.overrides,
-      revision: row.policyRevision,
-    })
-    if (effective.status === 'unknown') throw new Error('Unknown TLS policy')
-    if (!effective.features['domain.custom']) return null
-  }
-  return { ...row, domain, name }
+  // Apply the management policy to this same snapshot. A second lookup
+  // could mix a new grant with a stale binding, and costs another round trip.
+  const context = settings.policy.context(row.organizationId, !!row.personal)
+  const effective = resolveEntitlements(
+    context,
+    context.mode === 'cloud' && row.policyRevision !== null
+      ? { plan: row.plan, overrides: row.overrides, revision: row.policyRevision }
+      : { plan: null, overrides: {}, revision: 0 },
+  )
+  if (effective.status === 'unknown') throw new Error('Unknown TLS policy')
+  if (!effective.features['domain.custom']) return null
+  return { ...row, policyRevision: effective.revision, domain, name }
 }
 
 export const TLS_MISS_MS = 200

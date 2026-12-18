@@ -96,7 +96,7 @@ export function createTlsQueue(
         .select('id')
         .where('organization_id', '=', organizationId)
         .where('action', '=', 'booking_domain.tls_failed')
-        .where('target_id', '=', binding.generation)
+        .where('target_id', '=', `${binding.id}:${binding.generation}`)
         .where(
           'occurred_at',
           '>',
@@ -145,7 +145,7 @@ export function createTlsQueue(
               ? 'booking_domain.activated'
               : 'booking_domain.tls_checked',
           targetType: 'booking_domain_generation',
-          targetId: binding.generation,
+          targetId: `${binding.id}:${binding.generation}`,
         })
       })
     } catch (error) {

@@ -57,7 +57,10 @@ includes PostgreSQL 18.
 | `AUTO_MIGRATE` | `true` | Apply SQL/job migrations on startup. `false` requires manual migrations first; startup still needs database access. Forwarded by the default Compose file with a default of `true`. |
 | `WEB_DIST` | Unset | Built SPA directory. Not forwarded by the default Compose file: Docker sets `/app/apps/web/dist`; development uses Vite instead. |
 | `EMBED_ALLOWED_ORIGINS` | Unset | Up to 32 comma-separated exact HTTPS website origins permitted to embed public booking pages. Empty disables embedding; no wildcards or paths. Loopback HTTP is accepted for local development. The app's own origin also requires an explicit entry. Assigned Cloud spaces can narrow this list. Other spaces expose the full list to signed-in accounts, including newly registered accounts when `SIGNUP=open`. Do not include hostnames you need to keep private. See [embed configuration visibility](/docs/embedding#copy-from-the-editor) for the endpoint and UI. |
-| `CUSTOM_DOMAINS_ENABLED` | `false` | Enables the browser-session management API for one booking hostname per organization. Requires an HTTPS `PUBLIC_URL` and a target. Keep off in production. DNS verification, certificates and serving are pending. Use the same settings on web and worker. |
+| `CUSTOM_DOMAINS_ENABLED` | `false` | Enables booking hostname management and private TLS approval. Requires HTTPS `PUBLIC_URL` and a target on web and worker. Keep off in production until verification, edge integration and serving are ready. |
+| `CUSTOM_DOMAINS_ASK_ADDRESS` | Unset | Required on web and all roles when enabled. Bind the private approval listener to one private or loopback IP. Never publish it. Not forwarded by the default Compose file. |
+| `CUSTOM_DOMAINS_ASK_PORT` | `9081` | Private approval port. Must differ from the main listener port. Not forwarded by the default Compose file. |
+| `CUSTOM_DOMAINS_PROXY_IP` | Unset | Required on web and all roles when enabled. One exact private or loopback IP for both the trusted proxy peer and the TLS probe destination on port 443. Not forwarded by the default Compose file. |
 | `CUSTOM_DOMAINS_TARGET` | Unset | Operator-controlled public ingress hostname distinct from the main hostname. Use a bare ASCII name without a trailing dot, scheme, port or path. |
 | `CUSTOM_DOMAINS_RESERVED_ZONES` | Unset | Comma-separated public DNS zones under operator control, including admin domains. The main, ingress and configured mail domains are already reserved. Claims are excluded across each registrable domain. |
 | `TEAM_PUBLIC_HOME_ORGANIZATION_IDS` | Unset | Up to 256 comma-separated organization UUIDs to enable [team home catalogues](/docs/team-public-home). Empty keeps every team home off. Surrounding whitespace and empty entries are ignored, including a trailing comma. Case is normalized. Invalid nonempty entries fail startup. Compose forwards this setting. |
@@ -109,6 +112,9 @@ exchanges, refreshes and failed token requests share the token endpoint budget. 
 测试时主站须使用 HTTPS，在网页和后台进程中设置相同的 `CUSTOM_DOMAINS_ENABLED`、
 `CUSTOM_DOMAINS_TARGET` 和 `CUSTOM_DOMAINS_RESERVED_ZONES`。入口主机名须与主站不同，
 其他运维域名用逗号分隔。主站、入口和已配置的邮件域名自动保留。
+启用后，Web 进程还须配置私有监听地址 `CUSTOM_DOMAINS_ASK_ADDRESS` 和唯一可信代理
+`CUSTOM_DOMAINS_PROXY_IP`，均须使用内网或回环 IP。后者也是探测目标。审批端口
+`CUSTOM_DOMAINS_ASK_PORT` 默认为 9081，禁止公开。默认 Compose 尚未转发这三项设置。
 
 ### Booking widgets and footer attribution
 
