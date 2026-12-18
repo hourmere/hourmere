@@ -1,6 +1,6 @@
 # Custom domains for booking pages
 
-**Design for implementation.** Cloud Pro and Team include one custom hostname per
+**Management implemented, serving proposed.** Cloud Pro and Team include one custom hostname per
 organization ([plan decision](entitlements.md#which-organization-applies)). Everything
 below about serving that hostname is proposed. No domain is enabled by this document.
 Code references use `9b186d639`. In references, `S/` means `apps/server/src/`,
@@ -45,14 +45,12 @@ answer or plan name alone grants no access.
 * **Self-hosted** defaults off. An operator may opt in with the same DNS, edge,
   proof and isolation rules, without a plan or billing check. Keep attribution.
   Require an HTTPS main origin, a distinct operator-controlled ingress target,
-  a private TLS approval listener and working verification workers. Proposed
+  a private TLS approval listener and working verification workers. The settings
   `CUSTOM_DOMAINS_ENABLED` and `CUSTOM_DOMAINS_TARGET` must agree across web and
   workers. A kill switch takes precedence over stored state.
-* Today the instance ceiling is false (`S/entitlement-context.ts:29-35,80-87`).
-  `P/core/src/entitlements.ts:43-46,139-158` also excludes this key for null
-  plans, including self-hosted. Add a narrow self-hosted exception there and
-  reflect it in discovery. `P/db/src/entitlements.ts:82-101,120-139` returns
-  null in two modes, so success of a generic admission check is insufficient.
+* `S/custom-domain-policy.ts` resolves the live owner's grant under the
+  configured ceiling. Only self-hosted can grant the feature without a plan.
+  Generic admission alone cannot distinguish the two null-plan cases.
   Unknown policy or database failure denies issuance and custom traffic, leaves
   management status “temporarily unavailable” and selects main for new links.
   Never persist a downgrade on a failed read.
@@ -63,15 +61,43 @@ path and active organization, exact write Origin, `X-Expected-Organization-Id`
 and expected revision under the organization lock. Reject API keys and OAuth.
 Follow `S/organization-embed.ts:106-149` and `CONTRIBUTING.md:537-570`.
 
-Propose `GET /api/v1/organizations/{organizationId}/booking-domain` for status,
-`POST …/challenges` for a new proof, `POST …/verify` to request a bounded check
-and `DELETE` on the resource to disconnect. Register writes in OpenAPI with
-session-only parity exemptions. Use private no-store responses. Return the TXT
-value once, offer rotation if lost, and show canonical host, record names, last
-outcome, next retry and expiry. Give no other tenant's identity on conflict.
-Allow authorized inspection and removal after loss of grant. Audit actor,
-organization, transition, generation and reason atomically, without proofs or
-request contents. Treat simultaneous browser tabs as competing writers.
+### Management API
+
+Keep `CUSTOM_DOMAINS_ENABLED=false` in production. For isolated testing, set it
+to `true` with an HTTPS `PUBLIC_URL` and a distinct bare `CUSTOM_DOMAINS_TARGET`.
+List additional operator zones such as admin domains in the comma-separated
+`CUSTOM_DOMAINS_RESERVED_ZONES`. The main, target and configured mail domains
+are reserved automatically. This switch only enables management. DNS checks
+(including the proposed manual `POST …/verify`), TLS and serving remain pending.
+
+`GET /api/v1/instance` exposes only the common `customDomainsEnabled` flag for this
+feature. Check the current organization's `features["domain.custom"]` in
+[entitlement discovery](api-conventions.md#organization-entitlements). Missing
+values mean unknown. All operations below use private, no-store responses on
+`/api/v1/organizations/{organizationId}/booking-domain` and return 404 when off.
+
+| Operation | Contract |
+| --- | --- |
+| `GET` | Returns `{allowed, domain}`. An empty slot has `domain: null`. An existing claim includes ID, revision, canonical name, TXT owner, CNAME target, stored state, last outcome, next check and deadlines. Status never returns a proof or digest. |
+| `POST …/challenges` | Send JSON `{"name":"meet.customer.org","expectedRevision":0}` for a new claim. To rotate, send the current claim's `id` and its numeric `expectedRevision` instead. Save `txtValue` from the response alongside the updated `domain`. A pending proof is replaced immediately. For a held name the new proof is staged. |
+| `DELETE ?id={claimId}&expectedRevision={revision}` | Discards a pending claim or retires a held name and frees the slot. Returns 204. |
+
+The expected organization header is optional for status and required for both
+writes. On 409 refresh status before deciding whether to retry. A conflict
+identifies no other tenant. Loss of grant blocks new proofs with 403
+`entitlement_denied` and leaves inspection and disconnect available. Unknown
+policy returns 503 for status and challenges. Explicit disconnect needs no plan
+lookup. [Audit entries](audit-log.md#stable-actions-and-detail-allow-lists)
+record actor, organization, transition, generation and reason atomically,
+without proofs or request contents. Treat simultaneous browser tabs as competing
+writers. Keep these operations in OpenAPI with session-only parity exemptions.
+
+自定义预约域名管理默认关闭，生产环境请保持关闭。仅主站已验证的个人空间所有者或团队所有者、
+管理员可以操作，需要满足当前团队的单点登录要求。每个空间限一个域名。云端须有未受限制的
+Pro 或 Team 权益，自托管启用后无需套餐并保留署名。写入须带主站 Origin 和
+`X-Expected-Organization-Id`。首次申请传修订号 0，轮换或断开时传当前申请 ID 与修订号。
+TXT 值只返回一次，遗失后请轮换。遇到 409 请先刷新，503 表示暂时无法确认状态。
+失去权益后仍可查看和断开。当前版本尚不验证 DNS、签发证书或提供自定义域名访问。
 
 ## Proof and lifecycle
 

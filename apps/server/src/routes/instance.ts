@@ -109,6 +109,10 @@ const Instance = z
     embedEnabled: z.boolean().optional().openapi({
       description: 'Whether embedding is enabled; absent when unknown',
     }),
+    customDomainsEnabled: z.boolean().optional().openapi({
+      description:
+        'Whether custom booking domain management is enabled on this instance. The organization also needs domain.custom. Absent when unknown.',
+    }),
     signIn: z
       .object({
         email: z.boolean().openapi({ description: 'Sign-in links sent by email' }),
@@ -141,6 +145,7 @@ export function instanceRoutes({
   followUpHostNotesEnabled = true,
   embedAllowedOrigins,
   cloudEmbed,
+  customDomainsEnabled = false,
   scimProvisioningEnabled = false,
   accountDeletionEnabled = false,
   teamOwnershipTransferEnabled = false,
@@ -167,6 +172,7 @@ export function instanceRoutes({
   /** Normalized EMBED_ALLOWED_ORIGINS; undefined preserves unknown capability readiness. */
   embedAllowedOrigins?: readonly string[]
   cloudEmbed?: CloudEmbed | undefined
+  customDomainsEnabled?: boolean
   scimProvisioningEnabled?: boolean
   accountDeletionEnabled?: boolean
   teamOwnershipTransferEnabled?: boolean
@@ -192,6 +198,7 @@ export function instanceRoutes({
     automaticZoom,
     followUpHostNotesEnabled,
     ...(embedAllowedOrigins !== undefined && { embedEnabled: embedAllowedOrigins.length > 0 }),
+    customDomainsEnabled,
     slotSnippetsEnabled,
     ssoOidcEnabled,
     ssoSamlEnabled,

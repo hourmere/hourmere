@@ -57,6 +57,9 @@ includes PostgreSQL 18.
 | `AUTO_MIGRATE` | `true` | Apply SQL/job migrations on startup. `false` requires manual migrations first; startup still needs database access. Forwarded by the default Compose file with a default of `true`. |
 | `WEB_DIST` | Unset | Built SPA directory. Not forwarded by the default Compose file: Docker sets `/app/apps/web/dist`; development uses Vite instead. |
 | `EMBED_ALLOWED_ORIGINS` | Unset | Up to 32 comma-separated exact HTTPS website origins permitted to embed public booking pages. Empty disables embedding; no wildcards or paths. Loopback HTTP is accepted for local development. The app's own origin also requires an explicit entry. Assigned Cloud spaces can narrow this list. Other spaces expose the full list to signed-in accounts, including newly registered accounts when `SIGNUP=open`. Do not include hostnames you need to keep private. See [embed configuration visibility](/docs/embedding#copy-from-the-editor) for the endpoint and UI. |
+| `CUSTOM_DOMAINS_ENABLED` | `false` | Enables the browser-session management API for one booking hostname per organization. Requires an HTTPS `PUBLIC_URL` and a target. Keep off in production. DNS verification, certificates and serving are pending. Use the same settings on web and worker. |
+| `CUSTOM_DOMAINS_TARGET` | Unset | Operator-controlled public ingress hostname distinct from the main hostname. Use a bare ASCII name without a trailing dot, scheme, port or path. |
+| `CUSTOM_DOMAINS_RESERVED_ZONES` | Unset | Comma-separated public DNS zones under operator control, including admin domains. The main, ingress and configured mail domains are already reserved. Claims are excluded across each registrable domain. |
 | `TEAM_PUBLIC_HOME_ORGANIZATION_IDS` | Unset | Up to 256 comma-separated organization UUIDs to enable [team home catalogues](/docs/team-public-home). Empty keeps every team home off. Surrounding whitespace and empty entries are ignored, including a trailing comma. Case is normalized. Invalid nonempty entries fail startup. Compose forwards this setting. |
 | `ACCOUNT_DELETION_ENABLED` | `false` | Keep [account deletion](/docs/api-conventions#account-deletion) and [team deletion](/docs/api-conventions#team-deletion) off until account, team, purge and recovery UI acceptance is complete. This switch also controls the irreversible purge and deadline workers. For isolated testing, use `true` on both app and worker with working mail delivery. Recreate both services together. Disabling the routes does not lift an existing suspension. |
 | `DELETION_EXCLUSION_DIRECTORY` | Unset | Absolute path inside the container to a persistent, private directory outside database backups. Mount it on every worker and on the recovery container. A missing or insecure mount blocks claims. See [restore exclusions](/docs/self-hosting#replay-deletion-exclusions). |
@@ -101,6 +104,11 @@ it is unset. Their per-IP limits are 5, 30 and 20 requests per minute respective
 exchanges, refreshes and failed token requests share the token endpoint budget. Provider
 429 responses carry `X-Retry-After` seconds; the authorization entrance limiter uses
 `Retry-After`.
+
+中文：自定义预约域名管理默认关闭。生产环境请保持关闭，DNS 验证、证书和网站服务尚未就绪。
+测试时主站须使用 HTTPS，在网页和后台进程中设置相同的 `CUSTOM_DOMAINS_ENABLED`、
+`CUSTOM_DOMAINS_TARGET` 和 `CUSTOM_DOMAINS_RESERVED_ZONES`。入口主机名须与主站不同，
+其他运维域名用逗号分隔。主站、入口和已配置的邮件域名自动保留。
 
 ### Booking widgets and footer attribution
 

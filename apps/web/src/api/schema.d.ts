@@ -3191,6 +3191,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations/{organizationId}/booking-domain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect the current space’s booking hostname without revealing its proof */
+        get: operations["getBookingDomain"];
+        put?: never;
+        post?: never;
+        /** Discard a pending claim or retire a held hostname, including after loss of grant */
+        delete: operations["disconnectBookingDomain"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organizationId}/booking-domain/challenges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim one hostname or rotate its TXT proof
+         * @description Supply a name and revision zero for an empty slot, or the current claim ID and revision to rotate. Save the returned TXT value now. A pending claim reserves no name.
+         */
+        post: operations["issueBookingDomainChallenge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations/{organizationId}/embed-origins": {
         parameters: {
             query?: never;
@@ -7258,6 +7296,32 @@ export interface components {
                 noShowMarkedBy: string | null;
             }[];
         };
+        BookingDomain: {
+            /**
+             * Format: date-time
+             * @description Pending or staged TXT proof deadline.
+             */
+            challengeExpiresAt: string | null;
+            cnameTarget: string;
+            /** Format: date-time */
+            generationExpiresAt: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            lastCheckedAt: string | null;
+            lastCheckOutcome: string | null;
+            name: string;
+            /** Format: date-time */
+            nextCheckAt: string;
+            /** Format: date-time */
+            proofExpiresAt: string | null;
+            revision: number;
+            /** @description Stored claim state (pending, verified, active or suspended). Does not imply serving readiness. */
+            state: string;
+            /** Format: date-time */
+            tlsNotAfter: string | null;
+            txtName: string;
+        };
         /** @description Where the meeting happens. Details depend on the kind: `number` (phone), `address` (in_person), `url` (link or a ready online meeting). A Teams join URL requires host access or the invitee’s booking capability. */
         BookingLocation: ({
             /** @enum {string} */
@@ -8988,6 +9052,8 @@ export interface components {
             accountDeletionEnabled?: true;
             automaticGoogleMeet?: boolean;
             automaticZoom?: boolean;
+            /** @description Whether custom booking domain management is enabled on this instance. The organization also needs domain.custom. Absent when unknown. */
+            customDomainsEnabled?: boolean;
             /** @enum {boolean} */
             customRoleRenewalAvailable?: true;
             /** @enum {boolean} */
@@ -18418,6 +18484,286 @@ export interface operations {
             };
             /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getBookingDomain: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-expected-organization-id"?: string;
+            };
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Effective grant and current claim, including after loss of grant */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        allowed: boolean;
+                        domain: components["schemas"]["BookingDomain"] | null;
+                    };
+                };
+            };
+            /** @description invalid_request or invalid_booking_domain */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Requires a verified personal owner or team owner/admin session with current SSO and exact write Origin. New challenges also require domain.custom. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Custom domains are disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_context_changed or booking_domain_conflict. Refresh status before retrying. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description service_unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    disconnectBookingDomain: {
+        parameters: {
+            query: {
+                expectedRevision: string;
+                id: string;
+            };
+            header: {
+                "x-expected-organization-id": string;
+            };
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invalid_request or invalid_booking_domain */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Requires a verified personal owner or team owner/admin session with current SSO and exact write Origin. New challenges also require domain.custom. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Custom domains are disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_context_changed or booking_domain_conflict. Refresh status before retrying. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description service_unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    issueBookingDomainChallenge: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-expected-organization-id": string;
+            };
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {number} */
+                    expectedRevision: 0;
+                    name: string;
+                } | {
+                    expectedRevision: number;
+                    /** Format: uuid */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Claim and one-time TXT value */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        domain: components["schemas"]["BookingDomain"];
+                        txtValue: string;
+                    };
+                };
+            };
+            /** @description invalid_request or invalid_booking_domain */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Requires a verified personal owner or team owner/admin session with current SSO and exact write Origin. New challenges also require domain.custom. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Custom domains are disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_context_changed or booking_domain_conflict. Refresh status before retrying. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description service_unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
