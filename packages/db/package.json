@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./booking-domains": "./src/booking-domains.ts",
     "./custom-role-authorization": "./src/custom-role-authorization.ts",
     "./testing": "./src/testing.ts",
     "./migration-replay": "./src/testing/migration-replay.ts",

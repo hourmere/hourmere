@@ -388,6 +388,29 @@ the policy and replace the array and append the audit event atomically. A public
 embed resolves the booking owner and reads policy and list in one repeatable-read
 snapshot. See [website embed controls](entitlements.md#website-embed-controls).
 
+### Booking domain claims
+
+Migration `0220_booking_domains.sql` adds private storage for [custom booking
+domains](custom-domains.md). It enables no traffic and grants no SSO authority.
+Each organization has one live slot. Pending challenges expire after 48 hours
+and reserve no name. Verification takes the exclusive name, including while
+suspended or retiring. Retirement immediately frees the organization's slot.
+
+Call `@hourmere/db/booking-domains` in the same transaction as authorization
+and audit. The caller checks the public suffix and operator zones, supplies a
+fresh random UUID and bound SHA-256 digest per challenge, and checks the grant
+under the organization lock. Updates lock the claim after the organization and
+match its ID, generation and revision. A positive check renews the 24-hour
+lease only up to the generation's 365-day cap. A staged replacement has its
+own 48-hour deadline. Promotion discards the old digest. A suspended claim
+requires fresh proof and a new TLS check.
+
+An organization deletion barrier discards pending challenges and suspends
+held claims. Recovery restores no approvals. Root deletion detaches held names,
+clears proofs and observations and preserves an existing quarantine deadline.
+Release deletes the row. For a held name it requires both seven days of
+quarantine and confirmation of cleanup for that exact generation.
+
 ### Organization branding
 
 Migration `0063_organization_branding.sql` adds `organization_branding`, keyed by organization, with nullable

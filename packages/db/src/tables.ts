@@ -382,6 +382,30 @@ export interface BookingConferences {
   zoom_user_id: string | null;
 }
 
+export interface BookingDomains {
+  challenge_digest: string | null;
+  challenge_expires_at: Timestamp | null;
+  generation: string;
+  generation_expires_at: Timestamp | null;
+  id: Generated<string>;
+  last_check_outcome: string | null;
+  last_checked_at: Timestamp | null;
+  name: string;
+  next_check_at: Timestamp;
+  organization_id: string | null;
+  proof_expires_at: Timestamp | null;
+  quarantine_until: Timestamp | null;
+  retired_at: Timestamp | null;
+  revision: Generated<number>;
+  staged_digest: string | null;
+  staged_expires_at: Timestamp | null;
+  staged_generation: string | null;
+  state: Generated<string>;
+  suspended_at: Timestamp | null;
+  tls_checked_at: Timestamp | null;
+  tls_not_after: Timestamp | null;
+}
+
 export interface BookingHosts {
   /**
    * Derived from its booking or group slot lifecycle; caller values are replaced.
@@ -2323,6 +2347,7 @@ export interface DB {
   booking_conference_mirrors: BookingConferenceMirrors;
   booking_conference_notifications: BookingConferenceNotifications;
   booking_conferences: BookingConferences;
+  booking_domains: BookingDomains;
   booking_hosts: BookingHosts;
   booking_notification_conference_context: BookingNotificationConferenceContext;
   booking_notifications: BookingNotifications;
