@@ -132,4 +132,80 @@ export const settings = {
   'Review again': 'Review again',
   'Previous cancellation deadline': 'Previous cancellation deadline',
   'Previous deletion deadline': 'Previous deletion deadline',
+  // Custom booking domain
+  'Custom booking domain': 'Custom booking domain',
+  'Use one dedicated subdomain for this space. Your main booking links keep working.':
+    'Use one dedicated subdomain for this space. Your main booking links keep working.',
+  'Booking hostname': 'Booking hostname',
+  'Choose a previously unused subdomain, such as meet.example.org. Leave out https:// and the path.':
+    'Choose a previously unused subdomain, such as meet.example.org. Leave out https:// and the path.',
+  'Review hostname': 'Review hostname',
+  'Connect this hostname?': 'Connect this hostname?',
+  'Parent-domain cookies may reach the booking server. The hostname will be public in certificate logs.':
+    'Parent-domain cookies may reach the booking server. The hostname will be public in certificate logs.',
+  'Connect domain': 'Connect domain',
+  'Enter a valid, unreserved ASCII subdomain without a port or trailing dot.':
+    'Enter a valid, unreserved ASCII subdomain without a port or trailing dot.',
+  'Checking domain status…': 'Checking domain status…',
+  'Domain status is temporarily unavailable.': 'Domain status is temporarily unavailable.',
+  'Domain access is unknown. Refresh to check this space’s permissions.':
+    'Domain access is unknown. Refresh to check this space’s permissions.',
+  'On Hourmere Cloud, upgrade to Pro or Team or ask your administrator to check plan restrictions. Self-hosted installations need no paid plan.':
+    'On Hourmere Cloud, upgrade to Pro or Team or ask your administrator to check plan restrictions. Self-hosted installations need no paid plan.',
+  'After a downgrade or restriction, share the main booking links. You can still inspect or disconnect this domain. Reactivation requires a fresh TXT proof.':
+    'After a downgrade or restriction, share the main booking links. You can still inspect or disconnect this domain. Reactivation requires a fresh TXT proof.',
+  'Domain status': 'Domain status',
+  'Domain pending verification': 'Domain pending verification',
+  'Domain verified': 'Domain verified',
+  'Domain active': 'Domain active',
+  'Domain suspended': 'Domain suspended',
+  'Domain retiring': 'Domain retiring',
+  'Domain released': 'Domain released',
+  'Domain status unknown': 'Domain status unknown',
+  'Serving status is unknown. Use the main booking links until availability is confirmed.':
+    'Serving status is unknown. Use the main booking links until availability is confirmed.',
+  'Pending requests do not reserve a hostname.': 'Pending requests do not reserve a hostname.',
+  'DNS check': 'DNS check',
+  'DNS records matched': 'DNS records matched',
+  'DNS check failed. Check whether either record was removed or changed.':
+    'DNS check failed. Check whether either record was removed or changed.',
+  'If DNS records were removed, restore both and rotate the proof. Contact the operator if the domain is on hold.':
+    'If DNS records were removed, restore both and rotate the proof. Contact the operator if the domain is on hold.',
+  'Last check': 'Last check',
+  'Next check': 'Next check',
+  'TXT proof deadline': 'TXT proof deadline',
+  'Proof valid until': 'Proof valid until',
+  'Rotation due by': 'Rotation due by',
+  'Certificate expiry': 'Certificate expiry',
+  'Refresh status': 'Refresh status',
+  'Keep both DNS records published. Point the CNAME directly at the target without a proxy.':
+    'Keep both DNS records published. Point the CNAME directly at the target without a proxy.',
+  'Copy the TXT value now. It is shown only once.':
+    'Copy the TXT value now. It is shown only once.',
+  'The TXT value is hidden. If you lost it, rotate the proof.':
+    'The TXT value is hidden. If you lost it, rotate the proof.',
+  'CNAME name': 'CNAME name',
+  'CNAME target': 'CNAME target',
+  'Copy CNAME name': 'Copy CNAME name',
+  'Copy CNAME target': 'Copy CNAME target',
+  'Rotate proof': 'Rotate proof',
+  'Rotate TXT proof?': 'Rotate TXT proof?',
+  'This replaces the pending proof immediately. Update the TXT record with the new value.':
+    'This replaces the pending proof immediately. Update the TXT record with the new value.',
+  'Replace the TXT value in place before the deadline.':
+    'Replace the TXT value in place before the deadline.',
+  'Confirm rotation': 'Confirm rotation',
+  'Disconnect domain': 'Disconnect domain',
+  'Disconnect this domain?': 'Disconnect this domain?',
+  'Share the main links first. After disconnecting, remove both DNS records. Redirects are not guaranteed.':
+    'Share the main links first. After disconnecting, remove both DNS records. Redirects are not guaranteed.',
+  'A verified hostname stays reserved for at least seven days after disconnection.':
+    'A verified hostname stays reserved for at least seven days after disconnection.',
+  'Confirm disconnect': 'Confirm disconnect',
+  'Domain disconnected. Remove the TXT and CNAME records.':
+    'Domain disconnected. Remove the TXT and CNAME records.',
+  'The hostname may be held or the domain may have changed. Review the latest status before trying again.':
+    'The hostname may be held or the domain may have changed. Review the latest status before trying again.',
+  'Could not confirm the change. Refresh the status before trying again.':
+    'Could not confirm the change. Refresh the status before trying again.',
 } as const

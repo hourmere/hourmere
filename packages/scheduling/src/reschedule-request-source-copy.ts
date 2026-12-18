@@ -11,6 +11,7 @@ import * as PhoneNumbers from 'libphonenumber-js/max'
 import { expect } from 'vitest'
 import * as Zod from 'zod'
 import * as Availability from './availability.ts'
+import * as BookingBinding from './booking-binding.ts'
 import * as BookingChain from './booking-chain.ts'
 import * as BookingPage from './booking-page.ts'
 import * as BookingPaymentDetails from './booking-payment-details.ts'
@@ -61,6 +62,7 @@ const dependencies: Record<string, object> = {
   '@hourmere/db/audit': HourmereAudit,
   '@hourmere/db/team-write': HourmereTeamWrite,
   './availability.ts': Availability,
+  './booking-binding.ts': BookingBinding,
   './booking-chain.ts': BookingChain,
   './booking-page.ts': BookingPage,
   './booking-payment-details.ts': BookingPaymentDetails,

@@ -125,4 +125,78 @@ export const settings = {
   'Review again': '重新查看',
   'Previous cancellation deadline': '原取消截止时间',
   'Previous deletion deadline': '原删除截止时间',
+  // Custom booking domain
+  'Custom booking domain': '自定义预约域名',
+  'Use one dedicated subdomain for this space. Your main booking links keep working.':
+    '为此空间设置一个专用子域名。原有的主站预约链接仍然有效。',
+  'Booking hostname': '预约主机名',
+  'Choose a previously unused subdomain, such as meet.example.org. Leave out https:// and the path.':
+    '请选择从未使用过的子域名，例如 meet.example.org。请勿包含 https:// 或路径。',
+  'Review hostname': '核对主机名',
+  'Connect this hostname?': '要连接此主机名吗？',
+  'Parent-domain cookies may reach the booking server. The hostname will be public in certificate logs.':
+    '浏览器可能会将父域的 Cookie 发送到预约服务器。证书日志会公开此主机名。',
+  'Connect domain': '连接域名',
+  'Enter a valid, unreserved ASCII subdomain without a port or trailing dot.':
+    '请输入有效且未被保留的 ASCII 子域名，不含端口和末尾的点。',
+  'Checking domain status…': '正在查询域名状态…',
+  'Domain status is temporarily unavailable.': '暂时无法获取域名状态。',
+  'Domain access is unknown. Refresh to check this space’s permissions.':
+    '暂时无法确认域名管理权限。请刷新以检查此空间的权限。',
+  'On Hourmere Cloud, upgrade to Pro or Team or ask your administrator to check plan restrictions. Self-hosted installations need no paid plan.':
+    '如果使用 Hourmere 云端服务，请升级到 Pro 或 Team 套餐，或请管理员检查套餐限制。自托管无需付费套餐。',
+  'After a downgrade or restriction, share the main booking links. You can still inspect or disconnect this domain. Reactivation requires a fresh TXT proof.':
+    '套餐降级或权益受限后，请分享主站预约链接。你仍可查看或断开此域名。重新启用时需使用新的 TXT 验证值。',
+  'Domain status': '域名状态',
+  'Domain pending verification': '域名待验证',
+  'Domain verified': '域名已验证',
+  'Domain active': '域名已启用',
+  'Domain suspended': '域名已暂停',
+  'Domain retiring': '域名正在停用',
+  'Domain released': '域名已释放',
+  'Domain status unknown': '域名状态未知',
+  'Serving status is unknown. Use the main booking links until availability is confirmed.':
+    '暂时无法确认此域名能否提供预约服务。在确认可用前，请使用主站预约链接。',
+  'Pending requests do not reserve a hostname.': '等待验证期间不会保留主机名。',
+  'DNS check': 'DNS 检查',
+  'DNS records matched': 'DNS 记录匹配',
+  'DNS check failed. Check whether either record was removed or changed.':
+    'DNS 检查失败。请检查是否有记录被删除或更改。',
+  'If DNS records were removed, restore both and rotate the proof. Contact the operator if the domain is on hold.':
+    '如果 DNS 记录已删除，请恢复两条记录并更换验证值。如果域名被保留，请联系运营方。',
+  'Last check': '上次检查时间',
+  'Next check': '下次检查时间',
+  'TXT proof deadline': 'TXT 验证截止时间',
+  'Proof valid until': '验证有效期至',
+  'Rotation due by': '更换验证值的截止时间',
+  'Certificate expiry': '证书到期时间',
+  'Refresh status': '刷新状态',
+  'Keep both DNS records published. Point the CNAME directly at the target without a proxy.':
+    '请保留两条 DNS 记录，让 CNAME 直接指向目标，不要使用代理。',
+  'Copy the TXT value now. It is shown only once.': '请立即复制 TXT 记录值。此值仅显示一次。',
+  'The TXT value is hidden. If you lost it, rotate the proof.':
+    'TXT 记录值已隐藏。如果遗失，请更换验证值。',
+  'CNAME name': 'CNAME 记录名称',
+  'CNAME target': 'CNAME 记录目标',
+  'Copy CNAME name': '复制 CNAME 记录名称',
+  'Copy CNAME target': '复制 CNAME 记录目标',
+  'Rotate proof': '更换验证值',
+  'Rotate TXT proof?': '要更换 TXT 验证值吗？',
+  'This replaces the pending proof immediately. Update the TXT record with the new value.':
+    '这会立即替换待验证的值。请用新值更新 TXT 记录。',
+  'Replace the TXT value in place before the deadline.': '请在截止时间前直接修改原 TXT 记录的值。',
+  'Confirm rotation': '确认更换',
+  'Disconnect domain': '断开域名',
+  'Disconnect this domain?': '要断开此域名吗？',
+  'Share the main links first. After disconnecting, remove both DNS records. Redirects are not guaranteed.':
+    '请先分享主站链接。断开后，请删除两条 DNS 记录。无法保证原链接仍能跳转。',
+  'A verified hostname stays reserved for at least seven days after disconnection.':
+    '已验证的主机名在断开后至少会保留七天。',
+  'Confirm disconnect': '确认断开',
+  'Domain disconnected. Remove the TXT and CNAME records.':
+    '域名已断开。请删除 TXT 和 CNAME 记录。',
+  'The hostname may be held or the domain may have changed. Review the latest status before trying again.':
+    '主机名可能已被保留，或域名已变更。请查看最新状态后重试。',
+  'Could not confirm the change. Refresh the status before trying again.':
+    '无法确认更改是否成功。请刷新状态后重试。',
 } as const

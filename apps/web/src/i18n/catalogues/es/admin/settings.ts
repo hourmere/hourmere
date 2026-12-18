@@ -92,4 +92,82 @@ export const settings = {
   'Review again': 'Volver a revisar',
   'Previous cancellation deadline': 'Plazo de cancelación anterior',
   'Previous deletion deadline': 'Plazo de eliminación anterior',
+  // Custom booking domain
+  'Custom booking domain': 'Dominio de reservas personalizado',
+  'Use one dedicated subdomain for this space. Your main booking links keep working.':
+    'Use un subdominio exclusivo para este espacio. Sus enlaces principales de reserva seguirán funcionando.',
+  'Booking hostname': 'Nombre de host para reservas',
+  'Choose a previously unused subdomain, such as meet.example.org. Leave out https:// and the path.':
+    'Elija un subdominio que nunca se haya usado, como meet.example.org. Omita https:// y la ruta.',
+  'Review hostname': 'Revisar nombre de host',
+  'Connect this hostname?': '¿Conectar este nombre de host?',
+  'Parent-domain cookies may reach the booking server. The hostname will be public in certificate logs.':
+    'Las cookies del dominio superior pueden llegar al servidor de reservas. El nombre de host aparecerá en los registros públicos de certificados.',
+  'Connect domain': 'Conectar dominio',
+  'Enter a valid, unreserved ASCII subdomain without a port or trailing dot.':
+    'Introduzca un subdominio ASCII válido que no esté reservado, sin puerto ni punto final.',
+  'Checking domain status…': 'Consultando el estado del dominio…',
+  'Domain status is temporarily unavailable.':
+    'El estado del dominio no está disponible temporalmente.',
+  'Domain access is unknown. Refresh to check this space’s permissions.':
+    'Se desconocen los permisos de acceso al dominio. Actualice el estado para comprobar los permisos de este espacio.',
+  'On Hourmere Cloud, upgrade to Pro or Team or ask your administrator to check plan restrictions. Self-hosted installations need no paid plan.':
+    'Si utiliza Hourmere Cloud, cambie al plan Pro o Team o pida a su administrador que revise las restricciones del plan. Las instalaciones en servidores propios no requieren un plan de pago.',
+  'After a downgrade or restriction, share the main booking links. You can still inspect or disconnect this domain. Reactivation requires a fresh TXT proof.':
+    'Si cambia a un plan inferior o se aplican restricciones, comparta los enlaces principales de reserva. Puede seguir consultando o desconectando este dominio. Para reactivarlo, necesitará una nueva prueba TXT.',
+  'Domain status': 'Estado del dominio',
+  'Domain pending verification': 'Dominio pendiente de verificación',
+  'Domain verified': 'Dominio verificado',
+  'Domain active': 'Dominio activo',
+  'Domain suspended': 'Dominio suspendido',
+  'Domain retiring': 'Dominio en proceso de retirada',
+  'Domain released': 'Dominio liberado',
+  'Domain status unknown': 'Estado del dominio desconocido',
+  'Serving status is unknown. Use the main booking links until availability is confirmed.':
+    'Se desconoce si el servicio está disponible en este dominio. Use los enlaces principales de reserva hasta que se confirme la disponibilidad.',
+  'Pending requests do not reserve a hostname.':
+    'Las solicitudes pendientes no reservan el nombre de host.',
+  'DNS check': 'Comprobación de DNS',
+  'DNS records matched': 'Los registros DNS coinciden',
+  'DNS check failed. Check whether either record was removed or changed.':
+    'Error en la comprobación de DNS. Compruebe si se ha eliminado o modificado alguno de los registros.',
+  'If DNS records were removed, restore both and rotate the proof. Contact the operator if the domain is on hold.':
+    'Si se han eliminado registros DNS, restaure ambos y renueve la prueba. Si el dominio está bloqueado, contacte con el operador.',
+  'Last check': 'Última comprobación',
+  'Next check': 'Próxima comprobación',
+  'TXT proof deadline': 'Fecha límite para la prueba TXT',
+  'Proof valid until': 'Prueba válida hasta',
+  'Rotation due by': 'Fecha límite de renovación',
+  'Certificate expiry': 'Caducidad del certificado',
+  'Refresh status': 'Actualizar estado',
+  'Keep both DNS records published. Point the CNAME directly at the target without a proxy.':
+    'Mantenga publicados ambos registros DNS. Haga que el CNAME apunte directamente al destino, sin proxy.',
+  'Copy the TXT value now. It is shown only once.':
+    'Copie el valor TXT ahora. Solo se muestra una vez.',
+  'The TXT value is hidden. If you lost it, rotate the proof.':
+    'El valor TXT está oculto. Si lo ha perdido, renueve la prueba.',
+  'CNAME name': 'Nombre CNAME',
+  'CNAME target': 'Destino CNAME',
+  'Copy CNAME name': 'Copiar nombre CNAME',
+  'Copy CNAME target': 'Copiar destino CNAME',
+  'Rotate proof': 'Renovar prueba',
+  'Rotate TXT proof?': '¿Renovar la prueba TXT?',
+  'This replaces the pending proof immediately. Update the TXT record with the new value.':
+    'La prueba pendiente se sustituirá de inmediato. Actualice el registro TXT con el nuevo valor.',
+  'Replace the TXT value in place before the deadline.':
+    'Sustituya el valor del registro TXT existente antes de la fecha límite.',
+  'Confirm rotation': 'Confirmar renovación',
+  'Disconnect domain': 'Desconectar dominio',
+  'Disconnect this domain?': '¿Desconectar este dominio?',
+  'Share the main links first. After disconnecting, remove both DNS records. Redirects are not guaranteed.':
+    'Comparta primero los enlaces principales. Tras la desconexión, elimine ambos registros DNS. No se garantizan las redirecciones.',
+  'A verified hostname stays reserved for at least seven days after disconnection.':
+    'Un nombre de host verificado permanece reservado durante al menos siete días tras la desconexión.',
+  'Confirm disconnect': 'Confirmar desconexión',
+  'Domain disconnected. Remove the TXT and CNAME records.':
+    'Dominio desconectado. Elimine los registros TXT y CNAME.',
+  'The hostname may be held or the domain may have changed. Review the latest status before trying again.':
+    'Es posible que el nombre de host esté reservado o que el dominio haya cambiado. Revise el estado actual antes de volver a intentarlo.',
+  'Could not confirm the change. Refresh the status before trying again.':
+    'No se pudo confirmar el cambio. Actualice el estado antes de volver a intentarlo.',
 } as const

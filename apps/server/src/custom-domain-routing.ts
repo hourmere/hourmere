@@ -3,11 +3,17 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { acceptLanguage, explicitLanguage, type InterfaceLanguage } from '@hourmere/core/language'
 import type { Db } from '@hourmere/db'
+import { EntitlementUnavailable } from '@hourmere/db/entitlements'
+import { DomainError, type PublicContext } from '@hourmere/scheduling'
 import type { Context, MiddlewareHandler } from 'hono'
 import { html } from 'hono/html'
 import { bookingFrames, bookingHints, FRAME_PATH } from './custom-domain-frame.ts'
 import { createDomainIngress, rawRequestPath, singleHostRequest } from './custom-domain-ingress.ts'
-import { lookupCustomDomain } from './custom-domain-lookup.ts'
+import {
+  activeBookingClaim,
+  lookupCustomDomain,
+  resolveCustomDomain,
+} from './custom-domain-lookup.ts'
 import type { CustomDomainPolicy } from './custom-domain-policy.ts'
 import { OG_IMAGE_PREFIX } from './event-og-preview.ts'
 import { APP_CSP } from './security-headers.ts'
@@ -46,6 +52,14 @@ function reject(status: 404 | 421 | 503, invalidFrame = false) {
   })
 }
 
+export function invalidBookingFrame(status: 404 | 503) {
+  return reject(status, true)
+}
+
+function lookupUnavailable(): never {
+  throw new EntitlementUnavailable()
+}
+
 function shell(main: URL, src: string, language: InterfaceLanguage, listed: boolean) {
   const [title, open] = labels[language]
   const canonical = main.origin + main.pathname
@@ -69,7 +83,13 @@ function shell(main: URL, src: string, language: InterfaceLanguage, listed: bool
 </body></html>`
 }
 
-const frameHeader = 'X-Hourmere-Booking-Context'
+export const frameHeader = 'X-Hourmere-Booking-Context'
+
+declare module 'hono' {
+  interface ContextVariableMap {
+    bookingBinding?: PublicContext['bookingBinding']
+  }
+}
 
 /** Only the anonymous public booking operations belong to the dedicated document. */
 function matchesForm(c: Context, origin: string, path: string, owner: string) {
@@ -181,6 +201,29 @@ export function customDomainRouting(
       c.req.raw.headers.delete('authorization')
       if (!document) {
         if (!matchesForm(c, origin, pinned.path, page.organizationId)) return reject(404, true)
+        c.set('bookingBinding', {
+          organizationId: pinned.organizationId,
+          eventId: pinned.eventId,
+          generation: pinned.generation,
+          name: pinned.name,
+          async checkLease(trx) {
+            const claim = await activeBookingClaim(trx, pinned).catch(lookupUnavailable)
+            if (!claim || pinned.expires <= Date.now())
+              throw new DomainError('not_found', 'event_type_not_found')
+          },
+          async validate(trx, lock) {
+            const current = await resolveCustomDomain(
+              trx,
+              policy,
+              scimResourcesEnabled,
+              pinned,
+              pinned.path,
+              lock,
+            ).catch(lookupUnavailable)
+            if (typeof current === 'number' || current.paid || pinned.expires <= Date.now())
+              throw new DomainError('not_found', 'event_type_not_found')
+          },
+        })
         await next()
         c.res.headers.set('Cache-Control', 'no-store')
         c.res.headers.delete('Set-Cookie')

@@ -21,6 +21,7 @@ import { PATHS } from '../paths.ts'
 import { type Me, useMe, useSession } from '../session.tsx'
 import type { ClockPreference, TimePreferences, WeekStartPreference } from '../time-preferences.ts'
 import { useUnsavedChanges } from '../unsaved-changes.tsx'
+import { BookingDomainSettings } from './BookingDomainSettings.tsx'
 import { BrandSettings } from './BrandSettings.tsx'
 import { CustomRoleRenewal, useCustomRolePermissions } from './custom-roles/CustomRoleRenewal.tsx'
 import { CustomRolesSettings, useCustomRolesSettings } from './custom-roles/CustomRolesSettings.tsx'
@@ -165,6 +166,7 @@ export function SettingsPage() {
     brandingPermissions?.some((decision) => decision.operation === operation && decision.allowed) ??
     false
   const canEditTeamDetails = currentOwner || (knownRoles && roles.includes('admin'))
+  const domainGrant = me.organization.entitlements?.features?.['domain.custom']
   const canStartRecovery = recoveryEnabled && (currentOwner || Boolean(me.ssoRecoveryTeams?.length))
   const blockedBySso =
     membership.status === 'ready' && typeof membership.data === 'object' && membership.data !== null
@@ -292,7 +294,16 @@ export function SettingsPage() {
       />
       {me.principal.kind === 'session' &&
         (personal ? me.personalOrganizationId === organizationId : canEditTeamDetails) && (
-          <EmbedOriginSettings key={`embeds-${organizationId}`} organizationId={organizationId} />
+          <>
+            {shell?.customDomainsEnabled && (
+              <BookingDomainSettings
+                key={`${userId}:${organizationId}:${domainGrant}`}
+                organizationId={organizationId}
+                grant={domainGrant}
+              />
+            )}
+            <EmbedOriginSettings key={`embeds-${organizationId}`} organizationId={organizationId} />
+          </>
         )}
       <section className="panel slack-integrations" aria-labelledby="integrations-heading">
         <h2 id="integrations-heading">{t('Integrations')}</h2>

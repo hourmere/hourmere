@@ -69,6 +69,7 @@ export type AppShellContext = {
   showSsoSettings: boolean
   scimResourcesEnabled: boolean
   customRolesAvailable?: boolean
+  customDomainsEnabled?: boolean
   customRoleRenewalAvailable?: boolean
   accountDeletionEnabled?: boolean | undefined
   teamOwnershipTransferEnabled: boolean
@@ -429,6 +430,8 @@ function Shell() {
                   ssoStored,
                   customRolesAvailable:
                     instance.status === 'ready' && instance.data?.customRolesAvailable === true,
+                  customDomainsEnabled:
+                    instance.status === 'ready' && instance.data?.customDomainsEnabled === true,
                   customRoleRenewalAvailable:
                     instance.status === 'ready' &&
                     instance.data?.customRoleRenewalAvailable === true,
