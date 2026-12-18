@@ -1103,7 +1103,10 @@ describe('workflow design numeric contracts', () => {
     )
     expect(text).toContain('Custom text requires exactly one recipient class, `booker`')
     expect(text).toContain('There is no per-booking opt-in')
-    expect(text).toContain('Cloud always sends built-in text')
+    expect(text).toContain(
+      'Cloud always sends built-in text for immediate creation, cancellation and series',
+    )
+    expect(text).toContain('A block or exhausted limit skips that send permanently')
     expect(text).toContain('**Self-hosted.** The Cloud setting has no effect')
     expect(text).toContain(
       'Host-written subject and body text use the same `FOLLOW_UP_HOST_NOTES_ENABLED` policy',

@@ -26,9 +26,9 @@ pages, and authorized callers can use the direct recovery operations described b
   takes precedence. A reschedule request or its expiry leaves scheduled work alone.
   A committed reschedule recalculates captured timers and retires delayed-created work.
 - Workflow email shares the core SMTP budget. Size the provider for
-  `1.2 × MAIL_MAX_PER_HOUR` at a positive cap. Hourmere Cloud sends the
-  [built-in templates](#email-and-webhook-actions) in every public locale, even when the
-  operator allows authors to save and preview custom text.
+  `1.2 × MAIL_MAX_PER_HOUR` at a positive cap. Hourmere Cloud defaults to
+  [built-in templates](#email-and-webhook-actions) in every public locale.
+  The disabled-by-default custom pilot requires a separate SMTP sender.
 
 中文：工作流支持网页、REST、MCP 和 CLI。未设置或留空 `WORKFLOWS_ENABLED` 时默认启用，
 自托管无需付费。紧急关停时，在所有 Web、worker 和调度进程中设置 `WORKFLOWS_ENABLED=false`，
@@ -36,7 +36,7 @@ pages, and authorized callers can use the direct recovery operations described b
 关闭时应用隐藏相关页面，有权限的调用者仍可直接使用恢复操作。
 改期请求及其到期不会改变现有执行计划。实际改期会用原有版本重新计算定时任务，
 并终止延期的创建通知。工作流邮件与核心邮件共用额度。全局上限大于零时，SMTP 容量按
-`1.2 × MAIL_MAX_PER_HOUR` 估算。即使允许保存和预览自定义文案，Cloud 实际发送的邮件仍使用内置模板。
+`1.2 × MAIL_MAX_PER_HOUR` 估算。Cloud 默认使用内置模板。自定义邮件试点需要专用发件人。
 
 ### Pause and resume after an upgrade
 
@@ -274,8 +274,29 @@ editing in approved pilot spaces. The organization must have an explicit Pro or 
 plan and both effective features `workflows` and `mail.templates`. A missing or cleared
 plan cannot grant templates. A restriction or suspension can remove access.
 Custom text requires exactly one recipient class, `booker`. There is no per-booking
-opt-in. **Cloud always sends built-in text**, even for an enabled custom workflow.
-The editor can save custom text and show it in a synthetic preview. It sends no test mail.
+opt-in. Cloud always sends built-in text for immediate creation, cancellation and series.
+Synthetic preview uses inactive examples and sends no test mail.
+
+Use plain text without links, addresses or hidden characters. The subject allows
+120 UTF-8 bytes and no variables. The body allows 2,000 bytes and 20 lines, with
+only `{{booking.start}}` and `{{booking.end}}`. Limits apply before and after
+expansion. Each custom email identifies the booking host and Hourmere and
+includes **Unsubscribe** and **Report abuse**. Either action stops custom mail
+from that organization across bookings, leaving essential notices intact.
+Links expire after 30 days. A user-activated navigation submits once. If the
+browser cannot establish that activation, press the single button on the page.
+
+Delivery checks both verified writers, active approvals, the saved booker and
+assigned hosts. Missing translation, unsafe copy, lost template permission or
+a 24-hour cooldown uses localized built-in copy. The latest account creation,
+space creation, plan change, grant restoration or reinstatement starts the clock.
+For the first seven days the rolling daily limit is five per space and five per
+responsible account across spaces. Afterward it is 40 per space and 20 per
+account. A mailbox can receive two custom messages per 24 hours across all spaces.
+A booking and all its replacements share a lifetime limit of two for one mailbox.
+A block or exhausted limit skips that send permanently. Existing shared limits
+and suppression still apply. Only a proven unsent attempt can retry. A stop
+or block committed before final authorization vetoes even a marked attempt.
 
 Create (including replay), update, enable and preview check custom text in every language.
 The instance stop and invalid audiences return `invalid_workflow`. Plan restrictions
@@ -305,12 +326,18 @@ the next complete built-in in the mail locale fallback chain, ending in English.
 `CLOUD_WORKFLOW_TEMPLATES_ENABLED` 默认关闭。仅当该值为 `true`、空间已获试点批准、
 明确分配了 Pro 或 Team 套餐且同时拥有 `workflows` 和 `mail.templates` 权益时，
 才能保存和预览自定义邮件。收件人只能是预约者，无需逐次预约征得同意。
-**即使启用自定义工作流，Cloud 实际发送的邮件仍使用内置模板。** 已有版本不会继承授权。
+即时创建通知、取消通知和系列预约使用内置文案。主题上限 120 字节，不能使用变量；
+正文上限 2,000 字节、20 行，只能使用 `{{booking.start}}` 和 `{{booking.end}}`，禁止链接。
+每封自定义邮件都标明来源，且提供 30 天内有效的退订和举报链接。任一操作都会阻止该组织
+向这个邮箱继续发送自定义文案，不影响必要的预约通知。浏览器无法确认点击时需按一次按钮。
+冷却期为 24 小时，首周每个组织及每个责任账号分别限发 5 封，之后分别为 40 封和 20 封，
+均按滚动 24 小时计算。每个邮箱每天最多 2 封，同一预约含改期仅限一个邮箱、累计最多 2 封。
+已有版本不会继承授权。
 重新保存并明确启用后，系统会分别记录该版本的作者和启用人。仍可按权限查看、禁用或删除工作流，
 也可以移除自定义内容。自托管仍由跟进备注开关控制各类收件人的自定义文案，默认开启。
 内部渲染器限制变量展开长度并转义 HTML。内置模板覆盖所有公开语言，缺少完整翻译时最终回退到英文。
 
-Templates are plain text with a typed allowlist of variables and use the notification
+Self-hosted templates are plain text with a typed allowlist of variables and use the notification
 mail catalogues for the public locales in `packages/core/src/locales.ts`. Administrator
 screens cover English and zh-CN. Use recipient profile locale for hosts and the saved
 booker locale for attendees, following current notification behavior. When custom text
@@ -1008,7 +1035,7 @@ Choose email recipients or select an existing webhook endpoint in the same space
 
 Where the space allows custom text, add a subject and body for each language you
 want to customize. In Cloud, select only **Booker** or remove all translations.
-Other languages use the built-in message. Cloud sends built-in text for every language.
+Other languages use the built-in message. Cloud rechecks delivery eligibility for every message.
 Preview uses a synthetic booking to show the rendered email, why the example would be skipped, and
 when it uses a fallback template. Change the preview language or event type to check
 another example. Preview leaves the saved workflow as it was.
@@ -1020,7 +1047,7 @@ current version before trying to save again.
 条件。最后选择邮件收件人，或选择当前空间中已有的 webhook 端点。
 
 当前空间允许自定义文案时，可为各语言分别填写邮件主题和正文。Cloud 上请选择预约者作为唯一收件人，
-或移除全部译文。Cloud 实际发送的邮件仍使用内置文案。
+或移除全部译文。Cloud 每次投递前都会重新检查发送条件。
 预览使用合成预约展示邮件内容、示例被跳过的原因，以及何时使用备用模板。可切换预览语言或活动类型来检查
 其他示例。预览只展示结果，不会保存更改。
 新建的工作流默认禁用。如果其他编辑已更新版本，请先核对最新版本再尝试保存。

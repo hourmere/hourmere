@@ -146,8 +146,13 @@ select this policy. See [configuration](/docs/configuration#email-and-registrati
 
 The separate Cloud workflow editor pilot lets approved [Pro and Team spaces](/docs/cloud-plans)
 save and preview custom email for the booker only. It requires no opt-in during
-booking. **Sent workflow messages still use built-in copy**, even after enabling
-a workflow. Self-hosted workflow text continues to follow the host-notes setting.
+booking. Every custom email identifies the host and includes **Unsubscribe**
+and **Report abuse**. Either link stops this organization's custom messages to
+that mailbox across bookings and leaves essential notices intact. Links expire
+after 30 days. If a click cannot be verified, use the action button on the page.
+A 24-hour cooldown and rolling sender limits apply. Each mailbox may receive
+two custom messages per 24 hours. A booking and its replacements share a lifetime
+limit of two messages to one mailbox. Self-hosted workflow text continues to follow the host-notes setting.
 
 ## Meeting poll deadlines
 

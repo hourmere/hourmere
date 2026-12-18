@@ -204,5 +204,13 @@
   "calendarReply.subject": "Respuesta a la invitación de calendario",
   "calendarReply.ACCEPTED": "{attendee} ha aceptado la invitación de calendario para {booking}.",
   "calendarReply.DECLINED": "{attendee} ha rechazado la invitación de calendario para {booking}.",
-  "calendarReply.TENTATIVE": "{attendee} ha respondido de forma provisional a la invitación de calendario para {booking}."
+  "calendarReply.TENTATIVE": "{attendee} ha respondido de forma provisional a la invitación de calendario para {booking}.",
+  "hostMail.prefix": "[Anfitrión de la reserva]",
+  "hostMail.attribution": "Mensaje de tu anfitrión, {host}, enviado a través de Hourmere",
+  "hostMail.generic": "Mensaje de tu anfitrión enviado a través de Hourmere",
+  "hostMail.meeting": "Reunión",
+  "hostMail.unsubscribe": "Cancelar la suscripción a mensajes de anfitriones de esta organización",
+  "hostMail.report": "Denunciar abuso",
+  "hostMail.notice": "Con cualquiera de las dos acciones dejarás de recibir mensajes personalizados de esta organización. Seguirás recibiendo avisos esenciales sobre tus reservas.",
+  "hostMail.warning": "Hourmere nunca te pide aquí una contraseña ni un pago."
 }

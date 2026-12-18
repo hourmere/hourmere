@@ -28,7 +28,8 @@ export function mailFeedbackRecipientHash(email: string, secret: string): Buffer
   return mailRecipientHash(email, secret, 'mail-feedback')
 }
 
-export function lockMailRecipient(db: Transaction<Database>, recipientHash: string) {
+export function lockMailRecipient(db: Db, recipientHash: string) {
+  if (!db.isTransaction) throw new Error('Mail recipient locks require a transaction')
   return sql`SELECT pg_advisory_xact_lock(hashtextextended(${`hourmere.mail-suppression:${recipientHash}`}, 0))`.execute(
     db,
   )

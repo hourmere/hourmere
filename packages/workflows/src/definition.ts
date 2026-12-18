@@ -15,6 +15,7 @@ import {
   type WorkflowCondition,
   WorkflowConditionsSchema,
 } from './conditions.ts'
+import { hostMailText } from './host-mail-text.ts'
 import {
   WORKFLOW_BODY_MAX_BYTES,
   WORKFLOW_MAX_ACTIONS,
@@ -131,6 +132,7 @@ export type WorkflowDefinition = z.output<typeof WorkflowDefinitionSchema>
 
 /** Facts a service loaded for the IDs a definition references (workflowReferences). */
 export interface WorkflowValidationContext {
+  cloud?: boolean
   /** The existing host-text policy applies to every recipient class. Defaults to true. */
   followUpHostNotesEnabled?: boolean | undefined
   owner: WorkflowOwner
@@ -356,12 +358,18 @@ export function validateWorkflowDefinition(
       localized[locale] = {
         subject: checkedTemplate(
           `${base}.subject`,
-          entry.subject,
+          context.cloud ? hostMailText(entry.subject, 'subject') : entry.subject,
           false,
           WORKFLOW_SUBJECT_MAX_BYTES,
           check,
         ),
-        body: checkedTemplate(`${base}.body`, entry.body, true, WORKFLOW_BODY_MAX_BYTES, check),
+        body: checkedTemplate(
+          `${base}.body`,
+          context.cloud ? hostMailText(entry.body, 'body') : entry.body,
+          true,
+          WORKFLOW_BODY_MAX_BYTES,
+          check,
+        ),
       }
     }
     return { ...action, recipients, content: localized }

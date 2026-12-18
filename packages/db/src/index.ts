@@ -36,6 +36,7 @@ export {
   clearMailSuppression,
   findMailSuppression,
   listMailSuppressions,
+  lockMailRecipient,
   type MailFeedbackEvent,
   type MailSuppression,
   type MailSuppressionReason,

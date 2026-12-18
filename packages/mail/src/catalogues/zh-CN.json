@@ -204,5 +204,13 @@
   "calendarReply.subject": "收到日历邀请回复",
   "calendarReply.ACCEPTED": "{attendee}已接受「{booking}」的日历邀请。",
   "calendarReply.DECLINED": "{attendee}已拒绝「{booking}」的日历邀请。",
-  "calendarReply.TENTATIVE": "{attendee}对「{booking}」的日历邀请回复为暂定。"
+  "calendarReply.TENTATIVE": "{attendee}对「{booking}」的日历邀请回复为暂定。",
+  "hostMail.prefix": "[预约主持人]",
+  "hostMail.attribution": "预约主持人{host}通过 Hourmere 发来的消息",
+  "hostMail.generic": "你的预约主持人通过 Hourmere 发来的消息",
+  "hostMail.meeting": "会议",
+  "hostMail.unsubscribe": "退订此组织的主持人消息",
+  "hostMail.report": "举报滥用",
+  "hostMail.notice": "任一操作都会停止此组织发来的自定义消息。你仍会收到必要的预约通知。",
+  "hostMail.warning": "Hourmere 绝不会在此要求你提供密码或付款。"
 }

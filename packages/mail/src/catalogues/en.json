@@ -204,5 +204,13 @@
   "calendarReply.subject": "Calendar reply received",
   "calendarReply.ACCEPTED": "{attendee} accepted the calendar invitation for {booking}.",
   "calendarReply.DECLINED": "{attendee} declined the calendar invitation for {booking}.",
-  "calendarReply.TENTATIVE": "{attendee} replied tentatively to the calendar invitation for {booking}."
+  "calendarReply.TENTATIVE": "{attendee} replied tentatively to the calendar invitation for {booking}.",
+  "hostMail.prefix": "[Booking host]",
+  "hostMail.attribution": "Message from your booking host, {host}, sent via Hourmere",
+  "hostMail.generic": "Message from your booking host, sent via Hourmere",
+  "hostMail.meeting": "Meeting",
+  "hostMail.unsubscribe": "Unsubscribe from this organization's host messages",
+  "hostMail.report": "Report abuse",
+  "hostMail.notice": "Either action stops custom messages from this organization. You’ll still receive essential booking notices.",
+  "hostMail.warning": "Hourmere never asks for a password or payment here."
 }

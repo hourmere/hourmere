@@ -190,6 +190,7 @@ function renderPreview(
           ...renderWorkflowEmail({
             action,
             trigger: definition.trigger.type,
+            ...(facts.cloud && { cloud: { preview: true } }),
             context: { owner: owner.kind, eventType: scopedEventType },
             ...(followUpHostNotesEnabled !== undefined && { followUpHostNotesEnabled }),
             recipient: {
@@ -207,6 +208,10 @@ function renderPreview(
         }))
       : [],
   )
+  // A valid source can still exceed the expanded limit or form a link after
+  // time substitution. Surface that in preview, without reflecting the input.
+  if (facts.cloud && emails.some((email) => email.fallback === 'host_text_disabled'))
+    throw invalid('Invalid host message')
   return {
     synthetic: true,
     match,

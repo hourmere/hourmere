@@ -43,6 +43,7 @@ import { clientIp, withClientIp } from './client-ip.ts'
 import { type DiscoverEntitlements, OrganizationEntitlements } from './entitlement-discovery.ts'
 import { errorAliasFor } from './error-aliases.ts'
 import { bookingPreviewMetadata, mountEventOgImages, OG_IMAGE_PREFIX } from './event-og-preview.ts'
+import { registerHostMailControls } from './host-mail-controls.ts'
 import type { McpModule } from './mcp/endpoint.ts'
 import { describeCaller, describeTeamManagementPermissions, Me } from './me.ts'
 import {
@@ -100,6 +101,7 @@ export interface AppDeps {
   stripeWebhook?: StripeWebhookDeps | undefined
   mailFeedback?: MailFeedbackDeps | undefined
   calendarReplyIngress?: CalendarReplyIngressDeps | undefined
+  hostMailControls?: { db: Db; key: string }
   /** Minimal confirmation transports for emailed waitlist capabilities. */
   waitlist?:
     | {
@@ -503,6 +505,7 @@ export function createApp({
   routes = [],
   mcp,
   waitlist,
+  hostMailControls,
   ssoMailboxProof,
   ssoOidcSignIn,
   ssoSamlSignIn,
@@ -1026,6 +1029,8 @@ export function createApp({
 
   // Where emailed sign-in links lead; served here, ahead of the web app.
   app.get(MAGIC_LINK_CONFIRM_PATH, signInConfirmPage)
+  if (hostMailControls)
+    registerHostMailControls(app, { publicUrl, trustedProxies, ...hostMailControls })
   if (waitlist) registerWaitlistConfirmation(app, { publicUrl, trustedProxies, ...waitlist })
 
   // Explicit discovery routes are mounted above. Unknown well-known resources must never

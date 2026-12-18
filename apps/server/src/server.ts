@@ -1117,6 +1117,9 @@ export function productionAppOptions({
     eventOgImageDb: db,
     routingFormsEnabled,
     waitlist,
+    ...(config.HOURMERE_DEPLOYMENT === 'cloud' && {
+      hostMailControls: { db, key: config.BETTER_AUTH_SECRET },
+    }),
     ssoTeamReads: { capabilities: sso, db },
     // Mounted in every state. Mailbox proof serves recovery and trust-reducing operations
     // while the setting is off; the protocol endpoints answer 404 sso_disabled when off.
@@ -1416,6 +1419,13 @@ async function start(
   let routingFormsEnabled = false
   try {
     if (config.HOURMERE_DEPLOYMENT === 'cloud') {
+      if (config.CLOUD_WORKFLOW_TEMPLATES_ENABLED) {
+        await db
+          .selectFrom('host_mail_scopes')
+          .select('generation')
+          .where('organization_id', 'is', null)
+          .executeTakeFirstOrThrow()
+      }
       const master = await lockCustomRoleMaster(db)
       if (master?.enabled !== false) {
         throw new Error('custom_role_master_policy.enabled must be false in Cloud')
@@ -1453,6 +1463,11 @@ async function start(
       console.warn(line)
     }
     mailer = createLogMailer()
+  }
+  const hostMail = config.hostMail && {
+    mailer: createSmtpMailer(config.hostMail),
+    agentId: config.hostMail.agentId,
+    publicUrl: config.PUBLIC_URL,
   }
   const mailSuppressionEnabled = Boolean(config.MAIL_WEBHOOK_SECRET)
   // Jobs with a delivery ledger check suppression in their own transaction.
@@ -1885,6 +1900,7 @@ async function start(
                 {
                   ...workflowWorker,
                   mailer,
+                  hostMail,
                   scimResourcesEnabled: config.SCIM_PROVISIONING_ENABLED,
                   budget: {
                     secret: config.BETTER_AUTH_SECRET,
