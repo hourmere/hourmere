@@ -155,5 +155,5 @@ export const workflows = {
     '如需使用自定义内容，请仅选择预约者作为收件人。也可以移除所有译文。',
   // Cloud workflow mail delivery
   'Only the booker can receive custom text after safety checks. Leave out links and subject variables. The body supports only {start} and {end}.':
-    '自定义邮件通过安全检查后，只会发给预约者。请勿添加链接或在主题中使用变量。正文仅支持 {start} 和 {end}。',
+    '自定义邮件通过安全检查后，只会发给预约者。请勿添加链接或在主题中使用变量。正文仅支持{start}和{end}。',
 } as const
