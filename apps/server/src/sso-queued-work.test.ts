@@ -380,6 +380,8 @@ it('classifies every production worker by its source of authority', () => {
     'calendarReplyWorkerJob',
     'calendarSyncJob',
     'departureHandoffCleanupJob',
+    // Only the operator config selects the probe sink. No user session or tenant payload.
+    'hostMailMonitorJob',
     'invitationEmailRepairJob',
     'mailboxProofJobs',
     'mcpOAuthCleanupJob',
