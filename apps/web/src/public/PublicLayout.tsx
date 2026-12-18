@@ -15,7 +15,7 @@ import { LegalLinks } from '../components/LegalLinks.tsx'
 import { Logo } from '../components/Logo.tsx'
 import { usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
-import { BookingFrameContext, notifyEmbedReady, useEmbedded } from './embed-context.ts'
+import { notifyEmbedReady, useBookingFrame, useEmbedded } from './embed-context.ts'
 import { EmbedPaletteContext, type EmbedScheme } from './embed-theme.ts'
 import { PublicLanguageSwitcher } from './PublicLanguageSwitcher.tsx'
 import { VisitorTimePreferencesControl } from './VisitorTimePreferences.tsx'
@@ -42,7 +42,8 @@ export function hostInitials(name: string): string {
 
 /** The adjacent name labels the host; the avatar adds no repeated screen-reader content. */
 export function HostAvatar({ name, image }: { name: string; image?: string | null }) {
-  const src = publicAvatarImage(image)
+  // Native subresource requests can carry the main site's ambient cookies.
+  const src = useBookingFrame() ? undefined : publicAvatarImage(image)
   const [failedImage, setFailedImage] = useState<string>()
   return (
     <span className="host-avatar" aria-hidden="true">
@@ -76,44 +77,54 @@ type PublicBrand = Schemas['PublicEventType']['branding']
 
 /** Only the same-origin organization-scoped logo endpoint is accepted. */
 export function BrandLogo({ branding }: { branding: NonNullable<PublicBrand> }) {
-  const context = useContext(BookingFrameContext)
+  const bookingFrame = useBookingFrame()
   const src = branding.logoUrl
-  if (!src || !/^\/api\/v1\/public\/branding\/[^/?#]+\/logo\/[a-f0-9]{64}$/.test(src)) return null
-  if (context) return <FrameLogo key={src} src={src} name={branding.name} context={context} />
+  const match = src?.match(/^\/api\/v1\/public\/branding\/([A-Za-z0-9_-]+)\/logo\/([a-f0-9]{64})$/)
+  if (!src || !match?.[1] || !match[2]) return null
+  if (bookingFrame)
+    return <FrameLogo key={src} organizationId={match[1]} hash={match[2]} name={branding.name} />
   return <BrandLogoImage src={src} name={branding.name} />
 }
 
-// An ordinary <img> cannot omit cookies or carry a binding for a cached logo.
-function FrameLogo({ src, name, context }: { src: string; name: string; context: string }) {
+// Use the form's anonymous client so a rejected binding stops the whole frame.
+// A blocked or missing image alone must not interrupt the booking.
+function FrameLogo({
+  organizationId,
+  hash,
+  name,
+}: {
+  organizationId: string
+  hash: string
+  name: string
+}) {
   const [image, setImage] = useState<string>()
   useEffect(() => {
     const controller = new AbortController()
-    fetch(src, {
-      headers: { 'X-Hourmere-Booking-Context': context },
-      credentials: 'omit',
-      cache: 'no-store',
-      mode: 'same-origin',
-      redirect: 'error',
-      referrerPolicy: 'no-referrer',
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok || response.headers.get('content-type') !== 'image/png') return
-        const reader = new FileReader()
-        reader.onload = () => {
-          if (!controller.signal.aborted && typeof reader.result === 'string')
-            setImage(reader.result)
-        }
-        reader.readAsDataURL(await response.blob())
+    api
+      .GET('/api/v1/public/branding/{organizationId}/logo/{hash}', {
+        params: { path: { organizationId, hash } },
+        parseAs: 'arrayBuffer',
+        signal: controller.signal,
+      })
+      .then(({ data, response }) => {
+        if (
+          controller.signal.aborted ||
+          !data?.byteLength ||
+          response.headers.get('content-type') !== 'image/png'
+        )
+          return
+        const bytes = Array.from(new Uint8Array(data), (byte) => String.fromCharCode(byte)).join('')
+        setImage(`data:image/png;base64,${btoa(bytes)}`)
       })
       .catch(() => {})
     return () => controller.abort()
-  }, [src, context])
+  }, [organizationId, hash])
   return image ? <BrandLogoImage src={image} name={name} /> : null
 }
 
 function BrandLogoImage({ src, name }: { src: string; name: string }) {
   const [failedImage, setFailedImage] = useState<string>()
+  if (useBookingFrame() && failedImage === src) return null
   return (
     <div className="public-brand-logo">
       <img

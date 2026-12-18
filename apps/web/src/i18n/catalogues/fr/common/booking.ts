@@ -235,4 +235,6 @@ export const booking = {
     'Le lien pour gérer votre série se trouve dans votre e-mail de confirmation.',
   'We could not confirm the result. Try again to check the same booking request.':
     'Impossible de confirmer le résultat. Réessayez pour vérifier la même demande de réservation.',
+  // Custom booking domains
+  'Open on Hourmere': 'Ouvrir sur Hourmere',
 } as const

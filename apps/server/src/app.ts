@@ -41,9 +41,9 @@ import { apiBodyLimit, checkBodyAsRead } from './body-limit.ts'
 import { type CallerEnv, requireCaller } from './caller.ts'
 import { clientIp, withClientIp } from './client-ip.ts'
 import {
+  bookingFrameError,
   customDomainRouting,
   type DomainRouting,
-  invalidBookingFrame,
 } from './custom-domain-routing.ts'
 import { type DiscoverEntitlements, OrganizationEntitlements } from './entitlement-discovery.ts'
 import { errorAliasFor } from './error-aliases.ts'
@@ -666,12 +666,12 @@ export function createApp({
     }
     if (c.var.bookingBinding) {
       if (err instanceof EntitlementUnavailable || isConnectionTimeout(err))
-        return invalidBookingFrame(503)
+        return bookingFrameError(503, err)
       if (
         err instanceof EntitlementDenied ||
         (err instanceof DomainError && err.kind === 'not_found')
       )
-        return invalidBookingFrame(404)
+        return bookingFrameError(404, err)
     }
     if (err instanceof EntitlementUnavailable) return c.json({ error: 'service_unavailable' }, 503)
     if (err instanceof EntitlementDenied) {

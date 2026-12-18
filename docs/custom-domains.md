@@ -1,6 +1,6 @@
 # Custom domains for booking pages
 
-**Management, host routing and booking services are behind the default-off switch.**
+**Management, host routing, booking services and the browser flow are behind the default-off switch.**
 Cloud Pro and Team include one custom hostname per
 organization ([plan decision](entitlements.md#which-organization-applies)). Public rollout still requires verification, TLS, edge integration and the release exercise.
 No domain is enabled by this document.
@@ -131,6 +131,30 @@ retried automatically.
 **在 Hourmere 打开**，系统不会自动重试提交。读取活动、徽标、时段和系列预览时会在同一数据库
 快照中核对组织、域名、绑定代次、活动和权益。普通预约、团体预约、系列预约、候补操作和幂等
 重放均在事务锁内复核。绑定失效或不匹配时返回空的 404，暂时无法核实权益时返回空的 503。
+
+### Book through a custom domain
+
+Use **Tab** to enter the booking form or reach **Open on Hourmere** below it.
+The link opens the main booking page even if your browser blocks the frame.
+The form works with third-party cookies blocked. Language and time preferences
+stay in this visit. A suggested time is checked again before selection, and
+eligible events still offer series booking. If the logo cannot load, you can
+continue without it.
+
+Save the private link on confirmation. **Manage booking** opens the main site
+in a new tab for rescheduling or cancellation. **Cancel booking** and **Manage
+series** also open on main. **Continue** opens the host’s destination in a new
+tab only when selected. The outer page receives no booking details. If the
+form becomes unavailable, use the main link to start again. Check for a
+confirmation before submitting a new booking.
+
+按 **Tab** 键进入预约表单，或移至下方的**在 Hourmere 打开**。即使浏览器拦截了表单，
+仍可通过该链接前往主站。禁用第三方 Cookie 不影响预约，语言和时间偏好仅用于本次访问。
+系统会先核实建议时段是否仍然可用。支持系列预约的活动仍可预约多次。徽标加载失败时可继续预约。
+
+请在确认页保存私密链接。选择**管理预约**可在新标签页前往主站改期或取消。
+取消预约和管理系列预约也在主站进行。只有主动选择继续，才会在新标签页打开主持人指定的网站。
+外层页面不会收到预约详情。如果表单失效，请在重新预约前确认是否已收到预约确认，再通过主站链接继续。
 
 ### Manage a hostname in Settings
 

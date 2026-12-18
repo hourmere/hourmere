@@ -227,4 +227,6 @@ export const booking = {
     'Check your confirmation email for the link to manage your series.',
   'We could not confirm the result. Try again to check the same booking request.':
     'We could not confirm the result. Try again to check the same booking request.',
+  // Custom booking domains
+  'Open on Hourmere': 'Open on Hourmere',
 } as const

@@ -6,6 +6,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../App.tsx'
 import { fakeApi, json, later, renderApp } from '../test/fake-api.tsx'
 import { booking, EVENT, managed, slotsAnswer, TOKEN } from '../test/public-fixtures.ts'
+import { BookingFrameContext } from './embed-context.ts'
+import { BrandLogo } from './PublicLayout.tsx'
 
 vi.mock('./env.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./env.ts')>()),
@@ -50,6 +52,37 @@ function expectBrand(hideAttribution = false) {
 }
 
 describe('organization branding on public pages', () => {
+  it('uses only a fetched PNG in the frame and removes a broken image without exposing details', async () => {
+    fakeApi({
+      [`GET ${BRAND.logoUrl}`]: () =>
+        new Response(new Uint8Array([1, 2, 3]), {
+          headers: { 'content-type': 'image/png' },
+        }),
+    })
+    const { container } = render(
+      <BookingFrameContext value={true}>
+        <BrandLogo branding={BRAND} />
+      </BookingFrameContext>,
+    )
+    const logo = await screen.findByRole('img', { name: BRAND.name })
+    expect(logo.getAttribute('src')).toBe('data:image/png;base64,AQID')
+    fireEvent.error(logo)
+    expect(container.innerHTML).toBe('')
+  })
+
+  it.each([404, 200])('ignores a non-image logo response in the frame (%i)', async (status) => {
+    const pending = later()
+    const api = fakeApi({ [`GET ${BRAND.logoUrl}`]: () => pending.response })
+    const { container } = render(
+      <BookingFrameContext value={true}>
+        <BrandLogo branding={BRAND} />
+      </BookingFrameContext>,
+    )
+    await waitFor(() => expect(api.to(`GET ${BRAND.logoUrl}`)).toHaveLength(1))
+    await pending.answer(json(status, { message: 'PRIVATE logo error' }))
+    expect(container.innerHTML).toBe('')
+  })
+
   it.each([false, undefined, null, 'true', 1])(
     'keeps attribution visible without an explicit grant (%j)',
     async (hideAttribution) => {

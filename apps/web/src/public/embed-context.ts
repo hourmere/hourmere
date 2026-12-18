@@ -3,8 +3,8 @@ import { explicitLanguage } from '@hourmere/core/language'
 import { createContext, useContext } from 'react'
 
 // A server-admitted full-page booking frame never participates in widget messaging.
-export const BookingFrameContext = createContext<string | undefined>(undefined)
-export const useBookingFrame = () => !!useContext(BookingFrameContext)
+export const BookingFrameContext = createContext(false)
+export const useBookingFrame = () => useContext(BookingFrameContext)
 
 export const EmbeddedContext = createContext(false)
 export const useEmbedded = () => useContext(EmbeddedContext)

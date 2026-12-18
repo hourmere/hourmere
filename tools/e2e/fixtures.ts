@@ -53,6 +53,7 @@ import {
   type AuditFixtureState,
   auditText,
 } from './audit-data.ts'
+import { bookingEdge, seedBookingDomain } from './custom-domain-fixture.ts'
 import { startFixtureServer } from './fixture-server.ts'
 import { hostSeriesFixture } from './host-series-fixture.ts'
 import { listenOwned, type OwnedListener } from './listeners.ts'
@@ -192,6 +193,7 @@ export const test = base.extend<{
   teamPublicHome: boolean
   recurringBookingsEnabled: boolean
   calendarRepliesEnabled: boolean
+  customBookingDomain: boolean
   cloudEmbeds: boolean
   teamBookingBulkEnabled: boolean
   teamBookingBulkSmtp: OwnedListener | undefined
@@ -209,6 +211,7 @@ export const test = base.extend<{
   teamPublicHome: [false, { option: true }],
   recurringBookingsEnabled: [false, { option: true }],
   calendarRepliesEnabled: [false, { option: true }],
+  customBookingDomain: [false, { option: true }],
   cloudEmbeds: [false, { option: true }],
   teamBookingBulkEnabled: [false, { option: true }],
   teamBookingBulkSmtp: async ({ teamBookingBulkEnabled }, use) => {
@@ -249,6 +252,7 @@ export const test = base.extend<{
       teamPublicHome,
       recurringBookingsEnabled,
       calendarRepliesEnabled,
+      customBookingDomain,
       cloudEmbeds,
       teamBookingBulkSmtp,
     },
@@ -270,6 +274,8 @@ export const test = base.extend<{
         f = createFixtures(db),
         host = await f.host({ handle: 'fixture-host', name: 'Fixture Host', timeZone: 'UTC' })
       await f.schedule(host.userId, { timeZone: 'UTC' })
+      const edge = customBookingDomain ? bookingEdge(url) : undefined
+      if (edge) await seedBookingDomain(db, host.organizationId)
       const stripe = paidStripe ? stripeFixture(url, db) : undefined
       const provider = fakeGoogle(),
         sent: MailMessage[] = []
@@ -779,6 +785,11 @@ export const test = base.extend<{
         SIGNUP: cloud ? 'open' : 'closed',
         HOURMERE_ROLE: teamBookingBulkSmtp ? 'all' : 'web',
         ...stripe?.env,
+        ...(edge && {
+          CUSTOM_DOMAINS_ENABLED: 'true',
+          CUSTOM_DOMAINS_TARGET: 'domains.operator.org',
+          TRUSTED_PROXIES: '127.0.0.1',
+        }),
         // SMTP availability enables waitlist admission. This web-only fixture never
         // runs delivery workers; explicit waitlist delivery uses the in-memory sink.
         ...(waitlistSmtp && {
@@ -825,7 +836,7 @@ export const test = base.extend<{
       }
       const startApp = (listener: OwnedListener, optOut: boolean) =>
         startFixtureServer(
-          listener,
+          edge ? { ...listener, url: edge.main } : listener,
           {
             ...serverEnvironment,
             ...(optOut && { SSO_OIDC_ENABLED: 'false', SSO_SAML_ENABLED: 'false' }),
@@ -847,6 +858,7 @@ export const test = base.extend<{
           : undefined
       await context.route('**/*', async (route) => {
         const requestUrl = new URL(route.request().url())
+        if (edge && (await edge.serve(route, requestUrl))) return
         if (auditAssets && (await auditAssets(route, requestUrl))) return
         const origin = requestUrl.origin
         if (origin === url || origin === parentUrl)
