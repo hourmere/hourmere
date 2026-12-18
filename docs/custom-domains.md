@@ -1,7 +1,8 @@
 # Custom domains for booking pages
 
-**Management, host routing, sharing and embeds are behind the default-off switch.** Cloud Pro and Team include one custom hostname per
-organization ([plan decision](entitlements.md#which-organization-applies)). Public rollout still requires verification, TLS, edge integration and booking-service safeguards.
+**Management, host routing, booking services, sharing and embeds are behind the default-off switch.**
+Cloud Pro and Team include one custom hostname per
+organization ([plan decision](entitlements.md#which-organization-applies)). Public rollout still requires TLS, edge integration and the release exercise.
 No domain is enabled by this document.
 Code references use `9b186d639`. In references, `S/` means `apps/server/src/`,
 `W/` means `apps/web/src/` and `P/` means `packages/`.
@@ -67,8 +68,9 @@ Keep `CUSTOM_DOMAINS_ENABLED=false` in production. For isolated testing, set it
 to `true` with an HTTPS `PUBLIC_URL` and a distinct bare `CUSTOM_DOMAINS_TARGET`.
 List additional operator zones such as admin domains in the comma-separated
 `CUSTOM_DOMAINS_RESERVED_ZONES`. The main, target and configured mail domains
-are reserved automatically. The switch enables management and routing for already active bindings. DNS checks
-(including the proposed manual `POST …/verify`), TLS and edge setup remain pending.
+are reserved automatically. The switch enables management and serves booking pages for already active bindings.
+[Background DNS checks](#verification-worker-configuration) require separate configuration.
+Manual verification, TLS and edge setup remain pending.
 Keep production traffic on main until all release prerequisites are met.
 
 `GET /api/v1/instance` exposes only the common `customDomainsEnabled` flag for this
@@ -98,7 +100,7 @@ writers. Keep these operations in OpenAPI with session-only parity exemptions.
 Pro 或 Team 权益，自托管启用后无需套餐并保留署名。写入须带主站 Origin 和
 `X-Expected-Organization-Id`。首次申请传修订号 0，轮换或断开时传当前申请 ID 与修订号。
 TXT 值只返回一次，遗失后请轮换。遇到 409 请先刷新，503 表示暂时无法确认状态。
-失去权益后仍可查看和断开。当前版本尚不验证 DNS 或签发证书。只有已激活的域名可参与路由，生产环境请继续使用主站。
+失去权益后仍可查看和断开。后台 DNS 验证需要单独配置，当前版本尚不签发证书。只有已激活的域名可参与路由，生产环境请继续使用主站。
 
 ### Host routing in isolated deployments
 
@@ -111,16 +113,54 @@ path, method or different owner receives an empty 404. Unavailable policy return
 
 The outer page links to main and frames `/booking/frame/<booking path>?context=…`
 on main. This isolated entry needs the matching web build. Its opaque, authenticated
-context expires after 15 minutes and pins the claim, generation, event, canonical
-path and validated hints. The server rechecks it on document load and at HTTP
-admission for bound public requests. Reload the outer page to start again or use
-**Open on Hourmere**. No write is retried automatically. Transaction-level checks
-for booking effects and replays remain a separate release prerequisite.
+context expires after 15 minutes and pins the organization, hostname, claim,
+generation, event, canonical path and validated hints. The frame sends it as
+`X-Hourmere-Booking-Context` on public booking requests. The server checks the
+binding and grant in the same snapshot as event details, logos, slots and series
+previews. Booking, group seat, series and waitlist writes and idempotent replays
+recheck the binding under transaction locks. The main site's anonymous retry
+scope and one-time manage token rules still apply. Frame responses are never cached.
+
+A stale or mismatched binding returns an empty 404. Unavailable policy returns an
+empty 503. Both signal the frame to stop with `X-Hourmere-Frame-Invalid: 1`.
+Reload the outer page to start again or use **Open on Hourmere**. No write is
+retried automatically.
 
 隔离测试时，受信任的入口代理须保留原始 Host 和路径，并设置 HTTPS 转发协议。
 只有已激活且证明、证书和权益均有效的域名才可显示所属空间的预约页。付费活动直接跳至主站。
 表单在主站独立加载，链接上下文有效期为 15 分钟。过期后可刷新外层页面或选择
-**在 Hourmere 打开**，系统不会自动重试提交。
+**在 Hourmere 打开**，系统不会自动重试提交。读取活动、徽标、时段和系列预览时会在同一数据库
+快照中核对组织、域名、绑定代次、活动和权益。普通预约、团体预约、系列预约、候补操作和幂等
+重放均在事务锁内复核。绑定失效或不匹配时返回空的 404，暂时无法核实权益时返回空的 503。
+
+### Manage a hostname in Settings
+
+On the main site, select the intended space and open **Settings → Custom booking
+domain**. The panel appears only when the operator has enabled management, for
+the personal owner or a team owner or admin. Cloud requires Pro or Team with
+the feature allowed. Self-hosted installations need no paid plan.
+
+1. Enter a previously unused subdomain without a scheme, port or path. Review
+   the exact hostname before connecting. Parent-domain cookies may reach the
+   edge, and issued certificates make the hostname public.
+2. Copy the TXT name and value and the CNAME name and target into DNS. Keep both
+   records published, without a proxy. Copy the one-time TXT value before leaving
+   or switching spaces. **Rotate proof** replaces a pending value immediately
+   or stages a replacement for a held name. Update the existing TXT record.
+3. The visible panel checks status every 30 seconds and on return. **Refresh
+   status** and **Retry** read status only. They do not trigger DNS checks.
+   The stored claim state cannot confirm serving readiness. Keep sharing the
+   main links while availability is unknown.
+4. After a downgrade you can still inspect and disconnect. Share the main links
+   first, confirm **Disconnect domain**, then remove both records. A held name
+   may be unavailable for reuse during quarantine.
+
+在主站切换到目标空间，打开**设置 → 自定义预约域名**。请输入从未使用过的子域名，
+核对后再连接。离开或切换空间前，请复制仅显示一次的 TXT 验证值。按页面提示添加
+TXT 和直连的 CNAME 记录并保留两者。更换验证值时，待验证的旧值立即失效；
+已保留的域名会暂存新值，请直接更新原 TXT 记录。页面每 30 秒及返回时查询状态。
+刷新或重试只读取状态，不会发起 DNS 验证。无法确认可用性时，请继续分享主站链接。
+套餐降级后仍可查看和断开，请先分享主站链接，确认断开后再删除两条记录。
 
 ## Proof and lifecycle
 
@@ -191,6 +231,34 @@ mixed views are unknown and two new answers atomically promote the next generati
 and discard the old digest. A lapse suspends service even during rotation.
 Suspected transfer requires immediate suspension and a fresh proof. Never
 automatically transfer a disputed binding.
+
+### Verification worker configuration
+
+The worker stays off without the instance's enabled custom-domain policy and
+canonical target. Leave both DNS settings empty to keep verification off. For
+an isolated rehearsal, set the same values on all roles. Use two independent
+validating recursive DNS server IPs in `CUSTOM_DOMAINS_RESOLVERS` and the
+complete list of public A and AAAA ingress addresses in
+`CUSTOM_DOMAINS_INGRESS_IPS`. Both are comma-separated IP lists. Partial or
+invalid DNS settings fail startup when the policy is enabled. A private
+recursive resolver is allowed. An ingress IP must be public.
+
+The `booking-domain-verifier-v1` job checks at most 20 due claims per minute
+in a single exclusive batch. Both views share a five-second deadline per
+claim. The worker compares the combined target addresses exactly, so publish
+the same set to both resolvers. It never contacts a booking host. DNS runs
+outside transactions. A crash leaves uncommitted checks due. A successful
+check sets the next DNS deadline with up to 10% jitter. The verified state
+is the handoff for TLS work. This job cannot activate a host or issue a
+certificate.
+
+Management issues the one-time TXT to the owner. The verification helper
+hashes a JSON array of `hourmere-booking`, the main origin, organization ID,
+canonical name, generation UUID and full TXT value. The queue never carries
+a TXT record. Keep the current TXT published until replacing it in place.
+Verified owners receive a main-site email when the annual proof has 30 days
+left and on suspension. A suspended name remains held even if another
+organization publishes a matching challenge.
 
 ## Ingress and certificates
 

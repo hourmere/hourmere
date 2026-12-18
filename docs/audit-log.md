@@ -56,6 +56,13 @@ transaction and may drop failures past its bound (see [SSO actions](#sso-actions
 
 ## Stable actions and detail allow-lists
 
+The booking domain verifier records `booking_domain.verified`,
+`booking_domain.promoted`, `booking_domain.challenge_expired`,
+`booking_domain.rotation_expired`, `booking_domain.dns_removed`,
+`booking_domain.lease_expired` and `booking_domain.tls_expired`. The system
+actor targets `booking_domain_generation` by claim ID and generation UUID,
+with empty details. Routine rechecks do not write journal entries.
+
 The application and database reject extra detail keys. Role changes allow only
 `oldRole` and `newRole`; API key creation and the reserved rotation action allow
 only `scope`; all webhook and Slack destination actions allow only `events` (the

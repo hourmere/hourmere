@@ -65,4 +65,7 @@ export const shared = {
     'Cette équipe a atteint sa limite d’invitations. Traitez les invitations en attente avant d’en envoyer d’autres.',
   // Account and team deletion
   Settings: 'Paramètres',
+  // Custom booking domain
+  Retry: 'Réessayer',
+  Dismiss: 'Fermer',
 } as const

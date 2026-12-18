@@ -1,6 +1,11 @@
 import { sendRescheduleRequestNotification } from './reschedule-request.ts'
 import { enqueueBookingSmsReminders, type SmsReminderQueue } from './sms-reminders.ts'
 
+export {
+  type BookingDomainNoticeQueue,
+  bookingDomainNoticeJob,
+  notifyBookingDomainOwner,
+} from './booking-domain-notices.ts'
 export { calendarReplyNoticeJob, captureCalendarReplyNotice } from './calendar-reply-notices.ts'
 export {
   createDepartureHandoffEmailQueue,

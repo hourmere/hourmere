@@ -5,7 +5,7 @@ import type { AppShellContext } from '../components/AppShell.tsx'
 
 /** The signed-in shell only runs on main. Older servers may omit instance discovery fields. */
 export function useBookingLinkConfig() {
-  const instance = useOutletContext<AppShellContext | null>()?.bookingLinks
+  const instance = useOutletContext<AppShellContext | null>()
   return {
     main: instance?.publicUrl ? new URL(instance.publicUrl).origin : window.location.origin,
     enabled: instance?.customDomainsEnabled === true,

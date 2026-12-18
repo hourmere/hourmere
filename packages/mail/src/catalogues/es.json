@@ -204,5 +204,9 @@
   "calendarReply.subject": "Respuesta a la invitación de calendario",
   "calendarReply.ACCEPTED": "{attendee} ha aceptado la invitación de calendario para {booking}.",
   "calendarReply.DECLINED": "{attendee} ha rechazado la invitación de calendario para {booking}.",
-  "calendarReply.TENTATIVE": "{attendee} ha respondido de forma provisional a la invitación de calendario para {booking}."
+  "calendarReply.TENTATIVE": "{attendee} ha respondido de forma provisional a la invitación de calendario para {booking}.",
+  "bookingDomain.expiring.subject": "Renueva la verificación de tu dominio de reservas",
+  "bookingDomain.expiring.message": "La verificación de tu dominio de reservas caduca el {expires}. Para seguir usando el dominio, solicita un nuevo valor TXT y actualiza los registros DNS antes de esa fecha.\n\n{link}",
+  "bookingDomain.suspended.subject": "Se ha suspendido tu dominio de reservas personalizado",
+  "bookingDomain.suspended.message": "Por ahora, usa los enlaces de reserva del sitio principal de Hourmere. Revisa los registros DNS y solicita un nuevo valor TXT en la configuración para volver a verificar el dominio.\n\n{link}"
 }

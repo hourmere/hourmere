@@ -13,6 +13,7 @@ import { sendBookingNotification } from '@hourmere/notifications'
 import { createFixtures, type Fixtures } from '@hourmere/scheduling/testing'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createApp } from './app.ts'
+import { bookingDomainVerifierJob } from './booking-domain-verifier.ts'
 import { bookingLinkOrigin } from './booking-links.ts'
 import { loadConfig } from './config.ts'
 import { customDomainPolicy } from './custom-domain-policy.ts'
@@ -353,7 +354,34 @@ describe.skipIf(!process.env.DATABASE_URL)('custom booking authorities', () => {
     await check(publicUrl)
     const verified = await advance(uncertain, { type: 'verify' })
     await check(`https://${name}`)
-    await advance(verified, { type: 'failed' })
+    await fixture.pool.query(
+      'UPDATE booking_domains SET revision=revision+1, next_check_at=now() WHERE id=$1',
+      [verified.id],
+    )
+    const removed = vi.fn(async () => ({
+      txt: [],
+      txtAliases: [],
+      cname: [],
+      targetAliases: [],
+      ipv4: [],
+      ipv6: [],
+    }))
+    await bookingDomainVerifierJob({
+      db,
+      deployment: 'self-hosted',
+      queue: { enqueue: async () => randomUUID() },
+      dns: {
+        instance: publicUrl,
+        target: 'domains.hourmere.app',
+        ingress: ['8.8.8.8'],
+        resolvers: [
+          { id: 'one', lookup: removed },
+          { id: 'two', lookup: removed },
+        ],
+      },
+    }).handler({}, { signal: new AbortController().signal, id: randomUUID(), attempt: 1 })
+    expect(removed).toHaveBeenCalledTimes(2)
+    await neutral(await custom(name, booking), 421)
     await check(publicUrl)
   })
 

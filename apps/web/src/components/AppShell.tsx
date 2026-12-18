@@ -9,7 +9,6 @@ import {
   useState,
 } from 'react'
 import { Link, matchPath, NavLink, Outlet, useLocation, useOutletContext } from 'react-router'
-import type { Schemas } from '../api/client.ts'
 import { errorMessage } from '../api/errors.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import { msg, type UiText } from '../i18n/translate.ts'
@@ -58,7 +57,7 @@ const WIDE_PAGES: readonly string[] = [...PRIMARY_NAV, ...INTEGRATION_NAV]
   .filter((to) => to !== PATHS.settings && to !== PATHS.workflows)
 
 export type AppShellContext = {
-  bookingLinks?: Pick<Schemas['Instance'], 'publicUrl' | 'customDomainsEnabled'>
+  publicUrl?: string | undefined
   workflowsEnabled: boolean | undefined
   routingFormsEnabled: boolean | undefined
   ssoOidcEnabled: boolean | undefined
@@ -71,6 +70,7 @@ export type AppShellContext = {
   showSsoSettings: boolean
   scimResourcesEnabled: boolean
   customRolesAvailable?: boolean
+  customDomainsEnabled?: boolean
   customRoleRenewalAvailable?: boolean
   accountDeletionEnabled?: boolean | undefined
   teamOwnershipTransferEnabled: boolean
@@ -424,7 +424,7 @@ function Shell() {
             <Outlet
               context={
                 {
-                  bookingLinks: instance.status === 'ready' ? instance.data : undefined,
+                  publicUrl: instance.status === 'ready' ? instance.data?.publicUrl : undefined,
                   workflowsEnabled,
                   routingFormsEnabled,
                   ssoOidcEnabled,
@@ -432,6 +432,8 @@ function Shell() {
                   ssoStored,
                   customRolesAvailable:
                     instance.status === 'ready' && instance.data?.customRolesAvailable === true,
+                  customDomainsEnabled:
+                    instance.status === 'ready' && instance.data?.customDomainsEnabled === true,
                   customRoleRenewalAvailable:
                     instance.status === 'ready' &&
                     instance.data?.customRoleRenewalAvailable === true,

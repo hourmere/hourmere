@@ -23,4 +23,11 @@ export const ssoAdmin = {
     'Esta solicitação de verificação expirou. Comece de novo.',
   'Could not confirm your SSO sign-in. Finish signing in or start SSO verification again.':
     'Não foi possível confirmar sua entrada por SSO. Conclua o login ou reinicie a verificação por SSO.',
+  // Custom booking domain
+  'TXT name': 'Nome do TXT',
+  'TXT value': 'Valor do TXT',
+  'Copy TXT name': 'Copiar nome do TXT',
+  'Copy TXT value': 'Copiar valor do TXT',
+  'DNS verification': 'Verificação de DNS',
+  'Verification unknown': 'Status da verificação desconhecido',
 } as const

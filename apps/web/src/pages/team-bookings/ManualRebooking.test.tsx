@@ -195,11 +195,7 @@ it('opens a fresh public page via main without embedding a previously resolved a
   render(
     <MemoryRouter>
       <Routes>
-        <Route
-          element={
-            <Outlet context={{ bookingLinks: { publicUrl: main, customDomainsEnabled: true } }} />
-          }
-        >
+        <Route element={<Outlet context={{ publicUrl: main, customDomainsEnabled: true }} />}>
           <Route
             index
             element={<ManualRebooking booking={booking()} expectedOrganizationId={TEAM_ID} />}

@@ -65,4 +65,7 @@ export const shared = {
     'Das Einladungslimit ist erreicht. Bearbeiten Sie zuerst offene Einladungen.',
   // Account and team deletion
   Settings: 'Einstellungen',
+  // Custom booking domain
+  Retry: 'Erneut versuchen',
+  Dismiss: 'Ausblenden',
 } as const
