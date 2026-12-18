@@ -145,6 +145,8 @@ import { sql } from 'kysely'
 import type { AccountDeletionDeps } from './account-deletion.ts'
 import { accountDeletionMailJob, type DeletionQueue } from './account-deletion-mail.ts'
 import { type AppDeps, createApp } from './app.ts'
+import { startBookingTls } from './booking-domain-tls.ts'
+import { bookingTlsSettings } from './booking-domain-tls-policy.ts'
 import {
   BOOKING_DOMAIN_VERIFIER,
   bookingDomainVerifierJob,
@@ -1403,6 +1405,7 @@ async function start(
 ): Promise<RunningServer> {
   const config = loadConfig(env)
   const bookingDns = configuredBookingDomainDns(config, env)
+  const tlsSettings = bookingDns && bookingTlsSettings(config, env)
   if (config.HOURMERE_DEPLOYMENT === 'cloud' && options.customRolesEnabled) {
     throw new Error('customRolesEnabled must be false in Cloud')
   }
@@ -2190,6 +2193,16 @@ async function start(
     throw error
   })
 
+  const tls =
+    tlsSettings &&
+    (await startBookingTls(tlsSettings).catch(async (error: unknown) => {
+      closing = true
+      await Promise.allSettled([closeServer(server)])
+      await Promise.allSettled([jobs.stop()])
+      await Promise.allSettled([db.destroy(), authPool?.end()])
+      throw error
+    }))
+
   return {
     port: (server.address() as AddressInfo).port,
     close: () =>
@@ -2210,7 +2223,7 @@ async function start(
             reject(closeErr)
           }
         }
-        closeServer(server).then(() => afterRequests(), afterRequests)
+        Promise.all([closeServer(server), tls?.close()]).then(() => afterRequests(), afterRequests)
       }),
   }
 }

@@ -764,6 +764,8 @@ export function createApp({
       routingFormsEnabled,
     }),
   )
+  // The private TLS listener is never reachable through public routing or the SPA.
+  app.all('/internal/tls/ask/*', (c) => c.body(null, 403, { 'Cache-Control': 'no-store' }))
   const resolveClientIp = clientIp(trustedProxies)
   mountMailFeedback(app, resolveClientIp, mailFeedback)
   mountCalendarReplies(app, resolveClientIp, calendarReplyIngress)
