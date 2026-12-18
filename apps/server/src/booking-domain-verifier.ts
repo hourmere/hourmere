@@ -37,6 +37,7 @@ export function configuredBookingDomainDns(
     PUBLIC_URL: string
     CUSTOM_DOMAINS_ENABLED?: boolean
     CUSTOM_DOMAINS_TARGET?: string
+    CUSTOM_DOMAINS_HELD_NAMES?: readonly string[]
     CUSTOM_DOMAINS_RESERVED_ZONES?: readonly string[]
     SMTP_URL?: string
     MAIL_FROM?: string
@@ -62,6 +63,7 @@ export function configuredBookingDomainDns(
     instance: config.PUBLIC_URL,
     target: config.CUSTOM_DOMAINS_TARGET,
     reservedZones: [...reservedZones],
+    heldNames: config.CUSTOM_DOMAINS_HELD_NAMES ?? [],
     ingress,
     resolvers: [bookingDomainResolver(first), bookingDomainResolver(second)],
   }
@@ -82,6 +84,8 @@ async function allowed(db: Db, deployment: BookingDomainVerifier['deployment'], 
 }
 
 function expiry(claim: Claim, now: Date) {
+  if (claim.suspended_at && now.getTime() - claim.suspended_at.getTime() >= 168 * 3600_000)
+    return { type: 'retire', action: 'booking_domain.retired' } as const
   if (claim.challenge_expires_at && claim.challenge_expires_at <= now)
     return { type: 'release', action: 'booking_domain.challenge_expired' } as const
   if (claim.proof_expires_at && claim.proof_expires_at <= now)
@@ -115,6 +119,36 @@ async function audit(trx: Trx, claim: Claim, action: AuditAction, generation = c
   })
 }
 
+// A retiring name can lose its redirect but cannot renew either deadline,
+// promote a staged proof or return to serving. A definitive negative burns
+// the digest, so publishing the old TXT later cannot restart redirects.
+async function recheckRetirement(trx: Trx, claim: Claim, result: Result) {
+  const now = sql<Date>`statement_timestamp()`
+  const stop = result === 'failed' || result === 'promote'
+  const delay = delaySeconds(claim, result)
+  await trx
+    .updateTable('booking_domains')
+    .where('id', '=', claim.id)
+    .set({
+      revision: claim.revision + 1,
+      last_checked_at: now,
+      last_check_outcome: stop ? 'failed' : result === 'verify' ? 'positive' : 'unknown',
+      next_check_at: stop
+        ? sql<Date>`quarantine_until`
+        : sql<Date>`least(${now} + ${delay} * interval '1 second', proof_expires_at,
+        tls_not_after, retired_at + interval '24 hours')`,
+      ...(stop && {
+        challenge_digest: null,
+        proof_expires_at: null,
+        generation_expires_at: null,
+        tls_checked_at: null,
+        tls_not_after: null,
+      }),
+    })
+    .execute()
+  if (stop) await audit(trx, claim, 'booking_domain.dns_removed')
+}
+
 async function check(deps: BookingDomainVerifier, snapshot: Claim, signal: AbortSignal) {
   const { db, dns, queue, deployment } = deps
   const { id, revision, generation, organization_id: organizationId } = snapshot
@@ -123,8 +157,9 @@ async function check(deps: BookingDomainVerifier, snapshot: Claim, signal: Abort
   const { started } = await db
     .selectNoFrom(sql<Date>`clock_timestamp()`.as('started'))
     .executeTakeFirstOrThrow()
+  const retiring = snapshot.state === 'retiring'
   const observation =
-    !expiry(snapshot, started) && (await allowed(db, deployment, organizationId))
+    !expiry(snapshot, started) && (retiring || (await allowed(db, deployment, organizationId)))
       ? await checkBookingDomainDns(snapshot, dns)
       : 'unknown'
 
@@ -132,12 +167,19 @@ async function check(deps: BookingDomainVerifier, snapshot: Claim, signal: Abort
     await sql`SET LOCAL lock_timeout = '2s'; SET LOCAL transaction_timeout = '10s'`.execute(trx)
     const claim = await lockBookingDomain(trx, expected)
     // A confirmed removal must still stop service if policy changes during DNS.
-    const granted = observation === 'failed' || (await allowed(trx, deployment, organizationId))
+    const granted =
+      retiring || observation === 'failed' || (await allowed(trx, deployment, organizationId))
     const { now } = await trx
       .selectNoFrom(sql<Date>`clock_timestamp()`.as('now'))
       .executeTakeFirstOrThrow()
     signal.throwIfAborted()
     const expired = expiry(claim, now)
+    const fresh = now >= started && now.getTime() - started.getTime() <= 15_000
+    if (retiring) {
+      if (!expired && claim.retired_at && now.getTime() - claim.retired_at.getTime() < 86_400_000)
+        await recheckRetirement(trx, claim, fresh ? observation : 'unknown')
+      return
+    }
     if (expired) {
       const changed = await advanceBookingDomain(trx, expected, { type: expired.type })
       await audit(
@@ -152,10 +194,7 @@ async function check(deps: BookingDomainVerifier, snapshot: Claim, signal: Abort
     }
 
     // A paused process cannot publish old evidence, even if no newer revision won.
-    let result: Result =
-      granted && now >= started && now.getTime() - started.getTime() <= 15_000
-        ? observation
-        : 'unknown'
+    let result: Result = granted && fresh ? observation : 'unknown'
     if (claim.state === 'pending' && result === 'verify') {
       // A held name (including a detached quarantine) stays exclusive after DNS
       // removal. The unique index also fences a concurrent winner after this read.
@@ -198,13 +237,21 @@ export function bookingDomainVerifierJob(deps?: BookingDomainVerifier) {
         const due = await deps.db
           .selectFrom('booking_domains')
           .selectAll()
-          .where((eb) =>
-            eb.or([
-              eb('state', 'in', ['pending', 'verified', 'active']),
-              eb.and([eb('state', '=', 'suspended'), eb('staged_generation', 'is not', null)]),
-            ]),
+          .where(sql<boolean>`organization_id is not null and not exists (
+            select from deletion_barriers where scope = 'organization'
+              and subject_id = booking_domains.organization_id::text)`)
+          .$if(!!deps.dns.heldNames?.length, (query) =>
+            query.where('name', 'not in', deps.dns.heldNames ?? []),
           )
-          .where('next_check_at', '<=', sql<Date>`statement_timestamp()`)
+          .where(sql<boolean>`
+            (state = 'suspended' and suspended_at <= statement_timestamp() - interval '168 hours')
+            or (next_check_at <= statement_timestamp() and (
+              state in ('pending','verified','active')
+              or (state = 'suspended' and staged_generation is not null)
+              or (state = 'retiring' and tls_not_after > statement_timestamp()
+                and proof_expires_at > statement_timestamp()
+                and retired_at > statement_timestamp() - interval '24 hours')
+            ))`)
           .orderBy('next_check_at')
           .orderBy('id')
           .limit(batchSize)

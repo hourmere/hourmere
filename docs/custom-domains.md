@@ -111,7 +111,8 @@ TXT 值只返回一次，遗失后请轮换。遇到 409 请先刷新，503 表�
 Preserve Host and the original request target at the edge. Configure the edge IP in
 `TRUSTED_PROXIES` and have it set `X-Forwarded-Proto: https`. Forwarded host values
 never select a tenant. Only active names with current proof, certificate and owner
-grant can serve a page. Unknown or inactive names receive 421. An unsupported
+grant can serve a page. Unknown or inactive names receive 421 except for
+[eligible retirement redirects](#downgrade-removal-and-abuse). An unsupported
 path, method or different owner receives an empty 404. Unavailable policy returns
 503. A paid event redirects to its main URL before collecting any information.
 
@@ -155,16 +156,19 @@ the feature allowed. Self-hosted installations need no paid plan.
    status** and **Retry** read status only. They do not trigger DNS checks.
    The stored claim state cannot confirm serving readiness. Keep sharing the
    main links while availability is unknown.
-4. After a downgrade you can still inspect and disconnect. Share the main links
-   first, confirm **Disconnect domain**, then remove both records. A held name
-   may be unavailable for reuse during quarantine.
+4. Share the main links before disconnecting or changing plans. Confirm
+   **Disconnect domain** before removing both records. A Cloud downgrade that
+   removes the grant automatically frees the slot. You can still inspect and
+   disconnect any remaining claim. A retired name stays reserved for at least
+   seven days. An upgrade requires a new claim and new proof.
 
 在主站切换到目标空间，打开**设置 → 自定义预约域名**。请输入从未使用过的子域名，
 核对后再连接。离开或切换空间前，请复制仅显示一次的 TXT 验证值。按页面提示添加
 TXT 和直连的 CNAME 记录并保留两者。更换验证值时，待验证的旧值立即失效；
 已保留的域名会暂存新值，请直接更新原 TXT 记录。页面每 30 秒及返回时查询状态。
 刷新或重试只读取状态，不会发起 DNS 验证。无法确认可用性时，请继续分享主站链接。
-套餐降级后仍可查看和断开，请先分享主站链接，确认断开后再删除两条记录。
+请在降级或断开前分享主站链接，确认断开后再删除两条记录。云端失去权益后会自动腾出名额，
+仍可查看和断开剩余申请。退役域名至少保留七天，升级后须重新申请和验证。
 
 ## Proof and lifecycle
 
@@ -507,6 +511,43 @@ denial plus main and neighboring site health. Never delete a volume, unrelated
 keys or ACME account. Encrypt backups and age out copies under retention.
 Revocation is a separate incident action for compromise or misissuance.
 Removal cannot erase public certificate transparency history or recall old links.
+
+### Applying a hold and retiring a name
+
+For a suspected transfer, impersonation or abuse, block the affected hostname
+at ingress immediately. Drain the old processes. Add the **exact** subdomain to
+`CUSTOM_DOMAINS_HELD_NAMES` (comma-separated, no wildcards) on all web, worker
+and maintenance processes. Restart them together. Before opening listeners
+Hourmere discards pending and staged proofs for these names, suspends live
+bindings, queues owner notices and ends any redirect. Keep this list outside
+the database and reapply it on restore. A hold prevents new challenges, aging
+and reuse, including after disconnect or organization purge. It leaves sibling
+names alone. Remove the entry and restart only after operator review. The
+owner must still prove control again.
+
+A downgrade to Free, restriction of `domain.custom` or plan clear commits the
+retirement with the policy change, even if the instance switch is temporarily
+off. A pending claim is discarded. A suspended name normally enters quarantine
+after seven days. Account deletion stops the personal binding and team deletion
+stops the team's binding immediately, including redirects. Cancelling deletion
+does not restore proof or renewals. Purge detaches the quarantine record.
+
+Only an HTTPS request with a cached certificate can receive a redirect. The
+worker first needs a new positive two-resolver check after retirement. The
+redirect stops while a check is overdue or inconclusive. Confirmed loss of either
+record permanently ends that redirect. DNS checks cannot extend the original
+lease. A cold handshake may fail even while an old link works in another browser.
+Schedule [offline certificate cleanup](custom-domain-cleanup.md) after the window
+and reconcile again before release. Without a successful cleanup the name
+remains reserved.
+
+疑似转让、冒用或滥用时，请立即在入口封锁该主机名，停止旧进程。在所有角色和维护环境的
+`CUSTOM_DOMAINS_HELD_NAMES` 中加入完整子域名，以逗号分隔，然后一起重启。封锁会清除
+旧证明、停止跳转并阻止重新申请，不影响相邻域名。恢复备份时也须保留封锁名单。人工复核后
+才能移除并重启，域名持有人仍须重新验证。删除账号或团队会立即停用相应域名，撤销删除不会
+恢复旧验证。普通退役须经两方 DNS 复核且证书仍有缓存，才可能在原证明期限内跳转，最长
+24 小时。请使用主站链接。隔离期结束前后均需按[离线清理流程](custom-domain-cleanup.md)
+核对证书，未完成清理不会释放域名。
 
 ## Operator runbook and cost
 

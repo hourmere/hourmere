@@ -208,4 +208,7 @@ export const settings = {
     'The hostname may be held or the domain may have changed. Review the latest status before trying again.',
   'Could not confirm the change. Refresh the status before trying again.':
     'Could not confirm the change. Refresh the status before trying again.',
+  // Booking domain retirement
+  'If a plan change disconnected your domain, share the main booking links and remove both DNS records. Reconnecting requires fresh proof.':
+    'If a plan change disconnected your domain, share the main booking links and remove both DNS records. Reconnecting requires fresh proof.',
 } as const

@@ -62,6 +62,10 @@ The booking domain verifier records `booking_domain.verified`,
 `booking_domain.lease_expired` and `booking_domain.tls_expired`. The system
 actor targets `booking_domain_generation` by claim ID and generation UUID,
 with empty details. Routine rechecks do not write journal entries.
+Unresolved suspensions age into `booking_domain.retired`. The policy service
+records `booking_domain.grant_lost` when retiring or discarding a claim on
+downgrade, and `booking_domain.held` when invalidating proof on an operator hold.
+These events use the same generation target and empty details.
 
 The application and database reject extra detail keys. Role changes allow only
 `oldRole` and `newRole`; API key creation and the reserved rotation action allow
@@ -104,7 +108,7 @@ change without retaining either name. Previous events can have empty details.
 | --- | --- |
 | Membership | `membership.invited`, `membership.accepted`, `membership.invitation_rejected`, `membership.removed`, `membership.left`, `membership.role_changed`, `membership.invitation_cancelled` |
 | Organization | `organization.created`, `organization.updated`, `organization.branding_updated`, `organization.embed_origins_updated` |
-| Booking domains | `booking_domain.claimed`, `booking_domain.rotated`, `booking_domain.rotation_staged`, `booking_domain.disconnected`, `booking_domain.retired`, `booking_domain.activated`, `booking_domain.tls_checked`, `booking_domain.tls_failed` |
+| Booking domains | `booking_domain.grant_lost`, `booking_domain.held`, `booking_domain.claimed`, `booking_domain.rotated`, `booking_domain.rotation_staged`, `booking_domain.disconnected`, `booking_domain.retired`, `booking_domain.activated`, `booking_domain.tls_checked`, `booking_domain.tls_failed` |
 | API keys | `api_key.created`, `api_key.updated`, `api_key.revoked`, `api_key.reenabled` |
 | SCIM provisioning tokens | `scim_token.created`, `scim_token.rotated`, `scim_token.revoked` |
 | SCIM Users | `scim_user.created`, `scim_user.claimed`, `scim_user.claim_renewed`, `scim_user.updated`, `scim_user.deactivated`, `scim_user.credentials_revoked`, `scim_user.reactivated`, `scim_user.retired` |

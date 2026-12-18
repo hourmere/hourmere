@@ -294,6 +294,13 @@ export async function advanceBookingDomain(
       update = update.set({
         ...clearStaged,
         state: 'retiring',
+        // Only a previously active HTTPS service can ever redirect. The
+        // verifier must confirm DNS again without renewing this proof.
+        ...(state !== 'active' && {
+          challenge_digest: null,
+          proof_expires_at: null,
+          generation_expires_at: null,
+        }),
         suspended_at: null,
         retired_at: now,
         next_check_at: now,

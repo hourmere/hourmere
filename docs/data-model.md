@@ -436,6 +436,10 @@ Use the following storage operations from `@hourmere/db/booking-domains`.
   timestamp is added to the hold. Use the returned revision for `release`
   once quarantine ends. The same unique name index covers detached holds
   until release commits. An unfinished cleanup keeps the name unavailable.
+  The [offline cleanup command](custom-domain-cleanup.md) inspects storage again
+  before release. An operator hold blocks release even after purge. During the
+  redirect window DNS checks update observations and the next check, never the
+  original proof expiry. A definitive loss clears the proof and TLS evidence.
 - Offline deletion exclusion replay calls `invalidateRestoredBookingDomains`
   after validating the complete receipt selection, before any purge. It
   discards pending attempts and issuance leases, suspends surviving bindings,

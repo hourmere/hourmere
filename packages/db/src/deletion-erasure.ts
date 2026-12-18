@@ -493,6 +493,9 @@ const roots = [
   remove('sso_identity_links', `${owned} OR ${actor}`),
   remove('sso_providers'),
   remove('sso_domains'),
+  // Root deletion detaches held names for cleanup. Check only for remaining
+  // tenant references here, never delete operational quarantine records.
+  remove('booking_domains'),
   remove('personal_organizations', `${owned} OR ${actor}`),
   remove('import_items', "r.entity_kind IN ('user','profile') AND r.target_id=s.actor"),
 ]

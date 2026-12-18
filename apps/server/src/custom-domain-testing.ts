@@ -82,18 +82,27 @@ export async function createDomainTest(
     ],
   })
 
-  async function bind(organizationId: string, name: string) {
+  async function bind(
+    organizationId: string,
+    name: string,
+    proof: { generation: string; challengeDigest: string } = {
+      generation: randomUUID(),
+      challengeDigest: randomBytes(32).toString('hex'),
+    },
+  ) {
     const pending = await db.transaction().execute((trx) =>
       createBookingDomain(trx, {
         organizationId,
         name,
-        generation: randomUUID(),
-        challengeDigest: randomBytes(32).toString('hex'),
+        generation: proof.generation,
+        challengeDigest: proof.challengeDigest,
       }),
     )
     const verified = await db
       .transaction()
-      .execute((trx) => advanceBookingDomain(trx, version(pending), { type: 'verify' }))
+      .execute((trx) =>
+        advanceBookingDomain(trx, version(pending), { type: 'verify', delaySeconds: 21600 }),
+      )
     const lease = await db.transaction().execute((trx) =>
       acquireBookingDomainIssuance(trx, version(verified), {
         secret,
@@ -139,5 +148,5 @@ export async function createDomainTest(
     })
   }
 
-  return { fixture, db, f, app, bind, context, request, afterAdmissionOnce }
+  return { fixture, db, f, app, config, bind, context, request, afterAdmissionOnce }
 }

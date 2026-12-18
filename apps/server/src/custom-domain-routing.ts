@@ -160,10 +160,14 @@ export function customDomainRouting(
         const main = new URL(path, origin)
         const hints = bookingHints(url)
         main.search = hints
-        if (page.paid)
+        if (page === 'redirect' || page.paid)
           return new Response(null, {
             status: 302,
-            headers: { ...isolated, Location: `${main.href}#` },
+            headers: {
+              ...isolated,
+              ...(page === 'redirect' && { 'X-Hourmere-Retired': '1' }),
+              Location: `${main.href}#`,
+            },
           })
         const language =
           explicitLanguage(main.searchParams.get('language')) ??
@@ -196,7 +200,7 @@ export function customDomainRouting(
         pinned,
         pinned.path,
       )
-      if (typeof page === 'number' || page.paid) return reject(404, true)
+      if (typeof page === 'number' || page === 'redirect' || page.paid) return reject(404, true)
       c.req.raw.headers.delete('cookie')
       c.req.raw.headers.delete('authorization')
       if (!document) {

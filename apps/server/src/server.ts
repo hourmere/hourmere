@@ -145,6 +145,7 @@ import { sql } from 'kysely'
 import type { AccountDeletionDeps } from './account-deletion.ts'
 import { accountDeletionMailJob, type DeletionQueue } from './account-deletion-mail.ts'
 import { type AppDeps, createApp } from './app.ts'
+import { applyBookingDomainHolds } from './booking-domain-retirement.ts'
 import { startBookingTls } from './booking-domain-tls.ts'
 import { bookingTlsSettings } from './booking-domain-tls-policy.ts'
 import {
@@ -1868,7 +1869,10 @@ async function start(
             }
           : undefined,
       ),
-      bookingDomainNoticeJob(bookingDns ? notificationDeps : undefined),
+      // Security holds still invalidate proofs when DNS verification is stopped.
+      bookingDomainNoticeJob(
+        bookingDns || config.CUSTOM_DOMAINS_HELD_NAMES.length ? notificationDeps : undefined,
+      ),
       bookingNotificationJob(notificationDeps),
       departureHandoffEmailJob(departureHandoffsEnabled ? notificationDeps : undefined),
       ...departureHandoffRunJobs(
@@ -2050,6 +2054,13 @@ async function start(
   }
   try {
     await jobs.start()
+    if (config.CUSTOM_DOMAINS_HELD_NAMES.length) {
+      await applyBookingDomainHolds(db, config.CUSTOM_DOMAINS_HELD_NAMES, bookingDomainQueue).catch(
+        () => {
+          throw new Error('Could not apply booking domain holds')
+        },
+      )
+    }
   } catch (err) {
     try {
       await jobs.stop()

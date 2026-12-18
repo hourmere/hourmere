@@ -23,6 +23,9 @@ it('requires explicit opt-in, an HTTPS origin and a distinct public ingress host
   }
   for (const invalid of [
     { CUSTOM_DOMAINS_ENABLED: 'on' },
+    { CUSTOM_DOMAINS_HELD_NAMES: '*.customer.org' },
+    { CUSTOM_DOMAINS_HELD_NAMES: 'customer.org' },
+    { CUSTOM_DOMAINS_HELD_NAMES: 'meet.customer.org,' },
     { PUBLIC_URL: undefined },
     { PUBLIC_URL: 'http://localhost' },
     { PUBLIC_URL: 'https://user@hourmere.app' },
@@ -48,9 +51,11 @@ it('requires explicit opt-in, an HTTPS origin and a distinct public ingress host
     SMTP_URL: 'smtps://smtp.example.com',
     CALENDAR_REPLY_DOMAIN: 'reply.example.net',
     CUSTOM_DOMAINS_RESERVED_ZONES: 'Admin.Operator.com, ops.operator.org',
+    CUSTOM_DOMAINS_HELD_NAMES: 'Meet.Customer.org, meet.customer.org',
   })
   expect(customDomainPolicy(config, false)).toMatchObject({
     target: 'domains.hourmere.app',
+    heldNames: ['meet.customer.org'],
     reservedZones: expect.arrayContaining([
       'hourmere.app',
       'domains.hourmere.app',

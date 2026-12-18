@@ -11,6 +11,7 @@ import {
 import type { Db } from '@hourmere/db'
 import { readEntitlementPolicy } from '@hourmere/db/entitlements'
 import { workflowTemplateScope } from '@hourmere/workflows'
+import { retireDeniedDomain } from './booking-domain-retirement.ts'
 import type { Config } from './config.ts'
 import { organizationEntitlementContext } from './entitlement-context.ts'
 import { pauseDeniedAutomation } from './pause-denied-automation.ts'
@@ -126,7 +127,10 @@ export async function operateEntitlements(
 
     if (operation.action === 'write') {
       await writeEntitlementPolicy(trx, org.id, current, policy, operation)
-      if (context.mode === 'cloud') await pauseDeniedAutomation(trx, org.id, current, policy)
+      if (context.mode === 'cloud') {
+        await retireDeniedDomain(trx, org.id, current, policy)
+        await pauseDeniedAutomation(trx, org.id, current, policy)
+      }
     }
 
     return {

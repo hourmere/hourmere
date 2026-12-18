@@ -44,7 +44,9 @@ export async function startBookingTls(settings: TlsSettings) {
       return running
     }
   }
-  const stopInitial = poll(() => run('verified'))
+  const stopInitial = poll(async () => {
+    if (!server.blocked()) await run('verified')
+  })
   const stopMaintenance = poll(() => run('active'))
   const stopAlerts = poll(() => checkTlsExpiry(db), 12 * 60 * 60 * 1000)
   return {

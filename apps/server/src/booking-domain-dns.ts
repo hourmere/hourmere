@@ -62,6 +62,7 @@ export interface BookingDomainDnsConfig {
   instance: string
   target: string
   ingress: readonly string[]
+  heldNames?: readonly string[]
   reservedZones?: readonly string[]
   resolvers: readonly [BookingDomainResolver, BookingDomainResolver]
 }

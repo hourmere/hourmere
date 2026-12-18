@@ -199,4 +199,7 @@ export const settings = {
     '主机名可能已被保留，或域名已变更。请查看最新状态后重试。',
   'Could not confirm the change. Refresh the status before trying again.':
     '无法确认更改是否成功。请刷新状态后重试。',
+  // Booking domain retirement
+  'If a plan change disconnected your domain, share the main booking links and remove both DNS records. Reconnecting requires fresh proof.':
+    '如果套餐变更导致域名断开，请分享主站预约链接并删除两条 DNS 记录。重新连接时需要再次验证。',
 } as const

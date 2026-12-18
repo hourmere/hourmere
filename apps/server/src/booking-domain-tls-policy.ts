@@ -38,7 +38,7 @@ export type TlsSettings = NonNullable<ReturnType<typeof bookingTlsSettings>>
 // predicate also rules out an arbitrary number of competing pending challenges.
 export async function tlsBinding(db: Db, settings: TlsSettings, name: string) {
   const domain = tlsRegistrableDomain(name, settings.policy.reservedZones)
-  if (!domain) return null
+  if (!domain || settings.policy.heldNames.includes(name)) return null
   const row = await db
     .selectFrom('booking_domains as d')
     .innerJoin('auth.organization as o', 'o.id', 'd.organization_id')

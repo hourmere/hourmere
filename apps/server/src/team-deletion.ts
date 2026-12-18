@@ -189,6 +189,7 @@ async function impact(trx: Tx, secret: string, { team, members, policy, member }
       UNION ALL SELECT 'grant',id::text,'' FROM mcp_oauth_grants WHERE organization_id=${id}
       UNION ALL SELECT 'key',id::text,'' FROM auth.apikey WHERE auth.scim_api_key_organization_id(metadata)=${id}
       UNION ALL SELECT 'provider',id::text,revision::text FROM sso_providers WHERE organization_id=${id} AND retired_at IS NULL
+      UNION ALL SELECT 'booking_domain',id::text,'' FROM booking_domains WHERE organization_id=${id} AND state<>'retiring'
       UNION ALL SELECT 'scim',id::text,'' FROM scim_provisioning_tokens WHERE organization_id=${id} AND revoked_at IS NULL
     )
     SELECT (SELECT at FROM instant) AS at,count(*) FILTER(WHERE kind='booking')::int AS bookings,

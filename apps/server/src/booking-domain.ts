@@ -175,6 +175,7 @@ export async function issueBookingChallenge(
   const request = 'id' in input ? matchVersion(current, input) : input
   const name = bookingDomainName(request.name, policy.reservedZones)
   if (!name) throw new DomainError('invalid', 'invalid_booking_domain')
+  if (policy.heldNames.includes(name)) throw new BookingDomainConflict()
   // Pending attempts may coexist. Only verification can win the unique name,
   // but do not issue another proof for a name already held or in quarantine.
   if (!current || current.state === 'pending') {

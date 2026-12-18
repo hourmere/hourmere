@@ -219,6 +219,15 @@ describe('booking domain management', () => {
     }
   })
 
+  it('explains main links and fresh proof for an empty slot after confirmed grant loss', async () => {
+    setup({ [read]: () => json(200, { allowed: false, domain: null }) })
+    await screen.findByText(
+      /If a plan change disconnected your domain, share the main booking links/,
+    )
+    expect(panel().queryByText('Disconnect domain')).toBeNull()
+    expect(panel().queryByRole('textbox')).toBeNull()
+  })
+
   it('keeps disconnect after a denied rotation and requires confirmation against the refreshed revision', async () => {
     let allowed = true
     const api = setup({

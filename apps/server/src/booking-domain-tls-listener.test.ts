@@ -7,9 +7,9 @@ import { createTlsAskServer } from './booking-domain-tls-listener.ts'
 const prefix = '/internal/tls/ask?domain='
 const valid = `${prefix}Meet.Customer.ORG`
 
-async function listen(peer = '127.0.0.1') {
+async function listen(peer = '127.0.0.1', now?: () => number) {
   const ask = vi.fn<Parameters<typeof createTlsAskServer>[1]>().mockResolvedValue(204)
-  const server = createTlsAskServer(peer, ask)
+  const server = createTlsAskServer(peer, ask, now)
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   onTestFinished(() => server[Symbol.asyncDispose]())
@@ -91,6 +91,36 @@ describe('private TLS approval listener', () => {
     expect(await send()).toBe(429)
     expect(await send()).toBe(503)
     expect(await send()).toBe(204)
+  })
+
+  it('opens after five unavailable decisions and allows one recovery probe after 30s', async () => {
+    let now = 0
+    const { ask, send } = await listen('127.0.0.1', () => now)
+    ask.mockResolvedValue(503)
+    for (let i = 0; i < 4; i++) expect(await send()).toBe(503)
+    ask.mockResolvedValueOnce(403)
+    expect(await send()).toBe(403)
+    for (let i = 0; i < 5; i++) expect(await send()).toBe(503)
+    expect(ask).toHaveBeenCalledTimes(10)
+    now = 29_999
+    expect(await send(`${prefix}other.customer.org`)).toBe(503)
+    expect(ask).toHaveBeenCalledTimes(10)
+    now++
+    const recovery = Promise.withResolvers<204>()
+    const started = Promise.withResolvers<void>()
+    ask.mockImplementationOnce(() => {
+      started.resolve()
+      return recovery.promise
+    })
+    const first = send()
+    await started.promise
+    expect(await send()).toBe(503)
+    expect(ask).toHaveBeenCalledTimes(11)
+    recovery.resolve(204)
+    expect(await first).toBe(204)
+    ask.mockResolvedValue(204)
+    expect(await send()).toBe(204)
+    expect(ask).toHaveBeenCalledTimes(12)
   })
 
   it('bounds stalled lookups even after their response deadlines', async () => {

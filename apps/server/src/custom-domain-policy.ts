@@ -10,7 +10,21 @@ import {
 export interface CustomDomainPolicy {
   target: string
   reservedZones: readonly string[]
+  heldNames: readonly string[]
   context: (organizationId: string, personal: boolean) => EntitlementContext
+}
+
+export function customDomainReservedZones(config: Config) {
+  const reservedZones = new Set([
+    new URL(config.PUBLIC_URL).hostname,
+    ...config.CUSTOM_DOMAINS_RESERVED_ZONES,
+  ])
+  if (config.CUSTOM_DOMAINS_TARGET) reservedZones.add(config.CUSTOM_DOMAINS_TARGET)
+  if (config.CALENDAR_REPLY_DOMAIN) reservedZones.add(config.CALENDAR_REPLY_DOMAIN)
+  if (config.SMTP_URL) reservedZones.add(new URL(config.SMTP_URL).hostname.toLowerCase())
+  for (const match of config.MAIL_FROM?.matchAll(/@[a-z0-9.-]+/gi) ?? [])
+    reservedZones.add(match[0].slice(1).toLowerCase())
+  return [...reservedZones]
 }
 
 export function customDomainPolicy(
@@ -18,18 +32,10 @@ export function customDomainPolicy(
   routing: boolean,
 ): CustomDomainPolicy | undefined {
   if (!config.CUSTOM_DOMAINS_ENABLED || !config.CUSTOM_DOMAINS_TARGET) return
-  const reservedZones = new Set([
-    new URL(config.PUBLIC_URL).hostname,
-    config.CUSTOM_DOMAINS_TARGET,
-    ...config.CUSTOM_DOMAINS_RESERVED_ZONES,
-  ])
-  if (config.CALENDAR_REPLY_DOMAIN) reservedZones.add(config.CALENDAR_REPLY_DOMAIN)
-  if (config.SMTP_URL) reservedZones.add(new URL(config.SMTP_URL).hostname.toLowerCase())
-  for (const match of config.MAIL_FROM?.matchAll(/@[a-z0-9.-]+/gi) ?? [])
-    reservedZones.add(match[0].slice(1).toLowerCase())
   return {
     target: config.CUSTOM_DOMAINS_TARGET,
-    reservedZones: [...reservedZones],
+    reservedZones: customDomainReservedZones(config),
+    heldNames: config.CUSTOM_DOMAINS_HELD_NAMES,
     context: (id, personal) => instanceEntitlementContext(config, routing, id, personal),
   }
 }
@@ -41,7 +47,16 @@ export async function resolveCustomDomainGrant(
   policy: CustomDomainPolicy | undefined,
   organizationId: string,
 ): Promise<boolean> {
-  if (!policy) return false
+  return !!policy && (await liveCustomDomainGrant(db, policy, organizationId)) === true
+}
+
+/** Null distinguishes a missing or frozen owner from a live owner whose
+ * known downgrade still permits a short redirect to the main site. */
+export async function liveCustomDomainGrant(
+  db: Db,
+  policy: CustomDomainPolicy,
+  organizationId: string,
+): Promise<boolean | null> {
   try {
     const owner = await db
       .selectFrom('auth.organization as o')
@@ -59,7 +74,7 @@ export async function resolveCustomDomainGrant(
         ),
       )
       .executeTakeFirst()
-    if (!owner) return false
+    if (!owner) return null
     const context = policy.context(owner.id, !!owner.personal)
     const effective = await effectiveOrganizationEntitlements(db, context, owner.id)
     return effective.features['domain.custom'] === true

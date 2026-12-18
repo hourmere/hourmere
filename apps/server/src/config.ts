@@ -8,7 +8,7 @@ import { parseSsoPrivateTargets } from '@hourmere/outbound/sso-private-targets'
 import { isSingleLineText } from '@hourmere/scheduling/text'
 import { parseWebhookPrivateTargets } from '@hourmere/webhooks'
 import { z } from 'zod'
-import { publicDnsName } from './booking-domain-name.ts'
+import { bookingDomainName, publicDnsName } from './booking-domain-name.ts'
 import { isTrustedProxyEntry } from './client-ip.ts'
 import { hostMailConfiguration } from './host-mail-sender.ts'
 import { DEFAULT_HTTP_TIMEOUTS, type HttpTimeouts } from './http-timeouts.ts'
@@ -167,6 +167,17 @@ const schema = z
     CUSTOM_DOMAINS_TARGET: optional(
       z.string().refine(publicDnsName, 'Expected a bare public DNS hostname').toLowerCase(),
     ),
+    CUSTOM_DOMAINS_HELD_NAMES: optional(
+      z
+        .string()
+        .max(16384)
+        .transform((list) => list.split(',').map((name) => name.trim()))
+        .refine(
+          (names) => names.every((name) => bookingDomainName(name, [])),
+          'Expected exact booking hostnames',
+        )
+        .transform((names) => [...new Set(names.map((name) => name.toLowerCase()))]),
+    ).transform((names) => names ?? []),
     CUSTOM_DOMAINS_RESERVED_ZONES: optional(
       z
         .string()

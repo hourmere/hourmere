@@ -203,6 +203,16 @@ export async function lockAccountForPurge(trx: Trx, userId: string, generation: 
 async function previewState(trx: Trx, secret: string, locked: Locked) {
   const { user, personalOrganizationId, members, policies, requests } = locked
   const { blockedTeams, links } = await continuity(trx, locked)
+  // The barrier stops only the personal binding. Its immutable ID changes on
+  // replacement, unlike a revision which also changes on routine DNS checks.
+  const domain = personalOrganizationId
+    ? await trx
+        .selectFrom('booking_domains')
+        .select('id')
+        .where('organization_id', '=', personalOrganizationId)
+        .where('state', '!=', 'retiring')
+        .executeTakeFirst()
+    : undefined
   const revision = digest(
     secret,
     'preview',
@@ -213,6 +223,7 @@ async function previewState(trx: Trx, secret: string, locked: Locked) {
     blockedTeams,
     requests.map((r) => r.generation),
     locked.organizations,
+    ...(domain ? [domain.id] : []),
   )
   return { revision, blockedTeams, links }
 }

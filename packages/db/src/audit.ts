@@ -43,6 +43,8 @@ export const auditDetails = {
   'booking_domain.rotation_staged': [],
   'booking_domain.disconnected': [],
   'booking_domain.retired': [],
+  'booking_domain.grant_lost': [],
+  'booking_domain.held': [],
   'organization.branding_updated': ['logo', 'primaryColor'],
   'membership.invitation_cancelled': [],
   'membership.invitation_rejected': [],

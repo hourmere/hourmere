@@ -3,7 +3,11 @@ import type { Db } from '@hourmere/db'
 import { publicBookingTarget } from '@hourmere/scheduling'
 import { sql } from 'kysely'
 import { bookingDomainName } from './booking-domain-name.ts'
-import { type CustomDomainPolicy, resolveCustomDomainGrant } from './custom-domain-policy.ts'
+import {
+  type CustomDomainPolicy,
+  liveCustomDomainGrant,
+  resolveCustomDomainGrant,
+} from './custom-domain-policy.ts'
 
 // These explicit routes outrank otherwise valid legacy personal event addresses on main.
 const mainOnly = new Set([
@@ -13,6 +17,10 @@ const mainOnly = new Set([
   '/route/continue',
   '/series/manage',
 ])
+
+export function reusableBookingPath(path: string) {
+  return publicBookingPath(path) === path && !mainOnly.has(path) && !path.startsWith('/scim/')
+}
 
 export interface CustomDomainPage {
   id: string
@@ -35,12 +43,41 @@ export async function lookupCustomDomain(
   scimResourcesEnabled: boolean,
   binding: Binding,
   path: string | undefined,
-): Promise<CustomDomainPage | 404 | 421> {
+): Promise<CustomDomainPage | 'redirect' | 404 | 421> {
   return db
     .transaction()
     .setIsolationLevel('repeatable read')
     .setAccessMode('read only')
-    .execute((trx) => resolveCustomDomain(trx, policy, scimResourcesEnabled, binding, path))
+    .execute(async (trx) => {
+      const page = await resolveCustomDomain(trx, policy, scimResourcesEnabled, binding, path)
+      // A pinned frame, service read or write can never enter the fallback.
+      if (page !== 421 || 'id' in binding || policy.heldNames.includes(binding.name)) return page
+      const claim = await trx
+        .selectFrom('booking_domains')
+        .select('organization_id')
+        .where('name', '=', binding.name)
+        .where('state', '=', 'retiring')
+        .where('cleanup_completed_at', 'is', null)
+        .where('last_check_outcome', '=', 'positive')
+        .whereRef('last_checked_at', '>=', 'retired_at')
+        .where('next_check_at', '>', sql<Date>`clock_timestamp()`)
+        .where('retired_at', '>', sql<Date>`clock_timestamp() - interval '24 hours'`)
+        .where('proof_expires_at', '>', sql<Date>`clock_timestamp()`)
+        .where('tls_not_after', '>', sql<Date>`clock_timestamp()`)
+        .executeTakeFirst()
+      if (!claim?.organization_id || !bookingDomainName(binding.name, policy.reservedZones))
+        return 421
+      // A known denial is expected after downgrade. An unknown policy throws.
+      if ((await liveCustomDomainGrant(trx, policy, claim.organization_id)) === null) return 421
+      if (!path || !reusableBookingPath(path)) return 404
+      const event = await publicBookingTarget(
+        trx,
+        path,
+        scimResourcesEnabled,
+        claim.organization_id,
+      )
+      return event ? 'redirect' : 404
+    })
 }
 
 /** Indexed lease check, also safe to repeat after a wait under existing locks. */
@@ -73,12 +110,12 @@ export async function resolveCustomDomain(
   const claim = await activeBookingClaim(trx, binding, lock)
   if (
     !claim?.organization_id ||
+    policy.heldNames.includes(claim.name) ||
     !bookingDomainName(claim.name, policy.reservedZones) ||
     !(await resolveCustomDomainGrant(trx, policy, claim.organization_id))
   )
     return 421
-  if (!path || publicBookingPath(path) !== path || mainOnly.has(path) || path.startsWith('/scim/'))
-    return 404
+  if (!path || !reusableBookingPath(path)) return 404
 
   const event = await publicBookingTarget(trx, path, scimResourcesEnabled, claim.organization_id)
   if (!event || ('eventId' in binding && binding.eventId !== event.eventId)) return 404

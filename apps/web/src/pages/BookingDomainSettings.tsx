@@ -81,6 +81,13 @@ export function BookingDomainSettings({
                     'On Hourmere Cloud, upgrade to Pro or Team or ask your administrator to check plan restrictions. Self-hosted installations need no paid plan.',
                   )}
                 </p>
+                {!view.domain && (
+                  <p>
+                    {t(
+                      'If a plan change disconnected your domain, share the main booking links and remove both DNS records. Reconnecting requires fresh proof.',
+                    )}
+                  </p>
+                )}
                 {view.domain && liveClaim(view.domain) && (
                   <p>
                     {t(
