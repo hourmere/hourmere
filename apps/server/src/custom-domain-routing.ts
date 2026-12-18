@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { bookingOrigin } from '@hourmere/core/booking-origin'
 import { acceptLanguage, explicitLanguage, type InterfaceLanguage } from '@hourmere/core/language'
 import type { Db } from '@hourmere/db'
 import { EntitlementUnavailable } from '@hourmere/db/entitlements'
@@ -123,7 +124,7 @@ export function customDomainRouting(
   scimResourcesEnabled: boolean,
   routing: DomainRouting | undefined,
 ): MiddlewareHandler {
-  const { origin } = new URL(publicUrl)
+  const origin = bookingOrigin(publicUrl, 'canonical')
   const policy = routing?.policy
   const classify = createDomainIngress(publicUrl, trustedProxies, policy?.reservedZones)
   const frames = routing && policy && bookingFrames(routing.secret, origin)

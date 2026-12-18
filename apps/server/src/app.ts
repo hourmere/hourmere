@@ -1093,7 +1093,15 @@ export function createApp({
       }
     })
     app.use('*', serveStatic({ root }))
-    if (eventOgImageDb) app.get('*', bookingPreviewMetadata(webDist, publicUrl))
+    if (eventOgImageDb)
+      app.get(
+        '*',
+        bookingPreviewMetadata(
+          webDist,
+          publicUrl,
+          domainRouting?.policy && { db: eventOgImageDb, scimResourcesEnabled },
+        ),
+      )
     app.get(
       '*',
       (c, next) => {

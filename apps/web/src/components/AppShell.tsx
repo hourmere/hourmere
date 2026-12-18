@@ -57,6 +57,7 @@ const WIDE_PAGES: readonly string[] = [...PRIMARY_NAV, ...INTEGRATION_NAV]
   .filter((to) => to !== PATHS.settings && to !== PATHS.workflows)
 
 export type AppShellContext = {
+  publicUrl?: string | undefined
   workflowsEnabled: boolean | undefined
   routingFormsEnabled: boolean | undefined
   ssoOidcEnabled: boolean | undefined
@@ -423,6 +424,7 @@ function Shell() {
             <Outlet
               context={
                 {
+                  publicUrl: instance.status === 'ready' ? instance.data?.publicUrl : undefined,
                   workflowsEnabled,
                   routingFormsEnabled,
                   ssoOidcEnabled,

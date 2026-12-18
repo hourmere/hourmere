@@ -470,6 +470,29 @@ including queued work after downgrade. Do not rewrite previously delivered mail.
 | Notifications and ICS | Keep confirmation, reminder and change links such as `/booking#token=…` and `/app/bookings/…` on main (`P/notifications/src/index.ts:427-435,1457,1511`). Preserve sender, organizer, join URL, location, root UID `@hourmere` and SEQUENCE across reschedules and cancellation. Neither emailed nor downloaded ICS needs a new URL or management secret (`P/notifications/src/index.ts:154-155,1372-1378`, `P/mail/src/ics.ts:152-171`, `W/public/ics.ts:1-4,58-75`). |
 | Embeds | Keep both snippet URLs on main (`P/core/src/embed-snippet.ts:28-42`). Resolve any “open full page” link inside the frame at use time. Preserve exact parent, source, rotating ID, restrictive sandbox and opt-in navigation handshake (`W/embed/widget.ts:160-173,251-294`). Use the same owner policy for admission and CSP (`S/app.ts:783-795`, `S/organization-embed.ts:49-63,82-104`). A domain grant never grants `embed.widget`. Existing snippets need no change. |
 
+### Sharing a saved event
+
+With the default `CUSTOM_DOMAINS_ENABLED=false`, links stay on main. When
+enabled, **Copy link** checks the saved event’s current domain each time.
+Opening the page from the dashboard or widget also checks at click time.
+Slot suggestions in the dashboard, REST, MCP and CLI follow the same rule.
+If a worker reports uncertain DNS, the name stops appearing in new links even
+while its last valid lease still permits existing traffic. After a change, generate
+a fresh snippet before sending it. Links already sent or pasted cannot be updated.
+
+For a saved event, `GET /api/v1/booking-link` takes its UUID `eventTypeId`,
+canonical `path` and `purpose=share` or `purpose=slot`. The response is a
+non-cacheable `{url}` with no hints. An ineligible, unavailable or mismatched
+event gets the main address. This public lookup grants no booking or management
+authority. The main-only `/booking/open/…` link used by the widget resolves the
+current public page at click time and carries no parent data into the destination.
+Keep both URLs in saved widget markup on the same main origin.
+
+启用自定义域名后，复制预约链接、生成可选时段和打开完整预约页时，系统会重新检查活动所属
+空间的域名、权益与证书。付费活动、权益失效或 DNS 检查结果不确定时，新链接使用主站。
+已经发出的链接不会自动更新，发送前请重新生成时段建议。嵌入代码中的脚本和预约地址应始终
+使用同一个主站域名。无需在更换域名后替换原有代码。邮件中的管理、取消和改期链接始终指向主站。
+
 ## Downgrade, removal and abuse
 
 On a known loss of grant, transition the binding in the entitlement write

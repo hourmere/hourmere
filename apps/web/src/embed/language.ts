@@ -1,3 +1,4 @@
+import { embedOrigin } from '@hourmere/core/embed'
 import {
   explicitLanguage,
   type InterfaceLanguage,
@@ -22,10 +23,11 @@ const modules =
 
 const catalogues = new Map<InterfaceLanguage, WidgetCatalogue>([['en', english]])
 const pending = new Map<InterfaceLanguage, Promise<void>>()
-let scriptSource: string | undefined
+// The classic script and its translations and frames belong to the same installation.
+export let widgetOrigin: string | undefined
 
 export function setWidgetScriptSource(source: string | undefined) {
-  scriptSource = source
+  widgetOrigin = source ? embedOrigin(new URL(source).origin) : undefined
 }
 
 export function primeWidgetCatalogue(locale: InterfaceLanguage, catalogue: WidgetCatalogue) {
@@ -35,8 +37,8 @@ export function primeWidgetCatalogue(locale: InterfaceLanguage, catalogue: Widge
 function fetchWidgetCatalogue(locale: InterfaceLanguage): Promise<WidgetCatalogue> | undefined {
   const load = modules[`../i18n/catalogues/${locale}/widget.ts`]
   if (load) return load()
-  if (!scriptSource) return
-  const url = new URL(`hourmere-embed-locale-${locale}.js`, scriptSource)
+  if (!widgetOrigin) return
+  const url = new URL(`/hourmere-embed-locale-${locale}.js`, widgetOrigin)
   return new Promise((resolve, reject) => {
     // The classic script uses the host page's existing script permission. It does not
     // require CORS or a separate connect-src permission on third-party sites.

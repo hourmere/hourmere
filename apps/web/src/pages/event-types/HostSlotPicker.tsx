@@ -25,6 +25,7 @@ export interface HostSlotPickerProps {
     | { kind: 'personal'; handle: string; slug: string }
     | { kind: 'team'; teamSlug: string; slug: string }
   publicUrl: string
+  resolveOrigin?: (signal: AbortSignal) => Promise<string>
   /** Recheck the saved event's owner, current organization and current manager role. */
   verifyAccess: () => Promise<void>
   disabled?: boolean
@@ -65,6 +66,7 @@ function Picker({
   profile,
   address,
   publicUrl,
+  resolveOrigin,
   verifyAccess,
   disabled = false,
 }: HostSlotPickerProps) {
@@ -82,7 +84,7 @@ function Picker({
   const [loadError, setLoadError] = useState(false)
   const [busy, setBusy] = useState(false)
   const [previewVisible, setPreviewVisible] = useState(false)
-  const [previewSource, setPreviewSource] = useState({ title: event.title, address })
+  const [previewSource, setPreviewSource] = useState({ title: event.title, address, publicUrl })
   const [manual, setManual] = useState(false)
   const [status, setStatus] = useState<MessageKey | null>(null)
   const version = useRef(0)
@@ -121,7 +123,7 @@ function Picker({
     try {
       return {
         snippet: formatSlotSnippet({
-          publicUrl,
+          publicUrl: previewSource.publicUrl,
           address: previewSource.address,
           title: previewSource.title,
           durationMinutes,
@@ -134,16 +136,7 @@ function Picker({
     } catch (error) {
       return { snippet: null, error: formattingMessage(error) }
     }
-  }, [
-    previewVisible,
-    selected,
-    stale,
-    publicUrl,
-    previewSource,
-    durationMinutes,
-    locale,
-    displayTimeZone,
-  ])
+  }, [previewVisible, selected, stale, previewSource, durationMinutes, locale, displayTimeZone])
 
   const formatted = formatResult.snippet
 
@@ -253,11 +246,13 @@ function Picker({
     try {
       await verifyAccess()
       if (!current()) return
-      setPreviewSource({ title: event.title, address })
+      const origin = resolveOrigin ? await resolveOrigin(controller.signal) : publicUrl
+      if (!current()) return
+      setPreviewSource({ title: event.title, address, publicUrl: origin })
       setPreviewVisible(true)
       try {
         formatSlotSnippet({
-          publicUrl,
+          publicUrl: origin,
           address,
           title: event.title,
           durationMinutes,
@@ -346,8 +341,10 @@ function Picker({
       const canonicalAddress = team
         ? { kind: 'team' as const, teamSlug: metadata.team?.slug ?? handle, slug: metadata.slug }
         : { kind: 'personal' as const, handle: metadata.handle, slug: metadata.slug }
+      const origin = resolveOrigin ? await resolveOrigin(controller.signal) : publicUrl
+      if (!current()) throw new Error('copy_cancelled')
       const snippet = formatSlotSnippet({
-        publicUrl,
+        publicUrl: origin,
         address: canonicalAddress,
         title: metadata.title,
         durationMinutes,
@@ -355,7 +352,7 @@ function Picker({
         locale,
         displayTimeZone,
       })
-      setPreviewSource({ title: metadata.title, address: canonicalAddress })
+      setPreviewSource({ title: metadata.title, address: canonicalAddress, publicUrl: origin })
       setPreviewVisible(true)
       return snippet
     }
@@ -475,6 +472,7 @@ function Picker({
           value={locale}
           onChange={(change) => {
             version.current += 1
+            if (resolveOrigin) setPreviewVisible(false)
             setManual(false)
             setStatus(null)
             setLocale(change.target.value as InterfaceLanguage)
@@ -492,6 +490,7 @@ function Picker({
           value={displayTimeZone}
           onChange={(change) => {
             version.current += 1
+            if (resolveOrigin) setPreviewVisible(false)
             setManual(false)
             setStatus(null)
             setZone(change.target.value)

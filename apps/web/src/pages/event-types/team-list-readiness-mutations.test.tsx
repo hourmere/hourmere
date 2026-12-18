@@ -12,6 +12,7 @@ import { compileSourceCopy } from '../../test/compile-source-copy.ts'
 import { ME } from '../../test/fake-api.tsx'
 import { eventType } from '../../test/fixtures.ts'
 import { validDefault } from '../availability/valid-default.ts'
+import { useBookingLink } from '../booking-links.ts'
 import { type TeamEventReadiness, teamReadinessBlocksSharing } from './event-readiness.ts'
 
 const TEAM = { ...ME, organization: { ...ME.organization, personal: false, slug: 'Design-TEAM' } }
@@ -46,6 +47,7 @@ const EmptyComponent = () => null
 const common = {
   EventEmbedAction: () => null,
   ...paths,
+  useBookingLink,
   Link,
   CopyButton,
   isPublicTeamSlug,

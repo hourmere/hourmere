@@ -234,4 +234,6 @@ export const booking = {
     'Consulte su correo de confirmación para encontrar el enlace para gestionar la serie.',
   'We could not confirm the result. Try again to check the same booking request.':
     'No se ha podido confirmar el resultado. Vuelva a intentarlo para comprobar la misma solicitud de reserva.',
+  // Full-page booking from an embed
+  'Open full booking page': 'Abrir la página de reservas completa',
 } as const

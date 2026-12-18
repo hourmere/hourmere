@@ -19,6 +19,7 @@ import {
 } from './booking-domain-tls-policy.ts'
 import { createTlsQueue } from './booking-domain-tls-queue.ts'
 import { bookingDomainVerifierJob } from './booking-domain-verifier.ts'
+import { bookingLinkOrigin } from './booking-links.ts'
 import { createDomainTest, publicUrl, secret, version } from './custom-domain-testing.ts'
 import { type EntitlementOperation, operateEntitlements } from './organization-entitlements.ts'
 
@@ -222,6 +223,12 @@ describe.skipIf(!process.env.DATABASE_URL)('booking domain retirement', () => {
       expect(await createTlsAdmission(test.db, tls).ask(name)).toBe(403)
       await tick()
       expect((await visit(name, path)).headers.get('location')).toBe(`${publicUrl}${path}#`)
+      expect(
+        await bookingLinkOrigin({ db: test.db, publicUrl, customDomains: tls.policy }, 'share', {
+          path,
+          scimResourcesEnabled: false,
+        }),
+      ).toBe(publicUrl)
       await change(organizationId, 2, pro)
       expect(await createTlsAdmission(test.db, tls).ask(name)).toBe(403)
       expect((await read(claim.id)).state).toBe('retiring')
@@ -335,6 +342,14 @@ describe.skipIf(!process.env.DATABASE_URL)('booking domain retirement', () => {
       )
     const held = [live.name, redirect.name]
     const policy = { ...tls.policy, heldNames: held }
+    // New links must respect a hold before the startup sweep reaches the owner.
+    const share = (customDomains: TlsSettings['policy']) =>
+      bookingLinkOrigin({ db, publicUrl, customDomains }, 'share', {
+        path: live.path,
+        scimResourcesEnabled: false,
+      })
+    expect(await share(tls.policy)).toBe(`https://${live.name}`)
+    expect(await share(policy)).toBe(publicUrl)
     expect(await createTlsAdmission(db, { ...tls, policy }).ask(live.name)).toBe(403)
     await applyBookingDomainHolds(db, held, queue)
     await applyBookingDomainHolds(db, held, queue)

@@ -17,9 +17,10 @@ import { PageHeader } from '../components/PageHeader.tsx'
 import { useMounted, usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import type { UiText } from '../i18n/translate.ts'
-import { PATHS, publicTeamPageUrl, TEAM_LINK_SLUG_HINT } from '../paths.ts'
+import { PATHS, publicTeamEventPath, TEAM_LINK_SLUG_HINT } from '../paths.ts'
 import { type Me, useMe, useSession } from '../session.tsx'
 import { useUnsavedChanges } from '../unsaved-changes.tsx'
+import { useBookingLinkConfig } from './booking-links.ts'
 
 const NAME_ERROR = 'Enter a team name on one line, up to 200 characters.'
 const ADDRESS_TAKEN = 'This team address is already in use. Choose another one.'
@@ -64,6 +65,7 @@ function validate({ name, slug }: Draft): FieldErrors {
 export function CreateTeamPage() {
   const { t, ui } = useI18n()
   usePageTitle('Create team')
+  const { main } = useBookingLinkConfig()
   const me = useMe()
   const [openedContext] = useState(me)
   const { refresh, accept } = useSession()
@@ -393,7 +395,8 @@ export function CreateTeamPage() {
           <p className="hint">{t('Team booking URL preview')}</p>
           <p className="mono preview user-content">
             <BreakableText>
-              {publicTeamPageUrl(draft.slug.trim().toLowerCase() || 'your-team', 'event-link')}
+              {main +
+                publicTeamEventPath(draft.slug.trim().toLowerCase() || 'your-team', 'event-link')}
             </BreakableText>
           </p>
           <p className="hint">
