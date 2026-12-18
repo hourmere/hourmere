@@ -122,6 +122,35 @@ for booking effects and replays remain a separate release prerequisite.
 表单在主站独立加载，链接上下文有效期为 15 分钟。过期后可刷新外层页面或选择
 **在 Hourmere 打开**，系统不会自动重试提交。
 
+### Manage a hostname in Settings
+
+On the main site, select the intended space and open **Settings → Custom booking
+domain**. The panel appears only when the operator has enabled management, for
+the personal owner or a team owner or admin. Cloud requires Pro or Team with
+the feature allowed. Self-hosted installations need no paid plan.
+
+1. Enter a previously unused subdomain without a scheme, port or path. Review
+   the exact hostname before connecting. Parent-domain cookies may reach the
+   edge, and issued certificates make the hostname public.
+2. Copy the TXT name and value and the CNAME name and target into DNS. Keep both
+   records published, without a proxy. Copy the one-time TXT value before leaving
+   or switching spaces. **Rotate proof** replaces a pending value immediately
+   or stages a replacement for a held name. Update the existing TXT record.
+3. The visible panel checks status every 30 seconds and on return. **Refresh
+   status** and **Retry** read status only. They do not trigger DNS checks.
+   The stored claim state cannot confirm serving readiness. Keep sharing the
+   main links while availability is unknown.
+4. After a downgrade you can still inspect and disconnect. Share the main links
+   first, confirm **Disconnect domain**, then remove both records. A held name
+   may be unavailable for reuse during quarantine.
+
+在主站切换到目标空间，打开**设置 → 自定义预约域名**。请输入从未使用过的子域名，
+核对后再连接。离开或切换空间前，请复制仅显示一次的 TXT 验证值。按页面提示添加
+TXT 和直连的 CNAME 记录并保留两者。更换验证值时，待验证的旧值立即失效；
+已保留的域名会暂存新值，请直接更新原 TXT 记录。页面每 30 秒及返回时查询状态。
+刷新或重试只读取状态，不会发起 DNS 验证。无法确认可用性时，请继续分享主站链接。
+套餐降级后仍可查看和断开，请先分享主站链接，确认断开后再删除两条记录。
+
 ## Proof and lifecycle
 
 Accept a dedicated, previously unused public subdomain. Normalize once for storage,

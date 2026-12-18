@@ -94,4 +94,81 @@ export const settings = {
   'Review again': 'Erneut prüfen',
   'Previous cancellation deadline': 'Frühere Widerrufsfrist',
   'Previous deletion deadline': 'Frühere Löschfrist',
+  // Custom booking domain
+  'Custom booking domain': 'Eigene Buchungsdomain',
+  'Use one dedicated subdomain for this space. Your main booking links keep working.':
+    'Verwenden Sie eine eigene Subdomain für diesen Bereich. Ihre bisherigen Buchungslinks funktionieren weiterhin.',
+  'Booking hostname': 'Hostname für Buchungen',
+  'Choose a previously unused subdomain, such as meet.example.org. Leave out https:// and the path.':
+    'Wählen Sie eine bisher ungenutzte Subdomain, z. B. meet.example.org. Lassen Sie https:// und den Pfad weg.',
+  'Review hostname': 'Hostnamen prüfen',
+  'Connect this hostname?': 'Diesen Hostnamen verbinden?',
+  'Parent-domain cookies may reach the booking server. The hostname will be public in certificate logs.':
+    'Cookies der übergeordneten Domain können an den Buchungsserver gesendet werden. Der Hostname wird in öffentlichen Zertifikatsprotokollen aufgeführt.',
+  'Connect domain': 'Domain verbinden',
+  'Enter a valid, unreserved ASCII subdomain without a port or trailing dot.':
+    'Geben Sie eine gültige, nicht reservierte ASCII-Subdomain ohne Port oder abschließenden Punkt ein.',
+  'Checking domain status…': 'Domainstatus wird geprüft…',
+  'Domain status is temporarily unavailable.':
+    'Der Domainstatus ist vorübergehend nicht verfügbar.',
+  'Domain access is unknown. Refresh to check this space’s permissions.':
+    'Die Zugriffsrechte für die Domain sind unbekannt. Aktualisieren Sie den Status, um die Berechtigungen dieses Bereichs zu prüfen.',
+  'On Hourmere Cloud, upgrade to Pro or Team or ask your administrator to check plan restrictions. Self-hosted installations need no paid plan.':
+    'Wenn Sie Hourmere Cloud nutzen, wechseln Sie zu Pro oder Team oder bitten Sie Ihren Administrator, die Tarifbeschränkungen zu prüfen. Für selbst gehostete Installationen ist kein kostenpflichtiger Tarif erforderlich.',
+  'After a downgrade or restriction, share the main booking links. You can still inspect or disconnect this domain. Reactivation requires a fresh TXT proof.':
+    'Verwenden Sie nach einem Tarifwechsel auf eine niedrigere Stufe oder bei Einschränkungen die Buchungslinks der Hauptseite. Sie können die Domain weiterhin einsehen oder trennen. Zur erneuten Aktivierung ist ein neuer TXT-Nachweis erforderlich.',
+  'Domain status': 'Domainstatus',
+  'Domain pending verification': 'Domain wartet auf Verifizierung',
+  'Domain verified': 'Domain verifiziert',
+  'Domain active': 'Domain aktiv',
+  'Domain suspended': 'Domain gesperrt',
+  'Domain retiring': 'Domain wird stillgelegt',
+  'Domain released': 'Domain freigegeben',
+  'Domain status unknown': 'Domainstatus unbekannt',
+  'Serving status is unknown. Use the main booking links until availability is confirmed.':
+    'Ob Buchungen über die Domain verfügbar sind, ist unbekannt. Nutzen Sie bis zur Bestätigung die Buchungslinks der Hauptseite.',
+  'Pending requests do not reserve a hostname.': 'Offene Anfragen reservieren keinen Hostnamen.',
+  'DNS check': 'DNS-Prüfung',
+  'DNS records matched': 'DNS-Einträge stimmen überein',
+  'DNS check failed. Check whether either record was removed or changed.':
+    'DNS-Prüfung fehlgeschlagen. Prüfen Sie, ob einer der Einträge entfernt oder geändert wurde.',
+  'If DNS records were removed, restore both and rotate the proof. Contact the operator if the domain is on hold.':
+    'Falls DNS-Einträge entfernt wurden, stellen Sie beide wieder her und erneuern Sie den Nachweis. Falls die Domain gesperrt ist, wenden Sie sich an den Betreiber.',
+  'Last check': 'Letzte Prüfung',
+  'Next check': 'Nächste Prüfung',
+  'TXT proof deadline': 'Frist für den TXT-Nachweis',
+  'Proof valid until': 'Nachweis gültig bis',
+  'Rotation due by': 'Nachweis erneuern bis',
+  'Certificate expiry': 'Ablauf des Zertifikats',
+  'Refresh status': 'Status aktualisieren',
+  'Keep both DNS records published. Point the CNAME directly at the target without a proxy.':
+    'Lassen Sie beide DNS-Einträge veröffentlicht. Der CNAME-Eintrag muss ohne Proxy direkt auf das Ziel verweisen.',
+  'Copy the TXT value now. It is shown only once.':
+    'Kopieren Sie den TXT-Wert jetzt. Er wird nur einmal angezeigt.',
+  'The TXT value is hidden. If you lost it, rotate the proof.':
+    'Der TXT-Wert ist ausgeblendet. Falls Sie ihn verloren haben, erneuern Sie den Nachweis.',
+  'CNAME name': 'CNAME-Name',
+  'CNAME target': 'CNAME-Ziel',
+  'Copy CNAME name': 'CNAME-Namen kopieren',
+  'Copy CNAME target': 'CNAME-Ziel kopieren',
+  'Rotate proof': 'Nachweis erneuern',
+  'Rotate TXT proof?': 'TXT-Nachweis erneuern?',
+  'This replaces the pending proof immediately. Update the TXT record with the new value.':
+    'Dadurch wird der ausstehende Nachweis sofort ersetzt. Aktualisieren Sie den TXT-Eintrag mit dem neuen Wert.',
+  'Replace the TXT value in place before the deadline.':
+    'Ersetzen Sie den Wert im bestehenden TXT-Eintrag vor Ablauf der Frist.',
+  'Confirm rotation': 'Erneuerung bestätigen',
+  'Disconnect domain': 'Domain trennen',
+  'Disconnect this domain?': 'Diese Domain trennen?',
+  'Share the main links first. After disconnecting, remove both DNS records. Redirects are not guaranteed.':
+    'Teilen Sie zuerst die Links der Hauptseite. Entfernen Sie nach dem Trennen beide DNS-Einträge. Weiterleitungen sind nicht garantiert.',
+  'A verified hostname stays reserved for at least seven days after disconnection.':
+    'Ein verifizierter Hostname bleibt nach dem Trennen mindestens sieben Tage lang reserviert.',
+  'Confirm disconnect': 'Trennung bestätigen',
+  'Domain disconnected. Remove the TXT and CNAME records.':
+    'Domain getrennt. Entfernen Sie die TXT- und CNAME-Einträge.',
+  'The hostname may be held or the domain may have changed. Review the latest status before trying again.':
+    'Der Hostname ist möglicherweise reserviert oder die Domain hat sich geändert. Prüfen Sie vor einem erneuten Versuch den aktuellen Status.',
+  'Could not confirm the change. Refresh the status before trying again.':
+    'Die Änderung konnte nicht bestätigt werden. Aktualisieren Sie den Status und versuchen Sie es erneut.',
 } as const
