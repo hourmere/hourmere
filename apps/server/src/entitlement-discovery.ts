@@ -1,15 +1,12 @@
 import { z } from '@hono/zod-openapi'
 import type { Principal } from '@hourmere/auth'
-import {
-  type EffectiveEntitlements,
-  featureKeys,
-  limitKeys,
-  resolveEntitlements,
-} from '@hourmere/core/entitlements'
+import { type EffectiveEntitlements, featureKeys, limitKeys } from '@hourmere/core/entitlements'
 import type { Db } from '@hourmere/db'
-import { EntitlementUnavailable, readEntitlementPolicy } from '@hourmere/db/entitlements'
 import type { Config } from './config.ts'
-import { instanceEntitlementContext } from './entitlement-context.ts'
+import {
+  effectiveOrganizationEntitlements,
+  instanceEntitlementContext,
+} from './entitlement-context.ts'
 
 function fields<Key extends string, Value extends z.ZodType>(keys: Key[], schema: Value) {
   return Object.fromEntries(keys.map((key) => [key, schema])) as Record<Key, Value>
@@ -49,13 +46,7 @@ export function entitlementDiscovery(
   return async ({ id, personal }) => {
     const context = instanceEntitlementContext(config, routingEnabled, id, personal)
     context.features['booking.paid'] = paidAvailable
-    const read =
-      config.HOURMERE_DEPLOYMENT === 'cloud'
-        ? await readEntitlementPolicy(db, id)
-        : { status: 'known' as const, policy: { plan: null, revision: 0, overrides: {} } }
-    if (read.status === 'unknown') throw new EntitlementUnavailable()
-    const effective = resolveEntitlements(context, read.policy)
-    if (effective.status === 'unknown') throw new EntitlementUnavailable()
+    const effective = await effectiveOrganizationEntitlements(db, context, id)
     const { plan, features, limits, revision } = effective
     return { plan, features, limits, revision }
   }

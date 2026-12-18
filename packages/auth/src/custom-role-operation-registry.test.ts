@@ -15,6 +15,9 @@ const catalogue: ReadonlySet<string> = new Set([
 
 // Existing operations added after freezing the v1 catalogue remain Fixed.
 const fixedOutsideV1: ReadonlySet<string> = new Set([
+  'booking_domain.read',
+  'booking_domain.challenge',
+  'booking_domain.disconnect',
   'embed_origins.replace',
   'permissions.read_self',
   'permissions.renew',
@@ -108,6 +111,12 @@ const teamRest = new Map<string, readonly string[]>([
   ['GET /api/v1/audit-events', ['audit.read']],
   ['GET /api/v1/audit-log/settings', ['audit.read_retention']],
   ['PUT /api/v1/audit-log/settings', ['audit.update_retention']],
+  ['GET /api/v1/organizations/{organizationId}/booking-domain', ['booking_domain.read']],
+  [
+    'POST /api/v1/organizations/{organizationId}/booking-domain/challenges',
+    ['booking_domain.challenge'],
+  ],
+  ['DELETE /api/v1/organizations/{organizationId}/booking-domain', ['booking_domain.disconnect']],
   ['PUT /api/v1/organizations/{organizationId}/embed-origins', ['embed_origins.replace']],
   ['GET /api/v1/branding', ['branding.read']],
   ['GET /api/v1/branding/logo/{hash}', ['branding.read']],

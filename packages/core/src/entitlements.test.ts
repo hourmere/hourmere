@@ -49,7 +49,7 @@ const cloud: EntitlementContext = {
     'mail.templates': true,
   },
 }
-const legacy = { ...cloud.features, 'branding.hideAttribution': false, 'domain.custom': false }
+const selfHosted = { ...cloud.features, 'branding.hideAttribution': false }
 const team = {
   ...cloud.features,
   'booking.paid': false,
@@ -120,12 +120,14 @@ describe('entitlement catalogue v1', () => {
     'ignores stored plans and restrictions in %s mode',
     (mode) => {
       for (const plan of [null, 'free', 'pro', 'team'] as const) {
-        const overrides = plan ? { 'embed.origins': [], branding: false, 'team.members': 0 } : {}
+        const overrides = plan
+          ? { 'embed.origins': [], branding: false, 'team.members': 0, 'domain.custom': false }
+          : {}
         expect(resolveEntitlements({ ...cloud, mode }, policy(plan, overrides))).toStrictEqual({
           status: 'known',
           plan: null,
           revision: 1,
-          features: legacy,
+          features: selfHosted,
           origins,
           limits,
         })

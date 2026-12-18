@@ -1,6 +1,11 @@
-import type { EntitlementContext } from '@hourmere/core/entitlements'
+import { type EntitlementContext, resolveEntitlements } from '@hourmere/core/entitlements'
 import type { Db } from '@hourmere/db'
-import { cloudEnabled, configureEntitlements } from '@hourmere/db/entitlements'
+import {
+  cloudEnabled,
+  configureEntitlements,
+  EntitlementUnavailable,
+  readEntitlementPolicy,
+} from '@hourmere/db/entitlements'
 import type { Config } from './config.ts'
 import { resolveRoutingFormsEnabled } from './routing-form-setting.ts'
 
@@ -32,6 +37,22 @@ export function configureDeployment(db: Db, config: Config, routing: boolean) {
       instanceEntitlementContext(config, routing, id, personal),
     )
   else if (cloudEnabled(db)) configureEntitlements(db)
+}
+
+/** Unlike generic admission, preserve effective features for both kinds of null plan. */
+export async function effectiveOrganizationEntitlements(
+  db: Db,
+  context: EntitlementContext,
+  organizationId: string,
+) {
+  const read =
+    context.mode === 'cloud'
+      ? await readEntitlementPolicy(db, organizationId)
+      : { status: 'known' as const, policy: { plan: null, revision: 0, overrides: {} } }
+  if (read.status === 'unknown') throw new EntitlementUnavailable()
+  const effective = resolveEntitlements(context, read.policy)
+  if (effective.status === 'unknown') throw new EntitlementUnavailable()
+  return effective
 }
 
 export function instanceEntitlementContext(
@@ -77,13 +98,13 @@ export function instanceEntitlementContext(
       'identity.oidc': config.SSO_OIDC_ENABLED && !!config.SSO_ENCRYPTION_KEY,
       'identity.saml': config.SSO_SAML_ENABLED && !!config.SSO_ENCRYPTION_KEY,
       'api.mcpOAuth': config.MCP_OAUTH_ENABLED,
-      // No account verification in this CLI. Production custom roles and domain serving are unwired.
+      // No account verification in this CLI. Production custom roles remain unwired.
       'booking.paid': false,
       'mail.sms': config.SMS_PROVIDER === 'twilio',
       'team.customRoles': false,
       branding: true,
       'branding.hideAttribution': true,
-      'domain.custom': false,
+      'domain.custom': config.CUSTOM_DOMAINS_ENABLED,
       'mail.templates': config.WORKFLOWS_ENABLED && config.FOLLOW_UP_HOST_NOTES_ENABLED,
     },
   }
