@@ -2,7 +2,7 @@
 
 **Management, TLS admission and host routing are off by default.** Cloud Pro and Team
 include one custom hostname per organization ([plan decision](entitlements.md#which-organization-applies)).
-Public rollout still requires verification, edge integration and booking-service safeguards.
+Public rollout still requires edge integration and booking-service safeguards.
 No domain is enabled by this document.
 Code references use `9b186d639`. In references, `S/` means `apps/server/src/`,
 `W/` means `apps/web/src/` and `P/` means `packages/`.
@@ -69,9 +69,10 @@ to `true` with an HTTPS `PUBLIC_URL` and a distinct bare `CUSTOM_DOMAINS_TARGET`
 List additional operator zones such as admin domains in the comma-separated
 `CUSTOM_DOMAINS_RESERVED_ZONES`. The main, target and configured mail domains
 are reserved automatically. The switch enables management, private TLS approval
-and routing for active bindings. Web processes also require the
-[private TLS settings](#private-tls-service-in-the-web-process). DNS checks
-(including the proposed manual `POST …/verify`) and edge setup remain pending.
+and routing for active bindings. TLS requires both the [verification worker
+configuration](#verification-worker-configuration) and [private listener
+settings](#private-tls-service-in-the-web-process). The proposed manual
+`POST …/verify` and edge setup remain pending.
 Keep production traffic on main until all release prerequisites are met.
 
 `GET /api/v1/instance` exposes only the common `customDomainsEnabled` flag for this
@@ -102,7 +103,7 @@ Pro 或 Team 权益，自托管启用后无需套餐并保留署名。写入须�
 `X-Expected-Organization-Id`。首次申请传修订号 0，轮换或断开时传当前申请 ID 与修订号。
 TXT 值只返回一次，遗失后请轮换。遇到 409 请先刷新，503 表示暂时无法确认状态。
 失去权益后仍可查看和断开。Web 进程还需配置私有 TLS 审批监听器和代理 IP。
-当前版本尚不验证 DNS。只有已激活的域名可参与路由，生产环境请继续使用主站。
+未配置 DNS 验证时不会启动 TLS 审批。只有已激活的域名可参与路由，生产环境请继续使用主站。
 
 ### Host routing in isolated deployments
 
@@ -196,6 +197,34 @@ and discard the old digest. A lapse suspends service even during rotation.
 Suspected transfer requires immediate suspension and a fresh proof. Never
 automatically transfer a disputed binding.
 
+### Verification worker configuration
+
+The worker stays off without the instance's enabled custom-domain policy and
+canonical target. Leave both DNS settings empty to keep verification off. For
+an isolated rehearsal, set the same values on all roles. Use two independent
+validating recursive DNS server IPs in `CUSTOM_DOMAINS_RESOLVERS` and the
+complete list of public A and AAAA ingress addresses in
+`CUSTOM_DOMAINS_INGRESS_IPS`. Both are comma-separated IP lists. Partial or
+invalid DNS settings fail startup when the policy is enabled. A private
+recursive resolver is allowed. An ingress IP must be public.
+
+The `booking-domain-verifier-v1` job checks at most 20 due claims per minute
+in a single exclusive batch. Both views share a five-second deadline per
+claim. The worker compares the combined target addresses exactly, so publish
+the same set to both resolvers. It never contacts a booking host. DNS runs
+outside transactions. A crash leaves uncommitted checks due. A successful
+check sets the next DNS deadline with up to 10% jitter. The verified state
+is the handoff for TLS work. This job cannot activate a host or issue a
+certificate.
+
+Management issues the one-time TXT to the owner. The verification helper
+hashes a JSON array of `hourmere-booking`, the main origin, organization ID,
+canonical name, generation UUID and full TXT value. The queue never carries
+a TXT record. Keep the current TXT published until replacing it in place.
+Verified owners receive a main-site email when the annual proof has 30 days
+left and on suspension. A suspended name remains held even if another
+organization publishes a matching challenge.
+
 ## Ingress and certificates
 
 **Current deployment.** `Caddyfile:1-20` filters URIs and headers globally and
@@ -250,8 +279,8 @@ The application side of TLS approval is implemented and **off by default**.
 Keep it off until verification, edge isolation and the rollout checks are in
 place. HTTP routing checks the active binding separately on every request.
 
-* Only `CUSTOM_DOMAINS_ENABLED=true` on the `web` or `all` role starts the
-  listener and probe queue. Restart all web processes after switch changes.
+* The listener and probe queue start only on `web` or `all` with
+  `CUSTOM_DOMAINS_ENABLED=true` and the DNS worker settings configured. Restart all web processes after switch changes.
   Use an HTTPS `PUBLIC_URL` and the distinct canonical ingress hostname in
   `CUSTOM_DOMAINS_TARGET`. Add other operator zones, including admin domains,
   to comma-separated `CUSTOM_DOMAINS_RESERVED_ZONES`. Main, ingress and the

@@ -68,6 +68,8 @@ import { meetingPollCapabilityExpiryJob, meetingPollCleanupJob } from '@hourmere
 import { waitlistMaintenanceJobs } from '@hourmere/jobs/waitlist'
 import { createLogMailer, createSmtpMailer, type Mailer } from '@hourmere/mail'
 import {
+  type BookingDomainNoticeQueue,
+  bookingDomainNoticeJob,
   bookingNotificationJob,
   bookingNotifier,
   calendarReplyNoticeJob,
@@ -145,6 +147,11 @@ import { accountDeletionMailJob, type DeletionQueue } from './account-deletion-m
 import { type AppDeps, createApp } from './app.ts'
 import { startBookingTls } from './booking-domain-tls.ts'
 import { bookingTlsSettings } from './booking-domain-tls-policy.ts'
+import {
+  BOOKING_DOMAIN_VERIFIER,
+  bookingDomainVerifierJob,
+  configuredBookingDomainDns,
+} from './booking-domain-verifier.ts'
 import { calendarReplySpoolEncryptionKey } from './calendar-reply-spool-codec.ts'
 import { CALENDAR_REPLY_WORKER_JOB, calendarReplyWorkerJob } from './calendar-reply-worker.ts'
 import { type Config, loadConfig } from './config.ts'
@@ -1397,7 +1404,8 @@ async function start(
   restoreConsole: () => void,
 ): Promise<RunningServer> {
   const config = loadConfig(env)
-  const tlsSettings = bookingTlsSettings(config, env)
+  const bookingDns = configuredBookingDomainDns(config, env)
+  const tlsSettings = bookingDns && bookingTlsSettings(config, env)
   if (config.HOURMERE_DEPLOYMENT === 'cloud' && options.customRolesEnabled) {
     throw new Error('customRolesEnabled must be false in Cloud')
   }
@@ -1617,6 +1625,9 @@ async function start(
     mailRecipientMaxPerDay: config.MAIL_RECIPIENT_MAX_PER_DAY,
     mailMaxPerHour: config.MAIL_MAX_PER_HOUR,
   }
+  const bookingDomainQueue: BookingDomainNoticeQueue = {
+    enqueue: (name, payload, options) => jobs.enqueue(name, payload, options),
+  }
   const invitationQueue: InvitationEmailQueue = {
     enqueue: (name, payload, options) => jobs.enqueue(name, payload, options),
     retireExpiredInvitationEmailJobs: (identity, transaction) =>
@@ -1716,6 +1727,7 @@ async function start(
   const jobs = createJobs({
     connectionString: config.DATABASE_URL,
     disabledSchedules: [
+      ...(bookingDns ? [] : [BOOKING_DOMAIN_VERIFIER]),
       ...(config.ACCOUNT_DELETION_ENABLED ? [] : purgeSchedules),
       ...(ssoRetained(sso) ? [] : [SSO_DOMAIN_RECHECK_JOB]),
       ...(role !== 'web' && !runWorkflowJobs ? ['workflow-repair-v1'] : []),
@@ -1831,6 +1843,17 @@ async function start(
         config.SCIM_PROVISIONING_ENABLED,
       ),
       scimMappingNoticeJob(db, noticeMailer),
+      bookingDomainVerifierJob(
+        bookingDns
+          ? {
+              db,
+              dns: bookingDns,
+              deployment: config.HOURMERE_DEPLOYMENT,
+              queue: bookingDomainQueue,
+            }
+          : undefined,
+      ),
+      bookingDomainNoticeJob(bookingDns ? notificationDeps : undefined),
       bookingNotificationJob(notificationDeps),
       departureHandoffEmailJob(departureHandoffsEnabled ? notificationDeps : undefined),
       ...departureHandoffRunJobs(

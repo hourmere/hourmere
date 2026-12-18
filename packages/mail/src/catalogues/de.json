@@ -204,5 +204,9 @@
   "calendarReply.subject": "Kalenderantwort erhalten",
   "calendarReply.ACCEPTED": "{attendee} hat die Kalendereinladung für {booking} angenommen.",
   "calendarReply.DECLINED": "{attendee} hat die Kalendereinladung für {booking} abgelehnt.",
-  "calendarReply.TENTATIVE": "{attendee} hat die Kalendereinladung für {booking} vorläufig angenommen."
+  "calendarReply.TENTATIVE": "{attendee} hat die Kalendereinladung für {booking} vorläufig angenommen.",
+  "bookingDomain.expiring.subject": "Bestätigung der Buchungsdomain erneuern",
+  "bookingDomain.expiring.message": "Die Bestätigung Ihrer Buchungsdomain läuft am {expires} ab. Fordern Sie vorher einen neuen TXT-Wert an und aktualisieren Sie Ihre DNS-Einträge, um die Domain weiter zu verwenden.\n\n{link}",
+  "bookingDomain.suspended.subject": "Ihre eigene Buchungsdomain wurde gesperrt",
+  "bookingDomain.suspended.message": "Verwenden Sie vorerst die Buchungslinks der Hourmere-Hauptseite. Prüfen Sie Ihre DNS-Einträge und fordern Sie in den Einstellungen einen neuen TXT-Wert an, um die Domain erneut zu bestätigen.\n\n{link}"
 }

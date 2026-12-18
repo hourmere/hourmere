@@ -29,6 +29,9 @@ const env = {
   PORT: '0',
   CUSTOM_DOMAINS_ENABLED: 'true',
   CUSTOM_DOMAINS_TARGET: 'domains.hourmere.com',
+  // The web role validates the worker configuration but performs no DNS.
+  CUSTOM_DOMAINS_RESOLVERS: '10.0.0.1,10.0.0.2',
+  CUSTOM_DOMAINS_INGRESS_IPS: '8.8.8.8',
   CUSTOM_DOMAINS_ASK_ADDRESS: '127.0.0.1',
   CUSTOM_DOMAINS_PROXY_IP: '127.0.0.1',
   CUSTOM_DOMAINS_RESERVED_ZONES: 'operator.net,tenant.github.io',
@@ -130,7 +133,7 @@ describe.skipIf(!serverUrl)('booking domain TLS admission', () => {
             ...pending,
             organizationId,
           },
-          { type: 'verify' },
+          { type: 'verify', delaySeconds: 19_800 },
         ),
       )
       return { ...verified, organizationId }
@@ -142,7 +145,7 @@ describe.skipIf(!serverUrl)('booking domain TLS admission', () => {
   const snapshot = () =>
     db
       .selectFrom('booking_domains')
-      .select(['state', 'tls_not_after', 'last_check_outcome'])
+      .select(['state', 'tls_not_after', 'last_check_outcome', 'next_check_at'])
       .where('organization_id', 'is not', null)
       .executeTakeFirstOrThrow()
   const counters = () =>
@@ -165,7 +168,7 @@ describe.skipIf(!serverUrl)('booking domain TLS admission', () => {
     const otherReplica = createTlsAdmission(db, tls)
     expect(await admission.ask(name)).toBe(403)
     expect(await otherReplica.ask(name)).toBe(403)
-    await verify()
+    const verified = await verify()
     expect(await createTlsAdmission(db, tls).ask(name)).toBe(429)
     const answers: number[] = []
     const probe = vi.fn(async (_address: string, host: string) => {
@@ -183,7 +186,11 @@ describe.skipIf(!serverUrl)('booking domain TLS admission', () => {
       ['account', 'domain', 'name'].map((scope) => ({ scope, used: 1 })),
     )
     expect(await leases()).toEqual([])
-    expect(await snapshot()).toMatchObject({ state: 'active', tls_not_after: expiry })
+    expect(await snapshot()).toMatchObject({
+      state: 'active',
+      tls_not_after: expiry,
+      next_check_at: verified.next_check_at,
+    })
     expect(await admission.ask(name)).toBe(204)
     expect(await admission.ask(`other.${name}`)).toBe(403)
     await queue(probe)('active')
@@ -386,5 +393,17 @@ describe.skipIf(!serverUrl)('booking domain TLS admission', () => {
       await server.close()
     }
     await expect(ask(address.port)).rejects.toThrow()
+    const withoutVerifier = await startServer({
+      ...env,
+      DATABASE_URL: fixture.url,
+      CUSTOM_DOMAINS_ASK_PORT: String(address.port),
+      CUSTOM_DOMAINS_RESOLVERS: '',
+      CUSTOM_DOMAINS_INGRESS_IPS: '',
+    })
+    try {
+      await expect(ask(address.port)).rejects.toThrow()
+    } finally {
+      await withoutVerifier.close()
+    }
   })
 })

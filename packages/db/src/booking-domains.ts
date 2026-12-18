@@ -13,7 +13,8 @@ type Challenge = { generation: string; challengeDigest: string }
 type Version = { id: string; revision: number; generation: string }
 type Expected = Version & { organizationId: string }
 type Action =
-  | { type: 'verify' | 'promote' | 'unknown' | 'failed' | 'suspend' | 'retire' }
+  | { type: 'verify' | 'promote' | 'unknown' | 'failed'; delaySeconds?: number }
+  | { type: 'suspend' | 'retire' | 'expire_stage' }
   | { type: 'activate'; notAfter: Date; token: string }
   | { type: 'cleanup' | 'release' }
 
@@ -61,7 +62,10 @@ async function lockOrganization(trx: Trx, organizationId: string) {
   if (frozen) throw new BookingDomainConflict()
 }
 
-async function lockClaim(trx: Trx, expected: Version & { organizationId: string | null }) {
+export async function lockBookingDomain(
+  trx: Trx,
+  expected: Version & { organizationId: string | null },
+) {
   if (expected.organizationId !== null) await lockOrganization(trx, expected.organizationId)
   return requireClaim(
     await trx
@@ -111,7 +115,7 @@ export async function createBookingDomain(
 /** Replacing a pending challenge invalidates it immediately. A held name
  * retains the original generation and cap until a fresh proof is promoted. */
 export async function rotateBookingDomain(trx: Trx, expected: Expected, next: Challenge) {
-  const claim = await lockClaim(trx, expected)
+  const claim = await lockBookingDomain(trx, expected)
   if (
     claim.state === 'retiring' ||
     next.generation === claim.generation ||
@@ -152,7 +156,7 @@ export async function advanceBookingDomain(
 ) {
   if (expected.organizationId === null && action.type !== 'cleanup' && action.type !== 'release')
     throw new BookingDomainConflict()
-  const claim = await lockClaim(trx, expected)
+  const claim = await lockBookingDomain(trx, expected)
   const { id, state } = claim
   if (action.type === 'release') {
     const remove = trx.deleteFrom('booking_domains').where('id', '=', id)
@@ -168,7 +172,16 @@ export async function advanceBookingDomain(
     .set({ revision: claim.revision + 1 })
   const serving = state === 'active' || state === 'verified'
   const check = { last_checked_at: now, last_check_outcome: action.type }
+  const delay = 'delaySeconds' in action ? action.delaySeconds : undefined
+  if (delay !== undefined && (!Number.isInteger(delay) || delay < 1 || delay > 24_000))
+    throw new BookingDomainConflict()
   switch (action.type) {
+    case 'expire_stage':
+      update = update.where('staged_expires_at', '<=', now).set({
+        ...clearStaged,
+        next_check_at: serving ? now : sql<Date>`suspended_at + interval '168 hours'`,
+      })
+      break
     case 'cleanup':
       if (state !== 'retiring' || claim.cleanup_completed_at) throw new BookingDomainConflict()
       update = update.set({
@@ -208,9 +221,13 @@ export async function advanceBookingDomain(
         generation_expires_at: cap,
         proof_expires_at: sql<Date>`least(${cap}, ${now} + interval '24 hours')`,
         next_check_at:
-          state === 'active'
-            ? sql<Date>`least(${now} + interval '6 hours', ${cap}, tls_not_after)`
-            : now,
+          delay !== undefined
+            ? sql<Date>`least(${now} + ${delay} * interval '1 second', ${cap}, tls_not_after,
+                ${promote ? sql`null` : sql`staged_expires_at`},
+                case when ${cap} - interval '720 hours' > ${now} then ${cap} - interval '720 hours' end)`
+            : state === 'active'
+              ? sql<Date>`least(${now} + interval '6 hours', ${cap}, tls_not_after)`
+              : now,
       })
       break
     }
@@ -241,7 +258,8 @@ export async function advanceBookingDomain(
           state: 'active',
           tls_checked_at: now,
           tls_not_after: action.notAfter,
-          next_check_at: sql<Date>`least(last_checked_at + interval '6 hours', proof_expires_at, ${action.notAfter}::timestamptz)`,
+          // Preserve the verifier's jitter and earlier rotation or warning deadlines.
+          next_check_at: sql<Date>`least(next_check_at, proof_expires_at, ${action.notAfter}::timestamptz)`,
         })
       break
     case 'unknown':
@@ -254,7 +272,7 @@ export async function advanceBookingDomain(
         (serving && action.type === 'unknown')
       ) {
         update = update.set({
-          next_check_at: sql<Date>`least(${now} + interval '5 minutes',
+          next_check_at: sql<Date>`least(${now} + ${delay ?? 300} * interval '1 second',
           challenge_expires_at, staged_expires_at, proof_expires_at, tls_not_after)`,
         })
       } else if (serving) {
@@ -294,7 +312,7 @@ export async function acquireBookingDomainIssuance(
   expected: Expected,
   budget: { secret: string; account: string; registrableDomain: string },
 ) {
-  const claim = await lockClaim(trx, expected)
+  const claim = await lockBookingDomain(trx, expected)
   if (
     (claim.state !== 'verified' && claim.state !== 'active') ||
     claim.last_check_outcome !== 'positive' ||
@@ -345,7 +363,7 @@ export async function acquireBookingDomainIssuance(
 
 /** Close a failed attempt without refunding the budget or cancelling its successor. */
 export async function closeBookingDomainIssuance(trx: Trx, expected: Expected, token: string) {
-  const claim = await lockClaim(trx, expected)
+  const claim = await lockBookingDomain(trx, expected)
   const result = await trx
     .deleteFrom('booking_domain_issuance')
     .where('claim_id', '=', claim.id)
