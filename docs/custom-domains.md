@@ -192,6 +192,34 @@ and discard the old digest. A lapse suspends service even during rotation.
 Suspected transfer requires immediate suspension and a fresh proof. Never
 automatically transfer a disputed binding.
 
+### Verification worker configuration
+
+The worker stays off without the instance's enabled custom-domain policy and
+canonical target. Leave both DNS settings empty to keep verification off. For
+an isolated rehearsal, set the same values on all roles. Use two independent
+validating recursive DNS server IPs in `CUSTOM_DOMAINS_RESOLVERS` and the
+complete list of public A and AAAA ingress addresses in
+`CUSTOM_DOMAINS_INGRESS_IPS`. Both are comma-separated IP lists. Partial or
+invalid DNS settings fail startup when the policy is enabled. A private
+recursive resolver is allowed. An ingress IP must be public.
+
+The `booking-domain-verifier-v1` job checks at most 20 due claims per minute
+in a single exclusive batch. Both views share a five-second deadline per
+claim. The worker compares the combined target addresses exactly, so publish
+the same set to both resolvers. It never contacts a booking host. DNS runs
+outside transactions. A crash leaves uncommitted checks due. A successful
+check sets the next DNS deadline with up to 10% jitter. The verified state
+is the handoff for TLS work. This job cannot activate a host or issue a
+certificate.
+
+Management issues the one-time TXT to the owner. The verification helper
+hashes a JSON array of `hourmere-booking`, the main origin, organization ID,
+canonical name, generation UUID and full TXT value. The queue never carries
+a TXT record. Keep the current TXT published until replacing it in place.
+Verified owners receive a main-site email when the annual proof has 30 days
+left and on suspension. A suspended name remains held even if another
+organization publishes a matching challenge.
+
 ## Ingress and certificates
 
 **Current deployment.** `Caddyfile:1-20` filters URIs and headers globally and

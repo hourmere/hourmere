@@ -204,5 +204,9 @@
   "calendarReply.subject": "收到日历邀请回复",
   "calendarReply.ACCEPTED": "{attendee}已接受「{booking}」的日历邀请。",
   "calendarReply.DECLINED": "{attendee}已拒绝「{booking}」的日历邀请。",
-  "calendarReply.TENTATIVE": "{attendee}对「{booking}」的日历邀请回复为暂定。"
+  "calendarReply.TENTATIVE": "{attendee}对「{booking}」的日历邀请回复为暂定。",
+  "bookingDomain.expiring.subject": "请重新验证预约域名",
+  "bookingDomain.expiring.message": "你的预约域名验证将于{expires}到期。请在到期前获取新的 TXT 值并更新 DNS 记录，以便继续使用该域名。\n\n{link}",
+  "bookingDomain.suspended.subject": "你的自定义预约域名已暂停使用",
+  "bookingDomain.suspended.message": "请暂时使用 Hourmere 主站的预约链接。请检查 DNS 记录，并在设置中获取新的 TXT 值，重新验证域名。\n\n{link}"
 }
