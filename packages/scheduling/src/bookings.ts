@@ -31,6 +31,11 @@ import {
   toInstant,
   toIso,
 } from './availability.ts'
+import {
+  assertBookingTarget,
+  readBookingReplay,
+  validateBookingBinding,
+} from './booking-binding.ts'
 import { latestBookingId } from './booking-chain.ts'
 import { bookingPageQuery, encodeBookingCursor, type ListBookingsInput } from './booking-page.ts'
 import { type HostBookingPayment, readBookingPayment } from './booking-payment-details.ts'
@@ -1551,6 +1556,7 @@ export async function createPublicBooking(
   if (replay) return replay
   return publicBooking(ctx, input, origin, (db, options) =>
     findPublicEventType(db, input.handle, input.slug, {
+      organizationId: ctx.bookingBinding?.organizationId,
       deferAdmission: !options?.lock,
       ...options,
       scimResourcesEnabled: ctx.scimResourcesEnabled,
@@ -1568,6 +1574,7 @@ export async function createPublicTeamBooking(
   if (replay) return replay
   return publicBooking(ctx, input, origin, (db, options) =>
     findPublicTeamEventType(db, input.handle, input.slug, {
+      organizationId: ctx.bookingBinding?.organizationId,
       deferAdmission: !options?.lock,
       ...options,
       scimResourcesEnabled: ctx.scimResourcesEnabled,
@@ -1582,7 +1589,9 @@ async function groupCreationReplay(
   origin: BookingOrigin,
   team: boolean,
 ): Promise<CreateBookingResult | undefined> {
-  if (input.idempotencyKey === undefined) return undefined
+  // A bound frame always needs the live, exact-case event. Its group receipts
+  // follow the same checked replay path as individual bookings below.
+  if (ctx.bookingBinding || input.idempotencyKey === undefined) return undefined
   const query = ctx.db
     .selectFrom('event_types as e')
     .select(['e.id', 'e.organization_id'])
@@ -1869,18 +1878,19 @@ async function publicBooking(
   oneTimeLink?: { id: string; token: string },
 ): Promise<CreateBookingResult> {
   const et = await resolve(ctx.db)
+  if (ctx.bookingBinding) assertBookingTarget(ctx, et)
   if (!et) throw bookingEventUnavailable(oneTimeLink !== undefined)
 
   const scope = bookingIdempotency(et, input, origin, oneTimeLink?.id)
   if (scope) {
-    const replay = await findReplay(ctx.db, scope)
+    const replay = await readBookingReplay(ctx, et, (db) => findReplay(db, scope))
     if (replay) return { ...replay, replayed: true }
   }
 
   if (!(await publicEventAdmission(ctx.db, et, false)))
     throw bookingEventUnavailable(oneTimeLink !== undefined)
-  // Fails fast before taking the lock; checked again against the current questions.
-  validateResponses(et.questions, input.responses ?? {})
+  // A stale frame must not receive question details before the locked binding check.
+  if (!ctx.bookingBinding) validateResponses(et.questions, input.responses ?? {})
   const attendees = prepareBookingAttendees(input)
 
   try {
@@ -1905,7 +1915,7 @@ async function publicBooking(
     // The same key was committed concurrently for another host (the lock did not apply).
     const { code, constraint } = pgError(err)
     if (scope && code === '23505' && constraint === 'bookings_idempotency') {
-      const replay = await findReplay(ctx.db, scope)
+      const replay = await readBookingReplay(ctx, et, (db) => findReplay(db, scope))
       if (replay) return { ...replay, replayed: true }
     }
     if (code === '23505' && constraint === 'bookings_group_active_mailbox')
@@ -2008,6 +2018,11 @@ async function createBookingInTransaction(
   if (!seriesOccurrence) {
     await lockHosts(trx, et.hostUserIds)
   }
+  // A frame may not use even an exact receipt once its target or grant changes.
+  // Take the event lock after host locks, preserving ordinary main replay semantics.
+  const bound =
+    ctx.bookingBinding && !seriesOccurrence ? await resolve(trx, { lock: true }) : undefined
+  if (ctx.bookingBinding) await validateBookingBinding(ctx, trx, bound)
   // A concurrent request with the same key may have committed while we waited.
   if (scope) {
     const replay = routing
@@ -2017,7 +2032,7 @@ async function createBookingInTransaction(
   }
   // The event type may have changed while we waited (duration, questions, rules), and
   // waiting took time: read both again now that the host is locked.
-  const current = seriesOccurrence ? et : await resolve(trx, { lock: true })
+  const current = seriesOccurrence ? et : (bound ?? (await resolve(trx, { lock: true })))
   if (!current || current.id !== et.id || current.organizationId !== et.organizationId) {
     throw bookingEventUnavailable(oneTimeLink !== undefined)
   }

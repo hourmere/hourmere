@@ -7,14 +7,18 @@ import { entitlements } from '@hourmere/db/entitlements'
 import { sql } from 'kysely'
 import { z } from 'zod'
 import {
+  checkSlotRange,
+  eventSlots,
   findPublicEventType,
   findPublicTeamEventType,
   listPublicSlots,
   listPublicTeamSlots,
   type PublicEventTypeRecord,
 } from './availability.ts'
+import { validateBookingBinding } from './booking-binding.ts'
 import type { PublicContext } from './context.ts'
 import { DomainError } from './errors.ts'
+import { lockOrganization } from './hosts.ts'
 import { derivePurposeKey, openSecret, sealSecret } from './sealed-secret.ts'
 import { cleanText } from './text.ts'
 import { WAITLIST_ABUSE_RETENTION_DAYS, WAITLIST_WINDOW_MAX_DAYS } from './waitlist-policy.ts'
@@ -165,6 +169,20 @@ export async function ensureWaitlistKey(db: Db, secret: string, at?: Date): Prom
     .execute()
 }
 
+function requireWaitlistEvent(
+  et: PublicEventTypeRecord | undefined,
+): asserts et is PublicEventTypeRecord {
+  if (!et) throw new DomainError('not_found', 'event_type_not_found')
+  if (
+    et.payment ||
+    et.schedulingType !== 'individual' ||
+    et.hostUserIds.length !== 1 ||
+    et.eligibleHostUserIds.length !== 1
+  )
+    throw new DomainError('invalid', 'waitlist_unsupported')
+  if (!et.waitlistEnabled) throw new DomainError('conflict', 'waitlist_unavailable')
+}
+
 export async function resolveWaitlistEvent(
   db: Db,
   ref: WaitlistEventReference,
@@ -178,15 +196,7 @@ export async function resolveWaitlistEvent(
     ref.slug,
     { scimResourcesEnabled, deferAdmission: management },
   )
-  if (!et) throw new DomainError('not_found', 'event_type_not_found')
-  if (
-    et.payment ||
-    et.schedulingType !== 'individual' ||
-    et.hostUserIds.length !== 1 ||
-    et.eligibleHostUserIds.length !== 1
-  )
-    throw new DomainError('invalid', 'waitlist_unsupported')
-  if (!et.waitlistEnabled) throw new DomainError('conflict', 'waitlist_unavailable')
+  requireWaitlistEvent(et)
   let query = db
     .selectFrom('event_types')
     .select(['waitlist_enabled', 'is_active', 'deleted_at'])
@@ -481,36 +491,65 @@ async function generation(
     .execute()
 }
 
+async function lockAdmissionEvent(db: Db, ctx: WaitlistContext, input: WaitlistEventReference) {
+  await ensureWaitlistKey(
+    db,
+    ctx.secret,
+    ctx.now ? new Date(ctx.now().epochMilliseconds) : undefined,
+  )
+  if (!ctx.bookingBinding)
+    return resolveWaitlistEvent(db, input, true, ctx.scimResourcesEnabled === true)
+
+  // The accounting key precedes the organization. Bind the locked event before
+  // disclosing eligibility or debiting the admission budget for this address.
+  const { organizationId } = ctx.bookingBinding
+  await lockOrganization(db, organizationId)
+  const event = await (input.team ? findPublicTeamEventType : findPublicEventType)(
+    db,
+    input.handle,
+    input.slug,
+    { lock: true, organizationId, scimResourcesEnabled: ctx.scimResourcesEnabled },
+  )
+  await validateBookingBinding(ctx, db, event)
+  requireWaitlistEvent(event)
+  return event
+}
+
 export async function joinWaitlist(
   ctx: WaitlistContext,
   input: JoinWaitlistInput,
 ): Promise<{ accepted: true }> {
   const parsed = parseInput(input)
   const result = await ctx.db.transaction().execute(async (db) => {
-    await ensureWaitlistKey(
-      db,
-      ctx.secret,
-      ctx.now ? new Date(ctx.now().epochMilliseconds) : undefined,
-    )
-    const et = await resolveWaitlistEvent(db, input, true, ctx.scimResourcesEnabled === true)
+    const et = await lockAdmissionEvent(db, ctx, input)
     const checkedAt = await waitlistNow(
       db,
       ctx.now ? new Date(ctx.now().epochMilliseconds) : undefined,
     )
     checkWindow(parsed.start, parsed.end, checkedAt)
-    const slots = await (input.team ? listPublicTeamSlots : listPublicSlots)(
-      { ...ctx, db, now: () => Temporal.Instant.fromEpochMilliseconds(checkedAt.getTime()) },
-      {
-        handle: input.handle,
-        slug: input.slug,
-        start: Temporal.Instant.fromEpochMilliseconds(parsed.start.getTime()),
-        end: Temporal.Instant.fromEpochMilliseconds(parsed.end.getTime()),
-      },
-    )
+    const slotContext = {
+      ...ctx,
+      db,
+      now: () => Temporal.Instant.fromEpochMilliseconds(checkedAt.getTime()),
+    }
+    const range = {
+      start: Temporal.Instant.fromEpochMilliseconds(parsed.start.getTime()),
+      end: Temporal.Instant.fromEpochMilliseconds(parsed.end.getTime()),
+    }
+    // Do not resolve a potentially reassigned handle a second time for a bound frame.
+    if (ctx.bookingBinding) checkSlotRange(range.start, range.end)
+    const slots = ctx.bookingBinding
+      ? await eventSlots(slotContext, range, et)
+      : await (input.team ? listPublicTeamSlots : listPublicSlots)(slotContext, {
+          ...range,
+          handle: input.handle,
+          slug: input.slug,
+        })
     if (slots.length) throw new DomainError('conflict', 'availability_changed')
     // Share the event with ordinary bookings. Only the bounded admission write holds
     // the instance fence; no availability computation or host lock waits belong here.
     await sql`SELECT pg_advisory_xact_lock(1752658796, 1633969261)`.execute(db)
+    await ctx.bookingBinding?.checkLease(db)
     const now = await waitlistNow(db, ctx.now ? new Date(ctx.now().epochMilliseconds) : undefined)
     checkWindow(parsed.start, parsed.end, now)
     await expireEventEntries(db, et.id, now)
@@ -566,13 +605,9 @@ export async function resendWaitlistVerification(
 ): Promise<{ accepted: true }> {
   const email = emailValue(input.email)
   return ctx.db.transaction().execute(async (db) => {
-    await ensureWaitlistKey(
-      db,
-      ctx.secret,
-      ctx.now ? new Date(ctx.now().epochMilliseconds) : undefined,
-    )
-    const et = await resolveWaitlistEvent(db, input, true, ctx.scimResourcesEnabled === true)
+    const et = await lockAdmissionEvent(db, ctx, input)
     await sql`SELECT pg_advisory_xact_lock(1752658796, 1633969261)`.execute(db)
+    await ctx.bookingBinding?.checkLease(db)
     const now = await waitlistNow(db, ctx.now ? new Date(ctx.now().epochMilliseconds) : undefined)
     await expireEventEntries(db, et.id, now)
     const budget = await admissionBudget(db, et.id, email, ctx.trustedIp, ctx.secret, now)

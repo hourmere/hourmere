@@ -24,6 +24,8 @@ export interface CustomDomainPage {
   paid: boolean
 }
 
+type Binding = { name: string } | Omit<CustomDomainPage, 'listed' | 'paid'>
+
 /** Resolve the outer page by authority and the frame by its signed, pinned identities.
  * Read binding, grant, bookability and visibility from one snapshot. A DNS timeout
  * may leave an active lease in force, but never beyond its proven deadlines. */
@@ -31,54 +33,62 @@ export async function lookupCustomDomain(
   db: Db,
   policy: CustomDomainPolicy,
   scimResourcesEnabled: boolean,
-  binding: { name: string } | Pick<CustomDomainPage, 'id' | 'generation' | 'eventId'>,
+  binding: Binding,
   path: string | undefined,
 ): Promise<CustomDomainPage | 404 | 421> {
   return db
     .transaction()
     .setIsolationLevel('repeatable read')
     .setAccessMode('read only')
-    .execute(async (trx) => {
-      const active = trx
-        .selectFrom('booking_domains')
-        .select(['id', 'generation', 'name', 'organization_id'])
-        .where('state', '=', 'active')
-        .where('generation_expires_at', '>', sql<Date>`clock_timestamp()`)
-        .where('proof_expires_at', '>', sql<Date>`clock_timestamp()`)
-        .where('tls_not_after', '>', sql<Date>`clock_timestamp()`)
-      const claim = await ('name' in binding
-        ? active.where('name', '=', binding.name)
-        : active.where('id', '=', binding.id).where('generation', '=', binding.generation)
-      ).executeTakeFirst()
-      if (
-        !claim?.organization_id ||
-        !bookingDomainName(claim.name, policy.reservedZones) ||
-        !(await resolveCustomDomainGrant(trx, policy, claim.organization_id))
-      )
-        return 421
-      if (
-        !path ||
-        publicBookingPath(path) !== path ||
-        mainOnly.has(path) ||
-        path.startsWith('/scim/')
-      )
-        return 404
+    .execute((trx) => resolveCustomDomain(trx, policy, scimResourcesEnabled, binding, path))
+}
 
-      const event = await publicBookingTarget(
-        trx,
-        path,
-        scimResourcesEnabled,
-        claim.organization_id,
-      )
-      if (!event || ('eventId' in binding && binding.eventId !== event.eventId)) return 404
-      return {
-        id: claim.id,
-        organizationId: claim.organization_id,
-        generation: claim.generation,
-        name: claim.name,
-        eventId: event.eventId,
-        listed: event.listed,
-        paid: event.paid,
-      }
-    })
+/** Indexed lease check, also safe to repeat after a wait under existing locks. */
+export function activeBookingClaim(trx: Db, binding: Binding, lock = false) {
+  let active = trx
+    .selectFrom('booking_domains')
+    .select(['id', 'generation', 'name', 'organization_id'])
+    .where('name', '=', binding.name)
+    .where('state', '=', 'active')
+    .where('generation_expires_at', '>', sql<Date>`clock_timestamp()`)
+    .where('proof_expires_at', '>', sql<Date>`clock_timestamp()`)
+    .where('tls_not_after', '>', sql<Date>`clock_timestamp()`)
+  if ('id' in binding)
+    active = active
+      .where('id', '=', binding.id)
+      .where('generation', '=', binding.generation)
+      .where('organization_id', '=', binding.organizationId)
+  return active.$if(lock, (query) => query.forShare()).executeTakeFirst()
+}
+
+/** Reuse the booking operation's snapshot or its locked write connection. */
+export async function resolveCustomDomain(
+  trx: Db,
+  policy: CustomDomainPolicy,
+  scimResourcesEnabled: boolean,
+  binding: Binding,
+  path: string | undefined,
+  lock = false,
+): Promise<CustomDomainPage | 404 | 421> {
+  const claim = await activeBookingClaim(trx, binding, lock)
+  if (
+    !claim?.organization_id ||
+    !bookingDomainName(claim.name, policy.reservedZones) ||
+    !(await resolveCustomDomainGrant(trx, policy, claim.organization_id))
+  )
+    return 421
+  if (!path || publicBookingPath(path) !== path || mainOnly.has(path) || path.startsWith('/scim/'))
+    return 404
+
+  const event = await publicBookingTarget(trx, path, scimResourcesEnabled, claim.organization_id)
+  if (!event || ('eventId' in binding && binding.eventId !== event.eventId)) return 404
+  return {
+    id: claim.id,
+    organizationId: claim.organization_id,
+    generation: claim.generation,
+    name: claim.name,
+    eventId: event.eventId,
+    listed: event.listed,
+    paid: event.paid,
+  }
 }

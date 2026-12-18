@@ -40,7 +40,11 @@ import { matchedRoutes, routePath } from 'hono/route'
 import { apiBodyLimit, checkBodyAsRead } from './body-limit.ts'
 import { type CallerEnv, requireCaller } from './caller.ts'
 import { clientIp, withClientIp } from './client-ip.ts'
-import { customDomainRouting, type DomainRouting } from './custom-domain-routing.ts'
+import {
+  customDomainRouting,
+  type DomainRouting,
+  invalidBookingFrame,
+} from './custom-domain-routing.ts'
 import { type DiscoverEntitlements, OrganizationEntitlements } from './entitlement-discovery.ts'
 import { errorAliasFor } from './error-aliases.ts'
 import { bookingPreviewMetadata, mountEventOgImages, OG_IMAGE_PREFIX } from './event-og-preview.ts'
@@ -659,6 +663,15 @@ export function createApp({
           : { error },
         err.status,
       )
+    }
+    if (c.var.bookingBinding) {
+      if (err instanceof EntitlementUnavailable || isConnectionTimeout(err))
+        return invalidBookingFrame(503)
+      if (
+        err instanceof EntitlementDenied ||
+        (err instanceof DomainError && err.kind === 'not_found')
+      )
+        return invalidBookingFrame(404)
     }
     if (err instanceof EntitlementUnavailable) return c.json({ error: 'service_unavailable' }, 503)
     if (err instanceof EntitlementDenied) {

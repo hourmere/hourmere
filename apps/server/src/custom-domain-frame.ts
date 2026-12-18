@@ -24,6 +24,8 @@ export function bookingHints(url: URL) {
 const frame = z.strictObject({
   id: z.uuid(),
   generation: z.uuid(),
+  organizationId: z.uuid(),
+  name: z.string(),
   eventId: z.uuid(),
   path: z.string(),
   hints: z.string(),
@@ -35,13 +37,26 @@ const frame = z.strictObject({
 export function bookingFrames(secret: string, origin: string) {
   const key = Buffer.from(hkdfSync('sha256', secret, 'Hourmere booking domains', 'frame-v1', 32))
   return {
-    issue({ id, generation, eventId }: CustomDomainPage, path: string, hints: string) {
+    issue(
+      { id, generation, organizationId, name, eventId }: CustomDomainPage,
+      path: string,
+      hints: string,
+    ) {
       const expires = Date.now() + 15 * 60_000
-      const data = JSON.stringify({ id, generation, eventId, path, hints, expires })
+      const data = JSON.stringify({
+        id,
+        generation,
+        organizationId,
+        name,
+        eventId,
+        path,
+        hints,
+        expires,
+      })
       return encryptCredential(key, origin, data).toString('base64url')
     },
     read(context: string) {
-      if (!context || context.length > 1024) return
+      if (!context || context.length > 2048) return
       try {
         const bytes = Buffer.from(context, 'base64url')
         if (bytes.toString('base64url') !== context) return

@@ -93,8 +93,22 @@ export interface ServiceContext extends RecurringBookingAdmissionDeps {
 
 /** For unauthenticated flows such as public booking pages and invitee links. */
 export interface PublicContext extends RecurringBookingAdmissionDeps {
+  /** Trusted frame admission only. Recheck the signed target on the operation's connection. */
+  bookingBinding?:
+    | {
+        organizationId: string
+        eventId: string
+        name: string
+        generation: string
+        validate: (trx: Db, lock: boolean) => Promise<void>
+        /** Check time-based expiry again after queuing with the above locks held. */
+        checkLease: (trx: Db) => Promise<void>
+      }
+    | undefined
   /** Cloud-only presentation decision for a persisted page owner or authorized preview. */
-  hideBookingAttribution?: ((organizationId: string) => Promise<boolean>) | undefined
+  hideBookingAttribution?:
+    | ((organizationId: string, connection?: Db) => Promise<boolean>)
+    | undefined
   paidCheckoutAvailable?: boolean | undefined
   /** Immutable team IDs the operator has opted into the public homepage catalog. */
   teamPublicHomeOrganizationIds?: readonly string[] | undefined
