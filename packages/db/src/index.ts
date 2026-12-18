@@ -134,8 +134,18 @@ export function isConnectionTimeout(error: unknown): boolean {
   return false
 }
 
-export function createPool(connectionString: string, options: PoolOptions = {}): pg.Pool {
-  const pool = new pg.Pool({ connectionString, ...poolTimeouts(options) })
+export function createPool(
+  connectionString: string,
+  options: PoolOptions & Pick<pg.PoolConfig, 'max' | 'statement_timeout' | 'query_timeout'> = {},
+): pg.Pool {
+  const { max, statement_timeout, query_timeout } = options
+  const pool = new pg.Pool({
+    connectionString,
+    ...poolTimeouts(options),
+    max,
+    statement_timeout,
+    query_timeout,
+  })
   // The pool discards a broken client and opens a new one on the next query.
   guardPoolErrors(pool)
   return pool
