@@ -322,10 +322,10 @@ Refresh when switching spaces and after a 403 `entitlement_denied`. Check actual
 features and limits even if the plan name and revision are unchanged. Permissions
 and resource eligibility still apply.
 
-For [booking domain management](custom-domains.md#management-api), check the
-instance flag `customDomainsEnabled` and the organization's `domain.custom` feature.
-Only verified manager sessions may read or change claims, including on instances
-where API keys can read entitlements.
+For booking domain management, check the instance flag `customDomainsEnabled`
+and the organization's `domain.custom` feature. Only verified manager sessions
+may read or change claims, including on instances where API keys can read
+entitlements.
 
 ### API key scopes
 
