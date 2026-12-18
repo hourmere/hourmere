@@ -1001,6 +1001,7 @@ export function productionAppOptions({
 }: ProductionAppDeps): AppDeps {
   configureDeployment(db, config, routingFormsEnabled)
   if (config.HOURMERE_DEPLOYMENT === 'cloud') customRolesEnabled = false
+  const customDomains = customDomainPolicy(config, routingFormsEnabled)
   const hideBookingAttribution = bookingAttribution(db, config)
   const workflowsEnabled = config.WORKFLOWS_ENABLED
   const paidBookingAvailability = !config.stripe
@@ -1111,6 +1112,9 @@ export function productionAppOptions({
     publicUrl: config.PUBLIC_URL,
     embedOrigins: config.EMBED_ALLOWED_ORIGINS,
     cloudEmbed,
+    domainRouting: config.CUSTOM_DOMAINS_TARGET
+      ? { db, policy: customDomains, secret: config.BETTER_AUTH_SECRET }
+      : undefined,
     hstsMaxAge: config.HSTS_MAX_AGE,
     trustedProxies: config.trustedProxies,
     webDist: config.WEB_DIST,
@@ -1192,7 +1196,7 @@ export function productionAppOptions({
       calendarReplyOrganizer,
       embedAllowedOrigins: config.EMBED_ALLOWED_ORIGINS,
       cloudEmbed,
-      customDomains: customDomainPolicy(config, routingFormsEnabled),
+      customDomains,
       slotSnippetsEnabled: config.SLOT_SNIPPETS_ENABLED,
       hideBookingAttribution,
       teamPublicHomeOrganizationIds: config.TEAM_PUBLIC_HOME_ORGANIZATION_IDS,

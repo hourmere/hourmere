@@ -122,6 +122,7 @@ export function parseLocation(value: Json | null): Location | null {
 export interface PublicEventTypeRecord {
   id: string
   organizationId: string
+  listed: boolean
   /** The assigned host, or the owner on a personal page. */
   hostUserId: string
   hostUserIds: string[]
@@ -172,6 +173,8 @@ export function servedHandle(handle: string): string | undefined {
 interface PublicEventLookupOptions {
   lock?: boolean
   scimResourcesEnabled?: boolean | undefined
+  /** Restrict an alias to its owner before checking host eligibility or plan admission. */
+  organizationId?: string | undefined
   /** Discovery surfaces must not reveal unlisted events that accept direct bookings. */
   listedOnly?: boolean
   /** Unfiltered event settings are needed to authorize a receipt or a management operation. */
@@ -211,6 +214,7 @@ async function findPersonalEventType(
     .select([
       'et.id',
       'et.organization_id',
+      'et.is_hidden',
       'et.slug',
       'et.title',
       'et.description',
@@ -246,6 +250,8 @@ async function findPersonalEventType(
     )
     .where('et.is_active', '=', true)
     .where('et.deleted_at', 'is', null)
+  if (options.organizationId !== undefined)
+    query = query.where('et.organization_id', '=', options.organizationId)
   if (options.listedOnly) query = query.where('et.is_hidden', '=', false)
   if ('id' in identity) query = query.where('et.id', '=', identity.id)
   else query = query.where('p.handle', '=', identity.handle).where('et.slug', '=', identity.slug)
@@ -272,6 +278,7 @@ async function findPersonalEventType(
   return {
     id: row.id,
     organizationId: row.organization_id,
+    listed: !row.is_hidden,
     hostUserId: row.user_id,
     hostUserIds: [row.user_id],
     eligibleHostUserIds: [row.user_id],
@@ -336,6 +343,8 @@ async function findTeamEventType(
     .where('o.id', 'not in', (eb) =>
       eb.selectFrom('personal_organizations').select('organization_id'),
     )
+  if (options.organizationId !== undefined)
+    query = query.where('et.organization_id', '=', options.organizationId)
   if (options.listedOnly) query = query.where('et.is_hidden', '=', false)
   if ('id' in identity) query = query.where('et.id', '=', identity.id)
   else query = query.where('o.slug', '=', identity.teamSlug).where('et.slug', '=', identity.slug)
@@ -405,6 +414,7 @@ async function findTeamEventType(
   return {
     id: row.id,
     organizationId: row.organization_id,
+    listed: !row.is_hidden,
     hostUserId: hostUserIds[0] as string,
     hostUserIds,
     eligibleHostUserIds,
@@ -641,13 +651,30 @@ export async function publicBookingOrganization(
   bookingPath: string,
   scimResourcesEnabled: boolean,
 ) {
+  return (await publicBookingTarget(db, bookingPath, scimResourcesEnabled))?.organizationId
+}
+
+/** Resolve a validated booking path without exposing event settings to the document renderer. */
+export async function publicBookingTarget(
+  db: Db,
+  bookingPath: string,
+  scimResourcesEnabled: boolean,
+  organizationId?: string,
+) {
   const [, first, second, third] = bookingPath.split('/')
   if (!first || !second) return
+  const options = { scimResourcesEnabled, organizationId }
   const event =
     first === 'team' && third
-      ? await findPublicTeamEventType(db, second, third, { scimResourcesEnabled })
-      : await findPublicEventType(db, first, second, { scimResourcesEnabled })
-  return event?.organizationId
+      ? await findPublicTeamEventType(db, second, third, options)
+      : await findPublicEventType(db, first, second, options)
+  if (!event) return
+  return {
+    eventId: event.id,
+    organizationId: event.organizationId,
+    listed: event.listed,
+    paid: !!event.payment,
+  }
 }
 
 export interface PublicEventOgImage {

@@ -40,6 +40,7 @@ import { matchedRoutes, routePath } from 'hono/route'
 import { apiBodyLimit, checkBodyAsRead } from './body-limit.ts'
 import { type CallerEnv, requireCaller } from './caller.ts'
 import { clientIp, withClientIp } from './client-ip.ts'
+import { customDomainRouting, type DomainRouting } from './custom-domain-routing.ts'
 import { type DiscoverEntitlements, OrganizationEntitlements } from './entitlement-discovery.ts'
 import { errorAliasFor } from './error-aliases.ts'
 import { bookingPreviewMetadata, mountEventOgImages, OG_IMAGE_PREFIX } from './event-og-preview.ts'
@@ -119,6 +120,7 @@ export interface AppDeps {
   /** Exact parent origins allowed to embed dedicated public booking pages. */
   embedOrigins?: readonly string[] | undefined
   cloudEmbed?: CloudEmbed | undefined
+  domainRouting?: DomainRouting | undefined
   /**
    * HSTS_MAX_AGE in seconds (default DEFAULT_HSTS_MAX_AGE); Strict-Transport-Security is only
    * sent when publicUrl is https on a real host name.
@@ -494,6 +496,7 @@ export function createApp({
   publicUrl,
   embedOrigins = [],
   cloudEmbed,
+  domainRouting,
   hstsMaxAge = DEFAULT_HSTS_MAX_AGE,
   trustedProxies = [],
   webDist,
@@ -516,6 +519,10 @@ export function createApp({
     capabilities: withScimResources(ssoTeamReadOptions.capabilities, scimResourcesEnabled),
     scimResourcesEnabled,
   }
+  app.use(
+    '*',
+    customDomainRouting(publicUrl, trustedProxies, webDist, scimResourcesEnabled, domainRouting),
+  )
   // Generate correlation IDs locally; caller headers may contain private or forged values.
   app.use('*', async (_c, next) => withAuditRequest(randomUUID(), next))
   app.use('/api/v1/public/meeting-polls/*', async (c, next) => {

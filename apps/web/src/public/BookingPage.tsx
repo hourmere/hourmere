@@ -61,6 +61,7 @@ import {
   embedParentRedirectAllowed,
   notifyEmbedBooked,
   notifyEmbedReady,
+  useBookingFrame,
   useEmbedded,
 } from './embed-context.ts'
 import { now as currentTime, detectTimeZone, preferredLocale } from './env.ts'
@@ -172,6 +173,7 @@ export function BookingPage({ team = false }: { team?: boolean } = {}) {
   const params = useParams()
   const location = useLocation()
   const embedded = useEmbedded()
+  const bookingFrame = useBookingFrame()
   const rawHandle = (team ? params.teamSlug : params.handle) ?? ''
   const rawSlug = params.slug ?? ''
   const handle = team ? teamSlug(rawHandle) : normalizedHandle(rawHandle)
@@ -182,13 +184,20 @@ export function BookingPage({ team = false }: { team?: boolean } = {}) {
   )
   const directLink = useMemo(
     () =>
-      !embedded && !params.waitlistToken && window.parent === window
+      !embedded && !params.waitlistToken && (window.parent === window || bookingFrame)
         ? {
             identity: `${location.key}/${location.pathname}${location.search}`,
             intent: parseSlotLink(location.search, window.location.origin + location.pathname),
           }
         : undefined,
-    [embedded, params.waitlistToken, location.key, location.pathname, location.search],
+    [
+      embedded,
+      bookingFrame,
+      params.waitlistToken,
+      location.key,
+      location.pathname,
+      location.search,
+    ],
   )
   if (handle === undefined || slug === undefined) return <PublicNotFound what="event" />
   if (handle !== rawHandle || slug !== rawSlug)
@@ -199,7 +208,7 @@ export function BookingPage({ team = false }: { team?: boolean } = {}) {
       />
     )
   return (
-    <VisitorTimePreferencesProvider>
+    <VisitorTimePreferencesProvider memoryOnly={bookingFrame}>
       <BookingPageContent
         key={`${team}/${handle}/${slug}/${params.waitlistToken !== undefined ? `waitlist/${params.waitlistToken}/${params.suggestedStart}/${params.previewExpiresAt}` : 'ordinary'}`}
         handle={handle}
@@ -348,10 +357,13 @@ function BookingFlow({
   const { t, ui, requested, explicit, formatLocale } = useI18n()
 
   const embedded = useEmbedded()
+  const bookingFrame = useBookingFrame()
   const navigate = useNavigate()
   const browserFormatLocale = useMemo(preferredLocale, [])
   const locale = formatLocale ?? browserFormatLocale
-  const [timeZone, setTimeZone] = useState(() => visitorTimeZone(detectTimeZone()))
+  const [timeZone, setTimeZone] = useState(() =>
+    bookingFrame ? detectTimeZone() : visitorTimeZone(detectTimeZone()),
+  )
   const [now, setNow] = useState(currentTime)
   const [event, setEvent] = useState(initialEvent)
   const [durationMinutes, setDurationMinutes] = useState(event.durationMinutes)
@@ -707,7 +719,11 @@ function BookingFlow({
   async function submit() {
     if (!slot || inFlight.current || directPending || directError) return
     if (isSeries && !bookableSeries) return
-    if (payment && (!price || !paymentAvailable || embedded || oneTimeToken || team)) return
+    if (
+      payment &&
+      (!price || !paymentAvailable || embedded || bookingFrame || oneTimeToken || team)
+    )
+      return
     const guests = guestsFor(values.guests)
     const bookingDetails: Omit<CreateBooking, 'start'> = {
       ...(requestedLocationOptionId && { locationOptionId: requestedLocationOptionId }),
@@ -970,7 +986,7 @@ function BookingFlow({
               )}
             </p>
           )}
-          {payment && embedded ? (
+          {payment && (embedded || bookingFrame) ? (
             <a className="button" href={bookingPath} target="_blank" rel="noopener noreferrer">
               {t('Open booking page to pay')}
             </a>
@@ -1166,7 +1182,7 @@ function BookingFlow({
               timeZone={timeZone}
               showTimeZoneIcon
               onTimeZoneChange={(zone) => {
-                rememberVisitorTimeZone(zone)
+                if (!bookingFrame) rememberVisitorTimeZone(zone)
                 setTimeZone(zone)
               }}
               locale={locale}
@@ -1203,6 +1219,7 @@ function Confirmation({
   usePageTitle('Booking confirmed')
   const redirectDescription = useId()
   const embedded = useEmbedded()
+  const bookingFrame = useBookingFrame()
   const notified = useRef(false)
   useEffect(() => {
     if (
@@ -1327,7 +1344,7 @@ function Confirmation({
         <ConferenceNotice
           key={booking.id}
           booking={booking}
-          manageToken={manageToken}
+          manageToken={bookingFrame ? null : manageToken}
           onChange={setBooking}
         />
         {booking.status === 'confirmed' &&
@@ -1394,8 +1411,8 @@ function Confirmation({
                 <Link
                   className="button button-small"
                   to={`/booking#token=${encodeURIComponent(manageToken)}&action=cancel`}
-                  target={embedded ? '_blank' : undefined}
-                  rel={embedded ? 'noopener noreferrer' : undefined}
+                  target={embedded || bookingFrame ? '_blank' : undefined}
+                  rel={embedded || bookingFrame ? 'noopener noreferrer' : undefined}
                 >
                   {t('Cancel booking')}
                 </Link>
@@ -1420,7 +1437,9 @@ function Confirmation({
                     ? confirmed.successRedirect.allowEmbedParent && embedParentRedirectAllowed()
                       ? '_top'
                       : '_blank'
-                    : undefined
+                    : bookingFrame
+                      ? '_blank'
+                      : undefined
                 }
                 rel="noopener noreferrer"
               >
@@ -1433,7 +1452,9 @@ function Confirmation({
                   ? confirmed.successRedirect.allowEmbedParent && embedParentRedirectAllowed()
                     ? 'Opens the host’s website in the parent page.'
                     : 'Opens the host’s website in a new tab.'
-                  : 'Opens the host’s website in this tab.',
+                  : bookingFrame
+                    ? 'Opens the host’s website in a new tab.'
+                    : 'Opens the host’s website in this tab.',
               )}
             </p>
           </div>
