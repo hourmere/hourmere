@@ -149,12 +149,13 @@ export function resolveEntitlements(
   for (const key of Object.keys(minimumPlan) as FeatureKey[]) {
     const required = minimumPlan[key]
     const teamOnly = key.startsWith('team.') || key.startsWith('identity.')
-    const legacy = key !== 'branding.hideAttribution' && key !== 'domain.custom'
+    // Self-hosted operators can opt in to domains without a plan. Attribution stays on.
+    const withoutPlan = key !== 'branding.hideAttribution' && !(cloud && key === 'domain.custom')
     features[key] =
       context.features[key] === true &&
       !(context.personal && teamOnly) &&
       !(cloud && required === null) &&
-      (plan ? required !== null && plans[plan].rank >= plans[required].rank : legacy) &&
+      (plan ? required !== null && plans[plan].rank >= plans[required].rank : withoutPlan) &&
       overrides[key] !== false
   }
 

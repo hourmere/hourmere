@@ -265,6 +265,9 @@ const classes = {
     'POST /api/v1/conference-connections/{id}/refresh',
     'POST /api/v1/conference-connections/zoom/authorize',
     'POST /api/v1/conference-connections/zoom/authorize-meetings',
+    'GET /api/v1/organizations/{organizationId}/booking-domain',
+    'POST /api/v1/organizations/{organizationId}/booking-domain/challenges',
+    'DELETE /api/v1/organizations/{organizationId}/booking-domain',
     'GET /api/v1/instance/embed',
     'PUT /api/v1/organizations/{organizationId}/embed-origins',
     'GET /api/v1/mcp-oauth/connections',
@@ -677,8 +680,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
           .replaceAll('{memberUserId}', owner.user.id)
           .replaceAll('{teamId}', teamId)
           .replaceAll('{organizationId}', teamId)
-        const bulkCancellationOff = template.startsWith('/api/v1/team/bookings/bulk-cancellations/')
-        const error = bulkCancellationOff
+        const featureOff =
+          template.startsWith('/api/v1/team/bookings/bulk-cancellations/') ||
+          template.includes('/booking-domain')
+        const error = featureOff
           ? 'not_found'
           : template === '/api/v1/bookings/{id}/organization'
             ? 'booking_not_found'
@@ -698,7 +703,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
           path,
           payload,
           headers,
-          expectedStatus: bulkCancellationOff || error === 'booking_not_found' ? 404 : 403,
+          expectedStatus: featureOff || error === 'booking_not_found' ? 404 : 403,
           nativeError: error,
           cleanupEvent,
           cleanupSchedule,
@@ -1444,6 +1449,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
                 operation.endsWith('/entitlements') ||
                 operation === 'GET /api/v1/instance/embed' ||
                 operation.endsWith('/embed-origins') ||
+                operation.includes('/booking-domain') ||
                 operation.includes('/provisioning-tokens') ||
                 operation.endsWith(scimSsoBindingPath) ||
                 operation.endsWith(scimClaimRenewalPath) ||

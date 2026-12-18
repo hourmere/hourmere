@@ -148,6 +148,7 @@ import { bookingTlsSettings } from './booking-domain-tls-policy.ts'
 import { calendarReplySpoolEncryptionKey } from './calendar-reply-spool-codec.ts'
 import { CALENDAR_REPLY_WORKER_JOB, calendarReplyWorkerJob } from './calendar-reply-worker.ts'
 import { type Config, loadConfig } from './config.ts'
+import { type CustomDomainPolicy, customDomainPolicy } from './custom-domain-policy.ts'
 import { deletionProviderCleanupJob } from './deletion-provider-job.ts'
 import { deletionPurgeJobs, purgeSchedules } from './deletion-purge-job.ts'
 import {
@@ -199,6 +200,7 @@ import { accountDeletionRoutes } from './routes/account-deletion.ts'
 import { analyticsRoutes } from './routes/analytics.ts'
 import { auditLogRoutes } from './routes/audit-log.ts'
 import { availabilityTroubleshootingRoutes } from './routes/availability-troubleshooting.ts'
+import { bookingDomainRoutes } from './routes/booking-domain.ts'
 import { bookingRoutes } from './routes/bookings.ts'
 import { brandingRoutes } from './routes/branding.ts'
 import { caldavRoutes } from './routes/caldav.ts'
@@ -330,6 +332,7 @@ export function productRoutes({
   smsRemindersAvailable = false,
   embedAllowedOrigins,
   cloudEmbed,
+  customDomains,
   scimProvisioningEnabled = false,
   scimResourcesEnabled,
   scimSignup,
@@ -388,6 +391,7 @@ export function productRoutes({
   smsRemindersAvailable?: boolean
   embedAllowedOrigins?: readonly string[]
   cloudEmbed?: CloudEmbed | undefined
+  customDomains?: CustomDomainPolicy | undefined
   scimProvisioningEnabled?: boolean
   scimResourcesEnabled?: boolean | undefined
   /** Instance address eligibility for directory claim renewal. */
@@ -470,6 +474,7 @@ export function productRoutes({
       ssoCapabilities,
       customRolesEnabled,
     }),
+    bookingDomainRoutes({ db, publicUrl, customDomains, capabilities: ssoCapabilities }),
     instanceRoutes({
       publicUrl,
       ...(customRolesEnabled && { customRolesDb: db }),
@@ -486,6 +491,7 @@ export function productRoutes({
       hostedSignupUrl,
       embedAllowedOrigins,
       cloudEmbed,
+      customDomainsEnabled: customDomains !== undefined,
       privacyPolicyUrl,
       termsUrl,
       ssoOidcEnabled: oidcEnabled,
@@ -1184,6 +1190,7 @@ export function productionAppOptions({
       calendarReplyOrganizer,
       embedAllowedOrigins: config.EMBED_ALLOWED_ORIGINS,
       cloudEmbed,
+      customDomains: customDomainPolicy(config, routingFormsEnabled),
       slotSnippetsEnabled: config.SLOT_SNIPPETS_ENABLED,
       hideBookingAttribution,
       teamPublicHomeOrganizationIds: config.TEAM_PUBLIC_HOME_ORGANIZATION_IDS,

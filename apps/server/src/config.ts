@@ -8,6 +8,7 @@ import { parseSsoPrivateTargets } from '@hourmere/outbound/sso-private-targets'
 import { isSingleLineText } from '@hourmere/scheduling/text'
 import { parseWebhookPrivateTargets } from '@hourmere/webhooks'
 import { z } from 'zod'
+import { publicDnsName } from './booking-domain-name.ts'
 import { isTrustedProxyEntry } from './client-ip.ts'
 import { DEFAULT_HTTP_TIMEOUTS, type HttpTimeouts } from './http-timeouts.ts'
 import { DEFAULT_HSTS_MAX_AGE } from './security-headers.ts'
@@ -160,6 +161,18 @@ const schema = z
       }
       return [...new Set(ids.map((id) => id.toLowerCase()))]
     }),
+    CUSTOM_DOMAINS_ENABLED: optional(z.enum(['true', 'false'])).transform((v) => v === 'true'),
+    CUSTOM_DOMAINS_TARGET: optional(
+      z.string().refine(publicDnsName, 'Expected a bare public DNS hostname').toLowerCase(),
+    ),
+    CUSTOM_DOMAINS_RESERVED_ZONES: optional(
+      z
+        .string()
+        .max(16384)
+        .transform((list) => list.split(',').map((zone) => zone.trim()))
+        .refine((zones) => zones.every(publicDnsName), 'Expected comma-separated public DNS names')
+        .transform((zones) => zones.map((zone) => zone.toLowerCase())),
+    ).transform((zones) => zones ?? []),
     EMBED_ALLOWED_ORIGINS: optional(
       z
         .string()
@@ -616,6 +629,27 @@ const schema = z
         path: ['PUBLIC_URL'],
         message: 'PUBLIC_URL is required when PORT=0 selects an OS-assigned listening port',
       })
+    if (c.CUSTOM_DOMAINS_ENABLED) {
+      const main = c.PUBLIC_URL && URL.canParse(c.PUBLIC_URL) ? new URL(c.PUBLIC_URL) : undefined
+      if (
+        main?.protocol !== 'https:' ||
+        main.username ||
+        main.password ||
+        main.hash ||
+        main.hostname.endsWith('.')
+      )
+        ctx.addIssue({
+          code: 'custom',
+          path: ['PUBLIC_URL'],
+          message: 'Custom domains require an HTTPS PUBLIC_URL origin',
+        })
+      if (!c.CUSTOM_DOMAINS_TARGET || c.CUSTOM_DOMAINS_TARGET === main?.hostname)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['CUSTOM_DOMAINS_TARGET'],
+          message: 'Custom domains require an ingress hostname distinct from PUBLIC_URL',
+        })
+    }
     if (c.EMBED_ALLOWED_ORIGINS.length && c.PUBLIC_URL && !embedOrigin(c.PUBLIC_URL))
       ctx.addIssue({
         code: 'custom',

@@ -612,6 +612,18 @@
     "exemption": "browser-session-only",
     "reason": "Each team owner must record independent consent with fresh browser administration proof."
   },
+  "getBookingDomain": {
+    "exemption": "browser-session-only",
+    "reason": "Only current space managers with a verified browser session may inspect private domain records."
+  },
+  "issueBookingDomainChallenge": {
+    "exemption": "browser-session-only",
+    "reason": "Creating or rotating a DNS proof discloses the one-time TXT value to the verified manager session."
+  },
+  "disconnectBookingDomain": {
+    "exemption": "browser-session-only",
+    "reason": "Disconnecting a hostname requires a verified manager session bound to the current space."
+  },
   "replaceEmbedOrigins": {
     "exemption": "browser-session-only",
     "reason": "Replacing allowed website origins requires an owner or admin browser session bound to the current space."

@@ -261,6 +261,9 @@ return `403 session_required` on refresh.
 | `POST /api/v1/event-types/{id}/round-robin/activate` | Session or API key | `full` |
 | `GET /api/v1/instance` | Public; no key needed | `full, read, bookings` |
 | `PUT /api/v1/organizations/{organizationId}/embed-origins` | Browser session only | — |
+| `GET /api/v1/organizations/{organizationId}/booking-domain` | Browser session only | — |
+| `POST /api/v1/organizations/{organizationId}/booking-domain/challenges` | Browser session only | — |
+| `DELETE /api/v1/organizations/{organizationId}/booking-domain` | Browser session only | — |
 | `GET /api/v1/instance/embed` | Browser session only | — |
 | `GET /api/v1/mcp-oauth/connections` | Browser session only | — |
 | `DELETE /api/v1/mcp-oauth/connections/{id}` | Browser session only | — |
