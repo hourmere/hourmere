@@ -108,6 +108,7 @@ const DATA_ACCESS = [
   'packages/workflows/src/updates.ts',
   'packages/workflows/src/deletes.ts',
   'packages/workflows/src/capture.ts',
+  'packages/workflows/src/host-mail-capture.ts',
   'packages/workflows/src/dispatcher.ts',
   'packages/workflows/src/retention.ts',
   'packages/workflows/src/email-attempt.ts',
@@ -749,10 +750,11 @@ describe('booking workflow operator setting and published operations', () => {
           expect(source).not.toContain(table)
       } else if (
         file === 'packages/workflows/src/email-attempt.ts' ||
+        file === 'packages/workflows/src/host-mail-capture.ts' ||
         file === 'packages/workflows/src/execution.ts'
       ) {
         expect(source).toContain('workflow_recipient_claims')
-        if (file.endsWith('/email-attempt.ts')) expect(source).toContain('workflow_runs')
+        if (!file.endsWith('/execution.ts')) expect(source).toContain('workflow_runs')
         for (const table of STORAGE_TABLES.filter(
           (name) => name !== 'workflow_recipient_claims' && name !== 'workflow_runs',
         ))
@@ -762,7 +764,13 @@ describe('booking workflow operator setting and published operations', () => {
     // Only the package entry and definition services load definition modules. Production
     // callers outside those modules receive only the guarded operations.
     const loaders = sources.filter((file) => {
-      const source = readFileSync(new URL(file, root), 'utf8')
+      let source = readFileSync(new URL(file, root), 'utf8')
+      if (file === 'packages/workflows/src/host-mail-delivery.ts') {
+        // The authorization helper shares the locked run type, never the runtime dispatcher.
+        const typeOnly = "import type { lockedWorkflowRun } from './dispatcher.ts'"
+        expect(source).toContain(typeOnly)
+        source = source.replace(typeOnly, '')
+      }
       return (
         /['"`](?:\.\/(?:reads|creates|updates|deletes|capture|dispatcher|retention|email-attempt)|[^'"`]*workflows\/src\/(?:reads|creates|updates|deletes|preview|capture|dispatcher|retention|email-attempt))(?:\.ts)?['"`]/.test(
           source,
