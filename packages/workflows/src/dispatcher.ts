@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { type WorkflowAuditPort, type WorkflowSkipReason, workflowAuditPort } from './audit.ts'
 import { WorkflowDefinitionSchema, type WorkflowTriggerType } from './definition.ts'
 import { WORKFLOWS_IMPLEMENTED, workflowExecution } from './hard-off.ts'
+import { settleHostMail } from './host-mail-delivery.ts'
 import { WORKFLOW_MAX_LATE_MINUTES } from './limits.ts'
 import { type WorkflowSettings, workflowsEnabled } from './operator-settings.ts'
 import type { WorkflowOwner } from './ownership.ts'
@@ -51,7 +52,7 @@ export async function lockedWorkflowRun(
   const identity = await trx
     .selectFrom('workflow_runs as r')
     .innerJoin('workflow_enrollments as e', 'e.id', 'r.enrollment_id')
-    .select(['r.organization_id', 'r.booking_id', 'e.workflow_id'])
+    .select(['r.organization_id', 'r.booking_id', 'r.enrollment_id', 'e.workflow_id'])
     .where('r.id', '=', runId)
     .executeTakeFirst()
   if (!identity) return
@@ -71,6 +72,18 @@ export async function lockedWorkflowRun(
     : undefined
   const identityUsers = personal ? [personal.user_id] : []
   if (recipient?.recipient.startsWith('host:')) identityUsers.push(recipient.recipient.slice(5))
+  if (options && cloudEnabled(trx)) {
+    // A changed activation cannot substitute different writers after this
+    // unlocked discovery: approvalFor matches the immutable captured ID again.
+    const writers = await trx
+      .selectFrom('host_mail_captures as c')
+      .innerJoin('host_mail_provenance as p', 'p.activation_id', 'c.activation_id')
+      .select(['p.author_user_id', 'p.activator_user_id'])
+      .where('c.enrollment_id', '=', identity.enrollment_id)
+      .executeTakeFirst()
+    if (writers?.activator_user_id)
+      identityUsers.push(writers.author_user_id, writers.activator_user_id)
+  }
   if (identityUsers.length)
     await trx
       .selectFrom('auth.user')
@@ -83,7 +96,7 @@ export async function lockedWorkflowRun(
     .selectFrom('auth.organization')
     .select('id')
     .where('id', '=', identity.organization_id)
-    .forKeyShare()
+    .$call((query) => (cloudEnabled(trx) ? query.forShare() : query.forKeyShare()))
     .executeTakeFirst()
   if (!organization) return
   await options?.afterOrganization(trx)
@@ -250,13 +263,15 @@ async function recoverWorkflowEmailMarker(
     .where('state', '=', 'dispatching')
     .returning('id')
     .execute()
-  for (const _ of abandoned)
+  for (const { id } of abandoned) {
+    await settleHostMail(trx, id, 'delivery_unknown')
     await (audit ?? workflowAuditPort).record(trx, {
       ...locked.auditIdentity,
       event: 'workflow.email_delivery_unknown',
       actor: { kind: 'background', job: 'repair' },
       occurredAt: now,
     })
+  }
   return abandoned.length > 0
 }
 
@@ -331,9 +346,6 @@ export async function workflowRunEligibility(trx: Db, locked: LockedRun) {
   const action = captured.data.actions[0]
   if (policy === false || (policy && action?.type === 'webhook' && !policy.features.webhooks))
     return { reason: 'workflow_disabled' } as const
-  // Editing and preview are the only Cloud capabilities in this release.
-  // Strip even approved content on every dispatch, including old runs and retries.
-  if (cloudEnabled(trx) && action?.type === 'email') delete action.content
   return { reason: undefined, booking, eventType, captured: captured.data }
 }
 

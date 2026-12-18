@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from './config.ts'
+import { hostMailTestSettings } from './host-mail-testing.ts'
 
 const base = {
   DATABASE_URL: 'postgres://unused/unused',
@@ -18,7 +19,12 @@ describe('Cloud deployment profile', () => {
     'separates template editing from notes on %s',
     (HOURMERE_ROLE) => {
       for (const flag of [undefined, '', 'false', 'true']) {
-        const env = { ...cloud, HOURMERE_ROLE, CLOUD_WORKFLOW_TEMPLATES_ENABLED: flag }
+        const env = {
+          ...cloud,
+          ...hostMailTestSettings,
+          HOURMERE_ROLE,
+          CLOUD_WORKFLOW_TEMPLATES_ENABLED: flag,
+        }
         expect(loadConfig(env)).toMatchObject({
           CLOUD_WORKFLOW_TEMPLATES_ENABLED: flag === 'true',
           FOLLOW_UP_HOST_NOTES_ENABLED: false,
@@ -31,6 +37,36 @@ describe('Cloud deployment profile', () => {
         expect(() =>
           loadConfig({ ...cloud, HOURMERE_ROLE, CLOUD_WORKFLOW_TEMPLATES_ENABLED: flag }),
         ).toThrow('CLOUD_WORKFLOW_TEMPLATES_ENABLED')
+    },
+  )
+
+  it.each(['web', 'worker', 'all'])(
+    'requires a dedicated sender and bounded limits for %s',
+    (HOURMERE_ROLE) => {
+      const env = {
+        ...cloud,
+        ...hostMailTestSettings,
+        HOURMERE_ROLE,
+        CLOUD_WORKFLOW_TEMPLATES_ENABLED: 'true',
+      }
+      expect(loadConfig(env).hostMail?.from).toBe('Hourmere <host@messages.hourmere.example>')
+      for (const patch of [
+        ...Object.keys(hostMailTestSettings).map((name) => ({ [name]: '' })),
+        { CLOUD_HOST_MAIL_FROM: 'a@hourmere.example' },
+        { CLOUD_HOST_MAIL_SMTP_URL: env.SMTP_URL },
+        { CLOUD_HOST_MAIL_SMTP_URL: 'smtp://relay.example' },
+        { CLOUD_HOST_MAIL_SMTP_URL: `${env.CLOUD_HOST_MAIL_SMTP_URL}?debug=true` },
+        { CLOUD_HOST_MAIL_POLICY_VERSION: '2' },
+        { PUBLIC_URL: 'http://hourmere.example' },
+        { WORKFLOWS_ENABLED: 'false' },
+        { MAIL_MAX_PER_HOUR: '0' },
+        { WORKFLOW_MAIL_MAX_PER_HOUR: '0' },
+        { WORKFLOW_OWNER_MAIL_MAX_PER_HOUR: '0' },
+      ]) {
+        const load = () => loadConfig({ ...env, ...patch })
+        expect(load).toThrow()
+        expect(load).not.toThrow(/separate|synthetic/)
+      }
     },
   )
 

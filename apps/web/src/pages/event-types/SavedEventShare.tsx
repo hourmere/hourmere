@@ -10,8 +10,8 @@ import { useI18n } from '../../i18n/runtime.tsx'
 import { PROFILE } from '../../limits.ts'
 import {
   PATHS,
-  publicPageUrl,
-  publicTeamPageUrl,
+  publicPagePath,
+  publicTeamEventPath,
   schedulePath,
   TEAM_LINK_SLUG_HINT,
 } from '../../paths.ts'
@@ -19,6 +19,7 @@ import type { Me } from '../../session.tsx'
 import { useTeamManagementAccess } from '../../team-management.tsx'
 import { teamPageAllows } from '../../team-page-permissions.ts'
 import { validSchedule } from '../availability/valid-default.ts'
+import { resolveBookingUrl, useBookingLink } from '../booking-links.ts'
 import { EventEmbedAction } from './EventEmbedAction.tsx'
 import type { EditorReadiness } from './editor-readiness.ts'
 import { teamReadinessBlocksSharing } from './event-readiness.ts'
@@ -121,16 +122,12 @@ export function SavedEventShare({
     !checksBlocked &&
     !needsActivation
   const shareable = configured && !inactive && !event.isHidden
-  const url = shareable
-    ? personal && profile
-      ? publicPageUrl(profile.handle, event.slug)
-      : publicTeamPageUrl(me.organization.slug, event.slug)
-    : null
-  const embedPath = configured
-    ? personal && profile
-      ? `/${encodeURIComponent(profile.handle)}/${encodeURIComponent(event.slug)}`
-      : `/team/${encodeURIComponent(me.organization.slug)}/${encodeURIComponent(event.slug)}`
-    : null
+  const path =
+    personal && profile
+      ? publicPagePath(profile.handle, event.slug)
+      : publicTeamEventPath(me.organization.slug, event.slug)
+  const { url, href, resolveText } = useBookingLink(shareable ? path : null, event)
+  const embedPath = configured ? path : null
   const canPick =
     instance.status === 'ready' &&
     instance.data.slotSnippetsEnabled === true &&
@@ -184,7 +181,7 @@ export function SavedEventShare({
           <p className="mono user-content">{url}</p>
           <div className="form-actions">
             <a
-              href={url}
+              href={href}
               target="_blank"
               rel="noopener noreferrer"
               className="button button-primary"
@@ -192,7 +189,7 @@ export function SavedEventShare({
               {t('View booking page')}
               <span className="visually-hidden"> {t('(opens in a new tab)')}</span>
             </a>
-            <CopyButton text={url} label={t('Copy booking link')} />
+            <CopyButton text={url} resolveText={resolveText} label={t('Copy booking link')} />
           </div>
         </>
       ) : (
@@ -314,6 +311,20 @@ export function SavedEventShare({
             event={event}
             profile={profile}
             publicUrl={instance.data.publicUrl}
+            resolveOrigin={
+              instance.data.customDomainsEnabled
+                ? async (signal) =>
+                    new URL(
+                      await resolveBookingUrl(
+                        instance.data.publicUrl,
+                        path,
+                        event.id,
+                        'slot',
+                        signal,
+                      ),
+                    ).origin
+                : undefined
+            }
             address={
               personal && profile
                 ? { kind: 'personal', handle: profile.handle, slug: event.slug }

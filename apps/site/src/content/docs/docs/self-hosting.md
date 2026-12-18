@@ -302,6 +302,113 @@ use synthetic accounts and read sign-in mail privately from app/worker logs. The
 is supported behind Caddy too, but must never be used for a public deployment. Never copy
 those logs into reports. For a simple trial, prefer the loopback plain-mode sequence above.
 
+## Custom booking domains
+
+**Keep `CUSTOM_DOMAINS_ENABLED=false` in production.** Setup still selects the
+single-host `Caddyfile`. To rehearse custom domains, use a separate project,
+private test data and fresh volumes. The supplied `Caddyfile.custom-domains`
+uses normal automatic HTTPS for the main site and explicitly selects Let's
+Encrypt for on-demand certificates. **Before starting a rehearsal**, edit that
+file in the isolated checkout to use a test issuer for **both** sites. For
+Caddy's test CA, add `tls internal` inside the main site and replace the
+customer site's `issuer acme …` line with `issuer internal`, keeping `on_demand`.
+Trust the test CA only in the rehearsal clients and web process. Copy only
+the public root certificate from `/data/caddy/pki/authorities/local/root.crt`
+after Caddy starts. In a rehearsal-only Compose overlay, mount that file
+read-only into `app`, set its `NODE_EXTRA_CA_CERTS` to the mounted path and
+recreate the app before connecting a name. Keep verification enabled.
+
+1. Start from the bundled HTTPS configuration. Keep `PUBLIC_URL` on the main
+   hostname. Set `CUSTOM_DOMAINS_TARGET` to a distinct operator-controlled DNS
+   name with A records only. Check CAA, TCP 80/443 and UDP 443. Set
+   `CUSTOM_DOMAINS_RESERVED_ZONES` for other operator zones. Supply exactly two
+   independent validating resolver IPs in `CUSTOM_DOMAINS_RESOLVERS` and all the
+   target's public IPv4 addresses in `CUSTOM_DOMAINS_INGRESS_IPS`. Use comma-separated
+   lists and identical settings on the app and any separate worker.
+2. In the project's private `.env`, append `:docker-compose.custom-domains.yml`
+   **inside** the closing quote of `COMPOSE_FILE`. Keep the base, any image
+   selection, the proxy and any worker. This example uses a source install
+   with a separate worker.
+
+   ```dotenv
+   COMPOSE_FILE='docker-compose.yml:docker-compose.proxy.yml:docker-compose.worker.yml:docker-compose.custom-domains.yml'
+   ```
+
+3. Reserve two different free IPs in `PROXY_SUBNET`, outside `PROXY_DYNAMIC_RANGE`.
+   Caddy uses `PROXY_IP` (default `172.30.62.2`), the only trusted peer and the
+   probe destination on 443. The app binds its private approval listener to
+   `CUSTOM_DOMAINS_ASK_ADDRESS` (default `172.30.62.3`) on port 9081. Change
+   both addresses when moving the subnet. Only `proxy` and `app` belong on
+   ingress. Keep 9081 and Caddy's admin API unpublished. The public upstream
+   is fixed at `app:3000` and ignores `APP_UPSTREAM`. A cross-host proxy requires mTLS.
+   Stop the corresponding service before a one-off Compose run that needs its
+   fixed address.
+4. Set `CUSTOM_DOMAINS_ENABLED=true` only in the isolated project. With the proxy
+   stopped, validate the selected file in the pinned image. Start from source
+   as below, omitting `--build` for an image install.
+
+   ```sh
+   unset COMPOSE_FILE &&
+   docker compose config --services &&
+   docker compose run --rm --no-deps proxy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile &&
+   ./scripts/compose-up.sh -d --build --wait
+   ```
+
+5. Check `/api/health` on main. In **Settings → Custom booking domain**, connect a
+   controlled subdomain and keep its TXT proof and direct CNAME published.
+   Verify the exact TLS name, chain and expiry, then open its booking path over
+   HTTPS. Only eligible booking paths on an approved customer host can upgrade
+   from HTTP with GET or HEAD. The redirect drops the query. Check that
+   mismatched SNI and Host fail and that neither public site
+   exposes `/internal/tls/ask`. Monitor worker lag, aggregate issuer failures and
+   the 14-day and 7-day certificate alerts. Keep names, proofs, URLs, headers and
+   redirect targets out of logs.
+
+Before any public rollout, enforce per-IP and global handshake limits and a
+circuit breaker ahead of Caddy. This overlay alone does not provide them.
+
+The helper hashes `Caddyfile.custom-domains` while this overlay is selected.
+Use that host filename for digest comparisons and save **both** host files in
+the backup procedure below. Preserve and encrypt backups of `caddy-data` and
+`caddy-config`, including the ACME account and keys. For rollback, disable
+custom domains on all roles and recreate them, verify main, then remove just
+the custom-domain overlay and rerun `./scripts/compose-up.sh -d --wait`.
+Allow a brief proxy restart. Keep the volumes and follow the
+[operator runbook](https://github.com/hourmere/hourmere/blob/main/docs/custom-domains.md#operator-runbook-and-cost)
+for cleanup and revalidation before restoring service.
+
+### 自定义预约域名演练
+
+生产环境保持 `CUSTOM_DOMAINS_ENABLED=false`，继续使用原来的 `Caddyfile`。
+演练请使用单独的项目和数据卷。默认配置会向 Let's Encrypt 申请客户域名证书。
+**启动前**在隔离副本的 `Caddyfile.custom-domains` 中为主站和客户域名都改用测试签发方。
+如使用 Caddy 内置 CA，在主站块加入 `tls internal`，将客户域名块的 `issuer acme …`
+替换为 `issuer internal`，保留 `on_demand`。仅在演练客户端和 Web 进程中信任测试 CA，
+保留证书链及主机名校验。启动后仅复制上述根证书公钥文件，在演练专用覆盖文件中
+以只读方式挂载到 `app` 并将 `NODE_EXTRA_CA_CERTS` 设为容器内路径，重建应用后再连接域名。
+
+1. 主站保留 HTTPS `PUBLIC_URL`，另设自有入口主机名 `CUSTOM_DOMAINS_TARGET`，
+   仅发布 A 记录。检查 CAA 和 TCP 80/443、UDP 443，补充 `CUSTOM_DOMAINS_RESERVED_ZONES`。
+   在 Web 和后台进程中统一配置两个独立的验证型递归 DNS 服务器
+   `CUSTOM_DOMAINS_RESOLVERS` 及入口全部公网 IPv4 地址 `CUSTOM_DOMAINS_INGRESS_IPS`，用逗号分隔。
+2. 在私有 `.env` 的 `COMPOSE_FILE` 结束引号前追加 `:docker-compose.custom-domains.yml`，
+   保留内置 HTTPS 代理、镜像和独立后台进程等已有选项。入口网络只允许代理和应用加入。
+   `PROXY_IP`（默认 `172.30.62.2`）是唯一可信代理，也是 443 探测目标。
+   `CUSTOM_DOMAINS_ASK_ADDRESS`（默认 `172.30.62.3`）是应用的审批监听地址。
+   更换网段时一并修改两者，选取动态分配范围外的不同空闲地址。
+   公共请求只转发到 `app:3000`，忽略 `APP_UPSTREAM`。禁止公开 9081 和 Caddy 管理接口，跨主机需另配双向 TLS。
+3. 仅在演练项目中设置 `CUSTOM_DOMAINS_ENABLED=true`。单次运行容器前先停止占用同一固定地址的服务。
+   停止代理后执行上方校验和启动命令，镜像安装省略 `--build`。检查主站 `/api/health`，
+   在**设置 → 自定义预约域名**中连接受控子域名，保留 TXT 验证和直连 CNAME。
+   核对证书链、域名和有效期，访问 HTTPS 预约页。客户域名仅允许已通过检查的预约路径
+   通过 GET 或 HEAD 从 HTTP 跳转到 HTTPS，跳转时丢弃查询参数。确认 SNI 与 Host 不匹配时请求失败，
+   两个站点均无法访问 `/internal/tls/ask`。监控任务延迟、签发失败总量和到期前 14 天、7 天的告警，
+   日志中不得记录域名、证明、网址、请求头或跳转目标。公开上线前须在 Caddy 前另设单 IP 和全局握手限制及熔断机制。
+4. 用 `Caddyfile.custom-domains` 比对摘要，同时备份两个配置文件，加密备份并保留
+   `caddy-data` 和 `caddy-config`。回退时先在所有进程关闭功能并重建服务，
+   确认主站正常后仅移除自定义域名覆盖文件，再运行 `./scripts/compose-up.sh -d --wait`。
+   代理会短暂重启。恢复前按运维手册清理并重新验证所有权。
+
 ## Migrate an existing installation to Caddy
 
 Take a full backup using your current configuration first. Update to the reviewed source
@@ -1033,7 +1140,7 @@ upgrade rebuilds/recreates any separate worker. If starting from a pre-1.0 check
 [its migration notes](#upgrading-from-a-pre-10-checkout) before either sequence.
 
 Use `./scripts/compose-up.sh` in the commands below. Each invocation computes a fresh
-SHA-256 of the root `Caddyfile` and supplies it to the proxy's Compose label. If the
+SHA-256 of the selected file (normally the root `Caddyfile`) and supplies it to the proxy's Compose label. If the
 content changed, Compose recreates the proxy and its single-file bind mount points at the
 current file, whether Git replaced it or an operator edited it in place. The proxy has a
 brief restart during that recreation; unchanged content does not restart it. Other

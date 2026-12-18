@@ -15,6 +15,7 @@ import { compileSourceCopy } from '../../test/compile-source-copy.ts'
 import { ME, PROFILE } from '../../test/fake-api.tsx'
 import { eventType } from '../../test/fixtures.ts'
 import { validSchedule } from '../availability/valid-default.ts'
+import { useBookingLink } from '../booking-links.ts'
 import { teamReadinessBlocksSharing } from './event-readiness.ts'
 import {
   draftFromEventType,
@@ -278,6 +279,7 @@ describe('first-run editor production-source negative controls', () => {
         HostSlotPicker: EmptySlotPicker,
         verifySlotPickerAccess: async () => {},
         ...paths,
+        useBookingLink,
         useEffect,
         useRef,
         useState,

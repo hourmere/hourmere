@@ -208,5 +208,13 @@
   "bookingDomain.expiring.subject": "Renew your booking domain verification",
   "bookingDomain.expiring.message": "Your booking domain verification expires on {expires}. Request a new TXT value and update your DNS records before then to keep using the domain.\n\n{link}",
   "bookingDomain.suspended.subject": "Your custom booking domain is suspended",
-  "bookingDomain.suspended.message": "Use your main Hourmere booking links for now. Check your DNS records and request a new TXT value in settings to verify the domain again.\n\n{link}"
+  "bookingDomain.suspended.message": "Use your main Hourmere booking links for now. Check your DNS records and request a new TXT value in settings to verify the domain again.\n\n{link}",
+  "hostMail.prefix": "[Booking host]",
+  "hostMail.attribution": "Message from your booking host, {host}, sent via Hourmere",
+  "hostMail.generic": "Message from your booking host, sent via Hourmere",
+  "hostMail.meeting": "Meeting",
+  "hostMail.unsubscribe": "Unsubscribe from this organization's host messages",
+  "hostMail.report": "Report abuse",
+  "hostMail.notice": "Either action stops custom messages from this organization. You’ll still receive essential booking notices.",
+  "hostMail.warning": "Hourmere never asks for a password or payment here."
 }

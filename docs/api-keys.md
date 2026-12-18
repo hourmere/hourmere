@@ -276,6 +276,7 @@ return `403 session_required` on refresh.
 | `PUT /api/v1/profile` | Session or API key | `full` |
 | `PATCH /api/v1/profile/name` | Session or API key | `full` |
 | `GET /api/v1/public/branding/{organizationId}/logo/{hash}` | Public; no key needed | `full, read, bookings` |
+| `GET /api/v1/booking-link` | Public or manage token; check a supplied key | `full, read, bookings` |
 | `GET /api/v1/public/{handle}` | Public or manage token; check a supplied key | `full, read, bookings` |
 | `GET /api/v1/public/-/routing/{handle}/{slug}` | Public or manage token; check a supplied key | `full, read, bookings` |
 | `GET /api/v1/public/-/routing/teams/{teamSlug}/{slug}` | Public or manage token; check a supplied key | `full, read, bookings` |

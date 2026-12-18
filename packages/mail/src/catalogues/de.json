@@ -208,5 +208,13 @@
   "bookingDomain.expiring.subject": "Bestätigung der Buchungsdomain erneuern",
   "bookingDomain.expiring.message": "Die Bestätigung Ihrer Buchungsdomain läuft am {expires} ab. Fordern Sie vorher einen neuen TXT-Wert an und aktualisieren Sie Ihre DNS-Einträge, um die Domain weiter zu verwenden.\n\n{link}",
   "bookingDomain.suspended.subject": "Ihre eigene Buchungsdomain wurde gesperrt",
-  "bookingDomain.suspended.message": "Verwenden Sie vorerst die Buchungslinks der Hourmere-Hauptseite. Prüfen Sie Ihre DNS-Einträge und fordern Sie in den Einstellungen einen neuen TXT-Wert an, um die Domain erneut zu bestätigen.\n\n{link}"
+  "bookingDomain.suspended.message": "Verwenden Sie vorerst die Buchungslinks der Hourmere-Hauptseite. Prüfen Sie Ihre DNS-Einträge und fordern Sie in den Einstellungen einen neuen TXT-Wert an, um die Domain erneut zu bestätigen.\n\n{link}",
+  "hostMail.prefix": "[Gastgeber]",
+  "hostMail.attribution": "Nachricht von {host}, Ihrer gastgebenden Person, über Hourmere",
+  "hostMail.generic": "Nachricht Ihrer gastgebenden Person über Hourmere",
+  "hostMail.meeting": "Termin",
+  "hostMail.unsubscribe": "Nachrichten von Gastgebern dieser Organisation abbestellen",
+  "hostMail.report": "Missbrauch melden",
+  "hostMail.notice": "Beide Aktionen beenden individuelle Nachrichten dieser Organisation. Wichtige Buchungsbenachrichtigungen erhalten Sie weiterhin.",
+  "hostMail.warning": "Hourmere fordert Sie hier niemals zu einer Passworteingabe oder Zahlung auf."
 }

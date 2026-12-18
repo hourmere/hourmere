@@ -298,6 +298,7 @@ export const API_KEY_REST_OPERATIONS: readonly ApiKeyRestOperation[] = Object.fr
     'public_metadata',
     'public_metadata',
   ),
+  rest('GET', '/api/v1/booking-link', 'booking_read', 'optional_key'),
   rest('GET', '/api/v1/public/{handle}', 'booking_read', 'optional_key'),
   rest('GET', '/api/v1/public/-/routing/{handle}/{slug}', 'booking_read', 'optional_key'),
   rest('GET', '/api/v1/public/-/routing/teams/{teamSlug}/{slug}', 'booking_read', 'optional_key'),

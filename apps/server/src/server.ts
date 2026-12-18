@@ -152,6 +152,7 @@ import {
   bookingDomainVerifierJob,
   configuredBookingDomainDns,
 } from './booking-domain-verifier.ts'
+import { bookingLinkOrigin } from './booking-links.ts'
 import { calendarReplySpoolEncryptionKey } from './calendar-reply-spool-codec.ts'
 import { CALENDAR_REPLY_WORKER_JOB, calendarReplyWorkerJob } from './calendar-reply-worker.ts'
 import { type Config, loadConfig } from './config.ts'
@@ -208,6 +209,7 @@ import { analyticsRoutes } from './routes/analytics.ts'
 import { auditLogRoutes } from './routes/audit-log.ts'
 import { availabilityTroubleshootingRoutes } from './routes/availability-troubleshooting.ts'
 import { bookingDomainRoutes } from './routes/booking-domain.ts'
+import { bookingLinkRoutes } from './routes/booking-link.ts'
 import { bookingRoutes } from './routes/bookings.ts'
 import { brandingRoutes } from './routes/branding.ts'
 import { caldavRoutes } from './routes/caldav.ts'
@@ -482,6 +484,7 @@ export function productRoutes({
       ssoCapabilities,
       customRolesEnabled,
     }),
+    bookingLinkRoutes({ db, publicUrl, customDomains }),
     bookingDomainRoutes({ db, publicUrl, customDomains, capabilities: ssoCapabilities }),
     instanceRoutes({
       publicUrl,
@@ -653,6 +656,9 @@ export function productRoutes({
       db,
       publicUrl,
       slotSnippetsEnabled,
+      resolveSlotOrigin:
+        customDomains &&
+        ((target) => bookingLinkOrigin({ db, publicUrl, customDomains }, 'slot', target)),
       automaticMeet,
       automaticZoom,
       microsoftCalendarEnabled,
@@ -745,7 +751,8 @@ export function productTools({
   routingSecret,
   routingBookingReceiptNow,
   smtpConfigured,
-  publicUrl,
+  publicUrl = 'http://localhost',
+  customDomains,
   slotSnippetsEnabled = false,
   hideBookingAttribution,
   teamPublicHomeOrganizationIds,
@@ -784,6 +791,7 @@ export function productTools({
   routingSecret?: string | undefined
   routingBookingReceiptNow?: (() => Temporal.Instant) | undefined
   smtpConfigured?: boolean | undefined
+  customDomains?: CustomDomainPolicy | undefined
   slotSnippetsEnabled?: boolean | undefined
   hideBookingAttribution?: ServiceContext['hideBookingAttribution']
   teamPublicHomeOrganizationIds?: readonly string[] | undefined
@@ -864,6 +872,9 @@ export function productTools({
           db,
           publicUrl,
           slotSnippetsEnabled,
+          resolveSlotOrigin:
+            customDomains &&
+            ((target) => bookingLinkOrigin({ db, publicUrl, customDomains }, 'slot', target)),
           automaticMeet,
           automaticZoom,
           microsoftCalendarEnabled,
@@ -1130,6 +1141,9 @@ export function productionAppOptions({
     eventOgImageDb: db,
     routingFormsEnabled,
     waitlist,
+    ...(config.HOURMERE_DEPLOYMENT === 'cloud' && {
+      hostMailControls: { db, key: config.BETTER_AUTH_SECRET },
+    }),
     ssoTeamReads: { capabilities: sso, db },
     // Mounted in every state. Mailbox proof serves recovery and trust-reducing operations
     // while the setting is off; the protocol endpoints answer 404 sso_disabled when off.
@@ -1268,6 +1282,7 @@ export function productionAppOptions({
       tools: productTools({
         db,
         discoverEntitlements,
+        customDomains,
         slotSnippetsEnabled: config.SLOT_SNIPPETS_ENABLED,
         waitlistSecret: config.BETTER_AUTH_SECRET,
         meetingPollSecret: config.BETTER_AUTH_SECRET,
@@ -1431,6 +1446,13 @@ async function start(
   let routingFormsEnabled = false
   try {
     if (config.HOURMERE_DEPLOYMENT === 'cloud') {
+      if (config.CLOUD_WORKFLOW_TEMPLATES_ENABLED) {
+        await db
+          .selectFrom('host_mail_scopes')
+          .select('generation')
+          .where('organization_id', 'is', null)
+          .executeTakeFirstOrThrow()
+      }
       const master = await lockCustomRoleMaster(db)
       if (master?.enabled !== false) {
         throw new Error('custom_role_master_policy.enabled must be false in Cloud')
@@ -1468,6 +1490,11 @@ async function start(
       console.warn(line)
     }
     mailer = createLogMailer()
+  }
+  const hostMail = config.hostMail && {
+    mailer: createSmtpMailer(config.hostMail),
+    agentId: config.hostMail.agentId,
+    publicUrl: config.PUBLIC_URL,
   }
   const mailSuppressionEnabled = Boolean(config.MAIL_WEBHOOK_SECRET)
   // Jobs with a delivery ledger check suppression in their own transaction.
@@ -1915,6 +1942,7 @@ async function start(
                 {
                   ...workflowWorker,
                   mailer,
+                  hostMail,
                   scimResourcesEnabled: config.SCIM_PROVISIONING_ENABLED,
                   budget: {
                     secret: config.BETTER_AUTH_SECRET,

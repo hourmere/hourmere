@@ -156,8 +156,9 @@ export const workflows = {
     'We could not verify whether custom email text is available.',
   'Custom email text is unavailable in this space.':
     'Custom email text is unavailable in this space.',
-  'You can save and preview custom text. Sent emails still use built-in text.':
-    'You can save and preview custom text. Sent emails still use built-in text.',
   'Select only the booker to use custom text, or remove all translations.':
     'Select only the booker to use custom text, or remove all translations.',
+  // Cloud workflow mail delivery
+  'Only the booker can receive custom text after safety checks. Leave out links and subject variables. The body supports only {start} and {end}.':
+    'Only the booker can receive custom text after safety checks. Leave out links and subject variables. The body supports only {start} and {end}.',
 } as const

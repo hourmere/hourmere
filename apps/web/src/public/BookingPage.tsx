@@ -370,7 +370,7 @@ function BookingFlow({
   const payment = 'payment' in event ? event.payment : undefined
   const price = payment?.prices.find((entry) => entry.durationMinutes === durationMinutes)
   const paymentAvailable = 'paymentAvailable' in event && event.paymentAvailable === true
-  const bookingPath = `/${encodeURIComponent(handle)}/${encodeURIComponent(slug)}`
+  const bookingPath = `${team ? '/team' : ''}/${encodeURIComponent(handle)}/${encodeURIComponent(slug)}`
   const [durationRefresh, setDurationRefresh] = useState<
     { status: 'loading' } | { status: 'error'; message: UiText } | null
   >(null)
@@ -965,6 +965,7 @@ function BookingFlow({
       wide
       branding={submitting ? confirmationEvent.branding : event.branding}
       hideAttribution={!directPending && !directError && !durationRefresh && event.hideAttribution}
+      embedBookingPath={embedded && !payment ? bookingPath : undefined}
       timeDisplay
     >
       <div className="booking-layout booking-page">

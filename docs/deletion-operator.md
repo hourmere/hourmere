@@ -136,5 +136,5 @@ every restore, including restores without deletion exclusions. Reconcile
 these records, suppressions and all stops against separately protected
 current evidence. If any evidence is missing, keep the stop in place.
 Restored activations must never authorize delivery. Explicit operator
-release and fresh activation are required for future bookings. This release
-only sends built-in Cloud workflow copy and offers no release command.
+release and fresh activation are required for future bookings. Keep the pilot
+switch off. This release offers no operator release command.

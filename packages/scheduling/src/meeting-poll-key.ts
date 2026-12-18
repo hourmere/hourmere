@@ -12,6 +12,7 @@
 // does yet.
 import { createHmac, hkdfSync } from 'node:crypto'
 import type { Db } from '@hourmere/db'
+import { cloudEnabled } from '@hourmere/db/entitlements'
 import { sql } from 'kysely'
 
 /** One transaction-scoped advisory lock for the whole installation's meeting-poll key. */
@@ -48,6 +49,15 @@ async function recordedFingerprint(db: Db): Promise<Buffer | undefined> {
   return row?.secret_fingerprint
 }
 
+/** Cloud mail shares the installation secret, never the poll digest. An
+ * already-running replica must not write with a stale key after first startup. */
+export async function matchesInstallationKey(db: Db, secret: string) {
+  if (!db.isTransaction) throw new Error('Installation key checks need a transaction')
+  await sql`SELECT pg_advisory_xact_lock_shared(${FENCE})`.execute(db)
+  const recorded = await recordedFingerprint(db)
+  return recorded?.equals(fingerprintOf(secret)) === true
+}
+
 /**
  * Whether any data keyed by the recorded secret remains: a voter row (its mailbox and IP
  * digests; every stored ciphertext belongs to a voter's capability or delivery, and host
@@ -58,7 +68,15 @@ async function keyedDataExists(db: Db): Promise<boolean> {
   const { rows } = await sql<{ keyed: boolean }>`
     SELECT EXISTS (SELECT FROM meeting_poll_voters)
       OR EXISTS (SELECT FROM meeting_poll_mailbox_counters) AS keyed`.execute(db)
-  return rows[0]?.keyed === true
+  if (rows[0]?.keyed === true) return true
+  // Cloud host-mail digests use separate purposes under the same installation
+  // secret. A rotation must not silently reset mailbox blocks or sender usage.
+  if (!cloudEnabled(db)) return false
+  const evidence = await sql`SELECT 1 WHERE EXISTS(SELECT FROM host_mail_blocks)
+    OR EXISTS(SELECT FROM host_mail_charges) OR EXISTS(SELECT FROM host_mail_chain_counts)`.execute(
+    db,
+  )
+  return evidence.rows.length > 0
 }
 
 /**

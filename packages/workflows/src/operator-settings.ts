@@ -4,7 +4,7 @@ import { requireWorkflowsImplemented, WORKFLOWS_IMPLEMENTED } from './hard-off.t
 /** Internal dependency passed to workflow entry points. */
 export interface WorkflowSettings {
   workflowsEnabled?: boolean | undefined
-  /** Editor permission only. Custom delivery in Cloud is deliberately unavailable. */
+  /** Cloud delivery additionally requires a dedicated transport and a captured approval. */
   workflowTemplates?: { mode: 'cloud' | 'self-hosted'; enabled: boolean } | undefined
 }
 

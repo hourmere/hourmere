@@ -812,13 +812,14 @@ Non-host team administrators must use a browser session. See the
 
 For Cloud custom email, check both `workflows` and `mail.templates` with
 `get_organization_entitlements` in the key's space. Only approved Pro or Team
-spaces can save or preview custom copy, with `recipients: ["booker"]`. Cloud sends
-built-in copy even when the synthetic preview shows custom text. Omit `content`
+spaces can save or preview custom copy, with `recipients: ["booker"]`. Cloud checks
+delivery separately. Use plain text without links. Only the body accepts
+`{{booking.start}}` and `{{booking.end}}`. Omit `content`
 from a replacement email action to remove it. Follow-up notes stay disabled.
 
 中文：Cloud 自定义邮件须在密钥所属空间查询 `workflows` 和 `mail.templates` 两项权益。
 仅限获准试点的 Pro 或 Team 空间，且收件人只能是预约者。预览可显示自定义文案，
-实际发送仍使用内置文案。替换邮件动作时省略 `content` 可移除自定义文案。
+发送时会再次检查授权。禁止链接，仅正文可使用预约开始和结束时间变量。替换邮件动作时省略 `content` 可移除自定义文案。
 
 `update_workflow` / `workflows update` requires `full` scope and accepts `id`,
 `expectedRevision` and changed definition fields. REST uses `PATCH /api/v1/workflows/{id}`

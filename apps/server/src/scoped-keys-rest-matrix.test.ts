@@ -82,6 +82,7 @@ const classes = {
     'GET /api/v1/event-types/{id}',
     'GET /api/v1/me',
     'GET /api/v1/profile',
+    'GET /api/v1/booking-link',
     'GET /api/v1/public/{handle}',
     'GET /api/v1/public/-/routing/{handle}/{slug}',
     'GET /api/v1/public/-/routing/teams/{teamSlug}/{slug}',
@@ -979,6 +980,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
             expectedStatus = 202
           }
         }
+      } else if (template === '/api/v1/booking-link') {
+        path += `?path=/ada/intro&eventTypeId=${mainEvent}&purpose=share`
       } else if (template === '/api/v1/open-time-snippets') {
         payload = { eventTypeId: mainEvent, from: start, to: end }
       } else if (template.startsWith('/api/v1/schedules')) {

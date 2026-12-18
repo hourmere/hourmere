@@ -1,0 +1,24 @@
+# Opt in after docker-compose.proxy.yml. Only app and proxy share ingress.
+# Reserve both static IPs outside PROXY_DYNAMIC_RANGE. Keep the ask port
+# private even when running the separate worker on the default network.
+services:
+  app:
+    networks:
+      ingress:
+        ipv4_address: ${CUSTOM_DOMAINS_ASK_ADDRESS:-172.30.62.3}
+    environment:
+      CUSTOM_DOMAINS_ASK_ADDRESS: ${CUSTOM_DOMAINS_ASK_ADDRESS:-172.30.62.3}
+      CUSTOM_DOMAINS_ASK_PORT: "9081"
+      CUSTOM_DOMAINS_PROXY_IP: ${PROXY_IP:-172.30.62.2}
+
+  proxy:
+    labels:
+      io.hourmere.caddyfile-sha256: ${CUSTOM_DOMAINS_CADDYFILE_SHA256:-}
+    # Replace only the configuration bind. Keep the existing /data and /config.
+    volumes:
+      - type: bind
+        source: ./Caddyfile.custom-domains
+        target: /etc/caddy/Caddyfile
+        read_only: true
+        bind:
+          create_host_path: false

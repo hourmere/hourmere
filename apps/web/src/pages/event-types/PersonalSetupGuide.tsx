@@ -7,8 +7,9 @@ import { CopyButton } from '../../components/CopyButton.tsx'
 import { useMounted } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { UiText } from '../../i18n/translate.ts'
-import { eventTypePath, PATHS, publicPageUrl } from '../../paths.ts'
+import { eventTypePath, PATHS, publicPagePath } from '../../paths.ts'
 import type { Me } from '../../session.tsx'
+import { useBookingLink } from '../booking-links.ts'
 
 /** Derived from personal account data; no completed-task records or required calendar grant. */
 export function PersonalSetupGuide({
@@ -44,13 +45,14 @@ export function PersonalSetupGuide({
   const activeEvent = personalEvents.find((event) => event.isActive)
   const firstEvent = personalEvents[0]
   const eventDone = personalEvents.length > 0
-  const url =
+  const path =
     profile && activeEvent && availabilityDone
-      ? publicPageUrl(profile.handle, activeEvent.slug)
+      ? publicPagePath(profile.handle, activeEvent.slug)
       : null
+  const link = useBookingLink(path, activeEvent)
   // The link is ready from current booking data; viewing/copying needs no stored task flag.
   // An empty display name still needs attention, but the public page can use the username.
-  const shareDone = url !== null
+  const shareDone = link.url !== null
   const currentStep = [profileDone, availabilityDone, eventDone, shareDone].indexOf(false)
 
   if (!me.organization.personal) return null
@@ -76,7 +78,7 @@ export function PersonalSetupGuide({
         <p>
           {t('Open your booking page to check the available times, then copy its link to share.')}
         </p>
-        {url && <BookingShareActions url={url} />}
+        {link.url && <BookingShareActions {...link} />}
         <button type="button" className="button button-small" onClick={dismissCompletion}>
           {t('Dismiss')}
         </button>
@@ -191,8 +193,8 @@ export function PersonalSetupGuide({
           <p>
             {t('Open your booking page to check the available times, then copy its link to share.')}
           </p>
-          {url ? (
-            <BookingShareActions url={url} />
+          {link.url ? (
+            <BookingShareActions {...link} />
           ) : !activeEvent && personalEvents[0] ? (
             <Link to={eventTypePath(personalEvents[0].id)}>
               {t('Activate your first event type')}
@@ -226,17 +228,18 @@ export function PersonalSetupGuide({
   )
 }
 
-function BookingShareActions({ url }: { url: string }) {
+function BookingShareActions({ url, href, resolveText }: ReturnType<typeof useBookingLink>) {
   const { t } = useI18n()
+  if (!url) return null
   return (
     <>
       <p className="mono user-content">{url}</p>
       <div className="form-actions">
-        <a href={url} target="_blank" rel="noreferrer">
+        <a href={href} target="_blank" rel="noreferrer">
           {t('View booking page')}
           <span className="visually-hidden"> {t('(opens in a new tab)')}</span>
         </a>
-        <CopyButton text={url} label={t('Copy booking link')} />
+        <CopyButton text={url} resolveText={resolveText} label={t('Copy booking link')} />
       </div>
     </>
   )

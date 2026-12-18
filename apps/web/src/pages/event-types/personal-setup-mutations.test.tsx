@@ -13,6 +13,7 @@ import { compileSourceCopy } from '../../test/compile-source-copy.ts'
 import { ME, PROFILE } from '../../test/fake-api.tsx'
 import { eventType, schedule } from '../../test/fixtures.ts'
 import { validDefault } from '../availability/valid-default.ts'
+import { useBookingLink } from '../booking-links.ts'
 import { PersonalSetupGuide } from './PersonalSetupGuide.tsx'
 
 const source = readFileSync('apps/web/src/pages/event-types/PersonalSetupGuide.tsx', 'utf8')
@@ -66,6 +67,7 @@ function guide(code: string) {
   return copy<ComponentType<GuideProps>>(code, 'PersonalSetupGuide', {
     ...react,
     ...paths,
+    useBookingLink,
     Link,
     CopyButton,
     useI18n,

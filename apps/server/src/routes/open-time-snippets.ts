@@ -1,6 +1,6 @@
 import { createRoute, z } from '@hono/zod-openapi'
 import { localeRegistry } from '@hourmere/core/locales'
-import { generateOpenTimeSnippet } from '@hourmere/scheduling'
+import { generateOpenTimeSnippet, type OpenTimeSnippetOptions } from '@hourmere/scheduling'
 import {
   authenticated,
   callerWithBodyLimit,
@@ -56,9 +56,7 @@ export const OpenTimeSnippet = z
   })
   .openapi('OpenTimeSnippet')
 
-export function openTimeSnippetRoutes(
-  deps: ServiceDeps & { publicUrl: string; slotSnippetsEnabled: boolean },
-): RouteModule {
+export function openTimeSnippetRoutes(deps: ServiceDeps & OpenTimeSnippetOptions): RouteModule {
   return ({ app, caller }) => {
     app.openapi(
       createRoute({

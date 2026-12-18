@@ -14,6 +14,20 @@ const mainOnly = new Set([
   '/series/manage',
 ])
 
+export function reusableBookingPath(path: string) {
+  return publicBookingPath(path) === path && !mainOnly.has(path) && !path.startsWith('/scim/')
+}
+
+export function activeBookingDomains(db: Db) {
+  return db
+    .selectFrom('booking_domains')
+    .select(['id', 'generation', 'name', 'organization_id'])
+    .where('state', '=', 'active')
+    .where('generation_expires_at', '>', sql<Date>`clock_timestamp()`)
+    .where('proof_expires_at', '>', sql<Date>`clock_timestamp()`)
+    .where('tls_not_after', '>', sql<Date>`clock_timestamp()`)
+}
+
 export interface CustomDomainPage {
   id: string
   organizationId: string
@@ -45,14 +59,7 @@ export async function lookupCustomDomain(
 
 /** Indexed lease check, also safe to repeat after a wait under existing locks. */
 export function activeBookingClaim(trx: Db, binding: Binding, lock = false) {
-  let active = trx
-    .selectFrom('booking_domains')
-    .select(['id', 'generation', 'name', 'organization_id'])
-    .where('name', '=', binding.name)
-    .where('state', '=', 'active')
-    .where('generation_expires_at', '>', sql<Date>`clock_timestamp()`)
-    .where('proof_expires_at', '>', sql<Date>`clock_timestamp()`)
-    .where('tls_not_after', '>', sql<Date>`clock_timestamp()`)
+  let active = activeBookingDomains(trx).where('name', '=', binding.name)
   if ('id' in binding)
     active = active
       .where('id', '=', binding.id)
@@ -77,8 +84,7 @@ export async function resolveCustomDomain(
     !(await resolveCustomDomainGrant(trx, policy, claim.organization_id))
   )
     return 421
-  if (!path || publicBookingPath(path) !== path || mainOnly.has(path) || path.startsWith('/scim/'))
-    return 404
+  if (!path || !reusableBookingPath(path)) return 404
 
   const event = await publicBookingTarget(trx, path, scimResourcesEnabled, claim.organization_id)
   if (!event || ('eventId' in binding && binding.eventId !== event.eventId)) return 404
