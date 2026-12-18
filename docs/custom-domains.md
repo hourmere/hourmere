@@ -3,7 +3,8 @@
 **Management, verification, TLS admission, host routing and custom-domain booking
 services are off by default.** Cloud Pro and Team
 include one custom hostname per organization ([plan decision](entitlements.md#which-organization-applies)).
-Public rollout still requires edge integration and the release exercise.
+The bundled edge is available for isolated rehearsals. Public rollout still
+requires the release exercise.
 No domain is enabled by this document.
 Code references use `9b186d639`. In references, `S/` means `apps/server/src/`,
 `W/` means `apps/web/src/` and `P/` means `packages/`.
@@ -73,7 +74,7 @@ are reserved automatically. The switch enables management, private TLS approval
 and booking pages for active bindings. TLS requires both the [verification worker
 configuration](#verification-worker-configuration) and [private listener
 settings](#private-tls-service-in-the-web-process). The proposed manual
-`POST …/verify` and edge setup remain pending.
+`POST …/verify` remains pending.
 Keep production traffic on main until all release prerequisites are met.
 
 `GET /api/v1/instance` exposes only the common `customDomainsEnabled` flag for this
@@ -279,15 +280,25 @@ plus persistent `/data` and `/config`. The separate worker has no ingress
 network (`docker-compose.worker.yml:7-27`). Cloud uses `https://hourmere.app`
 as main. Verify the live Cloud ingress against this reference before rollout.
 
-**Opt-in change.** Keep the exact main site and its ordinary automatic HTTPS.
+**Opt-in deployment.** Follow the [self-hosting instructions](https://hourmere.com/docs/self-hosting#custom-booking-domains)
+to append `docker-compose.custom-domains.yml` to the bundled HTTPS selection.
+It mounts `Caddyfile.custom-domains` in place of `Caddyfile`. The startup helper
+hashes the mounted file on every run. Keep the exact main site and its ordinary automatic HTTPS.
 Add a separate HTTPS catch-all with `tls { on_demand }`, explicit Let's Encrypt
 ACME issuer for customer names, global `on_demand_tls` pointing `ask` at a
 private listener, and `servers { strict_sni_host on }`. Validate the adapted
 configuration against these requirements. Preserve the log filter, proxy trust and
-volume mounts. Keep the default single-host installation unchanged. Select an
-opt-in config through Compose and extend the digest helper to hash the file
-actually mounted (`scripts/compose-up.sh:9-23`). Never generate a site block
+volume mounts. Keep the default single-host installation unchanged. Never generate a site block
 from tenant input. A custom reverse proxy must provide the same boundaries.
+
+Run `node scripts/custom-domain-capacity.integration.ts` and
+`node scripts/custom-domain-edge.integration.ts` on a Docker test host with the
+repository dependencies and cached `node:26-slim`, `haproxy:3.2-alpine` and
+`caddy:2.11-alpine` images. The isolated Compose project publishes no ports. It validates the real
+file offline, then uses internal issuers, the real private listener with fake
+admission decisions and a synthetic public upstream. It recreates the proxy
+and verifies cold load and renewal against the same test CA. It also checks
+that retirement permits a cached redirect but no HTTP upgrade or cold load.
 
 * Use a dedicated unpublished listener such as `app:9081` on ingress. Authorize
   only the exact proxy socket peer, with network isolation and mTLS across hosts.
@@ -364,6 +375,20 @@ per source IP per hour. Apply bounded handshake concurrency, per-IP limits and
 a global circuit breaker at ingress **before** `ask`. Its peer is always the proxy.
 Limit unknown-name lookups with a bounded negative cache, invalidate on verification
 and shed excess work before consuming the booking pool.
+
+In the opt-in overlay HAProxy inspects the TLS ClientHello before Caddy.
+Only the main SNI bypasses the customer limits. Each source IP gets up to 20
+concurrent customer connections and 60 per 10 seconds. The edge admits at
+most 512 concurrent customer connections. Above 200 per second it refuses
+customer connections until 10 seconds after the last overload. Caddy accepts
+PROXY v2 client addresses from the exact TCP gate only. Verify source addresses
+at the edge. Disable QUIC to prevent bypass. Coordinate limits upstream when
+using multiple edges.
+
+Each web listener also stops querying the database and pauses new issuance
+for 30 seconds after five consecutive unavailable decisions (including
+timeouts). One trial request checks recovery. Normal denials and quota
+responses do not count as outages. Existing maintenance probes run separately.
 
 Queue new activations, coalesce by exact name and grant short issuance windows.
 Start with 100 new names per ACME account per three hours, 20 per registrable
@@ -577,7 +602,8 @@ remains reserved.
 1. **Prepare.** Keep switches off. Migrate on an isolated deployment, check
    worker schedules, main health and matching configuration. Reserve a stable
    target with public ingress addresses. For bundled Compose use IPv4 A only
-   (`README.md:146-178,543-549`). Open TCP 80/443 and UDP 443 as documented.
+   (`README.md:146-178,543-549`). Expose only TCP 80 and 443 on the
+   custom-domain overlay. Keep Caddy private and UDP 443 closed.
    Keep Caddy storage persistent and backed up. Verify CAA permits the issuer.
    Validate the selected file in the pinned image, then use
    `./scripts/compose-up.sh -d --wait` with the appropriate build/image selection.

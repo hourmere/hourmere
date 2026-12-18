@@ -16,6 +16,26 @@ with another Hourmere stack, set `APP_UPSTREAM` in `.env` to the intended app's 
 hostname and port. Choose a hostname unique across every network the proxy joins, then
 apply the change with `./scripts/compose-up.sh -d --wait`.
 
+## Custom booking domains
+
+Keep `CUSTOM_DOMAINS_ENABLED=false` in production. For an isolated rehearsal,
+follow the [Compose instructions](https://hourmere.com/docs/self-hosting#custom-booking-domains)
+and [operator runbook](custom-domains.md#operator-runbook-and-cost). The optional
+`docker-compose.custom-domains.yml` requires the bundled HTTPS proxy on a dedicated
+ingress network. Only HAProxy exposes TCP 80/443. Keep Caddy and the approval
+listener private. Save `Caddyfile`, `Caddyfile.custom-domains` and
+`haproxy.custom-domains.cfg` along with the encrypted Caddy state. Follow the
+[offline cleanup procedure](custom-domain-cleanup.md) for retired certificates.
+Restore with custom domains disabled until you have replayed deletion exclusions,
+invalidated old leases and reverified ownership.
+
+生产环境请保持 `CUSTOM_DOMAINS_ENABLED=false`。仅在隔离环境按
+[自托管说明](https://hourmere.com/docs/self-hosting#custom-booking-domains)追加
+`docker-compose.custom-domains.yml`，为内置 HTTPS 代理保留独立入口网络，
+仅由 HAProxy 开放 TCP 80/443。禁止公开审批端口和 Caddy。备份两个 Caddy 配置文件、
+`haproxy.custom-domains.cfg` 及加密的证书和密钥。退役后按[离线清理流程](custom-domain-cleanup.md)操作。
+恢复时先关闭自定义域名，重放删除排除清单、作废旧租约并重新验证所有权后再演练。
+
 ## Replay deletion exclusions
 
 **Keep the site, ingress and all job runners offline.** If deletion has ever been

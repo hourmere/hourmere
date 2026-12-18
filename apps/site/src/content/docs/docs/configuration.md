@@ -57,10 +57,14 @@ includes PostgreSQL 18.
 | `AUTO_MIGRATE` | `true` | Apply SQL/job migrations on startup. `false` requires manual migrations first; startup still needs database access. Forwarded by the default Compose file with a default of `true`. |
 | `WEB_DIST` | Unset | Built SPA directory. Not forwarded by the default Compose file: Docker sets `/app/apps/web/dist`; development uses Vite instead. |
 | `EMBED_ALLOWED_ORIGINS` | Unset | Up to 32 comma-separated exact HTTPS website origins permitted to embed public booking pages. Empty disables embedding; no wildcards or paths. Loopback HTTP is accepted for local development. The app's own origin also requires an explicit entry. Assigned Cloud spaces can narrow this list. Other spaces expose the full list to signed-in accounts, including newly registered accounts when `SIGNUP=open`. Do not include hostnames you need to keep private. See [embed configuration visibility](/docs/embedding#copy-from-the-editor) for the endpoint and UI. |
-| `CUSTOM_DOMAINS_ENABLED` | `false` | Enables booking hostname management, private TLS approval and routing for active names. Requires HTTPS `PUBLIC_URL` and a target on web and worker. Keep off in production until verification, edge integration and serving are ready. |
-| `CUSTOM_DOMAINS_ASK_ADDRESS` | Unset | Required on web and all roles with domain verification enabled. Bind the private approval listener to one private or loopback IP. Never publish it. Not forwarded by the default Compose file. |
-| `CUSTOM_DOMAINS_ASK_PORT` | `9081` | Private approval port. Must differ from the main listener port. Not forwarded by the default Compose file. |
-| `CUSTOM_DOMAINS_PROXY_IP` | Unset | Required on web and all roles with domain verification enabled. One exact private or loopback IP for both the trusted proxy peer and the TLS probe destination on port 443. Not forwarded by the default Compose file. |
+| `CUSTOM_DOMAINS_ENABLED` | `false` | Enables booking hostname management, private TLS approval and routing for active names. Requires HTTPS `PUBLIC_URL` and a target on web and worker. Keep off in production. See the [isolated rehearsal](/docs/self-hosting#custom-booking-domains). |
+| `CUSTOM_DOMAINS_RESOLVERS` | Unset | Two independent validating recursive DNS server IPs, comma-separated. Leave this and the ingress list empty to disable verification and private TLS approval. |
+| `CUSTOM_DOMAINS_INGRESS_IPS` | Unset | Complete comma-separated list of public target addresses as seen by both resolvers. Use IPv4 A records only with bundled Caddy. |
+| `CUSTOM_DOMAINS_ASK_ADDRESS` | Unset | Required on `web` and `all` with verification enabled. Bind the approval listener to one private or loopback IP. Not forwarded by the default Compose file. The custom-domain overlay reserves this IP for the app on ingress (default `172.30.62.3`). |
+| `CUSTOM_DOMAINS_ASK_PORT` | `9081` | Private approval port. Must differ from the main listener port. Never publish it. Not forwarded by the default Compose file. The custom-domain overlay fixes it at `9081`. |
+| `CUSTOM_DOMAINS_PROXY_IP` | Unset | Required on `web` and `all` with verification enabled. One exact private or loopback IP for both the trusted proxy peer and the TLS probe destination on port 443. Not forwarded by the default Compose file. The custom-domain overlay sets it from `PROXY_IP`. |
+| `CUSTOM_DOMAINS_HELD_NAMES` | Unset | Comma-separated exact customer subdomains under abuse review, e.g. `meet.customer.org`. Keep identical on web, worker and offline cleanup. Restart all processes together. Holds stop approvals, serving, redirects and reuse before listeners open. Removal requires operator review and fresh proof. |
+| `HANDSHAKE_SUBNET`, `HANDSHAKE_IP`, `HANDSHAKE_CADDY_IP` | `172.30.63.0/29`, `172.30.63.2`, `172.30.63.3` | Not forwarded by the default Compose file. Isolated TCP network, HAProxy source and Caddy destination. Change all three together to avoid overlap. Keep Caddy unpublished. |
 | `CUSTOM_DOMAINS_TARGET` | Unset | Operator-controlled public ingress hostname distinct from the main hostname. Use a bare ASCII name without a trailing dot, scheme, port or path. |
 | `CUSTOM_DOMAINS_RESERVED_ZONES` | Unset | Comma-separated public DNS zones under operator control, including admin domains. The main, ingress and configured mail domains are already reserved. Claims are excluded across each registrable domain. |
 | `TEAM_PUBLIC_HOME_ORGANIZATION_IDS` | Unset | Up to 256 comma-separated organization UUIDs to enable [team home catalogues](/docs/team-public-home). Empty keeps every team home off. Surrounding whitespace and empty entries are ignored, including a trailing comma. Case is normalized. Invalid nonempty entries fail startup. Compose forwards this setting. |
@@ -108,13 +112,19 @@ exchanges, refreshes and failed token requests share the token endpoint budget. 
 429 responses carry `X-Retry-After` seconds; the authorization entrance limiter uses
 `Retry-After`.
 
-中文：自定义预约域名管理默认关闭。生产环境请保持关闭，DNS 验证、证书和网站服务尚未就绪。
+中文：自定义预约域名默认关闭。生产环境请保持关闭，仅供[隔离演练](/docs/self-hosting#custom-booking-domains)。
 测试时主站须使用 HTTPS，在网页和后台进程中设置相同的 `CUSTOM_DOMAINS_ENABLED`、
 `CUSTOM_DOMAINS_TARGET` 和 `CUSTOM_DOMAINS_RESERVED_ZONES`。入口主机名须与主站不同，
-其他运维域名用逗号分隔。主站、入口和已配置的邮件域名自动保留。
-启用 DNS 验证后，Web 进程还须配置私有监听地址 `CUSTOM_DOMAINS_ASK_ADDRESS` 和唯一可信代理
-`CUSTOM_DOMAINS_PROXY_IP`，均须使用内网或回环 IP。后者也是探测目标。审批端口
-`CUSTOM_DOMAINS_ASK_PORT` 默认为 9081，禁止公开。默认 Compose 尚未转发这三项设置。
+其他运维域名用逗号分隔。滥用审查期间将准确的子域名（如 `meet.customer.org`）写入
+`CUSTOM_DOMAINS_HELD_NAMES`，多个域名用逗号分隔。Web、后台和离线清理须保持一致。
+统一重启后，监听前即禁止该域名的签发、访问、跳转和复用，解除前须人工复核，解除后须重新验证。
+主站、入口和已配置的邮件域名自动保留。
+将两台独立的验证型递归 DNS 服务器地址填入 `CUSTOM_DOMAINS_RESOLVERS`，
+将入口目标的全部公网地址填入 `CUSTOM_DOMAINS_INGRESS_IPS`，各项用逗号分隔。
+两项均留空时不会验证域名或启动审批。自定义域名覆盖文件将 Web 进程的
+`CUSTOM_DOMAINS_ASK_ADDRESS` 固定在入口网络上（默认 `172.30.62.3`），并用
+`PROXY_IP` 设置唯一可信代理和探测目标 `CUSTOM_DOMAINS_PROXY_IP`。
+`CUSTOM_DOMAINS_ASK_PORT` 在此模式下固定为 9081，禁止公开。
 
 ### Booking widgets and footer attribution
 
