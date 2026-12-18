@@ -150,8 +150,9 @@ describe.skipIf(!process.env.DATABASE_URL)('custom booking authorities', () => {
       notAfter: new Date(Date.now() + 86400000),
     })
   }
+  // Match a positive worker check so only the explicitly due name sees simulated DNS loss.
   const bind = async (id: string, name: string) =>
-    activate(await advance(await create(id, name), { type: 'verify' }))
+    activate(await advance(await create(id, name), { type: 'verify', delaySeconds: 6 * 3600 }))
   beforeAll(async () => {
     fixture = await createTestDatabase(process.env.DATABASE_URL as string)
     db = createDb(fixture.pool)

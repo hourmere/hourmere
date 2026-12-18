@@ -258,7 +258,8 @@ export async function advanceBookingDomain(
           state: 'active',
           tls_checked_at: now,
           tls_not_after: action.notAfter,
-          next_check_at: sql<Date>`least(last_checked_at + interval '6 hours', proof_expires_at, ${action.notAfter}::timestamptz)`,
+          // Preserve the verifier's jitter and earlier rotation or warning deadlines.
+          next_check_at: sql<Date>`least(next_check_at, proof_expires_at, ${action.notAfter}::timestamptz)`,
         })
       break
     case 'unknown':

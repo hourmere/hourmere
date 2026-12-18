@@ -1,8 +1,9 @@
 # Custom domains for booking pages
 
-**Management, host routing, booking services, sharing and embeds are behind the default-off switch.**
-Cloud Pro and Team include one custom hostname per
-organization ([plan decision](entitlements.md#which-organization-applies)). Public rollout still requires TLS, edge integration and the release exercise.
+**Management, verification, TLS admission, host routing and custom-domain booking
+services are off by default.** Cloud Pro and Team
+include one custom hostname per organization ([plan decision](entitlements.md#which-organization-applies)).
+Public rollout still requires edge integration and the release exercise.
 No domain is enabled by this document.
 Code references use `9b186d639`. In references, `S/` means `apps/server/src/`,
 `W/` means `apps/web/src/` and `P/` means `packages/`.
@@ -68,9 +69,11 @@ Keep `CUSTOM_DOMAINS_ENABLED=false` in production. For isolated testing, set it
 to `true` with an HTTPS `PUBLIC_URL` and a distinct bare `CUSTOM_DOMAINS_TARGET`.
 List additional operator zones such as admin domains in the comma-separated
 `CUSTOM_DOMAINS_RESERVED_ZONES`. The main, target and configured mail domains
-are reserved automatically. The switch enables management and serves booking pages for already active bindings.
-[Background DNS checks](#verification-worker-configuration) require separate configuration.
-Manual verification, TLS and edge setup remain pending.
+are reserved automatically. The switch enables management, private TLS approval
+and booking pages for active bindings. TLS requires both the [verification worker
+configuration](#verification-worker-configuration) and [private listener
+settings](#private-tls-service-in-the-web-process). The proposed manual
+`POST …/verify` and edge setup remain pending.
 Keep production traffic on main until all release prerequisites are met.
 
 `GET /api/v1/instance` exposes only the common `customDomainsEnabled` flag for this
@@ -100,7 +103,8 @@ writers. Keep these operations in OpenAPI with session-only parity exemptions.
 Pro 或 Team 权益，自托管启用后无需套餐并保留署名。写入须带主站 Origin 和
 `X-Expected-Organization-Id`。首次申请传修订号 0，轮换或断开时传当前申请 ID 与修订号。
 TXT 值只返回一次，遗失后请轮换。遇到 409 请先刷新，503 表示暂时无法确认状态。
-失去权益后仍可查看和断开。后台 DNS 验证需要单独配置，当前版本尚不签发证书。只有已激活的域名可参与路由，生产环境请继续使用主站。
+失去权益后仍可查看和断开。Web 进程还需配置私有 TLS 审批监听器和代理 IP。
+未配置 DNS 验证时不会启动 TLS 审批。只有已激活的域名可参与路由，生产环境请继续使用主站。
 
 ### Host routing in isolated deployments
 
@@ -285,7 +289,7 @@ from tenant input. A custom reverse proxy must provide the same boundaries.
   only the exact proxy socket peer, with network isolation and mTLS across hosts.
   Neither public site proxies to that port. Deny the internal path on the public
   listener before static fallback. No forwarded client identity for this check.
-* `GET /internal/tls/ask?domain=meet.example.org` accepts exactly one valid
+* `GET /internal/tls/ask?domain=meet.customer.org` accepts exactly one valid
   name. Return empty `204` only for a live verified or active binding with
   fresh proof, effective grant, no block and permission under issuance budgets.
   Otherwise return `403`, `429` for throttling or `503` on failure. No redirects,
@@ -307,6 +311,46 @@ from tenant input. A custom reverse proxy must provide the same boundaries.
   rollout. Do not assume one `ask` per order or per renewal. Reconcile the set of
   managed certificates with eligible bindings independently of HTTP traffic.
   See [on-demand TLS and issuer fallback](https://caddyserver.com/docs/automatic-https#on-demand-tls).
+
+### Private TLS service in the web process
+
+The application side of TLS approval is implemented and **off by default**.
+Keep it off until verification, edge isolation and the rollout checks are in
+place. HTTP routing checks the active binding separately on every request.
+
+* The listener and probe queue start only on `web` or `all` with
+  `CUSTOM_DOMAINS_ENABLED=true` and the DNS worker settings configured. Restart all web processes after switch changes.
+  Use an HTTPS `PUBLIC_URL` and the distinct canonical ingress hostname in
+  `CUSTOM_DOMAINS_TARGET`. Add other operator zones, including admin domains,
+  to comma-separated `CUSTOM_DOMAINS_RESERVED_ZONES`. Main, ingress and the
+  configured sender domain are excluded automatically.
+* Bind `CUSTOM_DOMAINS_ASK_ADDRESS` to one private or loopback address on the
+  isolated ingress network. `CUSTOM_DOMAINS_ASK_PORT` defaults to 9081.
+  `CUSTOM_DOMAINS_PROXY_IP` is both the sole permitted socket peer and the
+  fixed private or loopback destination for TLS probes on port 443. Never
+  publish the listener. Cross-host operation requires a separate authenticated
+  mTLS transport. The public app always refuses the approval path.
+* The private listener accepts only the raw GET target shown above, folds
+  ASCII case and rejects extra parameters, escapes and trailing dots. It
+  allows eight simultaneous lookups with a 500 ms response deadline and a
+  separate database pool. It caches only misses, up to 1,024 for 200 ms.
+  No handshake creates a claim, buys a window or initiates a network check.
+* The queue polls verified names and due active certificates separately.
+  After seeing verification it lets previous misses expire across replicas,
+  checks the grant under the organization lock and reserves a window before
+  probing. Share the same authentication secret for purpose-separated quota
+  hashes and use a single ACME account across replicas. Multiple asks during
+  one initial window share its charge. An eligible verified name without a
+  live window receives 429. Active certificate loads need fresh proof, grant
+  and certificate validity but spend no initial budget.
+* A successful pinned handshake must present a trusted chain with an exact
+  DNS SAN. Before publishing, the queue checks the current grant and matches
+  the policy revision, claim version and window token. Failed attempts close
+  the window without refunds. Generation-scoped audit events enforce a shared
+  five-to-six-minute retry delay. Active probes become due after 23 hours.
+  Monitor aggregate 14-day warnings and 7-day errors every 12 hours, including
+  the last known expiry when a probe fails. These observations cannot count
+  actual CA orders or replace edge monitoring of issuer errors and retry hints.
 
 ### Capacity and abuse controls
 
@@ -424,9 +468,10 @@ including queued work after downgrade. Do not rewrite previously delivered mail.
 
 ### Sharing a saved event
 
-On an enabled installation, **Copy link** checks the saved event’s current domain
-each time. Opening the page from the dashboard or widget also checks at click
-time. Slot suggestions in the dashboard, REST, MCP and CLI follow the same rule.
+With the default `CUSTOM_DOMAINS_ENABLED=false`, links stay on main. When
+enabled, **Copy link** checks the saved event’s current domain each time.
+Opening the page from the dashboard or widget also checks at click time.
+Slot suggestions in the dashboard, REST, MCP and CLI follow the same rule.
 If a worker reports uncertain DNS, the name stops appearing in new links even
 while its last valid lease still permits existing traffic. After a change, generate
 a fresh snippet before sending it. Links already sent or pasted cannot be updated.
