@@ -345,6 +345,8 @@ it('classifies every production worker by its source of authority', () => {
     'bookingCalendarJob',
     'bookingCalendarRecoveryJob',
     'bookingConferenceJob',
+    // Delivery rechecks the claim generation and verified owner after dequeue.
+    'bookingDomainNoticeJob',
     'bookingNotificationJob',
     'calDavBookingJob',
     'calDavRecoveryJob',
@@ -369,6 +371,8 @@ it('classifies every production worker by its source of authority', () => {
   const system = [
     'apiMinuteCleanupJob',
     'auditLogRetentionJob',
+    // Scheduled DNS checks use the stored organization's grant and versioned claim.
+    'bookingDomainVerifierJob',
     'calDavDispatchJob',
     'calDavSyncJob',
     'calendarDispatchJob',
