@@ -151,8 +151,9 @@ export const workflows = {
   'We could not verify whether custom email text is available.':
     '暂时无法确认能否使用自定义邮件内容。',
   'Custom email text is unavailable in this space.': '当前空间无法使用自定义邮件内容。',
-  'You can save and preview custom text. Sent emails still use built-in text.':
-    '可以保存和预览自定义内容。实际发送的邮件仍使用内置模板。',
   'Select only the booker to use custom text, or remove all translations.':
     '如需使用自定义内容，请仅选择预约者作为收件人。也可以移除所有译文。',
+  // Cloud workflow mail delivery
+  'Only the booker can receive custom text after safety checks. Leave out links and subject variables. The body supports only {start} and {end}.':
+    '自定义邮件通过安全检查后，只会发给预约者。请勿添加链接或在主题中使用变量。正文仅支持{start}和{end}。',
 } as const

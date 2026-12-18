@@ -19,7 +19,7 @@ feature settings.
 | `SMS_PROVIDER` | Empty | Leave Twilio credentials, senders and SMS hash key unset, including file inputs. |
 | `CUSTOM_ROLES_ENABLED` | Unset or `false` | A mistaken opt-in is rejected. This variable cannot enable custom roles. |
 | `FOLLOW_UP_HOST_NOTES_ENABLED` | Explicitly `false` | The self-hosted default allows notes. |
-| `CLOUD_WORKFLOW_TEMPLATES_ENABLED` | Leave unset, empty or `false` | Only literal `true` opts into the editor pilot. Other values fail Cloud startup. |
+| `CLOUD_WORKFLOW_TEMPLATES_ENABLED` | Leave unset, empty or `false` | Only literal `true` opts into the protected workflow mail pilot. Other values fail Cloud startup. |
 | `CALENDAR_REPLIES_ENABLED`, `CALENDAR_REPLY_RSVP_TRUE` | Both `false` | Keep reply ingress and RSVP requests off until the hourmere.app receive path passes acceptance and the startup checks are revised. Leave ingress settings unset. |
 
 Empty means unset or the empty string. Startup also requires the database master
@@ -45,10 +45,25 @@ workflows, explicit Pro or Team assignment, both effective features and a privat
 organization suspension takes precedence. There is no tenant control for this
 approval. A plan assignment or an upgrade cannot grant approval by itself.
 
-Check discovery as an authorized member and preview a booker-only draft. Even
-with the editor enabled, **Cloud workers always send built-in workflow email**.
-Keep `FOLLOW_UP_HOST_NOTES_ENABLED=false`. To close the editor, turn its switch
-off on all roles and recreate them together. Preserve safety state, blocks and
+Check discovery as an authorized member and preview a booker-only draft.
+For isolated tests on every role, use policy version `CLOUD_HOST_MAIL_POLICY_VERSION=1`,
+a canonical HTTPS `PUBLIC_URL`, working core mail and `MAIL_WEBHOOK_SECRET`.
+Keep all three mail caps positive with `MAIL_MAX_PER_HOUR` at least five.
+Configure `CLOUD_HOST_MAIL_SMTP_URL` with separate authenticated SMTP credentials
+and no query options, `CLOUD_HOST_MAIL_FROM` as a single bare mailbox on a separate
+sending subdomain, and `CLOUD_HOST_MAIL_AGENT_ID` as the dedicated provider agent ID.
+The display name is fixed to Hourmere. These checks cannot prove provider isolation,
+alignment or signed feedback correlation. Keep production off until those checks,
+automatic stops and operator recovery pass. Route the private `ERROR host-mail report`
+alert to on-call. The journal ID identifies the case without exposing the mailbox.
+
+Keep `FOLLOW_UP_HOST_NOTES_ENABLED=false`. Before rollback suspend globally, then
+turn the pilot off on every role and recreate them together. Keep the stable
+`BETTER_AUTH_SECRET` used for purpose-separated keys, and continue serving
+`/booking/host-mail/stop` and `/booking/host-mail/report` on the canonical origin.
+Pass Fetch Metadata headers through the proxy. No capability belongs in the query
+string. The installation key check refuses rotation while Cloud blocks, charges
+or booking counts remain. Preserve safety state, blocks and
 usage. On restore, follow [the Cloud reconciliation steps](deletion-operator.md#restore-cloud-template-safety)
 before reopening traffic. Self-hosted installations ignore the Cloud switch.
 

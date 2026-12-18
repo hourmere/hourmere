@@ -1556,8 +1556,10 @@ The normal tenant audit and discovery APIs expose no safety records.
   generations together. `host_mail_captures` binds that approval to an
   enrollment in the same space, booking and revision. Later activations
   leave these snapshots unchanged. No upgrade backfill infers an actor or
-  approves existing revisions, enrollments or carried timers. These rows
-  do not enable delivery. Cloud workflow mail still uses built-in copy.
+  approves existing revisions, enrollments or carried timers. A new protected
+  claim uses a purpose-keyed UUIDv8 over the random enrollment, activation, recipient,
+  mailbox digest and assigned hosts. Existing claim IDs cannot acquire approval.
+  Carrying a timer requires the original approval, same mailbox and unchanged hosts.
 - `host_mail_blocks` keeps one keyed mailbox digest per organization,
   independent of bookings, definitions and plan changes.
   `host_mail_chain_counts` binds the original booking to one mailbox and a

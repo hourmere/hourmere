@@ -9,11 +9,13 @@ import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApp } from './app.ts'
 import { loadConfig } from './config.ts'
+import { hostMailTestSettings } from './host-mail-testing.ts'
 import { operateEntitlements } from './organization-entitlements.ts'
 import { Workflow } from './routes/workflows.ts'
 import { productionAppOptions } from './server.ts'
 
 const cloud = loadConfig({
+  ...hostMailTestSettings,
   DATABASE_URL: 'postgres://localhost/unused',
   BETTER_AUTH_SECRET: 'x'.repeat(32),
   HOURMERE_DEPLOYMENT: 'cloud',
@@ -105,8 +107,19 @@ describe.skipIf(!url)('Cloud workflow template admission', () => {
         features: { 'mail.hostNotes': false, 'mail.templates': expected },
       })
     }
-    return { request, mcp, discover }
+    return { app, request, mcp, discover }
   }
+  it('keeps private recipient actions available during Cloud rollback', async () => {
+    const { app } = server({ ...cloud, CLOUD_WORKFLOW_TEMPLATES_ENABLED: false })
+    for (const action of ['stop', 'report']) {
+      const page = await app.request(`/booking/host-mail/${action}`)
+      expect(page.status).toBe(200)
+      expect(page.headers.get('referrer-policy')).toBe('no-referrer')
+      expect(page.headers.get('cache-control')).toBe('no-store')
+      expect(page.headers.has('set-cookie')).toBe(false)
+      expect(await page.text()).toContain('data-activated="false"')
+    }
+  })
   async function fixture(teamSpace = false) {
     const user = await createTestUser(db)
     const admin = await createTestUser(db)
@@ -179,9 +192,31 @@ describe.skipIf(!url)('Cloud workflow template admission', () => {
     }
     await set('pro')
     await discover(true)
+    const preview = await request('workflows/preview', { ...draft, example: { locale: 'zh-CN' } })
+    expect(preview).toMatchObject({
+      emails: [
+        {
+          subject: '[预约主持人] 专用主题',
+          contentSource: 'custom',
+          text: expect.stringContaining('退订此组织的主持人消息'),
+          html: expect.stringContaining('举报滥用'),
+        },
+      ],
+    })
+    expect(JSON.stringify(preview)).not.toMatch(/https?:|href=|#token/)
+    const unsafe = {
+      ...custom,
+      content: { ...custom.content, en: { subject: 'Private', body: 'pay [dot] example' } },
+    }
+    expect(await request('workflows', { ...create, actions: [unsafe] }, 400)).toMatchObject(invalid)
+    expect(await mcp('preview_workflow', { ...draft, actions: [unsafe] })).toMatchObject(invalid)
+    const expanded = {
+      ...custom,
+      content: { en: { subject: 'Private', body: '{{booking.start}}'.repeat(120) } },
+    }
     expect(
-      await request('workflows/preview', { ...draft, example: { locale: 'zh-CN' } }),
-    ).toMatchObject({ emails: [{ subject: '专用主题', contentSource: 'custom' }] })
+      await request('workflows/preview', { ...draft, actions: [expanded] }, 400),
+    ).toMatchObject(invalid)
     const saved = Workflow.parse(await request('workflows', { ...create, enabled: true }, 201))
     const path = `workflows/${saved.id}`
     expect(await request('workflows', { ...create, enabled: true }, 201)).toEqual(saved)

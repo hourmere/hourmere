@@ -33,11 +33,11 @@ export function WorkflowTemplateHint({
     off: 'Custom email text is unavailable in this space.',
     cloud: incompatibleAudience
       ? 'Select only the booker to use custom text, or remove all translations.'
-      : 'You can save and preview custom text. Sent emails still use built-in text.',
+      : 'Only the booker can receive custom text after safety checks. Leave out links and subject variables. The body supports only {start} and {end}.',
   } as const
   return (
     <p className="hint" role="status">
-      {t(message[policy])}
+      {t(message[policy], { start: '{{booking.start}}', end: '{{booking.end}}' })}
     </p>
   )
 }

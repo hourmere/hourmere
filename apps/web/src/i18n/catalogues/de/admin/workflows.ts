@@ -6,8 +6,9 @@ export const workflows = {
     'Wir konnten nicht prüfen, ob eigene E-Mail-Texte verfügbar sind.',
   'Custom email text is unavailable in this space.':
     'Eigene E-Mail-Texte sind in diesem Bereich nicht verfügbar.',
-  'You can save and preview custom text. Sent emails still use built-in text.':
-    'Sie können eigene Texte speichern und in der Vorschau ansehen. Versendete E-Mails verwenden weiterhin den Standardtext.',
   'Select only the booker to use custom text, or remove all translations.':
     'Wählen Sie für eigene Texte nur die buchende Person aus oder entfernen Sie alle Übersetzungen.',
+  // Cloud workflow mail delivery
+  'Only the booker can receive custom text after safety checks. Leave out links and subject variables. The body supports only {start} and {end}.':
+    'Nur die buchende Person kann nach der Sicherheitsprüfung eigene Texte erhalten. Verzichten Sie auf Links und Variablen im Betreff. Im Text sind nur {start} und {end} als Variablen zulässig.',
 } as const

@@ -46,7 +46,7 @@ import { workflowsEnabledGuard, workflowsGuard, workflowUpdateGuard } from '../w
 
 /** Shown on every workflow operation, in OpenAPI and MCP discovery alike. */
 export const WORKFLOWS_AVAILABILITY =
-  'Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Cloud custom email requires an approved Pro or Team space with workflows and mail.templates enabled, and only the booker as recipient. Synthetic preview can show custom copy. Cloud delivery still uses built-in messages.'
+  'Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Cloud custom email requires an approved Pro or Team space with workflows and mail.templates enabled, and only the booker as recipient. Synthetic preview can show custom copy. Cloud delivery rechecks safety limits and recipient blocks before sending.'
 
 const triggerTypes = (option: 'delayMinutes' | 'offsetMinutes') =>
   WorkflowTriggerSchema.options
@@ -133,7 +133,7 @@ const WorkflowAction = z
         .optional()
         .openapi({
           description:
-            'Custom subject and body per locale. Cloud accepts booker-only drafts and previews in approved spaces. Cloud sends built-in copy.',
+            'Custom subject and body per locale. Cloud accepts booker-only drafts and previews in approved spaces. Cloud permits plain text without links and only {{booking.start}} and {{booking.end}} in the body.',
         }),
     }),
     z.object({ type: z.literal('webhook'), webhookId: z.uuid() }),

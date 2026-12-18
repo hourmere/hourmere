@@ -5,11 +5,12 @@ import {
   type InterfaceLanguage,
   interfaceLanguage,
 } from '@hourmere/core/language'
-import { mailMessage, mailMessageLocale } from '@hourmere/mail/catalogue'
+import { mailContent, mailMessage, mailMessageLocale } from '@hourmere/mail/catalogue'
 import { emailUserText, escapeHtml, multiLine, subjectLine } from '@hourmere/mail/text'
 import { DomainError } from '@hourmere/scheduling/errors'
 import { isMultiLineText, isSingleLineText } from '@hourmere/scheduling/text'
 import type { WorkflowAction, WorkflowTriggerType } from './definition.ts'
+import { hostMailLabel, hostMailText } from './host-mail-text.ts'
 import {
   WORKFLOW_BODY_MAX_BYTES,
   WORKFLOW_RENDERED_MAX_BYTES,
@@ -30,6 +31,12 @@ export interface WorkflowEmailInput {
   context: Omit<WorkflowTemplateContext, 'recipients'>
   /** Rechecked by the execution caller; false ignores every stored custom translation. */
   followUpHostNotesEnabled?: boolean
+  /** Cloud needs explicit, server-issued controls. Preview never links to an action. */
+  cloud?: {
+    hostName?: string | null
+    controls?: { unsubscribe: string; report: string }
+    preview?: boolean
+  }
   recipient: { name: string; timeZone: string; locale: string }
   eventType: { title: string; publicPath?: string | null }
   booking: { start: Temporal.Instant; end: Temporal.Instant }
@@ -157,13 +164,12 @@ function htmlBody(
     .join('<br>')}</p>`
 }
 
-export function renderWorkflowEmail(input: WorkflowEmailInput): RenderedWorkflowEmail {
-  const recipientLanguage = interfaceLanguage(input.recipient.locale)
-  const locale = recipientLanguage ?? 'en'
-  const custom =
-    recipientLanguage && input.followUpHostNotesEnabled !== false
-      ? input.action.content?.[recipientLanguage]
-      : undefined
+function renderPair(
+  input: WorkflowEmailInput,
+  locale: InterfaceLanguage,
+  custom: { subject: string; body: string } | undefined,
+  fallback?: RenderedWorkflowEmail['fallback'],
+): RenderedWorkflowEmail {
   let templateLocale = locale
   let template = custom
   if (!template) {
@@ -184,11 +190,15 @@ export function renderWorkflowEmail(input: WorkflowEmailInput): RenderedWorkflow
   const value = (name: string): string => {
     switch (name) {
       case 'recipient.name':
-        return input.recipient.name
+        return input.cloud
+          ? hostMailLabel(input.recipient.name, mailMessage(templateLocale, 'Invitee'))
+          : input.recipient.name
       case 'recipient.time_zone':
         return input.recipient.timeZone
       case 'event_type.title':
-        return input.eventType.title
+        return input.cloud
+          ? hostMailLabel(input.eventType.title, mailMessage(templateLocale, 'hostMail.meeting'))
+          : input.eventType.title
       case 'event_type.public_path':
         return input.eventType.publicPath ?? ''
       case 'booking.start':
@@ -198,7 +208,8 @@ export function renderWorkflowEmail(input: WorkflowEmailInput): RenderedWorkflow
         try {
           formatter ??= new Intl.DateTimeFormat(formattingLocale(locale), {
             timeZone: input.recipient.timeZone,
-            dateStyle: 'medium',
+            // Abbreviated Portuguese months yield a domain-like “nov. de”.
+            dateStyle: input.cloud && custom && locale === 'pt-BR' ? 'long' : 'medium',
             timeStyle: 'short',
           })
           return formatter.format(
@@ -223,6 +234,14 @@ export function renderWorkflowEmail(input: WorkflowEmailInput): RenderedWorkflow
   }
   const subject = expand(subjectNodes, value, false).text
   const body = expand(bodyNodes, value, true)
+  if (input.cloud && custom)
+    return protectedMessage(
+      input.cloud,
+      locale,
+      hostMailText(subject, 'subject'),
+      hostMailText(body.text, 'expanded'),
+      `${value('booking.start')} – ${value('booking.end')} (${input.recipient.timeZone})`,
+    )
   return {
     subject,
     text: body.text,
@@ -230,12 +249,113 @@ export function renderWorkflowEmail(input: WorkflowEmailInput): RenderedWorkflow
     locale,
     templateLocale,
     contentSource: custom ? 'custom' : 'built_in',
-    fallback: input.action.content
-      ? input.followUpHostNotesEnabled === false
-        ? 'host_text_disabled'
-        : custom
-          ? undefined
-          : 'missing_translation'
-      : undefined,
+    fallback,
   }
+}
+
+const wrapperKeys = [
+  'hostMail.prefix',
+  'hostMail.attribution',
+  'hostMail.unsubscribe',
+  'hostMail.report',
+  'hostMail.notice',
+  'hostMail.warning',
+  'hostMail.generic',
+] as const
+
+type CloudMessage = NonNullable<WorkflowEmailInput['cloud']>
+
+function protectedMessage(
+  cloud: CloudMessage,
+  locale: InterfaceLanguage,
+  subject: string,
+  body: string,
+  time: string,
+): RenderedWorkflowEmail {
+  const controls = cloud.preview ? undefined : cloud.controls
+  if (!cloud.preview) {
+    if (!controls || !URL.canParse(controls.unsubscribe)) throw invalid()
+    const origin = new URL(controls.unsubscribe).origin
+    if (
+      !origin.startsWith('https://') ||
+      !controls.unsubscribe.startsWith(`${origin}/booking/host-mail/stop#`) ||
+      !controls.report.startsWith(`${origin}/booking/host-mail/report#`) ||
+      ![controls.unsubscribe, controls.report].every((url) =>
+        /^#[\w-]{43}$/u.test(url.slice(url.indexOf('#'))),
+      )
+    )
+      throw invalid()
+  }
+  const lang = mailMessageLocale(locale, wrapperKeys)
+  const host = hostMailLabel(cloud.hostName, '')
+  const attribution = mailContent(lang, host ? 'hostMail.attribution' : 'hostMail.generic', {
+    host: { text: host, html: `<bdi>${escapeHtml(host)}</bdi>` },
+  })
+  const notice = mailMessage(lang, 'hostMail.notice')
+  const warning = mailMessage(lang, 'hostMail.warning')
+  const lines = body.split('\n')
+  const actions = (['unsubscribe', 'report'] as const).map((purpose) => {
+    const label = mailMessage(lang, `hostMail.${purpose}`)
+    const url = controls?.[purpose]
+    return {
+      text: url ? `${label}\n${url}` : label,
+      html: url ? `<a href="${escapeHtml(url)}">${escapeHtml(label)}</a>` : escapeHtml(label),
+    }
+  })
+  return {
+    subject: bounded(
+      `${mailMessage(lang, 'hostMail.prefix')} ${subject}`,
+      WORKFLOW_SUBJECT_MAX_BYTES,
+    ),
+    text: [
+      attribution.text,
+      time,
+      '',
+      ...lines.map((line) => `> ${line}`),
+      '',
+      notice,
+      ...actions.map((action) => action.text),
+      '',
+      warning,
+    ].join('\n'),
+    html: [
+      `<p>${attribution.html}<br>${escapeHtml(time)}</p>`,
+      '<blockquote>',
+      lines.map((line) => `<bdi dir="auto">${escapeHtml(line)}</bdi>`).join('<br>'),
+      '</blockquote>',
+      `<p>${escapeHtml(notice)}</p>`,
+      ...actions.map((action) => `<p>${action.html}</p>`),
+      `<p>${escapeHtml(warning)}</p>`,
+    ].join(''),
+    locale,
+    templateLocale: lang,
+    contentSource: 'custom',
+    fallback: undefined,
+  }
+}
+
+export function renderWorkflowEmail(input: WorkflowEmailInput): RenderedWorkflowEmail {
+  const recipientLanguage = interfaceLanguage(input.recipient.locale)
+  const locale = recipientLanguage ?? 'en'
+  const { action, cloud } = input
+  const enabled = cloud
+    ? (cloud.controls || cloud.preview) &&
+      action.recipients.length === 1 &&
+      action.recipients[0] === 'booker'
+    : input.followUpHostNotesEnabled !== false
+  const content = enabled && recipientLanguage ? action.content?.[recipientLanguage] : undefined
+  if (content) {
+    if (!cloud) return renderPair(input, locale, content)
+    try {
+      return renderPair(input, locale, {
+        subject: hostMailText(content.subject, 'subject'),
+        body: hostMailText(content.body, 'body'),
+      })
+    } catch (error) {
+      if (!(error instanceof DomainError)) throw error
+      // A historic unsafe template or oversized expansion cannot authorize a send.
+    }
+  }
+  const fallback = enabled && !content ? 'missing_translation' : 'host_text_disabled'
+  return renderPair(input, locale, undefined, action.content ? fallback : undefined)
 }

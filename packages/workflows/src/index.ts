@@ -76,6 +76,7 @@ export {
   workflowExecution,
   workflowOperation,
 } from './hard-off.ts'
+export { applyHostMailControl } from './host-mail-controls.ts'
 export * from './limits.ts'
 export {
   requireWorkflowsEnabled,

@@ -20,8 +20,8 @@ page always uses the plan of the space that owns the event.
 
 Custom domains are planned for Pro and Team. The custom workflow email editor
 is off by default. Approved Pro and Team spaces can save and preview custom text
-when the booker is the only recipient. **Cloud still sends built-in workflow
-emails**, even if you enable a custom workflow. Follow-up host notes stay off.
+when the booker is the only recipient. Eligible custom messages include
+unsubscribe and report links. [Delivery limits](/docs/notifications) still apply. Follow-up host notes stay off.
 
 Personal spaces stay single-owner even on Team. Personal analytics are available on
 every plan. Adding seats for invitees to a group event does not add team members.
@@ -65,7 +65,7 @@ unknown. A null plan uses the installation’s settings without a Cloud tier.
 
 自定义域名属于 Pro 和 Team 的规划功能。自定义工作流邮件编辑器默认关闭。
 获准试点的 Pro 和 Team 空间可保存和预览仅发给预约者的自定义文案。
-**即使启用自定义工作流，Cloud 实际发送的邮件仍使用内置文案。** 跟进邮件的主持人备注继续关闭。
+符合发送条件的自定义邮件均包含退订和举报链接，并受发送限额约束。 跟进邮件的主持人备注继续关闭。
 
 个人空间始终只有所有者一人，所有套餐都支持个人分析。团体活动的参与者名额不占用团队成员名额。
 集成服务仍需相应的账号连接和实例配置。

@@ -58,6 +58,7 @@ export async function loadWorkflowDefinitionFacts(
     : []
   return {
     owner,
+    cloud: cloudEnabled(trx),
     followUpHostNotesEnabled,
     webhooks: new Map(
       endpoints.map((endpoint) => [

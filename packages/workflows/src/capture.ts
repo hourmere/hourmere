@@ -14,6 +14,7 @@ import { type WorkflowAuditPort, workflowAuditPort } from './audit.ts'
 import { evaluateConditions } from './conditions.ts'
 import { WorkflowDefinitionSchema, type WorkflowTriggerType } from './definition.ts'
 import { workflowCapture } from './hard-off.ts'
+import { captureHostClaim } from './host-mail-capture.ts'
 import { type WorkflowSettings, workflowsEnabled } from './operator-settings.ts'
 import {
   scopeSelectsEventType,
@@ -368,36 +369,19 @@ export async function captureBookingWorkflows(
     if (reason) continue
     const action = definition.actions[0]
     if (action?.type !== 'email') continue
-    // A new timer may snapshot a current approval. Replaying an enrollment,
-    // carrying a timer or changing a plan cannot add one later. This evidence
-    // does not enable delivery: Cloud workers still use only built-in copy.
-    if (
+    const custom =
       settings.workflowTemplates?.mode === 'cloud' &&
       settings.workflowTemplates.enabled &&
       policy?.features['mail.templates'] &&
-      event.type === 'created' &&
-      !event.series &&
-      timer &&
+      booking.series_occurrence_id === null &&
+      (event.type === 'rescheduled' ||
+        (event.type === 'created' && !event.series && !event.handoff)) &&
+      (timer ||
+        trigger === 'booking.rescheduled' ||
+        (definition.trigger.type === 'booking.created' && definition.trigger.delayMinutes > 0)) &&
       action.content &&
       action.recipients.length === 1 &&
       action.recipients[0] === 'booker'
-    ) {
-      await sql`
-        insert into host_mail_captures
-          (enrollment_id, organization_id, booking_id, workflow_id, revision, activation_id,
-           instance_generation, organization_generation)
-        select ${enrollment.id}, p.organization_id, ${booking.id}, p.workflow_id, p.revision,
-               p.activation_id, p.instance_generation, p.organization_generation
-        from host_mail_provenance p
-        join host_mail_scopes org on org.organization_id = p.organization_id
-          and org.generation = p.organization_generation and org.pilot_approved and not org.suspended
-        join host_mail_scopes instance on instance.organization_id is null
-          and instance.generation = p.instance_generation and not instance.suspended
-        where p.organization_id = ${booking.organization_id} and p.workflow_id = ${row.id}
-          and p.revision = ${capturedRevision} and p.activation_id is not null
-        for share of p, org, instance
-      `.execute(trx)
-    }
     const seen = new Set<string>()
     for (const recipient of recipients.filter((r) => action.recipients.includes(r.kind))) {
       const hash = workflowRecipientHash(recipient.email, secret)
@@ -418,10 +402,26 @@ export async function captureBookingWorkflows(
             .where('intent_offset_minutes', '=', timer.offsetMinutes)
             .where('recipient_hash', '=', hash)
             .executeTakeFirst()))
+      const customClaim =
+        custom && !existing
+          ? await captureHostClaim(trx, {
+              secret,
+              enrollment: enrollment.id,
+              booking: booking.id,
+              organization: row.organization_id,
+              workflow: row.id,
+              revision: capturedRevision,
+              carriedFrom: retained ? predecessor?.id : undefined,
+              recipient: recipient.identity,
+              mailbox: hash,
+              hosts: hosts.rows.map((h) => h.id),
+            })
+          : undefined
       await trx
         .insertInto('workflow_recipient_claims')
         .values({
           organization_id: booking.organization_id,
+          ...(customClaim && { id: customClaim }),
           run_id: run.id,
           booking_id: booking.id,
           recipient: recipient.identity,

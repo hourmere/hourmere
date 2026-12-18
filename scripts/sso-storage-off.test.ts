@@ -194,6 +194,14 @@ const DATA_OWNERS: Readonly<Record<string, readonly string[]>> = {
     'sso_policies',
   ],
   'packages/notifications/src/invitation-sender.ts': ['sso_policies'],
+  // Recheck both responsible writers before a protected SMTP handoff.
+  'packages/workflows/src/host-mail-delivery.ts': [
+    'sso_policies',
+    'sso_identity_links',
+    'sso_providers',
+    'sso_provider_domains',
+    'sso_domains',
+  ],
   'packages/auth/src/sso-admission-blocks.ts': [
     'sso_identity_links',
     'sso_policies',

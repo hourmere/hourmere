@@ -477,7 +477,11 @@ describe('workflow editor', () => {
     const user = userEvent.setup()
     renderApp(CREATE)
     await user.type(await screen.findByRole('textbox', { name: 'Workflow name' }), workflow.name)
-    expect(main().getByText(/Sent emails still use built-in text/)).toBeTruthy()
+    const hint = main().getByText(/Only the booker can receive custom text after safety checks/)
+    expect(hint.textContent).toContain('Leave out links and subject variables.')
+    expect(hint.textContent).toContain(
+      'The body supports only {{booking.start}} and {{booking.end}}.',
+    )
     await addTranslation(user, 'en', english)
     const guests = main().getByRole('checkbox', { name: 'Guests' })
     await user.click(guests)

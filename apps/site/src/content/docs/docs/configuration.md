@@ -247,7 +247,11 @@ the server process trusts. `http://keycloak:8080` is refused even when listed. S
 | `BOOKING_MAX_INVITEE_RESCHEDULES` | `5` | Maximum invitee-initiated reschedules across one booking chain, including through old email links. `0` disables invitee rescheduling. Hosts may still reschedule; cancellation remains available. |
 | `SLOT_SNIPPETS_ENABLED` | `false` | Enable the saved-event open-times picker and [agent snippet generation](/docs/open-time-snippets) through REST, MCP and CLI. Available in full to self-hosters. Enable only after public direct-slot booking pages are deployed on this same instance. Generation creates no reservation. |
 | `FOLLOW_UP_HOST_NOTES_ENABLED` | `true` | Permit host-written follow-up notes. `false` rejects notification writes containing notes and omits notes from all outgoing follow-ups, including existing booking snapshots. Set identically on web and worker. Hourmere Cloud must set `false` until reviewed host-text abuse controls are implemented. |
-| `CLOUD_WORKFLOW_TEMPLATES_ENABLED` | `false` | Cloud only. Literal `true` allows approved Pro and Team spaces to edit and preview booker-only workflow email when workflows are enabled. Actual Cloud mail still uses built-in copy. This switch cannot enable host notes. |
+| `CLOUD_WORKFLOW_TEMPLATES_ENABLED` | `false` | Cloud only. Literal `true` allows approved Pro and Team spaces to edit and preview booker-only workflow email when workflows are enabled. Requires dedicated delivery configuration and positive limits. Keep off pending feedback acceptance. This switch cannot enable host notes. |
+| `CLOUD_HOST_MAIL_POLICY_VERSION` | Unset | Cloud workflow mail policy version. The pilot requires `1`. |
+| `CLOUD_HOST_MAIL_SMTP_URL` | Unset | Dedicated Cloud SMTP transport with separate credentials and no query options. |
+| `CLOUD_HOST_MAIL_FROM` | Unset | Bare mailbox on a separate Cloud sending subdomain. |
+| `CLOUD_HOST_MAIL_AGENT_ID` | Unset | Dedicated Cloud mail provider agent identifier. |
 | `MAIL_RECIPIENT_MAX_PER_HOUR` | `5` | Maximum invitee/guest notification emails sent to the same trimmed, lowercased address in a rolling hour. Host emails are exempt. Also sets the separate app and SCIM invitation recipient caps. Positive integer. |
 | `MAIL_RECIPIENT_MAX_PER_DAY` | `20` | Same per-recipient limits over a rolling 24 hours. Positive integer. |
 | `INVITATION_GLOBAL_RECIPIENT_MULTIPLIER` | `4` | Multiplies the hourly and daily recipient limits to cap app and SCIM invitations to one address across the instance. Whole number from 1 to 2,147,483,647. |

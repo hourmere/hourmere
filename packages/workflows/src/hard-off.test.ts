@@ -68,6 +68,8 @@ const PACKAGE_EXPORTS = [
   'WorkflowRunHistoryEntrySchema',
   'WorkflowScopeSchema',
   'WorkflowTriggerSchema',
+  // Recipient protection remains available on rollback.
+  'applyHostMailControl',
   'captureWorkflowBooking',
   'captureWorkflowCreation',
   'createWorkflow',
@@ -430,6 +432,7 @@ describe('workflow implementation flag', () => {
     // The renderer reads static notification catalogues and text helpers without the mailer.
     const emailImports = new Set(['@hourmere/mail/catalogue', '@hourmere/mail/text'])
     const emailAttemptImports = new Set([
+      '@hourmere/db/entitlements',
       '@hourmere/mail',
       '@hourmere/notifications',
       '@hourmere/notifications/workflow-mail',
@@ -465,6 +468,24 @@ describe('workflow implementation flag', () => {
             ) &&
             !(
               file === 'packages/workflows/src/template-policy.ts' && templateImports.has(specifier)
+            ) &&
+            !(
+              file === 'packages/workflows/src/host-mail-controls.ts' &&
+              specifier === '@hourmere/db/entitlements'
+            ) &&
+            !(
+              [
+                'packages/workflows/src/host-mail-controls.ts',
+                'packages/workflows/src/host-mail-capture.ts',
+              ].includes(file) && ['node:crypto', 'kysely'].includes(specifier)
+            ) &&
+            !(
+              file === 'packages/workflows/src/host-mail-delivery.ts' &&
+              [
+                ...templateImports,
+                '@hourmere/mail',
+                '@hourmere/notifications/workflow-mail',
+              ].includes(specifier)
             ) &&
             !(file === 'packages/workflows/src/audit.ts' && auditImports.has(specifier)) &&
             !(file === 'packages/workflows/src/creates.ts' && creationImports.has(specifier)) &&

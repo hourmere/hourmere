@@ -461,7 +461,7 @@ reviewed host-text abuse controls are implemented. See [notification settings an
 
 Cloud operators should also leave `CLOUD_WORKFLOW_TEMPLATES_ENABLED=false`. This
 separate pilot setting allows approved Pro and Team spaces to save and preview
-booker-only workflow email. Cloud still sends built-in copy. Self-hosted workflow
+booker-only workflow email. Eligible deliveries require a dedicated sender, safety checks and visible unsubscribe and report links. Self-hosted workflow
 templates continue to follow the host-notes setting. See the
 [deployment guide](docs/cloud-deployment.md#workflow-template-editor).
 

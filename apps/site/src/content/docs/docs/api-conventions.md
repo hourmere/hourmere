@@ -739,7 +739,9 @@ entitlements.
 In Cloud, `mail.templates` requires a positive Pro or Team grant and effective
 `workflows` in an approved space. A null Cloud plan never grants templates.
 Create, update and synthetic preview accept custom content only for `["booker"]`.
-Cloud delivery uses built-in mail regardless of the preview.
+Cloud checks delivery separately. Use plain text without links and no subject variables.
+Only `{{booking.start}}` and `{{booking.end}}` are available in the body. Custom
+mail carries unsubscribe and report actions outside the management API.
 
 ### API key scopes
 
