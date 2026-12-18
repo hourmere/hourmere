@@ -221,4 +221,6 @@ export const booking = {
     '暂时无法确认预约结果。请重试以查看同一请求的结果。',
   // Full-page booking from an embed
   'Open full booking page': '打开完整预约页面',
+  // Custom booking domains
+  'Open on Hourmere': '在 Hourmere 打开',
 } as const

@@ -233,4 +233,6 @@ export const booking = {
     'Não foi possível confirmar o resultado. Tente novamente para verificar a mesma solicitação de agendamento.',
   // Full-page booking from an embed
   'Open full booking page': 'Abrir a página de agendamento completa',
+  // Custom booking domains
+  'Open on Hourmere': 'Abrir no Hourmere',
 } as const

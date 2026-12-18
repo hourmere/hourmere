@@ -641,12 +641,20 @@ function BookingFlow({
   }, [waitlist, handle, slug, team, initialEvent.durationMinutes])
 
   if (gone) return oneTimeToken ? <OneTimeLinkUnavailable /> : <PublicNotFound what="event" />
+  // Abort outstanding decorative reads on submit and don't restart them on
+  // confirmation. A late invalidation could erase the only management link.
+  const confirmationEvent =
+    bookingFrame && event.branding
+      ? { ...event, branding: { ...event.branding, logoUrl: null } }
+      : event
   if (confirmed && !directPending)
-    return <Confirmation event={event} confirmed={confirmed} locale={locale} team={team} />
+    return (
+      <Confirmation event={confirmationEvent} confirmed={confirmed} locale={locale} team={team} />
+    )
   if (seriesConfirmed && !directPending)
     return (
       <BookingSeriesConfirmation
-        event={event}
+        event={confirmationEvent}
         result={seriesConfirmed}
         locale={locale}
         timeZone={timeZone}
@@ -955,7 +963,7 @@ function BookingFlow({
   return (
     <PublicLayout
       wide
-      branding={event.branding}
+      branding={submitting ? confirmationEvent.branding : event.branding}
       hideAttribution={!directPending && !directError && !durationRefresh && event.hideAttribution}
       embedBookingPath={embedded && !payment ? bookingPath : undefined}
       timeDisplay

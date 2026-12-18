@@ -39,6 +39,7 @@ import * as unsaved from '../unsaved-changes.tsx'
 import * as calendar from './AddToCalendar.tsx'
 import * as publicApi from './api.ts'
 import * as publicDetails from './BookingDetails.tsx'
+import * as embedContext from './embed-context.ts'
 import * as publicEnv from './env.ts'
 import * as ics from './ics.ts'
 import * as publicLayout from './PublicLayout.tsx'
@@ -105,6 +106,7 @@ function sourceCopy<T>(path: string, before: string, after: string): T {
     './AddToCalendar.tsx': calendar,
     './api.ts': publicApi,
     './BookingDetails.tsx': publicDetails,
+    './embed-context.ts': embedContext,
     './env.ts': publicEnv,
     './PublicLayout.tsx': publicLayout,
     './paths.ts': publicPaths,

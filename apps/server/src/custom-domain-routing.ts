@@ -53,8 +53,11 @@ function reject(status: 404 | 421 | 503, invalidFrame = false) {
   })
 }
 
-export function invalidBookingFrame(status: 404 | 503) {
-  return reject(status, true)
+export function bookingFrameError(status: 404 | 503, error: Error) {
+  // Only a validated binding can reach the image lookup. A changed or removed
+  // logo is optional, while an invalid owner, grant or lease stops the form.
+  const missingLogo = error instanceof DomainError && error.code === 'brand_logo_not_found'
+  return reject(status, !missingLogo)
 }
 
 function lookupUnavailable(): never {
@@ -79,7 +82,7 @@ function shell(main: URL, src: string, language: InterfaceLanguage, listed: bool
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} · Hourmere</title>${metadata}
 <style>${layout}</style></head><body>
-<iframe title="${title}" src="${src}" referrerpolicy="no-referrer"></iframe>
+<iframe title="${title}" tabindex="0" credentialless src="${src}" referrerpolicy="no-referrer"></iframe>
 <a href="${main.href}" rel="noopener noreferrer">${open}</a>
 </body></html>`
 }
@@ -246,7 +249,9 @@ export function customDomainRouting(
       headers.set('X-Robots-Tag', 'noindex, nofollow')
       headers.set('Content-Type', 'text/html; charset=UTF-8')
       return new Response(
-        template.replace('__BOOKING_ADDRESS__', () => encodeURIComponent(address)),
+        template
+          .replace('__BOOKING_ADDRESS__', () => encodeURIComponent(address))
+          .replace('__BOOKING_CONTEXT__', () => token),
         { headers },
       )
     } catch {

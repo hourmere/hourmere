@@ -236,4 +236,6 @@ export const booking = {
     'No se ha podido confirmar el resultado. Vuelva a intentarlo para comprobar la misma solicitud de reserva.',
   // Full-page booking from an embed
   'Open full booking page': 'Abrir la página de reservas completa',
+  // Custom booking domains
+  'Open on Hourmere': 'Abrir en Hourmere',
 } as const

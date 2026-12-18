@@ -221,6 +221,7 @@ describe.skipIf(!process.env.DATABASE_URL)('custom booking authorities', () => {
       const body = await form.text()
       expect(body).toContain('/src/booking-frame.tsx')
       expect(body).not.toContain('main.tsx')
+      expect(body.includes(`data-context="${url.searchParams.get('context')}"`)).toBe(true)
       expect(decodeURIComponent(body)).toContain(
         `${booking}?language=zh-CN&start=2028-05-10T10%3A00%3A00.000Z&durationMinutes=30`,
       )
@@ -232,6 +233,35 @@ describe.skipIf(!process.env.DATABASE_URL)('custom booking authorities', () => {
       expect((await app.request(url.href, { method: 'HEAD' })).status).toBe(200)
     },
   )
+
+  it('keeps the named frame and main fallback in keyboard order even when the frame never loads', async () => {
+    // Keep DOM globals out of the server TypeScript project.
+    const domModule = 'jsdom'
+    const userModule = '@testing-library/user-event'
+    const { JSDOM } = await import(domModule)
+    const { default: userEvent } = await import(userModule)
+    const html = await (await custom(team, `${teamPath}?language=en&returnTo=ignored`)).text()
+    const { window } = new JSDOM(html)
+    try {
+      const { document } = window
+      const user = userEvent.setup({ document })
+      const form = document.querySelector('iframe')
+      const fallback = document.querySelector('a')
+      expect(form.title).toBe('Booking form')
+      expect(form.hasAttribute('credentialless')).toBe(true)
+      expect(form.getAttribute('referrerpolicy')).toBe('no-referrer')
+      expect(fallback.textContent).toBe('Open on Hourmere')
+      expect(fallback.href).toBe(`${publicUrl}${teamPath}?language=en`)
+      expect(fallback.rel).toBe('noopener noreferrer')
+      // jsdom cannot tab out of a child document. Traverse the shell in reverse.
+      await user.tab({ shift: true })
+      expect(document.activeElement === fallback).toBe(true)
+      await user.tab({ shift: true })
+      expect(document.activeElement === form).toBe(true)
+    } finally {
+      window.close()
+    }
+  })
 
   async function share(
     serverApp: typeof app,
