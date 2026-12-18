@@ -15,7 +15,7 @@ import { LegalLinks } from '../components/LegalLinks.tsx'
 import { Logo } from '../components/Logo.tsx'
 import { usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
-import { notifyEmbedReady, useEmbedded } from './embed-context.ts'
+import { BookingFrameContext, notifyEmbedReady, useEmbedded } from './embed-context.ts'
 import { EmbedPaletteContext, type EmbedScheme } from './embed-theme.ts'
 import { PublicLanguageSwitcher } from './PublicLanguageSwitcher.tsx'
 import { VisitorTimePreferencesControl } from './VisitorTimePreferences.tsx'
@@ -76,9 +76,40 @@ type PublicBrand = Schemas['PublicEventType']['branding']
 
 /** Only the same-origin organization-scoped logo endpoint is accepted. */
 export function BrandLogo({ branding }: { branding: NonNullable<PublicBrand> }) {
+  const context = useContext(BookingFrameContext)
   const src = branding.logoUrl
   if (!src || !/^\/api\/v1\/public\/branding\/[^/?#]+\/logo\/[a-f0-9]{64}$/.test(src)) return null
+  if (context) return <FrameLogo key={src} src={src} name={branding.name} context={context} />
   return <BrandLogoImage src={src} name={branding.name} />
+}
+
+// An ordinary <img> cannot omit cookies or carry a binding for a cached logo.
+function FrameLogo({ src, name, context }: { src: string; name: string; context: string }) {
+  const [image, setImage] = useState<string>()
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch(src, {
+      headers: { 'X-Hourmere-Booking-Context': context },
+      credentials: 'omit',
+      cache: 'no-store',
+      mode: 'same-origin',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok || response.headers.get('content-type') !== 'image/png') return
+        const reader = new FileReader()
+        reader.onload = () => {
+          if (!controller.signal.aborted && typeof reader.result === 'string')
+            setImage(reader.result)
+        }
+        reader.readAsDataURL(await response.blob())
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [src, context])
+  return image ? <BrandLogoImage src={image} name={name} /> : null
 }
 
 function BrandLogoImage({ src, name }: { src: string; name: string }) {

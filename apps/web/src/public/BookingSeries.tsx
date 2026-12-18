@@ -14,6 +14,7 @@ import {
   type SeriesPreviewInput,
 } from './api.ts'
 import { daysInMonth, toDateKey, weekdayOf } from './calendar.ts'
+import { useBookingFrame } from './embed-context.ts'
 import { FocusHeading, PublicLayout } from './PublicLayout.tsx'
 import { offsetAt, offsetLabel, wallTime, zoneName } from './time.ts'
 import { useVisitorTimePreferences } from './VisitorTimePreferences.tsx'
@@ -331,6 +332,7 @@ export function BookingSeriesConfirmation({
 }) {
   const { t } = useI18n()
   const { clock } = useVisitorTimePreferences()
+  const bookingFrame = useBookingFrame()
   const visitorFormat = seriesDateTime(locale, timeZone, clock, true)
   usePageTitle('Series confirmed')
   return (
@@ -349,7 +351,12 @@ export function BookingSeriesConfirmation({
           ))}
         </ol>
         {result.manageToken && (
-          <a className="button" href={`/series/manage#${encodeURIComponent(result.manageToken)}`}>
+          <a
+            className="button"
+            target={bookingFrame ? '_blank' : undefined}
+            rel={bookingFrame ? 'noopener noreferrer' : undefined}
+            href={`/series/manage#${encodeURIComponent(result.manageToken)}`}
+          >
             {t('Manage series')}
           </a>
         )}

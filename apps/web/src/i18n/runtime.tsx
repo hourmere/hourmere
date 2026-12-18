@@ -85,8 +85,18 @@ export function EmbedLanguage({
 }
 
 /** A capability page can offer the language picker without touching the preference store. */
-export function MemoryLanguage({ children }: { children: ReactNode }) {
-  return <LanguageScope memoryOnly>{children}</LanguageScope>
+export function MemoryLanguage({
+  children,
+  language,
+}: {
+  children: ReactNode
+  language?: InterfaceLanguage | undefined
+}) {
+  return (
+    <LanguageScope memoryOnly language={language}>
+      {children}
+    </LanguageScope>
+  )
 }
 
 /** Follow the public preference until a language is chosen within the preview. */
