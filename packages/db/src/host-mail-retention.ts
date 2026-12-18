@@ -30,11 +30,17 @@ export async function purgeHostMailEvidence(db: Db) {
         AND NOT EXISTS (SELECT FROM host_mail_reports r WHERE (r.scope_id,r.claim_id)=(c.scope_id,c.claim_id))
         AND NOT EXISTS (SELECT FROM host_mail_attempts a WHERE (a.scope_id,a.claim_id)=(c.scope_id,c.claim_id))
       ORDER BY charged_at LIMIT 100 FOR UPDATE SKIP LOCKED)`.execute(tx)
-    await sql`DELETE FROM host_mail_journal WHERE id IN (
+    await purgeHostMailJournal(tx)
+  })
+}
+
+// Each minute the sender monitor also retires one bounded batch. Hourly
+// cleanup alone cannot keep up with the additional heartbeat and feedback.
+export async function purgeHostMailJournal(tx: Db) {
+  await sql`DELETE FROM host_mail_journal WHERE id IN (
       SELECT id FROM host_mail_journal
       WHERE occurred_at < statement_timestamp() - interval '888 hours'
         AND (event NOT IN ('grant_loss','suspend','resume','pilot','threshold')
           OR occurred_at < statement_timestamp() - interval '4320 hours')
       ORDER BY occurred_at LIMIT 100 FOR UPDATE SKIP LOCKED)`.execute(tx)
-  })
 }

@@ -67,6 +67,69 @@ or booking counts remain. Preserve safety state, blocks and
 usage. On restore, follow [the Cloud reconciliation steps](deletion-operator.md#restore-cloud-template-safety)
 before reopening traffic. Self-hosted installations ignore the Cloud switch.
 
+### Sender feedback and emergency stops
+
+Keep the pilot off pending acceptance. Obtain provider approval for this traffic
+and verify the isolated SMTP credentials, sending subdomain, SPF, DKIM and DMARC.
+Configure a separate random `CLOUD_HOST_MAIL_WEBHOOK_SECRET` (16–1024 printable
+ASCII characters without spaces). Send signed batches to
+`POST /api/mail/zeptomail/events`. The existing `MAIL_WEBHOOK_SECRET` authenticates
+core mail only. Keep both secrets, the dedicated agent ID and feedback routing
+in place after rollback. The monitor and recipient controls continue to run
+with template delivery disabled. No probe is sent while the switch is off.
+
+The dedicated relay must copy the UUIDv4 from `X-Hourmere-Reference` into
+`event_message[].email_info.client_reference` in the signed raw body for
+`hardbounce`, `softbounce` and `fbl_complaint`. Preserve the exact recipient,
+agent and stable provider request ID. Route signed `provider_suspended` and
+`proof_failed` signals via `event_name` or the event object. This is a required
+relay contract. Obtain separate operator evidence that the actual provider or
+adapter supports it for every signal before pilot approval. A local Message-ID
+or a passing fake test cannot establish that. Never include raw callbacks,
+mailboxes, credentials or message text in evidence shared with the team.
+
+Set `CLOUD_HOST_MAIL_PROBE_RECIPIENT` to an operator-controlled hard-bounce sink
+that supports unique plus aliases (bare address, no plus, local part up to 27
+characters). In isolated acceptance, verify that the minute job
+`host-mail-monitor-v1` commits the probe registration before SMTP. A matching
+signed hard bounce within 15 minutes proves the path for 24 hours from registration.
+The worker renews at 23 hours and retries failed checks hourly. Changing relay,
+key, agent, From or sink requires fresh proof. The first monitor pass without
+proof or a recent heartbeat suspends the instance. Successful checks alone
+never release a stop.
+
+Route the existing single-line `ERROR host-mail` stderr channel to on-call,
+including report, late complaint, soft bounce warning and suspension codes.
+Each alert carries only a private journal ID. Investigate with trusted database
+access. Monitor webhook HTTP errors and worker job failures too. Use the
+[rolling thresholds](host-text-safety.md#reports-feedback-and-emergency-stops)
+for both scopes. Rates are fractions over seven days by send time, or null
+when there are no submitted claims. The CLI also shows skips, unknown outcomes,
+feedback lag, unmatched events, malformed batches and heartbeat age via timestamps.
+
+Run locally in the trusted Cloud environment. Substitute an organization UUID
+for `instance` to act on just one space. Use the current revision from `show`
+for each change. Provide opaque operator and ticket IDs (1–64 letters, digits,
+underscores or hyphens, starting with a letter or digit). Store the returned
+audit ID in the incident ticket. The private journal holds a keyed digest of
+the operator and ticket pair.
+
+```sh
+node apps/server/src/host-mail-cli.ts show instance
+node apps/server/src/host-mail-cli.ts suspend instance --expected-revision 1 --operator ops1 --ticket INC-42
+node apps/server/src/host-mail-cli.ts resume instance --expected-revision 2 --operator ops1 --ticket INC-42
+```
+
+Investigate before release. Restore a healthy heartbeat and proof, wait for
+active rate and count breaches to clear, and release the instance before any
+organization. If signed events remain unresolvable, inspect them privately,
+obtain a newer successful probe, then supply the exact current `health.review`
+digest with `--review` on instance resume. Changed evidence invalidates that
+acknowledgement. Counts remain visible until retention expiry. A delayed match
+can still open a new incident. Resume acknowledges existing attributed complaints,
+advances the generation and starts a 24-hour cooldown. Activate a fresh revision
+for future bookings. Skips, mailbox blocks and provider suppressions remain intact.
+
 ## Production environment
 
 Set `PUBLIC_URL=https://hourmere.app`, `HOSTED_SIGNUP_URL=https://hourmere.app/sign-in`,

@@ -1578,8 +1578,11 @@ The normal tenant audit and discovery APIs expose no safety records.
 - `host_mail_attempts` links each attempt to its scoped charge.
   `host_mail_feedback` holds unresolved events or links one deduplicated
   provider event to one attempt through its scope and keyed correlation
-  digest. Matching the agent, attempt and recipient belongs to the future
-  feedback handler. The storage grants no permission to send or retry.
+  digest. The dedicated signature selects the agent. Only an exact keyed
+  match of that agent, a fresh relay reference and the normalized mailbox can
+  prove a submitted claim. Pending matches survive restart and settlement.
+  A conflicting pending reference loses eligibility for attribution.
+  The storage grants no permission to send or retry.
 - `host_mail_journal` is a separate, append-only operator record with opaque
   references, actor classes, codes, counts and transition state. It has no
   free-text payload, address, token or account field. The Cloud hourly email
@@ -1587,6 +1590,11 @@ The normal tenant audit and discovery APIs expose no safety records.
   per table per pass even when template editing is disabled. Tokens expire
   after 30 days, delivery evidence and reports after 37 days, and control
   history after 180 days. A parent remains until dependent evidence expires.
+  The minute monitor also retires one bounded journal batch. It records
+  heartbeats, keyed probe registrations and signed proof here. A resume
+  journal timestamp marks the last review of attributed complaints. Explicit
+  feedback reviews retain a digest of the exact unresolved set. Neither
+  cursor removes evidence or changes the rolling rates.
 
 ## Workflow execution storage
 

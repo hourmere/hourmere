@@ -1,8 +1,19 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { createDb, type Db } from '@hourmere/db'
+import {
+  createDb,
+  type Db,
+  hostMailAgentTag,
+  hostMailCorrelation,
+  operateHostMail,
+} from '@hourmere/db'
 import { enableCloudEntitlements } from '@hourmere/db/entitlements'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
-import type { Mailer, MailMessage, WorkflowSmtpAttemptOutcome } from '@hourmere/mail'
+import {
+  type Mailer,
+  type MailMessage,
+  renderMailSource,
+  type WorkflowSmtpAttemptOutcome,
+} from '@hourmere/mail'
 import { type BookingEvent, ensureMeetingPollKey } from '@hourmere/scheduling'
 import { createNotificationSnapshot } from '@hourmere/scheduling/notification-settings'
 import {
@@ -59,6 +70,34 @@ describe.skipIf(!process.env.DATABASE_URL)('Cloud workflow mail delivery', () =>
   let core: ReturnType<typeof transport>
   let custom: ReturnType<typeof transport>
 
+  async function proof(stale = false) {
+    const { id: scope_id } = await db
+      .selectFrom('host_mail_scopes')
+      .select('id')
+      .where('organization_id', 'is', null)
+      .executeTakeFirstOrThrow()
+    const id = randomUUID()
+    await db
+      .insertInto('host_mail_journal')
+      .values([
+        {
+          scope_id,
+          id,
+          event: 'attempt',
+          reason: 'probe_registered',
+          evidence_id: hostMailAgentTag(secret, 'test-agent'),
+        },
+        { scope_id, event: 'outcome', reason: 'probe_passed', evidence_id: id },
+        {
+          scope_id,
+          event: 'outcome',
+          reason: 'monitor_heartbeat',
+          occurred_at: age(stale ? 0.1 : 0),
+        },
+      ])
+      .execute()
+  }
+
   beforeAll(async () => {
     owned = await createTestDatabase(process.env.DATABASE_URL as string, undefined, {
       tag: 'wf_pilot',
@@ -67,6 +106,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Cloud workflow mail delivery', () =>
     db = createDb(owned.pool)
     enableCloudEntitlements(db)
     await db.transaction().execute((trx) => ensureMeetingPollKey(trx, secret))
+    await proof()
   })
   afterAll(async () => {
     await owned?.drop()
@@ -265,7 +305,12 @@ describe.skipIf(!process.env.DATABASE_URL)('Cloud workflow mail delivery', () =>
       now: () => clock.now,
       followUpHostNotesEnabled: () => false,
       mailer: core.mailer,
-      hostMail: { mailer: custom.mailer, publicUrl, agentId: 'test-agent' },
+      hostMail: {
+        mailer: custom.mailer,
+        publicUrl,
+        agentId: 'test-agent',
+        agentTag: hostMailAgentTag(secret, 'test-agent'),
+      },
       budget: {
         secret,
         mailSuppressionEnabled: true,
@@ -377,6 +422,17 @@ describe.skipIf(!process.env.DATABASE_URL)('Cloud workflow mail delivery', () =>
       sensitive: true,
       subject: expect.stringContaining('[Booking host]'),
     })
+    const [attempt] = await b.attempts()
+    const reference = message.hostMailReference
+    if (!reference || !attempt) throw new Error('Missing correlation')
+    expect(
+      attempt.correlation_hash?.equals(
+        hostMailCorrelation(secret, 'test-agent', reference, b.email),
+      ),
+    ).toBe(true)
+    expect(JSON.stringify(attempt).includes(reference)).toBe(false)
+    const mime = await renderMailSource(message, 'host@pilot.example.test', new Date())
+    expect(mime.includes(`X-Hourmere-Reference: ${reference}`)).toBe(true)
     expect(message.replyTo).toBeUndefined()
     expect(message.attachments).toBeUndefined()
     for (const part of [message.text, message.html]) {
@@ -767,6 +823,9 @@ describe.skipIf(!process.env.DATABASE_URL)('Cloud workflow mail delivery', () =>
     const attempts = await b.attempts()
     expect(attempts).toMatchObject([{ outcome: 'known_not_sent' }, { outcome: 'accepted' }])
     expect(attempts[0]?.id).not.toEqual(attempts[1]?.id)
+    expect(custom.messages[0]?.hostMailReference === custom.messages[1]?.hostMailReference).toBe(
+      false,
+    )
     expect(
       await db
         .selectFrom('host_mail_chain_counts')
@@ -831,4 +890,70 @@ describe.skipIf(!process.env.DATABASE_URL)('Cloud workflow mail delivery', () =>
       expect(core.messages).toEqual([])
     },
   )
+
+  it('suspends on the second distinct report in the intake transaction, and refuses early resume', async () => {
+    const s = await space()
+    for (const suspended of [false, true]) {
+      const b = await book(s)
+      await b.send()
+      const sent = custom.messages.at(-1)
+      if (!sent) throw new Error('Missing host message')
+      await control(sent, 'report')
+      await control(sent, 'report')
+      expect(
+        await db
+          .selectFrom('host_mail_scopes')
+          .select(['suspended', 'generation'])
+          .where('organization_id', '=', s.org)
+          .executeTakeFirst(),
+      ).toEqual({ suspended, generation: suspended ? 2 : 1 })
+    }
+    await expect(
+      operateHostMail(
+        db,
+        s.org,
+        { action: 'resume', operator: 'ops', ticket: 'investigation', expectedRevision: 2 },
+        secret,
+        hostMailAgentTag(secret, 'test-agent'),
+      ),
+    ).rejects.toThrow('recovery blocked')
+    expect(await (await book(s)).send()).toBe('sent')
+    expect(custom.messages).toHaveLength(2)
+    expect(core.messages).toHaveLength(1)
+  })
+
+  describe('restored sender evidence', () => {
+    let prior: Db
+    let isolated: TestDatabase
+    beforeAll(async () => {
+      prior = db
+      isolated = await createTestDatabase(process.env.DATABASE_URL as string)
+      db = createDb(isolated.pool)
+      enableCloudEntitlements(db)
+      await db.transaction().execute((tx) => ensureMeetingPollKey(tx, secret))
+      await proof()
+    })
+    afterAll(async () => {
+      db = prior
+      await isolated?.drop()
+    })
+    it('latches a stale monitor heartbeat at handoff after marking and never retries', async () => {
+      // Restore a snapshot with a still-valid daily proof but no recent heartbeat.
+      const b = await book(await space())
+      const lease = await b.claim()
+      const marked = await markWorkflowEmailAttempt(b.ctx, lease, b.id)
+      if (typeof marked === 'string') throw new Error('Missing admission')
+      await sql`TRUNCATE host_mail_journal`.execute(db)
+      await proof(true)
+      expect(await deliverMarkedWorkflowEmail(b.ctx, lease, b.id, marked)).toBe('budget_suppressed')
+      expect(custom.messages).toHaveLength(0)
+      expect(await b.attempts()).toMatchObject([{ outcome: 'skipped' }])
+      expect(await b.charges()).toHaveLength(1)
+      await proof()
+      expect(
+        await operateHostMail(createDb(isolated.pool), null, { action: 'show' }, secret),
+      ).toMatchObject({ suspended: true, revision: 2, recent: [{ reason: 'monitor_stale' }] })
+      expect(await b.due()).toEqual([])
+    })
+  })
 })

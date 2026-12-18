@@ -1,4 +1,11 @@
 import { sql, type Transaction } from 'kysely'
+import { recordHostMailEvent } from './host-mail-feedback.ts'
+import {
+  alertHostMail,
+  evaluateHostMail,
+  lockHostMailMonitor,
+  recordHostMailFault,
+} from './host-mail-operations.ts'
 import type { Database, Db } from './index.ts'
 import { mailRecipientHash } from './mail-recipient-hash.ts'
 
@@ -10,6 +17,7 @@ export interface MailFeedbackEvent {
   recipient: string
   occurredAt: Date
   reason: string | null
+  correlation?: Buffer | null
 }
 
 export interface MailSuppression {
@@ -83,15 +91,22 @@ export async function recordMailFeedback(
     receivedAt,
     secret,
     now,
+    hostMail,
   }: {
     requestId: string
     events: readonly MailFeedbackEvent[]
     receivedAt: Date
     secret: string
     now?: () => number
+    hostMail?: {
+      agentTag: string
+      faults: readonly ('provider_suspended' | 'proof_failed' | 'malformed_feedback')[]
+    }
   },
 ): Promise<boolean> {
-  return db.transaction().execute(async (tx) => {
+  let alerts: Awaited<ReturnType<typeof evaluateHostMail>> = []
+  const recorded = await db.transaction().execute(async (tx) => {
+    if (hostMail) await lockHostMailMonitor(tx)
     const request = await tx
       .insertInto('mail_feedback_requests')
       .values({ provider_request_id: requestId })
@@ -113,14 +128,8 @@ export async function recordMailFeedback(
 
     let inserted = false
     const softRecipients = new Map<string, Buffer>()
-    for (const {
-      providerEventId,
-      type,
-      recipient,
-      recipientHash,
-      occurredAt,
-      reason,
-    } of normalizedEvents) {
+    for (const event of normalizedEvents) {
+      const { providerEventId, type, recipient, recipientHash, occurredAt, reason } = event
       const stored = await tx
         .insertInto('mail_feedback_events')
         .values({
@@ -133,6 +142,7 @@ export async function recordMailFeedback(
         .onConflict((conflict) => conflict.column('provider_event_id').doNothing())
         .returning('provider_event_id')
         .executeTakeFirst()
+      if (hostMail) await recordHostMailEvent(tx, event, !!stored)
       if (!stored) continue
       inserted = true
 
@@ -160,8 +170,15 @@ export async function recordMailFeedback(
       if (recent.length === SOFT_BOUNCE_THRESHOLD)
         await suppressMailRecipient(tx, recipient, recipientHash, 'mail_soft_bounce', receivedAt)
     }
+    if (hostMail) {
+      for (const fault of hostMail.faults)
+        await recordHostMailFault(tx, fault, Buffer.from(requestId, 'hex'))
+      alerts = await evaluateHostMail(tx, hostMail.agentTag)
+    }
     return events.length === 0 || inserted
   })
+  if (hostMail) alertHostMail(alerts)
+  return recorded
 }
 
 export function purgeMailFeedbackEvents(db: Db, now: Date, cloud = false) {

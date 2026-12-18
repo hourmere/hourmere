@@ -1,5 +1,13 @@
 import { createHmac, randomUUID } from 'node:crypto'
-import { type Db, lockMailRecipient, mailFeedbackRecipientHash } from '@hourmere/db'
+import {
+  type Db,
+  type HostMailAlert,
+  hostMailCorrelation,
+  hostMailDispatchReady,
+  lockHostMailMonitor,
+  lockMailRecipient,
+  mailFeedbackRecipientHash,
+} from '@hourmere/db'
 import { cloudEnabled, optionalAdmission } from '@hourmere/db/entitlements'
 import type { Mailer } from '@hourmere/mail'
 import type { WorkflowMailLimits } from '@hourmere/notifications/workflow-mail'
@@ -14,6 +22,7 @@ export interface HostMailSender {
   mailer: Mailer
   publicUrl: string
   agentId: string
+  agentTag: string | undefined
 }
 
 type Context = WorkflowSettings & {
@@ -198,6 +207,7 @@ function ready(ctx: Context): ctx is Context & { hostMail: HostMailSender } {
     !!sender.mailer.sendWorkflowAttempt &&
     sender.mailer.deliveryAvailable !== false &&
     !!sender.agentId &&
+    !!sender.agentTag &&
     ctx.budget.secret.length >= 32 &&
     URL.canParse(sender.publicUrl) &&
     new URL(sender.publicUrl).origin === sender.publicUrl &&
@@ -231,6 +241,7 @@ export async function hostMailPermission(
   recipient: Recipient,
   email: string,
   custom: boolean,
+  alerts: HostMailAlert[],
   final = false,
 ): Promise<Reservation | 'skip' | 'builtin'> {
   const organization = locked.run.organization_id
@@ -262,6 +273,9 @@ export async function hostMailPermission(
   }
   if (!custom || !ready(ctx) || !(await matchesInstallationKey(trx, ctx.budget.secret)))
     return fallback()
+  // Lock the instance before the organization scope and suppression lock.
+  // Re-read freshness after any waits, immediately before final authorization.
+  await lockHostMailMonitor(trx)
   const approval = await approvalFor(trx, locked, recipient, ctx.budget.secret)
   if (!approval) return fallback()
   const charge = {
@@ -301,6 +315,8 @@ export async function hostMailPermission(
     return 'skip'
   }
   await lockMailRecipient(trx, mailFeedbackRecipientHash(email, ctx.budget.secret).toString('hex'))
+  if (!ctx.hostMail.agentTag || !(await hostMailDispatchReady(trx, ctx.hostMail.agentTag, alerts)))
+    return fallback()
   return { charge, approval, sender: ctx.hostMail, retry }
 }
 
@@ -335,6 +351,7 @@ export async function stampHostMail(
   trx: Db,
   { charge, approval, sender, retry }: Reservation,
   key: string,
+  email: string,
 ) {
   if (retry) {
     await trx
@@ -360,11 +377,8 @@ export async function stampHostMail(
     await trx.insertInto('host_mail_charges').values(charge).execute()
   }
   const id = randomUUID()
-  const correlation = digest(
-    key,
-    'attempt',
-    [sender.agentId, id, charge.mailbox_hash.toString('hex')].join('\0'),
-  )
+  const reference = randomUUID()
+  const correlation = hostMailCorrelation(key, sender.agentId, reference, email)
   await trx
     .insertInto('host_mail_attempts')
     .values({
@@ -381,7 +395,7 @@ export async function stampHostMail(
     key,
     publicUrl: sender.publicUrl,
   })
-  return { id, controls }
+  return { id, controls, reference }
 }
 
 export async function settleHostMail(trx: Db, claim: string, outcome: string) {

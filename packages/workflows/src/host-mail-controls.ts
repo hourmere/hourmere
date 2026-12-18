@@ -1,5 +1,5 @@
 import { createHmac, randomBytes } from 'node:crypto'
-import type { Db } from '@hourmere/db'
+import { alertHostMail, type Db, evaluateHostMailReport } from '@hourmere/db'
 import { cloudEnabled } from '@hourmere/db/entitlements'
 import { matchesInstallationKey } from '@hourmere/scheduling'
 import { sql } from 'kysely'
@@ -136,11 +136,12 @@ export async function applyHostMailControl(
       .values({ scope_id, generation, evidence_id: claim_id, event: purpose, actor: 'recipient' })
       .returning('id')
       .executeTakeFirstOrThrow()
-    return purpose === 'report' ? entry.id : 'received'
+    return purpose === 'report'
+      ? [{ reason: 'report', id: entry.id }, ...(await evaluateHostMailReport(trx, scope_id))]
+      : 'received'
   })
   if (result === 'limited') return result
   // Alert only on a committed case. The opaque journal ID is the sole correlation tag.
-  if (result !== 'received')
-    console.error(`${new Date().toISOString()} ERROR host-mail report ${result}`)
+  if (result !== 'received') alertHostMail(result)
   return 'received'
 }

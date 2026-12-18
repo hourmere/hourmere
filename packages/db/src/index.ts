@@ -29,7 +29,11 @@ export {
   recordCalendarReplyReceipt,
 } from './calendar-reply-spool.ts'
 export { bookingDispatchBlocked } from './deletion-dispatch.ts'
-export { purgeHostMailEvidence } from './host-mail-retention.ts'
+export { hostMailCorrelation } from './host-mail-feedback.ts'
+export { evidenceHandle, hostMailAgentTag, hostMailHealth } from './host-mail-health.ts'
+export * from './host-mail-metrics.ts'
+export * from './host-mail-operations.ts'
+export { purgeHostMailEvidence, purgeHostMailJournal } from './host-mail-retention.ts'
 export { importedBookingCondition } from './imported-booking-condition.ts'
 export { importedBookingIds, isImportedBooking } from './imported-bookings.ts'
 export {

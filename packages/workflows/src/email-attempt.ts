@@ -1,5 +1,5 @@
 import { interfaceLanguage } from '@hourmere/core/language'
-import type { Db } from '@hourmere/db'
+import { alertHostMail, type Db, type HostMailAlert } from '@hourmere/db'
 import { cloudEnabled } from '@hourmere/db/entitlements'
 import { type Mailer, type MailMessage, sendWorkflowSmtpAttempt } from '@hourmere/mail'
 import {
@@ -52,7 +52,10 @@ function deliveryTextEnabled(ctx: WorkflowEmailMarkerContext) {
 }
 
 type RecipientSkip = 'budget_suppressed' | 'existing_notification' | 'render_limit'
-type Marked = { message: MailMessage; custom?: { id: string; sender: HostMailSender } }
+type Marked = {
+  message: MailMessage
+  custom?: { id: string; sender: HostMailSender; reference: string }
+}
 type MarkerResult = Marked | RecipientSkip | 'expired' | 'stale' | 'waiting'
 type SmtpOutcome = Awaited<ReturnType<typeof sendWorkflowSmtpAttempt>>
 const date = (value: Temporal.Instant) => new Date(value.epochMilliseconds)
@@ -185,11 +188,12 @@ export async function markWorkflowEmailAttempt(
   claim: WorkflowRunClaim,
   recipientClaimId: string,
 ): Promise<MarkerResult> {
+  const alerts: HostMailAlert[] = []
   try {
-    return await ctx.db
+    const result = await ctx.db
       .transaction()
       .setIsolationLevel('read committed')
-      .execute(async (trx) => {
+      .execute(async (trx): Promise<MarkerResult> => {
         // Identity -> organization -> shared budget -> booking/definition -> run -> recipient.
         const locked = await lockedWorkflowRun(trx, claim.runId, {
           recipientClaimId,
@@ -299,6 +303,7 @@ export async function markWorkflowEmailAttempt(
                 recipient,
                 target.email,
                 target.kind === 'booker' && rendered.contentSource === 'custom',
+                alerts,
               )
             : 'builtin'
         if (permission === 'skip') return skip('budget_suppressed', ctx.now())
@@ -339,11 +344,16 @@ export async function markWorkflowEmailAttempt(
           .execute()
         let custom: Marked['custom']
         if (permission !== 'builtin') {
-          const { id, controls } = await stampHostMail(trx, permission, secret)
+          const { id, controls, reference } = await stampHostMail(
+            trx,
+            permission,
+            secret,
+            target.email,
+          )
           rendered = renderWorkflowEmail({ ...input, cloud: { hostName, controls } })
           if (rendered.contentSource !== 'custom')
             throw new Error('Invalid protected workflow message')
-          custom = { id, sender: permission.sender }
+          custom = { id, sender: permission.sender, reference }
         } else if (!cloud && rendered.contentSource === 'custom' && !deliveryTextEnabled(ctx))
           rendered = renderWorkflowEmail({ ...input, followUpHostNotesEnabled: false })
         await trx
@@ -370,12 +380,15 @@ export async function markWorkflowEmailAttempt(
             text: rendered.text,
             html: rendered.html,
             sensitive: true,
+            ...(custom && { hostMailReference: custom.reference }),
             messageId: custom
               ? `<host-${custom.id}@hourmere.invalid>`
               : `<workflow-${recipientClaimId}@hourmere.invalid>`,
           },
         }
       })
+    alertHostMail(alerts)
+    return result
   } catch (error) {
     if (!(error instanceof MarkerWindowClosed)) throw error
     if (error.result === 'expired') await dispatchClaimedWorkflowRun(ctx, claim)
@@ -475,7 +488,8 @@ async function authorizeHostMail(
   message: MailMessage,
   custom: NonNullable<Marked['custom']>,
 ) {
-  return ctx.db
+  const alerts: HostMailAlert[] = []
+  const result = await ctx.db
     .transaction()
     .setIsolationLevel('read committed')
     .execute(async (trx) => {
@@ -501,7 +515,7 @@ async function authorizeHostMail(
         .where('id', '=', custom.id)
         .where('claim_id', '=', recipient.id)
         .where('outcome', '=', 'dispatching')
-        .forUpdate()
+        .forNoKeyUpdate()
         .executeTakeFirst()
       if (!attempt) return 'stale'
       const already = await trx
@@ -533,7 +547,8 @@ async function authorizeHostMail(
         recipient.recipient === `attendee:${booker.id}` &&
         recipient.recipient_hash.equals(workflowRecipientHash(booker.email, ctx.budget.secret))
       const permit =
-        eligible && (await hostMailPermission(trx, ctx, locked, recipient, message.to, true, true))
+        eligible &&
+        (await hostMailPermission(trx, ctx, locked, recipient, message.to, true, alerts, true))
       if (
         permit &&
         typeof permit !== 'string' &&
@@ -572,6 +587,8 @@ async function authorizeHostMail(
         await completeWorkflowEmailRun(trx, locked, now, ctx.audit, 'budget_suppressed')
       return 'budget_suppressed'
     })
+  alertHostMail(alerts)
+  return result
 }
 
 export async function deliverMarkedWorkflowEmail(

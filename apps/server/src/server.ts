@@ -167,6 +167,7 @@ import {
 } from './departure-handoff-run-jobs.ts'
 import { configureDeployment, workflowTemplatePolicy } from './entitlement-context.ts'
 import { type DiscoverEntitlements, entitlementDiscovery } from './entitlement-discovery.ts'
+import { hostMailMonitorJob } from './host-mail-monitor.ts'
 import { httpServerOptions } from './http-timeouts.ts'
 import { auditLogTools } from './mcp/audit-log.ts'
 import { availabilityTroubleshootingTools } from './mcp/availability-troubleshooting.ts'
@@ -1110,6 +1111,7 @@ export function productionAppOptions({
       ? {
           db,
           secret: config.MAIL_WEBHOOK_SECRET,
+          ...(config.hostFeedback && { hostMail: config.hostFeedback }),
           recipientHashSecret: config.BETTER_AUTH_SECRET,
         }
       : undefined,
@@ -1495,6 +1497,7 @@ async function start(
   const hostMail = config.hostMail && {
     mailer: createSmtpMailer(config.hostMail),
     agentId: config.hostMail.agentId,
+    agentTag: config.hostFeedback?.agentTag,
     publicUrl: config.PUBLIC_URL,
   }
   const mailSuppressionEnabled = Boolean(config.MAIL_WEBHOOK_SECRET)
@@ -1924,6 +1927,16 @@ async function start(
         cloud: config.HOURMERE_DEPLOYMENT === 'cloud',
       }),
       calendarReplyWorkerJob(calendarReplyWorkerDeps),
+      hostMailMonitorJob(
+        config.hostFeedback && {
+          db,
+          key: config.BETTER_AUTH_SECRET,
+          agentId: config.hostFeedback.agentId,
+          agentTag: config.hostFeedback.agentTag,
+          probe: hostMail &&
+            config.hostMail && { mailer: hostMail.mailer, recipient: config.hostMail.probe },
+        },
+      ),
       invitationEmailJob({
         ...notificationDeps,
         smtpConfigured: Boolean(config.SMTP_URL && config.MAIL_FROM),

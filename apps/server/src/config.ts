@@ -10,7 +10,7 @@ import { parseWebhookPrivateTargets } from '@hourmere/webhooks'
 import { z } from 'zod'
 import { bookingDomainName, publicDnsName } from './booking-domain-name.ts'
 import { isTrustedProxyEntry } from './client-ip.ts'
-import { hostMailConfiguration } from './host-mail-sender.ts'
+import { hostFeedbackConfiguration, hostMailConfiguration } from './host-mail-sender.ts'
 import { DEFAULT_HTTP_TIMEOUTS, type HttpTimeouts } from './http-timeouts.ts'
 import { DEFAULT_HSTS_MAX_AGE } from './security-headers.ts'
 import { resolveSmsSecretFiles, smsConfigSchema, validateSmsConfig } from './sms-config.ts'
@@ -938,6 +938,7 @@ export type Config = Omit<
   PUBLIC_URL: string
   CLOUD_DEFAULT_PLAN?: EntitlementPlan
   CLOUD_WORKFLOW_TEMPLATES_ENABLED: boolean
+  hostFeedback?: ReturnType<typeof hostFeedbackConfiguration>
   hostMail?: ReturnType<typeof hostMailConfiguration>
   trustedProxies: string[]
   signup: SignupPolicy
@@ -985,7 +986,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     ...(cloud?.data.CLOUD_WORKFLOW_TEMPLATES_ENABLED === 'true' && {
       hostMail: hostMailConfiguration(env, c),
     }),
-    ...(cloud && { CLOUD_DEFAULT_PLAN: cloud.data.CLOUD_DEFAULT_PLAN }),
+    ...(cloud && {
+      hostFeedback: hostFeedbackConfiguration(env, c),
+      CLOUD_DEFAULT_PLAN: cloud.data.CLOUD_DEFAULT_PLAN,
+    }),
     trustedProxies: TRUSTED_PROXIES ?? [],
     signup: { mode: SIGNUP, allowedDomains: SIGNUP_ALLOWED_DOMAINS ?? [] },
     httpTimeouts: {

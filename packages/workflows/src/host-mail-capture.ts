@@ -57,6 +57,14 @@ export async function captureHostClaim(
     mailbox,
     hosts,
   } = input
+  // Match monitor/operator lock order even if the planner joins the
+  // organization before the instance in the approval query below.
+  await trx
+    .selectFrom('host_mail_scopes')
+    .select('id')
+    .where('organization_id', 'is', null)
+    .forShare()
+    .executeTakeFirstOrThrow()
   const approval = (
     await sql<{ activation_id: string }>`
     select p.activation_id from host_mail_provenance p

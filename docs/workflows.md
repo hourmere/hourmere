@@ -297,6 +297,9 @@ A booking and all its replacements share a lifetime limit of two for one mailbox
 A block or exhausted limit skips that send permanently. Existing shared limits
 and suppression still apply. Only a proven unsent attempt can retry. A stop
 or block committed before final authorization vetoes even a marked attempt.
+Complaints, reports, excessive bounces or an unhealthy sender can automatically
+suspend custom mail. Essential notices continue. After [operator recovery](cloud-deployment.md#sender-feedback-and-emergency-stops),
+activate a new revision for future bookings. Missed messages stay skipped.
 
 Create (including replay), update, enable and preview check custom text in every language.
 The instance stop and invalid audiences return `invalid_workflow`. Plan restrictions
@@ -332,6 +335,8 @@ the next complete built-in in the mail locale fallback chain, ending in English.
 向这个邮箱继续发送自定义文案，不影响必要的预约通知。浏览器无法确认点击时需按一次按钮。
 冷却期为 24 小时，首周每个组织及每个责任账号分别限发 5 封，之后分别为 40 封和 20 封，
 均按滚动 24 小时计算。每个邮箱每天最多 2 封，同一预约含改期仅限一个邮箱、累计最多 2 封。
+投诉、举报、退信超限或发送服务异常可能触发自动停发。必要通知仍会发送。
+运维人员排查并解除停发后，须重新启用新版本，且仅对未来预约生效。已跳过的邮件不会补发。
 已有版本不会继承授权。
 重新保存并明确启用后，系统会分别记录该版本的作者和启用人。仍可按权限查看、禁用或删除工作流，
 也可以移除自定义内容。自托管仍由跟进备注开关控制各类收件人的自定义文案，默认开启。
