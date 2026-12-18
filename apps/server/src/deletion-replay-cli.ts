@@ -1,6 +1,7 @@
 import '@hono/zod-openapi'
 import { freezeTeamAccess, revokeAccountAccess } from '@hourmere/auth'
 import { createDb, createPool, type Db, hasErasureResidue, hasRetentionResidue } from '@hourmere/db'
+import { invalidateRestoredBookingDomains } from '@hourmere/db/booking-domains'
 import { cloudEnabled } from '@hourmere/db/entitlements'
 import { cancelDeletionBookings, cancelTeamDeletionBookings } from '@hourmere/scheduling'
 import { sql } from 'kysely'
@@ -167,6 +168,10 @@ export async function replayExclusions(deps: PurgeDeps, io: Terminal) {
     }
   }
   if (cloudEnabled(deps.db)) await suspendRestoredTemplates(deps.db)
+  // A backup cannot attest to current ownership or in-flight issuance, even
+  // for organizations outside the deletion inventory. Fence these first so
+  // a failed purge and its retry cannot revive an approval.
+  await deps.db.transaction().execute(invalidateRestoredBookingDomains)
   for (const entry of entries) {
     try {
       if (await stage(deps, entry)) {

@@ -382,9 +382,27 @@ export interface BookingConferences {
   zoom_user_id: string | null;
 }
 
+export interface BookingDomainIssuance {
+  claim_id: string;
+  expires_at: Timestamp;
+  generation: string;
+  revision: number;
+  started_at: Generated<Timestamp>;
+  token: Generated<string>;
+}
+
+export interface BookingDomainQuotas {
+  expires_at: Timestamp;
+  scope: string;
+  starts_at: Timestamp;
+  subject_hash: Buffer;
+  used: number;
+}
+
 export interface BookingDomains {
   challenge_digest: string | null;
   challenge_expires_at: Timestamp | null;
+  cleanup_completed_at: Timestamp | null;
   generation: string;
   generation_expires_at: Timestamp | null;
   id: Generated<string>;
@@ -2448,6 +2466,8 @@ export interface DB {
   booking_conference_mirrors: BookingConferenceMirrors;
   booking_conference_notifications: BookingConferenceNotifications;
   booking_conferences: BookingConferences;
+  booking_domain_issuance: BookingDomainIssuance;
+  booking_domain_quotas: BookingDomainQuotas;
   booking_domains: BookingDomains;
   booking_hosts: BookingHosts;
   booking_notification_conference_context: BookingNotificationConferenceContext;

@@ -1,8 +1,14 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { mkdtemp, readdir, readFile, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createDb, type Db } from '@hourmere/db'
+import {
+  acquireBookingDomainIssuance,
+  advanceBookingDomain,
+  createBookingDomain,
+  rotateBookingDomain,
+} from '@hourmere/db/booking-domains'
 import { configureEntitlements, enableCloudEntitlements } from '@hourmere/db/entitlements'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { queuedSignInEmail } from '@hourmere/notifications'
@@ -268,6 +274,106 @@ describe.skipIf(!process.env.DATABASE_URL)('deletion purge', () => {
     expect((await sql`SELECT FROM auth."user" WHERE id=${user.id}`.execute(db)).rows).toHaveLength(
       1,
     )
+  })
+
+  it('fences all restored booking domains only after authenticating the complete inventory', async () => {
+    const { generation, receipt, org, user, age } = await pending(true)
+    await age()
+    await acquire(generation)
+    // Reconstruct a pre-request dump. Only the team is in the sealed inventory.
+    await database.pool.query(
+      'DELETE FROM deletion_barriers; DELETE FROM deletion_work; DELETE FROM deletion_requests; DELETE FROM deletion_events',
+    )
+    const challenge = () => ({
+      generation: randomUUID(),
+      challengeDigest: randomBytes(32).toString('hex'),
+    })
+    const verify = (organizationId: string, name: string) =>
+      db.transaction().execute(async (trx) => {
+        const claim = await createBookingDomain(trx, { organizationId, name, ...challenge() })
+        const verified = await advanceBookingDomain(
+          trx,
+          { ...claim, organizationId },
+          { type: 'verify' },
+        )
+        return {
+          organizationId,
+          id: verified.id,
+          generation: verified.generation,
+          revision: verified.revision,
+        }
+      })
+    const excluded = await verify(org.id, 'excluded.example.org')
+    const leased = await verify(user.principal.organization.id, 'leased.example.org')
+    const other = await verify(
+      (await createTestUser(db)).principal.organization.id,
+      'active.example.org',
+    )
+    const applicant = (await createTestUser(db)).principal.organization.id
+    await db.transaction().execute(async (trx) => {
+      await createBookingDomain(trx, {
+        organizationId: applicant,
+        name: 'pending.example.org',
+        ...challenge(),
+      })
+      const { notAfter } = await trx
+        .selectNoFrom(sql<Date>`clock_timestamp() + interval '90 days'`.as('notAfter'))
+        .executeTakeFirstOrThrow()
+      const budget = {
+        secret: deps.secret,
+        account: 'test',
+        registrableDomain: 'example.org',
+      }
+      const lease = await acquireBookingDomainIssuance(trx, other, budget)
+      if (!lease) throw new Error('Expected an issuance lease')
+      const active = await advanceBookingDomain(trx, other, {
+        type: 'activate',
+        notAfter,
+        token: lease.token,
+      })
+      await rotateBookingDomain(trx, { ...other, revision: active.revision }, challenge())
+      await acquireBookingDomainIssuance(trx, leased, budget)
+    })
+    const claims = () => db.selectFrom('booking_domains').selectAll().orderBy('name').execute()
+    const leases = () => db.selectFrom('booking_domain_issuance').select('claim_id').execute()
+    const before = await claims()
+    expect(before).toHaveLength(4)
+    const io = { ask: async () => receipt, show: vi.fn() }
+    await expect(replayExclusions(deps, { ...io, ask: async () => randomUUID() })).rejects.toThrow(
+      'Incorrect receipt',
+    )
+    expect(await claims()).toEqual(before)
+    expect(await leases()).toEqual([{ claim_id: leased.id }])
+
+    await replayExclusions(deps, io)
+    expect(await leases()).toEqual([])
+    const after = await claims()
+    expect(after).toMatchObject([
+      {
+        id: other.id,
+        organization_id: other.organizationId,
+        state: 'suspended',
+        tls_not_after: null,
+        staged_digest: null,
+      },
+      {
+        id: excluded.id,
+        organization_id: null,
+        state: 'retiring',
+        generation: excluded.generation,
+        quarantine_until: expect.any(Date),
+      },
+      { id: leased.id, organization_id: leased.organizationId, state: 'suspended' },
+    ])
+    for (const claim of after)
+      expect(claim).toMatchObject({
+        challenge_digest: null,
+        proof_expires_at: null,
+        last_check_outcome: null,
+      })
+    await replayExclusions(deps, io)
+    expect(await claims()).toEqual(after)
+    expect(JSON.stringify(io.show.mock.calls)).not.toContain('example.org')
   })
 
   it('rebuilds team cancellation from a pre-request dump and leaves the owner active', async () => {

@@ -2,9 +2,12 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
+  acquireBookingDomainIssuance,
   advanceBookingDomain,
   BookingDomainConflict,
+  closeBookingDomainIssuance,
   createBookingDomain,
+  invalidateRestoredBookingDomains,
   rotateBookingDomain,
 } from './booking-domains.ts'
 import { createDb, type Db, eraseRoots } from './index.ts'
@@ -49,7 +52,26 @@ describe.skipIf(!serverUrl)('booking domain claims', () => {
   const rotate = (claim: Claim, next = challenge()) =>
     db.transaction().execute((trx) => rotateBookingDomain(trx, expected(claim), next))
   const advance = (claim: Claim, action: Parameters<typeof advanceBookingDomain>[2]) =>
-    db.transaction().execute((trx) => advanceBookingDomain(trx, expected(claim), action))
+    db.transaction().execute((trx) =>
+      advanceBookingDomain(
+        trx,
+        {
+          id: claim.id,
+          revision: claim.revision,
+          generation: claim.generation,
+          organizationId: claim.organization_id,
+        },
+        action,
+      ),
+    )
+  const budget = { secret: randomUUID(), account: 'primary', registrableDomain: 'example.org' }
+  const acquire = (claim: Claim) =>
+    db.transaction().execute((trx) => acquireBookingDomainIssuance(trx, expected(claim), budget))
+  async function leaseToken(claim: Claim) {
+    const lease = await acquire(claim)
+    if (!lease) throw new Error('Expected an issuance lease')
+    return lease.token
+  }
   const read = (id: string) =>
     db.selectFrom('booking_domains').selectAll().where('id', '=', id).executeTakeFirst()
   async function certificateExpiry() {
@@ -126,7 +148,11 @@ describe.skipIf(!serverUrl)('booking domain claims', () => {
     expect(verified.proof_expires_at?.getTime()).toBe(checkedAt.getTime() + day)
     expect(verified.generation_expires_at?.getTime()).toBe(checkedAt.getTime() + 365 * day)
     const notAfter = await certificateExpiry()
-    const active = await advance(verified, { type: 'activate', notAfter })
+    const active = await advance(verified, {
+      type: 'activate',
+      token: await leaseToken(verified),
+      notAfter,
+    })
     expect(active).toMatchObject({ state: 'active', tls_not_after: notAfter })
     const next = challenge()
     const staged = await rotate(active, next)
@@ -207,7 +233,11 @@ describe.skipIf(!serverUrl)('booking domain claims', () => {
     await expect(advance(lapsed, { type: 'promote' })).rejects.toBeInstanceOf(BookingDomainConflict)
     await expect(advance(lapsed, { type: 'verify' })).rejects.toBeInstanceOf(BookingDomainConflict)
     await expect(
-      advance(lapsed, { type: 'activate', notAfter: await certificateExpiry() }),
+      advance(lapsed, {
+        type: 'activate',
+        token: randomUUID(),
+        notAfter: await certificateExpiry(),
+      }),
     ).rejects.toBeInstanceOf(BookingDomainConflict)
   })
 
@@ -215,13 +245,126 @@ describe.skipIf(!serverUrl)('booking domain claims', () => {
     const pending = await create(await organization(), 'tls.example.org')
     const verified = await advance(pending, { type: 'verify' })
     await expect(
-      advance(verified, { type: 'activate', notAfter: new Date(0) }),
+      advance(verified, {
+        type: 'activate',
+        token: await leaseToken(verified),
+        notAfter: new Date(0),
+      }),
     ).rejects.toBeInstanceOf(BookingDomainConflict)
     const uncertain = await advance(verified, { type: 'unknown' })
     await expect(
-      advance(uncertain, { type: 'activate', notAfter: await certificateExpiry() }),
+      advance(uncertain, {
+        type: 'activate',
+        token: randomUUID(),
+        notAfter: await certificateExpiry(),
+      }),
     ).rejects.toBeInstanceOf(BookingDomainConflict)
     expect(await read(verified.id)).toEqual(uncertain)
+  })
+
+  it('coalesces issuance, fences expired attempts and closes failures without a refund', async () => {
+    const pending = await create(await organization(), 'lease.example.org')
+    await expect(acquire(pending)).rejects.toBeInstanceOf(BookingDomainConflict)
+    const claim = await advance(pending, { type: 'verify' })
+    await expect(
+      acquire({ ...claim, organization_id: await organization() }),
+    ).rejects.toBeInstanceOf(BookingDomainConflict)
+    const leases = await Promise.all([acquire(claim), acquire(claim)])
+    expect(leases.filter(Boolean)).toHaveLength(1)
+    const first = leases[0] ?? leases[1]
+    if (!first) throw new Error('Expected one lease')
+    expect(first.expires_at.getTime() - first.started_at.getTime()).toBe(300_000)
+    const close = (token: string) =>
+      db.transaction().execute((trx) => closeBookingDomainIssuance(trx, expected(claim), token))
+    const notAfter = await certificateExpiry()
+    const stale = () => advance(claim, { type: 'activate', token: first.token, notAfter })
+    // Recreate the same immutable window in the past, without a wall-clock sleep.
+    await sql`WITH previous AS (DELETE FROM booking_domain_issuance WHERE claim_id=${claim.id} RETURNING *)
+      INSERT INTO booking_domain_issuance (claim_id,generation,revision,token,started_at,expires_at)
+      SELECT claim_id,generation,revision,token,started_at-interval '5 minutes',expires_at-interval '5 minutes'
+      FROM previous`.execute(db)
+    await expect(stale()).rejects.toBeInstanceOf(BookingDomainConflict)
+    await expect(close(first.token)).rejects.toBeInstanceOf(BookingDomainConflict)
+    const next = await leaseToken(claim)
+    expect(next).not.toEqual(first.token)
+    await expect(stale()).rejects.toBeInstanceOf(BookingDomainConflict)
+    await expect(close(first.token)).rejects.toBeInstanceOf(BookingDomainConflict)
+    await close(next)
+    await expect(acquire(claim)).resolves.toBeNull()
+    await expect(
+      advance(claim, { type: 'activate', token: next, notAfter }),
+    ).rejects.toBeInstanceOf(BookingDomainConflict)
+    expect(await read(claim.id)).toEqual(claim)
+  })
+
+  it('fences a lease committed outside a claim updater’s repeatable-read snapshot', async () => {
+    const verified = await advance(await create(await organization(), 'snapshot.example.org'), {
+      type: 'verify',
+    })
+    const { staged, token } = await db
+      .transaction()
+      .setIsolationLevel('repeatable read')
+      .execute(async (trx) => {
+        await trx
+          .selectFrom('booking_domains')
+          .select('revision')
+          .where('id', '=', verified.id)
+          .execute()
+        // A different connection inserts a lease after this snapshot. Updating
+        // the claim cannot see the new row to cancel it in the trigger.
+        const token = await leaseToken(verified)
+        const staged = await rotateBookingDomain(trx, expected(verified), challenge())
+        return { staged, token }
+      })
+    await expect(
+      advance(staged, { type: 'activate', token, notAfter: await certificateExpiry() }),
+    ).rejects.toBeInstanceOf(BookingDomainConflict)
+    await expect(
+      db.transaction().execute((trx) => closeBookingDomainIssuance(trx, expected(staged), token)),
+    ).rejects.toBeInstanceOf(BookingDomainConflict)
+    expect(await leaseToken(staged)).not.toBe(token)
+  })
+
+  it('bounds issuance by proof and TLS deadlines and cancels stale versions', async () => {
+    const verified = await advance(await create(await organization(), 'bound.example.org'), {
+      type: 'verify',
+    })
+    const shortened = await db
+      .updateTable('booking_domains')
+      .set({
+        proof_expires_at: sql<Date>`statement_timestamp()+interval '3 minutes'`,
+        revision: verified.revision + 1,
+      })
+      .where('id', '=', verified.id)
+      .returningAll()
+      .executeTakeFirstOrThrow()
+    const first = await acquire(shortened)
+    expect(first?.expires_at).toEqual(shortened.proof_expires_at)
+    const staged = await rotate(shortened)
+    const promoted = await advance(staged, { type: 'promote' })
+    if (!first) throw new Error('Missing lease')
+    const { notAfter } = await db
+      .selectNoFrom(sql<Date>`statement_timestamp()+interval '2 minutes'`.as('notAfter'))
+      .executeTakeFirstOrThrow()
+    await expect(
+      advance(promoted, { type: 'activate', token: first.token, notAfter }),
+    ).rejects.toBeInstanceOf(BookingDomainConflict)
+    const active = await advance(promoted, {
+      type: 'activate',
+      token: await leaseToken(promoted),
+      notAfter,
+    })
+    // Renewal has separate capacity even after the two initial attempts.
+    expect((await acquire(active))?.expires_at).toEqual(notAfter)
+    const unknown = await advance(active, { type: 'unknown' })
+    await expect(acquire(unknown)).rejects.toBeInstanceOf(BookingDomainConflict)
+    expect(
+      await db
+        .selectFrom('booking_domain_issuance')
+        .selectAll()
+        .where('claim_id', '=', active.id)
+        .execute(),
+    ).toEqual([])
   })
 
   it('frees the organization slot on retirement, but keeps the name exclusive through quarantine', async () => {
@@ -231,13 +374,18 @@ describe.skipIf(!serverUrl)('booking domain claims', () => {
     const verified = await advance(await create(owner, name), { type: 'verify' })
     const retiring = await advance(verified, { type: 'retire' })
     await expect(create(owner, 'new.example.org')).resolves.toMatchObject({ state: 'pending' })
-    await expect(
-      advance(retiring, { type: 'release', cleanupComplete: true }),
-    ).rejects.toBeInstanceOf(BookingDomainConflict)
+    await expect(advance(retiring, { type: 'release' })).rejects.toBeInstanceOf(
+      BookingDomainConflict,
+    )
     await expect(advance(pending, { type: 'verify' })).rejects.toBeInstanceOf(BookingDomainConflict)
     await advance(pending, { type: 'release' })
     expect(await read(pending.id)).toBeUndefined()
     expect(await read(retiring.id)).toEqual(retiring)
+    const cleaned = await advance(retiring, { type: 'cleanup' })
+    expect(cleaned.cleanup_completed_at).toBeInstanceOf(Date)
+    await expect(advance(cleaned, { type: 'release' })).rejects.toBeInstanceOf(
+      BookingDomainConflict,
+    )
   })
 
   it('discards pending attempts, freezes held names and removes tenant data without reopening a purged name', async () => {
@@ -248,7 +396,11 @@ describe.skipIf(!serverUrl)('booking domain claims', () => {
     const retired = await advance(old, { type: 'retire' })
     const verified = await advance(await create(owner, name), { type: 'verify' })
     const staged = await rotate(
-      await advance(verified, { type: 'activate', notAfter: await certificateExpiry() }),
+      await advance(verified, {
+        type: 'activate',
+        token: await leaseToken(verified),
+        notAfter: await certificateExpiry(),
+      }),
     )
     const pending = await create(applicant, name)
     const other = await create(await organization(), name)
@@ -305,7 +457,7 @@ describe.skipIf(!serverUrl)('booking domain claims', () => {
           advanceBookingDomain(
             trx,
             { ...expected(staged), organizationId: null, revision: detached.revision },
-            { type: 'release', cleanupComplete: true },
+            { type: 'release' },
           ),
         ),
     ).rejects.toBeInstanceOf(BookingDomainConflict)
@@ -317,5 +469,78 @@ describe.skipIf(!serverUrl)('booking domain claims', () => {
       challenge_digest: null,
     })
     await expect(advance(other, { type: 'verify' })).rejects.toBeInstanceOf(BookingDomainConflict)
+  })
+
+  it('serializes reuse with the detached hold until cleanup and release commit', async () => {
+    const owner = await organization()
+    const name = 'reuse.example.org'
+    const verified = await advance(await create(owner, name), { type: 'verify' })
+    await leaseToken(verified)
+    const quotas = () =>
+      db.selectFrom('booking_domain_quotas').selectAll().orderBy('subject_hash').execute()
+    const before = await quotas()
+    await db.deleteFrom('auth.organization').where('id', '=', owner).execute()
+    const hold = await read(verified.id)
+    if (!hold) throw new Error('Missing hold')
+    expect(hold.organization_id).toBeNull()
+    expect(JSON.stringify([hold, ...(await quotas())])).not.toContain(owner)
+    expect(await quotas()).toEqual(before)
+    expect(
+      await db
+        .selectFrom('booking_domain_issuance')
+        .selectAll()
+        .where('claim_id', '=', hold.id)
+        .execute(),
+    ).toEqual([])
+    // Age the fixture through quarantine. Keep release and cleanup guards enabled.
+    await db.transaction().execute(async (trx) => {
+      await sql`ALTER TABLE booking_domains DISABLE TRIGGER booking_domains_guard`.execute(trx)
+      await sql`UPDATE booking_domains SET retired_at=now()-interval '168 hours', quarantine_until=now()
+         WHERE id=${hold.id}`.execute(trx)
+      await sql`ALTER TABLE booking_domains ENABLE TRIGGER booking_domains_guard`.execute(trx)
+    })
+    await expect(advance(hold, { type: 'release' })).rejects.toBeInstanceOf(BookingDomainConflict)
+    await expect(
+      advance({ ...hold, generation: randomUUID() }, { type: 'cleanup' }),
+    ).rejects.toBeInstanceOf(BookingDomainConflict)
+    const cleaned = await advance(hold, { type: 'cleanup' })
+    await db.transaction().execute(invalidateRestoredBookingDomains)
+    const restored = await read(hold.id)
+    if (!restored) throw new Error('Lost restored hold')
+    expect(restored.cleanup_completed_at).toBeNull()
+    expect(restored.quarantine_until).toEqual(cleaned.quarantine_until)
+    expect(await quotas()).toEqual(before)
+    await expect(advance(cleaned, { type: 'release' })).rejects.toBeInstanceOf(
+      BookingDomainConflict,
+    )
+    const ready = await advance(restored, { type: 'cleanup' })
+    const pending = await create(await organization(), name)
+    // A concurrent verifier must wait on the uncommitted release. Rollback
+    // leaves the old reservation intact, even with a completed cleanup.
+    const release = {
+      id: ready.id,
+      generation: ready.generation,
+      revision: ready.revision,
+      organizationId: null,
+    }
+    const rollback = new Error('roll back release')
+    await expect(
+      db.transaction().execute(async (trx) => {
+        await advanceBookingDomain(trx, release, { type: 'release' })
+        await expect(
+          db.transaction().execute(async (contender) => {
+            await sql`SET LOCAL lock_timeout='150ms'`.execute(contender)
+            await advanceBookingDomain(contender, expected(pending), { type: 'verify' })
+          }),
+        ).rejects.toMatchObject({ code: '55P03' })
+        throw rollback
+      }),
+    ).rejects.toBe(rollback)
+    await expect(advance(pending, { type: 'verify' })).rejects.toBeInstanceOf(BookingDomainConflict)
+    await advance(ready, { type: 'release' })
+    const newOwner = await advance(pending, { type: 'verify' })
+    expect(newOwner.generation).not.toEqual(verified.generation)
+    await expect(advance(ready, { type: 'cleanup' })).rejects.toBeInstanceOf(BookingDomainConflict)
+    expect(await read(newOwner.id)).toEqual(newOwner)
   })
 })
