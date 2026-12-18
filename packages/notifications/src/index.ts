@@ -16,6 +16,7 @@ export { rescheduleRequestExpiryJob } from './reschedule-request.ts'
 // the booking services call inside their transactions to queue those jobs.
 
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { bookingOrigin } from '@hourmere/core/booking-origin'
 import { type InterfaceLanguage, interfaceLanguage } from '@hourmere/core/language'
 import {
   bookingDispatchBlocked,
@@ -426,13 +427,14 @@ export function bookingNotifier(queue: NotificationQueue) {
  * servers nor in Referer; the web app reads it and calls the API with `X-Manage-Token`.
  */
 export function inviteeManageLinks(publicUrl: string, token: string): ManageLinks {
-  const base = `${new URL(publicUrl).origin}/booking#token=${encodeURIComponent(token)}`
+  const base = `${bookingOrigin(publicUrl, 'manage')}/booking#token=${encodeURIComponent(token)}`
   return { details: base, reschedule: `${base}&action=reschedule`, cancel: `${base}&action=cancel` }
 }
 
 /** The booking ID alone locates the page; the server resolves authorized space access. */
 export function hostBookingUrl(publicUrl: string, bookingId: string): string {
-  return new URL(`/app/bookings/${encodeURIComponent(bookingId)}`, publicUrl).href
+  return new URL(`/app/bookings/${encodeURIComponent(bookingId)}`, bookingOrigin(publicUrl, 'host'))
+    .href
 }
 
 const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest()

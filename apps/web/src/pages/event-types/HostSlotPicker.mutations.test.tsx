@@ -621,7 +621,7 @@ describe('host picker production-source protections', () => {
 
   it('detects preview generation without a fresh access check', async () => {
     const before =
-      '      await verifyAccess()\n      if (!current()) return\n      setPreviewSource({ title: event.title, address })'
+      '      await verifyAccess()\n      if (!current()) return\n      const origin = resolveOrigin'
     await detects(before, before.replace('      await verifyAccess()\n', ''), async (code) => {
       server()
       const Picker = component(code)

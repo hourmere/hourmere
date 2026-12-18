@@ -2,6 +2,7 @@ import { useId } from 'react'
 import type { Schemas } from '../../api/client.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import { useMe } from '../../session.tsx'
+import { openBookingUrl, useBookingLinkConfig } from '../booking-links.ts'
 
 export function ManualRebooking({
   booking,
@@ -13,6 +14,7 @@ export function ManualRebooking({
   const { t } = useI18n()
   const me = useMe()
   const headingId = useId()
+  const { main, enabled } = useBookingLinkConfig()
   if (!booking.hosts.some((host) => host.isCurrentMember === false)) return null
   const contextChanged = me.organization.personal || me.organization.id !== expectedOrganizationId
   const publicPath = booking.eventType?.publicBookingPath
@@ -41,7 +43,15 @@ export function ManualRebooking({
         <p role="alert">{t('Your team context changed. Reload before making changes.')}</p>
       ) : publicPath ? (
         <p>
-          <a href={publicPath}>{t('Open public booking page')}</a>
+          <a
+            href={
+              enabled && booking.eventType
+                ? openBookingUrl(main, publicPath, booking.eventType.id)
+                : publicPath
+            }
+          >
+            {t('Open public booking page')}
+          </a>
         </p>
       ) : (
         <>

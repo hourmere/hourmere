@@ -14,6 +14,20 @@ const mainOnly = new Set([
   '/series/manage',
 ])
 
+export function reusableBookingPath(path: string) {
+  return publicBookingPath(path) === path && !mainOnly.has(path) && !path.startsWith('/scim/')
+}
+
+export function activeBookingDomains(db: Db) {
+  return db
+    .selectFrom('booking_domains')
+    .select(['id', 'generation', 'name', 'organization_id'])
+    .where('state', '=', 'active')
+    .where('generation_expires_at', '>', sql<Date>`clock_timestamp()`)
+    .where('proof_expires_at', '>', sql<Date>`clock_timestamp()`)
+    .where('tls_not_after', '>', sql<Date>`clock_timestamp()`)
+}
+
 export interface CustomDomainPage {
   id: string
   organizationId: string
@@ -39,13 +53,7 @@ export async function lookupCustomDomain(
     .setIsolationLevel('repeatable read')
     .setAccessMode('read only')
     .execute(async (trx) => {
-      const active = trx
-        .selectFrom('booking_domains')
-        .select(['id', 'generation', 'name', 'organization_id'])
-        .where('state', '=', 'active')
-        .where('generation_expires_at', '>', sql<Date>`clock_timestamp()`)
-        .where('proof_expires_at', '>', sql<Date>`clock_timestamp()`)
-        .where('tls_not_after', '>', sql<Date>`clock_timestamp()`)
+      const active = activeBookingDomains(trx)
       const claim = await ('name' in binding
         ? active.where('name', '=', binding.name)
         : active.where('id', '=', binding.id).where('generation', '=', binding.generation)
@@ -56,14 +64,7 @@ export async function lookupCustomDomain(
         !(await resolveCustomDomainGrant(trx, policy, claim.organization_id))
       )
         return 421
-      if (
-        !path ||
-        publicBookingPath(path) !== path ||
-        mainOnly.has(path) ||
-        path.startsWith('/scim/')
-      )
-        return 404
-
+      if (!path || !reusableBookingPath(path)) return 404
       const event = await publicBookingTarget(
         trx,
         path,

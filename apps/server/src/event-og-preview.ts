@@ -4,11 +4,13 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import { isPublicTeamSlug, isReservedName } from '@hourmere/core'
+import { bookingOrigin } from '@hourmere/core/booking-origin'
 import { acceptLanguage, type InterfaceLanguage } from '@hourmere/core/language'
 import type { Db } from '@hourmere/db'
 import { getPublicEventOgImage } from '@hourmere/scheduling'
 import type { MiddlewareHandler } from 'hono'
 import { etag } from 'hono/etag'
+import { reusableBookingPath } from './custom-domain-lookup.ts'
 import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH, type OgImageInputs, renderOgImage } from './og-image.ts'
 import { createRateLimiter, PUBLIC_RATE_LIMITS, rateLimit, rateLimitKey } from './rate-limit.ts'
 import { isPublicRoutingContinuationPage } from './routing-form-privacy.ts'
@@ -168,7 +170,13 @@ const imageAlt: Record<InterfaceLanguage, string> = {
 }
 
 /** Adds crawler-visible metadata only to the public event SPA fallback. */
-export function bookingPreviewMetadata(webDist: string, publicUrl: string): MiddlewareHandler {
+export function bookingPreviewMetadata(
+  webDist: string,
+  publicUrl: string,
+  domains?: { db: Db; scimResourcesEnabled: boolean } | undefined,
+): MiddlewareHandler {
+  const main = bookingOrigin(publicUrl, 'canonical')
+  const lookupLimit = createRateLimiter(PUBLIC_RATE_LIMITS.ogImageLookup)
   const indexPath = join(webDist, 'index.html')
   return async (c, next) => {
     const path = new URL(c.req.url).pathname
@@ -190,20 +198,40 @@ export function bookingPreviewMetadata(webDist: string, publicUrl: string): Midd
           : undefined
     if (!address) return next()
 
+    const scope = address.kind === 'team' ? 'team' : 'event'
+    const suffix = `/${address.handle}/${address.slug}`
+    const bookingPath = (scope === 'team' ? '/team' : '') + suffix
+    // With aliases enabled, publish a canonical address only for a currently
+    // listed event. On lookup failure serve the ordinary shell without discovery.
+    if (domains) {
+      if (!reusableBookingPath(bookingPath)) return next()
+      const listed =
+        lookupLimit.hit(rateLimitKey(c.var.clientIp)) === undefined &&
+        (await getPublicEventOgImage(domains.db, address, domains.scimResourcesEnabled).catch(
+          () => undefined,
+        ))
+      if (!listed) {
+        c.header('X-Robots-Tag', 'noindex, nofollow')
+        return next()
+      }
+    }
     const html = await readFile(indexPath, 'utf8').catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return undefined
       throw error
     })
     if (html === undefined) return next()
 
-    const scope = address.kind === 'team' ? 'team' : 'event'
-    const imageUrl = new URL(
-      `${OG_IMAGE_PREFIX}/${scope}/${address.handle}/${address.slug}`,
-      publicUrl,
-    )
+    const imageUrl = new URL(`${OG_IMAGE_PREFIX}/${scope}${suffix}`, main)
+    const canonical = main + bookingPath
     const alt = imageAlt[acceptLanguage(c.req.header('Accept-Language'), 'public')]
     // The URL has a configured origin and only validated ASCII address segments. Alt is fixed copy.
     const tags = [
+      ...(domains
+        ? [
+            `<link rel="canonical" href="${canonical}" />`,
+            `<meta property="og:url" content="${canonical}" />`,
+          ]
+        : []),
       `<meta property="og:image" content="${imageUrl.href}" />`,
       `<meta property="og:image:width" content="${OG_IMAGE_WIDTH}" />`,
       `<meta property="og:image:height" content="${OG_IMAGE_HEIGHT}" />`,

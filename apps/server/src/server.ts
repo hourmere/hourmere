@@ -143,6 +143,7 @@ import { sql } from 'kysely'
 import type { AccountDeletionDeps } from './account-deletion.ts'
 import { accountDeletionMailJob, type DeletionQueue } from './account-deletion-mail.ts'
 import { type AppDeps, createApp } from './app.ts'
+import { bookingLinkOrigin } from './booking-links.ts'
 import { calendarReplySpoolEncryptionKey } from './calendar-reply-spool-codec.ts'
 import { CALENDAR_REPLY_WORKER_JOB, calendarReplyWorkerJob } from './calendar-reply-worker.ts'
 import { type Config, loadConfig } from './config.ts'
@@ -199,6 +200,7 @@ import { analyticsRoutes } from './routes/analytics.ts'
 import { auditLogRoutes } from './routes/audit-log.ts'
 import { availabilityTroubleshootingRoutes } from './routes/availability-troubleshooting.ts'
 import { bookingDomainRoutes } from './routes/booking-domain.ts'
+import { bookingLinkRoutes } from './routes/booking-link.ts'
 import { bookingRoutes } from './routes/bookings.ts'
 import { brandingRoutes } from './routes/branding.ts'
 import { caldavRoutes } from './routes/caldav.ts'
@@ -473,6 +475,7 @@ export function productRoutes({
       ssoCapabilities,
       customRolesEnabled,
     }),
+    bookingLinkRoutes({ db, publicUrl, customDomains }),
     bookingDomainRoutes({ db, publicUrl, customDomains, capabilities: ssoCapabilities }),
     instanceRoutes({
       publicUrl,
@@ -644,6 +647,9 @@ export function productRoutes({
       db,
       publicUrl,
       slotSnippetsEnabled,
+      resolveSlotOrigin:
+        customDomains &&
+        ((target) => bookingLinkOrigin({ db, publicUrl, customDomains }, 'slot', target)),
       automaticMeet,
       automaticZoom,
       microsoftCalendarEnabled,
@@ -736,7 +742,8 @@ export function productTools({
   routingSecret,
   routingBookingReceiptNow,
   smtpConfigured,
-  publicUrl,
+  publicUrl = 'http://localhost',
+  customDomains,
   slotSnippetsEnabled = false,
   hideBookingAttribution,
   teamPublicHomeOrganizationIds,
@@ -775,6 +782,7 @@ export function productTools({
   routingSecret?: string | undefined
   routingBookingReceiptNow?: (() => Temporal.Instant) | undefined
   smtpConfigured?: boolean | undefined
+  customDomains?: CustomDomainPolicy | undefined
   slotSnippetsEnabled?: boolean | undefined
   hideBookingAttribution?: ServiceContext['hideBookingAttribution']
   teamPublicHomeOrganizationIds?: readonly string[] | undefined
@@ -855,6 +863,9 @@ export function productTools({
           db,
           publicUrl,
           slotSnippetsEnabled,
+          resolveSlotOrigin:
+            customDomains &&
+            ((target) => bookingLinkOrigin({ db, publicUrl, customDomains }, 'slot', target)),
           automaticMeet,
           automaticZoom,
           microsoftCalendarEnabled,
@@ -1259,6 +1270,7 @@ export function productionAppOptions({
       tools: productTools({
         db,
         discoverEntitlements,
+        customDomains,
         slotSnippetsEnabled: config.SLOT_SNIPPETS_ENABLED,
         waitlistSecret: config.BETTER_AUTH_SECRET,
         meetingPollSecret: config.BETTER_AUTH_SECRET,

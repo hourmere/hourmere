@@ -13,6 +13,7 @@ import { teamPageAllows } from '../../team-page-permissions.ts'
 import { compileSourceCopy } from '../../test/compile-source-copy.ts'
 import { ME } from '../../test/fake-api.tsx'
 import { eventType } from '../../test/fixtures.ts'
+import { useBookingLink } from '../booking-links.ts'
 import type { EditorReadiness } from './editor-readiness.ts'
 import { type TeamEventReadiness, teamReadinessBlocksSharing } from './event-readiness.ts'
 import type { SavedEventShare } from './SavedEventShare.tsx'
@@ -63,6 +64,7 @@ const common = {
   HostSlotPicker: () => null,
   verifySlotPickerAccess: async () => {},
   ...paths,
+  useBookingLink,
   Link,
   CopyButton,
   isPublicTeamSlug,
@@ -213,6 +215,7 @@ describe('team sharing production-source negative controls', () => {
             ...common,
             me: TEAM,
             profile: null,
+            main: window.location.origin,
             saved: EVENT,
             draft: { ...EVENT, hostUserIds: EVENT.hosts.map((host) => host.userId) },
             shareReadiness: { status: 'ready', item },

@@ -233,6 +233,7 @@ export function PublicLayout({
   wide = false,
   branding,
   hideAttribution,
+  embedBookingPath,
   languageDisabled = false,
   timeDisplay = false,
 }: {
@@ -240,6 +241,7 @@ export function PublicLayout({
   wide?: boolean
   branding?: PublicBrand
   hideAttribution?: boolean
+  embedBookingPath?: string | undefined
   languageDisabled?: boolean
   timeDisplay?: boolean
 }) {
@@ -247,6 +249,7 @@ export function PublicLayout({
   // Interpolate first so Han/Latin boundary spacing also applies around the logo.
   const [beforeBrand, afterBrand] = t('Powered by {0}', { '0': 'Hourmere' }).split('Hourmere')
   const [hostedSignupUrl, setHostedSignupUrl] = useState('https://hourmere.com')
+  const [customDomainsEnabled, setCustomDomainsEnabled] = useState(false)
   const [policyUrls, setPolicyUrls] = useState<{
     privacyPolicyUrl?: string
     termsUrl?: string
@@ -257,6 +260,7 @@ export function PublicLayout({
       ({ data }) => {
         if (!controller.signal.aborted && data) {
           if (data.hostedSignupUrl) setHostedSignupUrl(data.hostedSignupUrl)
+          setCustomDomainsEnabled(data.customDomainsEnabled === true)
           setPolicyUrls({ privacyPolicyUrl: data.privacyPolicyUrl, termsUrl: data.termsUrl })
         }
       },
@@ -280,6 +284,16 @@ export function PublicLayout({
         logo={branding && <BrandLogo branding={branding} />}
         footer={
           <footer className="public-footer">
+            {/* Resolve at click time. Never carry parent parameters or a cached alias. */}
+            {embedded && customDomainsEnabled && embedBookingPath && (
+              <a
+                href={`/booking/open${embedBookingPath}?language=${locale}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {t('Open full booking page')}
+              </a>
+            )}
             {hideAttribution !== true && (
               <a href={hostedSignupUrl} target="_blank" rel="noopener noreferrer">
                 {beforeBrand}

@@ -903,3 +903,85 @@ describe('viewing and sharing the saved event type', () => {
     expect(await within(region).findByText('已复制')).toBeDefined()
   })
 })
+
+describe('current full-page booking links', () => {
+  const main = 'https://main.example'
+  const alias = 'https://meet.customer.example'
+  const resolve = 'GET /api/v1/booking-link'
+  const instance = (enabled: boolean) =>
+    json(200, { publicUrl: main, customDomainsEnabled: enabled })
+
+  it('uses configured main with the switch off, including the personal setup guide', async () => {
+    const user = userEvent.setup()
+    const api = server([eventType()], { 'GET /api/v1/instance': () => instance(false) })
+    renderApp('/app/event-types')
+    const canonical = `${main}/ada/intro-call`
+    await screen.findByText(canonical)
+    expect(screen.getByRole('link', { name: /View booking page/ }).getAttribute('href')).toBe(
+      canonical,
+    )
+    await user.click(screen.getByRole('button', { name: 'Copy link for Intro call' }))
+    expect(await navigator.clipboard.readText()).toBe(canonical)
+    expect(api.to(resolve)).toHaveLength(0)
+  })
+
+  it('refreshes setup and catalogue copies after a downgrade or a failed lookup', async () => {
+    const user = userEvent.setup()
+    const path = '/ada/intro-call'
+    let origin = alias
+    const api = server([eventType()], {
+      'GET /api/v1/instance': () => instance(true),
+      [resolve]: () => (origin ? json(200, { url: origin + path }) : json(503, {})),
+    })
+    renderApp('/app/event-types')
+    await screen.findByText(alias + path)
+    const open = `${main}/booking/open${path}?eventTypeId=${EVENT_TYPE_ID}`
+    expect(screen.getByRole('link', { name: /View booking page/ }).getAttribute('href')).toBe(open)
+    expect(screen.getByRole('link', { name: /\/ada\/intro-call/ }).getAttribute('href')).toBe(open)
+    for (const name of ['Copy booking link', 'Copy link for Intro call']) {
+      const copy = screen.getByRole('button', { name })
+      for (origin of [alias, main, alias, '']) {
+        await user.click(copy)
+        await waitFor(async () =>
+          expect(await navigator.clipboard.readText()).toBe((origin || main) + path),
+        )
+      }
+    }
+    for (const call of api.to(resolve)) {
+      expect(Object.fromEntries(new URL(call.path, main).searchParams)).toEqual({
+        path,
+        eventTypeId: EVENT_TYPE_ID,
+        purpose: 'share',
+      })
+    }
+    expect(screen.getByText(main + path)).toBeDefined()
+  })
+
+  it('keeps team case and the saved slug in the editor and refreshes the selectable fallback', async () => {
+    const user = userEvent.setup()
+    let origin = alias
+    const me = { ...TEAM, organization: { ...TEAM.organization, slug: 'Design-TEAM' } }
+    const path = '/team/Design-TEAM/intro-call'
+    const api = server(
+      [eventType({ ownerUserId: null, organizationId: me.organization.id })],
+      {
+        'GET /api/v1/instance': () => instance(true),
+        [resolve]: () => json(200, { url: origin + path }),
+      },
+      me,
+    )
+    await openExisting()
+    await within(share()).findByText(alias + path)
+    await user.type(screen.getByLabelText('Booking link'), '-draft')
+    const copy = within(share()).getByRole('button', { name: 'Copy booking link' })
+    await user.click(copy)
+    expect(await navigator.clipboard.readText()).toBe(alias + path)
+    origin = main
+    await user.click(copy)
+    await within(share()).findByText(main + path)
+    expect(await navigator.clipboard.readText()).toBe(main + path)
+    for (const call of api.to(resolve)) {
+      expect(new URL(call.path, main).searchParams.get('path')).toBe(path)
+    }
+  })
+})

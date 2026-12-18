@@ -14,6 +14,7 @@ import { teamPageAllows } from '../../team-page-permissions.ts'
 import { compileSourceCopy } from '../../test/compile-source-copy.ts'
 import { fakeApi, json, ME } from '../../test/fake-api.tsx'
 import { eventType } from '../../test/fixtures.ts'
+import { useBookingLink } from '../booking-links.ts'
 import { EventEmbedAction } from './EventEmbedAction.tsx'
 import { type TeamEventReadiness, teamReadinessBlocksSharing } from './event-readiness.ts'
 import type { SavedEventShare } from './SavedEventShare.tsx'
@@ -66,6 +67,7 @@ function copy<T>(source: string, exported: string): T {
   })
   const dependencies = {
     ...paths,
+    useBookingLink,
     EventEmbedAction,
     Link,
     CopyButton,

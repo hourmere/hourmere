@@ -155,7 +155,12 @@ use the event type's reusable public address. See [one-time booking links](/docs
 <script src="https://hourmere.example.com/hourmere-embed.js" defer></script>
 ```
 
-Use your full public booking URL; a team URL works in the same place.
+Use the booking URL on the same origin as the Hourmere script. Mixed origins are rejected.
+Keep both addresses on the main site even when you share a custom booking domain.
+The script, translations and booking frame stay on main. On installations with custom
+domains enabled, **Open full booking page** checks the current domain when clicked.
+Saved widgets keep working if you change or disconnect that domain. The custom domain
+does not grant permission to embed the page.
 For a team, use `https://hourmere.example.com/team/Alpha/intro`. Do not pass an app, sign-in,
 API or manage URL, or a booking URL containing a query or fragment. The widget constructs
 the separate `/embed/…` route with its parent origin and a random correlation identifier.

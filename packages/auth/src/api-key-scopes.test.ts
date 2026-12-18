@@ -69,6 +69,7 @@ const restContract = {
     'GET /api/v1/event-types/{id}',
     'GET /api/v1/me',
     'GET /api/v1/profile',
+    'GET /api/v1/booking-link',
     'GET /api/v1/public/{handle}',
     'GET /api/v1/public/-/routing/{handle}/{slug}',
     'GET /api/v1/public/-/routing/teams/{teamSlug}/{slug}',

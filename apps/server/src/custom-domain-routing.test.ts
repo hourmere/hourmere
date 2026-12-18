@@ -8,13 +8,20 @@ import {
   rotateBookingDomain,
 } from '@hourmere/db/booking-domains'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
+import type { MailMessage } from '@hourmere/mail'
+import { sendBookingNotification } from '@hourmere/notifications'
 import { createFixtures, type Fixtures } from '@hourmere/scheduling/testing'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createApp } from './app.ts'
+import { bookingLinkOrigin } from './booking-links.ts'
 import { loadConfig } from './config.ts'
 import { customDomainPolicy } from './custom-domain-policy.ts'
+import { runTool } from './mcp/tools.ts'
+import { bookingLinkRoutes } from './routes/booking-link.ts'
+import { OpenTimeSnippet } from './routes/open-time-snippets.ts'
 import { publicRoutes } from './routes/public.ts'
 import { APP_CSP } from './security-headers.ts'
+import { productRoutes, productTools } from './server.ts'
 
 const publicUrl = 'https://hourmere.app'
 const edge = '192.0.2.7'
@@ -71,8 +78,9 @@ describe.skipIf(!process.env.DATABASE_URL)('custom booking authorities', () => {
   let app: ReturnType<typeof createApp>
   let ada: Awaited<ReturnType<Fixtures['host']>>
   let demo: string
+  let teamDemo: string
 
-  function server(mode: 'cloud' | 'self-hosted' | 'off' = 'self-hosted') {
+  function policy(mode: 'cloud' | 'self-hosted' | 'off' = 'self-hosted') {
     const config = loadConfig({
       DATABASE_URL: fixture.url,
       PUBLIC_URL: publicUrl,
@@ -86,15 +94,19 @@ describe.skipIf(!process.env.DATABASE_URL)('custom booking authorities', () => {
         FOLLOW_UP_HOST_NOTES_ENABLED: 'false',
       }),
     })
+    return customDomainPolicy(config, false)
+  }
+  function server(mode: 'cloud' | 'self-hosted' | 'off' = 'self-hosted') {
+    const customDomains = policy(mode)
     return createApp({
       publicUrl,
       authHandler,
       checkDb: async () => {},
       resolveCaller: async () => ({ ok: false, error: 'unauthorized', setCookie: [] }),
-      domainRouting: { db, policy: customDomainPolicy(config, false), secret },
+      domainRouting: { db, policy: customDomains, secret },
       trustedProxies: [edge],
       webDist: fileURLToPath(new URL('../../web/', import.meta.url)),
-      routes: [publicRoutes({ db })],
+      routes: [bookingLinkRoutes({ db, publicUrl, customDomains }), publicRoutes({ db })],
       eventOgImageDb: db,
     })
   }
@@ -148,7 +160,7 @@ describe.skipIf(!process.env.DATABASE_URL)('custom booking authorities', () => {
     const acme = await f.organization('Acme')
     await f.member(ada.userId, acme, 'owner')
     demo = await f.eventType(ada.organizationId, ada.userId, { slug: 'demo' })
-    await f.eventType(acme, null, { slug: 'demo', hosts: [{ userId: ada.userId }] })
+    teamDemo = await f.eventType(acme, null, { slug: 'demo', hosts: [{ userId: ada.userId }] })
     await f.eventType(ada.organizationId, ada.userId, { slug: 'disabled', isActive: false })
     await bind(ada.organizationId, personal)
     await bind(acme, team)
@@ -219,12 +231,208 @@ describe.skipIf(!process.env.DATABASE_URL)('custom booking authorities', () => {
     },
   )
 
+  async function share(
+    serverApp: typeof app,
+    path: string,
+    eventTypeId: string,
+    purpose = 'share',
+  ) {
+    const query = new URLSearchParams({ path, eventTypeId, purpose })
+    const response = await serverApp.request(`${publicUrl}/api/v1/booking-link?${query}`, {
+      headers: { 'x-forwarded-host': 'wrong.example.org' },
+    })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toContain('no-store')
+    return response.json()
+  }
+
+  it('pins saved personal and team shares to the actual event and exact case, with a main-only fallback', async () => {
+    const off = server('off')
+    for (const [booking, id, name] of [
+      [path, demo, personal],
+      [teamPath, teamDemo, team],
+    ] as const) {
+      for (const purpose of ['share', 'slot']) {
+        expect(await share(app, booking, id, purpose)).toEqual({ url: `https://${name}${booking}` })
+        expect(await share(off, booking, id, purpose)).toEqual({ url: publicUrl + booking })
+      }
+      const shell = await (await app.request(`${publicUrl}${booking}?start=private`)).text()
+      expect(shell).toContain(`rel="canonical" href="${publicUrl}${booking}"`)
+      expect(shell).toContain(`property="og:url" content="${publicUrl}${booking}"`)
+      expect(shell).not.toContain('start=private')
+      const open = `${publicUrl}/booking/open${booking}?eventTypeId=${id}&next=https://evil.invalid&language=es`
+      expect((await app.request(open)).headers.get('location')).toBe(
+        `https://${name}${booking}?language=es#`,
+      )
+      expect((await off.request(open)).headers.get('location')).toBe(
+        `${publicUrl}${booking}?language=es#`,
+      )
+    }
+    expect(await share(app, teamPath, demo)).toEqual({ url: publicUrl + teamPath })
+    expect(await share(app, path, teamDemo)).toEqual({ url: publicUrl + path })
+    expect(await share(app, '/team/acme/demo', teamDemo)).toEqual({
+      url: `${publicUrl}/team/acme/demo`,
+    })
+    for (const invalid of [
+      '//evil.org/path',
+      '/app/bookings',
+      '/poll/voter',
+      '/route/continue',
+      '/scim/demo',
+      '/ada/demo?token=x',
+      '/ada/%2f',
+    ]) {
+      const query = new URLSearchParams({ path: invalid, eventTypeId: demo, purpose: 'share' })
+      expect((await app.request(`${publicUrl}/api/v1/booking-link?${query}`)).status).toBe(400)
+      const open = await app.request(`${publicUrl}/booking/open${invalid.replace('?', '%3F')}`)
+      expect(open.status).toBe(404)
+      expect(open.headers.has('location')).toBe(false)
+    }
+  })
+
+  it('resolves old widget clicks and both snippet formats afresh after worker uncertainty or DNS loss', async () => {
+    const host = await f.host({ handle: 'proposal', timeZone: 'UTC' })
+    const name = 'meet.proposal.org'
+    const booking = '/proposal/chat'
+    await f.schedule(host.userId, { timeZone: 'UTC' })
+    const eventTypeId = await f.eventType(host.organizationId, host.userId, { slug: 'chat' })
+    const caller = {
+      kind: 'api_key' as const,
+      apiKeyScope: 'read' as const,
+      apiKeyId: randomUUID(),
+      user: { id: host.userId, name: 'Ada', email: 'ada@example.org' },
+      organization: { id: host.organizationId, personal: true, name: 'Ada', slug: 'proposal' },
+    }
+    const options = {
+      db,
+      publicUrl,
+      customDomains: policy('self-hosted'),
+      slotSnippetsEnabled: true,
+    }
+    const api = createApp({
+      publicUrl,
+      authHandler,
+      checkDb: async () => {},
+      resolveCaller: async () => ({ ok: true, principal: caller, setCookie: [] }),
+      routes: productRoutes({ ...options, socialProviders: {}, invitationMailLimits: { secret } }),
+    })
+    const tool = productTools(options).find((t) => t.name === 'generate_open_time_snippet')
+    if (!tool) throw new Error('Missing open time tool')
+    const today = Temporal.Now.plainDateISO('UTC')
+    const day = today.add({ days: 8 - today.dayOfWeek })
+    const input = { eventTypeId, from: `${day}T09:00:00Z`, to: `${day}T10:00:00Z`, count: 1 }
+    const oldWidget = `${publicUrl}/booking/open${booking}?language=zh-CN&parentOrigin=https://evil.test&token=private`
+    const check = async (origin: string) => {
+      const base = origin + booking
+      const response = await app.request(oldWidget)
+      expect(response.status).toBe(302)
+      expect(response.headers.get('cache-control')).toContain('no-store')
+      expect(response.headers.get('referrer-policy')).toBe('no-referrer')
+      expect(response.headers.get('location')).toBe(`${base}?language=zh-CN#`)
+      expect(await share(api, booking, eventTypeId)).toEqual({ url: base })
+      const rest = await api.request('/api/v1/open-time-snippets', {
+        method: 'POST',
+        headers: { authorization: 'Bearer hm_test', 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      })
+      expect(rest.status).toBe(200)
+      const result = OpenTimeSnippet.parse(await rest.json())
+      const link = `${base}?start=${day}T09%3A00%3A00.000Z&durationMinutes=30`
+      expect(result.bookingUrl).toBe(base)
+      expect(result.slots[0]?.url).toBe(link)
+      expect(result.text).toContain(link)
+      expect(result.html).toContain(`href="${link.replace('&', '&amp;')}"`)
+      const mcp = await runTool(tool, input, { caller, rateLimit: () => {} }, () => {})
+      expect(mcp.structuredContent).toEqual(result)
+    }
+    await check(publicUrl)
+    const active = await bind(host.organizationId, name)
+    await check(`https://${name}`)
+    const uncertain = await advance(active, { type: 'unknown' })
+    expect((await custom(name, booking)).status).toBe(200)
+    await check(publicUrl)
+    const verified = await advance(uncertain, { type: 'verify' })
+    await check(`https://${name}`)
+    await advance(verified, { type: 'failed' })
+    await check(publicUrl)
+  })
+
+  it('keeps delivery and calendar identity on main across a worker suspension and cancellation', async () => {
+    const host = await f.host({ handle: 'invite' })
+    const name = 'meet.invite.org'
+    const eventTypeId = await f.eventType(host.organizationId, host.userId, { slug: 'demo' })
+    const active = await bind(host.organizationId, name)
+    const root = await f.booking(
+      host.organizationId,
+      [host.userId],
+      '2031-02-03T09:00Z',
+      '2031-02-03T09:30Z',
+      { eventTypeId },
+    )
+    const sent: MailMessage[] = []
+    const senderEmail = 'calendar@hourmere.app'
+    const deps = {
+      db,
+      publicUrl,
+      secret,
+      now: () => Temporal.Instant.from('2031-02-01T12:00Z'),
+      mailer: {
+        senderEmail,
+        send: async (message: MailMessage) => {
+          sent.push(message)
+        },
+      },
+    }
+    await sendBookingNotification(deps, root, 'confirmed')
+    expect(sent.some((m) => m.text.includes(`${publicUrl}/app/bookings/${root}`))).toBe(true)
+    const text = sent.find((m) => m.to === 'invitee@example.com')?.text
+    for (const action of ['cancel', 'reschedule']) {
+      expect(text).toContain(`${publicUrl}/booking#token=`)
+      expect(text).toContain(`&action=${action}`)
+    }
+    const cancel = (id: string) =>
+      db
+        .updateTable('bookings')
+        .set({ status: 'cancelled', cancelled_at: '2031-02-01T12:00Z' })
+        .where('id', '=', id)
+        .execute()
+    await cancel(root)
+    const moved = await f.booking(
+      host.organizationId,
+      [host.userId],
+      '2031-02-04T09:00Z',
+      '2031-02-04T09:30Z',
+      { eventTypeId },
+    )
+    await db
+      .updateTable('bookings')
+      .set({ rescheduled_from_id: root })
+      .where('id', '=', moved)
+      .execute()
+    await advance(active, { type: 'failed' })
+    await sendBookingNotification(deps, moved, 'rescheduled')
+    await cancel(moved)
+    await sendBookingNotification(deps, moved, 'cancelled')
+    expect(sent).toHaveLength(6)
+    for (const [index, message] of sent.entries()) {
+      const ics = message.attachments?.[0]?.content
+      expect(ics).toContain(`UID:${root}@hourmere`)
+      expect(ics).toContain(`SEQUENCE:${Math.floor(index / 2)}`)
+      expect(ics).toContain(`mailto:${senderEmail}`)
+      expect(ics).not.toMatch(/token=|^URL:/m)
+      expect(JSON.stringify(message)).not.toContain(name)
+    }
+  })
+
   it('allows hidden direct links without discovery metadata', async () => {
     const id = await f.eventType(ada.organizationId, ada.userId, {
       slug: 'hidden',
       title: 'Unlisted title',
     })
     await db.updateTable('event_types').set({ is_hidden: true }).where('id', '=', id).execute()
+    expect(await share(app, '/ada/hidden', id)).toEqual({ url: `https://${personal}/ada/hidden` })
+    const main = await app.request(`${publicUrl}/ada/hidden`)
+    expect(await main.text()).not.toMatch(/canonical|og:image|og:url|Unlisted title/)
     const page = await custom(personal, '/ada/hidden')
     expect(page.headers.get('x-robots-tag')).toContain('noindex')
     const body = await page.text()
@@ -254,9 +462,21 @@ describe.skipIf(!process.env.DATABASE_URL)('custom booking authorities', () => {
   it('blocks main-only and noncanonical paths before auth, API, files and SPA dispatch', async () => {
     authHandler.mockClear()
     const legacy = await f.host({ handle: 'series' })
-    await f.eventType(legacy.organizationId, legacy.userId, { slug: 'manage' })
+    const eventTypeId = await f.eventType(legacy.organizationId, legacy.userId, { slug: 'manage' })
     await bind(legacy.organizationId, 'meet.legacy.org')
     await neutral(await custom('meet.legacy.org', '/series/manage'))
+    const legacyPath = '/series/manage'
+    expect(
+      await bookingLinkOrigin({ db, publicUrl, customDomains: policy() }, 'slot', {
+        path: legacyPath,
+        eventTypeId,
+        organizationId: legacy.organizationId,
+        scimResourcesEnabled: false,
+      }),
+    ).toBe(publicUrl)
+    expect(await (await app.request(publicUrl + legacyPath)).text()).not.toMatch(
+      /canonical|og:image|og:url/,
+    )
     const provisioning = await f.host({ handle: 'scim' })
     await f.eventType(provisioning.organizationId, provisioning.userId, { slug: 'v2' })
     await bind(provisioning.organizationId, 'meet.provisioning.org')
@@ -321,6 +541,10 @@ describe.skipIf(!process.env.DATABASE_URL)('custom booking authorities', () => {
       .where('id', '=', id)
       .execute()
     const paid = '/ada/paid'
+    expect(await share(app, paid, id)).toEqual({ url: publicUrl + paid })
+    expect((await app.request(`${publicUrl}/booking/open${paid}`)).headers.get('location')).toBe(
+      `${publicUrl + paid}#`,
+    )
     for (const method of ['GET', 'HEAD']) {
       const response = await custom(
         personal,
@@ -394,6 +618,9 @@ describe.skipIf(!process.env.DATABASE_URL)('custom booking authorities', () => {
           : "UPDATE booking_domains SET revision=revision+1, tls_checked_at=now()-interval '2 days', tls_not_after=now()-interval '1 day' WHERE id=$1",
         [claim.id],
       )
+      expect(
+        (await app.request(`${publicUrl}/booking/open${target}`)).headers.get('location'),
+      ).toBe(`${publicUrl}${target}#`)
       await neutral(await custom(name, target), 421)
       await neutral(await app.request(src.href))
     },
@@ -470,6 +697,7 @@ describe.skipIf(!process.env.DATABASE_URL)('custom booking authorities', () => {
       "INSERT INTO organization_entitlements (organization_id,plan,overrides) VALUES ($1,'pro','{}')",
       [ada.organizationId],
     )
+    expect(await share(cloud, path, demo)).toEqual({ url: `https://${personal}${path}` })
     const src = frame(await (await visit()).text())
     const set = async (overrides: Record<string, unknown>) =>
       fixture.pool.query(
@@ -477,9 +705,14 @@ describe.skipIf(!process.env.DATABASE_URL)('custom booking authorities', () => {
         [overrides, ada.organizationId],
       )
     await set({ 'domain.custom': false })
+    expect(await share(cloud, path, demo)).toEqual({ url: publicUrl + path })
+    expect((await cloud.request(`${publicUrl}/booking/open${path}`)).headers.get('location')).toBe(
+      `${publicUrl + path}#`,
+    )
     await neutral(await visit(), 421)
     await neutral(await cloud.request(src.href))
     await set({ 'embed.origins': ['https://NOT-CANONICAL.example'] })
+    expect(await share(cloud, path, demo)).toEqual({ url: publicUrl + path })
     await neutral(await visit(), 503)
     await neutral(await cloud.request(src.href), 503)
   })

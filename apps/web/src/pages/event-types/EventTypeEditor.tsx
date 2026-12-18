@@ -32,8 +32,8 @@ import { EVENT_TYPE, RULES } from '../../limits.ts'
 import {
   eventTypePath,
   PATHS,
-  publicPageUrl,
-  publicTeamPageUrl,
+  publicPagePath,
+  publicTeamEventPath,
   TEAM_LINK_SLUG_HINT,
 } from '../../paths.ts'
 import { randomHex } from '../../random.ts'
@@ -41,6 +41,7 @@ import { type Me, useMe, useSession } from '../../session.tsx'
 import { useTeamManagementAccess } from '../../team-management.tsx'
 import { teamPageAllows } from '../../team-page-permissions.ts'
 import { useUnsavedChanges } from '../../unsaved-changes.tsx'
+import { useBookingLinkConfig } from '../booking-links.ts'
 import { MissingRecord } from '../NotFound.tsx'
 import { ConfigurationChecks } from './ConfigurationChecks.tsx'
 import { DurationsEditor } from './DurationsEditor.tsx'
@@ -634,6 +635,7 @@ function EventTypeForm({
     navigate(PATHS.eventTypes, { state: flash(msg('Deleted “{0}”.', { '0': saved.title })) })
   }
 
+  const { main } = useBookingLinkConfig()
   const previewItem = shareReadiness.status === 'ready' ? shareReadiness.item : undefined
   const previewReasons = previewItem && 'reasonCodes' in previewItem ? previewItem.reasonCodes : []
   const slugPreview = bookingLinkPreview(
@@ -648,7 +650,7 @@ function EventTypeForm({
       shareReadiness.status === 'ready' &&
       teamReadinessBlocksSharing(shareReadiness.item),
   )
-  const previewUrl = slugPreview.startsWith(`${window.location.origin}/`) ? slugPreview : null
+  const previewUrl = slugPreview.startsWith('/') ? main + slugPreview : null
   const previewPath = previewUrl ? new URL(previewUrl).pathname : ''
   const previewReadinessMessage: MessageKey | null =
     !me.organization.personal &&
@@ -1793,9 +1795,10 @@ function bookingLinkPreview(
   if (!me.organization.personal && configurationBlocked) return 'Configuration needs attention'
   if (!me.organization.personal && !isPublicTeamSlug(me.organization.slug))
     return TEAM_LINK_SLUG_HINT
-  if (!me.organization.personal) return publicTeamPageUrl(me.organization.slug, slug || 'your-link')
+  if (!me.organization.personal)
+    return publicTeamEventPath(me.organization.slug, slug || 'your-link')
   if (!profile) return 'Choose your handle in Settings to get booking links.'
-  return publicPageUrl(profile.handle, slug || 'your-link')
+  return publicPagePath(profile.handle, slug || 'your-link')
 }
 
 /** A whole number of minutes, with what it amounts to (e.g. "= 1 day 4 h"). */

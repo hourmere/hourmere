@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import { MemoryRouter, Outlet, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Schemas } from '../../api/client.ts'
 import { admin } from '../../i18n/catalogues/zh-CN/admin.ts'
@@ -187,4 +188,27 @@ describe('manual team booking replacement', () => {
       'Your team context changed. Reload before making changes.',
     )
   })
+})
+
+it('opens a fresh public page via main without embedding a previously resolved alias', () => {
+  const main = 'https://main.example'
+  render(
+    <MemoryRouter>
+      <Routes>
+        <Route
+          element={
+            <Outlet context={{ bookingLinks: { publicUrl: main, customDomainsEnabled: true } }} />
+          }
+        >
+          <Route
+            index
+            element={<ManualRebooking booking={booking()} expectedOrganizationId={TEAM_ID} />}
+          />
+        </Route>
+      </Routes>
+    </MemoryRouter>,
+  )
+  expect(screen.getByRole('link').getAttribute('href')).toBe(
+    `${main}/booking/open${PUBLIC_PATH}?eventTypeId=${EVENT_ID}`,
+  )
 })

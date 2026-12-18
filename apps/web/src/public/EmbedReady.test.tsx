@@ -39,6 +39,69 @@ function expectReady(postMessage: ReturnType<typeof vi.fn>, allowEmbedParent: bo
 
 beforeEach(() => window.history.replaceState(null, '', '/'))
 
+describe('full-page links in widgets', () => {
+  it.each([
+    [PERSONAL, PERSONAL_API, 'en', 'Open full booking page'],
+    [TEAM, TEAM_API, 'zh-CN', '打开完整预约页面'],
+  ])(
+    'resolves %s on main at click time without carrying hostile parent data',
+    async (path, endpoint, language, label) => {
+      const postMessage = parent(path)
+      // Legacy widget without a parentRedirect marker, plus untrusted query fields.
+      const address = `${path}${QUERY}&language=${language}&url=https://sold.example&token=private#secret`
+      window.history.replaceState(null, '', address)
+      fakeApi({
+        'GET /api/v1/instance': () => json(200, { customDomainsEnabled: true }),
+        [`GET ${endpoint}`]: () => json(200, EVENT),
+        [`GET ${endpoint}/slots`]: slotsAnswer([]),
+      })
+      renderApp(address)
+      const link = await screen.findByRole('link', { name: label })
+      expect(link.getAttribute('href')).toBe(
+        `/booking/open${path.slice('/embed'.length)}?language=${language}`,
+      )
+      expect(link.getAttribute('target')).toBe('_blank')
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+      expectReady(postMessage, false)
+      for (const [data, origin] of postMessage.mock.calls) {
+        expect(origin).toBe('https://parent.example')
+        expect(Object.keys(data).sort()).toEqual(
+          data.type === 'hourmere:ready'
+            ? ['allowEmbedParent', 'id', 'type']
+            : ['height', 'id', 'type'],
+        )
+      }
+    },
+  )
+
+  it.each([false, true])(
+    'keeps the existing widget when disabled or paid (paid %s)',
+    async (paid) => {
+      parent(PERSONAL)
+      fakeApi({
+        'GET /api/v1/instance': () =>
+          json(200, { customDomainsEnabled: paid, termsUrl: 'https://terms.example' }),
+        [`GET ${PERSONAL_API}`]: () =>
+          json(200, {
+            ...EVENT,
+            ...(paid && {
+              payment: { currency: 'usd', prices: [{ durationMinutes: 30, amountMinor: 500 }] },
+            }),
+          }),
+        [`GET ${PERSONAL_API}/slots`]: slotsAnswer([]),
+      })
+      renderApp(`${PERSONAL}${QUERY}`)
+      await screen.findByRole('heading', { name: 'Intro call' })
+      await screen.findByRole('link', { name: 'Terms of service' })
+      expect(screen.queryByRole('link', { name: 'Open full booking page' })).toBeNull()
+      if (paid)
+        expect(
+          screen.getByRole('link', { name: 'Open booking page to pay' }).getAttribute('href'),
+        ).toBe('/ada/intro')
+    },
+  )
+})
+
 describe('readiness for every embedded route outcome', () => {
   it('enumerates the two supported embed routes and the explicit one-time refusal', () => {
     const embedRoutes = appRoutes
