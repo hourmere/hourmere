@@ -411,6 +411,39 @@ clears proofs and observations and preserves an existing quarantine deadline.
 Release deletes the row. For a held name it requires both seven days of
 quarantine and confirmation of cleanup for that exact generation.
 
+### Booking domain operations
+
+Migration `0221_booking_domain_operations.sql` keeps custom traffic disabled.
+Use the following storage operations from `@hourmere/db/booking-domains`.
+
+- `consumeBookingDomainQuota` charges all applicable [challenge, manual check
+  or issuance windows](custom-domains.md#capacity-and-abuse-controls) in one
+  transaction. Each window starts with its first charge on the database clock.
+  A denial rolls back the whole charge. Replicas must use the same secret,
+  canonical subjects and ACME account. Only purpose-specific HMACs, counts and
+  times persist in `booking_domain_quotas`. Purge does not reset these budgets.
+  `purgeExpiredBookingDomainQuotas` removes up to 1,000 expired rows per call.
+- `acquireBookingDomainIssuance` takes the organization and claim locks and
+  charges the initial issuance budgets for a verified name. A busy or throttled
+  claim returns null. Active certificate loads and renewals leave those budgets
+  untouched. The caller checks the grant, supplies the registrable domain and
+  enforces separate renewal capacity. The random token in `booking_domain_issuance`
+  is tied to one claim, generation and revision. It expires after five minutes
+  or earlier at proof or certificate expiry. Pass it to the `activate` action
+  on success or `closeBookingDomainIssuance` on failure. Never refund a failure.
+- After reconciling certificate storage, record `cleanup` with
+  `advanceBookingDomain` for the exact retiring version. Only the completion
+  timestamp is added to the hold. Use the returned revision for `release`
+  once quarantine ends. The same unique name index covers detached holds
+  until release commits. An unfinished cleanup keeps the name unavailable.
+- Offline deletion exclusion replay calls `invalidateRestoredBookingDomains`
+  after validating the complete receipt selection, before any purge. It
+  discards pending attempts and issuance leases, suspends surviving bindings,
+  clears proof, TLS and cleanup evidence and preserves quarantine deadlines
+  and quotas. For a restore without deletion exclusions, run the same storage
+  function in an offline transaction before startup. Reconcile cleanup again
+  and require fresh verification before resuming service.
+
 ### Organization branding
 
 Migration `0063_organization_branding.sql` adds `organization_branding`, keyed by organization, with nullable

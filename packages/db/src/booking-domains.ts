@@ -1,5 +1,11 @@
 import { type Selectable, sql, type Transaction } from 'kysely'
-import type { BookingDomains, DB } from './tables.ts'
+import { consumeBookingDomainQuota } from './booking-domain-quotas.ts'
+import type { BookingDomainIssuance, BookingDomains, DB } from './tables.ts'
+
+export {
+  consumeBookingDomainQuota,
+  purgeExpiredBookingDomainQuotas,
+} from './booking-domain-quotas.ts'
 
 type Trx = Transaction<DB>
 type Claim = Selectable<BookingDomains>
@@ -8,8 +14,8 @@ type Version = { id: string; revision: number; generation: string }
 type Expected = Version & { organizationId: string }
 type Action =
   | { type: 'verify' | 'promote' | 'unknown' | 'failed' | 'suspend' | 'retire' }
-  | { type: 'activate'; notAfter: Date }
-  | { type: 'release'; cleanupComplete?: true }
+  | { type: 'activate'; notAfter: Date; token: string }
+  | { type: 'cleanup' | 'release' }
 
 export class BookingDomainConflict extends Error {
   constructor() {
@@ -55,13 +61,17 @@ async function lockOrganization(trx: Trx, organizationId: string) {
   if (frozen) throw new BookingDomainConflict()
 }
 
-async function lockClaim(trx: Trx, expected: Expected) {
-  await lockOrganization(trx, expected.organizationId)
+async function lockClaim(trx: Trx, expected: Version & { organizationId: string | null }) {
+  if (expected.organizationId !== null) await lockOrganization(trx, expected.organizationId)
   return requireClaim(
     await trx
       .selectFrom('booking_domains')
       .selectAll()
-      .where('organization_id', '=', expected.organizationId)
+      .where(
+        'organization_id',
+        expected.organizationId === null ? 'is' : '=',
+        expected.organizationId,
+      )
       .where('id', '=', expected.id)
       .where('generation', '=', expected.generation)
       .where('revision', '=', expected.revision)
@@ -140,29 +150,14 @@ export async function advanceBookingDomain(
   expected: Expected | (Version & { organizationId: null }),
   action: Action,
 ) {
-  // Only exact, completed cleanup can touch a detached hold. There is no
-  // remaining tenant root to lock. DELETE checks the version under its row lock.
-  if (expected.organizationId === null) {
-    if (action.type !== 'release' || !action.cleanupComplete) throw new BookingDomainConflict()
-    return requireClaim(
-      await trx
-        .deleteFrom('booking_domains')
-        .where('organization_id', 'is', null)
-        .where('state', '=', 'retiring')
-        .where('id', '=', expected.id)
-        .where('generation', '=', expected.generation)
-        .where('revision', '=', expected.revision)
-        .where('quarantine_until', '<=', now)
-        .returningAll()
-        .executeTakeFirst(),
-    )
-  }
+  if (expected.organizationId === null && action.type !== 'cleanup' && action.type !== 'release')
+    throw new BookingDomainConflict()
   const claim = await lockClaim(trx, expected)
   const { id, state } = claim
   if (action.type === 'release') {
     const remove = trx.deleteFrom('booking_domains').where('id', '=', id)
     if (state === 'pending') return remove.returningAll().executeTakeFirstOrThrow()
-    if (state !== 'retiring' || !action.cleanupComplete) throw new BookingDomainConflict()
+    if (state !== 'retiring' || !claim.cleanup_completed_at) throw new BookingDomainConflict()
     return requireClaim(
       await remove.where('quarantine_until', '<=', now).returningAll().executeTakeFirst(),
     )
@@ -174,6 +169,18 @@ export async function advanceBookingDomain(
   const serving = state === 'active' || state === 'verified'
   const check = { last_checked_at: now, last_check_outcome: action.type }
   switch (action.type) {
+    case 'cleanup':
+      if (state !== 'retiring' || claim.cleanup_completed_at) throw new BookingDomainConflict()
+      update = update.set({
+        cleanup_completed_at: now,
+        next_check_at: sql<Date>`quarantine_until`,
+        challenge_digest: null,
+        proof_expires_at: null,
+        generation_expires_at: null,
+        tls_checked_at: null,
+        tls_not_after: null,
+      })
+      break
     case 'verify':
     case 'promote': {
       const promote = action.type === 'promote'
@@ -217,6 +224,18 @@ export async function advanceBookingDomain(
       if (state === 'active') update = update.where('tls_not_after', '>', now)
       update = update
         .where('proof_expires_at', '>', now)
+        .where((eb) =>
+          eb.exists(
+            eb
+              .selectFrom('booking_domain_issuance')
+              .select('claim_id')
+              .where('claim_id', '=', id)
+              .where('generation', '=', claim.generation)
+              .where('revision', '=', claim.revision)
+              .where('token', '=', action.token)
+              .where('expires_at', '>', now),
+          ),
+        )
         .where(sql<boolean>`${action.notAfter}::timestamptz > ${now}`)
         .set({
           state: 'active',
@@ -265,4 +284,95 @@ export async function advanceBookingDomain(
       break
   }
   return requireClaim(await update.returningAll().executeTakeFirst().catch(conflict))
+}
+
+/** The caller rechecks the grant under the organization lock and supplies
+ * the public-suffix result for the canonical name. Active certificate loads
+ * and renewals do not spend the initial issuance budget. */
+export async function acquireBookingDomainIssuance(
+  trx: Trx,
+  expected: Expected,
+  budget: { secret: string; account: string; registrableDomain: string },
+) {
+  const claim = await lockClaim(trx, expected)
+  if (
+    (claim.state !== 'verified' && claim.state !== 'active') ||
+    claim.last_check_outcome !== 'positive' ||
+    !claim.name.endsWith(`.${budget.registrableDomain}`)
+  )
+    throw new BookingDomainConflict()
+
+  await trx
+    .deleteFrom('booking_domain_issuance')
+    .where('claim_id', '=', claim.id)
+    .where((eb) =>
+      eb.or([
+        eb('expires_at', '<=', now),
+        eb('generation', '!=', claim.generation),
+        eb('revision', '!=', claim.revision),
+      ]),
+    )
+    .execute()
+  const busy = await trx
+    .selectFrom('booking_domain_issuance')
+    .select('claim_id')
+    .where('claim_id', '=', claim.id)
+    .executeTakeFirst()
+  if (busy) return null
+  if (
+    claim.state === 'verified' &&
+    !(await consumeBookingDomainQuota(trx, budget.secret, {
+      type: 'issuance',
+      account: budget.account,
+      registrableDomain: budget.registrableDomain,
+      name: claim.name,
+    }))
+  )
+    return null
+
+  // Re-evaluate after waiting for quota locks. A conflict rolls back debits.
+  const { rows } = await sql<Selectable<BookingDomainIssuance>>`
+    INSERT INTO booking_domain_issuance (claim_id, generation, revision, expires_at)
+    SELECT id, generation, revision,
+      least(statement_timestamp() + interval '5 minutes', proof_expires_at, tls_not_after)
+    FROM booking_domains WHERE id = ${claim.id} AND proof_expires_at > statement_timestamp()
+      AND (state <> 'active' OR tls_not_after > statement_timestamp())
+    RETURNING *
+  `.execute(trx)
+  if (!rows[0]) throw new BookingDomainConflict()
+  return rows[0]
+}
+
+/** Close a failed attempt without refunding the budget or cancelling its successor. */
+export async function closeBookingDomainIssuance(trx: Trx, expected: Expected, token: string) {
+  const claim = await lockClaim(trx, expected)
+  const result = await trx
+    .deleteFrom('booking_domain_issuance')
+    .where('claim_id', '=', claim.id)
+    .where('generation', '=', claim.generation)
+    .where('revision', '=', claim.revision)
+    .where('token', '=', token)
+    .where('expires_at', '>', now)
+    .executeTakeFirst()
+  if (!result.numDeletedRows) throw new BookingDomainConflict()
+}
+
+/** Offline only, before resuming service. Keep rate limits and the original
+ * hold deadlines. A restored cleanup receipt cannot attest to current keys. */
+export async function invalidateRestoredBookingDomains(trx: Trx) {
+  await trx.deleteFrom('booking_domain_issuance').execute()
+  await trx.deleteFrom('booking_domains').where('state', '=', 'pending').execute()
+  await sql`
+    UPDATE booking_domains SET revision = revision + 1,
+      state = CASE WHEN state = 'retiring' THEN state ELSE 'suspended' END,
+      suspended_at = CASE WHEN state <> 'retiring' THEN coalesce(suspended_at, statement_timestamp()) END,
+      next_check_at = statement_timestamp(),
+      staged_generation = NULL, staged_digest = NULL, staged_expires_at = NULL,
+      challenge_digest = NULL, proof_expires_at = NULL, generation_expires_at = NULL,
+      last_checked_at = NULL, last_check_outcome = NULL,
+      tls_checked_at = NULL, tls_not_after = NULL, cleanup_completed_at = NULL
+    WHERE state IN ('active','verified') OR staged_generation IS NOT NULL
+      OR challenge_digest IS NOT NULL OR last_checked_at IS NOT NULL
+      OR cleanup_completed_at IS NOT NULL
+  `.execute(trx)
 }
