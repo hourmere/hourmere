@@ -1,5 +1,11 @@
 import type { Db } from '@hourmere/db'
+import { cloudEnabled } from '@hourmere/db/entitlements'
 import { brandEmail, type Mailer, type MailMessage } from '@hourmere/mail'
+
+/** Apply the sending worker's deployment policy, even for previously queued notes and reasons. */
+export function inviteeBookingProse(db: Db, text: string | null) {
+  return cloudEnabled(db) ? null : text
+}
 
 /** Protect the address before taking membership locks or writing a receipt. */
 export function lockVerifiedHostAddress(db: Db, identity: { id: string; email: string }) {

@@ -635,8 +635,9 @@ volumes. Store the backup outside the checkout:
 
 The chained commands stop on failure, and the subshell leaves your operator shell open.
 The final line prints the backup directory after a successful restart. Check that the
-backup succeeded before continuing. For plain mode, stop only `app` and
-omit the two proxy-copy commands. A dump exports one database, not cluster roles. Keep
+backup succeeded before continuing. In plain mode, keep the separate worker
+stop above. Replace `docker compose stop app proxy` with `docker compose stop app`
+and omit both proxy-copy commands. A dump exports one database, not cluster roles. Keep
 successful copies encrypted off-host, set a retention schedule (for example, seven daily
 and four weekly copies), monitor backup failures and periodically test a restore. PostgreSQL
 volumes are persistent storage, not a backup.
@@ -661,12 +662,25 @@ and select a **new, unused** project name so Compose creates a fresh database vo
 the restore project's database. Before even this database-only start, choose a free ingress
 subnet and change all three proxy network settings: Compose can create the declared
 networks even when only `db` is targeted. The example below uses `172.30.63.0/28`; confirm
-that it does not overlap any host, Docker or VPN network before using it:
+that it does not overlap any host, Docker or VPN network before using it.
+
+Prepare the commands **before running the block**. The rewrite drops custom
+overlays. Adjust its `END` line to include your private recovery overlay after
+the selected files. In plain mode remove `:docker-compose.proxy.yml` there,
+omit the proxy network settings and select a free host port. Use a private
+parent directory. A checkout created under `umask 077` can leave the image’s
+unprivileged user unable to read source files. The clone and checkout below use `022`
+only for public source. Keep secrets and backups private.
+
+中文：非代理模式备份也要先停止独立的 `worker`，再停止 `app`。恢复前先修改下方
+命令，使用全新的项目名和卷。在 `END` 行重新追加私有恢复配置，非代理模式还要
+移除代理配置并选择空闲端口。请在私有父目录中操作，仅检出公开源码时使用
+`umask 022`，以免镜像内的非特权用户无法读取源码。密钥和备份仍须限制访问。
 
 ```sh
-git clone https://github.com/hourmere/hourmere.git hourmere-restore
+(umask 022 && git clone https://github.com/hourmere/hourmere.git hourmere-restore)
 cd hourmere-restore
-git checkout --detach "$(cat "$backup_dir/commit")"
+(umask 022 && git checkout --detach "$(cat "$backup_dir/commit")")
 install -m 600 "$backup_dir/Caddyfile" Caddyfile
 install -m 600 "$backup_dir/.env" .env
 umask 077
@@ -690,7 +704,7 @@ PROXY_DYNAMIC_RANGE=172.30.63.8/29
 EOF
 chmod 600 "$env_update"
 mv "$env_update" .env
-unset COMPOSE_FILE
+unset COMPOSE_FILE COMPOSE_PROJECT_NAME APP_IMAGE
 docker compose up -d --wait db
 docker compose exec -T db \
   pg_restore -U hourmere -d hourmere --exit-on-error --single-transaction < "$backup_dir/hourmere.dump"
@@ -725,7 +739,7 @@ command:
 
 ```sh
 (
-  unset COMPOSE_FILE &&
+  unset COMPOSE_FILE COMPOSE_PROJECT_NAME APP_IMAGE &&
   compose_services=$(docker compose config --services) &&
   { printf '%s\n' "$compose_services" | grep -qx worker ||
     { echo "Worker service is missing; check COMPOSE_FILE before continuing."; exit 1; }; } &&
@@ -758,7 +772,9 @@ see the [deletion operator guide](https://github.com/hourmere/hourmere/blob/main
 enabled, verify the current exclusion inventory independently of the restored
 dump. A backup taken before a request can contain both the account and queued
 work. Restore PostgreSQL and its pg-boss queues together. Never replace the
-inventory with one from the date of the backup.
+inventory with one from the date of the backup. Reconcile requests and
+cancellations since the snapshot separately. Pending requests may have no
+exclusion yet. Keep services offline if any change is unaccounted for.
 
 Before rollout, provision a durable shared directory outside database backups
 and deployment checkouts. Restrict it to the service UID (mode 0700). Mount
@@ -775,11 +791,19 @@ Compare the files with the independently secured list of issued exclusions.
 Investigate any discrepancy, unreadable entry or unexpected empty inventory
 before proceeding. With entries present, use a reviewed server image containing
 migration 0217 or later and the deployment's deletion-enabled configuration.
-Build the restore image first if using source. Run only these one-off commands
-in a private terminal against the isolated restore.
+For a drill, use a private copy of the current inventory. Mount it read-write
+on `app` as well as any separate `worker`. The one-off replay runs as `app`
+even when that service normally only serves the web UI. Keep the original
+`PUBLIC_URL` for replay and choose a free host `PORT` in plain mode.
+
+From the isolated checkout, use a private terminal with no exported deployment
+settings overriding its `.env`. For source installs, run
+`unset COMPOSE_FILE COMPOSE_PROJECT_NAME APP_IMAGE && docker compose build app`
+first. Check that only the database and isolated test infrastructure are
+running. Stop if the build, migration or replay fails.
 
 ```sh
-unset COMPOSE_FILE
+unset COMPOSE_FILE COMPOSE_PROJECT_NAME APP_IMAGE &&
 docker compose run --rm --no-deps app npm run db:migrate &&
 docker compose run --rm --no-deps app node apps/server/src/deletion-replay-cli.ts
 ```
@@ -795,7 +819,31 @@ and provider outcomes separately before reopening. Replayed cancellations can
 reconstruct a refund with a different provider key. The command places affected
 requested refunds in the failed state for manual reconciliation. Verify the
 merchant, original charge and refund history before any further payment action.
-Replay is safe to repeat.
+
+Repeat replay before restarting services. Require the same verified count
+and check that deleted accounts, teams, bookings and their queued jobs are
+absent. In a drill, keep an unrelated booking and a due notification as a
+control. After the checks pass, start the isolated services and confirm that
+only the control reaches the test inbox.
+
+A pre-request dump has no record of later cancellation deliveries. Replay
+reconstructs the cancellations without sending mail. `inspect` can count
+these unconfirmed deliveries in `failedCancellationNotices`. Check the
+original delivery records before considering any resend.
+
+中文：恢复时保持网站、入口和所有任务进程离线。演练使用最新排除清单的私有副本，
+与独立保存的回执逐项核对。待处理的请求可能还没有排除记录，须另行核对备份后
+的所有请求和撤销操作。无法核实时保持离线。将目录以读写方式挂载到 `app` 和独立的
+`worker`，重放命令使用 `app`。保留原来的密钥和 `PUBLIC_URL`，非代理模式另选
+空闲的宿主机端口。在隔离目录中确认 shell 环境没有覆盖恢复项目的 `.env`。
+源码部署先清除`COMPOSE_FILE`、`COMPOSE_PROJECT_NAME` 和 `APP_IMAGE`，再运行 `docker compose build app`。
+迁移成功后才可重放，在隐藏提示中逐个输入完整回执。任一步骤失败均不得启动服务。
+
+重放两次，确认两次退出码均为 0，核验数量均与清单相符，已删除的账户、团队、
+预约及关联任务均不存在。演练时保留一笔无关预约和已到期的通知，启动隔离服务后
+确认测试邮箱只收到对照邮件。删除请求前的备份缺少后续投递记录，重放只重建取消
+操作，不发邮件。`failedCancellationNotices` 可能包含这些无法确认的投递，
+请先核对原始投递记录，避免重复发送。
 
 Keep the existing rotation (seven daily and four weekly copies on Cloud).
 Inventory actual dump, snapshot, replica, archive and point-in-time recovery
@@ -812,7 +860,7 @@ After verification, create the proxy container and copy its saved state into the
 new volumes before starting it.
 
 ```sh
-unset COMPOSE_FILE
+unset COMPOSE_FILE COMPOSE_PROJECT_NAME APP_IMAGE
 docker compose build
 docker compose create proxy
 docker compose cp "$backup_dir/caddy-data/." proxy:/data

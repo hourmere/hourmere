@@ -14,6 +14,7 @@ import { seriesConfirmationDeadline } from '@hourmere/scheduling/series-confirma
 import { sql } from 'kysely'
 import { z } from 'zod'
 import {
+  inviteeBookingProse,
   lockBookingHostMembership,
   lockVerifiedHostAddress,
   sendAndRecordBookingEmail,
@@ -710,10 +711,7 @@ async function deliverSeriesNotification(
   const data = await loadNotificationData(deps.db, operation.root_booking_id)
   const booker = data?.attendees.find((a) => a.isBooker)
   if (!data || !booker) return 'skipped'
-  const details = {
-    ...seriesMailDetails(data, booker, deps.publicUrl),
-    cancelReason: operation.cancel_reason,
-  }
+  const details = seriesMailDetails(data, booker, deps.publicUrl)
   const affected = new Set(action.kind === 'cancellation' ? operation.affected_occurrence_ids : [])
   await prepareSeriesOrganizers(deps, action, booker.locale, clock(), affected)
   const recipients: Recipient[] = [
@@ -734,7 +732,13 @@ async function deliverSeriesNotification(
           operation.root_booking_id,
           recipient,
           providerCopyHost(data, recipient),
-          details,
+          {
+            ...details,
+            cancelReason:
+              recipient.role === 'host'
+                ? operation.cancel_reason
+                : inviteeBookingProse(deps.db, operation.cancel_reason),
+          },
           affected,
           clock,
           signal,

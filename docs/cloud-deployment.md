@@ -26,6 +26,14 @@ Empty means unset or the empty string. Startup also requires the database master
 switch `custom_role_master_policy.enabled` to be false and rejects the in-process
 `customRolesEnabled` test option. Custom role management and renewal stay disabled.
 
+On every Cloud plan, workers omit reschedule-request notes and cancellation
+reasons from both plain-text and HTML email to bookers and guests, regardless
+of template settings. This applies at dispatch, including queued and retried
+mail, replacement requests, individual occurrences, series cancellations,
+team bulk cancellations and departure handoffs. The actions, stored details,
+authorized in-app views, host copies, meeting times, calendar updates and
+recipient rules stay the same. Self-hosted mail is unchanged.
+
 ## Workflow template editor
 
 Stop old writers and workers. Apply migration `0222` with both host text switches

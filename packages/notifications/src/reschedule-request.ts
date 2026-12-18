@@ -4,6 +4,7 @@ import { rescheduleRequestEmail } from '@hourmere/mail'
 import type { BookingNotifier } from '@hourmere/scheduling'
 import { sql } from 'kysely'
 import { z } from 'zod'
+import { inviteeBookingProse } from './booking-email-send.ts'
 import {
   hostBookingUrl,
   inviteeManageLinks,
@@ -103,7 +104,7 @@ export async function sendRescheduleRequestNotification(
           {
             expired,
             expiresAt: Temporal.Instant.fromEpochMilliseconds(row.expires_at.getTime()),
-            hostNote: row.note ?? undefined,
+            hostNote: inviteeBookingProse(deps.db, row.note) ?? undefined,
             bookingUrl: hostBookingUrl(deps.publicUrl, notice.bookingId),
           },
         ),
