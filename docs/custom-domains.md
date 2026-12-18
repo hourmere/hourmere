@@ -191,6 +191,46 @@ from tenant input. A custom reverse proxy must provide the same boundaries.
   managed certificates with eligible bindings independently of HTTP traffic.
   See [on-demand TLS and issuer fallback](https://caddyserver.com/docs/automatic-https#on-demand-tls).
 
+### Private TLS service in the web process
+
+The application side of TLS approval is implemented and **off by default**.
+Keep it off until verification, edge isolation and the rollout checks are in
+place. This service does not enable custom HTTP routing or change discovery.
+
+* Only `CUSTOM_DOMAINS_ENABLED=true` on the `web` or `all` role starts the
+  listener and probe queue. Restart all web processes after switch changes.
+  Use an HTTPS `PUBLIC_URL` and the distinct canonical ingress hostname in
+  `CUSTOM_DOMAINS_TARGET`. Add other operator zones, including admin domains,
+  to comma-separated `CUSTOM_DOMAINS_RESERVED_ZONES`. Main, ingress and the
+  configured sender domain are excluded automatically.
+* Bind `CUSTOM_DOMAINS_ASK_ADDRESS` to one private or loopback address on the
+  isolated ingress network. `CUSTOM_DOMAINS_ASK_PORT` defaults to 9081.
+  `CUSTOM_DOMAINS_PROXY_IP` is both the sole permitted socket peer and the
+  fixed private or loopback destination for TLS probes on port 443. Never
+  publish the listener. Cross-host operation requires a separate authenticated
+  mTLS transport. The public app always refuses the approval path.
+* The private listener accepts only the raw GET target shown above, folds
+  ASCII case and rejects extra parameters, escapes and trailing dots. It
+  allows eight simultaneous lookups with a 500 ms response deadline and a
+  separate database pool. It caches only misses, up to 1,024 for 200 ms.
+  No handshake creates a claim, buys a window or initiates a network check.
+* The queue polls verified names and due active certificates separately.
+  After seeing verification it lets previous misses expire across replicas,
+  checks the grant under the organization lock and reserves a window before
+  probing. Share the same authentication secret for purpose-separated quota
+  hashes and use a single ACME account across replicas. Multiple asks during
+  one initial window share its charge. An eligible verified name without a
+  live window receives 429. Active certificate loads need fresh proof, grant
+  and certificate validity but spend no initial budget.
+* A successful pinned handshake must present a trusted chain with an exact
+  DNS SAN. Before publishing, the queue checks the current grant and matches
+  the policy revision, claim version and window token. Failed attempts close
+  the window without refunds. Generation-scoped audit events enforce a shared
+  five-to-six-minute retry delay. Active probes become due after 23 hours.
+  Monitor aggregate 14-day warnings and 7-day errors every 12 hours, including
+  the last known expiry when a probe fails. These observations cannot count
+  actual CA orders or replace edge monitoring of issuer errors and retry hints.
+
 ### Capacity and abuse controls
 
 Use durable quotas across replicas. Initial operator defaults are five challenges
