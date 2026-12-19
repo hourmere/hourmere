@@ -18,67 +18,151 @@ export interface CalendarReplySpoolClaim {
   deliveryKey: Buffer
   receivedAt: Date
   attemptCount: number
+  generation: string
 }
 
 const MAX_ATTEMPTS = 5
 const FIRST_RETRY_MS = 60_000
 
+/** Every role observes the same generation until a disabled startup revokes it. */
+export function setCalendarReplyEnablement(db: Db, enabled: true): Promise<string>
+export function setCalendarReplyEnablement(db: Db, enabled: boolean): Promise<string | null>
+export function setCalendarReplyEnablement(db: Db, enabled: boolean): Promise<string | null> {
+  return db.transaction().execute(async (trx) => {
+    // FOR UPDATE also conflicts with the worker's KEY SHARE through RSVP commit.
+    const current = await trx
+      .selectFrom('calendar_reply_enablement')
+      .select('generation')
+      .where('singleton', '=', true)
+      .forUpdate()
+      .executeTakeFirstOrThrow()
+    if (enabled === (current.generation !== null)) return current.generation
+    const updated = await trx
+      .updateTable('calendar_reply_enablement')
+      .set({ generation: enabled ? sql<string>`gen_random_uuid()` : null })
+      .where('singleton', '=', true)
+      .returning('generation')
+      .executeTakeFirstOrThrow()
+    return updated.generation
+  })
+}
+
 interface CalendarReplyReceipt {
   deliveryKey: Buffer
   receivedAt: Date
+  generation: string
   outcome: 202 | 400
   encryptedPayload: Buffer | null
+  maxPendingRows: number
+  maxPendingBytes: number
 }
 
-/** Spool and return the first authenticated outcome for this delivery in the replay window. */
-export async function recordCalendarReplyReceipt(
+/** Admit once per delivery ID. Backpressure never consumes the adapter's retry key. */
+export function recordCalendarReplyReceipt(
   db: Db,
-  { deliveryKey, receivedAt, outcome, encryptedPayload }: CalendarReplyReceipt,
-): Promise<202 | 400> {
-  // RETURNING observes the winning row even for overlapping deliveries. Keep the original
-  // receipt time and payload on a replay, including a payload already erased by processing.
-  const result = await sql<{ outcome: 202 | 400 }>`
-    INSERT INTO calendar_reply_spool
-      (delivery_key, received_at, expires_at, outcome, encrypted_payload, next_attempt_at)
-    VALUES (${deliveryKey}, ${receivedAt}, ${receivedAt}::timestamptz + interval '24 hours',
-      ${outcome}, ${encryptedPayload}, ${encryptedPayload === null ? null : receivedAt})
-    ON CONFLICT (delivery_key) DO UPDATE SET
-      received_at = CASE WHEN calendar_reply_spool.expires_at <= excluded.received_at
-        THEN excluded.received_at ELSE calendar_reply_spool.received_at END,
-      expires_at = CASE WHEN calendar_reply_spool.expires_at <= excluded.received_at
-        THEN excluded.expires_at ELSE calendar_reply_spool.expires_at END,
-      outcome = CASE WHEN calendar_reply_spool.expires_at <= excluded.received_at
-        THEN excluded.outcome ELSE calendar_reply_spool.outcome END,
-      encrypted_payload = CASE WHEN calendar_reply_spool.expires_at <= excluded.received_at
-        THEN excluded.encrypted_payload ELSE calendar_reply_spool.encrypted_payload END,
-      next_attempt_at = CASE WHEN calendar_reply_spool.expires_at <= excluded.received_at
-        THEN excluded.next_attempt_at ELSE calendar_reply_spool.next_attempt_at END,
-      attempt_count = CASE WHEN calendar_reply_spool.expires_at <= excluded.received_at
-        THEN 0 ELSE calendar_reply_spool.attempt_count END,
-      processing_outcome = CASE WHEN calendar_reply_spool.expires_at <= excluded.received_at
-        THEN NULL ELSE calendar_reply_spool.processing_outcome END,
-      failure_reason = CASE WHEN calendar_reply_spool.expires_at <= excluded.received_at
-        THEN NULL ELSE calendar_reply_spool.failure_reason END
-    RETURNING outcome
-  `.execute(db)
-  const receipt = result.rows[0]
-  if (!receipt) throw new Error('Calendar reply receipt missing after persistence')
-  return receipt.outcome
+  {
+    deliveryKey,
+    receivedAt,
+    generation,
+    outcome,
+    encryptedPayload,
+    maxPendingRows,
+    maxPendingBytes,
+  }: CalendarReplyReceipt,
+): Promise<202 | 400 | 503> {
+  return db
+    .transaction()
+    .setIsolationLevel('read committed')
+    .execute(async (trx) => {
+      await sql`SET LOCAL lock_timeout = '2s'; SET LOCAL transaction_timeout = '10s'`.execute(trx)
+      // Serialize admission across replicas, independently of workers' KEY SHARE locks.
+      // The following reads need a fresh READ COMMITTED snapshot after any wait.
+      const active = await trx
+        .selectFrom('calendar_reply_enablement')
+        .select('generation')
+        .where('singleton', '=', true)
+        .forNoKeyUpdate()
+        .executeTakeFirstOrThrow()
+      if (active.generation !== generation) return 503
+
+      const replay = await trx
+        .selectFrom('calendar_reply_spool')
+        .select('outcome')
+        .where('delivery_key', '=', deliveryKey)
+        .where('expires_at', '>', receivedAt)
+        .executeTakeFirst()
+      if (replay) return replay.outcome === 202 ? 202 : 400
+
+      if (encryptedPayload) {
+        // Include claimed and delayed retries. The partial dispatch index excludes
+        // terminal receipts. An expired key being replaced consumes no extra slot.
+        const usage = await trx
+          .selectFrom('calendar_reply_spool')
+          .select([
+            sql<string>`count(*)`.as('pending'),
+            sql<string>`coalesce(sum(octet_length(encrypted_payload)), 0)`.as('bytes'),
+          ])
+          .where('next_attempt_at', 'is not', null)
+          .where('delivery_key', '!=', deliveryKey)
+          .executeTakeFirstOrThrow()
+        if (
+          Number(usage.pending) >= maxPendingRows ||
+          Number(usage.bytes) + encryptedPayload.length > maxPendingBytes
+        )
+          return 503
+      }
+
+      const receipt = {
+        received_at: receivedAt,
+        expires_at: new Date(receivedAt.getTime() + 86_400_000),
+        outcome,
+        encrypted_payload: encryptedPayload,
+        enablement_generation: encryptedPayload ? generation : null,
+        next_attempt_at: encryptedPayload ? receivedAt : null,
+        attempt_count: 0,
+        processing_outcome: outcome === 202 && !encryptedPayload ? 'ineligible' : null,
+        failure_reason: null,
+      }
+      await trx
+        .insertInto('calendar_reply_spool')
+        .values({ delivery_key: deliveryKey, ...receipt })
+        .onConflict((conflict) =>
+          conflict.column('delivery_key').doUpdateSet((eb) => ({
+            ...receipt,
+            encrypted_payload: eb.ref('excluded.encrypted_payload'),
+          })),
+        )
+        .execute()
+      return outcome
+    })
+}
+
+function lockActiveGeneration(db: Db, generation: string) {
+  return db
+    .selectFrom('calendar_reply_enablement')
+    .select('generation')
+    .where('singleton', '=', true)
+    .where('generation', '=', generation)
+    .forKeyShare()
+    .executeTakeFirst()
 }
 
 /** Reserve one due attempt durably, so a lost connection or crashed worker consumes its budget. */
 export function claimCalendarReplySpool(
   db: Db,
   now: Date,
+  generation: string,
 ): Promise<CalendarReplySpoolClaim | null | undefined> {
   return db.transaction().execute(async (trx) => {
     await sql`SET LOCAL lock_timeout = '2s'; SET LOCAL transaction_timeout = '10s'`.execute(trx)
+    if (!(await lockActiveGeneration(trx, generation))) return undefined
     const due = await trx
       .selectFrom('calendar_reply_spool')
       .select([
         'delivery_key as deliveryKey',
         'received_at as receivedAt',
         'attempt_count as attemptCount',
+        'enablement_generation as receiptGeneration',
       ])
       .where('next_attempt_at', '<=', now)
       .where('expires_at', '>', now)
@@ -89,9 +173,19 @@ export function claimCalendarReplySpool(
       .skipLocked()
       .executeTakeFirst()
     if (!due) return undefined
+    const claim = {
+      deliveryKey: due.deliveryKey,
+      receivedAt: due.receivedAt,
+      attemptCount: due.attemptCount,
+      generation,
+    }
+    if (due.receiptGeneration !== generation) {
+      await finishCalendarReplySpool(trx, claim, { outcome: 'ineligible' })
+      return null
+    }
     if (due.attemptCount === MAX_ATTEMPTS) {
       // The last worker lost its claim before it could finish or record failure.
-      await finishCalendarReplySpool(trx, due, { outcome: 'failed', reason: 'retry_exhausted' })
+      await finishCalendarReplySpool(trx, claim, { outcome: 'failed', reason: 'retry_exhausted' })
       return null
     }
     const delay = FIRST_RETRY_MS * 2 ** Math.min(due.attemptCount, MAX_ATTEMPTS - 2)
@@ -101,12 +195,14 @@ export function claimCalendarReplySpool(
       .where('delivery_key', '=', due.deliveryKey)
       .set({ attempt_count: attemptCount, next_attempt_at: new Date(now.getTime() + delay) })
       .executeTakeFirstOrThrow()
-    return { ...due, attemptCount }
+    return { ...claim, attemptCount }
   })
 }
 
 /** Hold the receipt lock until dedupe, the RSVP write and terminal erasure commit together. */
-export function lockCalendarReplySpool(db: Db, claim: CalendarReplySpoolClaim, now: Date) {
+export async function lockCalendarReplySpool(db: Db, claim: CalendarReplySpoolClaim, now: Date) {
+  // Disable can commit between reservation and processing. Fence that gap before decryption.
+  if (!(await lockActiveGeneration(db, claim.generation))) return undefined
   return db
     .selectFrom('calendar_reply_spool')
     .select('encrypted_payload')

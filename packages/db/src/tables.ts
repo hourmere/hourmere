@@ -703,9 +703,15 @@ export interface CalendarReplyDedupe {
   expires_at: Timestamp;
 }
 
+export interface CalendarReplyEnablement {
+  generation: string | null;
+  singleton: boolean;
+}
+
 export interface CalendarReplySpool {
   attempt_count: Generated<number>;
   delivery_key: Buffer;
+  enablement_generation: string | null;
   encrypted_payload: Buffer | null;
   expires_at: Timestamp;
   failure_reason: string | null;
@@ -2486,6 +2492,7 @@ export interface DB {
   calendar_microsoft_changes: CalendarMicrosoftChanges;
   calendar_oauth_states: CalendarOauthStates;
   calendar_reply_dedupe: CalendarReplyDedupe;
+  calendar_reply_enablement: CalendarReplyEnablement;
   calendar_reply_spool: CalendarReplySpool;
   calendars: Calendars;
   conference_connections: ConferenceConnections;

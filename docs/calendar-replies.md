@@ -122,17 +122,35 @@ outcome for a replayed ID.
 
 Enforce `CALENDAR_REPLY_MAX_BYTES` (default 1 MiB) while streaming and limit all custom
 headers to 8 KiB in total. Check signature, size and recipient domain before parsing the
-mail. Durably spool the encrypted bytes and the receipt, then return `202` for every
-authenticated delivery that passes transport checks, including those with no match.
-Use `401` for failed transport authentication, `413` for an oversize body and `400` for
-invalid transport fields, including a recipient domain mismatch.
-The failure limit allows 120 `400`, `401` or `413` responses per client IP per minute.
-Set `TRUSTED_PROXIES` for the reverse proxies that supply the client IP. Once an IP
-reaches the limit, all further deliveries from it, including authenticated deliveries,
-receive `429` with `Retry-After` before the server reads the body. Adapters treat `429`
-as a temporary failure (SMTP 4xx or pipe exit 75), so the sending MTA retries the mail.
-Transient store failures return `503`. The signature proves which adapter delivered the
-bytes. Attendee authorization is a separate check.
+mail. Match the signed envelope local part case-insensitively against the configured
+prefix, a literal `+` and exactly 26 characters from `[a-z2-7]`. Other valid mailboxes
+on the reply domain get a terminal `ineligible` receipt without storing the envelope or
+body. Return the same empty JSON object and `202` as for a durably spooled reply.
+This check never looks up a booking or tests whether the token exists.
+
+For a matching shape, count stored ciphertext bytes including the envelope, base64
+encoding and encryption overhead. Count all pending rows, including claims and delayed
+retries, until erasure or cleanup. If the new message would exceed either limit,
+return `503` without recording its delivery ID. Existing receipts still replay their
+first response at capacity. Allow room for at least one maximum-size message plus overhead.
+
+Use `401` for failed authentication, `413` for an oversize body and `400` for invalid
+transport fields, including a recipient domain mismatch. After 120 unverified failures
+per client IP per minute, further unverified failures receive `429` with `Retry-After`.
+Set `TRUSTED_PROXIES` for proxies that supply the client IP. Apply the limiter after
+bounded HMAC verification so a shared egress IP cannot block a signed delivery or
+turn a verified permanent rejection into a retry. Header and streaming body limits
+still apply first. The signature authenticates the adapter. Attendee authorization
+is a separate check. Treat `429` and `503` (including transient store failures) as
+temporary failures so the MTA retries (SMTP 4xx or pipe exit 75).
+
+中文：通过传输校验后，入口按不区分大小写的方式检查收件地址前缀、加号和 26 位
+`[a-z2-7]` 令牌。域内其他合法地址也返回 `202`，只记录 `ineligible`，不保存信封或正文。
+`CALENDAR_REPLY_MAX_PENDING_ROWS` 默认 2000 条，`CALENDAR_REPLY_MAX_PENDING_BYTES`
+默认 134217728 字节（128 MiB），两者均为正整数。按密文实际大小计入信封、Base64
+和加密开销，包含处理中及等待重试的邮件。超过任一上限返回 `503`，不占用投递 ID。
+已有回执仍返回首次结果。同一 IP 每分钟超过 120 次未通过验证的失败后，仅后续未通过验证的
+失败返回 `429`。签名有效的投递照常处理。收到 `429` 或 `503` 时应让邮件服务器重试。
 
 **Optional pull adapter.** Resend's signed `email.received` event can trigger authenticated
 retrieval of the original message and receiver-computed authentication results. Cap webhook
@@ -243,6 +261,8 @@ Email Routing，把全收规则或支持子地址的 `rsvp` 规则指向对应 W
 | `CALENDAR_REPLY_INGRESS_SECRET` and `CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS` | Current ingress secret and optional previous secret for rotation. Each must use 32–1024 printable ASCII characters without whitespace. The two values must differ. |
 | `CALENDAR_REPLY_TRUSTED_AUTHSERV_ID` | Trusted receiving boundary's Authentication-Results authserv-id. |
 | `CALENDAR_REPLY_MAX_BYTES` | Maximum raw request body in bytes. Defaults to 1048576, also the hard ceiling. |
+| `CALENDAR_REPLY_MAX_PENDING_ROWS` | Maximum pending messages across the instance. Positive integer, default 2000. |
+| `CALENDAR_REPLY_MAX_PENDING_BYTES` | Maximum total encrypted payload bytes across the instance. Positive integer, default 134217728 (128 MiB). |
 | `CALENDAR_REPLY_RSVP_TRUE` | Later, only after real-client acceptance. |
 
 Startup fails if the feature is enabled without SMTP, the domain, the current ingress secret
@@ -252,6 +272,26 @@ Rotating `BETTER_AUTH_SECRET` makes up to 24 hours of in-flight spool rows unrea
 The same secret protects staged and pinned organizers for the life of each eligible
 booking. Replacing it makes those existing organizer values unreadable, so the app
 cannot use them for later sends, including updates and cancellations.
+
+### Enablement and migration 0223
+
+Use the same settings on all web and worker replicas. Every role applies its flag at
+startup. An enabled restart keeps the current generation. Starting with the flag off
+revokes it in the database, and enabling again creates a fresh generation. Stale web
+processes return `503` and stale workers cannot claim or apply mail. Restart all roles
+when changing the flag. Editing an environment file alone does not apply it.
+
+Before upgrading, pause forwarding and drain any mail you need processed. Stop old
+workers before switching versions. Receipts from before migration 0223 have no
+generation. Like mail from a previous generation, they become `ineligible` when next
+due, without decryption, dedupe, RSVP changes or host notices. The adapter must handle
+any mail it holds outside Hourmere separately.
+
+中文：所有应用和 worker 使用相同配置，修改开关后重启全部实例。保持启用时重启沿用原代次，
+以关闭配置启动会撤销当前代次，再次开启会生成新代次。旧实例无法继续入队或处理邮件。
+升级前暂停转发，先处理完需要保留的邮件，再停止旧版 worker。迁移 0223 之前没有代次的邮件
+与旧代次邮件一样，到期领取时标记为 `ineligible` 并清除密文，不解密、不写入回复、不通知主持人。
+适配器在系统外暂存的邮件由运营者另行处理。
 
 ### Upgrading across migration 0214
 
@@ -410,8 +450,9 @@ before sequence comparison. Store errors propagate to the caller for retry.
 
 ### Background processing and receipts
 
-When enabled, the worker checks due spool receipts every minute and claims up to
-20 per run, skipping rows another worker has locked. Each claim reserves an
+When enabled, the worker runs every minute. It claims one due receipt at a time,
+skipping locked rows, until none are available or 45 seconds have elapsed on a
+monotonic clock. It finishes an attempt already in progress. Each eligible claim reserves an
 attempt before processing. A database error, lock timeout or `issuance_pending`
 leaves the receipt due again after 1, 2, 4 or 8 minutes. The fifth failed attempt
 records `failed` with `retry_exhausted`. An unreadable encrypted payload records
@@ -427,7 +468,8 @@ delivery ID returns the original transport response and cannot restore erased ma
 during the 24-hour replay window. When processing is disabled, the hourly expiry
 sweep still removes old receipts.
 
-中文：启用后，后台每分钟领取最多 20 条到期的暂存记录，每封邮件最多尝试五次。
+中文：启用后，后台每分钟运行一次，在 45 秒内逐条领取到期记录，暂时跳过锁定的记录。
+队列为空时提前结束，已领取的任务可以完成。每封邮件最多尝试五次。
 相同正文和签名收件地址的重投会标记为重复，比较收件地址时忽略大小写。处理进入终态后
 立即删除加密原文，只保留不含地址或令牌的结果和固定失败原因。关闭处理后，每小时仍会
 清理超过 24 小时的记录。

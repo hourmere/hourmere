@@ -27,6 +27,7 @@ export {
   finishCalendarReplySpool,
   lockCalendarReplySpool,
   recordCalendarReplyReceipt,
+  setCalendarReplyEnablement,
 } from './calendar-reply-spool.ts'
 export { bookingDispatchBlocked } from './deletion-dispatch.ts'
 export { hostMailCorrelation } from './host-mail-feedback.ts'

@@ -1,8 +1,8 @@
-import { createHash, createHmac } from 'node:crypto'
+import { createHash, createHmac, randomUUID } from 'node:crypto'
 import { decryptCredential } from '@hourmere/calendars'
-import { createDb, type Db } from '@hourmere/db'
+import { createDb, type Db, setCalendarReplyEnablement } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import emailWorker from '../../../../tools/calendar-reply-email-worker/src/index.ts'
 import { createApp } from '../app.ts'
 import { CALENDAR_REPLIES_PATH, type CalendarReplyIngressDeps } from './calendar-replies.ts'
@@ -13,7 +13,7 @@ const previousSecret = 'synthetic-previous-calendar-ingress-key'
 const encryptionKey = Buffer.alloc(32, 19)
 const time = Date.parse('2026-12-11T12:00:00Z')
 const timestamp = String(time / 1000)
-const mailbox = 'rsvp+opaque-token@Replies.Example.test'
+const mailbox = 'Rsvp+ABCDEFGHIJKLMNOPQRST234567@Replies.Example.test'
 const raw = Buffer.concat([
   Buffer.from('To: unrelated@other.test\r\nAuthentication-Results: untrusted; dmarc=pass\r\n\r\n'),
   Buffer.from([0, 255, 128, 10, 13]),
@@ -91,10 +91,16 @@ it('returns the fixed 404 when disabled, before rejecting an oversized request',
 describe.skipIf(!databaseUrl)('calendar replies adapter transport', () => {
   let database: TestDatabase
   let db: Db
+  let generation: string
 
   beforeAll(async () => {
     database = await createTestDatabase(databaseUrl as string)
     db = createDb(database.pool)
+    generation = await setCalendarReplyEnablement(db, true)
+  })
+
+  beforeEach(async () => {
+    await db.deleteFrom('calendar_reply_spool').execute()
   })
 
   afterAll(async () => {
@@ -107,10 +113,14 @@ describe.skipIf(!databaseUrl)('calendar replies adapter transport', () => {
       trustedProxies: ['192.0.2.1'],
       calendarReplyIngress: {
         db,
+        generation,
         domain: 'replies.example.test',
+        localPart: 'rsvp',
         secret: currentSecret,
         previousSecret,
         maxBytes: cap,
+        maxPendingRows: 100,
+        maxPendingBytes: 10 * cap,
         encryptionKey,
         now: () => time,
         ...overrides,
@@ -233,6 +243,79 @@ describe.skipIf(!databaseUrl)('calendar replies adapter transport', () => {
     expect(first).toMatchObject({ outcome: 400, encrypted_payload: null })
     await expectResponse(await post(app(), signedHeaders(id)), 400, { error: 'invalid_request' })
     expect(await receipt(id)).toEqual(first)
+  })
+
+  it.each([
+    'support',
+    'rsvp+abcdefghijklmnopqrst234567',
+    'book.me+abcdefghijklmnopqrst23456',
+    'book.me+abcdefghijklmnopqrst234567a',
+    'book.me+abcdefghijklmnopqrst234568',
+    '"book.me+abcdefghijklmnopqrst234567"',
+  ])('acknowledges %s without retaining mail or scheduling work', async (local) => {
+    const server = app({ localPart: 'Book.Me' })
+    const id = 'junk-alias'
+    const headers = signedHeaders(id, { to: `${local}@replies.example.test` })
+    await expectResponse(await post(server, headers), 202, {})
+    const first = await receipt(id)
+    expect(first).toMatchObject({
+      outcome: 202,
+      processing_outcome: 'ineligible',
+      encrypted_payload: null,
+      next_attempt_at: null,
+      attempt_count: 0,
+    })
+    const to = mailbox.replace('Rsvp', 'BOOK.me')
+    await expectResponse(await post(server, signedHeaders(id, { to })), 202, {})
+    expect(await receipt(id)).toEqual(first)
+    await expectResponse(await post(server, signedHeaders('valid-alias', { to })), 202, {})
+    expect((await receipt('valid-alias'))?.encrypted_payload).toBeInstanceOf(Buffer)
+  })
+
+  it('admits only one contender for the last row and keeps replays and junk out of quota', async () => {
+    const server = app({ maxPendingRows: 1 })
+    const [left, right] = await Promise.all([
+      post(server, signedHeaders('left')),
+      post(server, signedHeaders('right')),
+    ])
+    const accepted = left.status === 202 ? 'left' : 'right'
+    const deferred = left.status === 202 ? 'right' : 'left'
+    await expectResponse(left.status === 202 ? left : right, 202, {})
+    await expectResponse(left.status === 202 ? right : left, 503, { error: 'service_unavailable' })
+    expect(await receipt(deferred)).toBeUndefined()
+    const first = await receipt(accepted)
+    expect(first?.encrypted_payload).toBeInstanceOf(Buffer)
+    await expectResponse(await post(server, signedHeaders(accepted)), 202, {})
+    expect(await receipt(accepted)).toEqual(first)
+    await expectResponse(
+      await post(server, signedHeaders('junk', { to: 'other@replies.example.test' })),
+      202,
+      {},
+    )
+    expect(await receipt('junk')).toMatchObject({ processing_outcome: 'ineligible' })
+    await expectResponse(await post(app({ maxPendingRows: 2 }), signedHeaders(deferred)), 202, {})
+  })
+
+  it('counts encrypted payload bytes and admits a retry exactly at capacity', async () => {
+    await expectResponse(await post(app(), signedHeaders('first')), 202, {})
+    const payload = (await receipt('first'))?.encrypted_payload
+    if (!payload) throw new Error('Missing first delivery')
+    const limit = 2 * payload.length
+    const headers = signedHeaders('next')
+    await expectResponse(await post(app({ maxPendingBytes: limit - 1 }), headers), 503, {
+      error: 'service_unavailable',
+    })
+    expect(await receipt('next')).toBeUndefined()
+    await expectResponse(await post(app({ maxPendingBytes: limit }), headers), 202, {})
+    expect((await receipt('next'))?.encrypted_payload?.length).toBe(payload.length)
+  })
+
+  it('returns a retryable error for a stale ingress generation without recording a delivery', async () => {
+    const id = 'stale-generation'
+    await expectResponse(await post(app({ generation: randomUUID() }), signedHeaders(id)), 503, {
+      error: 'service_unavailable',
+    })
+    expect(await receipt(id)).toBeUndefined()
   })
 
   it('requires one envelope recipient, a sender field, the media type and a bounded delivery ID', async () => {
@@ -392,13 +475,31 @@ describe.skipIf(!databaseUrl)('calendar replies adapter transport', () => {
       controller.close()
     })
     const body = new ReadableStream<Uint8Array>({ pull }, { highWaterMark: 0 })
-    const refusedStream = await fromClient(signedHeaders(id), body)
+    const refusedStream = await fromClient(unauthorized, body)
     expect(pull).not.toHaveBeenCalled()
     await expectResponse(refusedStream, 429, { error: 'rate_limited' })
     expect(refusedStream.headers.get('Retry-After')).toBe('60')
     expect((await fromClient(unauthorized, raw, '203.0.113.12')).status).toBe(401)
     expect((await fromClient(unauthorized, raw, '203.0.113.12', '203.0.113.11')).status).toBe(429)
+    expect((await fromClient(signedHeaders(id, { secret: 'wrong' }))).status).toBe(429)
+    const hugeHeaders = signedHeaders(id)
+    hugeHeaders.set('Hourmere-Envelope-Test', 'x'.repeat(8192))
+    expect((await fromClient(hugeHeaders)).status).toBe(429)
+    expect((await fromClient(signedHeaders(id, { body: oversized }), oversized)).status).toBe(429)
     expect(await receipt(id)).toBeUndefined()
+    await expectResponse(await fromClient(signedHeaders(id)), 202, {})
+    expect((await receipt(id))?.encrypted_payload).toBeInstanceOf(Buffer)
+    await expectResponse(
+      await fromClient(signedHeaders('rotating', { secret: previousSecret })),
+      202,
+      {},
+    )
+    const rejected = signedHeaders('wrong-domain-limited', { to: 'someone@other.test' })
+    await expectResponse(await fromClient(rejected), 400, { error: 'invalid_request' })
+    await expectResponse(await fromClient(signedHeaders('wrong-domain-limited')), 400, {
+      error: 'invalid_request',
+    })
+    expect((await fromClient(unauthorized)).status).toBe(429)
     now += 60_000
     await expectResponse(await fromClient(signedHeaders(id)), 202, {})
     expect((await fromClient(unauthorized)).status).toBe(401)

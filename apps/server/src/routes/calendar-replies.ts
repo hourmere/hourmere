@@ -8,6 +8,7 @@ import {
   calendarReplyCanonical,
   calendarReplyHeaderLimit,
 } from '@hourmere/mail/calendar-reply-transport'
+import { parseCalendarReplyAlias } from '@hourmere/scheduling/calendar-replies'
 import type { MiddlewareHandler } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { apiBodyLimit, routeBodyLimit } from '../body-limit.ts'
@@ -103,10 +104,14 @@ function transientStoreError(error: unknown): boolean {
 
 export interface CalendarReplyIngressDeps {
   db: Db
+  generation: string
   domain: string
+  localPart: string
   secret: string
   previousSecret?: string | undefined
   maxBytes: number
+  maxPendingRows: number
+  maxPendingBytes: number
   encryptionKey: Buffer
   now?: () => number
 }
@@ -133,23 +138,18 @@ export function mountCalendarReplies(
   app.post(
     CALENDAR_REPLIES_PATH,
     resolveClientIp,
-    async (c, next) => {
-      const key = rateLimitKey(c.var.clientIp)
-      const wait = failures.peek(key)
-      if (wait !== undefined) {
-        c.header('Retry-After', String(wait))
-        return c.json({ error: 'rate_limited' }, 429)
-      }
-
+    createMiddleware<{ Variables: { adapterVerified?: boolean } }>(async (c, next) => {
+      // Shared adapter egress must not block signed deliveries. Apply the failure
+      // limit only after the bounded transport checks, including streamed 413s.
       await next()
-      // Observe the final outcome, including 413 from the streaming body limit.
+      if (c.var.adapterVerified) return
       const status = c.res.status
       if (status !== 400 && status !== 401 && status !== 413) return
-      const retryAfter = failures.hit(key)
+      const retryAfter = failures.hit(rateLimitKey(c.var.clientIp))
       if (retryAfter === undefined) return
       c.header('Retry-After', String(retryAfter))
       c.res = c.json({ error: 'rate_limited' }, 429)
-    },
+    }),
     checkCustomHeaders,
     routeBodyLimit(Math.min(deps.maxBytes, CALENDAR_REPLY_MAX_BODY_BYTES)),
     apiBodyLimit(),
@@ -205,25 +205,31 @@ export function mountCalendarReplies(
       const previousMatch = previousSecret !== undefined && matches(previousSecret)
       if (!currentMatch && !previousMatch) return c.json({ error: 'unauthorized' }, 401)
 
+      c.set('adapterVerified', true)
       const validEnvelope =
         mailboxDomain(envelopeTo) === domain &&
         (envelopeFrom === '' || mailboxDomain(envelopeFrom) !== undefined)
       // Both secrets authenticate the same adapter during rotation. Keep one replay namespace.
       const deliveryKey = createHash('sha256').update(deliveryId).digest()
-      const encryptedPayload = validEnvelope
-        ? encryptCredential(
-            encryptionKey,
-            calendarReplySpoolAad(deliveryKey),
-            JSON.stringify({ envelopeTo, envelopeFrom, bodyBase64: body.toString('base64') }),
-          )
-        : null
+      const encryptedPayload =
+        validEnvelope && parseCalendarReplyAlias(envelopeTo, deps)
+          ? encryptCredential(
+              encryptionKey,
+              calendarReplySpoolAad(deliveryKey),
+              JSON.stringify({ envelopeTo, envelopeFrom, bodyBase64: body.toString('base64') }),
+            )
+          : null
       try {
         const outcome = await recordCalendarReplyReceipt(db, {
           deliveryKey,
           receivedAt,
+          generation: deps.generation,
           outcome: validEnvelope ? 202 : 400,
           encryptedPayload,
+          maxPendingRows: deps.maxPendingRows,
+          maxPendingBytes: deps.maxPendingBytes,
         })
+        if (outcome === 503) return c.json({ error: 'service_unavailable' }, 503)
         return outcome === 202 ? c.json({}, 202) : c.json({ error: 'invalid_request' }, 400)
       } catch (error) {
         console.error('Calendar reply ingress persistence failed')

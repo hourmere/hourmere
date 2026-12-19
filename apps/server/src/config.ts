@@ -104,6 +104,18 @@ const mailSuppressionAdminToken = optional(
 
 export const CALENDAR_REPLY_MAX_BODY_BYTES = 1024 * 1024
 
+const calendarReplyLimit = (name: string, fallback: number) =>
+  optional(
+    z
+      .string()
+      .regex(/^\d+$/, `${name} must be a positive whole number`)
+      .transform(Number)
+      .refine(
+        (value) => Number.isSafeInteger(value) && value > 0,
+        `${name} must be a positive safe integer`,
+      ),
+  ).transform((value) => value ?? fallback)
+
 const calendarReplySecret = (name: string) =>
   optional(
     z.string().regex(/^[\x21-\x7e]{32,1024}$/, {
@@ -402,6 +414,11 @@ const schema = z
             ),
         ),
     ).transform((value) => value ?? CALENDAR_REPLY_MAX_BODY_BYTES),
+    CALENDAR_REPLY_MAX_PENDING_ROWS: calendarReplyLimit('CALENDAR_REPLY_MAX_PENDING_ROWS', 2000),
+    CALENDAR_REPLY_MAX_PENDING_BYTES: calendarReplyLimit(
+      'CALENDAR_REPLY_MAX_PENDING_BYTES',
+      128 * 1024 * 1024,
+    ),
     // Reserved until real-client acceptance.
     CALENDAR_REPLY_RSVP_TRUE: calendarReplyFlag('CALENDAR_REPLY_RSVP_TRUE'),
     RECURRING_BOOKINGS_ENABLED: optional(

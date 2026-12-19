@@ -2289,7 +2289,7 @@ the shorter mail-send budget windows are unchanged.
 ## Calendar reply ingress
 
 Migration 0212 stores an opaque delivery key, first receipt time and transport outcome
-in `calendar_reply_spool`. Accepted deliveries also store the signed envelope and exact
+in `calendar_reply_spool`. Pending deliveries also store the signed envelope and exact
 mail bytes together under the application encryption key. The first outcome and receipt
 time are reused for 24 elapsed hours, including concurrent retries. `expires_at` bounds
 the replay window and indexes the rows the scheduled notification cleanup hard-deletes
@@ -2306,8 +2306,18 @@ result. The terminal update
 clears `encrypted_payload` and `next_attempt_at` in the same transaction as any
 semantic dedupe, RSVP writes and any host notice enqueue.
 
-中文：日历回复入口默认关闭。通过传输校验的邮件会加密入库，投递 ID 的首次结果
-在 24 小时内复用。入口签名密钥轮换不影响去重。定时通知清理任务会分批永久删除
+Migration 0223 adds a singleton `calendar_reply_enablement` row and a nullable
+`calendar_reply_spool.enablement_generation`. Enabled processes share a UUID until
+a disabled startup clears it. Admission locks the singleton with `FOR NO KEY UPDATE`
+before checking replay, pending row count and ciphertext bytes. The worker holds
+`FOR KEY SHARE` on the active generation during claim and again through processing
+commit. A flag change takes `FOR UPDATE` and waits for those transactions. Old or
+missing generations become terminal `ineligible` without opening the payload.
+
+中文：日历回复入口默认关闭。不符合别名格式的域内合法地址仅记录终态。符合格式的邮件加密入库，
+超过容量时返回 503 且不写入回执。迁移 0223 使用单行表管理启用代次，将代次随密文写入。
+关闭后重新启用时，旧代次及无代次的邮件不再生效。投递 ID 的首次结果在 24 小时内复用。
+入口签名密钥轮换不影响去重。定时通知清理任务会分批永久删除
 过期暂存记录，即使入口已关闭。后台保留重试进度，并在处理进入终态时删除加密原文，
 仅记录结果代码和固定失败原因。
 

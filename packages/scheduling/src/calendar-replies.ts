@@ -36,17 +36,8 @@ export type CalendarReplyOutcome =
 
 const dotAtom = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/i
 
-/**
- * Process one verified, decrypted delivery. The caller owns ingress verification and
- * receipt-generation enablement. Outcomes contain no mail data.
- */
-export async function processCalendarReply(
-  db: Db,
-  delivery: CalendarReplyDelivery,
-  route: CalendarReplyRoute,
-  captureTransition?: CaptureCalendarReplyTransition,
-): Promise<CalendarReplyOutcome> {
-  const { raw, envelopeRecipient, trustedAuthservId, receivedAt } = delivery
+/** Validate the signed envelope shape without looking up a booking or parsing mail. */
+export function parseCalendarReplyAlias(envelopeRecipient: string, route: CalendarReplyRoute) {
   const [local, domain, extra] = envelopeRecipient.split('@')
   const prefix = `${route.localPart ?? 'rsvp'}+`
   const normalizedLocal = local?.toLowerCase()
@@ -61,11 +52,28 @@ export async function processCalendarReply(
     dotAtom.exec(local)?.[0] !== local ||
     !normalizedLocal?.startsWith(prefix.toLowerCase())
   ) {
-    return 'ineligible'
+    return undefined
   }
 
   const token = normalizedLocal.slice(prefix.length)
-  if (!isCalendarReplyRoutingToken(token)) return 'ineligible'
+  if (!isCalendarReplyRoutingToken(token)) return undefined
+  return { token, prefix, normalizedLocal, normalizedDomain }
+}
+
+/**
+ * Process one verified, decrypted delivery. The caller owns ingress verification and
+ * receipt-generation enablement. Outcomes contain no mail data.
+ */
+export async function processCalendarReply(
+  db: Db,
+  delivery: CalendarReplyDelivery,
+  route: CalendarReplyRoute,
+  captureTransition?: CaptureCalendarReplyTransition,
+): Promise<CalendarReplyOutcome> {
+  const { raw, envelopeRecipient, trustedAuthservId, receivedAt } = delivery
+  const alias = parseCalendarReplyAlias(envelopeRecipient, route)
+  if (!alias) return 'ineligible'
+  const { token, prefix, normalizedLocal, normalizedDomain } = alias
   const tokenDigest = calendarReplyRoutingTokenDigest(token)
   const root = await findCalendarReplyRootByTokenDigest(db, tokenDigest)
   if (!root) return 'ineligible'

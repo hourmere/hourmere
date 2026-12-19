@@ -7,7 +7,9 @@ import {
   claimCalendarReplySpool,
   createDb,
   type Db,
+  lockCalendarReplySpool,
   readCalendarReplyState,
+  setCalendarReplyEnablement,
 } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { createJobs } from '@hourmere/jobs'
@@ -120,10 +122,12 @@ describe.skipIf(!databaseUrl)('calendar reply worker', () => {
   let database: TestDatabase
   let db: Db
   let organizationId: string
+  let generation: string
 
   beforeAll(async () => {
     database = await createTestDatabase(databaseUrl as string, undefined, { tag: 'rsvp_worker' })
     db = createDb(database.pool)
+    generation = await setCalendarReplyEnablement(db, true)
     organizationId = randomUUID()
     await db
       .insertInto('auth.organization')
@@ -255,6 +259,10 @@ describe.skipIf(!databaseUrl)('calendar reply worker', () => {
       calendarReplyIngress: {
         db,
         domain,
+        generation,
+        localPart: 'rsvp',
+        maxPendingRows: 2000,
+        maxPendingBytes: 134217728,
         secret: ingressSecret,
         maxBytes: 1024 * 1024,
         encryptionKey,
@@ -298,20 +306,57 @@ describe.skipIf(!databaseUrl)('calendar reply worker', () => {
     time = receivedAt,
     enabled = true,
     key = encryptionKey,
+    monotonicNow,
     captureTransition,
   }: {
     time?: Date
     enabled?: boolean
     key?: Buffer
+    monotonicNow?: () => number
     captureTransition?: CaptureCalendarReplyTransition
   } = {}) {
     const job = calendarReplyWorkerJob(
       enabled
-        ? { db, domain, trustedAuthservId, encryptionKey: key, now: () => time, captureTransition }
+        ? {
+            db,
+            domain,
+            generation,
+            trustedAuthservId,
+            encryptionKey: key,
+            now: () => time,
+            monotonicNow,
+            captureTransition,
+          }
         : undefined,
     )
     return job.handler({}, { id: randomUUID(), attempt: 1, signal: new AbortController().signal })
   }
+
+  it('stops claiming at the deadline and drains more than 20 due receipts on the next run', async () => {
+    const booking = await fixture()
+    const raw = reply(booking)
+    const first = await spool(raw, booking.alias)
+    const rest = []
+    for (let i = 0; i < 21; i++) {
+      rest.push(await spool(raw, booking.alias, randomUUID(), at(1)))
+    }
+
+    let elapsed = 0
+    await run({
+      time: at(1),
+      monotonicNow: () => elapsed,
+      captureTransition: async () => {
+        elapsed += 45_000
+      },
+    })
+    await expectTerminal(first, 'changed')
+    for (const id of rest) {
+      expect(await receipt(id)).toMatchObject({ attempt_count: 0, next_attempt_at: at(1) })
+    }
+
+    await run({ time: at(1) })
+    for (const id of rest) await expectTerminal(id, 'duplicate')
+  })
 
   it('processes signed wire bytes using the envelope and retains a terminal receipt on replay', async () => {
     const booking = await fixture()
@@ -537,7 +582,7 @@ describe.skipIf(!databaseUrl)('calendar reply worker', () => {
     const attemptTimes = [0, 60, 180, 420, 900]
     for (const [index, seconds] of attemptTimes.entries()) {
       // Each durable claim stands in for a process that stops before its processing transaction starts.
-      expect(await claimCalendarReplySpool(db, at(seconds))).toMatchObject({
+      expect(await claimCalendarReplySpool(db, at(seconds), generation)).toMatchObject({
         deliveryKey: sha256(id),
         attemptCount: index + 1,
       })
@@ -901,6 +946,46 @@ describe.skipIf(!databaseUrl)('calendar reply worker', () => {
       await queue.stop().finally(() => server.close())
     }
   }, 30_000)
+
+  it('fences queued and claimed replies across disable and re-enable before dedupe or RSVP writes', async () => {
+    const booking = await fixture()
+    const raw = reply(booking)
+    const claimed = await spool(raw, booking.alias)
+    const old = generation
+    expect(await setCalendarReplyEnablement(db, true)).toBe(old)
+    const claim = await claimCalendarReplySpool(db, receivedAt, old)
+    if (!claim) throw new Error('Expected a durable claim')
+    const queued = await spool(raw, booking.alias)
+    const legacy = await spool(raw, booking.alias)
+    await db
+      .updateTable('calendar_reply_spool')
+      .set({ enablement_generation: null })
+      .where('delivery_key', '=', sha256(legacy))
+      .execute()
+    await setCalendarReplyEnablement(db, false)
+    await run()
+    expect((await receipt(queued)).attempt_count).toBe(0)
+    generation = await setCalendarReplyEnablement(db, true)
+    expect(generation).not.toBe(old)
+    expect(
+      await db.transaction().execute((trx) => lockCalendarReplySpool(trx, claim, receivedAt)),
+    ).toBeUndefined()
+    const captureTransition = vi.fn<CaptureCalendarReplyTransition>()
+    await run({ time: at(60), captureTransition })
+    await expectTerminal(claimed, 'ineligible', 1)
+    await expectTerminal(queued, 'ineligible', 0)
+    await expectTerminal(legacy, 'ineligible', 0)
+    expect(await readCalendarReplyState(db, booking)).toEqual([])
+    expect(captureTransition).not.toHaveBeenCalled()
+
+    await spool(raw, booking.alias, queued, at(61))
+    await expectTerminal(queued, 'ineligible', 0)
+    const fresh = await spool(raw, booking.alias, randomUUID(), at(61))
+    expect(await claimCalendarReplySpool(db, at(61), old)).toBeUndefined()
+    await run({ time: at(61), captureTransition })
+    await expectTerminal(fresh, 'changed')
+    expect(captureTransition).toHaveBeenCalledOnce()
+  })
 
   it('leaves pending rows untouched when disabled and still purges expired mail', async () => {
     const booking = await fixture()

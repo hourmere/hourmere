@@ -56,6 +56,7 @@ import {
   purgeExpiredRoutingReceipts,
   ROUTING_RECEIPT_PURGE_BATCH,
   runMigrations,
+  setCalendarReplyEnablement,
 } from '@hourmere/db'
 import {
   auditLogRetentionJob,
@@ -938,6 +939,7 @@ export function productTools({
 
 /** What the running server's app options need beyond the configuration. */
 export interface ProductionAppDeps extends RecurringBookingAdmissionDeps {
+  calendarReplyGeneration?: string | null
   customRolesEnabled?: boolean | undefined
   enqueueDepartureHandoffEmail?: EnqueueDepartureHandoffEmail
   enqueueDepartureHandoffRun?: EnqueueDepartureHandoffRun
@@ -987,6 +989,7 @@ export interface ProductionAppDeps extends RecurringBookingAdmissionDeps {
  * reduced test assembly) build the app the same way.
  */
 export function productionAppOptions({
+  calendarReplyGeneration,
   config,
   db,
   stripeTransport,
@@ -1118,11 +1121,16 @@ export function productionAppOptions({
       : undefined,
     calendarReplyIngress:
       config.CALENDAR_REPLIES_ENABLED &&
+      calendarReplyGeneration &&
       config.CALENDAR_REPLY_DOMAIN &&
       config.CALENDAR_REPLY_INGRESS_SECRET
         ? {
             db,
             domain: config.CALENDAR_REPLY_DOMAIN,
+            generation: calendarReplyGeneration,
+            localPart: config.CALENDAR_REPLY_LOCAL_PART,
+            maxPendingRows: config.CALENDAR_REPLY_MAX_PENDING_ROWS,
+            maxPendingBytes: config.CALENDAR_REPLY_MAX_PENDING_BYTES,
             secret: config.CALENDAR_REPLY_INGRESS_SECRET,
             previousSecret: config.CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS,
             maxBytes: config.CALENDAR_REPLY_MAX_BYTES,
@@ -1448,6 +1456,7 @@ async function start(
     if (applied.length) console.log(`migrations applied: ${applied.join(', ')}`)
   }
 
+  let calendarReplyGeneration: string | null
   let runWorkflowJobs = false
   let routingFormsEnabled = false
   try {
@@ -1474,6 +1483,7 @@ async function start(
     // An explicitly paused worker still skips previously captured runs as they come due.
     // A paused install without work to recover needs no workflow jobs. Web roles never consume wakes.
     runWorkflowJobs = role !== 'web' && (await shouldRunWorkflowJobs(db, { workflowsEnabled }))
+    calendarReplyGeneration = await setCalendarReplyEnablement(db, config.CALENDAR_REPLIES_ENABLED)
   } catch (error) {
     await db.destroy()
     throw error
@@ -1747,12 +1757,14 @@ async function start(
   ) => captureCalendarReplyNotice(jobs, config.CALENDAR_REPLIES_ENABLED)(trx, transition)
   const calendarReplyWorkerDeps =
     config.CALENDAR_REPLIES_ENABLED &&
+    calendarReplyGeneration &&
     config.CALENDAR_REPLY_DOMAIN &&
     config.CALENDAR_REPLY_TRUSTED_AUTHSERV_ID
       ? {
           db,
           domain: config.CALENDAR_REPLY_DOMAIN,
           ...(config.CALENDAR_REPLY_LOCAL_PART && { localPart: config.CALENDAR_REPLY_LOCAL_PART }),
+          generation: calendarReplyGeneration,
           trustedAuthservId: config.CALENDAR_REPLY_TRUSTED_AUTHSERV_ID,
           encryptionKey: calendarReplySpoolEncryptionKey(config.BETTER_AUTH_SECRET),
           captureTransition: captureCalendarReplyTransition,
@@ -2160,6 +2172,7 @@ async function start(
     // db is closed below.
     fetch = createApp(
       productionAppOptions({
+        calendarReplyGeneration,
         config,
         stripeTransport: options.stripeTransport,
         stripeAccountVerified,

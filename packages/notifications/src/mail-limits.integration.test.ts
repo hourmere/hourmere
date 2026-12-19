@@ -6,6 +6,7 @@ import {
   recordCalendarReplyReceipt,
   recordMailFeedback,
   removeMailSuppression,
+  setCalendarReplyEnablement,
 } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import type { Mailer, MailMessage } from '@hourmere/mail'
@@ -583,7 +584,10 @@ describe.skipIf(!serverUrl)('durable notification mail limits (real PostgreSQL)'
         })),
       ])
       .execute()
+    const generation = await setCalendarReplyEnablement(db, true)
+    const admission = { generation, maxPendingRows: 2000, maxPendingBytes: 134217728 }
     await recordCalendarReplyReceipt(db, {
+      ...admission,
       deliveryKey: unexpiredKey,
       receivedAt: dbNow,
       outcome: 202,
@@ -597,6 +601,7 @@ describe.skipIf(!serverUrl)('durable notification mail limits (real PostgreSQL)'
     )
     const live = {
       delivery_key: unexpiredKey,
+      enablement_generation: generation,
       received_at: dbNow,
       expires_at: new Date(dbNow.getTime() + 86_400_000),
       outcome: 202,
@@ -610,6 +615,7 @@ describe.skipIf(!serverUrl)('durable notification mail limits (real PostgreSQL)'
 
     await expect(
       recordCalendarReplyReceipt(db, {
+        ...admission,
         deliveryKey,
         receivedAt: dbNow,
         outcome: 400,
@@ -621,6 +627,7 @@ describe.skipIf(!serverUrl)('durable notification mail limits (real PostgreSQL)'
         live,
         {
           ...live,
+          enablement_generation: null,
           delivery_key: deliveryKey,
           outcome: 400,
           encrypted_payload: null,
