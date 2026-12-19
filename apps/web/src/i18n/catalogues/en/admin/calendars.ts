@@ -198,4 +198,10 @@ export const calendars = {
     'Use your Apple Account login and an app-specific password with two-factor authentication enabled. Never enter your primary Apple Account password. Real-account compatibility has not been verified.',
   'Choose the iCloud preset to discover your calendars.':
     'Choose the iCloud preset to discover your calendars.',
+
+  // Google Calendar removal
+  'This Google calendar is no longer available. Booking times stay unavailable while it is selected. Refresh the calendar list. If the calendar is still missing, clear this selection and choose a calendar again.':
+    'This Google calendar is no longer available. Booking times stay unavailable while it is selected. Refresh the calendar list. If the calendar is still missing, clear this selection and choose a calendar again.',
+  'This Google calendar is no longer available. Refresh the calendar list and choose a calendar again.':
+    'This Google calendar is no longer available. Refresh the calendar list and choose a calendar again.',
 } as const

@@ -68,6 +68,12 @@ export interface EventWindow {
   end: string
   token?: string | undefined
 }
+// Only a busy-time collection read identifies a missing calendar. A single
+// event can disappear independently, and account-level requests have no calendar ID.
+export class GoogleCalendarRemoved extends Error {
+  readonly code = 'calendar_removed'
+}
+
 export class GoogleSyncReset extends Error {
   constructor() {
     super('Google calendar requires a full synchronization')
@@ -110,6 +116,8 @@ export function googleEventMethods(
         try {
           value = await json(url.href, { headers: headers(token) }, signal)
         } catch (error) {
+          if (error instanceof GoogleCalendarError && error.status === 404)
+            throw new GoogleCalendarRemoved()
           if (error instanceof GoogleCalendarError && error.status === 410)
             throw new GoogleSyncReset()
           throw error

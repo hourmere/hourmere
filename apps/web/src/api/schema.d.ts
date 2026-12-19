@@ -15231,7 +15231,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description calendar_not_writable, microsoft_calendar_not_writable, microsoft_calendar_permissions_missing, microsoft_calendar_needs_reauth, microsoft_calendar_removed, microsoft_calendar_disabled, caldav_calendar_unavailable or caldav_calendar_disabled */
+            /** @description calendar_not_writable, google_calendar_removed, microsoft_calendar_not_writable, microsoft_calendar_permissions_missing, microsoft_calendar_needs_reauth, microsoft_calendar_removed, microsoft_calendar_disabled, caldav_calendar_unavailable or caldav_calendar_disabled */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -15311,7 +15311,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description google_calendar_permissions_missing, microsoft_calendar_permissions_missing, microsoft_calendar_disabled, microsoft_calendar_removed or calendar_events_unreadable */
+            /** @description google_calendar_permissions_missing, google_calendar_removed, microsoft_calendar_permissions_missing, microsoft_calendar_disabled, microsoft_calendar_removed or calendar_events_unreadable */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -15380,7 +15380,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description calendar_sync_disabled, calendar_events_unreadable, caldav_calendar_disabled, caldav_needs_reauth, caldav_reconnect_required, caldav_provider_unavailable, google_calendar_provider_unavailable, microsoft_calendar_provider_unavailable, microsoft_calendar_needs_reauth, microsoft_calendar_permissions_missing, microsoft_calendar_disabled or microsoft_calendar_removed */
+            /** @description calendar_sync_disabled, calendar_events_unreadable, caldav_calendar_disabled, caldav_needs_reauth, caldav_reconnect_required, caldav_provider_unavailable, google_calendar_provider_unavailable, google_calendar_removed, microsoft_calendar_provider_unavailable, microsoft_calendar_needs_reauth, microsoft_calendar_permissions_missing, microsoft_calendar_disabled or microsoft_calendar_removed */
             409: {
                 headers: {
                     [name: string]: unknown;

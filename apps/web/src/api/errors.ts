@@ -219,6 +219,8 @@ export function errorMessage(err: unknown): UiText {
       'Google Calendar is not configured on this Hourmere instance. Contact its administrator to enable it.',
     google_calendar_provider_unavailable:
       'Google Calendar could not be reached. Try again shortly.',
+    google_calendar_removed:
+      'This Google calendar is no longer available. Refresh the calendar list and choose a calendar again.',
     microsoft_calendar_disabled:
       'Microsoft Calendar is not configured on this Hourmere instance. Contact its administrator to enable it.',
     microsoft_calendar_provider_unavailable:

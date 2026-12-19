@@ -391,6 +391,37 @@ describe.skipIf(!databaseUrl)('calendar HTTP routes (real Postgres)', () => {
     expect(await removed.json()).toMatchObject({ error: 'microsoft_calendar_removed' })
   })
 
+  it('reports a Google removal to the owner only and permits clearing the conflict selection', async () => {
+    const { id } = await connectForSync()
+    const path = `/api/v1/calendars/${id}`
+    const enable = JSON.stringify({ checkConflicts: true })
+    expect((await request(path, 'PATCH', enable)).status).toBe(204)
+    provider.controls.eventStatus = 404
+    const calls = provider.calls.length
+    for (const [url, method, body] of [
+      [`${path}/sync`, 'POST', '{}'],
+      [`${path}/sync`, 'POST', '{}'],
+      [path, 'PATCH', enable],
+      ['/api/v1/calendar-destination', 'PUT', JSON.stringify({ calendarId: id })],
+    ] as const) {
+      const response = await request(url, method, body)
+      expect(response.status).toBe(409)
+      expect(await response.json()).toMatchObject({ error: 'google_calendar_removed' })
+      const foreign = await request(url, method, body, {
+        authorization: 'Bearer hm_other',
+        cookie: '',
+        origin: '',
+      })
+      expect(foreign.status).toBe(404)
+      expect(await foreign.json()).toMatchObject({ error: 'calendar_not_found' })
+    }
+    expect(provider.calls).toHaveLength(calls + 1)
+    expect((await request(path, 'PATCH', JSON.stringify({ checkConflicts: false }))).status).toBe(
+      204,
+    )
+    expect(await destination()).toBeNull()
+  })
+
   it('requires a profile before saving a booking destination', async () => {
     const calendar = await connectForSync()
     const profile = await db

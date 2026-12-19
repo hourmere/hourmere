@@ -185,4 +185,10 @@ export const calendars = {
   'Use your Apple Account login and an app-specific password with two-factor authentication enabled. Never enter your primary Apple Account password. Real-account compatibility has not been verified.':
     '请使用 Apple 账号登录名，并在启用双重认证后使用应用专用密码。请勿输入 Apple 账号主密码。尚未验证真实账号兼容性。',
   'Choose the iCloud preset to discover your calendars.': '请选择 iCloud 预设，以便查找你的日历。',
+
+  // Google Calendar removal
+  'This Google calendar is no longer available. Booking times stay unavailable while it is selected. Refresh the calendar list. If the calendar is still missing, clear this selection and choose a calendar again.':
+    '此 Google 日历已不可用。只要它仍被选中，就无法提供可预约时段。请刷新日历列表。如果仍找不到此日历，请取消选中它并重新选择日历。',
+  'This Google calendar is no longer available. Refresh the calendar list and choose a calendar again.':
+    '此 Google 日历已不可用。请刷新日历列表并重新选择日历。',
 } as const

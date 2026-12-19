@@ -11,7 +11,7 @@ import { PageHeader } from '../components/PageHeader.tsx'
 import { PageSkeleton } from '../components/PageSkeleton.tsx'
 import { useLoad, useMounted, usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
-import { msg, type UiText } from '../i18n/translate.ts'
+import { type MessageKey, msg, type UiText } from '../i18n/translate.ts'
 import { PATHS } from '../paths.ts'
 import { zoneName } from '../public/time.ts'
 import { leavesPage } from '../unsaved-changes.tsx'
@@ -123,6 +123,16 @@ const noticeFor = (search: URLSearchParams): UiText | null => {
 
 const writableCalendar = (provider: Connection['provider'], calendar: Calendar) =>
   calendar.accessRole === 'owner' || (provider === 'caldav' && calendar.accessRole === 'writer')
+
+function removedCalendarMessage(provider: Connection['provider'], selected: boolean): MessageKey {
+  if (provider === 'google')
+    return selected
+      ? 'This Google calendar is no longer available. Booking times stay unavailable while it is selected. Refresh the calendar list. If the calendar is still missing, clear this selection and choose a calendar again.'
+      : 'This Google calendar is no longer available. Refresh the calendar list and choose a calendar again.'
+  if (provider === 'microsoft' && selected)
+    return 'Microsoft no longer lists this calendar. Booking times stay unavailable while it is selected. Refresh the calendar list or clear the selection.'
+  return 'This calendar is no longer available. Refresh the calendar list.'
+}
 
 const writebackMessages = {
   calendar_removed: 'This calendar is no longer available. Refresh the calendar list.',
@@ -705,13 +715,12 @@ export function CalendarsPage() {
                             </label>
                             {calendar.syncError === 'calendar_removed' ? (
                               <p>
-                                {calendar.checkConflicts
-                                  ? t(
-                                      'Microsoft no longer lists this calendar. Booking times stay unavailable while it is selected. Refresh the calendar list or clear the selection.',
-                                    )
-                                  : t(
-                                      'This calendar is no longer available. Refresh the calendar list.',
-                                    )}
+                                {t(
+                                  removedCalendarMessage(
+                                    connection.provider,
+                                    calendar.checkConflicts,
+                                  ),
+                                )}
                               </p>
                             ) : (
                               calendar.checkConflicts && (

@@ -109,6 +109,13 @@ immediate read; workers poll selected active calendars every minute. A web-only 
 without a worker does not perform scheduled synchronization. **Refresh calendar list**
 updates metadata.
 
+If Google can no longer find a selected calendar, Hourmere stops polling that calendar.
+Other calendars on the account continue to sync. On **Calendars**, choose **Refresh calendar
+list**. If the same calendar returns, conflict checks resume after a new full sync. If
+your primary calendar ID changed, select the new **primary** calendar for conflict checks
+and clear the old selection. Until you clear it, the missing calendar still blocks bookings.
+Choose the new booking destination separately if you used the old calendar for new bookings.
+
 On an account needing attention, follow its recovery link to the Google permission
 disclosure, then authorize with **Reconnect Google Calendar**, **Enable calendar
 synchronization** or **Restore calendar permissions**, as shown. A calendar synchronization
@@ -224,6 +231,11 @@ and disconnect remain session-only. Missing/foreign connections return
 `google_calendar_disabled`; failed refreshes return 409 `google_calendar_needs_reauth`,
 `google_calendar_permissions_missing` or `google_calendar_provider_unavailable`.
 
+A 404 from a selected calendar's Google events list sets `syncError` to
+`calendar_removed` and `available` to `false` for that calendar. Trying to sync it,
+enable conflict checking or select it as a destination returns 409 `google_calendar_removed`.
+You can still turn off conflict checking or clear the destination.
+
 Authorization attempts expire after ten minutes and are limited to five outstanding per
 user. A SHA-256 state digest is bound to the existing user and session; the PKCE verifier is
 encrypted. Claiming an attempt is atomic, before exchanging a code, and failure does not
@@ -245,8 +257,10 @@ Reconnection preserves the connection ID, its calendars' existing settings and a
 refresh token when Google omits a replacement. Reconnection/disconnect briefly lock the owner; calendar-list refresh holds only an owner
 key-share lock plus its connection row lock across provider work, so public bookings remain
 compatible. Connection row locks serialize token rotation, refresh and writes. A rotated refresh token is saved even if the subsequent calendar
-list request fails. A complete calendar-list fetch replaces local metadata atomically;
-removed calendars and their dependent local data are deleted.
+list request fails. A complete calendar-list fetch replaces local metadata atomically.
+Hourmere retains missing calendars selected for conflict checks or referenced by a
+destination or booking, marks them unavailable and removes their primary label. Other
+missing calendars are deleted. A new primary starts unselected.
 
 **Disconnect** deletes local credentials/data and stops this connection's access. It does
 not revoke the Google-wide grant, since Google revocation can invalidate other connections
@@ -261,8 +275,8 @@ Implementation references:
 
 ## Busy-time and recurring-event synchronization
 
-The `calendar-sync-dispatch` recurring pg-boss job runs each minute on workers. It scans all
-selected active Google calendars in pages and enqueues deduplicated `calendar-sync` jobs.
+The `calendar-sync-dispatch` recurring pg-boss job runs each minute on workers. It skips removed
+calendars, scans the remaining selected active Google calendars in pages and enqueues deduplicated `calendar-sync` jobs.
 No web-process timer or additional service is required. A calendar's first sync fetches a
 complete expanded window (three days before today to 403 days after it); subsequent polls
 use its sync token, without the time bounds Google forbids with that token. The window is
