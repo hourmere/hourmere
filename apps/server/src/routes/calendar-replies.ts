@@ -134,13 +134,19 @@ export function mountCalendarReplies(
   const { db, encryptionKey, secret, previousSecret, now = Date.now } = deps
   const domain = deps.domain.toLowerCase()
   const failures = createRateLimiter({ limit: 120, windowSeconds: 60 }, { now })
+  const probation = createRateLimiter({ limit: 20, windowSeconds: 60 }, { now })
+  let warned = false
+  function onGenerationChanged() {
+    if (warned) return
+    warned = true
+    console.warn('Calendar reply ingress is using a newer enablement generation than at startup')
+  }
 
   app.post(
     CALENDAR_REPLIES_PATH,
     resolveClientIp,
     createMiddleware<{ Variables: { adapterVerified?: boolean } }>(async (c, next) => {
-      // Shared adapter egress must not block signed deliveries. Apply the failure
-      // limit only after the bounded transport checks, including streamed 413s.
+      // Charge unverified failures only, including streamed 413s.
       await next()
       if (c.var.adapterVerified) return
       const status = c.res.status
@@ -183,6 +189,20 @@ export function mountCalendarReplies(
         return c.json({ error: 'invalid_request' }, 400)
       }
 
+      // Reserve before any read so concurrent requests cannot overdraw the budget.
+      // Malformed headers cost no reads. Verified adapters get their place back.
+      const key = rateLimitKey(c.var.clientIp)
+      const retryAfter = failures.peek(key)
+      let refund: (() => void) | undefined
+      if (retryAfter !== undefined) {
+        const reservation = probation.reserve(key)
+        if (typeof reservation === 'number') {
+          c.header('Retry-After', String(Math.min(reservation, retryAfter)))
+          return c.json({ error: 'rate_limited' }, 429)
+        }
+        refund = reservation
+      }
+
       let body: Buffer
       try {
         body = Buffer.from(await c.req.arrayBuffer())
@@ -205,6 +225,7 @@ export function mountCalendarReplies(
       const previousMatch = previousSecret !== undefined && matches(previousSecret)
       if (!currentMatch && !previousMatch) return c.json({ error: 'unauthorized' }, 401)
 
+      refund?.()
       c.set('adapterVerified', true)
       const validEnvelope =
         mailboxDomain(envelopeTo) === domain &&
@@ -224,6 +245,7 @@ export function mountCalendarReplies(
           deliveryKey,
           receivedAt,
           generation: deps.generation,
+          onGenerationChanged,
           outcome: validEnvelope ? 202 : 400,
           encryptedPayload,
           maxPendingRows: deps.maxPendingRows,

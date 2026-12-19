@@ -2308,14 +2308,18 @@ semantic dedupe, RSVP writes and any host notice enqueue.
 
 Migration 0223 adds a singleton `calendar_reply_enablement` row and a nullable
 `calendar_reply_spool.enablement_generation`. Enabled processes share a UUID until
-a disabled startup clears it. Admission locks the singleton with `FOR NO KEY UPDATE`
-before checking replay, pending row count and ciphertext bytes. The worker holds
+a disabled startup clears it. For encrypted mail, ingress locks the singleton with
+`FOR NO KEY UPDATE`, checks replay and unexpired pending rows and bytes, and stamps
+the current database generation. Payload-less receipts skip that row lock. Both paths
+replace only expired delivery keys on conflict and replay the first live outcome.
+The worker holds
 `FOR KEY SHARE` on the active generation during claim and again through processing
 commit. A flag change takes `FOR UPDATE` and waits for those transactions. Old or
 missing generations become terminal `ineligible` without opening the payload.
 
 中文：日历回复入口默认关闭。不符合别名格式的域内合法地址仅记录终态。符合格式的邮件加密入库，
-超过容量时返回 503 且不写入回执。迁移 0223 使用单行表管理启用代次，将代次随密文写入。
+过期邮件不占用配额，超过容量时返回 503 且不写入回执。迁移 0223 使用单行表管理启用代次，
+入口在锁内读取当前代次并随密文写入。无载荷回执不锁定该单行。
 关闭后重新启用时，旧代次及无代次的邮件不再生效。投递 ID 的首次结果在 24 小时内复用。
 入口签名密钥轮换不影响去重。定时通知清理任务会分批永久删除
 过期暂存记录，即使入口已关闭。后台保留重试进度，并在处理进入终态时删除加密原文，

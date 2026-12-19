@@ -255,7 +255,7 @@ the server process trusts. `http://keycloak:8080` is refused even when listed. S
 | `CALENDAR_REPLY_TRUSTED_AUTHSERV_ID` | Unset | Identifier used by the trusted receiver in its Authentication-Results header. Required when ingress is enabled. |
 | `CALENDAR_REPLY_MAX_BYTES` | `1048576` | Raw email request limit in bytes. Choose a positive whole number up to 1 MiB. |
 | `CALENDAR_REPLY_MAX_PENDING_ROWS` | `2000` | Maximum pending replies across all replicas. Use a positive integer. |
-| `CALENDAR_REPLY_MAX_PENDING_BYTES` | `134217728` | Maximum pending ciphertext bytes (128 MiB by default). Include envelope, base64 and encryption overhead. Use a positive integer. |
+| `CALENDAR_REPLY_MAX_PENDING_BYTES` | `134217728` | Maximum pending ciphertext bytes (128 MiB by default). Startup requires at least `4 * ceil(CALENDAR_REPLY_MAX_BYTES / 3) + 1024` bytes for one message including base64, envelope and encryption overhead (1,399,128 bytes at the default raw limit). |
 | `CALENDAR_REPLY_RSVP_TRUE` | `false` | Reserved for future invitation delivery after real-client acceptance. |
 | `BOOKING_MAX_INVITEE_RESCHEDULES` | `5` | Maximum invitee-initiated reschedules across one booking chain, including through old email links. `0` disables invitee rescheduling. Hosts may still reschedule; cancellation remains available. |
 | `SLOT_SNIPPETS_ENABLED` | `false` | Enable the saved-event open-times picker and [agent snippet generation](/docs/open-time-snippets) through REST, MCP and CLI. Available in full to self-hosters. Enable only after public direct-slot booking pages are deployed on this same instance. Generation creates no reservation. |
@@ -333,17 +333,20 @@ configuration and the same `BETTER_AUTH_SECRET` so updates and cancellations can
 
 在启用日历回复的测试实例中，符合条件的新预订使用专用回复地址。已有预订沿用其组织者地址。关闭此设置后，系统停止分配新的回复地址。为确保改期和取消继续使用原地址，请保留接收域名、有效的 SMTP 配置和原有的 `BETTER_AUTH_SECRET`。
 
-If either pending limit would be exceeded, the adapter receives HTTP 503 and should
+Expired messages no longer count toward either pending limit. If a limit would be exceeded, the adapter receives HTTP 503 and should
 retry. Use the same settings on all web and worker replicas and restart them together.
 Disabling and re-enabling invalidates queued replies. Before migration 0223, pause
-forwarding and drain pending replies. Old receipts lack an enablement generation and
+forwarding and drain pending replies. Stop all old workers and web replicas before
+starting the new version. Old receipts lack an enablement generation and
 will be discarded without applying them.
 
 中文：`CALENDAR_REPLY_MAX_PENDING_ROWS` 默认 2000 条，`CALENDAR_REPLY_MAX_PENDING_BYTES`
 默认 134217728 字节（128 MiB），均为正整数。按密文大小计算，包含信封、Base64 和加密开销。
-超过任一上限时入口返回 HTTP 503，适配器应重试。所有应用和 worker 应使用相同配置并一起重启。
+启动时字节上限不得低于 `4 * ceil(CALENDAR_REPLY_MAX_BYTES / 3) + 1024`，默认原文上限下为
+1,399,128 字节。过期邮件不计入配额。超过任一上限时入口返回 HTTP 503，适配器应重试。
+所有应用和 worker 应使用相同配置并一起重启。
 关闭后重新开启会使排队中的回复失效。升级至迁移 0223 前请暂停转发，处理完待处理的邮件。
-旧记录没有启用代次，升级后不会生效。
+停止所有旧版 worker 和 Web 副本后再启动新版本。旧记录没有启用代次，升级后不会生效。
 
 For the [reference Email Worker](/docs/self-hosting#stage-a-cloudflare-email-worker),
 Hourmere Cloud reserves `hourmere.app`. Self-hosters use their own dedicated

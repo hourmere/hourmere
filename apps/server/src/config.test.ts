@@ -89,6 +89,21 @@ describe('loadConfig', () => {
       })
     })
 
+    it.each([
+      [undefined, 1399128],
+      ['510', 1704],
+      ['511', 1708],
+    ] as const)('reserves space for one encrypted reply with raw limit %s', (raw, minimum) => {
+      const env = { ...enabled, CALENDAR_REPLY_MAX_BYTES: raw }
+      expect(() =>
+        loadConfig({ ...env, CALENDAR_REPLY_MAX_PENDING_BYTES: String(minimum - 1) }),
+      ).toThrow(`CALENDAR_REPLY_MAX_PENDING_BYTES must be at least ${minimum}`)
+      expect(
+        loadConfig({ ...env, CALENDAR_REPLY_MAX_PENDING_BYTES: String(minimum) })
+          .CALENDAR_REPLY_MAX_PENDING_BYTES,
+      ).toBe(minimum)
+    })
+
     it('reserves SMTP address space for the routing token', () => {
       const env = {
         ...enabled,

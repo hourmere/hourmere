@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomUUID } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import { decryptCredential } from '@hourmere/calendars'
 import { createDb, type Db, setCalendarReplyEnablement } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
@@ -310,12 +310,31 @@ describe.skipIf(!databaseUrl)('calendar replies adapter transport', () => {
     expect((await receipt('next'))?.encrypted_payload?.length).toBe(payload.length)
   })
 
-  it('returns a retryable error for a stale ingress generation without recording a delivery', async () => {
-    const id = 'stale-generation'
-    await expectResponse(await post(app({ generation: randomUUID() }), signedHeaders(id)), 503, {
-      error: 'service_unavailable',
-    })
-    expect(await receipt(id)).toBeUndefined()
+  it('resumes on an old web replica with the current generation after disable and re-enable', async () => {
+    const server = app()
+    const old = generation
+    const id = 'reenabled'
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await setCalendarReplyEnablement(db, false)
+      await expectResponse(await post(server, signedHeaders(id)), 503, {
+        error: 'service_unavailable',
+      })
+      expect(await receipt(id)).toBeUndefined()
+      expect(warn).not.toHaveBeenCalled()
+
+      generation = await setCalendarReplyEnablement(db, true)
+      expect(generation).not.toBe(old)
+      await expectResponse(await post(server, signedHeaders(id)), 202, {})
+      expect((await receipt(id))?.enablement_generation).toBe(generation)
+      await expectResponse(await post(server, signedHeaders('another')), 202, {})
+      expect(warn.mock.calls).toEqual([
+        ['Calendar reply ingress is using a newer enablement generation than at startup'],
+      ])
+    } finally {
+      warn.mockRestore()
+      generation = await setCalendarReplyEnablement(db, true)
+    }
   })
 
   it('requires one envelope recipient, a sender field, the media type and a bounded delivery ID', async () => {
@@ -503,6 +522,52 @@ describe.skipIf(!databaseUrl)('calendar replies adapter transport', () => {
     now += 60_000
     await expectResponse(await fromClient(signedHeaders(id)), 202, {})
     expect((await fromClient(unauthorized)).status).toBe(401)
+  })
+
+  it('refunds verified probation reads and refuses exhausted IPs before pulling any body', async () => {
+    let now = time
+    const server = app({ now: () => now })
+    const peer = '203.0.113.15'
+    const invalid = signedHeaders('missing')
+    invalid.delete(signatureHeader)
+    for (let i = 0; i < 120; i++) {
+      expect((await post(server, invalid, raw, { peer })).status).toBe(401)
+    }
+    const wrong = signedHeaders('bad-key', { secret: 'wrong' })
+    for (let i = 0; i < 19; i++) {
+      expect((await post(server, wrong, raw, { peer })).status).toBe(429)
+    }
+
+    // One place remains. Neither signing key should consume it permanently.
+    for (const [id, secret] of [
+      ['old', previousSecret],
+      ['new', currentSecret],
+    ] as const) {
+      await expectResponse(
+        await post(server, signedHeaders(id, { secret }), raw, { peer }),
+        202,
+        {},
+      )
+      expect((await receipt(id))?.encrypted_payload).toBeInstanceOf(Buffer)
+    }
+    const pull = vi.fn((controller: ReadableStreamDefaultController<Uint8Array>) => {
+      controller.enqueue(raw)
+      controller.close()
+    })
+    const stream = () => new ReadableStream<Uint8Array>({ pull }, { highWaterMark: 0 })
+    expect((await post(server, wrong, stream(), { peer })).status).toBe(429)
+    expect(pull).toHaveBeenCalledTimes(1)
+    pull.mockClear()
+    now += 1_000
+    const exhausted = await post(server, wrong, stream(), { peer })
+    await expectResponse(exhausted, 429, { error: 'rate_limited' })
+    expect(exhausted.headers.get('Retry-After')).toBe('59')
+    expect(pull).not.toHaveBeenCalled()
+    expect(await receipt('bad-key')).toBeUndefined()
+    expect((await post(server, wrong, raw, { peer: '203.0.113.16' })).status).toBe(401)
+    now += 59_000
+    expect((await post(server, wrong, stream(), { peer })).status).toBe(401)
+    expect(pull).toHaveBeenCalledTimes(1)
   })
 
   it('keeps transient store errors retryable and redacts diagnostics', async () => {

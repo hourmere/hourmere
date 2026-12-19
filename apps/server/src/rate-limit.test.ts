@@ -40,6 +40,23 @@ describe('createRateLimiter', () => {
     expect(limiter.peek('a')).toBeUndefined()
   })
 
+  it('refunds a reservation only once and only in the original window', () => {
+    let t = 0
+    const limiter = createRateLimiter({ limit: 1, windowSeconds: 60 }, { now: () => t })
+    const refund = limiter.reserve('a')
+    if (typeof refund === 'number') throw new Error('Missing reservation')
+    expect(limiter.reserve('a')).toBe(60)
+    refund()
+    const slow = limiter.reserve('a')
+    if (typeof slow === 'number') throw new Error('Missing second reservation')
+    refund()
+    expect(limiter.peek('a')).toBe(60)
+    t = 60_000
+    expect(limiter.hit('a')).toBeUndefined()
+    slow()
+    expect(limiter.peek('a')).toBe(60)
+  })
+
   it('drops the oldest keys when too many are tracked', () => {
     let t = 0
     const limiter = createRateLimiter(

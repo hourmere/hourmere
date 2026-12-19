@@ -873,6 +873,16 @@ const schema = z
           'CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS must be different from CALENDAR_REPLY_INGRESS_SECRET',
       })
     }
+    // Padded base64 plus room for two 254-byte ASCII mailboxes, JSON escaping of
+    // their 64-byte local parts, the JSON keys and 29 bytes of encryption overhead.
+    const minimumPendingBytes = 4 * Math.ceil(c.CALENDAR_REPLY_MAX_BYTES / 3) + 1024
+    if (c.CALENDAR_REPLY_MAX_PENDING_BYTES < minimumPendingBytes) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CALENDAR_REPLY_MAX_PENDING_BYTES'],
+        message: `CALENDAR_REPLY_MAX_PENDING_BYTES must be at least ${minimumPendingBytes} to store one encrypted message of CALENDAR_REPLY_MAX_BYTES bytes`,
+      })
+    }
     if (c.CALENDAR_REPLIES_ENABLED) {
       for (const key of [
         'CALENDAR_REPLY_DOMAIN',

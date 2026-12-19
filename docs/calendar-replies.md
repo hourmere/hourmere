@@ -129,28 +129,34 @@ body. Return the same empty JSON object and `202` as for a durably spooled reply
 This check never looks up a booking or tests whether the token exists.
 
 For a matching shape, count stored ciphertext bytes including the envelope, base64
-encoding and encryption overhead. Count all pending rows, including claims and delayed
-retries, until erasure or cleanup. If the new message would exceed either limit,
-return `503` without recording its delivery ID. Existing receipts still replay their
-first response at capacity. Allow room for at least one maximum-size message plus overhead.
+encoding and encryption overhead. Count unexpired pending rows, including claims and
+delayed retries. Expired rows release capacity before cleanup. If the new message
+would exceed either limit, return `503` without recording its delivery ID. Existing
+receipts still replay their first response at capacity. Startup requires at least
+`4 * ceil(CALENDAR_REPLY_MAX_BYTES / 3) + 1024` pending bytes (1,399,128 at the default
+raw limit). This covers padded base64 plus room for the envelope, JSON and encryption.
 
 Use `401` for failed authentication, `413` for an oversize body and `400` for invalid
 transport fields, including a recipient domain mismatch. After 120 unverified failures
 per client IP per minute, further unverified failures receive `429` with `Retry-After`.
-Set `TRUSTED_PROXIES` for proxies that supply the client IP. Apply the limiter after
-bounded HMAC verification so a shared egress IP cannot block a signed delivery or
-turn a verified permanent rejection into a retry. Header and streaming body limits
-still apply first. The signature authenticates the adapter. Attendee authorization
-is a separate check. Treat `429` and `503` (including transient store failures) as
-temporary failures so the MTA retries (SMTP 4xx or pipe exit 75).
+Set `TRUSTED_PROXIES` for proxies that supply the client IP. Each web replica allows
+an IP at the limit 20 more body reads per 60-second window. After header and declared
+size checks, reserve a read before consuming the stream. A valid signature immediately
+refunds it, including for a verified permanent rejection. Once all reads are in use
+or spent, return `429` without reading the body, even for a shared adapter IP.
+The streaming size limit and separate attendee authorization still apply.
+Treat `429` and `503` (including transient store failures) as temporary failures so the MTA retries (SMTP 4xx or pipe exit 75).
 
 中文：通过传输校验后，入口按不区分大小写的方式检查收件地址前缀、加号和 26 位
 `[a-z2-7]` 令牌。域内其他合法地址也返回 `202`，只记录 `ineligible`，不保存信封或正文。
 `CALENDAR_REPLY_MAX_PENDING_ROWS` 默认 2000 条，`CALENDAR_REPLY_MAX_PENDING_BYTES`
 默认 134217728 字节（128 MiB），两者均为正整数。按密文实际大小计入信封、Base64
-和加密开销，包含处理中及等待重试的邮件。超过任一上限返回 `503`，不占用投递 ID。
-已有回执仍返回首次结果。同一 IP 每分钟超过 120 次未通过验证的失败后，仅后续未通过验证的
-失败返回 `429`。签名有效的投递照常处理。收到 `429` 或 `503` 时应让邮件服务器重试。
+和加密开销，包含处理中及等待重试的邮件。过期即释放配额，无需等到清理。启动时字节上限
+至少为 `4 * ceil(CALENDAR_REPLY_MAX_BYTES / 3) + 1024`（默认原文上限下为 1,399,128 字节）。
+超过任一上限返回 `503`，不占用投递 ID。已有回执仍返回首次结果。
+同一 IP 每分钟达到 120 次未通过验证的失败后，后续验证失败返回 `429`。每个 Web 副本
+为该 IP 每 60 秒额外提供 20 次正文读取机会，验签成功立即归还。额度用尽时，即使是共享出口
+的适配器也会在读取正文前收到 `429`。收到 `429` 或 `503` 时应让邮件服务器重试。
 
 **Optional pull adapter.** Resend's signed `email.received` event can trigger authenticated
 retrieval of the original message and receiver-computed authentication results. Cap webhook
@@ -277,20 +283,24 @@ cannot use them for later sends, including updates and cancellations.
 
 Use the same settings on all web and worker replicas. Every role applies its flag at
 startup. An enabled restart keeps the current generation. Starting with the flag off
-revokes it in the database, and enabling again creates a fresh generation. Stale web
-processes return `503` and stale workers cannot claim or apply mail. Restart all roles
+revokes it in the database, and enabling again creates a fresh generation. A running
+ingress returns `503` while the generation is absent. After re-enabling it stamps new
+mail with the current database generation and warns once if that differs from startup.
+Workers with an old generation cannot claim or apply mail. Restart all roles
 when changing the flag. Editing an environment file alone does not apply it.
 
-Before upgrading, pause forwarding and drain any mail you need processed. Stop old
-workers before switching versions. Receipts from before migration 0223 have no
-generation. Like mail from a previous generation, they become `ineligible` when next
-due, without decryption, dedupe, RSVP changes or host notices. The adapter must handle
+Before upgrading, pause forwarding and drain any mail you need processed. Stop all old
+workers and web replicas before starting the new version. Receipts from before
+migration 0223 have no generation. Like mail from a previous generation, they become
+`ineligible` when next due, without decryption, dedupe, RSVP changes or host notices. The adapter must handle
 any mail it holds outside Hourmere separately.
 
 中文：所有应用和 worker 使用相同配置，修改开关后重启全部实例。保持启用时重启沿用原代次，
-以关闭配置启动会撤销当前代次，再次开启会生成新代次。旧实例无法继续入队或处理邮件。
-升级前暂停转发，先处理完需要保留的邮件，再停止旧版 worker。迁移 0223 之前没有代次的邮件
-与旧代次邮件一样，到期领取时标记为 `ineligible` 并清除密文，不解密、不写入回复、不通知主持人。
+以关闭配置启动会撤销当前代次，此时仍在运行的入口返回 `503`。再次开启后，入口使用数据库中的
+新代次接收邮件，发现与启动时不同会告警一次。旧代次的 worker 不能领取或处理邮件。
+升级前暂停转发，先处理完需要保留的邮件，停止所有旧版 worker 和 Web 副本后再启动新版本。
+迁移 0223 之前没有代次的邮件与旧代次邮件一样，到期领取时标记为 `ineligible` 并清除密文，
+不解密、不写入回复、不通知主持人。
 适配器在系统外暂存的邮件由运营者另行处理。
 
 ### Upgrading across migration 0214

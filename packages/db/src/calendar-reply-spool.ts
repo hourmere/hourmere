@@ -51,6 +51,7 @@ interface CalendarReplyReceipt {
   deliveryKey: Buffer
   receivedAt: Date
   generation: string
+  onGenerationChanged?: () => void
   outcome: 202 | 400
   encryptedPayload: Buffer | null
   maxPendingRows: number
@@ -64,6 +65,7 @@ export function recordCalendarReplyReceipt(
     deliveryKey,
     receivedAt,
     generation,
+    onGenerationChanged,
     outcome,
     encryptedPayload,
     maxPendingRows,
@@ -75,27 +77,29 @@ export function recordCalendarReplyReceipt(
     .setIsolationLevel('read committed')
     .execute(async (trx) => {
       await sql`SET LOCAL lock_timeout = '2s'; SET LOCAL transaction_timeout = '10s'`.execute(trx)
-      // Serialize admission across replicas, independently of workers' KEY SHARE locks.
-      // The following reads need a fresh READ COMMITTED snapshot after any wait.
-      const active = await trx
+      // Only pending work needs serialized admission. Terminal receipts can observe
+      // the switch without a row lock because they can never reach a worker.
+      const enablement = trx
         .selectFrom('calendar_reply_enablement')
         .select('generation')
         .where('singleton', '=', true)
-        .forNoKeyUpdate()
-        .executeTakeFirstOrThrow()
-      if (active.generation !== generation) return 503
+      const active = await (encryptedPayload
+        ? enablement.forNoKeyUpdate()
+        : enablement
+      ).executeTakeFirstOrThrow()
+      if (active.generation === null) return 503
+      if (active.generation !== generation) onGenerationChanged?.()
 
-      const replay = await trx
+      const existing = trx
         .selectFrom('calendar_reply_spool')
         .select('outcome')
         .where('delivery_key', '=', deliveryKey)
-        .where('expires_at', '>', receivedAt)
-        .executeTakeFirst()
-      if (replay) return replay.outcome === 202 ? 202 : 400
 
       if (encryptedPayload) {
-        // Include claimed and delayed retries. The partial dispatch index excludes
-        // terminal receipts. An expired key being replaced consumes no extra slot.
+        // Use a fresh READ COMMITTED snapshot after waiting. Replays still succeed
+        // at capacity. Count live claims and delayed retries, even between sweeps.
+        const replay = await existing.where('expires_at', '>', receivedAt).executeTakeFirst()
+        if (replay) return replay.outcome === 202 ? 202 : 400
         const usage = await trx
           .selectFrom('calendar_reply_spool')
           .select([
@@ -103,6 +107,7 @@ export function recordCalendarReplyReceipt(
             sql<string>`coalesce(sum(octet_length(encrypted_payload)), 0)`.as('bytes'),
           ])
           .where('next_attempt_at', 'is not', null)
+          .where('expires_at', '>', receivedAt)
           .where('delivery_key', '!=', deliveryKey)
           .executeTakeFirstOrThrow()
         if (
@@ -117,23 +122,30 @@ export function recordCalendarReplyReceipt(
         expires_at: new Date(receivedAt.getTime() + 86_400_000),
         outcome,
         encrypted_payload: encryptedPayload,
-        enablement_generation: encryptedPayload ? generation : null,
+        enablement_generation: encryptedPayload ? active.generation : null,
         next_attempt_at: encryptedPayload ? receivedAt : null,
         attempt_count: 0,
         processing_outcome: outcome === 202 && !encryptedPayload ? 'ineligible' : null,
         failure_reason: null,
       }
-      await trx
+      // Either path can race a terminal insert. A live conflict is locked but
+      // unchanged and omitted from RETURNING, so read the winner under that lock.
+      const inserted = await trx
         .insertInto('calendar_reply_spool')
         .values({ delivery_key: deliveryKey, ...receipt })
         .onConflict((conflict) =>
-          conflict.column('delivery_key').doUpdateSet((eb) => ({
-            ...receipt,
-            encrypted_payload: eb.ref('excluded.encrypted_payload'),
-          })),
+          conflict
+            .column('delivery_key')
+            .doUpdateSet((eb) => ({
+              ...receipt,
+              encrypted_payload: eb.ref('excluded.encrypted_payload'),
+            }))
+            .where('calendar_reply_spool.expires_at', '<=', receivedAt),
         )
-        .execute()
-      return outcome
+        .returning('outcome')
+        .executeTakeFirst()
+      const winner = inserted ?? (await existing.executeTakeFirstOrThrow())
+      return winner.outcome === 202 ? 202 : 400
     })
 }
 
