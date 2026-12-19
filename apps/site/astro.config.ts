@@ -115,6 +115,7 @@ export default defineConfig({
             { label: 'After-booking redirects', link: '/docs/after-booking' },
             { label: 'Marking no-shows', link: '/docs/no-shows' },
             { label: 'Booking page branding', link: '/docs/branding' },
+            { label: 'Custom booking domains', link: '/docs/custom-domain-setup' },
             { label: 'Notifications', link: '/docs/notifications' },
             { label: 'Analytics', link: '/docs/analytics' },
             { label: 'Audit log', link: '/docs/audit-log' },

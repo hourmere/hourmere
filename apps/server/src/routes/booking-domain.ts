@@ -154,6 +154,7 @@ export function bookingDomainRoutes(deps: BookingDomainDeps): RouteModule {
           (trx, policy, actor) =>
             issueBookingChallenge(trx, policy, actor, deps.publicUrl, c.req.valid('json')),
         )
+        if (!result) return c.json({ error: 'rate_limited' }, 429)
         return c.json(result, 200)
       },
     )

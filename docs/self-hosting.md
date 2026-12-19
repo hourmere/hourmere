@@ -18,23 +18,32 @@ apply the change with `./scripts/compose-up.sh -d --wait`.
 
 ## Custom booking domains
 
-Keep `CUSTOM_DOMAINS_ENABLED=false` in production. For an isolated rehearsal,
-follow the [Compose instructions](https://hourmere.com/docs/self-hosting#custom-booking-domains)
-and [operator runbook](custom-domains.md#operator-runbook-and-cost). The optional
+Keep `CUSTOM_DOMAINS_ENABLED=false` until the operator has rehearsed and
+explicitly approved the rollout. The [operator guide](https://hourmere.com/docs/self-hosting#custom-booking-domains)
+covers the isolated canary, DNS target, Caddy on-demand TLS, quotas,
+breakers, alert routing and [rollback to main](https://hourmere.com/docs/self-hosting#roll-back-to-main-only).
+Use the [setup guide](https://hourmere.com/docs/custom-domain-setup) for the owner's DNS records. The optional
 `docker-compose.custom-domains.yml` requires the bundled HTTPS proxy on a dedicated
 ingress network. Only HAProxy exposes TCP 80/443. Keep Caddy and the approval
 listener private. Save `Caddyfile`, `Caddyfile.custom-domains` and
 `haproxy.custom-domains.cfg` along with the encrypted Caddy state. Follow the
 [offline cleanup procedure](custom-domain-cleanup.md) for retired certificates.
-Restore with custom domains disabled until you have replayed deletion exclusions,
-invalidated old leases and reverified ownership.
+It requires downtime for the entire deployment, **including main**.
+On restore, keep all listeners and workers offline, reconcile and replay the
+current exclusions below and [invalidate restored approvals](https://hourmere.com/docs/self-hosting#restore-domain-state-before-startup)
+even when there are no exclusions. Restore current operator holds separately.
+Restart main only, then require fresh ownership proof before serving any alias.
 
-生产环境请保持 `CUSTOM_DOMAINS_ENABLED=false`。仅在隔离环境按
-[自托管说明](https://hourmere.com/docs/self-hosting#custom-booking-domains)追加
+完成隔离演练且运维方明确批准前，请保持 `CUSTOM_DOMAINS_ENABLED=false`。
+[自托管运维指南](https://hourmere.com/docs/self-hosting#自定义预约域名运维)涵盖入口 DNS、
+按需签发、配额、熔断、告警及回退。用户请参阅[域名连接指南](https://hourmere.com/docs/custom-domain-setup)。
+按说明追加
 `docker-compose.custom-domains.yml`，为内置 HTTPS 代理保留独立入口网络，
 仅由 HAProxy 开放 TCP 80/443。禁止公开审批端口和 Caddy。备份两个 Caddy 配置文件、
 `haproxy.custom-domains.cfg` 及加密的证书和密钥。退役后按[离线清理流程](custom-domain-cleanup.md)操作。
-恢复时先关闭自定义域名，重放删除排除清单、作废旧租约并重新验证所有权后再演练。
+清理期间整个实例（包括主站）必须停机。恢复时保持所有入口和任务进程离线，单独恢复最新封锁名单，
+核对并重放下方的删除排除清单，即使清单为空也要[作废旧审批](https://hourmere.com/docs/self-hosting#restore-domain-state-before-startup)。
+先只启动主站，重新验证所有权后才可提供域名服务。
 
 ## Replay deletion exclusions
 

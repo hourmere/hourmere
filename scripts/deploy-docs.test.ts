@@ -39,6 +39,11 @@ const selections = [
   { name: 'proxy worker', file: `${base}:${proxy}:${worker}`, worker: true },
   { name: 'single-quoted worker', file: `'${base}:${proxy}:${worker}'`, worker: true },
   { name: 'double-quoted worker', file: `"${base}:${proxy}:${worker}"`, worker: true },
+  {
+    name: 'custom domains',
+    file: `'${base}:${proxy}:${worker}:docker-compose.custom-domains.yml'`,
+    worker: true,
+  },
   { name: 'worker before proxy', file: `${base}:${worker}:${proxy}`, worker: true },
   { name: 'commented worker', file: `${base} # optional :${worker}`, worker: false },
   { name: 'different worker file', file: `${base}:${worker}.disabled`, worker: false },
@@ -138,11 +143,13 @@ async function executePastedCommands(
   {
     worker: enabled,
     proxy: hasProxy,
+    customDomains = false,
     failCommand = '',
     zshPty = false,
   }: {
     worker: boolean
     proxy: boolean
+    customDomains?: boolean
     failCommand?: string
     zshPty?: boolean
   },
@@ -157,6 +164,10 @@ async function executePastedCommands(
     mkdirSync(bin)
     writeFileSync(join(directory, '.env'), 'synthetic-backup-settings\n')
     writeFileSync(join(directory, 'Caddyfile'), 'synthetic-operator-customization\n')
+    if (customDomains) {
+      writeFileSync(join(directory, 'Caddyfile.custom-domains'), 'synthetic-on-demand')
+      writeFileSync(join(directory, 'haproxy.custom-domains.cfg'), 'synthetic-gate')
+    }
     const log = `printf '%s\\n' "$command" >> "$CALL_LOG"
 `
     const rejectShellOverride = `if [ "\${COMPOSE_FILE+x}" = x ]; then exit 9; fi\n`
@@ -180,7 +191,8 @@ case "$command" in
   'compose cp proxy:/config '*) command='compose cp proxy:/config' ;;
 esac
 ${rejectShellOverride}${log}case "$command" in
-  'compose config --services') printf '%s\\n' app db${hasProxy ? ' proxy' : ''}${enabled ? ' worker' : ''} ;;
+  'compose config --services') printf '%s\\n' app db${hasProxy ? ' proxy' : ''}${enabled ? ' worker' : ''}${customDomains ? ' handshake' : ''} ;;
+  'compose stop handshake') ;;
   'compose exec -T db pg_dump -U hourmere -d hourmere -Fc') printf '%s\\n' synthetic-dump ;;
   'compose pull proxy db'|'compose pull db'|'compose stop app'|'compose stop app worker'|'compose stop worker'|'compose stop app proxy'|'compose up -d --build --wait'|'compose up -d --wait'|'compose up -d --wait app db'|'compose up -d --wait --no-deps worker'|'compose up -d --wait --force-recreate --no-deps proxy'|'compose cp proxy:/data'|'compose cp proxy:/config') ;;
   *) exit 1 ;;
@@ -323,7 +335,11 @@ describe('documented deployment operations', () => {
             : ''
           const preserved =
             "BETTER_AUTH_SECRET='synthetic-preserved-value'\nPOSTGRES_PASSWORD='synthetic-password'\n"
-          writeFileSync(join(directory, '.env'), `${preserved}DATABASE_URL=unused\n${previous}`)
+          const optIn = file?.includes('custom-domains') ? 'CUSTOM_DOMAINS_ENABLED=true\n' : ''
+          writeFileSync(
+            join(directory, '.env'),
+            `${preserved}DATABASE_URL=unused\n${previous}${optIn}`,
+          )
           const result = spawnSync('sh', ['-eu', '-c', update[0]], {
             cwd: directory,
             encoding: 'utf8',
@@ -337,7 +353,11 @@ describe('documented deployment operations', () => {
           expect(text.match(/^COMPOSE_FILE=/gm)).toHaveLength(1)
           expect(text).toContain(`COMPOSE_FILE=${base}:${proxy}${enabled ? `:${worker}` : ''}\n`)
           expect(text).toContain(`APP_IMAGE=hourmere:${index === 1 ? 'restore' : 'local'}\n`)
-          const octet = index === 1 ? 63 : 62
+          if (index === 1)
+            expect(text.match(/^CUSTOM_DOMAINS_ENABLED=.*$/gm)).toEqual([
+              'CUSTOM_DOMAINS_ENABLED=false',
+            ])
+          const octet = index === 1 ? 64 : 62
           expect(text).toContain(`PROXY_SUBNET=172.30.${octet}.0/28\n`)
           expect(text).toContain(`PROXY_IP=172.30.${octet}.2\n`)
           expect(text).toContain(`PROXY_DYNAMIC_RANGE=172.30.${octet}.8/29\n`)
@@ -728,6 +748,24 @@ docker compose up -d --wait --force-recreate --no-deps proxy`)
       expect(result.stdout).toContain(`${backupDirectory}\n`)
     },
   )
+
+  it('drains the custom TLS gate and saves both edge configurations before the dump', async () => {
+    const { result, calls } = await executePastedCommands(backupCommands, {
+      worker: true,
+      proxy: true,
+      customDomains: true,
+    })
+    expectInteractiveShells(result, 0)
+    const expected = backupCalls(true)
+    expected.splice(
+      1,
+      0,
+      'compose stop handshake',
+      'install Caddyfile.custom-domains',
+      'install haproxy.custom-domains.cfg',
+    )
+    expect(calls).toEqual(expected)
+  })
 
   it.each(backupCalls(true))(
     'does not resume the stack after backup prerequisite %s fails',

@@ -211,4 +211,7 @@ export const settings = {
   // Booking domain retirement
   'If a plan change disconnected your domain, share the main booking links and remove both DNS records. Reconnecting requires fresh proof.':
     'If a plan change disconnected your domain, share the main booking links and remove both DNS records. Reconnecting requires fresh proof.',
+  // Booking domain challenge quota
+  'Too many requests. Try again later. Each space can request up to five TXT proofs per 24 hours.':
+    'Too many requests. Try again later. Each space can request up to five TXT proofs per 24 hours.',
 } as const

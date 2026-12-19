@@ -152,7 +152,11 @@ export function useBookingDomain(organizationId: string, grant: boolean | undefi
       } else if (error instanceof RequestError && error.status === 400) {
         setNotice('Enter a valid, unreserved ASCII subdomain without a port or trailing dot.')
       } else if (error instanceof RequestError && error.status === 429) {
-        setNotice('Too many requests. Wait a minute and try again.')
+        setNotice(
+          action.kind === 'disconnect'
+            ? 'Too many requests. Wait a minute and try again.'
+            : 'Too many requests. Try again later. Each space can request up to five TXT proofs per 24 hours.',
+        )
       } else {
         setView(unavailable(error))
         if (!(error instanceof RequestError && error.status < 500))

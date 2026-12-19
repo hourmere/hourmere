@@ -156,6 +156,7 @@ import {
 import { bookingLinkOrigin } from './booking-links.ts'
 import { calendarReplySpoolEncryptionKey } from './calendar-reply-spool-codec.ts'
 import { CALENDAR_REPLY_WORKER_JOB, calendarReplyWorkerJob } from './calendar-reply-worker.ts'
+import { createTrustedProxyCheck } from './client-ip.ts'
 import { type Config, loadConfig } from './config.ts'
 import { type CustomDomainPolicy, customDomainPolicy } from './custom-domain-policy.ts'
 import { deletionProviderCleanupJob } from './deletion-provider-job.ts'
@@ -1424,6 +1425,8 @@ async function start(
   const config = loadConfig(env)
   const bookingDns = configuredBookingDomainDns(config, env)
   const tlsSettings = bookingDns && bookingTlsSettings(config, env)
+  if (tlsSettings && !createTrustedProxyCheck(config.trustedProxies)(tlsSettings.peer))
+    throw new Error('TRUSTED_PROXIES must trust CUSTOM_DOMAINS_PROXY_IP')
   if (config.HOURMERE_DEPLOYMENT === 'cloud' && options.customRolesEnabled) {
     throw new Error('customRolesEnabled must be false in Cloud')
   }

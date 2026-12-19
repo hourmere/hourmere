@@ -45,6 +45,8 @@ The website at hourmere.com is separate from your Hourmere instance.
   booked, from the admin, REST, MCP or CLI.
 - [Share available times in email](/docs/open-time-snippets) covers picking times in the
   dashboard, pasting direct booking links, and generating snippets through REST, MCP or CLI.
+- [Custom booking domains](/docs/custom-domain-setup) explains how to connect a subdomain
+  and check DNS on enabled installations. [自定义预约域名](/docs/custom-domain-setup#简体中文)
 - [REST quickstart](/docs/rest): create an API key and find, book and manage a time slot.
 - [CSV booking export](/docs/booking-export): download a bounded date range for reporting,
   with personal-owner and team-administrator permissions.

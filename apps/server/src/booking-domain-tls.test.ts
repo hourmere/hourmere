@@ -34,6 +34,7 @@ const env = {
   CUSTOM_DOMAINS_INGRESS_IPS: '8.8.8.8',
   CUSTOM_DOMAINS_ASK_ADDRESS: '127.0.0.1',
   CUSTOM_DOMAINS_PROXY_IP: '127.0.0.1',
+  TRUSTED_PROXIES: '127.0.0.1',
   CUSTOM_DOMAINS_RESERVED_ZONES: 'operator.net,tenant.github.io',
 }
 
@@ -75,6 +76,26 @@ it('never starts by default, on a standalone worker, or with an unsafe ingress',
   expect(tlsRegistrableDomain('meet.tenant.github.io')).toBe('tenant.github.io')
   expect(tlsRegistrableDomain('meet.tenant.co.uk')).toBe('tenant.co.uk')
   expect(tlsRegistrableDomain('meet.café.org')).toBeNull()
+})
+
+it('rejects inconsistent DNS and ingress settings before opening the database', async () => {
+  const config = { ...env, DATABASE_URL: 'postgres://127.0.0.1:1/unused' }
+  for (const role of ['web', 'worker', 'all']) {
+    await expect(
+      startServer({ ...config, HOURMERE_ROLE: role, CUSTOM_DOMAINS_INGRESS_IPS: '' }),
+    ).rejects.toThrow('Invalid booking domain DNS configuration')
+    await expect(
+      startServer({ ...config, HOURMERE_ROLE: role, CUSTOM_DOMAINS_RESOLVERS: '' }),
+    ).rejects.toThrow('Expected two CUSTOM_DOMAINS_RESOLVERS')
+  }
+  for (const role of ['web', 'all']) {
+    await expect(
+      startServer({ ...config, HOURMERE_ROLE: role, CUSTOM_DOMAINS_ASK_ADDRESS: '' }),
+    ).rejects.toThrow('Invalid custom domain TLS settings')
+    await expect(
+      startServer({ ...config, HOURMERE_ROLE: role, TRUSTED_PROXIES: '10.0.0.1' }),
+    ).rejects.toThrow('TRUSTED_PROXIES')
+  }
 })
 
 const serverUrl = process.env.DATABASE_URL

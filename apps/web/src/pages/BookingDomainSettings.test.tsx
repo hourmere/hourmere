@@ -143,6 +143,14 @@ describe('booking domain management', () => {
     expect(panel().queryByText(/upgrade/i)).toBeNull()
   })
 
+  it('explains the daily proof limit without promising a one-minute retry', async () => {
+    const api = setup({ [issue]: () => json(429, { error: 'rate_limited' }) })
+    await connect()
+    await screen.findByText(/five TXT proofs per 24 hours/)
+    expect(api.to(issue)).toHaveLength(1)
+    expect(panel().queryByText(/Wait a minute/)).toBeNull()
+  })
+
   it('reviews only ASCII hostnames, binds writes to the claim, and discards a proof replaced elsewhere', async () => {
     let domain: Schemas['BookingDomain'] | null = null
     const api = setup({

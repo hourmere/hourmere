@@ -62,7 +62,7 @@ includes PostgreSQL 18.
 | `CUSTOM_DOMAINS_INGRESS_IPS` | Unset | Complete comma-separated list of public target addresses as seen by both resolvers. Use IPv4 A records only with bundled Caddy. |
 | `CUSTOM_DOMAINS_ASK_ADDRESS` | Unset | Required on `web` and `all` with verification enabled. Bind the approval listener to one private or loopback IP. Not forwarded by the default Compose file. The custom-domain overlay reserves this IP for the app on ingress (default `172.30.62.3`). |
 | `CUSTOM_DOMAINS_ASK_PORT` | `9081` | Private approval port. Must differ from the main listener port. Never publish it. Not forwarded by the default Compose file. The custom-domain overlay fixes it at `9081`. |
-| `CUSTOM_DOMAINS_PROXY_IP` | Unset | Required on `web` and `all` with verification enabled. One exact private or loopback IP for both the trusted proxy peer and the TLS probe destination on port 443. Not forwarded by the default Compose file. The custom-domain overlay sets it from `PROXY_IP`. |
+| `CUSTOM_DOMAINS_PROXY_IP` | Unset | Required on `web` and `all` with verification enabled. One exact private or loopback IP for both the trusted proxy peer and the TLS probe destination on port 443. Startup fails if `TRUSTED_PROXIES` does not trust this IP. Not forwarded by the default Compose file. The custom-domain overlay sets it from `PROXY_IP`. |
 | `CUSTOM_DOMAINS_HELD_NAMES` | Unset | Comma-separated exact customer subdomains under abuse review, e.g. `meet.customer.org`. Keep identical on web, worker and offline cleanup. Restart all processes together. Holds stop approvals, serving, redirects and reuse before listeners open. Removal requires operator review and fresh proof. |
 | `HANDSHAKE_SUBNET`, `HANDSHAKE_IP`, `HANDSHAKE_CADDY_IP` | `172.30.63.0/29`, `172.30.63.2`, `172.30.63.3` | Not forwarded by the default Compose file. Isolated TCP network, HAProxy source and Caddy destination. Change all three together to avoid overlap. Keep Caddy unpublished. |
 | `CUSTOM_DOMAINS_TARGET` | Unset | Operator-controlled public ingress hostname distinct from the main hostname. Use a bare ASCII name without a trailing dot, scheme, port or path. |
@@ -124,6 +124,7 @@ exchanges, refreshes and failed token requests share the token endpoint budget. 
 两项均留空时不会验证域名或启动审批。自定义域名覆盖文件将 Web 进程的
 `CUSTOM_DOMAINS_ASK_ADDRESS` 固定在入口网络上（默认 `172.30.62.3`），并用
 `PROXY_IP` 设置唯一可信代理和探测目标 `CUSTOM_DOMAINS_PROXY_IP`。
+启用验证后，若 `TRUSTED_PROXIES` 不信任这个地址，网页进程会拒绝启动。
 `CUSTOM_DOMAINS_ASK_PORT` 在此模式下固定为 9081，禁止公开。
 
 ### Booking widgets and footer attribution

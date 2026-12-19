@@ -187,6 +187,8 @@ export async function issueBookingChallenge(
       .executeTakeFirst()
     if (held) throw new BookingDomainConflict()
   }
+  // A rejected write rolls back the charge with the claim and audit event.
+  if (!(await policy.consumeChallenge(trx, organizationId))) return null
   const generation = randomUUID()
   const txtValue = `hourmere-booking=${randomBytes(32).toString('base64url')}`
   const challenge = {

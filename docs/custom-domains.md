@@ -1,11 +1,15 @@
 # Custom domains for booking pages
 
+[Connect a custom booking domain](https://hourmere.com/docs/custom-domain-setup) ·
+[连接自定义预约域名](https://hourmere.com/docs/custom-domain-setup#简体中文) ·
+[Operator guide / 运维指南](https://hourmere.com/docs/self-hosting#custom-booking-domains)
+
 **Management, verification, TLS admission, host routing, custom-domain booking
-services and the browser flow are off by default.** Cloud Pro and Team
-include one custom hostname per organization ([plan decision](entitlements.md#which-organization-applies)).
-The bundled edge is available for isolated rehearsals. Public rollout still
-requires the release exercise.
-No domain is enabled by this document.
+services and the browser flow are off by default.** Custom domains are not yet
+available in Cloud v1. The [plan decision](entitlements.md#which-organization-applies)
+allows one custom hostname per organization on Pro and Team once enabled.
+Rehearse on an isolated deployment and obtain explicit operator approval
+before rollout. A successful drill does not enable any domains.
 Code references use `9b186d639`. In references, `S/` means `apps/server/src/`,
 `W/` means `apps/web/src/` and `P/` means `packages/`.
 
@@ -90,7 +94,9 @@ values mean unknown. All operations below use private, no-store responses on
 | `DELETE ?id={claimId}&expectedRevision={revision}` | Discards a pending claim or retires a held name and frees the slot. Returns 204. |
 
 The expected organization header is optional for status and required for both
-writes. On 409 refresh status before deciding whether to retry. A conflict
+writes. A space can obtain five challenges per 24-hour window, including rotations.
+Disconnecting does not reset the window. On 429 wait before requesting another
+proof. On 409 refresh status before deciding whether to retry. A conflict
 identifies no other tenant. Loss of grant blocks new proofs with 403
 `entitlement_denied` and leaves inspection and disconnect available. Unknown
 policy returns 503 for status and challenges. Explicit disconnect needs no plan
@@ -103,7 +109,8 @@ writers. Keep these operations in OpenAPI with session-only parity exemptions.
 管理员可以操作，需要满足当前团队的单点登录要求。每个空间限一个域名。云端须有未受限制的
 Pro 或 Team 权益，自托管启用后无需套餐并保留署名。写入须带主站 Origin 和
 `X-Expected-Organization-Id`。首次申请传修订号 0，轮换或断开时传当前申请 ID 与修订号。
-TXT 值只返回一次，遗失后请轮换。遇到 409 请先刷新，503 表示暂时无法确认状态。
+TXT 值只返回一次，遗失后请轮换。每个空间每 24 小时限申请 5 次（含轮换），断开不会重置额度。
+遇到 409 请先刷新，503 表示暂时无法确认状态。
 失去权益后仍可查看和断开。Web 进程还需配置私有 TLS 审批监听器和代理 IP。
 未配置 DNS 验证时不会启动 TLS 审批。只有已激活的域名可参与路由，生产环境请继续使用主站。
 
@@ -393,9 +400,10 @@ place. HTTP routing checks the active binding separately on every request.
 
 ### Capacity and abuse controls
 
-Use durable quotas across replicas. Initial operator defaults are five challenges
-per organization per day, one manual check per minute per claim and 20 checks
-per source IP per hour. Apply bounded handshake concurrency, per-IP limits and
+All replicas share a five-challenge budget per organization per 24 hours.
+Manual checks are not exposed. The reserved budgets for a future manual check
+are one per minute per claim and 20 per hour per source IP.
+Apply bounded handshake concurrency, per-IP limits and
 a global circuit breaker at ingress **before** `ask`. Its peer is always the proxy.
 Limit unknown-name lookups with a bounded negative cache, invalidate on verification
 and shed excess work before consuming the booking pool.

@@ -202,4 +202,7 @@ export const settings = {
   // Booking domain retirement
   'If a plan change disconnected your domain, share the main booking links and remove both DNS records. Reconnecting requires fresh proof.':
     '如果套餐变更导致域名断开，请分享主站预约链接并删除两条 DNS 记录。重新连接时需要再次验证。',
+  // Booking domain challenge quota
+  'Too many requests. Try again later. Each space can request up to five TXT proofs per 24 hours.':
+    '请求过多，请稍后再试。每个空间每 24 小时最多可申请 5 次 TXT 验证值。',
 } as const

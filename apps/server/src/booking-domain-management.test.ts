@@ -223,6 +223,31 @@ describe.skipIf(!process.env.DATABASE_URL)('booking domain management', () => {
     await denied(await c.claim())
   })
 
+  it('shares five challenges per day across rotations, disconnects and managers of one space', async () => {
+    const owner = await createTestUser(db)
+    const admin = await createTestUser(db)
+    const team = await createTestTeam(db, [
+      { user: owner, role: 'owner' },
+      { user: admin, role: 'admin' },
+    ])
+    const a = await browser(owner.id, team.id, selfHosted)
+    const b = await browser(admin.id, team.id, selfHosted)
+    const first = await challenged(await a.claim())
+    expect((await a.claim()).status).toBe(409)
+    expect((await b.disconnect(first.domain)).status).toBe(204)
+    let { domain } = await challenged(await b.claim())
+    for (let i = 0; i < 3; i++) domain = (await challenged(await a.rotate(domain))).domain
+    const blocked = await b.rotate(domain)
+    expect(blocked.status).toBe(429)
+    expect(await blocked.json()).toEqual({ error: 'rate_limited' })
+    expect((await stored(team.id))?.revision).toBe(domain.revision)
+    expect(await journal(team.id)).toHaveLength(6)
+    expect((await a.disconnect(domain)).status).toBe(204)
+    expect((await a.claim('another.customer.org')).status).toBe(429)
+    const other = await browser(owner.id, owner.principal.organization.id, selfHosted)
+    await challenged(await other.claim())
+  })
+
   it('serializes competing tabs, shows proof once and journals only committed transitions', async () => {
     const owner = await createTestUser(db)
     const admin = await createTestUser(db)

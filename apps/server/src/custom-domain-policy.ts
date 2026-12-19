@@ -1,6 +1,8 @@
 import type { EntitlementContext } from '@hourmere/core/entitlements'
-import type { Db } from '@hourmere/db'
+import type { Database, Db } from '@hourmere/db'
+import { consumeBookingDomainQuota } from '@hourmere/db/booking-domains'
 import { EntitlementUnavailable } from '@hourmere/db/entitlements'
+import type { Transaction } from 'kysely'
 import type { Config } from './config.ts'
 import {
   effectiveOrganizationEntitlements,
@@ -11,6 +13,7 @@ export interface CustomDomainPolicy {
   target: string
   reservedZones: readonly string[]
   heldNames: readonly string[]
+  consumeChallenge: (trx: Transaction<Database>, organizationId: string) => Promise<boolean>
   context: (organizationId: string, personal: boolean) => EntitlementContext
 }
 
@@ -36,6 +39,11 @@ export function customDomainPolicy(
     target: config.CUSTOM_DOMAINS_TARGET,
     reservedZones: customDomainReservedZones(config),
     heldNames: config.CUSTOM_DOMAINS_HELD_NAMES,
+    consumeChallenge: (trx, organizationId) =>
+      consumeBookingDomainQuota(trx, config.BETTER_AUTH_SECRET, {
+        type: 'challenge',
+        organizationId,
+      }),
     context: (id, personal) => instanceEntitlementContext(config, routing, id, personal),
   }
 }

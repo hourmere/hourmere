@@ -113,6 +113,9 @@ booking page or copy its full link there; unsaved address changes cannot be copi
 published link. When setup or enablement needs attention, the panel links to the relevant
 settings. Round-robin pools still require a separate explicit activation after saving.
 
+On installations that opt in, see [Connect a custom booking domain](https://hourmere.com/docs/custom-domain-setup)
+for DNS setup, status checks and switching back to main. [连接自定义预约域名](https://hourmere.com/docs/custom-domain-setup#简体中文)
+
 When the operator enables `SLOT_SNIPPETS_ENABLED` (off by default), saved event views
 let personal owners and team owners/admins pick 1–10 open alternatives for one meeting
 length and copy a plain-text or rich-text email snippet. The picker checks ordinary
