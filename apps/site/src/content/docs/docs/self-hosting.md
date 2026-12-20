@@ -42,13 +42,13 @@ a port. Use a sender your SMTP provider accepts, for example
 from the start. Percent-encode special characters in SMTP credentials. Setup hides SMTP
 input on a terminal, and quotes values for Compose.
 
-`MAIL_FROM` becomes the organizer for new calendar invitations. Do not use a Gmail or
+By default, `MAIL_FROM` becomes the organizer for new calendar invitations. Do not use a Gmail or
 Google Workspace address, or any address registered as a Google account: Gmail may treat it
 as a Google organizer (unconfirmed). Use a mailbox that can receive mail, and monitor or
 forward it: calendar RSVP replies go there regardless of Reply-To, and a no-reply address
 that rejects mail bounces them. `RSVP=FALSE` does not stop Gmail from sending calendar
-responses. A calendar decline does not cancel an Hourmere booking or automatically notify
-its host; use Cancel booking in Hourmere or the original email's cancellation link. See
+responses. Replies to this mailbox do not automatically notify the host. A decline never
+cancels a booking. Use Cancel booking in Hourmere or the original email's cancellation link. See
 [Handle calendar replies](#handle-calendar-replies) for the operator procedure.
 
 For missing sign-in mail or spam placement, follow
@@ -753,10 +753,9 @@ To disable note writes and omit even previously saved notes from outgoing follow
 set `FOLLOW_UP_HOST_NOTES_ENABLED=false` in the deployment's private `.env` or process
 environment. Built-in follow-up mail still sends, and stored notes are retained.
 
-Hourmere Cloud must explicitly use `FOLLOW_UP_HOST_NOTES_ENABLED=false` before exposing
-notification writes to tenants, and keep it disabled until reviewed host eligibility,
-recipient consent and complaint controls are implemented. Existing mail-volume limits do
-not provide those controls. Set the same value on every web and worker process, including
+Cloud startup requires `FOLLOW_UP_HOST_NOTES_ENABLED=false` even when the separate
+workflow email pilot is enabled. On self-hosted installations the notes setting also
+controls custom workflow email text. Set the same value on every web and worker process, including
 the combined `all` role, and recreate all affected processes together. The bundled Compose
 worker inherits it from the app; supply it to both roles in a custom deployment. See the
 [configuration reference](/docs/configuration#email-and-registration) and
@@ -1454,6 +1453,19 @@ Upgrades with `RECURRING_BOOKINGS_ENABLED` unset or empty use the release defaul
 files include an empty setting. See [recurring bookings for self-hosters](/docs/recurring-bookings#self-hosters)
 for operating the admission switch.
 
+### Drain calendar replies before migration 0223
+
+If you have enabled reply processing, pause forwarding and let workers finish pending
+replies before upgrading. Stop all old web and worker processes. Start every role with
+the same settings. Pending mail from before migration 0223 has no enablement generation,
+so new workers discard it without recording replies or notifying hosts. Starting any
+role with processing disabled also revokes the current generation. Re-enabling starts a
+new one and cannot recover that queued mail.
+
+如果已开启日历回复处理，升级至迁移 0223 前请暂停转发，等待后台处理完待处理邮件。
+停止全部旧版 Web 和后台进程，再以相同配置启动所有角色。旧版邮件没有启用代次，升级后
+不会写入回复或通知主持人。任一角色以关闭状态启动也会撤销当前代次，重新启用无法恢复旧代次的排队邮件。
+
 ### Disable calendar reply ingress for migration 0214
 
 Before a rolling upgrade across migration 0214, pause any live forwarding and hold incoming
@@ -1823,7 +1835,9 @@ Hourmere sends invitations with `RSVP=FALSE` and has no automatic two-way calend
 Gmail can still offer Yes/No/Maybe and send replies to the pinned calendar organizer,
 normally `MAIL_FROM` for new bookings. Older bookings keep their original organizer, which may be
 the host's mailbox. Reply-To controls ordinary email replies, not calendar responses.
-Declining in a calendar neither cancels the booking nor automatically notifies its host.
+Declining in a calendar never cancels the booking. Automatic reply processing is off by
+default. Only eligible new bookings on a [configured test instance](#stage-a-cloudflare-email-worker)
+can show [RSVP status and notify current hosts](/docs/notifications#email-headers-mime-and-replies).
 
 Keep `MAIL_FROM` monitored. Archive incoming calendar replies, identify the booking and
 contact the actual host manually. Ordinary replies from invitees and guests of collective

@@ -1180,7 +1180,8 @@ chains, attendance inference, historical bulk execution, manual resend, retroact
 edits, automatic legacy conversion, triggers on reschedule requests or attendee no-show
 changes, and workflow triggers in Zapier, n8n or Make. Delayed-created
 messages are retired on reschedule, unlike the cited Cal.com example.
-Cloud delivery of custom subjects and bodies remains off. SMTP can lose an
+Cloud delivery of custom subjects and bodies is off by default and restricted to
+[approved pilot spaces](cloud-deployment.md#workflow-template-editor). SMTP can lose an
 ambiguous message under the chosen at-most-once potentially accepted attempt policy; webhook
 receivers must deduplicate. An SMTP outage longer than 60 minutes expires pending workflow
 email whose delivery window closes during the outage, while core mail retries for about

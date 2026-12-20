@@ -26,7 +26,8 @@ Dates and numbers follow that language. Chart guides follow **First day of the w
 under **Settings → Profile** and use the report's locale when the setting is **Automatic**.
 The reporting time zone determines which day each action counts toward.
 
-On [Hourmere Cloud](/docs/cloud-plans), team reports require Team. Personal reports belong only to the personal account owner. Under the default team roles,
+Of the assigned [Cloud plans](/docs/cloud-plans), only Team includes team reports.
+Personal reports belong only to the personal account owner. Under the default team roles,
 current owners and admins can report across the whole acting organization, including with
 an API key. When custom roles are available, a current `analytics.read` grant can also
 permit team reports with an eligible credential. Callers without report access, including

@@ -34,11 +34,12 @@ and [configuration](/docs/configuration) for environment variables.
    After repairing delivery, request a new link: its five-minute lifetime starts at the
    request, and expired links are discarded rather than sent later.
 
-`MAIL_FROM` is also the organizer of new calendar invitations. Use a monitored mailbox that
+By default, `MAIL_FROM` is the organizer of new calendar invitations. Use a monitored mailbox that
 can receive calendar replies. Avoid a Gmail/Google Workspace address, or any address
 registered as a Google account, for the separate calendar-organizer concern described in
-[email configuration](/docs/configuration#email-and-registration). Hourmere does not process
-calendar replies automatically; follow the [calendar-reply runbook](/docs/self-hosting#handle-calendar-replies).
+[email configuration](/docs/configuration#email-and-registration). Replies to that mailbox
+need [manual handling](/docs/self-hosting#handle-calendar-replies). The optional signed
+ingress processes only eligible invitations with dedicated reply addresses.
 
 ## Manage suppressed email addresses
 

@@ -5,15 +5,13 @@ and bodies require **no per-booking recipient opt-in**. Only the booker may
 receive custom copy. Every such message must let the booker unsubscribe or
 report abuse. Either action blocks further custom copy from that organization
 to that mailbox across all bookings. A plan alone never authorizes delivery.
-Keep Cloud on built-in workflow copy until the safeguards below are in place.
-Follow-up host notes stay off.
+Cloud uses built-in workflow copy by default. Leave the custom mail pilot off
+pending provider and operator acceptance. Follow-up host notes stay off.
 
-This design changes no runtime setting. References describe `9b186d639`.
-`S/` means `apps/server/src/`, `P/` means `packages/`. This decision supersedes
-the recipient opt-in condition in `docs/workflows.md:270-281`. The current
-deployment restrictions in `README.md:454-460`, `docs/entitlements.md:21-26,54-56`
-and `docs/cloud-deployment.md:9-25` remain in force during implementation.
-All new limits and trip points are proposed pilot defaults, subject to owner review.
+The [deployment guide](cloud-deployment.md#workflow-template-editor) covers current
+startup checks, sender verification and emergency stops. The design and acceptance
+criteria below use baseline references from `9b186d639`. `S/` means `apps/server/src/`
+and `P/` means `packages/`.
 
 ## What can go wrong
 
@@ -32,14 +30,12 @@ filter misses convincing prose.
 
 ## Where text enters mail
 
-**Cloud release blocker, even with templates disabled.** Today, with
-`FOLLOW_UP_HOST_NOTES_ENABLED=false`, a host's reschedule-request note still
-reaches the booker. Host-written cancellation reasons still reach bookers and
-guests in both ordinary and series mail. The implementation must omit these
-fields from Cloud mail at send time before Cloud launches. Neither the notes
-flag nor the new template switch protects these paths today.
+**Cloud transactional mail.** At dispatch, workers omit reschedule-request notes and
+cancellation reasons from booker and guest mail on every plan, including queued
+requests, retries and series. This protection is independent of both mail switches.
+Stored details, authorized host copies and self-hosted mail are unchanged.
 
-| Current surface and evidence | Cloud decision for the first release |
+| Baseline surface and evidence | Cloud decision for the first release |
 | --- | --- |
 | Workflow email has paired subject/body per public locale. Bookers, guests and verified assigned hosts can be selected. The renderer can substitute names, event title/path, times and some personal booking answers (`P/workflows/src/definition.ts:83-110`, `P/workflows/src/variables.ts:11-38,85-101`, `P/workflows/src/email-attempt.ts:42-89`). | Only a booker-only action can carry custom copy. Reject mixed audiences on write. Use built-ins for older ineligible actions. Keep group and import exclusions, timer deduplication and lifecycle checks. No arbitrary addresses or test sends. |
 | Configured follow-ups allow up to three rules with literal notes of up to 2,000 UTF-16 units. Dispatch reads the booking snapshot and filters the note with the instance flag (`P/scheduling/src/notification-settings.ts:73-76,99-127`, `P/notifications/src/scheduled.ts:296-301,335-355,441-464`). | Keep refusing explicit notes and omit saved notes at send time. Preserve reminders and note-free follow-ups. Future notes need the same mailbox blocks, attribution, budget and feedback controls. Core mail currently sends before recording its charge (`P/notifications/src/booking-email-send.ts:38-54`), so it needs a durable pre-send reservation first. |
@@ -50,14 +46,10 @@ flag nor the new template switch protects these paths today.
 
 ## Who can write and receive a template
 
-**Split the switch.** The raw Cloud profile requires explicit
-`FOLLOW_UP_HOST_NOTES_ENABLED=false` before provider loading. The self-hosted
-default is true. Both mail features currently depend on that value
-(`S/config.ts:21-39,402-404,909-913`, `S/entitlement-context.ts:60-63,84-88`).
-Keep that validation and the Cloud hard stop on `mail.hostNotes`. Introduce
-`CLOUD_WORKFLOW_TEMPLATES_ENABLED`, absent/empty/false by default, with only
-literal true enabling the pilot. Pass a separate workflow policy through REST, MCP,
-preview, capture and workers. Never set the notes flag to true in Cloud.
+**Separate switches.** Cloud startup requires explicit `FOLLOW_UP_HOST_NOTES_ENABLED=false`.
+The pilot flag `CLOUD_WORKFLOW_TEMPLATES_ENABLED` defaults off. Only literal `true`
+permits the pilot with all prerequisites in place. Self-hosted installations ignore
+the pilot flag and use the host-notes setting for both features (default on).
 
 | Deployment or decision | Effective behavior |
 | --- | --- |
@@ -66,16 +58,10 @@ preview, capture and workers. Never set the notes flag to true in Cloud.
 | Cloud on, pilot approved, explicit Pro or Team | Require both effective `workflows` and `mail.templates`, instance readiness, a verified authorized writer and the delivery checks below. No operator plan override can raise a safety ceiling. |
 | Unknown policy, authorization, safety state or readiness | Fail closed for custom text. Preserve authorization errors first. Return temporary unavailability on failed reads, show neutral UI and never disclose plan, reports or mailbox state publicly. |
 
-**Close the null-plan gap explicitly.** `mail.templates` has minimum Pro and
-`mail.hostNotes` has a null minimum. The legacy branch can still grant templates
-when the instance ceiling opens (`P/core/src/entitlements.ts:11-24,43-46,145-158`).
-The DB helper returns null for both self-host and unassigned spaces
-(`P/db/src/entitlements.ts:82-101,127-130`). Require a positive assigned grant
-in Cloud in discovery **and** at use. Resolve the persisted resource organization,
-never a visitor's plan. Leave other null-plan behavior alone. Use the effective
-feature in the workflow editor instead of the notes flag
-(`S/entitlement-discovery.ts:49-60`, `apps/web/src/pages/workflow-editor/WorkflowEditor.tsx:93,143,297`).
-Refresh on space changes and denial. Keep public instance data free of tenant state.
+**Plan checks.** A missing or cleared Cloud plan cannot grant `mail.templates`.
+Discovery and use require a positive grant for the organization that owns the
+workflow. Refresh on space changes and denial. Keep public instance data free of
+tenant state.
 
 **Writer.** Keep current verified identity, organization, scope, membership, SSO
 and role checks. Apply the new policy to every locale on create (including the
@@ -112,7 +98,7 @@ Preserve the stronger workflow-wide skip, suppression and lifecycle decisions
 
 ## What the recipient sees
 
-1. **Plain text only.** Proposed per-locale ceilings are 120 UTF-8 bytes for the
+1. **Plain text only.** The per-locale ceilings are 120 UTF-8 bytes for the
    host subject and 2,000 for the body, before and after substitution. Keep the
    complete prefixed subject within 200 bytes. Limit the body to 20 lines. Use
    the same body ceiling for any future notes in addition to their stored bound.
@@ -171,7 +157,7 @@ Never spend the core host reserve or replace these checks with web rate limits.
 
 Apply these **additional** limits together, using database time and rolling windows.
 
-| Scope | Proposed admission rule |
+| Scope | Pilot admission rule |
 | --- | --- |
 | Signup, organization creation or plan change | No custom sends for 24 hours after the latest of either account's signup, space creation, plan assignment/change, grant restoration or operator reinstatement. Permit valid drafts. Derive plan transitions from `P/db/migrations/0218_organization_entitlements.sql:93-104`. Missing evidence denies delivery. |
 | First seven days after that latest event | After cooldown, at most 5 custom deliveries per 24 hours per organization and per responsible account across all its spaces. |
@@ -230,24 +216,13 @@ who unsubscribed or reported, or which mailboxes are blocked. Leave other
 organizations and essential notices unaffected by this block. Provider
 suppressions still win.
 
-**Attribution is a launch blocker.** Signed Zoho callbacks deduplicate webhook
-requests separately from events keyed by agent, provider request, event type and
-feedback mailbox HMAC. Complaints use receipt time. The events lack organization
-and message class, and workflow SMTP returns only an outcome
-(`S/routes/mail-feedback.ts:51-109,175-219`, `P/db/migrations/0211_mail_feedback.sql:5-28`,
-`P/mail/src/index.ts:80-100,417-433`). The shared ledger lasts two days and uses
-different hash purposes (`P/notifications/src/mail-limits.ts:50-65,153-163`).
-Neither a time/mailbox match nor the local Message-ID proves which tenant sent mail.
+**Verify attribution before rollout.** The dedicated agent uses its own webhook
+verification key. Prove that the relay returns each `X-Hourmere-Reference` in
+signed feedback together with the expected agent, recipient and stable request ID.
+Neither timing nor a local Message-ID identifies the sending organization.
+Unresolved or malformed feedback must never count against a guessed organization.
+Follow the [feedback acceptance checks](cloud-deployment.md#sender-feedback-and-emergency-stops).
 
-Require a dedicated provider agent for custom mail and bind its ID to its own
-webhook verification key. Before rollout prove that an opaque, random
-per-attempt identifier round-trips in signed feedback, or obtain
-a stable provider request ID at acceptance that matches the signed callback.
-Persist only keyed correlation values. Match the expected agent, attempt and
-recipient exactly. Join each deduplicated `mail_feedback_events` ID to at most
-one delivery. Reconcile callbacks arriving before settlement from a durable
-pending record. Treat skipped or malformed signed custom-agent events as
-unresolved too. Ambiguous events never count against a guessed organization.
 Preserve mailbox suppression even if attribution fails. Keep immediate hard
 bounce/complaint and three uncleared soft bounces in seven days, including
 erased mailbox protection (`P/db/src/mail-feedback.ts:22-29,45-57,93-185,203-223`).
@@ -276,12 +251,11 @@ health check using an operator-controlled destination. Register probes before
 submission and match them exactly. Keep them out of tenant counts, sender
 rates and unmatched-event alarms. Failed or expired proof disables custom mail.
 
-**Operator control and audit.** Add an offline operator command with `show`,
+**Operator control and audit.** Use the [operator CLI](cloud-deployment.md#sender-feedback-and-emergency-stops) with `show`,
 `suspend` and `resume` for an organization UUID or the entire instance. Require
 expected revision, operator ID and ticket for changes. Automatic and manual
 stops use the same persistent state. Increment a generation on every transition
-and on grant loss, including clear (`S/pause-denied-automation.ts:6-17` currently
-handles other restrictions). A global stop dominates local resume. Keep stops
+and on grant loss, including a cleared plan. A global stop dominates local resume. Keep stops
 through restart, plan changes and upgrades. Require investigation, restored
 health, explicit operator release and fresh workflow activation. Keep the
 original evidence. Require active rate breaches to clear and record the last
@@ -301,18 +275,16 @@ links on erasure without resetting active safety counters or losing mailbox bloc
 
 ## Rollout and implementation contract
 
-**Split the follow-up into three cards.** The existing mail exposure can be
-closed and tested independently of the template sender. Ship that fix first
-as a Cloud launch prerequisite. Build template admission and delivery behind
-the disabled switch next. Then verify sender feedback and operations end to
-end. All three cards must pass before the template pilot.
+The dispatch filter, template controls and sender monitoring are implemented.
+Keep the pilot disabled until end-to-end acceptance of the dedicated sender,
+feedback correlation and recovery procedures.
 
-Deploy the migration with both Cloud text paths off. Stop old writers and
-workers. Reject template enablement at startup for web, worker and all
+Stop old writers and workers before applying migration 0222 with both Cloud text paths off.
+Reject template enablement at startup for web, worker and all
 roles unless workflows, schema, matching policy version, canonical HTTPS origin,
 dedicated authenticated SMTP sender, positive caps, recipient control keys and signed
-feedback configuration are present. `MAIL_WEBHOOK_SECRET` currently gates
-feedback and suppression (`S/server.ts:1077-1082,1444-1453,1869-1874`).
+feedback configuration are present. Use `MAIL_WEBHOOK_SECRET` for core feedback and
+`CLOUD_HOST_MAIL_WEBHOOK_SECRET` for the dedicated agent.
 Preserve every other Cloud veto. Require operator confirmation of provider
 acceptance of this use, separate sender subdomain and credentials, SPF/DKIM/DMARC
 alignment, feedback proof and tested stops. Shared provider-account suspension
@@ -320,10 +292,10 @@ remains possible. Start with an explicit organization allowlist. Expand only
 after reviewing pilot rates. Roll back by suspending globally first, disabling
 the template switch everywhere and retaining feedback, unsubscribe and report processing.
 
-| Follow-up work | Contract | Acceptance evidence |
+| Release check | Contract | Acceptance evidence |
 | --- | --- | --- |
-| 1. Existing mail — **Cloud launch blocker** | Strip reschedule-request notes and ordinary and series cancellation reasons at Cloud dispatch regardless of template setting or tier. Keep follow-up notes off. | With the notes flag false, assert distinctive prose is absent from text and HTML for bookers and guests as applicable, including queued, replacement and bulk sends. Verify core actions, stored detail, calendar updates and self-host parity. |
-| 2. Storage — **one new migration, needs reservation** | Private scope state/generations, author and activator provenance, unsubscribe/report token digests, unique organization/mailbox blocks, chain counts, charges, attempts, feedback links, reports and restricted journal. Enforce tenant-scoped references, uniqueness, time indexes and bounded cleanup. | Populated predecessor, fresh install, no-op rerun, generated DB types, migration object expectations and `checkConstraintCoverage`. No inherited approvals. Purge/restore cannot reopen sends. |
+| 1. Existing mail | Strip reschedule-request notes and ordinary and series cancellation reasons at Cloud dispatch regardless of template setting or tier. Keep follow-up notes off. | With the notes flag false, assert distinctive prose is absent from text and HTML for bookers and guests as applicable, including queued, replacement and bulk sends. Verify core actions, stored detail, calendar updates and self-host parity. |
+| 2. Storage (migration 0222) | Private scope state/generations, author and activator provenance, unsubscribe/report token digests, unique organization/mailbox blocks, chain counts, charges, attempts, feedback links, reports and restricted journal. Enforce tenant-scoped references, uniqueness, time indexes and bounded cleanup. | Populated predecessor, fresh install, no-op rerun, generated DB types, migration object expectations and `checkConstraintCoverage`. No inherited approvals. Purge/restore cannot reopen sends. |
 | 2. Policy and editor | Split config, discovery and effective admission. Keep `createWorkflow`, `updateWorkflow`, `previewWorkflow` and their existing MCP/CLI mappings (`scripts/interface-parity.json:166,194-195`). Update OpenAPI, generated types, en/zh-CN UI, workflows, notifications, plan and deployment guides. | Test all roles, flags, tiers, clear, restriction, cross-space key, replay, preview, stale enable, disable recovery, unknown readiness and self-host parity. |
 | 2. Rendering and recipient controls | Apply content, attribution and both one-click links to text and HTML. Keep actions outside the management API. | First eligible send without recipient action, booker-only audience, locale fallback, Unicode and split links, unsafe labels and branded MIME. Verify one activated click, no POST on scanner GET/HEAD or scripted preview without activation, and the fallback button. Test wrong purpose/tenant, expiry, concurrent replay, report after unsubscribe, durable blocks across bookings and isolation across organizations. |
 | 2. Delivery and limits | Extend capture, marker, retry and final authorization. Enforce cooldown, rolling caps and chain limits across replicas. Route custom copy only through the dedicated sender. | Race the last slot, downgrade, writer revocation, mailbox block and stop before SMTP. Exercise new accounts across teams, reschedules, series, deletion, known-unsent retry, unknown outcome and no backfill with fake transport. |

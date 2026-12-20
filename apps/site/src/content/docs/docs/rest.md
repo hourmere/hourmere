@@ -585,9 +585,10 @@ Hosts can send `POST /api/v1/bookings/{id}/request-reschedule` with
 The MCP equivalent is `request_reschedule` with `bookingId` and the same fields;
 CLI users run `hourmere request-reschedule --input request.json`.
 A `bookings` or `full` API key and existing host permission are required.
-The optional plain-text note is limited to 2000 UTF-16 code units and appears only
-in the email body. Retain the UUID and identical input for safe retries; use a new
-UUID to replace the outstanding request.
+The optional plain-text note is limited to 2000 UTF-16 code units. Self-hosted
+instances include it in the email body. Cloud omits it from email but retains it
+in the authorized response. Retain the UUID and identical input for safe retries.
+Use a new UUID to replace the outstanding request.
 
 The returned booking stays `confirmed`, with optional `pendingReschedule` containing
 `id`, `expiresAt` and `note`. The original time stays booked and blocks availability

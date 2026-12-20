@@ -44,10 +44,9 @@ Personal analytics stay available. Group capacity counts invitees, not members
    restrictions (false, lower integer, smaller set). Use AND, minimum and intersection
    respectively. Reject unknown or widening overrides. A grant cannot enable an
    unwired feature or overrule personal-space invariants.
-3. For existing capabilities outside the package differences propose today's defaults
-   on every tier. New commercial keys require explicit grants. An unassigned organization
-   keeps exactly the instance's existing behavior, errors, limits, attribution and
-   embed list, with no additional budget. Never infer Free from null. A failed read or
+3. An unassigned Cloud organization uses the instance embed list, keeps the booking
+   footer credit and has no additional organization request budget. It cannot use
+   custom domains or custom workflow email. Never infer Free from null. A failed read or
    invalid policy is unknown, never null. Fail closed on admission, retain the mark
    and report temporary unavailability. Keep the Cloud stops at the instance layer.
 
@@ -117,7 +116,9 @@ command without offering a default plan.
 
 The report describes the organization ceiling. Host eligibility still depends on
 the resource. The offline CLI cannot verify a payment account, so it leaves paid
-bookings off. Custom roles and domain serving remain unwired in production.
+bookings off. Custom roles remain disabled. [Custom booking domains](custom-domains.md)
+default off and are unavailable in Cloud v1. When enabled for testing, Cloud requires
+an explicit Pro or Team grant. Clearing the plan or losing the grant retires the binding.
 `origins` is the operator ceiling for the separate organization list.
 
 ### Website embed controls
@@ -146,7 +147,9 @@ unassigned spaces ignore stored entries and have no organization editor.
 新空间创建时会写入 `CLOUD_DEFAULT_PLAN` 指定的套餐，已有空间需在开放访问前逐一补齐。
 已分配套餐的空间在“设置”中管理嵌入来源。初始列表为空，禁止所有嵌入。只允许实例和运维策略均认可的来源。
 清除套餐后恢复实例列表，保留已保存的空间列表。
-云端请求和后台任务按资源所属组织执行策略。云端强制禁用主持人备注，Pro 和 Team 同样只能使用内置工作流邮件正文和主题。
+云端请求和后台任务按资源所属组织执行策略。云端禁用跟进邮件的主持人备注。自定义工作流邮件默认关闭，
+仅获准试点且拥有相应权益的 Pro 和 Team 空间可编辑及预览仅发给预约者的文案，发送时另行检查。
+自定义预约域名默认关闭，云端第一版暂未开放。清除套餐或失去域名权益会使已绑定的域名退役。
 降级保留原有记录，超额时可清理、撤销或取消。停用的自动化需手动重新启用，已跳过的任务不会补发。
 用 `show` 获取当前修订号，写入前用 `diff` 预览。发生冲突时重新读取并核对。
 `set` 必须明确替换全部限制，`restrict` 只能追加或收紧限制，`clear` 恢复未分配状态并递增修订号。

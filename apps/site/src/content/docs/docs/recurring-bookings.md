@@ -252,7 +252,7 @@ slots limiter. [CLI series examples](/docs/cli#preview-a-booking-series)
 
 `RECURRING_BOOKINGS_ENABLED` defaults to `false`. An unset or empty value follows
 the code default. To opt in, set it to `true` in the deployment environment and
-recreate the server container using your usual Compose command and files, or restart
+recreate the services with `./scripts/compose-up.sh -d --wait`, or restart
 a source deployment with the new environment. Check `recurringBookingsEnabled`
 from `GET /api/v1/instance`. Event owners must still enable recurrence per event.
 [Configuration reference](/docs/configuration)
@@ -283,6 +283,7 @@ series fields. [Email abuse controls](/docs/notifications#email-abuse-controls) 
 [Series mail budget analysis](https://github.com/hourmere/hourmere/blob/main/docs/recurring-bookings.md#mail-budget-proof)
 
 中文：`RECURRING_BOOKINGS_ENABLED` 默认为 `false`，留空或未设置都采用代码默认值。
-选择启用时需更新环境并重建服务容器或重启服务，再由活动所有者开启相应活动的周期预约。
+要启用新系列，请将其设为 `true`，用 `./scripts/compose-up.sh -d --wait` 重建容器，或更新环境并重启源码部署的服务。
+核对 `GET /api/v1/instance` 中的 `recurringBookingsEnabled`，再由活动所有者开启相应活动的周期预约。
 关闭准入后，已有系列的链接、管理、日历任务和通知继续工作。邮件与其他业务共用限额，可能延迟
 或被抑制，包括取消邮件，可在系列页核对最新状态。

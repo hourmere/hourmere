@@ -307,8 +307,9 @@ run records its fixed reason, and an expired workflow webhook may record `expire
 The journal uses its database insertion timestamp and excludes booking IDs, recipient
 details, bodies, answers, URLs and secrets.
 
-Workflow events use the space's existing audit permissions and retention. Workflows remain
-hard-off.
+Workflow events use the space's existing audit permissions and retention.
+The [Cloud mail safety journal](data-model.md#cloud-workflow-mail-safety) is separate
+and unavailable through the space's audit API.
 
 ## Custom-role actions
 
@@ -338,9 +339,8 @@ The [organization SSO](sso.md) actions are defined, with their detail allow-list
 application (`packages/db/src/sso-audit.ts`) and in the database check (migration 0085).
 The browser provider-draft service records creation, update, retirement and secret rotation
 in the same transaction as its change, using only protocol, provider ID and revision details.
-An idempotent repeat retirement records nothing. Both protocols remain hard-off, so these
-writes are unavailable in production. Each later
-SSO step records the events of the changes it builds with `writeSsoAuditEvent`, inside the
+An idempotent repeat retirement records nothing. SSO records changes with
+`writeSsoAuditEvent` inside the
 transaction of that change, so the event and the change commit or roll back together, and its
 security failures with `writeSsoSecurityFailure`. The existing actions above are unchanged.
 
@@ -445,9 +445,8 @@ already issued for it. This automatic replay response is not recorded: it concer
 the one connection whose code was replayed, and Better Auth ignores its failures, so
 making it depend on the journal could leave those tokens valid.
 A SCIM token's last-use time, which every authenticated provisioning request updates,
-is not a management event and is not recorded. Routing forms, meeting polls,
-organization SSO configuration and booking workflows have no reachable management
-operation yet and record nothing.
+is not a management event and is not recorded. Routing forms and meeting polls
+have no dedicated management actions in this journal.
 Paid-booking holds (creating, confirming and cancelling a payment hold) are service
 functions that no route reaches yet; wiring them to a route must add booking audit
 events. Automatic payment-hold expiry and unpaid-hold personal-data erasure are system

@@ -1487,19 +1487,13 @@ upgrade test preserves a populated predecessor, including the SSO configuration 
 ## Workflow definition storage
 
 Migration 0076 installs the definition storage of the [booking workflows design](workflows.md)
-(step 2 of its plan): `workflow_definitions` and `workflow_revisions`. Only the definition
-reads of step 4 (`packages/workflows/src/reads.ts`), creation of step 5
-(`packages/workflows/src/creates.ts`), updates of step 6
-(`packages/workflows/src/updates.ts`) and deletion of step 7
-(`packages/workflows/src/deletes.ts`) and booking lifecycle capture
-(`packages/workflows/src/capture.ts`) and internal dispatch/repair
-(`packages/workflows/src/dispatcher.ts`) access them behind the hard-off guard. Definition
-operations answer `workflows_disabled`, and capture, dispatch and repair do nothing, while workflows stay off behind
-`WORKFLOWS_IMPLEMENTED = false`. Creation writes the definition and immutable first revision
-with its retained creation key. Updates check the expected revision, append immutable content
-revisions and change the live enabled flag without touching execution snapshots; no worker
-or setting uses them.
-A test keeps every other production module outside the storage layer from naming them.
+(step 2 of its plan): `workflow_definitions` and `workflow_revisions`. Workflows
+are on by default. Setting `WORKFLOWS_ENABLED=false` pauses capture and delivery
+admission while preserving authorized reads, disabling and deletion. The separate
+[Cloud mail controls](#cloud-workflow-mail-safety) apply to custom workflow text.
+Creation writes the definition and immutable first revision with its retained creation
+key. Updates check the expected revision, append immutable content revisions and
+change the live enabled flag without touching execution snapshots.
 
 - **Definitions** have an immutable ID, organization, owner and creation time. Definition IDs
   are server-generated: every definition takes the column's `uuidv7()` default, and callers
@@ -1727,9 +1721,7 @@ ledger counts and purge unchanged on the same rows across the upgrade.
 Migration 0087 installs `workflow_creation_keys`, the retained client idempotency key that
 creation in the [booking workflows design](workflows.md) requires (step 5a of its plan). The
 creation service added in step 5b reads and writes it transactionally with the definition and
-first revision. Its REST, MCP and CLI operations stay hard-off behind
-`WORKFLOWS_IMPLEMENTED = false`. The test that keeps production modules away from the workflow
-tables covers it too.
+first revision. REST, MCP and CLI use the same creation service and replay rules.
 
 - **One key per created definition.** A row names the definition a create request made
   (`organization_id`, `workflow_id`) through a composite foreign key, so the key's organization
@@ -1806,7 +1798,7 @@ application foreign keys reference its tables.
 Column removals use two releases: release N stops writing the column, and release N+1
 removes it. Stop all old app (`all` or `web`) and worker processes before applying a version
 whose migrations drop columns; this includes workers managed outside the app's Compose
-project. A single-container `docker compose up -d --build` stops the old app before
+project. A single-container `./scripts/compose-up.sh -d --build --wait` stops the old app before
 starting its replacement, but a separate worker must be stopped explicitly before the new
 app or a manual migration applies the drop. Restart every role with the upgraded code.
 See the [operator upgrade procedure](https://hourmere.com/docs/self-hosting#upgrade-and-roll-back).
@@ -2711,8 +2703,10 @@ configuration is activated by migration. See [round-robin scheduling](https://ho
 Migration0038 adds `bookings.ical_version` and nullable organizer-name/email snapshots.
 Predecessor rows are v1, with the best surviving host/conference organizer backfilled while
 preserving existing timestamps; newly inserted rows default to v2. Notification workers
-always read the reschedule-chain root's fields. A new root atomically pins its configured
-sending mailbox before its first SMTP invitation; later versions reuse that identity.
+always read the reschedule-chain root's fields. Before the first SMTP invitation, a new root
+atomically pins the configured sending mailbox by default, or the sealed reply organizer
+for an eligible booking with reply processing enabled at creation. Later versions reuse
+that identity.
 See [calendar invitations](https://hourmere.com/docs/notifications#calendar-invitations) for the coordinated upgrade,
 legacy compatibility, recipient policy and reply limitations.
 
@@ -2802,8 +2796,8 @@ cancelled predecessor with a successor in the same organization returns
 Notes follow follow-up host-note write sanitization: CRLF becomes LF, bidi embedding/isolate
 controls are removed, other controls (including tabs) are rejected, and the result must be
 well-formed Unicode of at most 2000 UTF-16 code units. The sender defensively normalizes
-stored text and HTML-escapes it. Notes appear only in the request email body, never its
-subject, headers or webhook payload. Request mail uses existing invitee mail budgets and
+stored text and HTML-escapes it. Self-hosted request emails include the note in the
+body only. Cloud omits it at dispatch. Webhook payloads never contain the note. Request mail uses existing invitee mail budgets and
 bounded retry/deduplication rules. The follow-up-note feature switch does not disable this
 separate request capability. Self-hosting includes the complete feature.
 

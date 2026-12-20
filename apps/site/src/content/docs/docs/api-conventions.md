@@ -997,8 +997,8 @@ existing target-bound behavior. Personal
 profile, calendar and schedule writes, API-key management and OAuth connection management
 are excluded. API keys retain their issued organization, and OAuth grants retain their
 consented organization; neither depends on this browser header. Public booking and private
-manage-token operations retain their existing authority. Team deletion is unavailable
-through the browser organization endpoint. Team-administrator booking cancellation uses
+manage-token operations retain their existing authority. The native organization delete endpoint stays closed. The separate
+[team deletion flow](#team-deletion) requires owner confirmation when enabled. Team-administrator booking cancellation uses
 the same context protection; the existing host booking-ID routes still require the caller
 to be a host.
 

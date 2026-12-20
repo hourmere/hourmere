@@ -1,7 +1,13 @@
 # Account and team deletion
 
-Proposed contract for Cloud and self-hosted installations. References describe the
-baseline at `f5108186`. The numbered rows below are acceptance requirements.
+[Browser deletion and recovery](https://hourmere.com/docs/account-deletion) are
+implemented for accounts and teams. `ACCOUNT_DELETION_ENABLED` defaults to `false`
+on Cloud and self-hosted installations. Keep it off pending acceptance. Before
+enabling it, verify [purge and restore procedures](deletion-operator.md) on the
+deployment. Turning it off during a pending request stops recovery and purge
+without restoring access or extending either deadline.
+
+The numbered requirements below describe the design against baseline `f5108186`.
 
 **Deadline.** [Terms](../apps/site/src/pages/terms.astro#L146) (lines 146–149)
 give us 30 days to delete Customer Data except required legal records, then at most
@@ -190,8 +196,7 @@ deadline override, direct SQL, secret output or changes to feature switches.
 
 ## Implementation cards and release checks
 
-Each card likely exceeds one day. Split along the steps below, keeping the
-listed acceptance checks with the step they exercise.
+The original implementation plan below records the scope of each acceptance check.
 
 | Card | Required rows and suggested work splits | Reserved migration |
 | --- | --- | --- |
@@ -200,6 +205,5 @@ listed acceptance checks with the step they exercise.
 | Purge job and operator CLI | P1–P7, O1, S1–S2, T2. Split lease and checkpoint handling (672 h race, crashes, 720 h alert), data removal and residual scans, financial/audit/suppression retention, restore replay and expiry checks, then CLI target checks and audit. | 0217 retention constraints and purge checkpoints |
 | UI, docs and acceptance | All rows. Build English and zh-CN account and team flows separately. Test both deployments end to end for blocked transfer, irreversible effects, linked cancellation, both deadlines and provider failures. Then align privacy, terms, backup runbook and operator guidance before release. | None |
 
-Numbers reserved after `packages/db/migrations/0214_calendar_reply_worker.sql:1`.
-Ship each migration with catalog expectations and constraint coverage
-(`CONTRIBUTING.md:187–205`). Keep entry points off until all four cards pass.
+Migrations 0215–0217 supply the lifecycle, ownership and purge records. Applying
+them does not enable deletion. Keep entry points off until all release checks pass.

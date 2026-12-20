@@ -116,10 +116,15 @@ your primary calendar ID changed, select the new **primary** calendar for confli
 and clear the old selection. Until you clear it, the missing calendar still blocks bookings.
 Choose the new booking destination separately if you used the old calendar for new bookings.
 
+如果 Google 找不到已选的日历，Hourmere 会标记 `calendar_removed` 并停止轮询该日历，
+同一账号的其他日历仍会同步。请在日历页刷新列表。如果原日历重新出现，完整同步后会恢复冲突检查。
+如果主日历 ID 已更改，请选中新主日历并取消勾选旧日历，否则旧日历仍会阻止该主持人接受预约。
+新预约的写入目标需单独设置，已有预约不会迁移。
+
 On an account needing attention, follow its recovery link to the Google permission
 disclosure, then authorize with **Reconnect Google Calendar**, **Enable calendar
 synchronization** or **Restore calendar permissions**, as shown. A calendar synchronization
-failure offers **Retry synchronization**; a provider connection failure offers
+failure on an available calendar offers **Retry synchronization**. A provider connection failure offers
 **Refresh calendar list**. A calendar permission warning does not by itself mean busy-time
 synchronization or booking writes failed; their permissions need review. If the booking destination is unavailable, choose another owned
 calendar or stop writing new bookings there; existing meetings keep their destination.
@@ -232,9 +237,10 @@ and disconnect remain session-only. Missing/foreign connections return
 `google_calendar_permissions_missing` or `google_calendar_provider_unavailable`.
 
 A 404 from a selected calendar's Google events list sets `syncError` to
-`calendar_removed` and `available` to `false` for that calendar. Trying to sync it,
-enable conflict checking or select it as a destination returns 409 `google_calendar_removed`.
-You can still turn off conflict checking or clear the destination.
+`calendar_removed` and `available` to `false` for that calendar. Syncing it while still
+selected, enabling conflict checking or selecting it as a destination returns
+409 `google_calendar_removed`. You can still turn off conflict checking or clear the
+destination. With conflict checking off, manual sync returns 409 `calendar_sync_disabled`.
 
 Authorization attempts expire after ten minutes and are limited to five outstanding per
 user. A SHA-256 state digest is bound to the existing user and session; the PKCE verifier is

@@ -244,7 +244,7 @@ describe('launch documentation disclosures', () => {
     {
       topic: 'calendar RSVP and cancellation',
       claims: [
-        /Calendar RSVP replies are not processed/,
+        /Calendar RSVP replies are off by default/,
         /declining in a calendar does not cancel (?:a|an Hourmere) booking/,
       ],
     },

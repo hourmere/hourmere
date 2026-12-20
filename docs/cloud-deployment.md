@@ -204,4 +204,6 @@ database and queues before starting the web service or workers.
 
 Cloud requests and workers enforce [organization limits](entitlements.md#enforcement-and-downgrade).
 API keys and MCP OAuth consents share a request budget per organization and UTC minute.
-Billing, customer custom domains, offsite backup and monitoring remain separate work.
+Keep `CUSTOM_DOMAINS_ENABLED=false` in Cloud v1. The [custom booking domain
+implementation](custom-domains.md) requires a separate rollout decision, even for Pro
+and Team. Billing, offsite backup and monitoring remain separate work.

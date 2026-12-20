@@ -248,7 +248,7 @@ Publish the operator target first. These are example records for Cloud.
 
 | State | Entry and exit | TLS and HTTP |
 | --- | --- | --- |
-| Pending | Challenge expires in 48 h. Check on demand and with jittered backoff. Both proofs must pass before the deadline. Expire abandoned attempts. | No approval, page or link. |
+| Pending | Challenge expires in 48 h. The worker checks DNS automatically. Both proofs must pass before the deadline. Expire abandoned attempts. | No approval, page or link. |
 | Verified | Reserve the name, start a 24 h proof lease and queue a controlled TLS probe. Retry transient issuance failures within budget. | Eligible for `ask` only while proof and grant are current. No public content until a trusted handshake succeeds. |
 | Active | Probe the configured ingress IP with this SNI, verify chain, hostname and expiry, then recheck the same generation and grant before publishing. | Allow the matching page and new share links. Continue proof and certificate checks. |
 | Suspended | Confirmed DNS mismatch/removal, proof lapse, expired TLS, emergency block or deletion pending. Stop on the first definitive negative. Notify the owner on main. | No approval, content or redirect. Require operator release for abuse and a fresh challenge for reactivation. |
@@ -676,14 +676,14 @@ ACME challenges, locks and shared secure storage before scaling out.
 
 ## Implementation contracts
 
-Each row is a separately testable slice intended for about a day or less. Ship
-behind the default-off switch until the final exercise. All new names above are
-proposals. No migration number has been allocated.
+The [claim and operations tables](data-model.md#booking-domain-claims) ship in
+migrations 0220 and 0221. Applying them does not enable custom domains.
+Use the following acceptance checks before approving a rollout.
 
 | Work | Deliverable and acceptance | Migration |
 | --- | --- | --- |
-| Claim storage | Private `booking_domains` with organization FK, canonical name, immutable ID, generation, revision, current and staged digests, deadlines, state, check outcome, TLS observations and due index. Enforce valid shapes, one live claim per organization and one exclusive verified/held name globally. Unverified attempts cannot squat. Race two owners and reject stale generations. | **needs reservation** |
-| Operational storage | Durable quota windows, issuance leases and bounded quarantine/cleanup records surviving organization purge without retaining tenant identity. Serialize reuse against held names. Test quota races, expiry, purge and restore. For both migrations ship catalog expectations, constraint coverage, predecessor preservation, fresh/no-op migration tests and DB types. | **needs reservation** |
+| Claim storage | Private `booking_domains` with organization FK, canonical name, immutable ID, generation, revision, current and staged digests, deadlines, state, check outcome, TLS observations and due index. Enforce valid shapes, one live claim per organization and one exclusive verified/held name globally. Unverified attempts cannot squat. Race two owners and reject stale generations. | 0220 |
+| Operational storage | Durable quota windows, issuance leases and bounded quarantine/cleanup records surviving organization purge without retaining tenant identity. Serialize reuse against held names. Test quota races, expiry, purge and restore. For both migrations ship catalog expectations, constraint coverage, predecessor preservation, fresh/no-op migration tests and DB types. | 0221 |
 | Entitlement and management | Add switch, resolver, discovery, session-only OpenAPI operations, parity entries, generated API types and audit. Test Cloud tiers, null, override, self-host, unknown, SSO, foreign space and stale revision. | None |
 | Verification worker | Issue, rotate and recheck TXT plus CNAME, expire leases and notify. Test fake DNS disagreement, replay, takeover, blocked targets and stopped workers. | None |
 | TLS admission | Private indexed `ask`, quotas, activation queue and pinned probes. Test malformed names, direct callers, unavailable DB, concurrent handshakes, expired proof and downgrade during issuance. | None |

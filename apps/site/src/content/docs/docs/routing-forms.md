@@ -17,10 +17,10 @@ For Docker Compose, set it in your deployment environment or deployment `.env` f
 and run `./scripts/compose-up.sh -d --wait` to apply the new configuration.
 See the [configuration reference](/docs/configuration#server-and-database).
 
-Self-hosted Hourmere and Hourmere Cloud have the same routing features and limits, with no
-paid tier required. Hourmere operates the setting on Cloud. On either deployment,
-`GET /api/v1/instance` reports the effective state as `routingFormsEnabled`. Follow the
-steps below when it is `true`.
+`GET /api/v1/instance` reports the instance setting as `routingFormsEnabled`.
+All [Cloud plans](/docs/cloud-plans) include routing by default. The operator can
+disable routing for a space or lower its limits for forms, retained versions and
+pending booking links.
 
 ### Resolve a legacy handle collision
 

@@ -1573,7 +1573,7 @@ docker compose exec app node apps/server/src/scim-team-mapping-recovery-cli.ts d
    have the child team's authorized administrators resolve privileged roles, host
    assignments and unfinished bookings through normal administration, then retry with
    the same UUIDs. Detachment records `scim_mapping.unlinked` and releases the external
-   ID. A team with live links must detach them before any future supported team deletion.
+   ID. A team with live links must detach them before requesting [team deletion](account-deletion.md).
 3. Both actions record a `system` actor and queue notices for verified current owners in
    the same transaction. A retry of an applied action reports no changes. An incorrect
    UUID combination is refused. Check the worker's delivery status after a successful

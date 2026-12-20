@@ -454,29 +454,50 @@ docker compose up -d --wait --force-recreate --no-deps proxy`)
     'utf8',
   )
 
-  it.each([
-    ['README', readme],
-    ['self-hosting guide', guide],
-    ['configuration guide', configuration],
-    ['releasing guide', releasing],
-  ])('never bypasses the helper for full-stack startup in the %s', (_name, source) => {
-    // Include inline commands (including release-day tables) as well as shell blocks.
-    // Bare mentions without arguments explain the bypass; runnable calls must name
-    // services explicitly. Keep this allowlist narrow so new options need review.
-    const runnableSource = source
+  // Older revisions may lack the helper. Only the staged recovery procedures
+  // tested below start app + db directly before restarting the proxy last.
+  const proxyRecovery = '-d --wait --force-recreate --no-deps proxy'
+  const stagedRecovery = ['-d --wait app db', '-d --wait --no-deps worker', proxyRecovery]
+  function directStarts(source: string) {
+    const runnable = source
+      .replace(/\\\r?\n/g, ' ')
       .replace(/(?:Direct |direct\s+)`docker compose up`(?: bypasses| does not)/g, '')
       .replaceAll('`docker compose up` command runs', '`./scripts/compose-up.sh` command runs')
-    const calls = [...runnableSource.matchAll(/docker compose up([^`\n;&|]*)/g)].map(
+    return [...runnable.matchAll(/\bdocker[ \t]+compose[ \t]+up\b([^`\n;&|]*)/g)].map(
       (match) => match[1]?.trim() ?? '',
     )
-    for (const args of calls) {
-      const services = args.split(/\s+/).filter((arg) => !arg.startsWith('-'))
-      expect(services, `Full-stack startup bypasses compose-up.sh: ${args}`).not.toEqual([])
-      expect(services.every((service) => ['app', 'db', 'worker', 'proxy'].includes(service))).toBe(
-        true,
-      )
-    }
-  })
+  }
+
+  it.each([
+    { name: 'README', source: readme, allowed: [...stagedRecovery, proxyRecovery] },
+    {
+      name: 'self-hosting guide',
+      source: guide,
+      allowed: ['-d --wait db', ...stagedRecovery, proxyRecovery, ...stagedRecovery],
+    },
+    { name: 'configuration guide', source: configuration, allowed: [] },
+    { name: 'releasing guide', source: releasing, allowed: [] },
+    { name: 'CHANGELOG.md', source: changelog, allowed: [] },
+    {
+      name: 'data model',
+      source: readFileSync(new URL('../docs/data-model.md', import.meta.url), 'utf8'),
+      allowed: [],
+    },
+  ])(
+    'never bypasses the helper for full-stack startup or app starts outside recovery in $name',
+    ({ source, allowed }) => {
+      expect(directStarts(source)).toEqual(allowed)
+    },
+  )
+
+  it.each(['app', '-d --wait app', '--build app worker', 'db app', '-d --wait app db'])(
+    'detects direct app startup in inline and shell instructions with %s',
+    (args) => {
+      expect(
+        directStarts(`Run \`docker compose up ${args}\`.\ndocker compose up ${args} && check`),
+      ).toEqual([args, args])
+    },
+  )
 
   it('keeps the image upgrade backup and pending release-day handoff on the helper', () => {
     const upgrade = releasing.split('Before changing the version,')[1]?.split('## ')[0]
