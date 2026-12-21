@@ -348,15 +348,16 @@ for (const viewport of [
                 const confirm = actions.getByRole('button', {
                   name: /^(Confirm booking|确认预约)$/,
                 })
-                await expect(actions).toHaveCSS('position', phone ? 'fixed' : 'static')
+                await expect(actions).toHaveCSS('position', 'static')
                 if (phone) {
                   const bounds = await confirm.boundingBox()
                   if (!bounds) throw new Error('The confirmation control must have visible bounds')
                   expect(bounds.height).toBeGreaterThanOrEqual(44)
-                  const bottom = await actions.evaluate(
-                    (element) => element.getBoundingClientRect().bottom,
+                  const email = page.locator('.booking-form [data-field="email"]')
+                  const bottom = await email.evaluate(
+                    (field) => field.getBoundingClientRect().bottom,
                   )
-                  expect(bottom).toBeCloseTo(viewport.height, 0)
+                  expect(bounds.y).toBeGreaterThanOrEqual(bottom)
                 }
                 expect(await measureKeyboard(page)).toEqual([])
               }

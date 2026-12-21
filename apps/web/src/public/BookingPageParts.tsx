@@ -317,7 +317,6 @@ export function BookingDetailsStep({
   const id = headingId ?? generatedId
   const { t } = useI18n()
   const heading = useRef<HTMLHeadingElement>(null)
-  // Parent layout effects run after the form has reserved space for its dock.
   // Land on the details step before the first paint, even after a long slot list.
   useLayoutEffect(() => {
     const title = heading.current

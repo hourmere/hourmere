@@ -1,38 +1,16 @@
 @media not all and (min-width: 640px) {
-  /* Keep the containing block stable from the first form layout. Older WebKit
-     positions fixed descendants relative to a query container. */
-  .public:not(.public-embedded, .public-preview) > .public-main:has(.booking-form-actions) {
-    container-type: normal;
+  .public:not(.public-embedded, .public-preview) .booking-form-actions .button {
+    min-height: 44px;
   }
 }
 
 @media screen {
-  /* Reserve room to scroll every control and the footer above the dock and keyboard. */
-  html:has(.booking-form-actions:is([data-docked], [data-viewport-constrained])) {
-    scroll-padding-bottom: calc(
-      var(--booking-actions-height, 0px) +
-      var(--booking-viewport-inset, 0px) +
-      var(--space-3)
-    );
+  /* Leave enough scroll range to bring the final control and footer above the keyboard. */
+  html:has(.booking-form-actions[data-viewport-constrained]) {
+    scroll-padding-bottom: calc(var(--booking-viewport-inset) + var(--space-3));
   }
 
-  .public:has(.booking-form-actions:is([data-docked], [data-viewport-constrained])) {
-    padding-bottom: calc(var(--booking-actions-height, 0px) + var(--booking-viewport-inset, 0px));
-  }
-
-  .public .booking-form-actions[data-docked] {
-    position: fixed;
-    z-index: 5;
-    inset-inline: 0;
-    bottom: var(--booking-viewport-inset, 0px);
-    padding: var(--space-2) max(var(--space-4), env(safe-area-inset-right))
-      max(var(--space-2), env(safe-area-inset-bottom))
-      max(var(--space-4), env(safe-area-inset-left));
-    border-top: 1px solid var(--border);
-    background: var(--surface);
-  }
-
-  .public .booking-form-actions[data-docked] .button {
-    min-height: 44px;
+  .public:has(.booking-form-actions[data-viewport-constrained]) {
+    padding-bottom: var(--booking-viewport-inset);
   }
 }
