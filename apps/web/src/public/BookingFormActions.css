@@ -1,4 +1,4 @@
-@media screen and (max-width: 639px) {
+@media not all and (min-width: 640px) {
   /* Keep the containing block stable from the first form layout. Older WebKit
      positions fixed descendants relative to a query container. */
   .public:not(.public-embedded, .public-preview) > .public-main:has(.booking-form-actions) {
