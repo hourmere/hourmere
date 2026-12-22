@@ -449,8 +449,8 @@ describe('public direct-slot protection source-copy controls', () => {
     }
     await killed(
       assertion,
-      '[embedded, params.waitlistToken, location.key, location.pathname, location.search]',
-      '[embedded, params.waitlistToken, location.pathname]',
+      'location.key,\n      location.pathname,\n      location.search,',
+      'location.pathname,',
     )
   })
 
@@ -620,8 +620,8 @@ describe('public direct-slot protection source-copy controls', () => {
     }
     await killed(
       assertion,
-      '!embedded && !params.waitlistToken && window.parent === window',
-      '!embedded && window.parent === window',
+      '!embedded && !params.waitlistToken && (window.parent === window || bookingFrame)',
+      '!embedded && (window.parent === window || bookingFrame)',
     )
   })
 

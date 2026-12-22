@@ -204,5 +204,17 @@
   "calendarReply.subject": "Réponse à une invitation de calendrier",
   "calendarReply.ACCEPTED": "{attendee} a accepté l’invitation de calendrier pour {booking}.",
   "calendarReply.DECLINED": "{attendee} a refusé l’invitation de calendrier pour {booking}.",
-  "calendarReply.TENTATIVE": "{attendee} a répondu provisoirement à l’invitation de calendrier pour {booking}."
+  "calendarReply.TENTATIVE": "{attendee} a répondu provisoirement à l’invitation de calendrier pour {booking}.",
+  "bookingDomain.expiring.subject": "Renouvelez la vérification de votre domaine de réservation",
+  "bookingDomain.expiring.message": "La vérification de votre domaine de réservation expire le {expires}. Pour continuer à utiliser ce domaine, demandez une nouvelle valeur TXT et mettez à jour vos enregistrements DNS avant cette date.\n\n{link}",
+  "bookingDomain.suspended.subject": "Votre domaine de réservation personnalisé est suspendu",
+  "bookingDomain.suspended.message": "Utilisez pour le moment les liens de réservation du site principal de Hourmere. Vérifiez vos enregistrements DNS et demandez une nouvelle valeur TXT dans les paramètres pour vérifier à nouveau votre domaine.\n\n{link}",
+  "hostMail.prefix": "[Hôte du rendez-vous]",
+  "hostMail.attribution": "Message de votre hôte, {host}, envoyé via Hourmere",
+  "hostMail.generic": "Message de votre hôte envoyé via Hourmere",
+  "hostMail.meeting": "Rendez-vous",
+  "hostMail.unsubscribe": "Se désabonner des messages des hôtes de cette organisation",
+  "hostMail.report": "Signaler un abus",
+  "hostMail.notice": "Ces deux actions mettent fin aux messages personnalisés de cette organisation. Vous continuerez à recevoir les notifications essentielles sur vos réservations.",
+  "hostMail.warning": "Hourmere ne vous demande jamais de mot de passe ni de paiement ici."
 }

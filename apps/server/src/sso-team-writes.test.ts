@@ -24,6 +24,8 @@ import {
 } from '../../../packages/db/src/sso-identity-fixtures.ts'
 import { insert, sealed } from '../../../packages/db/src/sso-storage-fixtures.ts'
 import { createApp } from './app.ts'
+import { loadConfig } from './config.ts'
+import { customDomainPolicy } from './custom-domain-policy.ts'
 import type { RouteModule } from './openapi.ts'
 import { openApiRouteInventory } from './openapi-document.ts'
 import { customRoleRoutes } from './routes/custom-roles.ts'
@@ -156,6 +158,16 @@ describe.skipIf(!serverUrl)('SSO proof on team writes', () => {
           routingFormsEnabled: true,
           routingSecret: secret,
           workflowsEnabled: true,
+          customDomains: customDomainPolicy(
+            loadConfig({
+              DATABASE_URL: owned.url,
+              BETTER_AUTH_SECRET: secret,
+              PUBLIC_URL: publicUrl,
+              CUSTOM_DOMAINS_ENABLED: 'true',
+              CUSTOM_DOMAINS_TARGET: 'domains.hourmere.app',
+            }),
+            true,
+          ),
           scimProvisioningEnabled: true,
           ssoOidcEnabled: enabled,
           ssoConfigurationKey: Buffer.alloc(32),
@@ -357,14 +369,20 @@ describe.skipIf(!serverUrl)('SSO proof on team writes', () => {
     const protectedWrite = await trace(true, 'Second update')
     expect(protectedWrite.transaction).toEqual(legacy.transaction)
     expect(protectedWrite.statements.filter((s) => s.includes('sso_policies'))).toHaveLength(1)
-    expect(protectedWrite.statements).toHaveLength(21)
+    // Both transports read the team deletion barrier after the organization lock.
+    expect(protectedWrite.statements).toHaveLength(22)
+    expect(
+      protectedWrite.transaction.filter((s) =>
+        s.startsWith('select "subject_id" from "deletion_barriers"'),
+      ),
+    ).toHaveLength(1)
 
     const key = await issueKey()
     const authorization = `Bearer ${key.key}`
     const legacyKey = await trace(false, 'First key update', authorization)
     const protectedKey = await trace(true, 'Second key update', authorization)
     expect(protectedKey.transaction).toEqual(legacyKey.transaction)
-    expect(protectedKey.statements).toHaveLength(14)
+    expect(protectedKey.statements).toHaveLength(15)
     expect(protectedKey.statements.filter((s) => s.includes('sso_policies'))).toHaveLength(1)
 
     // An unenforced policy is still checked using the service's existing team lock.

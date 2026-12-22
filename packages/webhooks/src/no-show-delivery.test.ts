@@ -1,8 +1,9 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
-import { createDb, type Db, isImportedBooking } from '@hourmere/db'
+import { bookingDispatchBlocked, createDb, type Db, isImportedBooking } from '@hourmere/db'
 import { auditActor, writeAuditEvent } from '@hourmere/db/audit'
+import { admission, cloudEnabled, optionalAdmission } from '@hourmere/db/entitlements'
 import { teamWriteTransaction } from '@hourmere/db/team-write'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { createJobs } from '@hourmere/jobs'
@@ -179,6 +180,7 @@ describe.skipIf(!serverUrl)('no-show webhook delivery through the real marking s
     expect(original).toContain(guard)
     const copy = stripTypeScriptTypes(original.replace('export ', '').replace(guard, ''))
     const mutant = new Function(
+      'admission',
       'DomainError',
       'isUuid',
       'authorizeBookingNoShow',
@@ -188,6 +190,7 @@ describe.skipIf(!serverUrl)('no-show webhook delivery through the real marking s
       'teamWriteTransaction',
       `${copy}; return setAttendeeNoShow`,
     )(
+      admission,
       DomainError,
       isUuid,
       authorizeBookingNoShow,
@@ -214,12 +217,18 @@ describe.skipIf(!serverUrl)('no-show webhook delivery through the real marking s
     expect(original).toContain(guard)
     const copy = stripTypeScriptTypes(original.replace('export ', '').replace(guard, ''))
     const mutant = new Function(
+      'cloudEnabled',
+      'optionalAdmission',
+      'bookingDispatchBlocked',
       'isImportedBooking',
       'decryptWebhookSecret',
       'webhookSignature',
       'previousWebhookCiphertext',
       `${copy}; return deliverWebhook`,
     )(
+      cloudEnabled,
+      optionalAdmission,
+      bookingDispatchBlocked,
       isImportedBooking,
       decryptWebhookSecret,
       webhookSignature,

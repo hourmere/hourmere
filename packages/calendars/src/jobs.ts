@@ -90,11 +90,11 @@ export function calendarDispatchJob(
           .where('cc.provider', 'in', providers)
           .where('cc.status', '=', 'active')
           .where('c.check_conflicts', '=', true)
+          .where('c.sync_error', 'is distinct from', 'calendar_removed')
           .where(({ or, eb }) =>
             or([
               eb('cc.provider', '!=', 'microsoft'),
               eb.and([
-                eb('c.sync_error', 'is distinct from', 'calendar_removed'),
                 sql<boolean>`coalesce(c.sync_state->>'retryAt','') <= ${new Date(now).toISOString()}`,
                 or([
                   eb('c.last_synced_at', 'is', null),

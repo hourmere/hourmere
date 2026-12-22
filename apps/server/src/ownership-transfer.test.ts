@@ -1,5 +1,11 @@
 import { randomBytes } from 'node:crypto'
-import { createScimToken, type Principal, removeTeamMember, rotateScimToken } from '@hourmere/auth'
+import {
+  createScimToken,
+  freezeTeamAccess,
+  type Principal,
+  removeTeamMember,
+  rotateScimToken,
+} from '@hourmere/auth'
 import { createDb, type Db } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { createJobs } from '@hourmere/jobs'
@@ -569,6 +575,42 @@ describe.skipIf(!serverUrl)('ownership transfer service', () => {
     ])
   })
 
+  it('freezes a team before a waiting transfer confirmation and member departure can commit', async () => {
+    const f = await fixture()
+    const { id, proof } = await prepared(f)
+    const before = await members(f)
+    let raced: Promise<PromiseSettledResult<unknown>[]> | undefined
+    try {
+      await db.transaction().execute(async (trx) => {
+        const pid = await lockTeam(trx, f)
+        raced = Promise.allSettled([
+          confirm(f, id, proof),
+          leaveTeamMember(testContext(db, f.other.principal), {
+            teamId: f.team.id,
+            expectedOrganizationId: f.team.id,
+          }),
+        ])
+        await waitForBlocked(pid, 2)
+        await freezeTeamAccess(trx, f.team.id, new Date())
+        await sql`WITH request AS (
+          INSERT INTO deletion_requests(scope, subject_id, requested_by, requested_at, cancel_before, purge_before)
+          VALUES ('organization',${f.team.id},${f.owner.principal.user.id}, now(),
+            now()+interval '672 hours',now()+interval '720 hours')
+          RETURNING scope,subject_id,generation
+        ) INSERT INTO deletion_barriers SELECT * FROM request`.execute(trx)
+      })
+    } finally {
+      await raced
+    }
+    const denied = expect.objectContaining({
+      status: 'rejected',
+      reason: expect.objectContaining({ code: 'team_management_access_denied' }),
+    })
+    expect(await raced).toEqual([denied, denied])
+    expect(await members(f)).toEqual(before)
+    expect(await state(id)).toMatchObject({ state: 'invalidated' })
+  })
+
   it('serializes two proved confirmations and rejects replay without consuming the losing proof', async () => {
     const f = await fixture()
     const { id, proof } = await prepared(f)
@@ -660,37 +702,47 @@ describe.skipIf(!serverUrl)('ownership transfer service', () => {
     ])
   })
 
-  it('invalidates when the initiating owner leaves before a waiting confirmation', async () => {
-    const f = await fixture({ survivor: true })
-    const { id, proof } = await prepared(f)
-    let result: Promise<unknown> | undefined
-    try {
-      await db.transaction().execute(async (trx) => {
-        const pid = await lockTeam(trx, f)
-        result = expect(confirm(f, id, proof)).rejects.toMatchObject({
-          code: 'ownership_transfer_unavailable',
+  it.each(['owner', 'recipient'] as const)(
+    'invalidates when the %s leaves before a waiting confirmation',
+    async (leaving) => {
+      const f = await fixture({ survivor: true })
+      const { id, proof } = await prepared(f)
+      let result: Promise<unknown> | undefined
+      try {
+        await db.transaction().execute(async (trx) => {
+          const pid = await lockTeam(trx, f)
+          result = expect(confirm(f, id, proof)).rejects.toMatchObject({
+            code:
+              leaving === 'owner'
+                ? 'ownership_transfer_unavailable'
+                : 'team_management_access_denied',
+          })
+          await waitForBlocked(pid, 1)
+          await leaveTeamMember(testContext(trx, f[leaving].principal), {
+            expectedOrganizationId: f.team.id,
+            teamId: f.team.id,
+          })
         })
-        await waitForBlocked(pid, 1)
-        await leaveTeamMember(testContext(trx, f.owner.principal), {
-          expectedOrganizationId: f.team.id,
-          teamId: f.team.id,
-        })
-      })
-    } finally {
-      await result
-    }
-    expect(await state(id)).toMatchObject({ state: 'invalidated' })
-    expect(await attempt(proof)).toEqual({ consumed_at: null })
-    expect(await members(f)).toEqual(
-      expect.arrayContaining([
-        { id: f.recipient.membershipId, role: 'member' },
-        { id: f.other.membershipId, role: 'owner' },
-      ]),
-    )
-    expect(
-      (await journal(f)).filter(({ action }) => action === 'organization.ownership_transferred'),
-    ).toHaveLength(0)
-  })
+      } finally {
+        await result
+      }
+      expect(await state(id)).toMatchObject({ state: 'invalidated' })
+      expect(await attempt(proof)).toEqual({ consumed_at: null })
+      const remaining = await members(f)
+      expect(remaining).toHaveLength(2)
+      expect(remaining).toEqual(
+        expect.arrayContaining([
+          leaving === 'owner'
+            ? { id: f.recipient.membershipId, role: 'member' }
+            : { id: f.owner.membershipId, role: 'owner' },
+          { id: f.other.membershipId, role: 'owner' },
+        ]),
+      )
+      expect(
+        (await journal(f)).filter(({ action }) => action === 'organization.ownership_transferred'),
+      ).toHaveLength(0)
+    },
+  )
 
   it('keeps the sole owner until confirmation commits, then lets the former owner leave', async () => {
     const f = await fixture()

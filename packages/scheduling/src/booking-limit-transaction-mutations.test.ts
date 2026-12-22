@@ -5,6 +5,7 @@ import * as HourmereAuth from '@hourmere/auth'
 import * as HourmereDb from '@hourmere/db'
 import { createDb, type Db } from '@hourmere/db'
 import * as Audit from '@hourmere/db/audit'
+import * as Entitlements from '@hourmere/db/entitlements'
 import * as TeamWrite from '@hourmere/db/team-write'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import * as Kysely from 'kysely'
@@ -12,6 +13,7 @@ import * as PhoneNumbers from 'libphonenumber-js/max'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import * as Zod from 'zod'
 import * as Availability from './availability.ts'
+import * as BookingBinding from './booking-binding.ts'
 import * as BookingChain from './booking-chain.ts'
 import * as BookingPage from './booking-page.ts'
 import * as BookingPaymentDetails from './booking-payment-details.ts'
@@ -20,6 +22,7 @@ import * as ChangeDeadlines from './change-deadlines.ts'
 import * as Conferences from './conferences.ts'
 import type { PublicContext } from './context.ts'
 import * as Errors from './errors.ts'
+import * as EventAdmission from './event-admission.ts'
 import * as GroupSeatAdmission from './group-seat-admission.ts'
 import * as Hosts from './hosts.ts'
 import * as LocationOptions from './location-options.ts'
@@ -53,10 +56,13 @@ const dependencies: Record<string, object> = {
   'libphonenumber-js/max': PhoneNumbers,
   zod: Zod,
   '@hourmere/db': HourmereDb,
+  '@hourmere/db/entitlements': Entitlements,
+  './event-admission.ts': EventAdmission,
   '@hourmere/auth': HourmereAuth,
   '@hourmere/db/audit': Audit,
   '@hourmere/db/team-write': TeamWrite,
   './availability.ts': Availability,
+  './booking-binding.ts': BookingBinding,
   './booking-chain.ts': BookingChain,
   './booking-page.ts': BookingPage,
   './booking-payment-details.ts': BookingPaymentDetails,

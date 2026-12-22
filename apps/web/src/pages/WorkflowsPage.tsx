@@ -1,16 +1,27 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { api, type Schemas, unwrap } from '../api/client.ts'
-import { isOrganizationContextChanged, RequestError } from '../api/errors.ts'
+import {
+  ENTITLEMENT_DENIED,
+  isEntitlementDenied,
+  isOrganizationContextChanged,
+  RequestError,
+} from '../api/errors.ts'
 import { EmptyState } from '../components/EmptyState.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { PageSkeleton } from '../components/PageSkeleton.tsx'
+import { EntitlementHint } from '../EntitlementHint.tsx'
 import { useLoad, usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import { PATHS, workflowEditPath, workflowRunHistoryPath } from '../paths.ts'
 import { useMe, useSession } from '../session.tsx'
 import { useTeamManagementAccess } from '../team-management.tsx'
 import { useTeamPagePermissions } from '../team-page-permissions.ts'
+import {
+  bookerOnly,
+  useWorkflowTemplatePolicy,
+  WorkflowTemplateHint,
+} from './workflow-editor/WorkflowTemplatePolicy.tsx'
 
 type Workflow = Schemas['Workflow']
 type Owner = Schemas['WorkflowOwner']
@@ -42,6 +53,7 @@ const actions = {
 type Action = keyof typeof actions
 type Selection = { action: Action; workflow: Workflow }
 const failures = {
+  entitlement: ENTITLEMENT_DENIED,
   stale: 'This workflow changed. Review the latest version before trying again.',
   context: 'Your space changed. Reload before making changes.',
   unavailable: 'This workflow is unavailable.',
@@ -77,6 +89,14 @@ export default function WorkflowsPage() {
             </Link>
           )}
         </PageHeader>
+        <EntitlementHint
+          keys={[
+            'workflows',
+            'workflows.retained',
+            'workflows.enabledPerEvent',
+            'workflows.mailPerHour',
+          ]}
+        />
       </div>
       {canRead ? (
         <WorkflowList
@@ -220,6 +240,7 @@ async function applyAction(
     }
     return action
   } catch (error) {
+    if (isEntitlementDenied(error)) return 'entitlement'
     if (isOrganizationContextChanged(error)) return 'context'
     if (error instanceof RequestError) {
       if (error.code === 'workflow_revision_conflict') return 'stale'
@@ -246,6 +267,7 @@ function WorkflowListPage({
 }) {
   const { t } = useI18n()
   const permissions = useTeamPagePermissions()
+  const policy = useWorkflowTemplatePolicy()
   const canViewRuns = permissions.status === 'fixed' || permissions.allows('workflows.read_runs')
   const canEdit = permissions.status === 'fixed' || permissions.allows('workflows.update')
   const canAct = (action: Action) =>
@@ -273,7 +295,21 @@ function WorkflowListPage({
   )
   const [page, retry] = useLoad(load)
   const [selected, setSelection] = useState<Selection | null>(null)
-  const selection = selected && canAct(selected.action) ? selected : null
+  function canEnable(workflow: Workflow) {
+    return workflow.actions.every(
+      (action) =>
+        action.type !== 'email' ||
+        !action.content ||
+        policy === 'self-hosted' ||
+        (policy === 'cloud' && bookerOnly(action)),
+    )
+  }
+  const selection =
+    selected &&
+    canAct(selected.action) &&
+    (selected.action !== 'enable' || canEnable(selected.workflow))
+      ? selected
+      : null
   const [busy, setBusy] = useState(false)
   const trigger = useRef<string | null>(null)
   const cancel = useRef<HTMLButtonElement>(null)
@@ -318,6 +354,12 @@ function WorkflowListPage({
                   {workflow.name}
                 </h2>
                 <p>{t(workflow.enabled ? 'Enabled' : 'Disabled')}</p>
+                {workflow.actions.some((action) => action.type === 'email' && action.content) && (
+                  <WorkflowTemplateHint
+                    policy={policy}
+                    incompatibleAudience={!canEnable(workflow)}
+                  />
+                )}
               </div>
               {selection?.workflow.id === workflow.id ? (
                 // biome-ignore lint/a11y/useSemanticElements: independent buttons, as in ConfirmAction
@@ -386,7 +428,9 @@ function WorkflowListPage({
                         className="button button-small"
                         type="button"
                         aria-label={t(actions[action].accessibleLabel, { name: workflow.name })}
-                        disabled={selection !== null}
+                        disabled={
+                          selection !== null || (action === 'enable' && !canEnable(workflow))
+                        }
                         onClick={(event) => {
                           trigger.current = event.currentTarget.id
                           setSelection({ action, workflow })

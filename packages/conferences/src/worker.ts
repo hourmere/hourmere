@@ -333,3 +333,33 @@ export function createZoomConferenceWork(deps: ConferenceDeps, meetings: ZoomMee
     }
   }
 }
+
+/** One disconnected grant, one pinned meeting. Never refresh or restore this grant. */
+export async function removeDisconnectedZoomMeeting(
+  zoom: ConferenceDeps['zoom'],
+  meetings: ZoomMeetingsClient,
+  input: {
+    owner: string
+    connection: string
+    external: string
+    credentials: Buffer
+    event: string
+  },
+  signal: AbortSignal,
+  live: () => Promise<boolean>,
+) {
+  if (!zoom?.meetingsEnabled) return false
+  const tokens = readTokens(
+    conferenceEncryptionKey(zoom.encryptionKey),
+    input.owner,
+    input.connection,
+    input.external,
+    input.credentials,
+    'meetings',
+  )
+  if (tokens.expiresAt <= Date.now() || !(await live())) return false
+  const identity = await zoom.client.identity(tokens.accessToken, signal)
+  if (identity.id !== input.external || !(await live())) return false
+  await meetings.remove(tokens.accessToken, input.external, input.event, signal)
+  return true
+}

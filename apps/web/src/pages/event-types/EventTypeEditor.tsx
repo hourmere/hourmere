@@ -2,7 +2,12 @@ import { isPublicTeamSlug } from '@hourmere/core/reserved'
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, type Schemas, unwrap } from '../../api/client.ts'
-import { errorMessage, isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
+import {
+  errorMessage,
+  isEntitlementDenied,
+  isOrganizationContextChanged,
+  RequestError,
+} from '../../api/errors.ts'
 import {
   type EventType,
   isNotFound,
@@ -17,6 +22,7 @@ import { PageHeader } from '../../components/PageHeader.tsx'
 import { PageSkeleton } from '../../components/PageSkeleton.tsx'
 import { StickyFormActions } from '../../components/StickyFormActions.tsx'
 import { UserContentMessage } from '../../components/UserContent.tsx'
+import { EntitlementHint, useEntitlementDenied } from '../../EntitlementHint.tsx'
 import { flash, useFlash } from '../../flash.ts'
 import { useLoad, useMounted, usePageTitle } from '../../hooks.ts'
 import { formatMinutes } from '../../i18n/duration.ts'
@@ -26,8 +32,8 @@ import { EVENT_TYPE, RULES } from '../../limits.ts'
 import {
   eventTypePath,
   PATHS,
-  publicPageUrl,
-  publicTeamPageUrl,
+  publicPagePath,
+  publicTeamEventPath,
   TEAM_LINK_SLUG_HINT,
 } from '../../paths.ts'
 import { randomHex } from '../../random.ts'
@@ -35,6 +41,7 @@ import { type Me, useMe, useSession } from '../../session.tsx'
 import { useTeamManagementAccess } from '../../team-management.tsx'
 import { teamPageAllows } from '../../team-page-permissions.ts'
 import { useUnsavedChanges } from '../../unsaved-changes.tsx'
+import { useBookingLinkConfig } from '../booking-links.ts'
 import { MissingRecord } from '../NotFound.tsx'
 import { ConfigurationChecks } from './ConfigurationChecks.tsx'
 import { DurationsEditor } from './DurationsEditor.tsx'
@@ -263,6 +270,9 @@ function EventTypeForm({
   const canChangeHostSettings = can('event_types.assign_hosts', fixedCanAssignHosts)
   const canListCandidates = can('event_types.list_host_candidates', fixedCanAssignHosts)
   const showHostPicker = canChangeHostSettings || canListCandidates
+  const roundRobinDenied = useEntitlementDenied(['team.roundRobin'])
+  const groupDenied = useEntitlementDenied(['booking.group'])
+  const meetDenied = useEntitlementDenied(['meetings.googleMeet'])
   const canActivateRoundRobin = can('event_types.activate_round_robin', fixedCanAssignHosts)
   const canEditNotifications = can('event_notifications.update')
   const canEditRedirect = can('event_types.update_success_redirect')
@@ -540,7 +550,10 @@ function EventTypeForm({
       setStatus('')
       const changed = isOrganizationContextChanged(err)
       if (changed) setContextChanged(true)
-      const mapped = changed ? { fields: {}, message: errorMessage(err) } : serverErrors(err, draft)
+      const mapped =
+        changed || isEntitlementDenied(err)
+          ? { fields: {}, message: errorMessage(err) }
+          : serverErrors(err, draft)
       setErrors(mapped.fields)
       setFormError(
         Object.keys(mapped.fields).length > 0
@@ -622,6 +635,7 @@ function EventTypeForm({
     navigate(PATHS.eventTypes, { state: flash(msg('Deleted “{0}”.', { '0': saved.title })) })
   }
 
+  const { main } = useBookingLinkConfig()
   const previewItem = shareReadiness.status === 'ready' ? shareReadiness.item : undefined
   const previewReasons = previewItem && 'reasonCodes' in previewItem ? previewItem.reasonCodes : []
   const slugPreview = bookingLinkPreview(
@@ -636,7 +650,7 @@ function EventTypeForm({
       shareReadiness.status === 'ready' &&
       teamReadinessBlocksSharing(shareReadiness.item),
   )
-  const previewUrl = slugPreview.startsWith(`${window.location.origin}/`) ? slugPreview : null
+  const previewUrl = slugPreview.startsWith('/') ? main + slugPreview : null
   const previewPath = previewUrl ? new URL(previewUrl).pathname : ''
   const previewReadinessMessage: MessageKey | null =
     !me.organization.personal &&
@@ -929,6 +943,7 @@ function EventTypeForm({
                   )
                 }
               </Field>
+              <EntitlementHint keys={['meetings.microsoftTeams']} />
               <LocationFields draft={draft} errors={errors} set={set} teamsIssue={teamsIssue} />
             </div>
           </BasicsSection>
@@ -1059,6 +1074,7 @@ function EventTypeForm({
             disabled={!canEditDetails}
             initiallyOpen={draft.bookingMode === 'group'}
           >
+            <EntitlementHint keys={['booking.group']} />
             <Field id="bookingMode" label={t('Booking mode')} error={errors.bookingMode}>
               {(props) => (
                 <select
@@ -1069,7 +1085,9 @@ function EventTypeForm({
                   }
                 >
                   <option value="individual">{t('One invitee per session')}</option>
-                  <option value="group">{t('Group: multiple invitees per session')}</option>
+                  <option value="group" disabled={groupDenied}>
+                    {t('Group: multiple invitees per session')}
+                  </option>
                 </select>
               )}
             </Field>
@@ -1139,6 +1157,7 @@ function EventTypeForm({
               summary={t(draft.recurrence.enabled ? 'Enabled' : 'Disabled')}
               initiallyOpen={baseline.recurrence.enabled}
             >
+              <EntitlementHint keys={['booking.recurring']} />
               <RecurrenceEditor
                 draft={draft.recurrence}
                 defaultTimeZone={
@@ -1157,6 +1176,7 @@ function EventTypeForm({
           )}
           {showHosts && (
             <SettingsGroup label="Hosts" summary={summaries.hosts} initiallyOpen={editing}>
+              <EntitlementHint keys={['team.roundRobin', 'team.collective']} />
               {!me.organization.personal && showHostPicker && (
                 <HostAssignment
                   organizationId={me.organization.id}
@@ -1197,15 +1217,18 @@ function EventTypeForm({
                           : 'Needs activation',
                       )}
                     </p>
-                    <p>
-                      {t(
-                        'Save the pool first, then activate it here. Saving changes never activates a dormant pool.',
-                      )}
-                    </p>
+                    {!roundRobinDenied && (
+                      <p>
+                        {t(
+                          'Save the pool first, then activate it here. Saving changes never activates a dormant pool.',
+                        )}
+                      </p>
+                    )}
                     {!usesEffective && access.status === 'ready' && !showHostPicker && (
                       <p>{t('Only team owners and admins can change host assignments.')}</p>
                     )}
-                    {(canChangeHostSettings || canActivateRoundRobin) &&
+                    {!roundRobinDenied &&
+                      (canChangeHostSettings || canActivateRoundRobin) &&
                       saved?.schedulingType === 'round_robin' &&
                       !saved.roundRobinActive && (
                         <>
@@ -1258,6 +1281,9 @@ function EventTypeForm({
             <h2 id="location-heading" tabIndex={-1}>
               {t('Location')}
             </h2>
+            <EntitlementHint
+              keys={['meetings.zoom', 'meetings.googleMeet', 'meetings.microsoftTeams']}
+            />
             <ReadOnlyFields disabled={!canEditDetails && canChangeHostSettings}>
               <OrderedLocationsEditor
                 draft={draft}
@@ -1287,7 +1313,8 @@ function EventTypeForm({
                     checked={hasAutomaticLocation(draft, 'google_meet')}
                     disabled={
                       !canEditDetails ||
-                      (!automaticGoogleMeet && !hasAutomaticLocation(draft, 'google_meet'))
+                      ((!automaticGoogleMeet || meetDenied) &&
+                        !hasAutomaticLocation(draft, 'google_meet'))
                     }
                     onChange={(e) => set('autoCreateMeet', e.target.checked)}
                   />
@@ -1295,7 +1322,7 @@ function EventTypeForm({
                 </label>
                 <p className="hint">
                   {t(
-                    automaticGoogleMeet
+                    automaticGoogleMeet && !meetDenied
                       ? 'The organizer needs an owned, Meet-capable Google calendar. Other hosts can receive invitations without connecting a calendar. Configured Google calendars get ordinary copies after the link is ready.'
                       : 'Automatic creation is unavailable on this instance or meeting mode. You can keep the provider label or use your own meeting link.',
                   )}
@@ -1309,6 +1336,7 @@ function EventTypeForm({
             summary={summaries.waitlist}
             initiallyOpen={changed('waitlistEnabled')}
           >
+            <EntitlementHint keys={['booking.waitlist', 'waitlist.livePerEvent']} />
             <WaitlistEditor
               enabled={draft.waitlistEnabled}
               supported={
@@ -1767,9 +1795,10 @@ function bookingLinkPreview(
   if (!me.organization.personal && configurationBlocked) return 'Configuration needs attention'
   if (!me.organization.personal && !isPublicTeamSlug(me.organization.slug))
     return TEAM_LINK_SLUG_HINT
-  if (!me.organization.personal) return publicTeamPageUrl(me.organization.slug, slug || 'your-link')
+  if (!me.organization.personal)
+    return publicTeamEventPath(me.organization.slug, slug || 'your-link')
   if (!profile) return 'Choose your handle in Settings to get booking links.'
-  return publicPageUrl(profile.handle, slug || 'your-link')
+  return publicPagePath(profile.handle, slug || 'your-link')
 }
 
 /** A whole number of minutes, with what it amounts to (e.g. "= 1 day 4 h"). */
@@ -1845,6 +1874,7 @@ function LocationFields({
   teamsIssue: MessageKey | undefined
 }) {
   const { t, ui } = useI18n()
+  const teamsDenied = useEntitlementDenied(['meetings.microsoftTeams'])
   const teamsHint =
     teamsIssue ??
     (draft.locationKind === 'microsoft_teams'
@@ -1857,7 +1887,7 @@ function LocationFields({
         id="location-kind"
         label={t('Where the meeting happens')}
         error={errors['location-kind']}
-        hint={teamsHint && t(teamsHint)}
+        hint={!teamsDenied && teamsHint && t(teamsHint)}
       >
         {(props) => (
           <select
@@ -1869,7 +1899,7 @@ function LocationFields({
               <option
                 key={k.value}
                 value={k.value}
-                disabled={k.value === 'microsoft_teams' && Boolean(teamsIssue)}
+                disabled={k.value === 'microsoft_teams' && (teamsDenied || Boolean(teamsIssue))}
               >
                 {ui(k.label)}
               </option>

@@ -61,6 +61,8 @@ export {
   type PublicEventTypeSummary,
   type PublicHost,
   type PublicTeam,
+  publicBookingOrganization,
+  publicBookingTarget,
   type SlotView,
 } from './availability.ts'
 export {
@@ -150,6 +152,11 @@ export type {
   PublicContext,
   ServiceContext,
 } from './context.ts'
+export {
+  cancelDeletionBookings,
+  cancelTeamDeletionBookings,
+  deletionBookingOrganizations,
+} from './deletion-bookings.ts'
 export { DomainError, type DomainErrorKind, RESERVED_ERROR_CODES } from './errors.ts'
 export {
   activateRoundRobin,
@@ -227,7 +234,11 @@ export {
   finalizeMeetingPoll,
   MeetingPollAlreadyScheduledError,
 } from './meeting-poll-finalize.ts'
-export { ensureMeetingPollKey, MeetingPollKeyMismatchError } from './meeting-poll-key.ts'
+export {
+  ensureMeetingPollKey,
+  MeetingPollKeyMismatchError,
+  matchesInstallationKey,
+} from './meeting-poll-key.ts'
 export { bookingMeetingPollLinked } from './meeting-poll-outcomes.ts'
 export { MEETING_POLL_LIMITS } from './meeting-poll-policy.ts'
 export { type PublicMeetingPoll, readMeetingPoll } from './meeting-poll-public.ts'

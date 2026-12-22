@@ -5,6 +5,7 @@ import {
 } from '@hourmere/core/departure-handoff-run'
 import type { Database, Db } from '@hourmere/db'
 import { type AuditAction, writeAuditEvent } from '@hourmere/db/audit'
+import { admission, optionalAdmission } from '@hourmere/db/entitlements'
 import { teamWriteTransaction } from '@hourmere/db/team-write'
 import { sql, type Transaction } from 'kysely'
 import type { BookingNotifier, ServiceContext } from './context.ts'
@@ -278,6 +279,7 @@ async function admitRun(
     throw conflict('handoff_run_rate_limited')
   const offers = await approvedCandidates(trx, key.organizationId, userId, bookingNow.toString())
   if (!offers.length) throw conflict('handoff_run_no_eligible_offers')
+  await admission(trx, key.organizationId, 'team.handoffs')
   await trx
     .insertInto('departure_handoff_runs')
     .values({
@@ -351,6 +353,7 @@ export function controlDepartureHandoffRun(
         await updateRun(trx, key).set({ state: 'paused' }).execute()
         await journalRun(trx, key, 'booking.handoff_run_paused', actorId)
       } else if (input.action === 'resume' && run.state === 'paused') {
+        await admission(trx, key.organizationId, 'team.handoffs')
         if (await hasDepartingMember(trx, key.organizationId, run.departing_user_id)) {
           await finishRun(trx, key, 'failed', 'departed_member_returned')
         } else {
@@ -457,7 +460,8 @@ export async function runDepartureHandoffQueueItem(
       if (run.expires_at <= now) return finishRun(trx, key, 'failed', 'run_expired')
       if (run.state !== 'running') return
       if (run.next_item_at > now) return run.next_item_at
-      if (!team) return finishRun(trx, key, 'failed', 'authorization_lost')
+      if (!team || (await optionalAdmission(trx, key.organizationId, 'team.handoffs')) === false)
+        return finishRun(trx, key, 'failed', 'authorization_lost')
       if (await hasDepartingMember(trx, key.organizationId, run.departing_user_id))
         return finishRun(trx, key, 'failed', 'departed_member_returned')
       options.signal?.throwIfAborted()

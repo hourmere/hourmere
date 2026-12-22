@@ -25,7 +25,13 @@ import { publicAvatarImage } from '@hourmere/core/public-avatar'
 import type { Database, Db, Json } from '@hourmere/db'
 import { type Expression, type ExpressionBuilder, sql } from 'kysely'
 import { jsonArrayFrom } from 'kysely/helpers/postgres'
-import { getPublicBranding, getPublicBrandPrimaryColor, type PublicBranding } from './branding.ts'
+import {
+  getPublicBranding,
+  getPublicBrandPrimaryColor,
+  type PublicBranding,
+  personalPagePublished,
+  teamPagePublished,
+} from './branding.ts'
 import {
   automaticMeet,
   automaticZoom,
@@ -37,6 +43,7 @@ import {
 } from './conferences.ts'
 import type { PublicContext, ServiceContext } from './context.ts'
 import { DomainError } from './errors.ts'
+import { eventFeatures, publicAdmission, publicEventAdmission } from './event-admission.ts'
 import { assertCanExplainEventType } from './event-types.ts'
 import { requireGroupSlotConferenceUsable } from './group-conferences.ts'
 import { assertHosts, currentTeamHostMembership, hasValidHostShape } from './hosts.ts'
@@ -115,6 +122,7 @@ export function parseLocation(value: Json | null): Location | null {
 export interface PublicEventTypeRecord {
   id: string
   organizationId: string
+  listed: boolean
   /** The assigned host, or the owner on a personal page. */
   hostUserId: string
   hostUserIds: string[]
@@ -165,8 +173,12 @@ export function servedHandle(handle: string): string | undefined {
 interface PublicEventLookupOptions {
   lock?: boolean
   scimResourcesEnabled?: boolean | undefined
+  /** Restrict an alias to its owner before checking host eligibility or plan admission. */
+  organizationId?: string | undefined
   /** Discovery surfaces must not reveal unlisted events that accept direct bookings. */
   listedOnly?: boolean
+  /** Unfiltered event settings are needed to authorize a receipt or a management operation. */
+  deferAdmission?: boolean
 }
 
 /**
@@ -183,7 +195,8 @@ export async function findPublicEventType(
   const h = servedHandle(handle)
   const s = slug.toLowerCase()
   if (h === undefined || !SLUG.test(s)) return undefined
-  return findPersonalEventType(db, { handle: h, slug: s }, options)
+  const event = await findPersonalEventType(db, { handle: h, slug: s }, options)
+  return !event || options.deferAdmission ? event : publicEventAdmission(db, event, !!options.lock)
 }
 
 async function findPersonalEventType(
@@ -201,6 +214,7 @@ async function findPersonalEventType(
     .select([
       'et.id',
       'et.organization_id',
+      'et.is_hidden',
       'et.slug',
       'et.title',
       'et.description',
@@ -228,8 +242,16 @@ async function findPersonalEventType(
       'u.name',
       'u.image',
     ])
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='account' AND subject_id=p.user_id::text)`,
+    )
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='organization' AND subject_id=et.organization_id::text)`,
+    )
     .where('et.is_active', '=', true)
     .where('et.deleted_at', 'is', null)
+  if (options.organizationId !== undefined)
+    query = query.where('et.organization_id', '=', options.organizationId)
   if (options.listedOnly) query = query.where('et.is_hidden', '=', false)
   if ('id' in identity) query = query.where('et.id', '=', identity.id)
   else query = query.where('p.handle', '=', identity.handle).where('et.slug', '=', identity.slug)
@@ -256,6 +278,7 @@ async function findPersonalEventType(
   return {
     id: row.id,
     organizationId: row.organization_id,
+    listed: !row.is_hidden,
     hostUserId: row.user_id,
     hostUserIds: [row.user_id],
     eligibleHostUserIds: [row.user_id],
@@ -304,7 +327,8 @@ export async function findPublicTeamEventType(
 ): Promise<PublicEventTypeRecord | undefined> {
   const s = slug.toLowerCase()
   if (!isPublicTeamSlug(teamSlug) || !SLUG.test(s)) return undefined
-  return findTeamEventType(db, { teamSlug, slug: s }, options)
+  const event = await findTeamEventType(db, { teamSlug, slug: s }, options)
+  return !event || options.deferAdmission ? event : publicEventAdmission(db, event, !!options.lock)
 }
 
 async function findTeamEventType(
@@ -319,6 +343,8 @@ async function findTeamEventType(
     .where('o.id', 'not in', (eb) =>
       eb.selectFrom('personal_organizations').select('organization_id'),
     )
+  if (options.organizationId !== undefined)
+    query = query.where('et.organization_id', '=', options.organizationId)
   if (options.listedOnly) query = query.where('et.is_hidden', '=', false)
   if ('id' in identity) query = query.where('et.id', '=', identity.id)
   else query = query.where('o.slug', '=', identity.teamSlug).where('et.slug', '=', identity.slug)
@@ -388,6 +414,7 @@ async function findTeamEventType(
   return {
     id: row.id,
     organizationId: row.organization_id,
+    listed: !row.is_hidden,
     hostUserId: hostUserIds[0] as string,
     hostUserIds,
     eligibleHostUserIds,
@@ -428,6 +455,9 @@ function activeTeamEvents(db: Db) {
   return db
     .selectFrom('event_types as et')
     .where('et.owner_user_id', 'is', null)
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='organization' AND subject_id=et.organization_id::text)`,
+    )
     .where('et.is_active', '=', true)
     .where('et.deleted_at', 'is', null)
     .where((eb) =>
@@ -451,7 +481,7 @@ function activeTeamEvents(db: Db) {
 export async function findOneTimeEventType(
   db: Db,
   eventTypeId: string,
-  options: { lock?: boolean; scimResourcesEnabled?: boolean | undefined } = {},
+  options: PublicEventLookupOptions = {},
 ): Promise<PublicEventTypeRecord | undefined> {
   const event = await db
     .selectFrom('event_types')
@@ -459,9 +489,13 @@ export async function findOneTimeEventType(
     .where('id', '=', eventTypeId)
     .executeTakeFirst()
   if (!event) return undefined
-  return event.owner_user_id === null
-    ? findTeamEventType(db, { id: eventTypeId }, options)
-    : findPersonalEventType(db, { id: eventTypeId }, options)
+  const resolved =
+    event.owner_user_id === null
+      ? await findTeamEventType(db, { id: eventTypeId }, options)
+      : await findPersonalEventType(db, { id: eventTypeId }, options)
+  return !resolved || options.deferAdmission
+    ? resolved
+    : publicEventAdmission(db, resolved, !!options.lock)
 }
 
 /** Resolve a live booking path by event identity so a reused slug cannot redirect it. */
@@ -510,6 +544,7 @@ export async function getOneTimeBookingPage(
   return {
     eventType: {
       ...(branding && { branding }),
+      hideAttribution: (await ctx.hideBookingAttribution?.(eventType.organizationId)) === true,
       title: page.title,
       description: page.description,
       durationMinutes: page.durationMinutes,
@@ -536,6 +571,7 @@ export function eventTypeNotFound(): DomainError {
 
 /** What a public booking page shows. Location details are only revealed once booked. */
 export interface PublicEventType {
+  hideAttribution: boolean
   payment?: EventPayment
   paymentAvailable?: boolean
   recurrence?: EventRecurrence
@@ -601,7 +637,44 @@ async function publicEventMetadata(
     event.bookingMode === 'group' || event.payment
       ? undefined
       : publicEventRecurrence(event.recurrence, ctx)
-  return { ...page, ...(branding && { branding }), ...(recurrence && { recurrence }) }
+  return {
+    ...page,
+    hideAttribution: (await ctx.hideBookingAttribution?.(event.organizationId)) === true,
+    ...(branding && { branding }),
+    ...(recurrence && { recurrence }),
+  }
+}
+
+/** Match public booking semantics, including hidden events accessible by direct link. */
+export async function publicBookingOrganization(
+  db: Db,
+  bookingPath: string,
+  scimResourcesEnabled: boolean,
+) {
+  return (await publicBookingTarget(db, bookingPath, scimResourcesEnabled))?.organizationId
+}
+
+/** Resolve a validated booking path without exposing event settings to the document renderer. */
+export async function publicBookingTarget(
+  db: Db,
+  bookingPath: string,
+  scimResourcesEnabled: boolean,
+  organizationId?: string,
+) {
+  const [, first, second, third] = bookingPath.split('/')
+  if (!first || !second) return
+  const options = { scimResourcesEnabled, organizationId }
+  const event =
+    first === 'team' && third
+      ? await findPublicTeamEventType(db, second, third, options)
+      : await findPublicEventType(db, first, second, options)
+  if (!event) return
+  return {
+    eventId: event.id,
+    organizationId: event.organizationId,
+    listed: event.listed,
+    paid: !!event.payment,
+  }
 }
 
 export interface PublicEventOgImage {
@@ -637,6 +710,7 @@ function publicEventType(
 ): PublicEventType {
   if (!et) throw eventTypeNotFound()
   return {
+    hideAttribution: false,
     handle: et.handle,
     slug: et.slug,
     title: et.title,
@@ -687,6 +761,7 @@ export interface PublicEventTypeSummary extends PublicDirectoryEvent {
 
 /** The public team homepage identity and its listed events. */
 export interface PublicTeam {
+  hideAttribution: boolean
   team: { name: string; slug: string }
   eventTypes: PublicDirectoryEvent[]
 }
@@ -705,7 +780,7 @@ export async function getPublicTeam(
   // events never enter the result, even when their direct link still resolves.
   const team = await ctx.db
     .selectFrom('auth.organization as o')
-    .select(['o.name', 'o.slug'])
+    .select(['o.id', 'o.name', 'o.slug'])
     .select((eb) =>
       jsonArrayFrom(
         activeTeamEvents(ctx.db)
@@ -716,6 +791,8 @@ export async function getPublicTeam(
             'et.duration_minutes',
             'et.location',
             'et.scheduling_type',
+            'et.booking_mode',
+            'et.locations',
           ])
           .select((eb) =>
             jsonArrayFrom(
@@ -750,17 +827,31 @@ export async function getPublicTeam(
       ).as('events'),
     )
     .where('o.id', 'in', allowedIds)
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='organization' AND subject_id=o.id::text)`,
+    )
+    .where(teamPagePublished())
     .where('o.slug', '=', handle)
     .where('o.id', 'not in', (eb) =>
       eb.selectFrom('personal_organizations').select('organization_id'),
     )
     .executeTakeFirst()
   if (!team) throw publicTeamNotFound()
+  const policy = await publicAdmission(ctx.db, team.id, false, 'team.publicHome')
+  if (policy === false) throw publicTeamNotFound()
 
   return {
+    hideAttribution: (await ctx.hideBookingAttribution?.(team.id)) === true,
     team: { name: team.name, slug: team.slug },
     eventTypes: team.events
       .filter((event) => {
+        if (
+          policy &&
+          eventFeatures(event.scheduling_type, event.booking_mode, event.locations).some(
+            (key) => !policy.features[key],
+          )
+        )
+          return false
         if (
           !hasValidHostShape(
             event.scheduling_type,
@@ -787,6 +878,7 @@ export async function getPublicTeam(
 
 /** What the host's page at /{handle} shows: who they are and what can be booked. */
 export interface PublicHost {
+  hideAttribution: boolean
   branding?: PublicBranding
   handle: string
   host: { name: string; timeZone: string; image?: string }
@@ -810,6 +902,10 @@ export async function getPublicHost(
           .selectFrom('profiles as p')
           .innerJoin('auth.user as u', 'u.id', 'p.user_id')
           .select(['p.user_id', 'p.handle', 'p.time_zone', 'u.name', 'u.image'])
+          .where(
+            sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='account' AND subject_id=p.user_id::text)`,
+          )
+          .where(sql<boolean>`(${personalPagePublished('p.user_id')})`)
           .where('p.handle', '=', h)
           .executeTakeFirst()
   if (!profile) throw new DomainError('not_found', 'host_not_found', 'No such booking page')
@@ -836,8 +932,13 @@ export async function getPublicHost(
       'et.location',
       'et.organization_id',
       'o.name as organization_name',
+      'et.booking_mode',
+      'et.locations',
     ])
     .where('et.owner_user_id', '=', profile.user_id)
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='organization' AND subject_id=et.organization_id::text)`,
+    )
     .where('et.is_active', '=', true)
     .where('et.is_hidden', '=', false)
     .where('et.deleted_at', 'is', null)
@@ -847,33 +948,49 @@ export async function getPublicHost(
   // Resolve each listed space once; never project branding from hidden or departed-owner types.
   const brands = new Map<string, PublicBranding | undefined>()
   if (personal) brands.set(personal.organization_id, branding)
+  const policies = new Map<string, Awaited<ReturnType<typeof publicAdmission>>>()
   for (const row of rows) {
+    if (!policies.has(row.organization_id))
+      policies.set(row.organization_id, await publicAdmission(ctx.db, row.organization_id, false))
     if (!brands.has(row.organization_id))
       brands.set(row.organization_id, await getPublicBranding(ctx.db, row.organization_id))
   }
   return {
     ...(branding && { branding }),
+    hideAttribution:
+      !!personal && (await ctx.hideBookingAttribution?.(personal.organization_id)) === true,
     handle: profile.handle,
     host: {
       name: profile.name.trim() || profile.handle,
       timeZone: profile.time_zone,
       ...(image && { image }),
     },
-    eventTypes: rows.map((row) => {
-      const location = parseLocation(row.location)
-      const eventBranding = brands.get(row.organization_id)
-      return {
-        ...(eventBranding && { branding: eventBranding }),
-        ...(row.organization_id !== personal?.organization_id && {
-          organizationName: row.organization_name,
-        }),
-        slug: row.slug,
-        title: row.title,
-        description: row.description,
-        durationMinutes: row.duration_minutes,
-        location: location && { kind: location.kind },
-      }
-    }),
+    eventTypes: rows
+      .filter((row) => {
+        const policy = policies.get(row.organization_id)
+        return (
+          policy !== false &&
+          (!policy ||
+            eventFeatures('individual', row.booking_mode, row.locations).every(
+              (key) => policy.features[key],
+            ))
+        )
+      })
+      .map((row) => {
+        const location = parseLocation(row.location)
+        const eventBranding = brands.get(row.organization_id)
+        return {
+          ...(eventBranding && { branding: eventBranding }),
+          ...(row.organization_id !== personal?.organization_id && {
+            organizationName: row.organization_name,
+          }),
+          slug: row.slug,
+          title: row.title,
+          description: row.description,
+          durationMinutes: row.duration_minutes,
+          location: location && { kind: location.kind },
+        }
+      }),
   }
 }
 

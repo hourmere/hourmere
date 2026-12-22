@@ -11,9 +11,11 @@ import {
   TeamManagementError,
   teamRoles,
 } from '@hourmere/auth'
+import type { EntitlementPlan } from '@hourmere/core/entitlements'
 import type { Database } from '@hourmere/db'
 import { auditActor, writeAuditEvent } from '@hourmere/db/audit'
 import { retirePendingOwnershipTransfer } from '@hourmere/db/ownership-transfer'
+import { scimSuspended } from '@hourmere/db/scim-suspension'
 import {
   checkTeamWriteBeforeAuthorityChange,
   checkTeamWriteDeadline,
@@ -31,6 +33,7 @@ export async function leaveTeamMember(
   input: { teamId: string; expectedOrganizationId: string },
   recordAdmissionRemoval?: SsoAdmissionRemoval,
   ssoCapabilities = ssoHardOff,
+  cloudDefaultPlan?: EntitlementPlan,
 ): Promise<{ organizationId: string }> {
   if (ctx.principal.kind !== 'session') {
     throw new DomainError('forbidden', 'team_management_access_denied')
@@ -38,7 +41,7 @@ export async function leaveTeamMember(
   const principal = ctx.principal
   // Repair legacy accounts before taking team locks; this helper may create its own
   // transaction. Only this user's personal space is touched here.
-  const personalId = await ensurePersonalOrganization(ctx.db, principal.user.id)
+  const personalId = await ensurePersonalOrganization(ctx.db, principal.user.id, cloudDefaultPlan)
   // Better Auth's native leave calls this inside its own read-committed transaction on the
   // auth pool and passes that transaction as ctx.db. Run on it: waiting for an application
   // connection while holding an auth connection can deadlock against requests that hold an
@@ -96,6 +99,16 @@ export async function leaveTeamMember(
           .select('role')
           .where('organizationId', '=', actor.organizationId)
           .where('userId', '!=', actor.userId)
+          .where((eb) => eb.not(scimSuspended(actor.organizationId, eb.ref('userId'), true)))
+          .where((eb) =>
+            eb.exists(
+              eb
+                .selectFrom('auth.user')
+                .select('id')
+                .whereRef('auth.user.id', '=', 'auth.member.userId')
+                .where('emailVerified', '=', true),
+            ),
+          )
           .execute()
         if (!otherMembers.some((member) => teamRoles(member.role).includes('owner'))) {
           throw new MemberDepartureOwnerRequiredError()

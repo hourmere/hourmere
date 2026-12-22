@@ -1,4 +1,5 @@
 import { createRoute, z } from '@hono/zod-openapi'
+import { admission } from '@hourmere/db/entitlements'
 import {
   BULK_BOOKING_PREVIEW_CODES,
   DomainError,
@@ -116,6 +117,7 @@ export function teamBookingBulkPreviewRoutes(deps: BulkCancellationRouteDeps): R
               throw error
             }
             const items = await teamBookingBulkPreview(trx, actor.organizationId, proof.bookingIds)
+            await admission(trx, actor.organizationId, 'team.bulkCancel')
             const expiresAt = proof.expiresAt
             const receipt = await trx
               .with('preview_clock', (db) =>

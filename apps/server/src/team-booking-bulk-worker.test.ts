@@ -2,8 +2,10 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { setTimeout } from 'node:timers/promises'
 import { removeTeamMember } from '@hourmere/auth'
 import { createDb, type Db } from '@hourmere/db'
+import { configureEntitlements, enableCloudEntitlements } from '@hourmere/db/entitlements'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { createJobs } from '@hourmere/jobs'
+import type { MailMessage } from '@hourmere/mail'
 import {
   BOOKING_NOTIFICATION_JOB,
   BookingNotificationPayload,
@@ -24,6 +26,7 @@ import {
 } from '@hourmere/scheduling/testing'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { notificationTestWorker } from './notification-test-worker.ts'
 import {
   TEAM_BOOKING_BULK_JOB,
   TEAM_BOOKING_BULK_RECOVERY_JOB,
@@ -45,11 +48,9 @@ describe.skipIf(!bootstrap)('team booking bulk cancellation worker', () => {
   let db: Db
   let jobs: ReturnType<typeof createBookingJobs>
   let notify: BookingNotifier
-  const sent: string[] = []
-
-  const mail = () =>
+  const mail = (sent: MailMessage[] = [], worker = { db }) =>
     bookingNotificationJob({
-      db,
+      ...worker,
       secret: 'synthetic-bulk-worker-notification-secret',
       publicUrl: 'https://hourmere.example',
       now,
@@ -58,7 +59,7 @@ describe.skipIf(!bootstrap)('team booking bulk cancellation worker', () => {
       mailer: {
         senderEmail: 'calendar@example.test',
         async send(message) {
-          sent.push(message.to)
+          sent.push(message)
         },
       },
       log: () => {},
@@ -516,10 +517,10 @@ describe.skipIf(!bootstrap)('team booking bulk cancellation worker', () => {
     ])
     expect(outbox).toHaveLength(2)
 
-    const sentBefore = sent.length
+    const sent: MailMessage[] = []
     const drain = async () => {
       for (const row of await queuedNotifications(first.id, abandoned.id)) {
-        await mail().handler(BookingNotificationPayload.parse(row.data), {
+        await mail(sent).handler(BookingNotificationPayload.parse(row.data), {
           id: row.id,
           attempt: 1,
           signal: new AbortController().signal,
@@ -527,14 +528,14 @@ describe.skipIf(!bootstrap)('team booking bulk cancellation worker', () => {
       }
     }
     await drain()
-    expect(sent.slice(sentBefore).sort()).toEqual(
+    expect(sent.map(({ to }) => to).sort()).toEqual(
       [f.host.email, f.host.email, 'invitee@example.com', 'invitee@example.com'].sort(),
     )
     await Promise.all([run(batchId), run(batchId)])
     await recover()
     await drain()
     expect(wakes).toEqual([batchId])
-    expect(sent).toHaveLength(sentBefore + 4)
+    expect(sent).toHaveLength(4)
     expect(await batch(batchId)).toEqual(done)
     expect(await itemRows(batchId)).toEqual(items)
     expect(await queuedNotifications(first.id, abandoned.id)).toEqual(outbox)
@@ -564,6 +565,41 @@ describe.skipIf(!bootstrap)('team booking bulk cancellation worker', () => {
       },
     ])
   })
+
+  it.each(['cloud', 'self-hosted'])(
+    'applies the %s mail policy when dispatching a queued team bulk cancellation',
+    async (deployment) => {
+      const f = await fixture()
+      const { id } = await f.booking()
+      await db
+        .insertInto('booking_attendees')
+        .values({ booking_id: id, name: 'Guest', email: 'guest@example.com', time_zone: 'UTC' })
+        .execute()
+      await run(await f.admit([id]))
+      const [job] = await queuedNotifications(id)
+      if (!job) throw new Error('Missing bulk cancellation job')
+      // Bulk admission takes no prose. Exercise a stored reason on the queued booking.
+      const reason = 'Private bulk cancellation explanation'
+      await db.updateTable('bookings').set({ cancel_reason: reason }).where('id', '=', id).execute()
+      const sent: MailMessage[] = []
+      const worker = notificationTestWorker(owned, deployment)
+      await mail(sent, worker).handler(BookingNotificationPayload.parse(job.data), {
+        id: job.id,
+        attempt: 1,
+        signal: new AbortController().signal,
+      })
+      expect(sent.map(({ to }) => to).sort()).toEqual(
+        [f.host.email, 'invitee@example.com', 'guest@example.com'].sort(),
+      )
+      for (const message of sent.filter(({ to }) => to !== f.host.email)) {
+        for (const body of [message.text, message.html]) {
+          expect(body).toContain('has been cancelled.')
+          expect(body?.includes(reason)).toBe(deployment === 'self-hosted')
+        }
+        expect(message.attachments?.[0]?.content).toContain('METHOD:CANCEL')
+      }
+    },
+  )
 
   it('leaves the item and its side effects untouched when a stale claimant resumes', async () => {
     const f = await fixture()
@@ -654,6 +690,26 @@ describe.skipIf(!bootstrap)('team booking bulk cancellation worker', () => {
       expect(await audit(f.team.id, 'booking.cancelled')).toEqual([])
     },
   )
+
+  it('settles queued cancellations after a downgrade without cancelling or backfilling', async () => {
+    const f = await fixture()
+    const { id } = await f.booking()
+    const batchId = await f.admit([id])
+    enableCloudEntitlements(db)
+    try {
+      await sql`INSERT INTO organization_entitlements (organization_id, plan, overrides)
+        VALUES (${f.team.id}, 'team', '{"team.bulkCancel":false}')`.execute(db)
+      await run(batchId)
+      expect(await itemRows(batchId)).toMatchObject([{ outcome: 'authorization_lost' }])
+      await sql`UPDATE organization_entitlements SET revision=2, overrides='{}'
+        WHERE organization_id=${f.team.id}`.execute(db)
+      await run(batchId)
+      expect(await bookingState(id)).toEqual({ status: 'confirmed' })
+      expect(await queuedNotifications(id)).toEqual([])
+    } finally {
+      configureEntitlements(db)
+    }
+  })
 
   it('stops pending writes when the submitting session switches teams', async () => {
     const f = await fixture()

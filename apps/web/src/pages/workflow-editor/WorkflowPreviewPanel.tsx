@@ -31,6 +31,7 @@ export function WorkflowPreviewPanel({
   onLocaleChange,
   preview,
   loading,
+  disabled,
 }: {
   locale: InterfaceLanguage
   eventTypes: readonly Schemas['EventType'][]
@@ -39,6 +40,7 @@ export function WorkflowPreviewPanel({
   onLocaleChange: (locale: InterfaceLanguage) => void
   preview: Preview | null
   loading: boolean
+  disabled: boolean
 }) {
   const { t } = useI18n()
   const result = useRef<HTMLHeadingElement>(null)
@@ -75,7 +77,7 @@ export function WorkflowPreviewPanel({
             </select>
           </label>
         )}
-        <button className="button" type="submit" value="preview">
+        <button className="button" type="submit" value="preview" disabled={disabled}>
           {t('Preview workflow')}
         </button>
       </div>

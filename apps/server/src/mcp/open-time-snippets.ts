@@ -1,5 +1,5 @@
 import type { Db } from '@hourmere/db'
-import { generateOpenTimeSnippet } from '@hourmere/scheduling'
+import { generateOpenTimeSnippet, type OpenTimeSnippetOptions } from '@hourmere/scheduling'
 import { GenerateOpenTimeSnippet, OpenTimeSnippet } from '../routes/open-time-snippets.ts'
 import { defineTool, type Tool } from './tools.ts'
 
@@ -10,6 +10,7 @@ export function openTimeSnippetTools({
   microsoftCalendarEnabled,
   publicUrl = 'http://localhost',
   slotSnippetsEnabled = false,
+  resolveSlotOrigin,
 }: {
   db: Db
   automaticMeet?: boolean | undefined
@@ -17,6 +18,7 @@ export function openTimeSnippetTools({
   microsoftCalendarEnabled?: boolean | undefined
   publicUrl?: string | undefined
   slotSnippetsEnabled?: boolean | undefined
+  resolveSlotOrigin?: OpenTimeSnippetOptions['resolveSlotOrigin']
 }): Tool[] {
   return [
     defineTool({
@@ -44,7 +46,7 @@ export function openTimeSnippetTools({
             now: () => Temporal.Now.instant(),
           },
           args,
-          { publicUrl, slotSnippetsEnabled },
+          { publicUrl, slotSnippetsEnabled, resolveSlotOrigin },
         )
       },
     }),

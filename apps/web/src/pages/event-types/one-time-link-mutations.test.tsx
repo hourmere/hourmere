@@ -423,7 +423,7 @@ describe('one-time link UI production-source negative controls', () => {
       const calls: string[] = []
       const run = copy<() => Promise<void>>(
         `async function run() {
-        const busy=false, contextChanged=false, email='', name='', expiry='';
+        const busy=false, contextChanged=false, denied=false, email='', name='', expiry='';
         const mounted={current:false}, event={id:'event'}, headers={}; const attempt={current:null};
         const setError=()=>{},setStatus=()=>{},setBusy=()=>{},setRecent=()=>{},setName=()=>{},setEmail=()=>{},failure=()=>{};
         const setCreatedUrl=(value)=>calls.push(value); ${value}; await create({preventDefault(){}});

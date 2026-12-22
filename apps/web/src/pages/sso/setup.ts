@@ -53,7 +53,7 @@ export async function loadSsoProviders(organizationId: string, signal: AbortSign
 
 export type SsoProofChallenge = Required<
   Pick<Schemas['SsoFreshProofChallenge'], 'attemptId' | 'proofMethods' | 'expiresAt'>
->
+> & { providerIds?: string[] }
 
 export class SsoProofRequired extends Error {
   readonly challenge: SsoProofChallenge
@@ -93,6 +93,11 @@ export async function unwrapSsoWrite<T>(call: Parameters<typeof unwrap<T>>[0]): 
     error.proofMethods.every((method) => typeof method === 'string')
   ) {
     throw new SsoProofRequired({
+      ...('providerIds' in error &&
+        Array.isArray(error.providerIds) &&
+        error.providerIds.every((id) => typeof id === 'string') && {
+          providerIds: error.providerIds,
+        }),
       attemptId: error.attemptId,
       expiresAt: error.expiresAt,
       proofMethods: error.proofMethods,

@@ -2,12 +2,15 @@ import { EMAIL_DOMAIN, SIGNUP_MODES, type SignupPolicy } from '@hourmere/auth'
 import { calendarEncryptionKey } from '@hourmere/calendars'
 import { conferenceEncryptionKey } from '@hourmere/conferences'
 import { embedOrigin } from '@hourmere/core/embed'
+import type { EntitlementPlan } from '@hourmere/core/entitlements'
 import { DEFAULT_CONNECTION_TIMEOUT_MS } from '@hourmere/db'
 import { parseSsoPrivateTargets } from '@hourmere/outbound/sso-private-targets'
 import { isSingleLineText } from '@hourmere/scheduling/text'
 import { parseWebhookPrivateTargets } from '@hourmere/webhooks'
 import { z } from 'zod'
+import { bookingDomainName, publicDnsName } from './booking-domain-name.ts'
 import { isTrustedProxyEntry } from './client-ip.ts'
+import { hostFeedbackConfiguration, hostMailConfiguration } from './host-mail-sender.ts'
 import { DEFAULT_HTTP_TIMEOUTS, type HttpTimeouts } from './http-timeouts.ts'
 import { DEFAULT_HSTS_MAX_AGE } from './security-headers.ts'
 import { resolveSmsSecretFiles, smsConfigSchema, validateSmsConfig } from './sms-config.ts'
@@ -16,6 +19,27 @@ import { loadStripeConfig, type StripeConfig } from './stripe-config.ts'
 // docker compose passes unset optional variables as empty strings.
 const optional = <T extends z.ZodType>(schema: T) =>
   z.preprocess((v) => (v === '' ? undefined : v), schema.optional())
+
+// Check the raw Cloud environment before loading any provider credentials. Signup
+// and host notes have different self-hosted defaults, so require explicit values.
+const cloudOff = optional(z.literal('false'))
+const cloudEmpty = z.literal('', { error: 'Must be empty or unset in Cloud' }).optional()
+const cloudProfile = z.object({
+  CLOUD_DEFAULT_PLAN: z.enum(['free', 'pro', 'team']),
+  SIGNUP: z.literal('open'),
+  SIGNUP_ALLOWED_DOMAINS: cloudEmpty,
+  FOLLOW_UP_HOST_NOTES_ENABLED: z.literal('false'),
+  CLOUD_WORKFLOW_TEMPLATES_ENABLED: optional(z.enum(['true', 'false'])),
+  WEBHOOK_PRIVATE_TARGETS: cloudEmpty,
+  SSO_PRIVATE_TARGETS: cloudEmpty,
+  CALDAV_PRIVATE_TARGETS: cloudEmpty,
+  SMS_PROVIDER: cloudEmpty,
+  PAID_BOOKINGS_ENABLED: cloudOff,
+  CALENDAR_REPLIES_ENABLED: cloudOff,
+  CALENDAR_REPLY_RSVP_TRUE: cloudOff,
+  // Guard against a mistaken opt-in. This does not enable a production switch.
+  CUSTOM_ROLES_ENABLED: cloudOff,
+})
 
 export const scimProvisioningEnabled = optional(
   z.enum(['true', '1', 'on', 'false', '0', 'off'], {
@@ -80,6 +104,18 @@ const mailSuppressionAdminToken = optional(
 
 export const CALENDAR_REPLY_MAX_BODY_BYTES = 1024 * 1024
 
+const calendarReplyLimit = (name: string, fallback: number) =>
+  optional(
+    z
+      .string()
+      .regex(/^\d+$/, `${name} must be a positive whole number`)
+      .transform(Number)
+      .refine(
+        (value) => Number.isSafeInteger(value) && value > 0,
+        `${name} must be a positive safe integer`,
+      ),
+  ).transform((value) => value ?? fallback)
+
 const calendarReplySecret = (name: string) =>
   optional(
     z.string().regex(/^[\x21-\x7e]{32,1024}$/, {
@@ -139,6 +175,29 @@ const schema = z
       }
       return [...new Set(ids.map((id) => id.toLowerCase()))]
     }),
+    CUSTOM_DOMAINS_ENABLED: optional(z.enum(['true', 'false'])).transform((v) => v === 'true'),
+    CUSTOM_DOMAINS_TARGET: optional(
+      z.string().refine(publicDnsName, 'Expected a bare public DNS hostname').toLowerCase(),
+    ),
+    CUSTOM_DOMAINS_HELD_NAMES: optional(
+      z
+        .string()
+        .max(16384)
+        .transform((list) => list.split(',').map((name) => name.trim()))
+        .refine(
+          (names) => names.every((name) => bookingDomainName(name, [])),
+          'Expected exact booking hostnames',
+        )
+        .transform((names) => [...new Set(names.map((name) => name.toLowerCase()))]),
+    ).transform((names) => names ?? []),
+    CUSTOM_DOMAINS_RESERVED_ZONES: optional(
+      z
+        .string()
+        .max(16384)
+        .transform((list) => list.split(',').map((zone) => zone.trim()))
+        .refine((zones) => zones.every(publicDnsName), 'Expected comma-separated public DNS names')
+        .transform((zones) => zones.map((zone) => zone.toLowerCase())),
+    ).transform((zones) => zones ?? []),
     EMBED_ALLOWED_ORIGINS: optional(
       z
         .string()
@@ -235,6 +294,10 @@ const schema = z
       ),
     ),
     SCIM_PROVISIONING_ENABLED: scimProvisioningEnabled,
+    DELETION_EXCLUSION_DIRECTORY: optional(z.string().min(1)),
+    ACCOUNT_DELETION_ENABLED: optional(
+      z.enum(['true', 'false'], { error: 'ACCOUNT_DELETION_ENABLED must be true, false or empty' }),
+    ).transform((value) => value === 'true'),
     TEAM_OWNERSHIP_TRANSFER_ENABLED: optional(
       z.enum(['true', 'false'], {
         error: 'TEAM_OWNERSHIP_TRANSFER_ENABLED must be true, false or empty',
@@ -263,6 +326,9 @@ const schema = z
     // Browser continuation only; this does not enable server-side requests to these hosts.
     SUCCESS_REDIRECT_ALLOW_IP_HOSTS: optional(z.enum(['true', 'false'])).transform(
       (value) => value === 'true',
+    ),
+    HOURMERE_DEPLOYMENT: optional(z.enum(['self-hosted', 'cloud'])).transform(
+      (mode) => mode ?? 'self-hosted',
     ),
     // Public attribution points to the hosted service, independently of this instance.
     HOSTED_SIGNUP_URL: optional(
@@ -348,6 +414,11 @@ const schema = z
             ),
         ),
     ).transform((value) => value ?? CALENDAR_REPLY_MAX_BODY_BYTES),
+    CALENDAR_REPLY_MAX_PENDING_ROWS: calendarReplyLimit('CALENDAR_REPLY_MAX_PENDING_ROWS', 2000),
+    CALENDAR_REPLY_MAX_PENDING_BYTES: calendarReplyLimit(
+      'CALENDAR_REPLY_MAX_PENDING_BYTES',
+      128 * 1024 * 1024,
+    ),
     // Reserved until real-client acceptance.
     CALENDAR_REPLY_RSVP_TRUE: calendarReplyFlag('CALENDAR_REPLY_RSVP_TRUE'),
     RECURRING_BOOKINGS_ENABLED: optional(
@@ -588,6 +659,27 @@ const schema = z
         path: ['PUBLIC_URL'],
         message: 'PUBLIC_URL is required when PORT=0 selects an OS-assigned listening port',
       })
+    if (c.CUSTOM_DOMAINS_ENABLED) {
+      const main = c.PUBLIC_URL && URL.canParse(c.PUBLIC_URL) ? new URL(c.PUBLIC_URL) : undefined
+      if (
+        main?.protocol !== 'https:' ||
+        main.username ||
+        main.password ||
+        main.hash ||
+        main.hostname.endsWith('.')
+      )
+        ctx.addIssue({
+          code: 'custom',
+          path: ['PUBLIC_URL'],
+          message: 'Custom domains require an HTTPS PUBLIC_URL origin',
+        })
+      if (!c.CUSTOM_DOMAINS_TARGET || c.CUSTOM_DOMAINS_TARGET === main?.hostname)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['CUSTOM_DOMAINS_TARGET'],
+          message: 'Custom domains require an ingress hostname distinct from PUBLIC_URL',
+        })
+    }
     if (c.EMBED_ALLOWED_ORIGINS.length && c.PUBLIC_URL && !embedOrigin(c.PUBLIC_URL))
       ctx.addIssue({
         code: 'custom',
@@ -781,6 +873,16 @@ const schema = z
           'CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS must be different from CALENDAR_REPLY_INGRESS_SECRET',
       })
     }
+    // Padded base64 plus room for two 254-byte ASCII mailboxes, JSON escaping of
+    // their 64-byte local parts, the JSON keys and 29 bytes of encryption overhead.
+    const minimumPendingBytes = 4 * Math.ceil(c.CALENDAR_REPLY_MAX_BYTES / 3) + 1024
+    if (c.CALENDAR_REPLY_MAX_PENDING_BYTES < minimumPendingBytes) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CALENDAR_REPLY_MAX_PENDING_BYTES'],
+        message: `CALENDAR_REPLY_MAX_PENDING_BYTES must be at least ${minimumPendingBytes} to store one encrypted message of CALENDAR_REPLY_MAX_BYTES bytes`,
+      })
+    }
     if (c.CALENDAR_REPLIES_ENABLED) {
       for (const key of [
         'CALENDAR_REPLY_DOMAIN',
@@ -861,6 +963,10 @@ export type Config = Omit<
   | 'DATABASE_CONNECTION_TIMEOUT'
 > & {
   PUBLIC_URL: string
+  CLOUD_DEFAULT_PLAN?: EntitlementPlan
+  CLOUD_WORKFLOW_TEMPLATES_ENABLED: boolean
+  hostFeedback?: ReturnType<typeof hostFeedbackConfiguration>
+  hostMail?: ReturnType<typeof hostMailConfiguration>
   trustedProxies: string[]
   signup: SignupPolicy
   /** HTTP_*_TIMEOUT, in milliseconds. */
@@ -877,6 +983,12 @@ function oauthClient(clientId?: string, clientSecret?: string): OAuthClient | un
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const cloud = env.HOURMERE_DEPLOYMENT === 'cloud' ? cloudProfile.safeParse(env) : undefined
+  if (cloud && !cloud.success) {
+    throw new Error(
+      `invalid configuration: HOURMERE_DEPLOYMENT=cloud\n${z.prettifyError(cloud.error)}`,
+    )
+  }
   const parsed = schema.safeParse(resolveSmsSecretFiles(env))
   if (!parsed.success) {
     throw new Error(`invalid configuration: ${z.prettifyError(parsed.error)}`)
@@ -897,6 +1009,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   } = c
   return {
     ...rest,
+    CLOUD_WORKFLOW_TEMPLATES_ENABLED: cloud?.data.CLOUD_WORKFLOW_TEMPLATES_ENABLED === 'true',
+    ...(cloud?.data.CLOUD_WORKFLOW_TEMPLATES_ENABLED === 'true' && {
+      hostMail: hostMailConfiguration(env, c),
+    }),
+    ...(cloud && {
+      hostFeedback: hostFeedbackConfiguration(env, c),
+      CLOUD_DEFAULT_PLAN: cloud.data.CLOUD_DEFAULT_PLAN,
+    }),
     trustedProxies: TRUSTED_PROXIES ?? [],
     signup: { mode: SIGNUP, allowedDomains: SIGNUP_ALLOWED_DOMAINS ?? [] },
     httpTimeouts: {

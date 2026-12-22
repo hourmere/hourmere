@@ -20,7 +20,12 @@ export interface ApiKeyOperation {
 export interface ApiKeyRestOperation extends ApiKeyOperation {
   readonly method: string
   readonly path: string
-  readonly authentication: 'key' | 'optional_key' | 'session_only' | 'public_metadata'
+  readonly authentication:
+    | 'key'
+    | 'optional_key'
+    | 'session_only'
+    | 'browser_recovery'
+    | 'public_metadata'
 }
 
 export interface ApiKeyMcpOperation extends ApiKeyOperation {
@@ -252,6 +257,30 @@ export const API_KEY_REST_OPERATIONS: readonly ApiKeyRestOperation[] = Object.fr
   rest('POST', '/api/v1/event-types/{id}/duplicate', 'other_write', 'key'),
   rest('POST', '/api/v1/event-types/{id}/round-robin/activate', 'other_write', 'key'),
   rest('GET', '/api/v1/instance', 'public_metadata', 'public_metadata'),
+  rest(
+    'PUT',
+    '/api/v1/organizations/{organizationId}/embed-origins',
+    'session_only',
+    'session_only',
+  ),
+  rest(
+    'GET',
+    '/api/v1/organizations/{organizationId}/booking-domain',
+    'session_only',
+    'session_only',
+  ),
+  rest(
+    'POST',
+    '/api/v1/organizations/{organizationId}/booking-domain/challenges',
+    'session_only',
+    'session_only',
+  ),
+  rest(
+    'DELETE',
+    '/api/v1/organizations/{organizationId}/booking-domain',
+    'session_only',
+    'session_only',
+  ),
   rest('GET', '/api/v1/instance/embed', 'session_only', 'session_only'),
   rest('GET', '/api/v1/mcp-oauth/connections', 'session_only', 'session_only'),
   rest('DELETE', '/api/v1/mcp-oauth/connections/{id}', 'session_only', 'session_only'),
@@ -259,6 +288,7 @@ export const API_KEY_REST_OPERATIONS: readonly ApiKeyRestOperation[] = Object.fr
   rest('POST', '/api/v1/mcp-oauth/request', 'session_only', 'session_only'),
   rest('POST', '/api/v1/mcp-oauth/select', 'session_only', 'session_only'),
   rest('GET', '/api/v1/me', 'booking_read', 'key'),
+  rest('GET', '/api/v1/organizations/{organizationId}/entitlements', 'other_read', 'key'),
   rest('GET', '/api/v1/profile', 'booking_read', 'key'),
   rest('PUT', '/api/v1/profile', 'other_write', 'key'),
   rest('PATCH', '/api/v1/profile/name', 'other_write', 'key'),
@@ -268,6 +298,7 @@ export const API_KEY_REST_OPERATIONS: readonly ApiKeyRestOperation[] = Object.fr
     'public_metadata',
     'public_metadata',
   ),
+  rest('GET', '/api/v1/booking-link', 'booking_read', 'optional_key'),
   rest('GET', '/api/v1/public/{handle}', 'booking_read', 'optional_key'),
   rest('GET', '/api/v1/public/-/routing/{handle}/{slug}', 'booking_read', 'optional_key'),
   rest('GET', '/api/v1/public/-/routing/teams/{teamSlug}/{slug}', 'booking_read', 'optional_key'),
@@ -389,6 +420,17 @@ export const API_KEY_REST_OPERATIONS: readonly ApiKeyRestOperation[] = Object.fr
     'session_only',
   ),
   rest('POST', '/api/v1/teams/{teamId}/leave', 'session_only', 'session_only'),
+  rest('GET', '/api/v1/account/deletion', 'session_only', 'session_only'),
+  rest('POST', '/api/v1/account/deletion/challenge', 'session_only', 'session_only'),
+  rest('POST', '/api/v1/account/deletion', 'session_only', 'session_only'),
+  rest('POST', '/api/v1/account/deletion/recovery', 'session_only', 'browser_recovery'),
+  rest('POST', '/api/v1/account/deletion/cancel', 'session_only', 'browser_recovery'),
+  rest('POST', '/api/v1/account/deletion/status', 'session_only', 'browser_recovery'),
+  rest('GET', '/api/v1/team/deletion', 'session_only', 'session_only'),
+  rest('POST', '/api/v1/team/deletion/challenge', 'session_only', 'session_only'),
+  rest('POST', '/api/v1/team/deletion', 'session_only', 'session_only'),
+  rest('POST', '/api/v1/team/deletion/cancel', 'session_only', 'session_only'),
+  rest('POST', '/api/v1/team/deletion/status', 'session_only', 'session_only'),
   rest('GET', '/api/v1/teams/{teamId}/ownership-transfer', 'session_only', 'session_only'),
   rest('POST', '/api/v1/teams/{teamId}/ownership-transfer', 'session_only', 'session_only'),
   rest(
@@ -553,6 +595,9 @@ export const API_KEY_MCP_OPERATIONS: readonly ApiKeyMcpOperation[] = Object.free
   mcp('end_webhook_secret_grace', 'other_write', ['POST /api/v1/webhooks/{id}/end-secret-grace']),
   mcp('list_webhook_deliveries', 'other_read', ['GET /api/v1/webhooks/{id}/deliveries']),
   mcp('whoami', 'booking_read', ['GET /api/v1/me']),
+  mcp('get_organization_entitlements', 'other_read', [
+    'GET /api/v1/organizations/{organizationId}/entitlements',
+  ]),
   mcp('find_available_slots', 'booking_read', [
     'GET /api/v1/public/{handle}/{slug}',
     'GET /api/v1/public/{handle}/{slug}/slots',
@@ -793,6 +838,7 @@ export const API_KEY_CLI_OPERATIONS: readonly ApiKeyCliOperation[] = Object.free
   cli('polls reminder-opt-out', 'opt_out_meeting_poll_reminder'),
 
   cli('whoami', 'whoami'),
+  cli('entitlements', 'get_organization_entitlements'),
   cli('routing-forms list', 'list_routing_forms'),
   cli('routing-forms get', 'get_routing_form'),
   cli('routing-forms create', 'create_routing_form'),

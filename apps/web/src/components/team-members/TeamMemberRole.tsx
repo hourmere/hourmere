@@ -1,6 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ListedOrganizationMember, OrganizationMember } from '../../api/auth.ts'
-import { errorMessage, isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
+import {
+  errorMessage,
+  isEntitlementDenied,
+  isOrganizationContextChanged,
+  RequestError,
+} from '../../api/errors.ts'
 import { changeTeamMemberRole, type ManageableTeamRole } from '../../api/team-roles.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import { BreakableText } from '../BreakableText.tsx'
@@ -103,7 +108,7 @@ function RoleChangeError({ error, onReload }: { error: unknown; onReload: () => 
     message = t('This team must retain at least one recovery owner while SSO is enforced.')
   else if (isOrganizationContextChanged(error))
     message = t('Your team context changed. Reload before making changes.')
-  else if (request?.status === 403)
+  else if (request?.status === 403 && !isEntitlementDenied(request))
     message = t(
       'This role change was denied. Your permission or this member’s team membership may have changed. Reload to check.',
     )

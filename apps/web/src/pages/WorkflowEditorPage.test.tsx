@@ -97,8 +97,26 @@ const instanceRoute = (followUpHostNotesEnabled: boolean) => ({
       followUpHostNotesEnabled,
     }),
 })
+const sessionWithTemplates = (
+  plan: 'pro' | 'team' | null,
+  templates: boolean,
+  workflows = true,
+  organization = ME.organization,
+) => ({
+  ...ME,
+  organization: {
+    ...organization,
+    entitlements: {
+      plan,
+      features: { workflows, 'mail.templates': templates },
+      limits: {},
+      revision: 1,
+    },
+  },
+})
 const editorRoutes = {
   ...signedIn,
+  'GET /api/v1/me': () => json(200, sessionWithTemplates(null, true)),
   ...instanceRoute(true),
   'GET /api/v1/event-types': () => json(200, { data: [event, group] }),
 }
@@ -447,10 +465,130 @@ describe('workflow editor', () => {
     ])
   })
 
+  it('allows Cloud preview and save with notes off, only for the booker, and explains actual delivery', async () => {
+    const requests = fakeApi({
+      ...editorRoutes,
+      ...instanceRoute(false),
+      'GET /api/v1/me': () => json(200, sessionWithTemplates('pro', true)),
+      [`GET ${LIST}`]: () => listResponse([workflow]),
+      [`POST ${PREVIEW}`]: () => json(200, matchedPreview),
+      [`POST ${LIST}`]: () => json(201, workflow),
+    })
+    const user = userEvent.setup()
+    renderApp(CREATE)
+    await user.type(await screen.findByRole('textbox', { name: 'Workflow name' }), workflow.name)
+    const hint = main().getByText(/Only the booker can receive custom text after safety checks/)
+    expect(hint.textContent).toContain('Leave out links and subject variables.')
+    expect(hint.textContent).toContain(
+      'The body supports only {{booking.start}} and {{booking.end}}.',
+    )
+    await addTranslation(user, 'en', english)
+    const guests = main().getByRole('checkbox', { name: 'Guests' })
+    await user.click(guests)
+    expect(main().getByText(/Select only the booker/)).toBeTruthy()
+    const preview = main().getByRole<HTMLButtonElement>('button', { name: 'Preview workflow' })
+    const create = main().getByRole<HTMLButtonElement>('button', { name: 'Create workflow' })
+    expect(preview.disabled).toBe(true)
+    expect(create.disabled).toBe(true)
+    assert(create.form)
+    fireEvent.submit(create.form)
+    expect(requests.to(`POST ${LIST}`)).toHaveLength(0)
+
+    await user.click(guests)
+    await user.click(preview)
+    await screen.findByText('The example booking matches this workflow.')
+    await user.click(create)
+    await screen.findByRole('heading', { name: workflow.name })
+    for (const path of [PREVIEW, LIST]) {
+      expect(requests.to(`POST ${path}`)[0]?.body).toMatchObject({
+        actions: [{ type: 'email', recipients: ['booker'], content: { en: english } }],
+      })
+    }
+  })
+
+  it('lets a Cloud editor remove a legacy mixed-audience translation without altering recipients', async () => {
+    const requests = fakeApi({
+      ...editorRoutes,
+      'GET /api/v1/me': () => json(200, sessionWithTemplates('team', true)),
+      [`GET ${DETAIL}`]: () =>
+        json(200, {
+          ...workflow,
+          actions: [{ type: 'email', recipients: ['booker', 'hosts'], content: { en: english } }],
+        }),
+      [`GET ${LIST}`]: () => listResponse([workflow]),
+      [`PATCH ${DETAIL}`]: () => json(200, workflow),
+    })
+    renderApp(EDIT)
+    const save = await screen.findByRole<HTMLButtonElement>('button', { name: 'Save changes' })
+    expect(save.disabled).toBe(true)
+    await userEvent.click(main().getByRole('button', { name: 'Remove translation for English' }))
+    expect(main().queryByRole('button', { name: 'Add translation' })).toBeNull()
+    await userEvent.click(save)
+    await screen.findByRole('heading', { name: workflow.name })
+    expect(requests.to(`PATCH ${DETAIL}`)[0]?.body).toMatchObject({
+      actions: [{ type: 'email', recipients: ['booker', 'hosts'] }],
+    })
+    expect(JSON.stringify(requests.to(`PATCH ${DETAIL}`)[0]?.body)).not.toContain('content')
+  })
+
+  it('refreshes effective features on denial, retains the draft and treats failed discovery as unknown', async () => {
+    let response = () => json(200, sessionWithTemplates('pro', true))
+    const requests = fakeApi({
+      ...editorRoutes,
+      'GET /api/v1/me': () => response(),
+      [`GET ${DETAIL}`]: () =>
+        json(200, {
+          ...workflow,
+          actions: [{ type: 'email', recipients: ['booker'], content: { en: english } }],
+        }),
+      [`POST ${PREVIEW}`]: () => {
+        response = () => json(503, {})
+        return json(403, { error: 'entitlement_denied', key: 'mail.templates' })
+      },
+    })
+    renderApp(EDIT)
+    const user = userEvent.setup()
+    const input = await screen.findByRole('textbox', { name: 'Custom subject' })
+    await changeInput(user, input, 'Draft')
+    await user.click(screen.getByRole('button', { name: 'Preview workflow' }))
+    await screen.findByText(/could not verify whether custom email text/)
+    expect(requests.to('GET /api/v1/me')).toHaveLength(2)
+    expect(main().queryByText(/Custom email text is unavailable/)).toBeNull()
+    expect(main().queryByDisplayValue('Draft')).toBeNull()
+    expect(main().getByRole<HTMLButtonElement>('button', { name: 'Save changes' }).disabled).toBe(
+      true,
+    )
+
+    response = () => json(200, sessionWithTemplates('pro', true, false))
+    window.dispatchEvent(new Event('focus'))
+    await screen.findByText('Custom email text is unavailable in this space.')
+    expect(main().queryByDisplayValue('Draft')).toBeNull()
+    response = () => json(200, sessionWithTemplates('pro', true))
+    window.dispatchEvent(new Event('focus'))
+    expect(await screen.findByDisplayValue('Draft')).toBeTruthy()
+  })
+
+  it('does not carry template access into another space even with an unchanged plan and revision', async () => {
+    let current = sessionWithTemplates('team', true)
+    fakeApi({
+      ...editorRoutes,
+      'GET /api/v1/me': () => json(200, current),
+      'GET /api/auth/organization/get-active-member': () =>
+        json(200, { userId: ME.user.id, organizationId: team.id, role: 'admin' }),
+    })
+    renderApp(CREATE)
+    await screen.findByRole('button', { name: 'Add translation' })
+    current = sessionWithTemplates('team', false, true, team)
+    window.dispatchEvent(new Event('focus'))
+    await screen.findByText('Custom email text is unavailable in this space.')
+    expect(main().queryByRole('button', { name: 'Add translation' })).toBeNull()
+  })
+
   it('hides saved custom subject and body when host notes are off and previews built-in text', async () => {
     const requests = fakeApi({
       ...editorRoutes,
       ...instanceRoute(false),
+      'GET /api/v1/me': () => json(200, sessionWithTemplates(null, false)),
       [`GET ${LIST}`]: () => listResponse([workflow]),
       [`GET ${DETAIL}`]: () =>
         json(200, {

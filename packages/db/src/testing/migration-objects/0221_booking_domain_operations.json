@@ -1,0 +1,23 @@
+{
+  "migration": "0221_booking_domain_operations.sql",
+  "objects": {
+    "constraint public.booking_domain_issuance.booking_domain_issuance_pkey": "PRIMARY KEY (claim_id)",
+    "constraint public.booking_domain_issuance.booking_domain_issuance_window": "CHECK ((isfinite(started_at) AND (expires_at > started_at) AND (expires_at <= (started_at + '00:05:00'::interval))))",
+    "constraint public.booking_domain_quotas.booking_domain_quotas_digest": "CHECK ((octet_length(subject_hash) = 32))",
+    "constraint public.booking_domain_quotas.booking_domain_quotas_pkey": "PRIMARY KEY (scope, subject_hash)",
+    "constraint public.booking_domain_quotas.booking_domain_quotas_window": "CHECK ((isfinite(starts_at) AND isfinite(expires_at) AND (used > 0) AND (((scope = 'challenge'::text) AND (used <= 5) AND (expires_at = (starts_at + '24:00:00'::interval))) OR ((scope = 'manual'::text) AND (used <= 1) AND (expires_at = (starts_at + '00:01:00'::interval))) OR ((scope = 'ip'::text) AND (used <= 20) AND (expires_at = (starts_at + '01:00:00'::interval))) OR ((scope = 'account'::text) AND (used <= 100) AND (expires_at = (starts_at + '03:00:00'::interval))) OR ((scope = 'domain'::text) AND (used <= 20) AND (expires_at = (starts_at + '168:00:00'::interval))) OR ((scope = 'name'::text) AND (used <= 2) AND (expires_at = (starts_at + '01:00:00'::interval))))))",
+    "constraint public.booking_domains.booking_domains_cleanup": "CHECK (((cleanup_completed_at IS NULL) OR ((state = 'retiring'::text) AND isfinite(cleanup_completed_at) AND (cleanup_completed_at >= retired_at) AND (cleanup_completed_at <= statement_timestamp()))))",
+    "index public.booking_domain_quotas.booking_domain_quotas_expiry": "CREATE INDEX booking_domain_quotas_expiry ON public.booking_domain_quotas USING btree (expires_at)",
+    "not_null public.booking_domain_issuance.expires_at": "NOT NULL",
+    "not_null public.booking_domain_issuance.generation": "NOT NULL",
+    "not_null public.booking_domain_issuance.revision": "NOT NULL",
+    "not_null public.booking_domain_issuance.started_at": "NOT NULL DEFAULT statement_timestamp()",
+    "not_null public.booking_domain_issuance.token": "NOT NULL DEFAULT gen_random_uuid()",
+    "not_null public.booking_domain_quotas.expires_at": "NOT NULL",
+    "not_null public.booking_domain_quotas.starts_at": "NOT NULL",
+    "not_null public.booking_domain_quotas.used": "NOT NULL",
+    "trigger public.booking_domain_issuance.booking_domain_issuance_guard": "CREATE TRIGGER booking_domain_issuance_guard AFTER INSERT OR UPDATE ON public.booking_domain_issuance FOR EACH ROW EXECUTE FUNCTION guard_booking_domain_issuance() -- function SET search_path=pg_catalog md5 c314e5b02c04192606acfe56f022bc95",
+    "trigger public.booking_domains.booking_domains_cancel_issuance": "CREATE TRIGGER booking_domains_cancel_issuance AFTER DELETE OR UPDATE ON public.booking_domains FOR EACH ROW EXECUTE FUNCTION cancel_booking_domain_issuance() -- function SET search_path=pg_catalog md5 0661eaf9a98bf87ef6e290205121c304",
+    "trigger public.booking_domains.booking_domains_release": "CREATE TRIGGER booking_domains_release BEFORE DELETE ON public.booking_domains FOR EACH ROW EXECUTE FUNCTION require_booking_domain_cleanup() -- function SET search_path=pg_catalog md5 14c25bc4479aaa2e924c815c3073b641"
+  }
+}

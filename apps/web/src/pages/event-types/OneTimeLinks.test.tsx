@@ -94,6 +94,33 @@ function capabilityInDom() {
 }
 
 describe('one-time links in the saved event editor', () => {
+  it('blocks new links at zero capacity and still lets the owner revoke existing links', async () => {
+    const user = userEvent.setup()
+    const api = server({
+      'GET /api/v1/me': () =>
+        json(200, {
+          ...ME,
+          organization: {
+            ...ME.organization,
+            entitlements: {
+              plan: 'free',
+              revision: 3,
+              features: {},
+              limits: { 'links.active': 0 },
+            },
+          },
+        }),
+      [GET]: () => json(200, { data: [link()], nextAfter: null }),
+    })
+    await open(user)
+    expect(region().querySelector('[data-entitlement="links.active"]')?.textContent).toContain('0')
+    expect(create().matches(':disabled')).toBe(true)
+    expect(
+      await within(region()).findByRole('button', { name: /Revoke one-time link/ }),
+    ).toBeTruthy()
+    expect(api.to(POST)).toHaveLength(0)
+  })
+
   it('uses the shared prefill limits when they change', async () => {
     server()
     await open(userEvent.setup())

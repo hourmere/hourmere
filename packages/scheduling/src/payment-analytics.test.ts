@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { createDb, type Db } from '@hourmere/db'
+import { cloudEnabled, EntitlementDenied, entitlements } from '@hourmere/db/entitlements'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { getBookingActivity } from './analytics.ts'
 import { DomainError } from './errors.ts'
 import { validTimeZone } from './internal.ts'
+import { allowsManagedTeamOperations } from './team-permission.ts'
 import { createTestUser, testContext } from './testing.ts'
 
 function copy(before: string, after = ''): typeof getBookingActivity {
@@ -15,10 +17,22 @@ function copy(before: string, after = ''): typeof getBookingActivity {
   source = stripTypeScriptTypes(source.replaceAll(before, after).replace(/^import .*\n/gm, ''))
   return new Function(
     'sql',
+    'cloudEnabled',
+    'EntitlementDenied',
+    'entitlements',
+    'allowsManagedTeamOperations',
     'DomainError',
     'validTimeZone',
     `${source.replace(/\bexport /g, '')}; return getBookingActivity`,
-  )(sql, DomainError, validTimeZone)
+  )(
+    sql,
+    cloudEnabled,
+    EntitlementDenied,
+    entitlements,
+    allowsManagedTeamOperations,
+    DomainError,
+    validTimeZone,
+  )
 }
 
 describe.skipIf(!process.env.DATABASE_URL)('unconfirmed payment activity', () => {

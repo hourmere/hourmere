@@ -56,6 +56,17 @@ transaction and may drop failures past its bound (see [SSO actions](#sso-actions
 
 ## Stable actions and detail allow-lists
 
+The booking domain verifier records `booking_domain.verified`,
+`booking_domain.promoted`, `booking_domain.challenge_expired`,
+`booking_domain.rotation_expired`, `booking_domain.dns_removed`,
+`booking_domain.lease_expired` and `booking_domain.tls_expired`. The system
+actor targets `booking_domain_generation` by claim ID and generation UUID,
+with empty details. Routine rechecks do not write journal entries.
+Unresolved suspensions age into `booking_domain.retired`. The policy service
+records `booking_domain.grant_lost` when retiring or discarding a claim on
+downgrade, and `booking_domain.held` when invalidating proof on an operator hold.
+These events use the same generation target and empty details.
+
 The application and database reject extra detail keys. Role changes allow only
 `oldRole` and `newRole`; API key creation and the reserved rotation action allow
 only `scope`; all webhook and Slack destination actions allow only `events` (the
@@ -74,6 +85,20 @@ recorded. New detail keys require deliberate schema and documentation review. Th
 [SSO actions](#sso-actions) and [workflow actions](#workflow-actions) have their own
 allow-lists and value checks.
 
+`organization.embed_origins_updated` records a successful whole-list replacement,
+including a clear, with the organization as target and empty details. The journal
+does not store website addresses.
+
+For [booking domain management](custom-domains.md#management-api), the action
+records the manager's operation. A new pending challenge is `claimed`, a
+replacement is `rotated` and a replacement for a held name is `rotation_staged`.
+Voluntary disconnect records `disconnected` for a discarded pending attempt or
+`retired` for a held name. The TLS service records `activated` on first success,
+`tls_checked` on a successful maintenance probe and `tls_failed` on a failed probe.
+The `booking_domain_generation` target is the claim
+UUID and affected generation UUID joined by a colon. Details stay empty. No
+hostname, TXT value, digest or request body enters the journal.
+
 `organization.updated` records `oldSlug` and `newSlug` together when the address changes.
 `oldSlug` preserves the previous spelling for well-formed legacy slugs and is null for
 legacy addresses outside the allowed format. `nameChanged: true` records a display-name
@@ -82,7 +107,8 @@ change without retaining either name. Previous events can have empty details.
 | Area | Actions |
 | --- | --- |
 | Membership | `membership.invited`, `membership.accepted`, `membership.invitation_rejected`, `membership.removed`, `membership.left`, `membership.role_changed`, `membership.invitation_cancelled` |
-| Organization | `organization.created`, `organization.updated`, `organization.branding_updated` |
+| Organization | `organization.created`, `organization.updated`, `organization.branding_updated`, `organization.embed_origins_updated` |
+| Booking domains | `booking_domain.grant_lost`, `booking_domain.held`, `booking_domain.claimed`, `booking_domain.rotated`, `booking_domain.rotation_staged`, `booking_domain.disconnected`, `booking_domain.retired`, `booking_domain.activated`, `booking_domain.tls_checked`, `booking_domain.tls_failed` |
 | API keys | `api_key.created`, `api_key.updated`, `api_key.revoked`, `api_key.reenabled` |
 | SCIM provisioning tokens | `scim_token.created`, `scim_token.rotated`, `scim_token.revoked` |
 | SCIM Users | `scim_user.created`, `scim_user.claimed`, `scim_user.claim_renewed`, `scim_user.updated`, `scim_user.deactivated`, `scim_user.credentials_revoked`, `scim_user.reactivated`, `scim_user.retired` |
@@ -281,8 +307,9 @@ run records its fixed reason, and an expired workflow webhook may record `expire
 The journal uses its database insertion timestamp and excludes booking IDs, recipient
 details, bodies, answers, URLs and secrets.
 
-Workflow events use the space's existing audit permissions and retention. Workflows remain
-hard-off.
+Workflow events use the space's existing audit permissions and retention.
+The [Cloud mail safety journal](data-model.md#cloud-workflow-mail-safety) is separate
+and unavailable through the space's audit API.
 
 ## Custom-role actions
 
@@ -312,9 +339,8 @@ The [organization SSO](sso.md) actions are defined, with their detail allow-list
 application (`packages/db/src/sso-audit.ts`) and in the database check (migration 0085).
 The browser provider-draft service records creation, update, retirement and secret rotation
 in the same transaction as its change, using only protocol, provider ID and revision details.
-An idempotent repeat retirement records nothing. Both protocols remain hard-off, so these
-writes are unavailable in production. Each later
-SSO step records the events of the changes it builds with `writeSsoAuditEvent`, inside the
+An idempotent repeat retirement records nothing. SSO records changes with
+`writeSsoAuditEvent` inside the
 transaction of that change, so the event and the change commit or roll back together, and its
 security failures with `writeSsoSecurityFailure`. The existing actions above are unchanged.
 
@@ -387,9 +413,17 @@ email addresses, invitee answers, booking notes, or configuration text. Public
 invitee self-service uses anonymous identity and entity IDs only. Request IDs are
 locally generated correlation identifiers, never copied from untrusted headers.
 
-No application journal update path exists, and the only delete path is the retention
-purge ([Retention](#retention)). Entity identifiers deliberately have no cascading
-foreign keys, preserving history when a subject is removed.
+Only the [retention purge](#retention) deletes journal events. Account and team
+purges redact matching rows under a database guard tied to the active purge
+generation and its subject barriers. The guard preserves timestamps and the
+original action. When the original event has details, the guard requires
+the reserved `erased_` prefix on its action, such as `erased_organization.updated`.
+This allows empty details while ordinary inserts still have to satisfy the full
+details check. The actor becomes anonymous, the target
+becomes a constant marker, and credentials, request IDs and details disappear.
+Surviving teams keep their retention choice. When the organization itself goes,
+the event loses its organization ID and follows the instance retention policy.
+Both paths preserve the 30-day minimum.
 
 ## Not recorded
 
@@ -411,9 +445,8 @@ already issued for it. This automatic replay response is not recorded: it concer
 the one connection whose code was replayed, and Better Auth ignores its failures, so
 making it depend on the journal could leave those tokens valid.
 A SCIM token's last-use time, which every authenticated provisioning request updates,
-is not a management event and is not recorded. Routing forms, meeting polls,
-organization SSO configuration and booking workflows have no reachable management
-operation yet and record nothing.
+is not a management event and is not recorded. Routing forms and meeting polls
+have no dedicated management actions in this journal.
 Paid-booking holds (creating, confirming and cancelling a payment hold) are service
 functions that no route reaches yet; wiring them to a route must add booking audit
 events. Automatic payment-hold expiry and unpaid-hold personal-data erasure are system

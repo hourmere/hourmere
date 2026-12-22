@@ -6,6 +6,7 @@ import {
   recordCalendarReplyReceipt,
   recordMailFeedback,
   removeMailSuppression,
+  setCalendarReplyEnablement,
 } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import type { Mailer, MailMessage } from '@hourmere/mail'
@@ -414,6 +415,46 @@ describe.skipIf(!serverUrl)('durable notification mail limits (real PostgreSQL)'
     expect((await purgeNotificationEmailSends(db)).numDeletedRows).toBe(0n)
   })
 
+  it('retains private Cloud controls on self-host and expires only old Cloud journal entries', async () => {
+    await owned.pool.query(`INSERT INTO host_mail_journal(scope_id,event,occurred_at)
+      SELECT id,'attempt',now()-interval '38 days' FROM host_mail_scopes WHERE organization_id IS NULL`)
+    const run = (cloud: boolean) =>
+      notificationEmailCleanupJob({ db, cloud }).handler(
+        {},
+        { id: 'synthetic-host-cleanup', attempt: 1, signal: new AbortController().signal },
+      )
+    await run(false)
+    expect((await owned.pool.query('SELECT FROM host_mail_journal')).rowCount).toBe(1)
+    const event = randomUUID()
+    await owned.pool.query(
+      `INSERT INTO mail_feedback_events(provider_event_id,event_type,recipient_hash,occurred_at)
+      VALUES ($1,'complaint',$2,now()-interval '60 days')`,
+      [event, Buffer.alloc(32)],
+    )
+    await owned.pool.query('INSERT INTO host_mail_feedback(provider_event_id) VALUES ($1)', [event])
+    await run(true)
+    expect((await owned.pool.query('SELECT FROM host_mail_journal')).rowCount).toBe(0)
+    const linked = () =>
+      owned.pool.query(
+        'SELECT FROM mail_feedback_events JOIN host_mail_feedback USING(provider_event_id) WHERE provider_event_id=$1',
+        [event],
+      )
+    expect((await linked()).rowCount).toBe(1)
+    await owned.pool.query(
+      "UPDATE host_mail_feedback SET received_at=now()-interval '38 days' WHERE provider_event_id=$1",
+      [event],
+    )
+    await run(true)
+    expect((await linked()).rowCount).toBe(0)
+    expect(
+      (
+        await owned.pool.query('SELECT FROM mail_feedback_events WHERE provider_event_id=$1', [
+          event,
+        ])
+      ).rowCount,
+    ).toBe(0)
+  })
+
   it('purges expired calendar reply dedupe keys in batches and stops between batches on abort', async () => {
     const recipientDigest = 'a'.repeat(64)
     await db
@@ -543,7 +584,10 @@ describe.skipIf(!serverUrl)('durable notification mail limits (real PostgreSQL)'
         })),
       ])
       .execute()
+    const generation = await setCalendarReplyEnablement(db, true)
+    const admission = { generation, maxPendingRows: 2000, maxPendingBytes: 134217728 }
     await recordCalendarReplyReceipt(db, {
+      ...admission,
       deliveryKey: unexpiredKey,
       receivedAt: dbNow,
       outcome: 202,
@@ -557,6 +601,7 @@ describe.skipIf(!serverUrl)('durable notification mail limits (real PostgreSQL)'
     )
     const live = {
       delivery_key: unexpiredKey,
+      enablement_generation: generation,
       received_at: dbNow,
       expires_at: new Date(dbNow.getTime() + 86_400_000),
       outcome: 202,
@@ -570,6 +615,7 @@ describe.skipIf(!serverUrl)('durable notification mail limits (real PostgreSQL)'
 
     await expect(
       recordCalendarReplyReceipt(db, {
+        ...admission,
         deliveryKey,
         receivedAt: dbNow,
         outcome: 400,
@@ -581,6 +627,7 @@ describe.skipIf(!serverUrl)('durable notification mail limits (real PostgreSQL)'
         live,
         {
           ...live,
+          enablement_generation: null,
           delivery_key: deliveryKey,
           outcome: 400,
           encrypted_payload: null,

@@ -9,10 +9,13 @@ type CopyState = 'idle' | 'copied' | 'failed'
  */
 export function CopyButton({
   text,
+  resolveText,
   label = 'Copy',
   accessibleLabel,
 }: {
   text: string
+  /** Resolve time-sensitive links within this copy action. */
+  resolveText?: () => Promise<string>
   label?: string
   /** A fuller name for screen readers, e.g. when a list has several copy buttons. */
   accessibleLabel?: string
@@ -29,7 +32,16 @@ export function CopyButton({
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(text)
+      if (resolveText && navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
+        // Keep user activation while the server checks the current booking domain.
+        const plain = resolveText().then((value) => new Blob([value], { type: 'text/plain' }))
+        void plain.catch(() => {})
+        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': plain })])
+      } else {
+        // Refresh the selectable fallback even when this browser has no Clipboard API.
+        const value = resolveText ? await resolveText() : text
+        await navigator.clipboard.writeText(value)
+      }
       setState('copied')
     } catch {
       setState('failed')

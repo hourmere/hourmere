@@ -1,8 +1,10 @@
 # Calendar replies by email
 
-Hourmere sends calendar invitations. Processing email replies is off by default and
-available for eligible invitations when enabled. Declining in a calendar leaves the
-Hourmere booking confirmed. Invitees
+Hourmere sends calendar invitations. Processing email replies is off by default.
+The [Cloud profile](cloud-deployment.md#cloud-startup-checks) rejects enabling either
+reply flag. Keep production processing off pending real-client acceptance. On a
+self-hosted test instance, processing applies only to eligible new invitations.
+Declining in a calendar leaves the Hourmere booking confirmed. Invitees
 cancel or reschedule through the private Hourmere management page or the email's management
 links. Existing operator guidance remains applicable.
 [Notifications](../apps/site/src/content/docs/docs/notifications.md#calendar-invitations) ·
@@ -73,10 +75,9 @@ include invitees, guests and anyone they share the calendar with, so it cannot p
 attendee identity. Keep old domains and aliases routable through their supported booking
 lifetimes. Invalidation stops reply writes without changing an issued organizer.
 
-Set `RSVP=TRUE` on eligible REQUEST attendee entries only in deployments whose receiving
-path has passed real-client acceptance. Issuance does not depend on guessing a recipient's
-client. Leave other entries and existing booking chains on the current invitation
-behavior. Roots created before enablement or while it is off keep their pinned `MAIL_FROM`
+Invitations continue to use `RSVP=FALSE` even when processing is enabled.
+`CALENDAR_REPLY_RSVP_TRUE` is reserved and does not change outgoing invitations.
+Roots created before enablement or while it is off keep their pinned `MAIL_FROM`
 or host organizer for life. Their replies reach that mailbox and follow the manual runbook.
 There is no backfill or re-invitation. Use the issuance snapshot to distinguish recipients
 accepted by outbound SMTP for an eligible REQUEST from addresses that merely appear on a
@@ -95,8 +96,8 @@ Diagnostics record `protected_calendar_organizer_missing` or
 | Deployment | Options | Recommendation |
 | --- | --- | --- |
 | All deployments | Signed raw-MIME push through the ingress contract below. | Required. |
-| Hourmere Cloud | A dedicated reply-only domain on Cloudflare Email Routing, registered separately and configured on a Cloudflare Free zone with catch-all or subaddressing to a reference Email Worker. | Recommended. It cannot be an hourmere&#46;com subdomain because Email Routing needs exclusive control of the root MX and hourmere&#46;com uses Zoho MX. The owner has yet to choose the domain. [Cloudflare Email Routing MX requirements](https://developers.cloudflare.com/email-service/reference/troubleshooting/#conflicts-with-external-mail-providers) |
-| Self-hosted | Use the reference Cloudflare Worker on the operator's own domain, an MTA pipe (Postfix `pipe` or Exim transport) running `hourmere-inbound-pipe` with Authentication-Results from OpenDMARC or rspamd, or a small relay for a provider that passes raw MIME and the envelope (Mailgun `mime` or SendGrid raw). | Start with push. Self-hosting has no Cloudflare dependency. IMAP polling over TLS with a dedicated mailbox and mailbox-scoped credential is a later option. Its `Delivered-To` envelope evidence is weaker. Use a durable UID/UIDVALIDITY cursor and bounded batches, and acknowledge or remove mail only after a durable outcome. |
+| Hourmere Cloud | The dedicated reply-only domain is **`hourmere.app`**. Its Cloudflare zone has no existing mail service. | Use the [reference Email Worker](#reference-cloudflare-email-worker). Keep the existing Zoho MX for hourmere&#46;com unchanged. [Cloudflare Email Routing MX requirements](https://developers.cloudflare.com/email-service/reference/troubleshooting/#conflicts-with-external-mail-providers) |
+| Self-hosted | Use the reference Cloudflare Worker on the operator's own domain or supply an MTA pipe or relay that implements the signed push contract below. | Preserve the SMTP envelope, exact MIME bytes and trusted authentication results. Self-hosting has no Cloudflare dependency. |
 
 Adapters send `POST /api/inbound/calendar-replies` with `Content-Type: message/rfc822`
 and the exact received bytes as the request body. The media type is case-insensitive
@@ -122,17 +123,42 @@ outcome for a replayed ID.
 
 Enforce `CALENDAR_REPLY_MAX_BYTES` (default 1 MiB) while streaming and limit all custom
 headers to 8 KiB in total. Check signature, size and recipient domain before parsing the
-mail. Durably spool the encrypted bytes and the receipt, then return `202` for every
-authenticated delivery that passes transport checks, including those with no match.
-Use `401` for failed transport authentication, `413` for an oversize body and `400` for
-invalid transport fields, including a recipient domain mismatch.
-The failure limit allows 120 `400`, `401` or `413` responses per client IP per minute.
-Set `TRUSTED_PROXIES` for the reverse proxies that supply the client IP. Once an IP
-reaches the limit, all further deliveries from it, including authenticated deliveries,
-receive `429` with `Retry-After` before the server reads the body. Adapters treat `429`
-as a temporary failure (SMTP 4xx or pipe exit 75), so the sending MTA retries the mail.
-Transient store failures return `503`. The signature proves which adapter delivered the
-bytes. Attendee authorization is a separate check.
+mail. Match the signed envelope local part case-insensitively against the configured
+prefix, a literal `+` and exactly 26 characters from `[a-z2-7]`. Other valid mailboxes
+on the reply domain get a terminal `ineligible` receipt without storing the envelope or
+body. Return the same empty JSON object and `202` as for a durably spooled reply.
+This check never looks up a booking or tests whether the token exists.
+
+For a matching shape, count stored ciphertext bytes including the envelope, base64
+encoding and encryption overhead. Count unexpired pending rows, including claims and
+delayed retries. Expired rows release capacity before cleanup. If the new message
+would exceed either limit, return `503` without recording its delivery ID. Existing
+receipts still replay their first response at capacity. Startup requires at least
+`4 * ceil(CALENDAR_REPLY_MAX_BYTES / 3) + 1024` pending bytes (1,399,128 at the default
+raw limit). This covers padded base64 plus room for the envelope, JSON and encryption.
+
+Use `401` for failed authentication, `413` for an oversize body and `400` for invalid
+transport fields, including a recipient domain mismatch. Each web replica counts unverified
+failures by IPv4 address or IPv6 /64. After 120 per minute, further unverified failures
+receive `429` with `Retry-After`.
+Set `TRUSTED_PROXIES` for proxies that supply the client IP. Each web replica allows
+an IP at the limit 20 more body reads per 60-second window. After header and declared
+size checks, reserve a read before consuming the stream. A valid signature immediately
+refunds it, including for a verified permanent rejection. Once all reads are in use
+or spent, return `429` without reading the body, even for a shared adapter IP.
+The streaming size limit and separate attendee authorization still apply.
+Treat `429` and `503` (including transient store failures) as temporary failures so the MTA retries (SMTP 4xx or pipe exit 75).
+
+中文：通过传输校验后，入口按不区分大小写的方式检查收件地址前缀、加号和 26 位
+`[a-z2-7]` 令牌。域内其他合法地址也返回 `202`，只记录 `ineligible`，不保存信封或正文。
+`CALENDAR_REPLY_MAX_PENDING_ROWS` 默认 2000 条，`CALENDAR_REPLY_MAX_PENDING_BYTES`
+默认 134217728 字节（128 MiB），两者均为正整数。按密文实际大小计入信封、Base64
+和加密开销，包含处理中及等待重试的邮件。过期即释放配额，无需等到清理。启动时字节上限
+至少为 `4 * ceil(CALENDAR_REPLY_MAX_BYTES / 3) + 1024`（默认原文上限下为 1,399,128 字节）。
+超过任一上限返回 `503`，不占用投递 ID。已有回执仍返回首次结果。
+每个 Web 副本按 IPv4 地址或 IPv6 /64 网段计数，每分钟达到 120 次未通过验证的失败后，
+后续验证失败返回 `429`。每 60 秒额外提供 20 次正文读取机会，验签成功立即归还。额度用尽时，即使是共享出口
+的适配器也会在读取正文前收到 `429`。收到 `429` 或 `503` 时应让邮件服务器重试。
 
 **Optional pull adapter.** Resend's signed `email.received` event can trigger authenticated
 retrieval of the original message and receiver-computed authentication results. Cap webhook
@@ -144,6 +170,74 @@ intact alias, independently of visible recipient headers, and meet the push cont
 [Resend inbound mail](https://resend.com/docs/dashboard/receiving/introduction) ·
 [Webhook verification](https://resend.com/docs/webhooks/verify-webhooks-requests) ·
 [Received email fields](https://resend.com/docs/api-reference/emails/retrieve-received-email)
+
+### Reference Cloudflare Email Worker
+
+Keep `CALENDAR_REPLIES_ENABLED=false` in production. For an approved staging run, use a
+dedicated test domain and controlled accounts. From the repository root, run
+`cd tools/calendar-reply-email-worker` and `npm ci --ignore-scripts`. Authenticate
+Wrangler to the intended Cloudflare account. Choose **one** target for the routing rule.
+
+**Phase A sample capture.** Create a private R2 bucket named `hourmere-reply-samples`
+(or change the `CAPTURE_BUCKET` binding in [wrangler.jsonc](../tools/calendar-reply-email-worker/wrangler.jsonc)).
+Set an enabled object lifecycle rule on the whole bucket to delete objects after **7 days**
+before collecting any mail. The Worker does not configure expiration. Generate a separate
+random 32-byte key, store it as standard base64 in a secret manager and paste it at the
+secret prompt. Keep keys out of command arguments, Wrangler variables and source files.
+
+```sh
+npx wrangler secret put CAPTURE_KEY --env capture
+npx wrangler deploy --env capture
+```
+
+The capture environment (`MODE=capture`) uses AES-256-GCM to encrypt the raw MIME and
+envelope under a random UUID object name. It never calls the app. A failed capture is
+dropped, so check that each expected sample arrived. On a private workstation with
+Wrangler read access, inject `CAPTURE_KEY` through the environment. Set `SAMPLE_ID` to
+the object UUID from R2 and `OUTPUT_DIR` to a new absolute directory outside the checkout.
+
+```sh
+npm run download -- hourmere-reply-samples "$SAMPLE_ID" "$OUTPUT_DIR"
+```
+
+Restrict access to the decrypted `message.eml` and `envelope.json` and delete local
+copies after analysis. R2 lifecycle rules cannot remove downloads. Disconnect the capture
+rule when collection ends.
+
+**Signed push.** In the default environment (`MODE=forward`), set `HOURMERE_INGRESS_URL`
+under `vars` in `wrangler.jsonc` to your direct HTTPS ingress URL, for example
+`https://hourmere.example.com/api/inbound/calendar-replies`. Enter the same random
+secret configured on the staging server when prompted. During rotation, allow the previous
+value on the server only until the new Worker secret is active and verified.
+
+If the HTTPS URL or signing secret is missing or malformed, the forwarding Worker logs
+a fixed diagnostic and throws so the sender can retry. Check both bindings promptly.
+A well-formed secret that differs from the server's still results in `401` and a dropped
+delivery.
+
+```sh
+npx wrangler secret put CALENDAR_REPLY_INGRESS_SECRET
+npx wrangler deploy
+```
+
+**Routing.** Enable Email Routing on the dedicated zone and review its required DNS records.
+Use **Send to a Worker** for a catch-all rule, or enable subaddressing and route `rsvp`
+to the Worker. Select `hourmere-calendar-replies-capture` for Phase A or
+`hourmere-calendar-replies` for signed push. A catch-all also sends unrelated mail to the
+Worker. Only the app matches issued aliases. Confirm that `message.to` retains the full
+`+token` and the receiver supplies trustworthy authentication results before enabling
+processing. Check the [owner prerequisites](#owner-prerequisites) below. A disabled app
+returns `404`, so forwarding to it silently drops mail.
+
+中文：Hourmere Cloud 已选定 `hourmere.app` 专收日历回复，生产环境保持
+`CALENDAR_REPLIES_ENABLED=false`。采样只用获批的测试域和受控账号。先为私有 R2 桶设置
+7 天自动删除规则，再按上面的采样命令配置独立的 32 字节随机密钥（标准 Base64）并部署。
+在本机通过环境变量传入 `CAPTURE_KEY`，按对象 UUID 下载到仓库外的新目录，分析后删除明文。
+转发时使用默认环境，填写完整的 HTTPS 入口地址和与服务器一致的签名密钥。在专用域启用
+Email Routing，把全收规则或支持子地址的 `rsvp` 规则指向对应 Worker。全收规则也会收取
+无关邮件。确认信封地址保留 `+token` 且认证结果可信后，才可在测试实例验证转发。
+入口地址或密钥缺失、格式错误时，转发 Worker 只记录固定提示并抛出临时错误，供发件方重试。
+若密钥格式正确但与服务器不一致，服务器会返回 `401`，该邮件仍会被丢弃。
 
 ### Owner prerequisites
 
@@ -175,7 +269,9 @@ intact alias, independently of visible recipient headers, and meet the push cont
 | `CALENDAR_REPLY_INGRESS_SECRET` and `CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS` | Current ingress secret and optional previous secret for rotation. Each must use 32–1024 printable ASCII characters without whitespace. The two values must differ. |
 | `CALENDAR_REPLY_TRUSTED_AUTHSERV_ID` | Trusted receiving boundary's Authentication-Results authserv-id. |
 | `CALENDAR_REPLY_MAX_BYTES` | Maximum raw request body in bytes. Defaults to 1048576, also the hard ceiling. |
-| `CALENDAR_REPLY_RSVP_TRUE` | Later, only after real-client acceptance. |
+| `CALENDAR_REPLY_MAX_PENDING_ROWS` | Maximum pending messages across the instance. Positive integer, default 2000. |
+| `CALENDAR_REPLY_MAX_PENDING_BYTES` | Maximum total encrypted payload bytes across the instance. Positive integer, default 134217728 (128 MiB). |
+| `CALENDAR_REPLY_RSVP_TRUE` | Defaults to `false`. Reserved for future use. |
 
 Startup fails if the feature is enabled without SMTP, the domain, the current ingress secret
 or the trusted authserv-id.
@@ -184,6 +280,30 @@ Rotating `BETTER_AUTH_SECRET` makes up to 24 hours of in-flight spool rows unrea
 The same secret protects staged and pinned organizers for the life of each eligible
 booking. Replacing it makes those existing organizer values unreadable, so the app
 cannot use them for later sends, including updates and cancellations.
+
+### Enablement and migration 0223
+
+Use the same settings on all web and worker replicas. Every role applies its flag at
+startup. An enabled restart keeps the current generation. Starting with the flag off
+revokes it in the database, and enabling again creates a fresh generation. A running
+ingress returns `503` while the generation is absent. After re-enabling it stamps new
+mail with the current database generation and warns once if that differs from startup.
+Workers with an old generation cannot claim or apply mail. Restart all roles
+when changing the flag. Editing an environment file alone does not apply it.
+
+Before upgrading, pause forwarding and drain any mail you need processed. Stop all old
+workers and web replicas before starting the new version. Receipts from before
+migration 0223 have no generation. Like mail from a previous generation, they become
+`ineligible` when next due, without decryption, dedupe, RSVP changes or host notices. The adapter must handle
+any mail it holds outside Hourmere separately.
+
+中文：所有应用和 worker 使用相同配置，修改开关后重启全部实例。保持启用时重启沿用原代次，
+以关闭配置启动会撤销当前代次，此时仍在运行的入口返回 `503`。再次开启后，入口使用数据库中的
+新代次接收邮件，发现与启动时不同会告警一次。旧代次的 worker 不能领取或处理邮件。
+升级前暂停转发，先处理完需要保留的邮件，停止所有旧版 worker 和 Web 副本后再启动新版本。
+迁移 0223 之前没有代次的邮件与旧代次邮件一样，到期领取时标记为 `ineligible` 并清除密文，
+不解密、不写入回复、不通知主持人。
+适配器在系统外暂存的邮件由运营者另行处理。
 
 ### Upgrading across migration 0214
 
@@ -342,8 +462,9 @@ before sequence comparison. Store errors propagate to the caller for retry.
 
 ### Background processing and receipts
 
-When enabled, the worker checks due spool receipts every minute and claims up to
-20 per run, skipping rows another worker has locked. Each claim reserves an
+When enabled, the worker runs every minute. It claims one due receipt at a time,
+skipping locked rows, until none are available or 45 seconds have elapsed on a
+monotonic clock. It finishes an attempt already in progress. Each eligible claim reserves an
 attempt before processing. A database error, lock timeout or `issuance_pending`
 leaves the receipt due again after 1, 2, 4 or 8 minutes. The fifth failed attempt
 records `failed` with `retry_exhausted`. An unreadable encrypted payload records
@@ -359,7 +480,8 @@ delivery ID returns the original transport response and cannot restore erased ma
 during the 24-hour replay window. When processing is disabled, the hourly expiry
 sweep still removes old receipts.
 
-中文：启用后，后台每分钟领取最多 20 条到期的暂存记录，每封邮件最多尝试五次。
+中文：启用后，后台每分钟运行一次，在 45 秒内逐条领取到期记录，暂时跳过锁定的记录。
+队列为空时提前结束，已领取的任务可以完成。每封邮件最多尝试五次。
 相同正文和签名收件地址的重投会标记为重复，比较收件地址时忽略大小写。处理进入终态后
 立即删除加密原文，只保留不含地址或令牌的结果和固定失败原因。关闭处理后，每小时仍会
 清理超过 24 小时的记录。
@@ -378,12 +500,12 @@ Replies after CANCEL follow the cancelled-booking rule.
 | Threat | Design control and remaining limitation |
 | --- | --- |
 | Spoofed sender | Trust only the topmost `Authentication-Results` field in the signed raw bytes, and only when its authserv-id equals `CALENDAR_REPLY_TRUSTED_AUTHSERV_ID`. Require `dmarc=pass` with `header.from` matching the domain of the single parsed From, case-insensitively. Ignore lower Authentication-Results fields, ARC and `Received-SPF`. If the topmost field is missing or its authserv-id differs, treat the mail as unauthenticated and ignore it. SPF can break through forwarding and DKIM can break when content is rewritten. A DMARC pass also leaves message integrity unproven, for example with SPF-only evaluation or a partial-body DKIM signature. A sender who knows the shared alias and can forge the invited From with valid domain alignment, or controls the invited mailbox, can still change that attendee's RSVP. Enable this status-only profile only with explicit owner acceptance of those risks. This profile lacks the S/MIME origin authentication specified by iMIP. [DMARC](https://www.rfc-editor.org/rfc/rfc9989.html) · [Authentication-Results trust boundary](https://www.rfc-editor.org/rfc/rfc8601.html#section-5) · [DKIM body length](https://www.rfc-editor.org/rfc/rfc6376.html#section-8.2) · [iMIP security](https://www.rfc-editor.org/rfc/rfc6047.html#section-2.2) |
-| Forged or leaked routing token | Verify the ingress signature separately. Scope high-entropy aliases to the trusted recipient domain/instance and bind them to the issued UID, organization and organizer. Use a uniform response for authenticated non-matches and rate limits per inlet and recipient budget. A leaked alias alone cannot write state. Restrict token access and redact it from diagnostics. |
+| Forged or leaked routing token | Verify the ingress signature separately. Scope high-entropy aliases to the trusted recipient domain/instance and bind them to the issued UID, organization and organizer. Use a uniform response for authenticated non-matches, per-replica failure and body read limits, and shared pending row and byte limits. A leaked alias alone cannot write state. Restrict token access and redact it from diagnostics. |
 | Replay and out-of-order mail | Verify the signed ingress timestamp and delivery IDs, then enforce booking state, exact issued sequence, bounded sent/received times and atomic per-attendee ordering. Duplicate transport delivery, semantic replay and a late/cancelled revision cannot emit another notice. No user-supplied Date or transport arrival time decides which status wins. |
 | Oversized or malicious MIME and attachment bombs | Cap both encoded stream and decoded bytes, calendar content lines/property sizes, parts, nesting and processing time. Limit the raw request body to 1 MiB and all custom headers to 8 KiB in total. Starting parsing limits are 64 KiB total decoded calendar data, 32 parts, and MIME depth four. Enforce streaming limits with missing or dishonest lengths. Support bounded 7bit, 8bit, quoted-printable and base64. Decode transfer encoding before unfolding calendar lines and require valid UTF-8 with a UTF-8 charset parameter for non-ASCII content. Never expand archives/TNEF, decompress attachments, recurse into attached mail, fetch in-message URLs, or render HTML. Ignore binary attachments within the overall budget. Verify ceilings against real samples before launch. |
 | Injection or roster disclosure | Only normalized enum, persisted attendee identity and safe timestamps reach the host-facing surface. Apply existing escaping to stored display names. Discard mail subjects, free text, URL, HTML, attachment names, calendar `COMMENT`, `DESCRIPTION`, `ATTACH`, `VALARM` and arbitrary parameters. Recheck current host access for display and any notice; no exposure in public, invitee-management or cross-space views. |
-| Loops, bounces and auto-replies | Ignore DSNs, autoresponder/list traffic and unrecognized mail before applying state. Neither the app nor any adapter replies or bounces. Adapters accept and drop unmatched, oversize or invalid mail. Never call `setReject()` or return SMTP 5xx for these deliveries. Temp-fail only when the app returns 5xx or `429`, or is unreachable. The Worker throws (SMTP 4xx) or the pipe exits 75, so the sending MTA retries. An MTA retry gets a new delivery ID, so dedupe by SHA-256 of the body plus the envelope recipient. Queue at most one logical notice per committed status transition, separately from booking lifecycle mail. Any host email goes only to a currently authorized host and carries no calendar attachment. Recheck authorization, revision and current transition before dispatch. A newer same-status watermark leaves the transition current. An SMTP handoff already in flight cannot be recalled and an uncertain handoff can still deliver twice if retried. |
-| Raw mail privacy | Push leaves no provider pointer. The ingress stores encrypted raw mail and delivery receipts with a 24-hour expiration. The hourly notification cleanup hard-deletes expired spool rows in bounded batches, including when ingress is disabled. Terminal outcomes erase raw bytes immediately. The Cloudflare zone keeps no mailbox copy. State Cloudflare's mail processing in the privacy disclosure. Keep redacted outcome codes, counters and opaque correlation IDs for at most 30 days. No bodies, subjects, addresses, raw headers, alias tokens or signed download URLs in general logs, job payloads, failure reports or host messages. Align mailbox/provider retention, backup behavior, operator access and privacy disclosures before enabling. |
+| Loops, bounces and auto-replies | Ignore DSNs, autoresponder/list traffic and unrecognized mail before applying state. Neither the app nor any adapter replies or bounces. Adapters accept and drop unmatched, oversize or invalid mail. Never call `setReject()` or return SMTP 5xx for these deliveries. Temp-fail when the app returns 5xx or `429`, is unreachable, or the forwarding Worker lacks a valid HTTPS URL or signing secret. The Worker throws (SMTP 4xx) or the pipe exits 75, so the sending MTA retries. An MTA retry gets a new delivery ID, so dedupe by SHA-256 of the body plus the envelope recipient. Queue at most one logical notice per committed status transition, separately from booking lifecycle mail. Any host email goes only to a currently authorized host and carries no calendar attachment. Recheck authorization, revision and current transition before dispatch. A newer same-status watermark leaves the transition current. An SMTP handoff already in flight cannot be recalled and an uncertain handoff can still deliver twice if retried. |
+| Raw mail privacy | Push leaves no provider pointer. The ingress stores encrypted raw mail and delivery receipts with a 24-hour expiration. The hourly notification cleanup hard-deletes expired spool rows in bounded batches, including when ingress is disabled. Terminal outcomes erase raw bytes immediately. The forwarding Worker keeps no mailbox copy. Phase A retains encrypted samples separately in private R2 with a seven-day lifecycle rule. State Cloudflare's mail processing in the privacy disclosure. Keep redacted outcome codes, counters and opaque correlation IDs for at most 30 days. No bodies, subjects, addresses, raw headers, alias tokens or signed download URLs in general logs, job payloads, failure reports or host messages. Align mailbox/provider retention, backup behavior, operator access and privacy disclosures before enabling. |
 
 ## Sample corpus and real-client collection
 
@@ -451,7 +573,7 @@ are met.
 
 - Approve the strict alignment and exact-address policy with its expected compatibility
   losses, and the residual same-domain risk for status-only writes.
-- Cloud uses a dedicated reply domain with a Worker. Confirm in staging that `message.to`
+- For the Cloud Worker, confirm in staging that `message.to`
   keeps `+token`, and how a multi-RCPT delivery is invoked.
 - Confirm eligible roots, reply cutoff, timestamp tolerance, storage TTLs and whether
   host notices should be offered. Keep c2 separate.

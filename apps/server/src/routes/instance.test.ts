@@ -77,6 +77,7 @@ describe('GET /api/v1/instance', () => {
       automaticGoogleMeet: false,
       automaticZoom: false,
       followUpHostNotesEnabled: true,
+      customDomainsEnabled: false,
       slotSnippetsEnabled: false,
       scimProvisioningEnabled: false,
       ssoOidcEnabled: false,
@@ -100,6 +101,7 @@ describe('GET /api/v1/instance', () => {
       automaticGoogleMeet: false,
       automaticZoom: false,
       followUpHostNotesEnabled: true,
+      customDomainsEnabled: false,
       slotSnippetsEnabled: false,
       scimProvisioningEnabled: false,
       ssoOidcEnabled: false,
@@ -119,6 +121,7 @@ describe('GET /api/v1/instance', () => {
       automaticGoogleMeet: false,
       automaticZoom: false,
       followUpHostNotesEnabled: true,
+      customDomainsEnabled: false,
       slotSnippetsEnabled: false,
       scimProvisioningEnabled: false,
       ssoOidcEnabled: false,
@@ -142,6 +145,7 @@ describe('GET /api/v1/instance', () => {
       automaticGoogleMeet: false,
       automaticZoom: false,
       followUpHostNotesEnabled: true,
+      customDomainsEnabled: false,
       slotSnippetsEnabled: false,
       scimProvisioningEnabled: false,
       ssoOidcEnabled: false,
@@ -651,10 +655,19 @@ describe('GET /api/v1/instance', () => {
       description: 'Whether embedding is enabled; absent when unknown',
     })
     expect(instance?.required).not.toContain('embedEnabled')
+    expect(instance?.properties).toHaveProperty('customDomainsEnabled.type', 'boolean')
+    expect(instance?.required).not.toContain('customDomainsEnabled')
     expect(instance?.properties).not.toHaveProperty('embedAllowedOrigins')
     const embedOperation = doc.paths['/api/v1/instance/embed']?.get
     expect(embedOperation?.security).toEqual([{ session: [] }])
-    expect(Object.keys(embedOperation?.responses ?? {})).toEqual(['200', '401', '403', '429'])
+    expect(Object.keys(embedOperation?.responses ?? {})).toEqual([
+      '200',
+      '401',
+      '403',
+      '409',
+      '429',
+      '503',
+    ])
     const configuration = doc.components.schemas.EmbedConfiguration
     expect(configuration?.properties).toHaveProperty('embedAllowedOrigins', {
       type: 'array',

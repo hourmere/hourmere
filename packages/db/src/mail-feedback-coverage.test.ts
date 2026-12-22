@@ -232,7 +232,11 @@ describe.skipIf(!serverUrl)('transactional mail feedback persistence', () => {
   it(
     'fails an assertion when any new or changed catalog object is dropped',
     async () => {
+      // The Cloud evidence link added later references the event primary key.
+      // Drop each feedback object at its own migration, with that FK tested separately.
+      await copyFile(join(migrationsDir, migration), join(replay.directory, migration))
       const report = await checkConstraintCoverage({
+        migrationsDirectory: replay.directory,
         serverUrl: serverUrl as string,
         migration,
         predecessorTemplate: replay.predecessor,

@@ -44,7 +44,7 @@ for (const viewport of pseudoLayoutViewports.filter(({ width }) => width <= 390)
     test.use({ viewport, isMobile: true, hasTouch: true, colorScheme: 'light', pseudoAudit: true })
 
     for (const id of ['booking-form', 'routing-continuation-details'] as const) {
-      test(`${id} keeps focus and scrolling clear of the dock and keyboard`, {
+      test(`${id} keeps actions in flow and focused controls clear of the keyboard`, {
         tag: pseudoLayoutViewportTag(viewport.width),
       }, async ({ page, app }) => {
         await openAuditPage(page, app, id)
@@ -59,7 +59,8 @@ for (const viewport of pseudoLayoutViewports.filter(({ width }) => width <= 390)
           await test.step(locale, async () => {
             await setPseudoLocale(page, locale)
             await expect(confirm).toContainText('[!!')
-            await expect(actions).toHaveCSS('position', 'fixed')
+            await expect(actions).toHaveCSS('position', 'static')
+            await confirm.scrollIntoViewIfNeeded()
             await expectVisibleInViewport(confirm)
 
             await page.setViewportSize({ width: viewport.width, height: 220 })
@@ -68,7 +69,7 @@ for (const viewport of pseudoLayoutViewports.filter(({ width }) => width <= 390)
             await confirm.focus()
             await expectVisibleInViewport(confirm)
             await page.setViewportSize(viewport)
-            await expect(actions).toHaveCSS('position', 'fixed')
+            await expect(actions).toHaveCSS('position', 'static')
 
             await name.focus()
             await page.keyboard.press('Tab')
@@ -76,9 +77,11 @@ for (const viewport of pseudoLayoutViewports.filter(({ width }) => width <= 390)
             await expectVisibleInViewport(email)
 
             await simulateKeyboard(page, 390)
-            await expect(actions).toHaveCSS('position', 'fixed')
+            await expect(actions).toHaveCSS('position', 'static')
             await expectVisibleInViewport(email)
+            await confirm.focus()
             await expectVisibleInViewport(confirm)
+            await email.focus()
 
             await simulateKeyboard(page, 225)
             await expect(actions).toHaveCSS('position', 'static')
@@ -102,7 +105,8 @@ for (const viewport of pseudoLayoutViewports.filter(({ width }) => width <= 390)
             await expectVisibleInViewport(footer)
 
             await simulateKeyboard(page, null)
-            await expect(actions).toHaveCSS('position', 'fixed')
+            await expect(actions).toHaveCSS('position', 'static')
+            await confirm.scrollIntoViewIfNeeded()
             await expectVisibleInViewport(confirm)
           })
         }

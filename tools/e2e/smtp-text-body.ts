@@ -1,8 +1,14 @@
 /** Read only the loopback SMTP sink's text body; never print its one-time links. */
 export function smtpTextBody(message: string): string {
-  const plain = message.match(
-    /Content-Type: text\/plain[^\r\n]*\r\n([\s\S]*?)\r\n\r\n([\s\S]*?)(?:\r\n--|$)/i,
-  )
+  // For single-part notices the transfer encoding can precede Content-Type.
+  const separator = message.indexOf('\r\n\r\n')
+  const top = message.slice(0, separator)
+  const plain =
+    separator >= 0 && /^Content-Type: text\/plain\b/im.test(top)
+      ? [message, top, message.slice(separator + 4)]
+      : message.match(
+          /Content-Type: text\/plain[^\r\n]*\r\n([\s\S]*?)\r\n\r\n([\s\S]*?)(?:\r\n--|$)/i,
+        )
   if (!plain) throw new Error('SMTP mail must contain a plain-text body')
   const [, headers = '', body = ''] = plain
   if (/Content-Transfer-Encoding: base64/i.test(headers))

@@ -101,4 +101,49 @@ export const shared = {
   'Account menu': '账户菜单',
   'Language of your own notification emails and calendar invitations. Booking pages and invitee emails use the visitor’s language. The admin interface also uses this language until you choose an interface language in the account menu. After that, the two languages are independent.':
     '你收到的通知邮件和日历邀请所用的语言。预约页面和受邀者邮件使用访客的语言。在账户菜单中选择界面语言之前，管理界面也使用此语言；选择后，两种语言互不影响。',
+  // Organization entitlements
+  'This action is unavailable in this space. Check its features and limits.':
+    '当前空间暂不支持此操作。请查看空间可用的功能和额度。',
+  'Member limit for this space (including the owner) — {limit}. Invitations require an open seat.':
+    '当前空间最多可有{limit}名成员（含所有者）。有空余名额时才能邀请新成员。',
+  '{feature} — limit for this space: {limit}.': '{feature}在当前空间的上限为{limit}。',
+  'Unavailable in this space — Team analytics.': '当前空间无法使用以下功能：团队分析。',
+  'Unavailable in this space — Round robin.': '当前空间无法使用以下功能：轮询分配。',
+  'Unavailable in this space — Collective.': '当前空间无法使用以下功能：集体会议。',
+  'Unavailable in this space — One-time links.': '当前空间无法使用以下功能：一次性链接。',
+  'Unavailable in this space — Booking waitlist.': '当前空间无法使用以下功能：预约候补名单。',
+  'Unavailable in this space — Meeting polls.': '当前空间无法使用以下功能：会议投票。',
+  'Unavailable in this space — Recurring bookings.': '当前空间无法使用以下功能：重复预约。',
+  'Unavailable in this space — Group events.': '当前空间无法使用以下功能：团体活动。',
+  'Unavailable in this space — Copy open times into an email.':
+    '当前空间无法使用以下功能：将空闲时间复制到邮件。',
+  'Unavailable in this space — Automatic Zoom meetings.':
+    '当前空间无法使用以下功能：自动创建 Zoom 会议。',
+  'Unavailable in this space — Automatic Google Meet meetings.':
+    '当前空间无法使用以下功能：自动创建 Google Meet 会议。',
+  'Unavailable in this space — Automatic Microsoft Teams meetings.':
+    '当前空间无法使用以下功能：自动创建 Microsoft Teams 会议。',
+  'Unavailable in this space — Workflows.': '当前空间无法使用以下功能：工作流。',
+  'Unavailable in this space — Routing forms.': '当前空间无法使用以下功能：分流表单。',
+  'Unavailable in this space — Webhooks.': '当前空间无法使用以下功能：网络钩子。',
+  'Unavailable in this space — Slack booking notifications.':
+    '当前空间无法使用以下功能：Slack 预约通知。',
+  'Unavailable in this space — Booking embeds.': '当前空间无法使用以下功能：预约嵌入。',
+  'Pending team invitations': '待处理邀请',
+  'Active one-time links': '有效的一次性链接',
+  'Active one-time links per member': '每位成员有效的一次性链接',
+  'Waitlist entries per event': '每个活动的候补人数',
+  'Webhook destinations': 'Webhook 目标',
+  'Slack destinations': 'Slack 目标',
+  'Saved workflows': '已保存的工作流',
+  'Enabled workflows per event': '每个活动启用的工作流',
+  'Workflow emails per hour': '每小时发送的工作流邮件',
+  'Unarchived routing forms': '未归档的分流表单',
+  'Routing forms including archives': '分流表单总数（含已归档）',
+  'Versions per routing form': '每份分流表单的版本数',
+  'Active results per routing form': '每份分流表单的有效结果数',
+  'This team has reached its member limit. Ask the owner to review the member list.':
+    '此团队已达到成员上限。请联系所有者核对成员名单。',
+  'This team has reached its invitation limit. Resolve pending invitations before inviting more people.':
+    '团队已达到邀请上限。请先处理待处理的邀请，再邀请其他人。',
 } as const

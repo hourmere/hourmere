@@ -10,6 +10,7 @@ import { leaveTeamMember } from '@hourmere/scheduling'
 export function nativeTeamLeave(
   db: Db,
   recordAdmissionRemoval?: SsoAdmissionRemoval,
+  cloudDefaultPlan?: AuthConfig['cloudDefaultPlan'],
 ): NonNullable<AuthConfig['leaveTeamMember']> {
   return (principal, teamId, expectedOrganizationId, transaction, ssoCapabilities) =>
     leaveTeamMember(
@@ -17,5 +18,6 @@ export function nativeTeamLeave(
       { teamId, expectedOrganizationId },
       recordAdmissionRemoval,
       ssoCapabilities,
+      cloudDefaultPlan,
     )
 }

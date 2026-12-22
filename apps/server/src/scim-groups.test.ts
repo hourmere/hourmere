@@ -6,6 +6,7 @@ import {
   createCallerResolver,
 } from '@hourmere/auth'
 import { createDb, type Db } from '@hourmere/db'
+import { configureEntitlements, enableCloudEntitlements } from '@hourmere/db/entitlements'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { createTestTeam, createTestUser, type TestUser } from '@hourmere/scheduling/testing'
 import { sql } from 'kysely'
@@ -514,6 +515,35 @@ describe.skipIf(!databaseUrl)('SCIM Group resources', () => {
         role: 'member',
       },
     ])
+  })
+
+  it('charges a bulk roster to the mapped child without leaking plan details to the IdP', async () => {
+    const members = await Promise.all([createTestUser(db, 'First'), createTestUser(db, 'Second')])
+    const parent = await team('Managed directory', members)
+    const child = await team('One seat left')
+    const token = await issue(parent.id)
+    const mapping = await reserve(token, child.id, 'child-plan')
+    const values = await Promise.all(
+      members.map(async (user) => ({ value: await linkedUser(token, user) })),
+    )
+    await sql`INSERT INTO organization_entitlements (organization_id, plan, overrides)
+      VALUES (${child.id}, 'team', '{"team.members":2}')`.execute(db)
+    enableCloudEntitlements(db)
+    try {
+      const text = await expectError(
+        await call(app, token, 'Groups', {
+          method: 'POST',
+          body: groupBody('child-plan', 'Too many', values),
+        }),
+        403,
+      )
+      expect(text).not.toMatch(/entitlement|team\.members/i)
+      expect(await scopedRows(mapping)).toEqual([])
+      expect(await storedName(child.id)).toBe('One seat left')
+      await create(token, groupBody('child-plan', 'Now full', values.slice(0, 1)))
+    } finally {
+      configureEntitlements(db)
+    }
   })
 
   it('preserves existing manual memberships and child admission blockers on create', async () => {

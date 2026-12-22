@@ -15,7 +15,7 @@ import { LegalLinks } from '../components/LegalLinks.tsx'
 import { Logo } from '../components/Logo.tsx'
 import { usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
-import { notifyEmbedReady, useEmbedded } from './embed-context.ts'
+import { notifyEmbedReady, useBookingFrame, useEmbedded } from './embed-context.ts'
 import { EmbedPaletteContext, type EmbedScheme } from './embed-theme.ts'
 import { PublicLanguageSwitcher } from './PublicLanguageSwitcher.tsx'
 import { VisitorTimePreferencesControl } from './VisitorTimePreferences.tsx'
@@ -42,7 +42,8 @@ export function hostInitials(name: string): string {
 
 /** The adjacent name labels the host; the avatar adds no repeated screen-reader content. */
 export function HostAvatar({ name, image }: { name: string; image?: string | null }) {
-  const src = publicAvatarImage(image)
+  // Native subresource requests can carry the main site's ambient cookies.
+  const src = useBookingFrame() ? undefined : publicAvatarImage(image)
   const [failedImage, setFailedImage] = useState<string>()
   return (
     <span className="host-avatar" aria-hidden="true">
@@ -76,13 +77,54 @@ type PublicBrand = Schemas['PublicEventType']['branding']
 
 /** Only the same-origin organization-scoped logo endpoint is accepted. */
 export function BrandLogo({ branding }: { branding: NonNullable<PublicBrand> }) {
+  const bookingFrame = useBookingFrame()
   const src = branding.logoUrl
-  if (!src || !/^\/api\/v1\/public\/branding\/[^/?#]+\/logo\/[a-f0-9]{64}$/.test(src)) return null
+  const match = src?.match(/^\/api\/v1\/public\/branding\/([A-Za-z0-9_-]+)\/logo\/([a-f0-9]{64})$/)
+  if (!src || !match?.[1] || !match[2]) return null
+  if (bookingFrame)
+    return <FrameLogo key={src} organizationId={match[1]} hash={match[2]} name={branding.name} />
   return <BrandLogoImage src={src} name={branding.name} />
+}
+
+// Use the form's anonymous client so a rejected binding stops the whole frame.
+// A blocked or missing image alone must not interrupt the booking.
+function FrameLogo({
+  organizationId,
+  hash,
+  name,
+}: {
+  organizationId: string
+  hash: string
+  name: string
+}) {
+  const [image, setImage] = useState<string>()
+  useEffect(() => {
+    const controller = new AbortController()
+    api
+      .GET('/api/v1/public/branding/{organizationId}/logo/{hash}', {
+        params: { path: { organizationId, hash } },
+        parseAs: 'arrayBuffer',
+        signal: controller.signal,
+      })
+      .then(({ data, response }) => {
+        if (
+          controller.signal.aborted ||
+          !data?.byteLength ||
+          response.headers.get('content-type') !== 'image/png'
+        )
+          return
+        const bytes = Array.from(new Uint8Array(data), (byte) => String.fromCharCode(byte)).join('')
+        setImage(`data:image/png;base64,${btoa(bytes)}`)
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [organizationId, hash])
+  return image ? <BrandLogoImage src={image} name={name} /> : null
 }
 
 function BrandLogoImage({ src, name }: { src: string; name: string }) {
   const [failedImage, setFailedImage] = useState<string>()
+  if (useBookingFrame() && failedImage === src) return null
   return (
     <div className="public-brand-logo">
       <img
@@ -201,12 +243,16 @@ export function PublicLayout({
   children,
   wide = false,
   branding,
+  hideAttribution,
+  embedBookingPath,
   languageDisabled = false,
   timeDisplay = false,
 }: {
   children: ReactNode
   wide?: boolean
   branding?: PublicBrand
+  hideAttribution?: boolean
+  embedBookingPath?: string | undefined
   languageDisabled?: boolean
   timeDisplay?: boolean
 }) {
@@ -214,6 +260,7 @@ export function PublicLayout({
   // Interpolate first so Han/Latin boundary spacing also applies around the logo.
   const [beforeBrand, afterBrand] = t('Powered by {0}', { '0': 'Hourmere' }).split('Hourmere')
   const [hostedSignupUrl, setHostedSignupUrl] = useState('https://hourmere.com')
+  const [customDomainsEnabled, setCustomDomainsEnabled] = useState(false)
   const [policyUrls, setPolicyUrls] = useState<{
     privacyPolicyUrl?: string
     termsUrl?: string
@@ -224,6 +271,7 @@ export function PublicLayout({
       ({ data }) => {
         if (!controller.signal.aborted && data) {
           if (data.hostedSignupUrl) setHostedSignupUrl(data.hostedSignupUrl)
+          setCustomDomainsEnabled(data.customDomainsEnabled === true)
           setPolicyUrls({ privacyPolicyUrl: data.privacyPolicyUrl, termsUrl: data.termsUrl })
         }
       },
@@ -247,11 +295,23 @@ export function PublicLayout({
         logo={branding && <BrandLogo branding={branding} />}
         footer={
           <footer className="public-footer">
-            <a href={hostedSignupUrl} target="_blank" rel="noopener noreferrer">
-              {beforeBrand}
-              <Logo size={18} />
-              {afterBrand}
-            </a>
+            {/* Resolve at click time. Never carry parent parameters or a cached alias. */}
+            {embedded && customDomainsEnabled && embedBookingPath && (
+              <a
+                href={`/booking/open${embedBookingPath}?language=${locale}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {t('Open full booking page')}
+              </a>
+            )}
+            {hideAttribution !== true && (
+              <a href={hostedSignupUrl} target="_blank" rel="noopener noreferrer">
+                {beforeBrand}
+                <Logo size={18} />
+                {afterBrand}
+              </a>
+            )}
             <LegalLinks {...policyUrls} />
           </footer>
         }
@@ -271,7 +331,6 @@ export function FocusHeading({
   describedBy,
   dir,
   preserveFocus = false,
-  scrollToStart = false,
 }: {
   children: ReactNode
   level?: 1 | 2 | 3
@@ -280,18 +339,12 @@ export function FocusHeading({
   describedBy?: string
   dir?: 'auto' | undefined
   preserveFocus?: boolean
-  scrollToStart?: boolean
 }) {
   const ref = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     if (preserveFocus && document.activeElement !== document.body) return
-    const heading = ref.current
-    if (!heading) return
-    if (scrollToStart) {
-      heading.focus({ preventScroll: true })
-      heading.scrollIntoView?.({ block: 'start' })
-    } else heading.focus()
-  }, [preserveFocus, scrollToStart])
+    ref.current?.focus()
+  }, [preserveFocus])
   const Tag = level === 1 ? 'h1' : level === 2 ? 'h2' : 'h3'
   return (
     <Tag

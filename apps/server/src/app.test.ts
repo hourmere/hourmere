@@ -213,6 +213,19 @@ describe('serving the built web app', () => {
     await rm(dist, { recursive: true, force: true })
   })
 
+  it('never serves TLS approval or the SPA on the public listener', async () => {
+    expect((await app.request('/internal/tls')).status).toBe(200)
+    for (const method of ['GET', 'HEAD', 'POST']) {
+      const res = await app.request('/internal/tls/ask?domain=meet.example.org', {
+        method,
+        headers: { 'X-Forwarded-For': '127.0.0.1', Host: 'app:9081' },
+      })
+      expect(res.status).toBe(403)
+      expect(res.headers.get('cache-control')).toBe('no-store')
+      expect(await res.text()).toBe('')
+    }
+  })
+
   it('serves the app shell for client-side routes', async () => {
     const res = await app.request('/acme/intro-call')
     expect(res.status).toBe(200)

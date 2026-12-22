@@ -57,9 +57,9 @@ const WIDE_PAGES: readonly string[] = [...PRIMARY_NAV, ...INTEGRATION_NAV]
   .filter((to) => to !== PATHS.settings && to !== PATHS.workflows)
 
 export type AppShellContext = {
+  publicUrl?: string | undefined
   workflowsEnabled: boolean | undefined
   routingFormsEnabled: boolean | undefined
-  followUpHostNotesEnabled: boolean
   ssoOidcEnabled: boolean | undefined
   ssoSamlEnabled: boolean | undefined
   /**
@@ -70,7 +70,9 @@ export type AppShellContext = {
   showSsoSettings: boolean
   scimResourcesEnabled: boolean
   customRolesAvailable?: boolean
+  customDomainsEnabled?: boolean
   customRoleRenewalAvailable?: boolean
+  accountDeletionEnabled?: boolean | undefined
   teamOwnershipTransferEnabled: boolean
 }
 
@@ -422,20 +424,26 @@ function Shell() {
             <Outlet
               context={
                 {
+                  publicUrl: instance.status === 'ready' ? instance.data?.publicUrl : undefined,
                   workflowsEnabled,
                   routingFormsEnabled,
-                  followUpHostNotesEnabled:
-                    instance.status === 'ready' && instance.data?.followUpHostNotesEnabled === true,
                   ssoOidcEnabled,
                   ssoSamlEnabled,
                   ssoStored,
                   customRolesAvailable:
                     instance.status === 'ready' && instance.data?.customRolesAvailable === true,
+                  customDomainsEnabled:
+                    instance.status === 'ready' && instance.data?.customDomainsEnabled === true,
                   customRoleRenewalAvailable:
                     instance.status === 'ready' &&
                     instance.data?.customRoleRenewalAvailable === true,
                   scimResourcesEnabled:
                     instance.status === 'ready' && instance.data?.scimResourcesEnabled === true,
+                  accountDeletionEnabled:
+                    instance.status === 'loading'
+                      ? undefined
+                      : instance.status === 'ready' &&
+                        instance.data?.accountDeletionEnabled === true,
                   teamOwnershipTransferEnabled:
                     instance.status === 'ready' &&
                     instance.data?.teamOwnershipTransferEnabled === true,

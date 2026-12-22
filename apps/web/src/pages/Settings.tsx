@@ -21,9 +21,11 @@ import { PATHS } from '../paths.ts'
 import { type Me, useMe, useSession } from '../session.tsx'
 import type { ClockPreference, TimePreferences, WeekStartPreference } from '../time-preferences.ts'
 import { useUnsavedChanges } from '../unsaved-changes.tsx'
+import { BookingDomainSettings } from './BookingDomainSettings.tsx'
 import { BrandSettings } from './BrandSettings.tsx'
 import { CustomRoleRenewal, useCustomRolePermissions } from './custom-roles/CustomRoleRenewal.tsx'
 import { CustomRolesSettings, useCustomRolesSettings } from './custom-roles/CustomRolesSettings.tsx'
+import { EmbedOriginSettings } from './EmbedOriginSettings.tsx'
 import { ProvisioningTokens } from './ProvisioningTokens.tsx'
 import { ScimDirectoryClaims } from './ScimDirectoryClaims.tsx'
 import { ScimTeamMappings } from './ScimTeamMappings.tsx'
@@ -164,6 +166,7 @@ export function SettingsPage() {
     brandingPermissions?.some((decision) => decision.operation === operation && decision.allowed) ??
     false
   const canEditTeamDetails = currentOwner || (knownRoles && roles.includes('admin'))
+  const domainGrant = me.organization.entitlements?.features?.['domain.custom']
   const canStartRecovery = recoveryEnabled && (currentOwner || Boolean(me.ssoRecoveryTeams?.length))
   const blockedBySso =
     membership.status === 'ready' && typeof membership.data === 'object' && membership.data !== null
@@ -246,6 +249,25 @@ export function SettingsPage() {
         </p>
         <p className="hint">{t('Your email comes from how you sign in.')}</p>
       </section>
+      {shell?.accountDeletionEnabled && me.principal.kind === 'session' && (
+        <section className="panel stack" aria-labelledby="deletion-heading">
+          <h2 id="deletion-heading">{t('Deletion and recovery')}</h2>
+          <div className="form-actions">
+            <Link className="button button-wrap" to={PATHS.deleteAccount}>
+              {t('Delete account')}
+            </Link>
+            {!personal && currentOwner && (
+              <Link className="button button-wrap" to={PATHS.deleteTeam}>
+                {t('Delete team')}
+              </Link>
+            )}
+          </div>
+          <div className="form-actions">
+            <Link to={PATHS.accountDeletion}>{t('Account deletion status')}</Link>
+            <Link to={PATHS.teamDeletion}>{t('Team deletion status')}</Link>
+          </div>
+        </section>
+      )}
       {!personal && me.principal.kind === 'session' && canEditTeamDetails && (
         <TeamDetailsSettings
           key={`team-details-${organizationId}`}
@@ -270,6 +292,19 @@ export function SettingsPage() {
               : null
         }
       />
+      {me.principal.kind === 'session' &&
+        (personal ? me.personalOrganizationId === organizationId : canEditTeamDetails) && (
+          <>
+            {shell?.customDomainsEnabled && (
+              <BookingDomainSettings
+                key={`${userId}:${organizationId}:${domainGrant}`}
+                organizationId={organizationId}
+                grant={domainGrant}
+              />
+            )}
+            <EmbedOriginSettings key={`embeds-${organizationId}`} organizationId={organizationId} />
+          </>
+        )}
       <section className="panel slack-integrations" aria-labelledby="integrations-heading">
         <h2 id="integrations-heading">{t('Integrations')}</h2>
         <div className="stack">

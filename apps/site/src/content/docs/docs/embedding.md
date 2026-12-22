@@ -5,8 +5,9 @@ description: Embed a public booking page inline or in a popup.
 
 Hourmere offers an iframe widget for personal and team booking pages, including collective
 meetings and activated round-robin pools. Visitors
-use the same public booking flow without signing in. Both variants keep Powered by Hourmere
-branding. Embedded pages hide the page-level language picker and outer card frame while
+use the same public booking flow without signing in. Both variants follow the booking page
+owner’s [footer attribution](/docs/branding) on Cloud. Self-hosted widgets always show
+**Powered by Hourmere**. Embedded pages hide the page-level language picker and outer card frame while
 retaining the form's panels and spacing. An iframe isolates the booking page's styles, and
 a Shadow DOM protects the popup title and close control from your website's styles.
 
@@ -38,10 +39,9 @@ not allow `https://example.com`, `https://preview.example.com` or
 instance setting, shared by personal and team embeds; hosts cannot change it in the dialog.
 See [configuration](/docs/configuration) and [self-hosting](/docs/self-hosting) for operator setup.
 
-The allowed-origins list is not secret. Any signed-in account can read it, including
-any newly registered account when sign-up is open (`SIGNUP=open`). Do not include hostnames
-you need to keep private. The **Allowed website origins** section of the Embed dialog
-displays the list returned by `GET /api/v1/instance/embed`; see the access details below.
+On self-hosted installations and Cloud spaces without a plan, signed-in accounts can
+read the instance list, including new accounts when sign-up is open (`SIGNUP=open`).
+Keep private hostnames out of it.
 
 For a local parent website running on port 4321, for example:
 
@@ -54,10 +54,24 @@ Open the parent page through its HTTP server, not a `file://` URL. `localhost` a
 `127.0.0.1` are different origins. A page on an origin outside the allow list receives a
 403 for the embed document and cannot display the booking flow. Copying code successfully
 does not verify that its destination website is allowed.
-The app's own origin has no exemption: embedding from `PUBLIC_URL` is refused unless that
-exact origin is also in `EMBED_ALLOWED_ORIGINS`, and is allowed when explicitly listed.
+The app's own origin has no exemption. To embed from `PUBLIC_URL`, include that exact
+origin in `EMBED_ALLOWED_ORIGINS` and, for a Cloud space with a plan, in its space list.
 The [origin check](https://github.com/hourmere/hourmere/blob/main/packages/core/src/embed.ts)
 applies the same allow-list rule to app and third-party origins.
+
+## Allow websites for a Cloud space
+
+A Cloud space with a plan and no saved list blocks all embeds. As a verified owner or admin,
+open **Settings → Booking embeds** in the space that owns the booking link.
+Enter one operator-approved origin per line, up to the displayed limit, and select
+**Save origins**. Saving replaces the whole list. Save a blank list to block all embeds.
+
+The Embed dialog shows only origins currently allowed for that space. If the operator
+narrows the list or reduces the limit, the first eligible entries in saved order remain
+active. Entries hidden by a restriction can become active again when it is lifted.
+Saving replaces those hidden entries too. Removing the Cloud plan restores the instance
+list. Reassigning a plan can reactivate saved entries. Self-hosted installations use
+the instance list directly.
 
 ## Content Security Policy and iframes
 
@@ -85,7 +99,7 @@ the parent uses a strict policy.
    **View and share** panel, or open the event row's **…** menu (announced as **More actions
    for** the event title) and choose **Embed**.
 2. Check **Allowed website origins** for the site where you will paste the code. If the
-   dialog says embedding is disabled, ask the instance operator to configure it as above.
+   list is empty, check the space settings and the instance configuration above.
 3. Choose **Embed mode**. **Inline**, the default, puts the booking form directly in the
    page. **Initial height (pixels)** starts at **720** and accepts a whole number from
    **240** to **2000**; the widget resizes automatically after loading. **Popup button**
@@ -107,17 +121,16 @@ not update a snippet already pasted into your website.
 
 The dialog loads allowed website origins through the session-authenticated
 `GET /api/v1/instance/embed` endpoint. The public `GET /api/v1/instance` endpoint exposes
-only the optional `embedEnabled` flag, never the origin list. Every signed-in account,
-including ordinary team members and newly registered accounts, can read the list;
-API keys and MCP OAuth tokens cannot. The
+only the optional instance-wide `embedEnabled` flag, never the origin list. Eligible
+sessions, including ordinary team members, can read their current space’s effective
+list. API keys and MCP OAuth tokens cannot. The
 [endpoint](https://github.com/hourmere/hourmere/blob/main/apps/server/src/routes/instance.ts)
 requires a web session and current organization membership, with no administrator role
 check. The [session resolver](https://github.com/hourmere/hourmere/blob/main/packages/auth/src/caller.ts)
 falls back to the account's personal organization, so team membership is not required.
 The [Embed dialog](https://github.com/hourmere/hourmere/blob/main/apps/web/src/pages/event-types/EventEmbedAction.tsx)
 fetches that endpoint and displays its `embedAllowedOrigins` list.
-If embedding is disabled, ask the instance operator to set `EMBED_ALLOWED_ORIGINS` using
-the example above and restart the web process. You can still copy the code while waiting
+If a website is missing, check with the space owner and the instance operator. You can still copy the code while waiting
 for that configuration. A loading or unavailable configuration does not confirm whether
 embedding is enabled. Loading shows only a neutral progress message; contact the operator
 if the configuration remains unavailable after loading. The dialog does not load the booking widget inside the admin page;
@@ -142,7 +155,12 @@ use the event type's reusable public address. See [one-time booking links](/docs
 <script src="https://hourmere.example.com/hourmere-embed.js" defer></script>
 ```
 
-Use your full public booking URL; a team URL works in the same place.
+Use the booking URL on the same origin as the Hourmere script. Mixed origins are rejected.
+Keep both addresses on the main site even when you share a custom booking domain.
+The script, translations and booking frame stay on main. On installations with custom
+domains enabled, **Open full booking page** checks the current domain when clicked.
+Saved widgets keep working if you change or disconnect that domain. The custom domain
+does not grant permission to embed the page.
 For a team, use `https://hourmere.example.com/team/Alpha/intro`. Do not pass an app, sign-in,
 API or manage URL, or a booking URL containing a query or fragment. The widget constructs
 the separate `/embed/…` route with its parent origin and a random correlation identifier.
@@ -341,7 +359,7 @@ their existing idempotency scope and preserve the original booking's source.
   has no live preview, language selector, color picker or visitor-prefill fields. For an
   explicit widget language, add the documented language attribute yourself; the popup
   button's text and the booking interface language are separate choices.
-- Both modes retain Powered by Hourmere branding. The iframe isolates the booking form
+- The iframe isolates the booking form
   from your site's CSS; styling the surrounding page does not restyle the form.
 - Only reusable personal and team booking addresses are supported. Account pages,
   private management links and one-time booking links cannot be embedded. A hidden event

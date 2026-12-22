@@ -10,6 +10,9 @@ For one-host equal rotation, see [round-robin scheduling](/docs/round-robin-sche
 and newly saved round-robin pools remain metadata-only until explicitly activated; ordinary
 metadata saves never activate them.
 
+Of the assigned [Cloud plans](/docs/cloud-plans), only Team includes collective
+scheduling. Check `team.collective` in the space that owns the event.
+
 ## Configuration
 
 `POST /api/v1/event-types` and `PATCH /api/v1/event-types/{id}` accept optional fields:

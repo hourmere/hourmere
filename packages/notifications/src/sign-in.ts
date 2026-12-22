@@ -106,13 +106,19 @@ function identifier(deps: SealDeps, url: string): string | undefined {
   }
 }
 
-async function verification(db: Db, deps: SealDeps, request: z.output<typeof Request>) {
+async function verification(
+  db: Db,
+  deps: SealDeps,
+  request: z.output<typeof Request>,
+  lock = false,
+) {
   const id = identifier(deps, request.url)
   if (!id) return undefined
   const row = await db
     .selectFrom('auth.verification')
     .select(['expiresAt', 'value'])
     .where('identifier', '=', id)
+    .$if(lock, (q) => q.forShare())
     .executeTakeFirst()
   if (!row) return undefined
   try {
@@ -142,16 +148,19 @@ export function queuedSignInEmail(
   return async (input: z.input<typeof Request>): Promise<void> => {
     try {
       const request = Request.parse(input)
-      const token = await verification(deps.db, deps, request)
-      if (!token) throw new Error()
       const id = randomUUID()
       const encrypted = seal(deps, id, JSON.stringify(request))
       if (encrypted.length > MAX_CIPHERTEXT) throw new Error()
       await deps.db.transaction().execute(async (trx) => {
-        await trx
-          .insertInto('sign_in_emails')
-          .values({ id, encrypted_payload: encrypted, expires_at: token.expiresAt })
-          .execute()
+        // Serialize enqueue with revocation. A barrier-invalidated credential
+        // still gets the same opaque wake, without storing a new mailbox copy.
+        const token = await verification(trx, deps, request, true)
+        if (!token) throw new Error()
+        if (token.expiresAt.getTime() !== 0)
+          await trx
+            .insertInto('sign_in_emails')
+            .values({ id, encrypted_payload: encrypted, expires_at: token.expiresAt })
+            .execute()
         const job = await queue.enqueue(
           SIGN_IN_EMAIL_JOB,
           { emailId: id },
@@ -305,4 +314,11 @@ export function signInEmailJobs(deps: SignInEmailDeps) {
       },
     }),
   ] as const
+}
+
+/** Match only a verified outbox envelope. Never return the credential to a purge caller. */
+export function signInEmailMatches(deps: SealDeps, id: string, payload: Buffer, email: string) {
+  const delivery = open(deps, id, payload)
+  if (!delivery) throw new Error('Unreadable sign-in envelope')
+  return delivery.email.toLowerCase() === email.toLowerCase()
 }

@@ -3,6 +3,7 @@
 // content, so execution identity/history never duplicate answers or recipient addresses.
 import { createHmac } from 'node:crypto'
 import { type Db, isImportedBooking } from '@hourmere/db'
+import { optionalAdmission } from '@hourmere/db/entitlements'
 import { type BookingEvent, parseQuestions } from '@hourmere/scheduling'
 import {
   DEFAULT_NOTIFICATIONS,
@@ -13,6 +14,7 @@ import { type WorkflowAuditPort, workflowAuditPort } from './audit.ts'
 import { evaluateConditions } from './conditions.ts'
 import { WorkflowDefinitionSchema, type WorkflowTriggerType } from './definition.ts'
 import { workflowCapture } from './hard-off.ts'
+import { captureHostClaim } from './host-mail-capture.ts'
 import { type WorkflowSettings, workflowsEnabled } from './operator-settings.ts'
 import {
   scopeSelectsEventType,
@@ -77,6 +79,7 @@ export async function captureBookingWorkflows(
   now: Temporal.Instant,
   secret: string,
   audit: WorkflowAuditPort = workflowAuditPort,
+  settings: WorkflowSettings = {},
 ): Promise<void> {
   if (!trx.isTransaction) throw new Error('Workflow capture needs the booking transaction')
   if (event.type !== 'created' && event.type !== 'rescheduled' && event.type !== 'cancelled') return
@@ -190,6 +193,9 @@ export async function captureBookingWorkflows(
         trigger: trigger as WorkflowTriggerType,
       })
   }
+  // Cancellation and rescheduling must retire previous work even after a downgrade.
+  const policy = await optionalAdmission(trx, booking.organization_id, 'workflows')
+  if (policy === false) return
   const eventType = await trx
     .selectFrom('event_types')
     .selectAll()
@@ -265,6 +271,7 @@ export async function captureBookingWorkflows(
       .where('revision', '=', capturedRevision)
       .executeTakeFirstOrThrow()
     const definition = WorkflowDefinitionSchema.parse(revision.definition)
+    if (policy && !policy.features.webhooks && definition.actions[0]?.type === 'webhook') continue
     const trigger = definition.trigger.type
     const timer = trigger === 'before_start' || trigger === 'after_end'
     if (
@@ -362,6 +369,19 @@ export async function captureBookingWorkflows(
     if (reason) continue
     const action = definition.actions[0]
     if (action?.type !== 'email') continue
+    const custom =
+      settings.workflowTemplates?.mode === 'cloud' &&
+      settings.workflowTemplates.enabled &&
+      policy?.features['mail.templates'] &&
+      booking.series_occurrence_id === null &&
+      (event.type === 'rescheduled' ||
+        (event.type === 'created' && !event.series && !event.handoff)) &&
+      (timer ||
+        trigger === 'booking.rescheduled' ||
+        (definition.trigger.type === 'booking.created' && definition.trigger.delayMinutes > 0)) &&
+      action.content &&
+      action.recipients.length === 1 &&
+      action.recipients[0] === 'booker'
     const seen = new Set<string>()
     for (const recipient of recipients.filter((r) => action.recipients.includes(r.kind))) {
       const hash = workflowRecipientHash(recipient.email, secret)
@@ -382,10 +402,26 @@ export async function captureBookingWorkflows(
             .where('intent_offset_minutes', '=', timer.offsetMinutes)
             .where('recipient_hash', '=', hash)
             .executeTakeFirst()))
+      const customClaim =
+        custom && !existing
+          ? await captureHostClaim(trx, {
+              secret,
+              enrollment: enrollment.id,
+              booking: booking.id,
+              organization: row.organization_id,
+              workflow: row.id,
+              revision: capturedRevision,
+              carriedFrom: retained ? predecessor?.id : undefined,
+              recipient: recipient.identity,
+              mailbox: hash,
+              hosts: hosts.rows.map((h) => h.id),
+            })
+          : undefined
       await trx
         .insertInto('workflow_recipient_claims')
         .values({
           organization_id: booking.organization_id,
+          ...(customClaim && { id: customClaim }),
           run_id: run.id,
           booking_id: booking.id,
           recipient: recipient.identity,
@@ -408,9 +444,10 @@ export async function captureCreatedWorkflows(
   now: Temporal.Instant,
   secret: string,
   audit?: WorkflowAuditPort,
+  settings: WorkflowSettings = {},
 ): Promise<void> {
   if (event.type !== 'created') return
-  await captureBookingWorkflows(trx, event, now, secret, audit)
+  await captureBookingWorkflows(trx, event, now, secret, audit, settings)
 }
 
 function guardedCapture(capture: typeof captureBookingWorkflows) {
@@ -422,7 +459,8 @@ function guardedCapture(capture: typeof captureBookingWorkflows) {
       secret: string,
       settings: WorkflowSettings = {},
     ) => {
-      if (workflowsEnabled(settings)) await capture(trx, event, now, secret, workflowAuditPort)
+      if (workflowsEnabled(settings))
+        await capture(trx, event, now, secret, workflowAuditPort, settings)
     },
   )
 }

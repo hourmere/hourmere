@@ -42,13 +42,13 @@ a port. Use a sender your SMTP provider accepts, for example
 from the start. Percent-encode special characters in SMTP credentials. Setup hides SMTP
 input on a terminal, and quotes values for Compose.
 
-`MAIL_FROM` becomes the organizer for new calendar invitations. Do not use a Gmail or
+By default, `MAIL_FROM` becomes the organizer for new calendar invitations. Do not use a Gmail or
 Google Workspace address, or any address registered as a Google account: Gmail may treat it
 as a Google organizer (unconfirmed). Use a mailbox that can receive mail, and monitor or
 forward it: calendar RSVP replies go there regardless of Reply-To, and a no-reply address
 that rejects mail bounces them. `RSVP=FALSE` does not stop Gmail from sending calendar
-responses. A calendar decline does not cancel an Hourmere booking or automatically notify
-its host; use Cancel booking in Hourmere or the original email's cancellation link. See
+responses. Replies to this mailbox do not automatically notify the host. A decline never
+cancels a booking. Use Cancel booking in Hourmere or the original email's cancellation link. See
 [Handle calendar replies](#handle-calendar-replies) for the operator procedure.
 
 For missing sign-in mail or spam placement, follow
@@ -302,6 +302,348 @@ use synthetic accounts and read sign-in mail privately from app/worker logs. The
 is supported behind Caddy too, but must never be used for a public deployment. Never copy
 those logs into reports. For a simple trial, prefer the loopback plain-mode sequence above.
 
+## Custom booking domains
+
+**Off by default.** Use a clean shell without exported overrides for the project’s private `.env`. Keep `CUSTOM_DOMAINS_ENABLED=false` and the single-host
+`Caddyfile` in production until the operator explicitly approves rollout.
+Self-hosted spaces retain attribution and need no paid plan. The switch is
+instance-wide. Budget for [maintenance downtime](#retire-a-name-or-stop-abuse)
+on the main site as well as customer domains before offering this feature.
+
+### Prepare an isolated canary
+
+Use a separate Compose project, synthetic data, private DNS, a test mail sink
+and fresh volumes. Block external traffic. In a final test overlay, clear
+published ports with `ports: !reset []` on `proxy` and, when selected,
+`handshake`. Make all networks internal and run a client on the test network.
+Use a fake ACME service for an issuance drill. The supplied `Caddyfile.custom-domains`
+uses normal automatic HTTPS for the main site and explicitly selects Let's
+Encrypt for on-demand certificates. **Before starting a rehearsal**, edit that
+file in the isolated checkout to use a test issuer for **both** sites. Also
+change the ordinary `Caddyfile` to use the test issuer for rollback. For a
+local TLS check with Caddy's test CA, add `tls internal` inside the main site and replace the
+customer site's `issuer acme …` line with `issuer internal`, keeping `on_demand`.
+Trust the test CA only in the rehearsal clients and web process. Copy only
+the public root certificate from `/data/caddy/pki/authorities/local/root.crt`
+after Caddy starts. In a rehearsal-only Compose overlay, mount that file
+read-only into `app`, set its `NODE_EXTRA_CA_CERTS` to the mounted path and
+recreate the app before connecting a name. Keep chain and hostname checks enabled.
+
+### Enable in order
+
+1. Start with the switch off. Back up the database and edge state, migrate
+   the selected release and verify main health, booking and worker health.
+   Use the same release, `BETTER_AUTH_SECRET`, main origin and domain policy
+   on every role. Run either `all` or both `web` and `worker`.
+2. Keep `PUBLIC_URL` on the HTTPS main hostname without a port or path.
+   Publish a stable, distinct name you control. Set `CUSTOM_DOMAINS_TARGET`
+   to that bare name, without a trailing dot. Point its A records directly
+   at the public IPv4 ingress addresses. Remove stale AAAA and CNAME records. Confirm CAA
+   permits the issuer and TCP 80/443 reach the edge. Reserve admin and other
+   operator zones in `CUSTOM_DOMAINS_RESERVED_ZONES`. Main, target and configured
+   mail domains are already reserved. Set exactly two independent validating
+   resolver IPs in `CUSTOM_DOMAINS_RESOLVERS` and all the target's public IPv4
+   addresses in `CUSTOM_DOMAINS_INGRESS_IPS`. Use comma-separated lists.
+   Both resolvers must see exactly this set. Simulate these answers inside
+   the isolated network for a drill. Use syntactically public names under
+   separate registrable domains for the target and the customer. Reserved
+   examples such as `.test` and `example.org` will fail validation.
+3. In the project's private `.env`, append `:docker-compose.custom-domains.yml`
+   **inside** the closing quote of `COMPOSE_FILE`. Keep the base, any image
+   selection, the proxy and any worker. Keep test isolation overrides last.
+   This example uses a source install with a separate worker.
+
+   ```dotenv
+   COMPOSE_FILE='docker-compose.yml:docker-compose.proxy.yml:docker-compose.worker.yml:docker-compose.custom-domains.yml'
+   ```
+
+4. Reserve two different free IPs in `PROXY_SUBNET`, outside `PROXY_DYNAMIC_RANGE`.
+   Caddy uses `PROXY_IP` (default `172.30.62.2`), the only trusted peer and the
+   probe destination on 443. The app binds its private approval listener to
+   `CUSTOM_DOMAINS_ASK_ADDRESS` (default `172.30.62.3`) on port 9081. Change
+   both addresses when moving the subnet. Only `proxy` and `app` belong on
+   ingress. Keep 9081 and Caddy's admin API unpublished. The public upstream
+   is fixed at `app:3000` and ignores `APP_UPSTREAM`. A cross-host proxy requires mTLS.
+   Reserve a separate `HANDSHAKE_SUBNET` (default `172.30.63.0/29`) for the
+   HAProxy TCP listener (`HANDSHAKE_IP`, default `172.30.63.2`) and Caddy
+   (`HANDSHAKE_CADDY_IP`, default `172.30.63.3`). Change all three together on
+   overlap. Only this exact listener may send PROXY headers. Verify real
+   source IP preservation through any upstream firewall or load balancer.
+   Stop the corresponding service before a one-off Compose run that needs its
+   fixed address.
+5. Drain the old services. Keep the database running. With the proxy and
+   handshake listener stopped, validate both configurations in the pinned
+   images. Check that the selection includes `proxy`, `handshake`, `app`, `db`
+   and any separate `worker`.
+
+   ```sh
+   unset COMPOSE_FILE CUSTOM_DOMAINS_ENABLED &&
+   docker compose config --services &&
+   docker compose run --rm --no-deps proxy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile &&
+   docker compose run --rm --no-deps handshake haproxy -c -f /usr/local/etc/haproxy/haproxy.cfg
+   ```
+
+6. Only after validation, set `CUSTOM_DOMAINS_ENABLED=true` on all roles
+   and recreate them together. Start from source as below, omitting
+   `--build` for an image install.
+
+   ```sh
+   unset COMPOSE_FILE CUSTOM_DOMAINS_ENABLED && ./scripts/compose-up.sh -d --build --wait
+   ```
+
+7. Check `/api/health` and `customDomainsEnabled` in `/api/v1/instance` on main.
+   Confirm the worker runs `booking-domain-verifier-v1`. Follow the
+   [domain setup guide](/docs/custom-domain-setup) for a controlled subdomain.
+   Check the separate TXT owner and direct CNAME privately on both resolvers.
+   The overlay selects `Caddyfile.custom-domains`. Its HTTPS catch-all
+   enables `tls { on_demand }` and asks `http://app:9081/internal/tls/ask`
+   before on-demand issuance. Preserve strict SNI matching and log redaction.
+   A positive DNS check alone cannot activate the site. The web process must
+   also complete a trusted handshake to the pinned proxy with the exact SNI.
+   Verify the exact TLS name, chain and expiry, then open its booking path over
+   HTTPS. Only eligible booking paths on an approved customer host can upgrade
+   from HTTP with GET or HEAD. The redirect drops the query. Check that
+   mismatched SNI and Host fail and that neither public site
+   exposes `/internal/tls/ask`. Book via main and the alias with third-party
+   cookies blocked. Check both widget modes, a different owner's event (404),
+   spoofed forwarded headers, DNS loss and a cold restart. Rehearse retirement,
+   restore and rollback below before admitting users.
+
+When enabled, a missing or matching target, insecure main origin, partial DNS
+pair or invalid addresses prevent startup. With verification configured,
+`web` and `all` also require private TLS settings and a trusted proxy.
+Leaving **both** DNS lists empty stops verification and TLS approval. It does
+not disable management or immediately cut off existing pages. Use the switch
+to stop service. Startup checks local settings only. Verify role agreement,
+resolver independence and edge isolation separately.
+
+### Capacity and alerts
+
+Only HAProxy publishes TCP 80 and 443 in this overlay. QUIC is disabled.
+Keep Caddy private. Before TLS approval, the gate limits customer connections
+to 20 concurrent and 60 per 10 seconds per socket source IP, 512 concurrent
+in total. Above 200 per second across sources it refuses customer connections
+for 10 seconds after the last overload. Main SNI keeps a separate budget.
+After five consecutive unavailable lookups, the web process pauses approvals
+and new issuance for 30 seconds, then allows one trial lookup. These limits
+assume one edge. Multiple replicas need a shared upstream limit. Each private
+listener admits eight concurrent lookups with a 500 ms deadline. Count 204
+approvals, 403 denials, 429 throttles and 503 outages separately. Only
+unavailability trips the application breaker.
+
+Allow five challenges per organization per 24 hours, including rotations.
+Status refreshes do not request DNS checks. Initial issuance windows share
+database limits of 100 per account per three hours, 20 per registrable domain
+per seven days and two per hostname per hour. Failures cost an attempt.
+Active loads and renewals have separate capacity. Monitor actual issuer orders,
+authorization failures and retry hints separately. Pause onboarding near
+limits, honor `Retry-After` and retain the same ACME account and storage.
+
+Configure external monitoring to collect aggregate counts and timings only.
+Keep names, proofs, URLs, headers and redirect targets out of logs and metrics.
+
+| Signal | Operator response |
+| --- | --- |
+| Growing verifier backlog or proof age | Check the worker schedule (up to 20 due claims per minute), resolver agreement, TXT propagation, flattening and stale AAAA. Successful checks recur about every six hours. Alert before a 24-hour lease lapses. Uncertain DNS cannot extend it. |
+| Sustained throttling, slow approvals, 503s, repeated breaker trips or `ERROR booking-domain-tls: queue unavailable` | Check source IP preservation, database health, private connectivity and issuer capacity. Roll back on widespread failure. |
+| `WARN booking-domain-tls` within 14 days of expiry or `ERROR booking-domain-tls` within seven days | Route warnings to operators and page on errors. Active probes are due after 23 hours. Expiry checks run at startup and every 12 hours. Check renewal, CAA, ports and persistent storage before retrying. |
+| Retiring names past the redirect window or stale cleanup receipts | Schedule offline maintenance and check for late orders. Investigate missed releases after quarantine. |
+
+### Retire a name or stop abuse
+
+Share main links before disconnecting. A cached certificate and fresh positive
+DNS recheck can allow a matching HTTPS booking page to redirect to main for
+at most 24 hours. Verify that new links use main and cold handshakes fail.
+For suspected transfer or abuse, block that exact name at ingress immediately.
+Drain old processes, set `CUSTOM_DOMAINS_HELD_NAMES` to the comma-separated
+list of exact held names on every role including maintenance, then restart.
+Keep the list outside the backup, notify the verified owner via main and
+retain only restricted audit evidence. Lift a hold only after review and
+require fresh proof.
+
+**Certificate cleanup requires downtime for the whole bundled deployment,
+including main.** Drain traffic. Stop `handshake`, every proxy, app, worker
+and other storage writer. Leave the database running. Follow the
+[offline cleanup procedure](https://github.com/hourmere/hourmere/blob/main/docs/custom-domain-cleanup.md)
+to check the precise store, preview with `dry-run` and confirm `offline`.
+Run after the redirect window and again after seven days of quarantine.
+For abuse, deletion or lost DNS, evict promptly. The tool supports the
+bundled Caddy 2.11 file store and single-name production Let's Encrypt leaves.
+It refuses other issuers, including test certificates. Never bypass a refusal.
+After restart verify cold denial, main health and a neighboring active page.
+
+### Restore domain state before startup
+
+The helper hashes `Caddyfile.custom-domains` and `haproxy.custom-domains.cfg` while this overlay is selected.
+Use those filenames for digest comparisons and save all three configuration files in
+the backup procedure below. Preserve and encrypt backups of `caddy-data` and
+`caddy-config`, including the ACME account and keys.
+
+1. Follow [Back up and restore](#back-up-and-restore) with the switch off,
+   the single-host proxy selected and all application listeners and job runners offline.
+   Keep the current hold list and original main origin and secrets. Restore
+   the database and queues together. Use a reviewed release with migrations
+   through at least 0221 and the current replay code.
+2. [Reconcile and replay deletion exclusions](#replay-deletion-exclusions)
+   **before startup**. With entries, replay the complete current inventory
+   twice and require both verified counts to match. Replay invalidates all
+   restored domain approvals, including those outside the inventory.
+   Stop on any error, unexplained empty inventory or missing receipt.
+3. **Only if independently certain there are no exclusions to replay**,
+   build or select the recovery image as in the replay instructions and run
+   the same domain invalidation directly. The replay CLI rejects an empty list.
+
+   ```sh
+   unset COMPOSE_FILE COMPOSE_PROJECT_NAME APP_IMAGE CUSTOM_DOMAINS_ENABLED &&
+   docker compose run --rm --no-deps app npm run db:migrate &&
+   docker compose run --rm --no-deps app node --input-type=module -e '
+     import { createDb, createPool } from "@hourmere/db"
+     import { invalidateRestoredBookingDomains } from "@hourmere/db/booking-domains"
+     const db = createDb(createPool(process.env.DATABASE_URL))
+     try {
+       await db.transaction().execute(invalidateRestoredBookingDomains)
+     } catch {
+       process.exitCode = 1
+     } finally {
+       await db.destroy()
+     }'
+   ```
+
+4. Require exit 0. Confirm no pending, verified or active names and no
+   issuance leases remain. Proofs, TLS observations and cleanup receipts
+   are invalidated. Quarantine deadlines and quotas survive. Reconcile
+   post-backup holds, ownership, policy, orders and certificate storage.
+   Start main only after replay and reconciliation. Before re-enabling
+   domains, repeat offline cleanup and require each owner to verify afresh
+   before serving their page.
+
+### Roll back to main only
+
+1. Block customer traffic. Keep `CUSTOM_DOMAINS_TARGET` set while the
+   catch-all is present. Set `CUSTOM_DOMAINS_ENABLED=false` on every role
+   and run `unset COMPOSE_FILE CUSTOM_DOMAINS_ENABLED && ./scripts/compose-up.sh -d --wait`.
+   Verify main bookings, main share links, disabled discovery, refused
+   approvals and no custom page or redirect even with cached TLS.
+2. Run `docker compose stop handshake` to release the ports. Remove only
+   `:docker-compose.custom-domains.yml` from the private `COMPOSE_FILE`
+   selection. Drop any drill-only references to `handshake`, keeping the
+   test proxy isolated. Retain the project identity, HTTPS proxy, worker and volumes.
+   Run `./scripts/compose-up.sh -d --wait` again to restore the original
+   `Caddyfile`. Expect a brief interruption. Verify main health and sign-in,
+   a main booking and denial of old aliases after a cold start.
+3. Keep control of the DNS target and deny stale CNAMEs. Preserve the ACME
+   account and keys. The kill switch preserves claims. Reconcile outstanding
+   retirements and cleanup before a new opt-in.
+
+### 自定义预约域名运维
+
+自定义域名默认关闭。请先清除可能覆盖项目私有 `.env` 的环境变量。运维方明确批准上线前，生产环境保持 `CUSTOM_DOMAINS_ENABLED=false`，
+继续使用原来的 `Caddyfile`。开关影响整个实例。自托管无需套餐，保留署名。
+**清理证书时主站也要停机**，请提前安排维护窗口。
+
+演练请使用单独的 Compose 项目、全新卷、模拟数据、私有 DNS 和测试收件箱。
+最后追加演练覆盖文件，在 `proxy` 和选用的 `handshake` 下设 `ports: !reset []`，所有网络设为内部网络，
+客户端放在测试网络内，阻断外部连接。默认配置会向 Let's Encrypt 申请客户域名证书。
+**启动前**在隔离副本的 `Caddyfile.custom-domains` 中为主站和客户域名都改用模拟 ACME
+服务，回退用的 `Caddyfile` 也须改用测试签发方。
+如使用 Caddy 内置 CA，在主站块加入 `tls internal`，将客户域名块的 `issuer acme …`
+替换为 `issuer internal`，保留 `on_demand`。仅在演练客户端和 Web 进程中信任测试 CA，
+保留证书链及主机名校验。启动后仅复制上述根证书公钥文件，在演练专用覆盖文件中
+以只读方式挂载到 `app` 并将 `NODE_EXTRA_CA_CERTS` 设为容器内路径，重建应用后再连接域名。
+
+1. 关闭开关，备份数据库及入口状态，完成迁移，检查主站健康、预约及后台任务。
+   运行 `all`，或同时运行 `web` 和 `worker`。各角色须使用相同版本、`BETTER_AUTH_SECRET`、
+   主站地址和域名策略。主站保留不带端口和路径的 HTTPS `PUBLIC_URL`，
+   另设自有入口主机名 `CUSTOM_DOMAINS_TARGET`，只用 A 记录直指公网 IPv4 地址，
+   删除过期的 AAAA 和别名。检查 CAA 是否允许签发及 TCP 80/443 是否可达。
+   主站、入口及已配置的邮件域名自动保留。将其他运维域名加入 `CUSTOM_DOMAINS_RESERVED_ZONES`。
+   在 Web 和后台进程中统一配置两个独立的验证型递归 DNS 服务器
+   `CUSTOM_DOMAINS_RESOLVERS` 及入口全部公网 IPv4 地址 `CUSTOM_DOMAINS_INGRESS_IPS`，用逗号分隔。
+   两台解析器的结果都必须与地址清单完全一致。演练只在隔离网络内模拟这些应答。
+   入口和客户主机名须符合公网格式且分属不同的可注册域名，不能使用 `.test` 或 `example.org`。
+2. 在私有 `.env` 的 `COMPOSE_FILE` 结束引号前追加 `:docker-compose.custom-domains.yml`，
+   保留内置 HTTPS 代理、镜像和独立后台进程等已有选项，演练隔离配置始终放在最后。
+   入口网络只允许代理和应用加入。
+   `PROXY_IP`（默认 `172.30.62.2`）是唯一可信代理，也是 443 探测目标。
+   `CUSTOM_DOMAINS_ASK_ADDRESS`（默认 `172.30.62.3`）是应用的审批监听地址。
+   更换网段时一并修改两者，选取动态分配范围外的不同空闲地址。
+   公共请求只转发到 `app:3000`，忽略 `APP_UPSTREAM`。禁止公开 9081 和 Caddy 管理接口，跨主机需另配双向 TLS。
+   HAProxy 和 Caddy 另用 `HANDSHAKE_SUBNET`（默认 `172.30.63.0/29`），
+   两个地址分别为 `HANDSHAKE_IP`（默认 `172.30.63.2`）和
+   `HANDSHAKE_CADDY_IP`（默认 `172.30.63.3`），网段冲突时一起修改。核实入口能看到真实客户端 IP。
+3. 排空流量，保持数据库运行。单次运行容器前先停止占用同一固定地址的服务。
+   停止代理和 `handshake`，用上方命令核对服务列表、校验 Caddy 和 HAProxy 配置。
+   校验通过后才在所有角色设置 `CUSTOM_DOMAINS_ENABLED=true` 并一起重建，镜像安装省略 `--build`。
+   主站未使用 HTTPS、入口缺失或与主站相同、DNS 设置缺一项或地址无效都会阻止启动。
+   启用验证时，Web 进程还须配置私有 TLS 审批端口和可信代理。两项 DNS 设置都留空时，
+   只有验证和审批停止，仍可管理域名，已有页面也可能继续服务。需要停用时请关闭总开关。
+4. 检查主站 `/api/health`、`/api/v1/instance` 的 `customDomainsEnabled` 及
+   `booking-domain-verifier-v1` 的运行情况。按[连接指南](/docs/custom-domain-setup)
+   添加受控子域名，私下核对两台解析器的 TXT 和直连 CNAME 应答。覆盖文件选用
+   `Caddyfile.custom-domains`，其中 `tls { on_demand }` 启用按需签发，签发前先调用私有审批接口。
+   保留严格的 SNI 校验和日志脱敏。Web 进程对固定代理发起握手，核对证书链、准确域名和有效期后才能激活。
+   禁用第三方 Cookie 后分别通过主站和自定义域名预约，测试两种嵌入方式、其他空间的活动
+   （应返回 404）、伪造转发头、DNS 丢失和冷启动。只有获准的预约路径可通过 GET 或 HEAD
+   从 HTTP 跳转至 HTTPS，跳转时丢弃查询参数。SNI 与 Host 不匹配时请求应失败，
+   两个站点均无法访问 `/internal/tls/ask`。开放使用前演练退役、恢复和回退。
+
+**配额和熔断。** 仅 HAProxy 对外开放 TCP 80/443，禁用 QUIC。客户域名每 IP 并发上限 20，
+每 10 秒最多 60 次，全局并发上限 512。每秒超过 200 次后，至最后一次超限后 10 秒内
+拒绝连接，主站单独计量。多副本须另设共享限额。每个私有审批监听器允许 8 个并发查询，
+限时 500 毫秒。分别统计通过（204）、拒绝（403）、限流（429）和不可用（503）。
+连续 5 次不可用后，Web 进程暂停审批和新签发 30 秒，再试探一次。
+
+每个空间每 24 小时最多申请 5 次证明，含轮换。刷新状态不会触发 DNS 检查。
+首次签发尝试每账户每 3 小时最多 100 次，每个可注册域名每 7 天最多 20 次，
+每个主机名每小时最多 2 次，失败仍计数。加载现有证书和续期另计。
+单独监控签发方的实际订单和授权失败，接近限额时暂停接入并遵守 `Retry-After`。
+保留原 ACME 账户和存储。
+
+**告警。** 外部监控仅采集汇总计数和耗时。日志和指标中不得记录客户域名、证明、
+网址、请求头或跳转目标。
+
+- 验证任务每分钟最多检查 20 条，成功后约每 6 小时复查。积压持续增长或 24 小时租约
+  即将到期时告警，检查任务调度、TXT 传播、CNAME 扁平化和残留 AAAA。结果不确定时不会续租。
+- 持续限流、审批延迟、503、反复熔断或出现 `ERROR booking-domain-tls: queue unavailable`
+  时检查来源 IP、数据库、私网连通性及签发额度。大面积失败时回退。
+- 活跃证书距上次探测 23 小时后需复查。启动时及每 12 小时检查到期时间。
+  将 `WARN booking-domain-tls`（14 天内到期）转给运维，`ERROR booking-domain-tls`
+  （7 天内到期或已过期）立即通知值班人员。检查续期、CAA、端口和持久化存储。
+
+**退役和滥用处置。** 先分享主站链接再断开。证书仍在缓存且两台解析器复核通过时，
+原预约页才可能经 HTTPS 跳至主站，最长 24 小时。检查新链接指向主站且冷握手失败。
+疑似转让或滥用时立即在入口封锁对应主机名，排空旧进程。在各角色及维护环境的
+`CUSTOM_DOMAINS_HELD_NAMES` 中加入完整主机名，以逗号分隔，统一重启。
+在备份之外保存最新封锁名单，通过主站通知已验证的所有者，限制审计证据的访问。
+人工复核后才能解除封锁，再要求所有者重新证明控制权。
+
+跳转窗口结束后及隔离满七天后各执行一次[离线清理](https://github.com/hourmere/hourmere/blob/main/docs/custom-domain-cleanup.md)，
+检查积压和迟到的证书。遇到滥用、删除或 DNS 失效应尽快清理。排空流量，停止 `handshake`、
+所有代理、应用、后台任务及其他写入进程，仅保留数据库。确认正确的数据卷后先执行 `dry-run`，
+再执行 `offline`。工具仅支持随附的 Caddy 2.11 文件存储及单域名生产版 Let's Encrypt 证书。
+遇到其他签发方（含测试证书）或拒绝清理时请停止并排查。重启后确认旧域名冷握手失败，
+主站及其他活跃域名正常。
+
+**启动前恢复。** 备份两个 Caddy 配置和 `haproxy.custom-domains.cfg`，加密备份
+`caddy-data` 和 `caddy-config`。按[备份和恢复](#back-up-and-restore)操作，
+保持总开关关闭，选用单主站代理，所有入口、应用和任务进程离线。保留原密钥、主站地址和
+最新封锁名单，数据库与任务队列一起恢复。使用包含至少 0221 迁移和当前重放代码的版本。
+先[核对并重放删除排除清单](#replay-deletion-exclusions)，有记录时重放两次，两次核验数均须
+与最新清单一致。重放会作废全部域名的旧审批。记录缺失、意外为空或执行失败时保持离线。
+**仅当独立核实确无排除记录时**，才按上方英文恢复步骤第 3 步，在迁移后直接调用
+`invalidateRestoredBookingDomains`。要求退出码为 0，确认没有待验证、已验证、活跃域名
+或签发租约。旧证明、TLS 观测和清理回执失效，隔离期限与配额保留。核对备份后的封锁、
+所有权、策略、订单及证书存储，再只启动主站。再次启用前重新离线清理，域名须重新验证才能使用。
+
+**回退到主站。** 封锁客户域名流量，保留 `CUSTOM_DOMAINS_TARGET`，在所有角色设置
+`CUSTOM_DOMAINS_ENABLED=false`，执行 `unset COMPOSE_FILE CUSTOM_DOMAINS_ENABLED && ./scripts/compose-up.sh -d --wait`。
+确认主站可预约，新链接使用主站，实例开关关闭，审批被拒绝，缓存证书也不能提供页面或跳转。
+运行 `docker compose stop handshake` 释放端口，仅从 `COMPOSE_FILE` 移除自定义域名覆盖文件，
+演练配置也要去掉对 `handshake` 的引用，继续隔离测试代理。
+保留项目、代理、后台进程和数据卷。再运行 `./scripts/compose-up.sh -d --wait`，代理会短暂重启。
+核实主站健康、登录及预约，冷启动后旧域名不可用。继续控制入口目标并拒绝遗留 CNAME。
+关闭开关会保留申请，重新启用前应核对退役和清理任务。
+
 ## Migrate an existing installation to Caddy
 
 Take a full backup using your current configuration first. Update to the reviewed source
@@ -411,10 +753,9 @@ To disable note writes and omit even previously saved notes from outgoing follow
 set `FOLLOW_UP_HOST_NOTES_ENABLED=false` in the deployment's private `.env` or process
 environment. Built-in follow-up mail still sends, and stored notes are retained.
 
-Hourmere Cloud must explicitly use `FOLLOW_UP_HOST_NOTES_ENABLED=false` before exposing
-notification writes to tenants, and keep it disabled until reviewed host eligibility,
-recipient consent and complaint controls are implemented. Existing mail-volume limits do
-not provide those controls. Set the same value on every web and worker process, including
+Cloud startup requires `FOLLOW_UP_HOST_NOTES_ENABLED=false` even when the separate
+workflow email pilot is enabled. On self-hosted installations the notes setting also
+controls custom workflow email text. Set the same value on every web and worker process, including
 the combined `all` role, and recreate all affected processes together. The bundled Compose
 worker inherits it from the app; supply it to both roles in a custom deployment. See the
 [configuration reference](/docs/configuration#email-and-registration) and
@@ -618,6 +959,11 @@ volumes. Store the backup outside the checkout:
   backup_dir="$HOME/hourmere-backups/$(date -u +%Y%m%dT%H%M%SZ)" &&
   mkdir -p "$backup_dir" &&
   compose_services=$(docker compose config --services) &&
+  if printf '%s\n' "$compose_services" | grep -qx handshake; then
+    docker compose stop handshake &&
+    install -m 600 Caddyfile.custom-domains "$backup_dir/Caddyfile.custom-domains" &&
+    install -m 600 haproxy.custom-domains.cfg "$backup_dir/haproxy.custom-domains.cfg"
+  fi &&
   if printf '%s\n' "$compose_services" | grep -qx worker; then
     docker compose stop worker
   fi &&
@@ -635,13 +981,14 @@ volumes. Store the backup outside the checkout:
 
 The chained commands stop on failure, and the subshell leaves your operator shell open.
 The final line prints the backup directory after a successful restart. Check that the
-backup succeeded before continuing. For plain mode, stop only `app` and
-omit the two proxy-copy commands. A dump exports one database, not cluster roles. Keep
+backup succeeded before continuing. In plain mode, keep the separate worker
+stop above. Replace `docker compose stop app proxy` with `docker compose stop app`
+and omit both proxy-copy commands. A dump exports one database, not cluster roles. Keep
 successful copies encrypted off-host, set a retention schedule (for example, seven daily
 and four weekly copies), monitor backup failures and periodically test a restore. PostgreSQL
 volumes are persistent storage, not a backup.
 
-If backup fails after stopping the app, proxy or worker and before the final restart,
+If backup fails after stopping the app, proxy, handshake listener or worker and before the final restart,
 those services remain stopped. A failed restart may leave some services unhealthy.
 Inspect the failed command and partial backup, fix the cause, then resume the existing
 deployment from its checkout:
@@ -660,13 +1007,29 @@ and select a **new, unused** project name so Compose creates a fresh database vo
 `hourmere-restore` below is an example. Keep the original deployment running and start only
 the restore project's database. Before even this database-only start, choose a free ingress
 subnet and change all three proxy network settings: Compose can create the declared
-networks even when only `db` is targeted. The example below uses `172.30.63.0/28`; confirm
-that it does not overlap any host, Docker or VPN network before using it:
+networks even when only `db` is targeted. The example below uses `172.30.64.0/28`; confirm
+that it does not overlap any host, Docker or VPN network before using it.
+This avoids the default custom-domain handoff network. Recheck the reserved
+approval address and the handoff subnet before any future opt-in.
+
+Prepare the commands **before running the block**. The rewrite drops custom
+overlays. Adjust its `END` line to include your private recovery overlay after
+the selected files. In plain mode remove `:docker-compose.proxy.yml` there,
+omit the proxy network settings and select a free host port. Use a private
+parent directory. A checkout created under `umask 077` can leave the image’s
+unprivileged user unable to read source files. The clone and checkout below use `022`
+only for public source. Keep secrets and backups private.
+
+中文：非代理模式备份也要先停止独立的 `worker`，再停止 `app`。恢复前先修改下方
+命令，使用全新的项目名和卷。在 `END` 行重新追加私有恢复配置，非代理模式还要
+移除代理配置并选择空闲端口。避免与原入口和握手网段冲突，重新启用前核对审批地址。
+请在私有父目录中操作，仅检出公开源码时使用
+`umask 022`，以免镜像内的非特权用户无法读取源码。密钥和备份仍须限制访问。
 
 ```sh
-git clone https://github.com/hourmere/hourmere.git hourmere-restore
+(umask 022 && git clone https://github.com/hourmere/hourmere.git hourmere-restore)
 cd hourmere-restore
-git checkout --detach "$(cat "$backup_dir/commit")"
+(umask 022 && git checkout --detach "$(cat "$backup_dir/commit")")
 install -m 600 "$backup_dir/Caddyfile" Caddyfile
 install -m 600 "$backup_dir/.env" .env
 umask 077
@@ -678,25 +1041,35 @@ awk '
     if (selection ~ /[=:"\047]docker-compose\.worker\.yml([:"\047[:space:]]|$)/)
       worker = ":docker-compose.worker.yml"
   }
-  !/^(COMPOSE_PROJECT_NAME|COMPOSE_FILE|APP_IMAGE|PROXY_SUBNET|PROXY_IP|PROXY_DYNAMIC_RANGE|DATABASE_URL)=/ { print }
+  !/^(COMPOSE_PROJECT_NAME|COMPOSE_FILE|APP_IMAGE|PROXY_SUBNET|PROXY_IP|PROXY_DYNAMIC_RANGE|DATABASE_URL|CUSTOM_DOMAINS_ENABLED)=/ { print }
   END { print "COMPOSE_FILE=docker-compose.yml:docker-compose.proxy.yml" worker }
 ' .env > "$env_update"
 cat >> "$env_update" <<'EOF'
 COMPOSE_PROJECT_NAME=hourmere-restore
+CUSTOM_DOMAINS_ENABLED=false
 APP_IMAGE=hourmere:restore
-PROXY_SUBNET=172.30.63.0/28
-PROXY_IP=172.30.63.2
-PROXY_DYNAMIC_RANGE=172.30.63.8/29
+PROXY_SUBNET=172.30.64.0/28
+PROXY_IP=172.30.64.2
+PROXY_DYNAMIC_RANGE=172.30.64.8/29
 EOF
 chmod 600 "$env_update"
 mv "$env_update" .env
-unset COMPOSE_FILE
+unset COMPOSE_FILE COMPOSE_PROJECT_NAME APP_IMAGE CUSTOM_DOMAINS_ENABLED
 docker compose up -d --wait db
 docker compose exec -T db \
   pg_restore -U hourmere -d hourmere --exit-on-error --single-transaction < "$backup_dir/hourmere.dump"
 docker compose exec -T db \
   psql -U hourmere -d hourmere -Atc 'SELECT count(*) FROM auth."user";'
 ```
+
+**Before starting any app or worker**, follow [Replay deletion exclusions](#replay-deletion-exclusions) below after checking the restored Compose selection.
+If custom domains have ever been enabled, also [invalidate restored domain
+state](#restore-domain-state-before-startup), even with no exclusions.
+Restore the current holds from a separate inventory. Keep the main-only selection
+and the switch off. Check both saved custom proxy files before a future opt-in.
+
+恢复曾启用自定义域名的实例时，启动前还须[作废旧审批](#restore-domain-state-before-startup)，
+即使没有删除排除记录也要处理。另行恢复最新封锁名单，保留单主站配置及关闭的总开关。
 
 Restore the saved host `Caddyfile` before creating the proxy so operator customizations are
 preserved; the `/config` volume does not contain this bind-mounted source file. For older
@@ -723,7 +1096,7 @@ command:
 
 ```sh
 (
-  unset COMPOSE_FILE &&
+  unset COMPOSE_FILE COMPOSE_PROJECT_NAME APP_IMAGE CUSTOM_DOMAINS_ENABLED &&
   compose_services=$(docker compose config --services) &&
   { printf '%s\n' "$compose_services" | grep -qx worker ||
     { echo "Worker service is missing; check COMPOSE_FILE before continuing."; exit 1; }; } &&
@@ -740,14 +1113,111 @@ workers for a drill until SMTP, provider credentials and outbound webhooks
 have been isolated: restored queued jobs can otherwise send duplicate messages or modify
 real calendars. Never restore over a running app, and never delete a production `db-data`
 volume as an upgrade or troubleshooting step.
+After isolating the drill, verify deletion replay as described below.
 
 For actual recovery, take the old deployment offline before reusing its hostname/ports.
-Use the backed-up secrets and revision with the new persisted deployment settings above;
-do not overwrite the prepared `.env` again. Restore the database as above, then create the
-proxy container and copy its saved state into the new volumes before starting it:
+Use the backed-up secrets and revision with the new persisted deployment settings above.
+Do not overwrite the prepared `.env` again. Restore the database as above and complete
+the replay checks before restarting services.
+
+### Replay deletion exclusions
+
+For purge alerts, emergency commands and the backup expiry drill on both deployments,
+see the [deletion operator guide](https://github.com/hourmere/hourmere/blob/main/docs/deletion-operator.md).
+
+**Keep the site, ingress and all job runners offline.** If deletion has ever been
+enabled, verify the current exclusion inventory independently of the restored
+dump. A backup taken before a request can contain both the account and queued
+work. Restore PostgreSQL and its pg-boss queues together. Never replace the
+inventory with one from the date of the backup. Reconcile requests and
+cancellations since the snapshot separately. Pending requests may have no
+exclusion yet. Keep services offline if any change is unaccounted for.
+
+Before rollout, provision a durable shared directory outside database backups
+and deployment checkouts. Restrict it to the service UID (mode 0700). Mount
+the same directory read-write on each worker and the offline recovery container
+using a private Compose overlay. Set `DELETION_EXCLUSION_DIRECTORY` to its
+absolute container path. Include the overlay again after restoring Compose
+settings. The filesystem must support hard links and durable file and directory
+sync. Each encrypted `.excluded` file has a private receipt as its name. Protect
+the directory, its separate disaster-recovery replica and the receipt inventory.
+Keep the original `BETTER_AUTH_SECRET` and `PUBLIC_URL` available for replay.
+Verify key and inventory recovery before any secret rotation.
+
+Compare the files with the independently secured list of issued exclusions.
+Investigate any discrepancy, unreadable entry or unexpected empty inventory
+before proceeding. With entries present, use a reviewed server image containing
+migration 0217 or later and the deployment's deletion-enabled configuration.
+For a drill, use a private copy of the current inventory. Mount it read-write
+on `app` as well as any separate `worker`. The one-off replay runs as `app`
+even when that service normally only serves the web UI. Keep the original
+`PUBLIC_URL` for replay and choose a free host `PORT` in plain mode.
+
+From the isolated checkout, use a private terminal with no exported deployment
+settings overriding its `.env`. For source installs, run
+`unset COMPOSE_FILE COMPOSE_PROJECT_NAME APP_IMAGE CUSTOM_DOMAINS_ENABLED && docker compose build app`
+first. Check that only the database and isolated test infrastructure are
+running. Stop if the build, migration or replay fails.
 
 ```sh
-unset COMPOSE_FILE
+unset COMPOSE_FILE COMPOSE_PROJECT_NAME APP_IMAGE CUSTOM_DOMAINS_ENABLED &&
+docker compose run --rm --no-deps app npm run db:migrate &&
+docker compose run --rm --no-deps app node apps/server/src/deletion-replay-cli.ts
+```
+
+Enter each exact receipt at the hidden prompt. The command checks the whole
+selection before applying it, processes teams first and rechecks the restored
+data and queues without sending mail. Require exit 0 and a verified count equal
+to the inventory. If a restored lease is still live, wait for expiry and retry.
+On any failure keep services offline. Resolve missing keys, recover a consistent
+snapshot or follow approved ownership and SCIM detach procedures before retrying.
+Never edit request clocks or force completion. Check remaining payment obligations
+and provider outcomes separately before reopening. Replayed cancellations can
+reconstruct a refund with a different provider key. The command places affected
+requested refunds in the failed state for manual reconciliation. Verify the
+merchant, original charge and refund history before any further payment action.
+
+Repeat replay before restarting services. Require the same verified count
+and check that deleted accounts, teams, bookings and their queued jobs are
+absent. In a drill, keep an unrelated booking and a due notification as a
+control. After the checks pass, start the isolated services and confirm that
+only the control reaches the test inbox.
+
+A pre-request dump has no record of later cancellation deliveries. Replay
+reconstructs the cancellations without sending mail. `inspect` can count
+these unconfirmed deliveries in `failedCancellationNotices`. Check the
+original delivery records before considering any resend.
+
+中文：恢复时保持网站、入口和所有任务进程离线。演练使用最新排除清单的私有副本，
+与独立保存的回执逐项核对。待处理的请求可能还没有排除记录，须另行核对备份后
+的所有请求和撤销操作。无法核实时保持离线。将目录以读写方式挂载到 `app` 和独立的
+`worker`，重放命令使用 `app`。保留原来的密钥和 `PUBLIC_URL`，非代理模式另选
+空闲的宿主机端口。在隔离目录中确认 shell 环境没有覆盖恢复项目的 `.env`。
+源码部署先清除`COMPOSE_FILE`、`COMPOSE_PROJECT_NAME` 和 `APP_IMAGE`，再运行 `docker compose build app`。
+迁移成功后才可重放，在隐藏提示中逐个输入完整回执。任一步骤失败均不得启动服务。
+
+重放两次，确认两次退出码均为 0，核验数量均与清单相符，已删除的账户、团队、
+预约及关联任务均不存在。演练时保留一笔无关预约和已到期的通知，启动隔离服务后
+确认测试邮箱只收到对照邮件。删除请求前的备份缺少后续投递记录，重放只重建取消
+操作，不发邮件。`failedCancellationNotices` 可能包含这些无法确认的投递，
+请先核对原始投递记录，避免重复发送。
+
+Keep the existing rotation (seven daily and four weekly copies on Cloud).
+Inventory actual dump, snapshot, replica, archive and point-in-time recovery
+ages. Confirm each affected copy expires within 720 hours of live completion
+and no later than 1,440 hours after the original request. Escalate any overrun.
+Only after verifying the last affected copy is gone, remove that receipt's
+exclusion from the restricted inventory and replicas. Verify these ages, live
+purge timing and an offline restore drill on Cloud and self-hosted deployments
+before enabling deletion. Keep the feature off until acceptance is complete.
+
+### Restart after verification
+
+After verification, create the proxy container and copy its saved state into the
+new volumes before starting it.
+
+```sh
+unset COMPOSE_FILE COMPOSE_PROJECT_NAME APP_IMAGE CUSTOM_DOMAINS_ENABLED
 docker compose build
 docker compose create proxy
 docker compose cp "$backup_dir/caddy-data/." proxy:/data
@@ -920,7 +1390,7 @@ upgrade rebuilds/recreates any separate worker. If starting from a pre-1.0 check
 [its migration notes](#upgrading-from-a-pre-10-checkout) before either sequence.
 
 Use `./scripts/compose-up.sh` in the commands below. Each invocation computes a fresh
-SHA-256 of the root `Caddyfile` and supplies it to the proxy's Compose label. If the
+SHA-256 of the selected file (normally the root `Caddyfile`) and supplies it to the proxy's Compose label. If the
 content changed, Compose recreates the proxy and its single-file bind mount points at the
 current file, whether Git replaced it or an operator edited it in place. The proxy has a
 brief restart during that recreation; unchanged content does not restart it. Other
@@ -952,6 +1422,23 @@ side by side once scoped keys exist:** old code treats scoped keys as full acces
 Follow backup/restore for rollback; do not simply restart an old binary against scoped
 keys or rewrite them to `full`. See [API keys](/docs/api-keys#upgrade-safely).
 
+### Upgrading existing booking widgets
+
+Keep `EMBED_ALLOWED_ORIGINS` as it is. Self-hosted installations and Cloud spaces
+without a plan keep the same allowed websites and framing headers. No space setup or
+snippet changes are needed. Each approved widget response still names just its parent
+origin in CSP `frame-ancestors`. Ordinary booking pages still refuse framing.
+
+Before assigning a Cloud plan, record which sites need each booking link. A space
+with no saved list starts with embedding blocked, even on Free. After assignment,
+a verified owner or admin can [allow those sites](/docs/embedding#allow-websites-for-a-cloud-space)
+under **Settings → Booking embeds**. Check each widget on its parent site.
+
+中文：升级时保留原有的 `EMBED_ALLOWED_ORIGINS`。自托管实例和未分配套餐的云端空间
+沿用原来的来源列表和嵌入安全响应头，无需重新设置或更换嵌入代码。首次分配云端套餐
+（包括 Free）前，请记下每个预约链接所需的网站。空间列表默认为空，禁止嵌入。
+分配后由已验证的所有者或管理员在“设置 → 嵌入预约页面”中添加来源，并逐站验证。
+
 ### Check legacy series booking addresses
 
 Before upgrading, check whether a personal profile uses the handle `series` and has an
@@ -965,6 +1452,19 @@ Upgrades with `RECURRING_BOOKINGS_ENABLED` unset or empty use the release defaul
 `false`. Existing Compose installations can keep their private `.env`; freshly generated
 files include an empty setting. See [recurring bookings for self-hosters](/docs/recurring-bookings#self-hosters)
 for operating the admission switch.
+
+### Drain calendar replies before migration 0223
+
+If you have enabled reply processing, pause forwarding and let workers finish pending
+replies before upgrading. Stop all old web and worker processes. Start every role with
+the same settings. Pending mail from before migration 0223 has no enablement generation,
+so new workers discard it without recording replies or notifying hosts. Starting any
+role with processing disabled also revokes the current generation. Re-enabling starts a
+new one and cannot recover that queued mail.
+
+如果已开启日历回复处理，升级至迁移 0223 前请暂停转发，等待后台处理完待处理邮件。
+停止全部旧版 Web 和后台进程，再以相同配置启动所有角色。旧版邮件没有启用代次，升级后
+不会写入回复或通知主持人。任一角色以关闭状态启动也会撤销当前代次，重新启用无法恢复旧代次的排队邮件。
 
 ### Disable calendar reply ingress for migration 0214
 
@@ -1335,7 +1835,9 @@ Hourmere sends invitations with `RSVP=FALSE` and has no automatic two-way calend
 Gmail can still offer Yes/No/Maybe and send replies to the pinned calendar organizer,
 normally `MAIL_FROM` for new bookings. Older bookings keep their original organizer, which may be
 the host's mailbox. Reply-To controls ordinary email replies, not calendar responses.
-Declining in a calendar neither cancels the booking nor automatically notifies its host.
+Declining in a calendar never cancels the booking. Automatic reply processing is off by
+default. Only eligible new bookings on a [configured test instance](#stage-a-cloudflare-email-worker)
+can show [RSVP status and notify current hosts](/docs/notifications#email-headers-mime-and-replies).
 
 Keep `MAIL_FROM` monitored. Archive incoming calendar replies, identify the booking and
 contact the actual host manually. Ordinary replies from invitees and guests of collective
@@ -1368,16 +1870,65 @@ forwarding everything to every host exposes other bookings. Use monitored manual
 instead. Forwarding lets a person read the reply; it does not sync attendance into their
 calendar or make them the organizer.
 
+### Stage a Cloudflare Email Worker
+
+Hourmere Cloud reserves `hourmere.app` for calendar replies. Self-hosters can use a dedicated
+domain they control. Keep `CALENDAR_REPLIES_ENABLED=false` in production and retain the
+manual procedure above. Use only controlled test accounts for staging.
+
+1. Configure SMTP and the [calendar reply settings](/docs/configuration#email-and-registration) on the test
+   instance. Set `CALENDAR_REPLY_DOMAIN` to the receiving domain. Confirm that the receiver
+   supplies a trustworthy topmost `Authentication-Results` header before setting
+   `CALENDAR_REPLY_TRUSTED_AUTHSERV_ID`.
+2. From the checkout, run `cd tools/calendar-reply-email-worker` and `npm ci --ignore-scripts`.
+   Authenticate Wrangler to your Cloudflare account. Set `HOURMERE_INGRESS_URL` under
+   `vars` in `wrangler.jsonc` to the final HTTPS endpoint on your test server, for example
+   `https://hourmere.example.com/api/inbound/calendar-replies`.
+3. Run `npx wrangler secret put CALENDAR_REPLY_INGRESS_SECRET` and enter the test server’s
+   current ingress secret at the prompt. Run `npx wrangler deploy` for the default forward
+   mode. Enable replies only on the prepared test instance. A disabled endpoint returns
+   `404` and the Worker drops the delivery. A missing or malformed HTTPS URL or secret
+   causes a temporary failure so the sender can retry. A validly formatted secret that
+   differs from the server’s causes a `401` and the Worker drops the delivery.
+4. Enable Cloudflare Email Routing on the dedicated domain and review its DNS changes.
+   Set the catch-all action to **Send to a Worker** and choose `hourmere-calendar-replies`.
+   A catch-all includes unrelated mail. To narrow the rule, enable subaddressing and
+   route `rsvp` instead. Check that the envelope retains the complete `+token`, including
+   when the visible To header differs.
+
+For controlled sample collection before forwarding, follow the
+[Phase A capture instructions](https://github.com/hourmere/hourmere/blob/main/docs/calendar-replies.md#reference-cloudflare-email-worker).
+Use a separate capture Worker, a private R2 bucket with seven-day expiration and an
+independent encryption key. Capture never sends mail to the app.
+
+中文：Hourmere Cloud 的日历回复专用域是 `hourmere.app`。自托管请使用自己的专用域，
+生产环境保持关闭。按上述步骤在测试实例配置收件域和可信认证来源，安装 Worker 依赖，
+填写完整 HTTPS 入口地址，通过 Wrangler 密钥提示输入与服务器一致的签名密钥并部署。
+地址或密钥缺失、格式错误时，Worker 会抛出临时错误，供发件方重试。若密钥格式正确但与
+服务器不一致，服务器会返回 `401`，Worker 会丢弃邮件。
+在 Email Routing 中将全收规则或启用子地址的 `rsvp` 规则指向转发 Worker，核对信封中的
+`+token` 完整保留。全收规则也会接收无关邮件。采样时请改用独立的采样 Worker 和密钥，
+并为私有 R2 桶设置 7 天自动删除规则。
+
 ## Public attribution
 
 The application image built from this repository keeps a small “Powered by Hourmere” link
 on public booking pages and a “Create your own booking link” link on booking confirmations,
-including embedded pages. Self-hosted and hosted instances both retain these links; there
-is no setting to hide them. `HOSTED_SIGNUP_URL` configures their hosted service destination
+including embedded pages. Self-hosted installations always show these links.
+`HOSTED_SIGNUP_URL` configures their hosted service destination
 and defaults to `https://hourmere.com`, independently of your instance's `PUBLIC_URL`. Set
 the hosted sign-up page URL when available. The links send no booking details or tracking
-parameters, and suppress the referrer. Removing attribution may become an
-enterprise-license entitlement later; it is outside the current configuration.
+parameters, and suppress the referrer.
+
+Cloud hides the footer mark on booking pages and widgets only when the
+[space that owns the page](/docs/branding) has Pro or Team with attribution removal.
+The mark stays visible for Free and unassigned spaces and when the entitlement
+cannot be read. There is no toggle. Signup and legal links, other pages and emails
+stay unchanged.
+
+中文：自托管、云端 Free 和未分配套餐的空间始终保留“由 Hourmere 提供支持”。
+只有预约所属的云端 Pro 或 Team 空间获得移除署名权益后，预约页和嵌入页才会自动隐藏
+页脚署名。读取失败时保留署名。没有手动开关，注册链接、法律链接、其他页面和邮件均不变。
 
 ## SMS reminders
 

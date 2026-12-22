@@ -44,6 +44,8 @@ import {
   ConferencesPage,
   ConnectedAppsPage,
   CreateTeamPage,
+  DeletionPreviewPage,
+  DeletionStatusPage,
   DepartureHandoffOfferPage,
   EditRoutingFormPage,
   EmbeddedBookingPage,
@@ -101,6 +103,7 @@ export const appRoutes = createRoutesFromElements(
     <Route element={<SessionLayout />} handle={{ surface: 'admin' }}>
       <Route path="/oauth/authorize" element={<McpAuthorizePage />} />
       <Route path="/oauth/consent" element={<McpAuthorizePage />} />
+      <Route path={PATHS.accountDeletion} element={<DeletionStatusPage />} />
       <Route path="/sign-in" element={<SignInPage />} />
       {/* Keep the protected invitation entry ahead of the app shell and public booking routes. */}
       <Route path={PATHS.join} element={<AcceptInvitationPage />} />
@@ -137,6 +140,9 @@ export const appRoutes = createRoutesFromElements(
           <Route path="connected-apps" element={<ConnectedAppsPage />} />
           <Route path="api-keys" element={<ApiKeysPage />} />
           <Route path="audit-log" element={<AuditLogPage />} />
+          <Route path={PATHS.deleteAccount} element={<DeletionPreviewPage key="account" />} />
+          <Route path={PATHS.deleteTeam} element={<DeletionPreviewPage key="team" />} />
+          <Route path={PATHS.teamDeletion} element={<DeletionStatusPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path={PATHS.sso} element={<SsoSetupRoute />}>
             {/* The shared setup page selects the pane and keeps the team inventory across routes. */}
@@ -196,14 +202,10 @@ function SsoRecoveryRoute() {
 }
 
 function WorkflowRoute({ view = 'list' }: { view?: 'list' | 'editor' | 'history' }) {
-  const { workflowsEnabled, followUpHostNotesEnabled } = useOutletContext<{
-    workflowsEnabled: boolean | undefined
-    followUpHostNotesEnabled: boolean
-  }>()
+  const { workflowsEnabled } = useOutletContext<AppShellContext>()
   if (workflowsEnabled === undefined) return <PageSkeleton />
   if (!workflowsEnabled) return <AppNotFoundPage />
-  if (view === 'editor')
-    return <WorkflowEditorPage followUpHostNotesEnabled={followUpHostNotesEnabled} />
+  if (view === 'editor') return <WorkflowEditorPage />
   if (view === 'history') return <WorkflowRunHistoryPage />
   return <WorkflowsPage />
 }
@@ -248,7 +250,16 @@ function takeRoutingContinuation(): RoutingContinuation | undefined {
 export function createAppRouter() {
   // Clear the capability before the router snapshots the initial address or renders a page.
   const continuation = takeRoutingContinuation()
-  return createBrowserRouter([{ path: '*', element: <App continuation={continuation} /> }])
+  const initial = window.location
+  const documentAddress = initial.pathname.startsWith('/embed/')
+    ? initial.pathname + initial.search
+    : undefined
+  return createBrowserRouter([
+    {
+      path: '*',
+      element: <App continuation={continuation} embedDocument={documentAddress} />,
+    },
+  ])
 }
 
 function RoutingFormGate({
@@ -317,10 +328,23 @@ function PageDescription() {
  * pages (/{handle}/{slug}). The old top-level addresses (/api-keys, /settings, …) are not
  * kept: they are free for public pages.
  */
-export function App({ continuation }: { continuation?: RoutingContinuation | undefined }) {
+export function App({
+  continuation,
+  embedDocument,
+}: {
+  continuation?: RoutingContinuation | undefined
+  embedDocument?: string | undefined
+}) {
   const { pathname, search, hash } = useLocation()
+  // The current document's frame-ancestors belongs to exactly one booking address.
+  // Re-enter server admission before rendering any destination under a different policy.
+  const reload = embedDocument !== undefined && pathname + search !== embedDocument
+  useLayoutEffect(() => {
+    if (reload) window.location.reload()
+  }, [reload])
   const mailboxProof = useMatch(PATHS.mailboxProof)
   useAdminPwa(mailboxProof ? '/' : pathname)
+  if (reload) return null
   const admin = matchRoutes(appRoutes, pathname)?.some(
     ({ route }) => route.handle?.surface === 'admin',
   )

@@ -12,6 +12,30 @@ must approve publication through the [release workflow](https://github.com/hourm
 
 ### Added
 
+- [Recurring bookings](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/recurring-bookings.md)
+  support 2–12 appointments. `RECURRING_BOOKINGS_ENABLED` defaults to `false`.
+  Turning it off blocks new series and previews. Existing series remain manageable.
+- [Calendar replies](https://github.com/hourmere/hourmere/blob/main/docs/calendar-replies.md)
+  are optional for eligible new invitations. Current hosts can see responses and receive
+  notices for declines and changes. `CALENDAR_REPLIES_ENABLED` defaults off and Cloud v1
+  requires it off. Invitations still use `RSVP=FALSE`. Intake limits bound body reads and queued mail.
+  Disabling processing invalidates queued replies even after re-enabling it.
+- [Account and team deletion](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/account-deletion.md)
+  is off by default (`ACCOUNT_DELETION_ENABLED`). Confirmation in the browser suspends
+  access immediately. Cancel before 28 days have elapsed. The live-data purge deadline
+  is 30 days, and recovery does not restore cancelled meetings.
+- `HOURMERE_DEPLOYMENT` defaults to `self-hosted`, which ignores plans. The opt-in
+  [Cloud profile](https://github.com/hourmere/hourmere/blob/main/docs/cloud-deployment.md)
+  requires a default plan for new spaces. Check the current space's features and limits
+  in the dashboard, REST, MCP or CLI. API keys and MCP OAuth share a per-space budget
+  of 60 requests per minute on Free and 600 on Pro and Team, subject to operator limits.
+  Assigned spaces start with no approved embed origins and can allow sites within the
+  operator's list. Eligible Pro and Team spaces automatically hide the booking page
+  and embed credit.
+- [Custom booking domains](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/custom-domain-setup.md)
+  are off by default (`CUSTOM_DOMAINS_ENABLED=false`) and unavailable in Cloud v1.
+  Self-hosted tests require operator setup and DNS verification.
+
 - Routing forms ask invitees questions and offer a booking or show a message based on
   their answers. Hosts can manage forms, inspect saved answers and include them in
   personal booking exports. Routing is on by default for unset or empty
@@ -85,9 +109,8 @@ must approve publication through the [release workflow](https://github.com/hourm
   client for discovering configuration, finding slots and managing bookings. Optional MCP
   OAuth adds explicit organization consent and revocable connected apps.
 - Independent Google Calendar connections with selected busy-time synchronization and
-  owned-calendar booking writeback. Microsoft Calendar connections support account and
-  calendar-list management; Microsoft busy-time synchronization and event writes are not
-  implemented.
+  owned-calendar booking writeback. Microsoft Calendar connections support busy-time
+  synchronization and booking writeback.
 - Calendar listings in the REST API include an additive, nullable `timeZone` field.
 - The user's own API keys can change their non-credential calendar settings and select
   their own authorized Zoom connection on event types they actually host, subject to the
@@ -114,6 +137,13 @@ must approve publication through the [release workflow](https://github.com/hourm
 
 ### Changed
 
+- Cloud omits reschedule-request notes and cancellation reasons from mail to bookers
+  and guests. Follow-up host notes stay off. The separate custom workflow email pilot
+  (`CLOUD_WORKFLOW_TEMPLATES_ENABLED`) defaults off and requires approval for each
+  Pro or Team space. Only bookers can
+  receive custom messages, with unsubscribe and abuse reporting links. Sender health
+  and abuse signals can suspend custom delivery. Self-hosted mail settings are unchanged.
+
 - During a webhook signing-secret rotation grace period, `Webhook-Signature` may contain
   multiple comma-separated `v1=` entries. Update receivers that require exactly one entry,
   including older n8n and Zapier integrations, before choosing a grace period. REST, MCP and
@@ -129,6 +159,10 @@ must approve publication through the [release workflow](https://github.com/hourm
   alias when present and must retain support for the original code on older servers.
 
 ### Fixed
+
+- Google Calendar stops retrying a removed calendar (`calendar_removed`) while other
+  calendars continue syncing. A selected conflict calendar still blocks availability
+  until deselected or restored by refreshing the list and syncing it again.
 
 - Keep concurrent MCP OAuth organization selection and consent from exhausting the application database connection pool.
 
@@ -157,11 +191,11 @@ must approve publication through the [release workflow](https://github.com/hourm
   responses do not cancel a booking. REQUEST emails put invitee guidance beside the
   cancellation links, direct guests to the booker or host, and give hosts a clear Hourmere
   cancellation instruction. Calendar descriptions contain no management secrets; existing
-  RSVP and calendar identity fields stay unchanged. Operator docs cover monitored replies
-  and forwarding for one fixed host; declines still do not automatically notify hosts.
-- Booking emails now use English or Simplified Chinese for each recipient, including
-  subjects, bodies, dates and calendar summaries/descriptions. Guests follow the booking
-  language; hosts use their profile language. Sign-in emails follow the requesting
+  organizer identities remain pinned. Operators without reply processing can monitor
+  the organizer mailbox or forward responses for one fixed host.
+- Booking emails localize subjects, bodies, dates and calendar summaries/descriptions
+  in English, Simplified Chinese, German, French, Spanish and Brazilian Portuguese.
+  Guests follow the booking language. Hosts use their profile language. Sign-in emails follow the requesting
   interface language. Calendar-decline footers appear on confirmations and reschedules
   only when a REQUEST invitation is included, and never on cancellations.
 - Calendar and conference settings now translate integration errors and provider notices in
@@ -232,7 +266,7 @@ must approve publication through the [release workflow](https://github.com/hourm
   hosts, location and booking rules; per-length overrides are unavailable. Web rescheduling
   keeps the original length; changing it requires REST, MCP or CLI.
 - [Calendar RSVP replies](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/notifications.md#email-headers-mime-and-replies)
-  are not processed; declining in a calendar does not cancel an Hourmere booking.
+  are off by default. Even with processing enabled, declining in a calendar does not cancel an Hourmere booking.
 - PostgreSQL 18+ is required for `uuidv7()`; PgBouncer is unsupported. See
   [database requirements](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/configuration.md#server-and-database)
   and the upgrade notes below.
@@ -259,6 +293,11 @@ schema downgrade is not automatic. Direct source deployments require Node.js 26.
 Hourmere requires PostgreSQL 18+ because migrations use `uuidv7()`; the provided Compose
 stack includes PostgreSQL 18.
 
+- **Drain calendar replies before migration 0223.** If processing is enabled, pause
+  forwarding and let workers finish pending deliveries. Stop all old web and worker
+  processes before upgrading. Earlier receipts lack an enablement generation and
+  cannot be applied after upgrade. Restart all roles with matching settings before
+  resuming forwarding. See the [upgrade procedure](https://github.com/hourmere/hourmere/blob/main/docs/calendar-replies.md#enablement-and-migration-0223).
 - **Membership authorization snapshots (migration 0200).** PostgreSQL writes a snapshot
   on every membership insert or role update, including personal spaces and installations
   with custom roles disabled. Record team creation, member addition and role-change
@@ -323,7 +362,7 @@ stack includes PostgreSQL 18.
   the journal complete. Apply the migration before starting the new version (automatic with
   `AUTO_MIGRATE=true`): without the table, every change the new version records, including
   public bookings, fails with SQLSTATE 42P01, because a failed audit write aborts its
-  change. The journal is recorded but not yet viewable. See the
+  change. For access and retention, see the
   [audit event journal](https://github.com/hourmere/hourmere/blob/main/docs/audit-log.md).
 - **Coordinate the reschedule-request upgrade (migration 0064).** Stop every old web/all
   and worker process before applying the migration, then restart every role with the new
@@ -333,7 +372,7 @@ stack includes PostgreSQL 18.
   stop every old `web`, `all` and `worker` process, including any on other hosts, then
   start all roles with the upgraded code: build → stop app (and any separate worker) → up.
   With Compose, run `docker compose build`, `docker compose stop app`,
-  `docker compose stop worker` if configured, then `docker compose up -d --wait`.
+  `docker compose stop worker` if configured, then `./scripts/compose-up.sh -d --wait`.
   Migration `0040_notification_mail_limits.sql` is schema-compatible with mixed old/new
   processes during the switch: old inserts default to `outcome = 'sent'` and NULL
   `suppression_reason`, and old reads filter `outcome = 'sent'`. Old workers nevertheless
@@ -371,7 +410,7 @@ stack includes PostgreSQL 18.
 - **Coordinate the calendar-email upgrade.** Stop all old web/all/worker processes before
   applying `0038_booking_ical_identity.sql`, including processes on other hosts, then restart
   every role with the new code. This upgrade does not support rolling deployment.
-  Existing roots retain their original host/conference organizer and UID; new roots pin
+  Existing roots retain their original organizer and UID. By default, new roots pin
   the sending mailbox from `MAIL_FROM`. Previously changed/deleted organizer identities
   without a saved snapshot cannot be recovered. Keep `MAIL_FROM` stable for future updates;
   a changed sender is declared with SENT-BY, which some clients ignore. `MAIL_FROM` must be
@@ -382,8 +421,9 @@ stack includes PostgreSQL 18.
   account: Gmail may treat it as a Google organizer (unconfirmed). The sending mailbox must
   receive mail, because calendar RSVP replies go to it; a no-reply address that rejects mail
   bounces them.
-  Invitee calendar replies are not requested or processed; monitor/forward the sending
-  mailbox for unsolicited responses. Human email replies reach the host via Reply-To.
+  By default, monitor the sending mailbox for unsolicited responses. Enabling reply
+  processing uses dedicated organizer aliases for eligible new bookings only. Keep
+  existing mailboxes and routes working for earlier invitations.
   Calendar declines do not cancel bookings. Some clients show only the calendar card;
   open the original confirmation body to access management links. See
   [calendar invitations](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/notifications.md#calendar-invitations).
@@ -427,7 +467,7 @@ stack includes PostgreSQL 18.
 - **Stop every old role before a column drop.** Migration 0037 is the first column drop;
   old app and worker binaries still write its removed `retry_conference` flag. Stop all
   old web/all/worker processes before the new app or a manual migration runs, including
-  separately managed workers. Single-container `docker compose up -d --build` already
+  separately managed workers. Single-container `./scripts/compose-up.sh -d --build --wait` already
   stops the old app before starting its replacement; separate workers need an explicit
   stop. Restart every role on the upgraded code. Future removals use two phases: release N
   stops writing the column, and release N+1 drops it. Column drops (with or without the
@@ -515,7 +555,7 @@ stack includes PostgreSQL 18.
 - **Optional integrations and attribution need explicit configuration.** Embedding stays
   disabled until `EMBED_ALLOWED_ORIGINS` lists exact allowed origins. Booking webhooks
   default off (`WEBHOOKS_ENABLED=false`) and do not backfill past booking changes when
-  enabled. Public booking and confirmation pages retain Hourmere attribution; set
+  enabled. Self-hosted booking and confirmation pages retain Hourmere attribution. Set
   `HOSTED_SIGNUP_URL` to the desired hosted sign-up destination (default
   `https://hourmere.com`), separately from the instance's `PUBLIC_URL`.
 - **Inspect terminal delivery failures after upgrading.** Conference notification

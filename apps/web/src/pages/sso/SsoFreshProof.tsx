@@ -23,8 +23,10 @@ export function SsoFreshProof({
   onMailboxStatusChange,
   title = 'Confirm your identity before changing SSO settings.',
   headingLevel = 2,
+  action = 'Continue',
 }: {
-  organizationId: string
+  organizationId: string | null
+  action?: 'Continue' | 'Confirm team deletion' | 'Cancel team deletion'
   challenge: SsoProofChallenge
   stepUpProviders: { id: string; displayName: string }[]
   busy: boolean
@@ -131,7 +133,7 @@ export function SsoFreshProof({
     }
   }
 
-  const headers = { 'X-Expected-Organization-Id': organizationId }
+  const headers = organizationId ? { 'X-Expected-Organization-Id': organizationId } : {}
   const sendEmail = () =>
     request(async (signal) => {
       const { status } = await unwrap(
@@ -250,7 +252,11 @@ export function SsoFreshProof({
                     </a>
                   </p>
                   <p className="hint">
-                    {t('After signing in, return to this tab and select Continue.')}
+                    {t(
+                      action === 'Continue'
+                        ? 'After signing in, return to this tab and select Continue.'
+                        : 'Return here after signing in to confirm the action.',
+                    )}
                   </p>
                 </>
               )}
@@ -313,14 +319,18 @@ export function SsoFreshProof({
         <button
           ref={continueButton}
           type="button"
-          className="button button-primary"
+          className={
+            action === 'Confirm team deletion'
+              ? 'button button-danger button-wrap'
+              : 'button button-primary button-wrap'
+          }
           disabled={disabled || expired || !canRetry}
           onClick={() => {
             setSubmittedChallenge(challenge)
             onRetry()
           }}
         >
-          {t('Continue')}
+          {t(action)}
         </button>
         <button type="button" className="button" disabled={busy} onClick={onCancel}>
           {t('Cancel')}

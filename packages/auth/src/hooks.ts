@@ -1,3 +1,4 @@
+import type { EntitlementPlan } from '@hourmere/core/entitlements'
 import type { Db } from '@hourmere/db'
 import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
 import { type AuthMiddlewareContext, apiKeyCredentialBoundary, apiKeyRules } from './api-keys.ts'
@@ -128,6 +129,7 @@ export function beforeHook(
   ssoCapabilities = ssoHardOff,
   teamSso = nativeTeamSso(db, ssoCapabilities).before,
   scimResourcesEnabled = false,
+  cloudDefaultPlan?: EntitlementPlan,
 ) {
   return createAuthMiddleware(async (ctx) => {
     apiKeyCredentialBoundary(ctx)
@@ -159,7 +161,7 @@ export function beforeHook(
       ssoCapabilities,
     )
     if (invitation) return invitation
-    await organizationContext(ctx, db, scimResourcesEnabled)
+    await organizationContext(ctx, db, scimResourcesEnabled, cloudDefaultPlan)
     const cancellation = await invitationCancellationRules(ctx, db, ssoCapabilities)
     if (cancellation) return cancellation
     await teamRolePolicy(ctx)
@@ -177,7 +179,7 @@ export function beforeHook(
       (scoped?.context && { context: scoped.context }) ??
       defaultMagicLinkErrorRedirect(ctx) ??
       displayNameRules(ctx) ??
-      apiKeyRules(ctx, db, scimResourcesEnabled)
+      apiKeyRules(ctx, db, scimResourcesEnabled, cloudDefaultPlan)
     )
   })
 }

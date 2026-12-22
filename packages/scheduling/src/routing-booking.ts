@@ -4,6 +4,7 @@ import { sql } from 'kysely'
 import { findOneTimeEventType } from './availability.ts'
 import type { ServiceContext } from './context.ts'
 import { DomainError } from './errors.ts'
+import { publicAdmission } from './event-admission.ts'
 import { resolvedBookingHosts } from './hosts.ts'
 import { isUuid, jsonb } from './internal.ts'
 import { InvalidStoredQuestionsError } from './questions.ts'
@@ -186,6 +187,9 @@ export async function findRoutingBookingReceipt(
     .where('r.token_hash', '=', tokenDigest)
     .where('r.consumed_booking_id', 'is', null)
     .where('r.expires_at', '>', routingReceiptCheckedAt(ctx.receiptNow))
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='organization' AND subject_id=f.organization_id::text)`,
+    )
     .where('f.enabled', '=', true)
     .where('f.archived_at', 'is', null)
     .executeTakeFirst()
@@ -234,6 +238,8 @@ export async function lockRoutingBookingReceipt(db: Db, claim: RoutingBookingCla
     .forShare()
     .executeTakeFirst()
   if (!form) throw routedBookingUnavailable()
+  if ((await publicAdmission(db, receipt.organizationId, true, 'routing.forms')) === false)
+    throw routedBookingUnavailable()
 
   const locked = await db
     .selectFrom('routing_receipts')

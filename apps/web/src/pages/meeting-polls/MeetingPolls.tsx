@@ -6,6 +6,7 @@ import { RequestError } from '../../api/errors.ts'
 import { EmptyState } from '../../components/EmptyState.tsx'
 import { PageHeader } from '../../components/PageHeader.tsx'
 import { PageSkeleton } from '../../components/PageSkeleton.tsx'
+import { EntitlementHint, useEntitlementDenied } from '../../EntitlementHint.tsx'
 import { zoned } from '../../format.ts'
 import { useLoad, usePageTitle } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
@@ -58,6 +59,7 @@ function MeetingPollListPage({
   next: (cursor: string) => void
 }) {
   const { formatLocale, t } = useI18n()
+  const denied = useEntitlementDenied(['booking.polls'])
   const { clock } = useAdminTimePreferences()
   const load = useCallback(
     async (signal: AbortSignal): Promise<Schemas['MeetingPollHostPage'] | 'forbidden'> => {
@@ -101,11 +103,14 @@ function MeetingPollListPage({
   const { data, nextAfter } = state.data
   return (
     <>
-      <div className="form-actions">
-        <Link className="button button-primary" to={PATHS.newMeetingPoll}>
-          {t('Create meeting poll')}
-        </Link>
-      </div>
+      <EntitlementHint keys={['booking.polls']} />
+      {!denied && (
+        <div className="form-actions">
+          <Link className="button button-primary" to={PATHS.newMeetingPoll}>
+            {t('Create meeting poll')}
+          </Link>
+        </div>
+      )}
       {data.length ? (
         <ul className="card-list plain-list meeting-poll-list">
           {data.map((poll) => {

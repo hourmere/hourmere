@@ -28,6 +28,10 @@ export const PATHS = {
   apiKeys: `${APP_BASE}/api-keys`,
   auditLog: `${APP_BASE}/audit-log`,
   settings: `${APP_BASE}/settings`,
+  deleteAccount: '/app/settings/delete-account',
+  deleteTeam: '/app/settings/delete-team',
+  accountDeletion: '/app/deletion/account',
+  teamDeletion: '/app/deletion/team',
   sso: '/app/settings/sso',
   ssoDomainSettings: '/app/settings/sso/domains',
   ssoRecovery: '/app/settings/sso/recovery',
@@ -48,16 +52,14 @@ export const meetingPollPath = (id: string, organizationId: string) =>
 export const routingFormPath = (id: string, organizationId: string) =>
   `${PATHS.routingForms}/${encodeURIComponent(id)}?${new URLSearchParams({ organizationId })}`
 
-/** The public booking page of a personal event type, as a full URL to share. */
-export const publicPageUrl = (handle: string, slug: string) =>
-  `${window.location.origin}/${encodeURIComponent(handle)}/${encodeURIComponent(slug)}`
+/** Personal and team booking paths are independent of the sharing origin. */
+export const publicPagePath = (handle: string, slug: string) =>
+  `/${encodeURIComponent(handle)}/${encodeURIComponent(slug)}`
 
 /** A team directory and its booking pages use the exact-case team slug. */
 export const publicTeamHomePath = (teamSlug: string) => `/team/${encodeURIComponent(teamSlug)}`
 export const publicTeamEventPath = (teamSlug: string, slug: string) =>
   `${publicTeamHomePath(teamSlug)}/${encodeURIComponent(slug)}`
-export const publicTeamPageUrl = (teamSlug: string, slug: string) =>
-  `${window.location.origin}${publicTeamEventPath(teamSlug, slug)}`
 
 export const TEAM_LINK_SLUG_HINT =
   'Choose a non-reserved team slug of 1–64 ASCII letters, digits or hyphens. Start and end with a letter or digit. New slugs are saved in lowercase.'

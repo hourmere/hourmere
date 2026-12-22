@@ -21,6 +21,8 @@
     "cli:pack-smoke": "node tools/cli/scripts/pack-smoke.ts",
     "mcp:registry:validate": "node scripts/validate-mcp-registry.ts",
     "dev": "node scripts/dev.ts",
+    "deletion": "node apps/server/src/deletion-operator-cli.ts",
+    "deletion:replay": "node apps/server/src/deletion-replay-cli.ts",
     "db:up": "docker compose -p hourmere-dev -f docker-compose.dev.yml up -d --wait",
     "db:down": "docker compose -p hourmere-dev -f docker-compose.dev.yml down",
     "db:cleanup-tests": "node --env-file-if-exists=.env scripts/cleanup-test-databases.ts",
@@ -55,6 +57,9 @@
   "overrides": {
     "postcss-nested": {
       "postcss-selector-parser": "7.1.6"
+    },
+    "svgo": {
+      "css-what": "8.1.0"
     }
   }
 }

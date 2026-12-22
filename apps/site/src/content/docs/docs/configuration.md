@@ -48,15 +48,29 @@ includes PostgreSQL 18.
 | `PGPASSWORD` | Unset | PostgreSQL client password when absent from the URL. Compose sets it from `POSTGRES_PASSWORD`; do not percent-encode this separate value. |
 | `PORT` | `3000` | Direct-server TCP port (`0`–`65535`). `0` lets the OS choose a port and requires an explicit `PUBLIC_URL`; links always use that configured external origin. In plain Compose, `.env` `PORT` changes the loopback host port; the container still listens on `3000`. The HTTPS override removes that host mapping, so `PORT` has no effect there. |
 | `PUBLIC_URL` | `http://localhost:<PORT>` | External HTTP(S) origin, with no path/query. Hourmere must be served at the root of its own host name (no path prefix) in every deployment. Use HTTPS publicly. Plain Compose defaults to `http://localhost:3000` independently of its host port setting. Bundled Caddy requires an HTTPS hostname origin without a port. |
-| `HOSTED_SIGNUP_URL` | `https://hourmere.com` | Hosted service destination for public attribution and confirmation links. Set the hosted sign-up page URL when available; HTTP(S), no credentials, query or fragment. Independent of this instance’s `PUBLIC_URL`; attribution cannot be disabled. |
+| `HOURMERE_DEPLOYMENT` | `self-hosted` | Leave unset, empty or `self-hosted` on your own instance. Only Hourmere Cloud uses `cloud`, which validates the Cloud profile at startup and assigns plans when spaces are created. Assigned spaces share a [request budget](/docs/api-conventions#organization-limits) across API keys and MCP OAuth consents. Billing remains inactive. |
+| `CLOUD_DEFAULT_PLAN` | Unset | Required in Cloud. Choose `free`, `pro` or `team` for new personal and team spaces. Ignored on self-hosted instances. Existing spaces keep their current policy. |
+| `HOSTED_SIGNUP_URL` | `https://hourmere.com` | Hosted service destination for public attribution and confirmation links. Set the hosted sign-up page URL when available; HTTP(S), no credentials, query or fragment. Independent of this instance’s `PUBLIC_URL`. Self-hosted installations always show attribution. |
 | `PRIVACY_POLICY_URL` | Unset | This instance operator's privacy policy. Absolute HTTP(S) URL, at most 2048 characters, without credentials, whitespace or control characters. Empty hides the privacy link. |
 | `TERMS_URL` | Unset | This instance operator's terms. Same URL rules as `PRIVACY_POLICY_URL`. Empty hides the terms link. |
 | `BETTER_AUTH_SECRET` | Required | At least 32 non-whitespace random characters. Signs sessions, protects sign-in tokens and derives the recipient mail-accounting HMAC key. Changing it signs people out, resets recipient mail counters and clears all waitlist entries (including contact details and pending work); instance counts remain. Retained poll voters or mailbox counters block startup with a replacement secret. See [meeting poll backup and recovery](/docs/self-hosting#meeting-poll-credentials-and-recovery). |
 | `AUTO_MIGRATE` | `true` | Apply SQL/job migrations on startup. `false` requires manual migrations first; startup still needs database access. Forwarded by the default Compose file with a default of `true`. |
 | `WEB_DIST` | Unset | Built SPA directory. Not forwarded by the default Compose file: Docker sets `/app/apps/web/dist`; development uses Vite instead. |
-| `EMBED_ALLOWED_ORIGINS` | Unset | Up to 32 comma-separated exact HTTPS website origins permitted to embed public booking pages. Empty disables embedding; no wildcards or paths. Loopback HTTP is accepted for local development. The app's own origin also requires an explicit entry. This list is not secret: every signed-in account can read it, including any newly registered account when `SIGNUP=open`. Do not include hostnames you need to keep private. See [embed configuration visibility](/docs/embedding#copy-from-the-editor) for the endpoint and UI. |
+| `EMBED_ALLOWED_ORIGINS` | Unset | Up to 32 comma-separated exact HTTPS website origins permitted to embed public booking pages. Empty disables embedding; no wildcards or paths. Loopback HTTP is accepted for local development. The app's own origin also requires an explicit entry. Assigned Cloud spaces must also approve each website. Their lists start empty. Other spaces expose the full list to signed-in accounts, including newly registered accounts when `SIGNUP=open`. Do not include hostnames you need to keep private. See [embed configuration visibility](/docs/embedding#copy-from-the-editor) for the endpoint and UI. |
+| `CUSTOM_DOMAINS_ENABLED` | `false` | Enables booking hostname management, private TLS approval and routing for active names. Requires HTTPS `PUBLIC_URL` and a target on web and worker. Keep off in production. See the [isolated rehearsal](/docs/self-hosting#custom-booking-domains). |
+| `CUSTOM_DOMAINS_RESOLVERS` | Unset | Two independent validating recursive DNS server IPs, comma-separated. Leave this and the ingress list empty to disable verification and private TLS approval. |
+| `CUSTOM_DOMAINS_INGRESS_IPS` | Unset | Complete comma-separated list of public target addresses as seen by both resolvers. Use IPv4 A records only with bundled Caddy. |
+| `CUSTOM_DOMAINS_ASK_ADDRESS` | Unset | Required on `web` and `all` with verification enabled. Bind the approval listener to one private or loopback IP. Not forwarded by the default Compose file. The custom-domain overlay reserves this IP for the app on ingress (default `172.30.62.3`). |
+| `CUSTOM_DOMAINS_ASK_PORT` | `9081` | Private approval port. Must differ from the main listener port. Never publish it. Not forwarded by the default Compose file. The custom-domain overlay fixes it at `9081`. |
+| `CUSTOM_DOMAINS_PROXY_IP` | Unset | Required on `web` and `all` with verification enabled. One exact private or loopback IP for both the trusted proxy peer and the TLS probe destination on port 443. Startup fails if `TRUSTED_PROXIES` does not trust this IP. Not forwarded by the default Compose file. The custom-domain overlay sets it from `PROXY_IP`. |
+| `CUSTOM_DOMAINS_HELD_NAMES` | Unset | Comma-separated exact customer subdomains under abuse review, e.g. `meet.customer.org`. Keep identical on web, worker and offline cleanup. Restart all processes together. Holds stop approvals, serving, redirects and reuse before listeners open. Removal requires operator review and fresh proof. |
+| `HANDSHAKE_SUBNET`, `HANDSHAKE_IP`, `HANDSHAKE_CADDY_IP` | `172.30.63.0/29`, `172.30.63.2`, `172.30.63.3` | Not forwarded by the default Compose file. Isolated TCP network, HAProxy source and Caddy destination. Change all three together to avoid overlap. Keep Caddy unpublished. |
+| `CUSTOM_DOMAINS_TARGET` | Unset | Operator-controlled public ingress hostname distinct from the main hostname. Use a bare ASCII name without a trailing dot, scheme, port or path. |
+| `CUSTOM_DOMAINS_RESERVED_ZONES` | Unset | Comma-separated public DNS zones under operator control, including admin domains. The main, ingress and configured mail domains are already reserved. Claims are excluded across each registrable domain. |
 | `TEAM_PUBLIC_HOME_ORGANIZATION_IDS` | Unset | Up to 256 comma-separated organization UUIDs to enable [team home catalogues](/docs/team-public-home). Empty keeps every team home off. Surrounding whitespace and empty entries are ignored, including a trailing comma. Case is normalized. Invalid nonempty entries fail startup. Compose forwards this setting. |
-| `TEAM_OWNERSHIP_TRANSFER_ENABLED` | `false` | Set `true` to enable the browser-only [team ownership transfer](/docs/api-conventions#team-ownership-transfer) in team member settings. Unset or empty uses the default. Other nonempty values fail startup. Compose forwards this setting. |
+| `ACCOUNT_DELETION_ENABLED` | `false` | Keep [account deletion](/docs/api-conventions#account-deletion) and [team deletion](/docs/api-conventions#team-deletion) off until account, team, purge and recovery UI acceptance is complete. This switch also controls the irreversible purge and deadline workers. For isolated testing, use `true` on both app and worker with working mail delivery. Recreate both services together. Turning this off stops recovery and purge without lifting suspensions or extending deadlines. |
+| `DELETION_EXCLUSION_DIRECTORY` | Unset | Absolute path inside the container to a persistent, private directory outside database backups. Mount it on every worker and on the recovery container. A missing or insecure mount blocks claims. See [restore exclusions](/docs/self-hosting#replay-deletion-exclusions). |
+| `TEAM_OWNERSHIP_TRANSFER_ENABLED` | `false` | Set `true` to enable the browser-only [team ownership transfer](/docs/api-conventions#team-ownership-transfer) in team member settings. Set the same value on web and any separate worker so the worker can deliver verification emails. Recreate both services after a change. Unset or empty uses the default. Only `true` and `false` are valid nonempty values. The Compose worker inherits this setting from the app. |
 | `ROUTING_FORMS_ENABLED` | `true` | Set `false` and restart the server to turn off [routing forms](/docs/routing-forms). Unset or empty uses the server default. Only `true` and `false` are accepted as nonempty values. Invalid values fail startup. Compose forwards this setting. With the default or explicit `true`, a legacy personal `route` handle keeps routing off and triggers a startup warning. |
 | `RECURRING_BOOKINGS_ENABLED` | `false` | Controls admission of new [recurring bookings](/docs/recurring-bookings). Only `true` and `false` are accepted as nonempty values. Unset and empty values use the server default. Setup leaves it empty in `.env`; Compose forwards it to the app and its inherited worker. Turning it off preserves saved event rules, existing series, management access and scheduled delivery. |
 | `TEAM_BOOKING_BULK_CANCELLATION_ENABLED` | `false` | Enable [bulk cancellation for team bookings](/docs#cancel-multiple-team-bookings) after operator acceptance. Set `true` on the app and on any separate worker, then recreate both services to apply the setting. Compose forwards it to both services. |
@@ -98,11 +112,61 @@ exchanges, refreshes and failed token requests share the token endpoint budget. 
 429 responses carry `X-Retry-After` seconds; the authorization entrance limiter uses
 `Retry-After`.
 
+中文：自定义预约域名默认关闭。生产环境请保持关闭，仅供[隔离演练](/docs/self-hosting#custom-booking-domains)。
+测试时主站须使用 HTTPS，在网页和后台进程中设置相同的 `CUSTOM_DOMAINS_ENABLED`、
+`CUSTOM_DOMAINS_TARGET` 和 `CUSTOM_DOMAINS_RESERVED_ZONES`。入口主机名须与主站不同，
+其他运维域名用逗号分隔。滥用审查期间将准确的子域名（如 `meet.customer.org`）写入
+`CUSTOM_DOMAINS_HELD_NAMES`，多个域名用逗号分隔。Web、后台和离线清理须保持一致。
+统一重启后，监听前即禁止该域名的签发、访问、跳转和复用，解除前须人工复核，解除后须重新验证。
+主站、入口和已配置的邮件域名自动保留。
+将两台独立的验证型递归 DNS 服务器地址填入 `CUSTOM_DOMAINS_RESOLVERS`，
+将入口目标的全部公网地址填入 `CUSTOM_DOMAINS_INGRESS_IPS`，各项用逗号分隔。
+两项均留空时不会验证域名或启动审批。自定义域名覆盖文件将 Web 进程的
+`CUSTOM_DOMAINS_ASK_ADDRESS` 固定在入口网络上（默认 `172.30.62.3`），并用
+`PROXY_IP` 设置唯一可信代理和探测目标 `CUSTOM_DOMAINS_PROXY_IP`。
+启用验证后，若 `TRUSTED_PROXIES` 不信任这个地址，网页进程会拒绝启动。
+`CUSTOM_DOMAINS_ASK_PORT` 在此模式下固定为 9081，禁止公开。
+
+### Booking widgets and footer attribution
+
+Self-hosted installations and Cloud spaces without a plan use `EMBED_ALLOWED_ORIGINS`
+directly, even if a space has a saved list. They have no space editor. On upgrade,
+[existing widgets keep their framing rules](/docs/self-hosting#upgrading-existing-booking-widgets).
+
+For a Cloud space with a plan, the instance list is a ceiling. A verified owner or
+admin replaces the [space’s list](/docs/embedding#allow-websites-for-a-cloud-space)
+in **Settings → Booking embeds**. An empty or missing list blocks all embeds.
+Each new embed request checks the booking owner’s list against current instance
+and operator limits. Removing an origin takes effect as soon as the web process
+loads the new configuration. Clearing the plan restores the instance list.
+Saved entries can apply again after reassignment or when restrictions are lifted.
+If Cloud cannot resolve the booking owner or read its policy, it refuses the embed.
+
+Only Cloud Pro and Team spaces with the [attribution entitlement](/docs/branding)
+automatically hide **Powered by Hourmere** on their booking pages and widgets.
+Self-hosted installations and Free or unassigned spaces keep the mark. It also stays
+visible if the operator disables removal or the decision is pending or unavailable.
+Signup and legal links, other pages and mail are unaffected. `HOSTED_SIGNUP_URL`
+changes the destination only.
+
+中文：自托管实例和未分配套餐的云端空间直接使用 `EMBED_ALLOWED_ORIGINS`，
+忽略空间列表，也没有空间级编辑入口。升级后原有嵌入规则不变。已分配套餐的云端空间
+由已验证的所有者或管理员在“设置 → 嵌入预约页面”中替换列表。未设置或留空均禁止嵌入。
+每次请求都按预约所属空间的列表和当前运维限制检查，实例配置加载后立即生效。
+清除套餐后恢复实例列表，重新分配套餐或解除限制后，保存的来源可能再次生效。
+云端无法确定预约所属空间或读取其策略时，会拒绝嵌入。
+
+只有获得移除署名权益的云端 Pro 和 Team 空间会在预约页和嵌入页自动隐藏页脚署名。
+自托管、Free、未分配套餐、权益受限、加载中或读取失败时均保留署名。
+`HOSTED_SIGNUP_URL` 只改变链接目标。注册链接、法律链接、其他页面和邮件不受权益影响。
+
 ### Private webhook receivers
 
-**Hourmere Cloud MUST NEVER set `WEBHOOK_PRIVATE_TARGETS`.** There is no hosted execution
-mode in this codebase; `HOSTED_SIGNUP_URL` only controls attribution links. Every process
-with a nonempty allowlist prints a startup warning without its values. This setting trusts
+**Hourmere Cloud MUST NEVER set `WEBHOOK_PRIVATE_TARGETS`.** With
+`HOURMERE_DEPLOYMENT=cloud`, startup rejects nonempty `WEBHOOK_PRIVATE_TARGETS`,
+`SSO_PRIVATE_TARGETS` or `CALDAV_PRIVATE_TARGETS`. `HOSTED_SIGNUP_URL` only controls
+attribution links. A self-hosted process with a nonempty webhook allowlist prints a
+startup warning without its values. This setting trusts
 operators to choose the exact internal services an organization administrator may contact.
 
 For example, `n8n:5678,192.168.1.0/24:8080,[fd12:3456::/64]:8443-8444` permits those exact
@@ -192,10 +256,19 @@ the server process trusts. `http://keycloak:8080` is refused even when listed. S
 | `CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS` | Unset | Optional previous adapter signing secret during rotation. Use 32–1024 printable ASCII characters without whitespace and a value different from the current secret. |
 | `CALENDAR_REPLY_TRUSTED_AUTHSERV_ID` | Unset | Identifier used by the trusted receiver in its Authentication-Results header. Required when ingress is enabled. |
 | `CALENDAR_REPLY_MAX_BYTES` | `1048576` | Raw email request limit in bytes. Choose a positive whole number up to 1 MiB. |
+| `CALENDAR_REPLY_MAX_PENDING_ROWS` | `2000` | Maximum pending replies across all replicas. Use a positive integer. |
+| `CALENDAR_REPLY_MAX_PENDING_BYTES` | `134217728` | Maximum pending ciphertext bytes (128 MiB by default). Startup requires at least `4 * ceil(CALENDAR_REPLY_MAX_BYTES / 3) + 1024` bytes for one message including base64, envelope and encryption overhead (1,399,128 bytes at the default raw limit). |
 | `CALENDAR_REPLY_RSVP_TRUE` | `false` | Reserved for future invitation delivery after real-client acceptance. |
 | `BOOKING_MAX_INVITEE_RESCHEDULES` | `5` | Maximum invitee-initiated reschedules across one booking chain, including through old email links. `0` disables invitee rescheduling. Hosts may still reschedule; cancellation remains available. |
 | `SLOT_SNIPPETS_ENABLED` | `false` | Enable the saved-event open-times picker and [agent snippet generation](/docs/open-time-snippets) through REST, MCP and CLI. Available in full to self-hosters. Enable only after public direct-slot booking pages are deployed on this same instance. Generation creates no reservation. |
-| `FOLLOW_UP_HOST_NOTES_ENABLED` | `true` | Permit host-written follow-up notes. `false` rejects notification writes containing notes and omits notes from all outgoing follow-ups, including existing booking snapshots. Set identically on web and worker. Hourmere Cloud must set `false` until reviewed host-text abuse controls are implemented. |
+| `FOLLOW_UP_HOST_NOTES_ENABLED` | `true` | Permit host-written follow-up notes. `false` rejects notification writes containing notes and omits notes from all outgoing follow-ups, including existing booking snapshots. Set identically on web and worker. Cloud startup requires an explicit `false`, even during the workflow email pilot. |
+| `CLOUD_WORKFLOW_TEMPLATES_ENABLED` | `false` | Cloud only. Literal `true` allows approved Pro and Team spaces to edit and preview booker-only workflow email when workflows are enabled. Requires dedicated delivery configuration and positive limits. Keep off pending feedback acceptance. This switch cannot enable host notes. |
+| `CLOUD_HOST_MAIL_POLICY_VERSION` | Unset | Cloud workflow mail policy version. The pilot requires `1`. |
+| `CLOUD_HOST_MAIL_SMTP_URL` | Unset | Dedicated Cloud SMTP transport with separate credentials and no query options. |
+| `CLOUD_HOST_MAIL_FROM` | Unset | Bare mailbox on a separate Cloud sending subdomain. |
+| `CLOUD_HOST_MAIL_AGENT_ID` | Unset | Dedicated Cloud mail provider agent identifier. |
+| `CLOUD_HOST_MAIL_WEBHOOK_SECRET` | Unset | Separate verification secret for signed feedback from the dedicated agent. Keep feedback configured after disabling the pilot. |
+| `CLOUD_HOST_MAIL_PROBE_RECIPIENT` | Unset | Operator-controlled hard-bounce address that accepts plus aliases. Required for the pilot. See [sender checks and emergency stops](https://github.com/hourmere/hourmere/blob/main/docs/cloud-deployment.md#sender-feedback-and-emergency-stops). |
 | `MAIL_RECIPIENT_MAX_PER_HOUR` | `5` | Maximum invitee/guest notification emails sent to the same trimmed, lowercased address in a rolling hour. Host emails are exempt. Also sets the separate app and SCIM invitation recipient caps. Positive integer. |
 | `MAIL_RECIPIENT_MAX_PER_DAY` | `20` | Same per-recipient limits over a rolling 24 hours. Positive integer. |
 | `INVITATION_GLOBAL_RECIPIENT_MULTIPLIER` | `4` | Multiplies the hourly and daily recipient limits to cap app and SCIM invitations to one address across the instance. Whole number from 1 to 2,147,483,647. |
@@ -209,7 +282,7 @@ the server process trusts. `http://keycloak:8080` is refused even when listed. S
 | `WORKFLOWS_ENABLED` | `true` | Set `false` to pause booking workflows. Unset and empty values enable workflows, including on upgrades and on self-hosted instances without a paid plan. Startup rejects any nonempty value other than `true` or `false`. |
 | `WORKFLOW_MAIL_MAX_PER_HOUR` | `20` | Instance-wide workflow email attempts in a rolling hour, only while workflows are enabled. A positive `MAIL_MAX_PER_HOUR` further limits this cap to 20% of the shared budget, rounded down. `0` suppresses all workflow email. |
 | `WORKFLOW_OWNER_MAIL_MAX_PER_HOUR` | `5` | Workflow email attempts per personal owner or team in a rolling hour, only while workflows are enabled. `0` suppresses all workflow email. |
-| `SIGNUP` | `first-user` | `first-user`, `closed` or `open`; existing users can always sign in. |
+| `SIGNUP` | `first-user` | `first-user`, `closed` or `open`; this setting only controls registration. |
 | `SIGNUP_ALLOWED_DOMAINS` | Unset | Comma-separated exact email domains, without `@` or wildcards. These domains may register even with `closed`. List subdomains separately. Invalid with `open`. |
 
 Compose forwards the three workflow settings with empty defaults. Apply the same values to
@@ -218,13 +291,11 @@ after changing them. Set `WORKFLOWS_ENABLED=false` to stop new capture and deliv
 keeping authorized recovery operations available. See the
 [booking workflow operating guide](https://github.com/hourmere/hourmere/blob/main/docs/workflows.md#operating-guide).
 
-For hosted Hourmere Cloud, explicitly set `FOLLOW_UP_HOST_NOTES_ENABLED=false` in the
-deployment environment before exposing notification writes to tenants. Apply the same value
-to every `web`, `worker` and combined `all` process and recreate them together. The bundled
-Compose worker inherits this setting from the app; custom deployments must pass it to both
-roles. The self-hosting default is `true`, and no hostname or attribution setting selects
-a Cloud policy. Keep it disabled until host eligibility, recipient consent and complaint
-controls are reviewed and implemented; the existing mail-volume limits alone are insufficient.
+With `HOURMERE_DEPLOYMENT=cloud`, startup requires `FOLLOW_UP_HOST_NOTES_ENABLED=false`
+even when custom workflow email is enabled. Self-hosted installations default to `true`.
+Apply the same value to every `web`, `worker` and combined `all` process and recreate
+them together. The bundled Compose worker inherits this setting from the app. Custom
+deployments must pass it to both roles.
 See [host-note operations](/docs/self-hosting#follow-up-host-notes).
 
 These mail-volume limits default on, including when Compose passes empty variables. They accept whole
@@ -250,19 +321,57 @@ By default, `MAIL_FROM` is the organizer for new calendar invitations. Avoid a G
 address, or any other address registered as a Google account: Gmail may treat it as a Google
 organizer (unconfirmed). The mailbox must receive mail because calendar RSVP replies go to
 it, independently of the email's Reply-To; a no-reply address that rejects mail bounces those
-replies. `RSVP=FALSE` does not stop Gmail from sending Yes/No/Maybe replies there. Hourmere
-has no automatic two-way calendar sync: a calendar decline does not cancel the booking or
-automatically notify its host. Use Cancel booking in Hourmere or the original email's
+replies. `RSVP=FALSE` does not stop Gmail from sending Yes/No/Maybe replies there. Replies
+to this mailbox do not automatically notify the host. A calendar decline never cancels
+the booking. Use Cancel booking in Hourmere or the original email's
 cancellation link. Keep the mailbox monitored and archive replies for manual host contact;
 see the [calendar-reply runbook](/docs/self-hosting#handle-calendar-replies) for a fixed
 single-host forwarding option and its multi-host limitation.
 
-On a test instance with calendar replies enabled, new eligible bookings use dedicated reply
+Cloud startup rejects enabling either calendar reply flag. On a self-hosted test
+instance with processing enabled, new eligible bookings use dedicated reply
 addresses. Existing bookings keep their organizers. Disabling the setting stops assigning
 new reply addresses. Existing reply organizers still need their receiving domain, valid SMTP
 configuration and the same `BETTER_AUTH_SECRET` so updates and cancellations can reuse them. Rotating the auth secret also makes up to 24 hours of in-flight ingress spool rows unreadable.
 
-在启用日历回复的测试实例中，符合条件的新预订使用专用回复地址。已有预订沿用其组织者地址。关闭此设置后，系统停止分配新的回复地址。为确保改期和取消继续使用原地址，请保留接收域名、有效的 SMTP 配置和原有的 `BETTER_AUTH_SECRET`。
+Cloud 部署开启任一日历回复开关都会导致启动失败。在启用日历回复的自托管测试实例中，符合条件的新预约使用专用回复地址。
+已有预约沿用其组织者地址。关闭此设置后，系统停止分配新的回复地址。为确保改期和取消继续使用原地址，请保留接收域名、有效的 SMTP 配置和原有的 `BETTER_AUTH_SECRET`。
+更换该密钥也会导致过去 24 小时内仍在排队的回复无法解密。
+
+Each web replica limits unverified failures to 120 per minute per IPv4 address or IPv6 /64.
+At that limit, up to 20 further body reads are available per 60 seconds. Verified signatures
+return a read immediately. Exhausting the allowance returns HTTP 429 before reading the body.
+Expired messages no longer count toward either pending limit. New mail that would exceed
+either limit gets HTTP 503 without consuming its delivery ID. Retry both 429 and 503.
+Use the same settings on all web and worker replicas and restart them together.
+Disabling and re-enabling invalidates queued replies. Before migration 0223, pause
+forwarding and drain pending replies. Stop all old workers and web replicas before
+starting the new version. Old receipts lack an enablement generation and
+will be discarded without applying them.
+
+中文：`CALENDAR_REPLY_MAX_PENDING_ROWS` 默认 2000 条，`CALENDAR_REPLY_MAX_PENDING_BYTES`
+默认 134217728 字节（128 MiB），均为正整数。按密文大小计算，包含信封、Base64 和加密开销。
+启动时字节上限不得低于 `4 * ceil(CALENDAR_REPLY_MAX_BYTES / 3) + 1024`，默认原文上限下为
+1,399,128 字节。过期邮件不计入配额。超过任一上限时入口返回 HTTP 503，不占用新投递 ID。
+每个 Web 副本按 IPv4 地址或 IPv6 /64 网段计数，每分钟未通过验证的失败达到 120 次后，
+每 60 秒最多额外读取 20 次正文，验签成功立即归还一次额度。额度耗尽时，入口在读取正文前
+返回 HTTP 429。收到 429 或 503 时，适配器都应重试。
+所有应用和 worker 应使用相同配置并一起重启。
+关闭后重新开启会使排队中的回复失效。升级至迁移 0223 前请暂停转发，处理完待处理的邮件。
+停止所有旧版 worker 和 Web 副本后再启动新版本。旧记录没有启用代次，升级后不会生效。
+
+For the [reference Email Worker](/docs/self-hosting#stage-a-cloudflare-email-worker),
+Hourmere Cloud reserves `hourmere.app`. Self-hosters use their own dedicated
+`CALENDAR_REPLY_DOMAIN`. Keep production at `CALENDAR_REPLIES_ENABLED=false`. Configure
+`MODE` and `HOURMERE_INGRESS_URL` on the Worker. The default `forward` mode needs the
+current `CALENDAR_REPLY_INGRESS_SECRET` as a Worker secret. The separate `capture`
+environment needs a private R2 binding (`CAPTURE_BUCKET`) with seven-day expiration and
+a distinct Worker secret (`CAPTURE_KEY`, 32 random bytes in standard base64).
+
+中文：Hourmere Cloud 使用 `hourmere.app` 专收日历回复，自托管请配置自己的专用域。
+生产环境保持关闭。按 [Worker 部署指南](/docs/self-hosting#stage-a-cloudflare-email-worker)
+在转发 Worker 上配置完整的 HTTPS 地址和当前签名密钥。采样环境使用单独的加密密钥
+和设有 7 天自动删除规则的私有 R2 桶。
 
 For missing mail or spam placement, follow [email troubleshooting](/docs/troubleshooting#sign-in-emails-do-not-arrive-or-go-to-spam).
 

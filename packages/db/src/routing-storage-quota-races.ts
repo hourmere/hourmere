@@ -127,7 +127,16 @@ export async function checkQuotaRace(
 }
 
 // Use the production lockOrganization implementation on the checked-out transaction.
-function shareOrganization(client: pg.PoolClient, organization: string) {
+async function shareOrganization(client: pg.PoolClient, organization: string) {
+  // The historical routing-only schema predates deletion. Keep the production
+  // lock and its projection intact on both borrowed connections.
+  const { rows } = await client.query<{ missing: boolean }>(
+    "SELECT to_regclass('public.deletion_barriers') IS NULL AS missing",
+  )
+  if (rows[0]?.missing)
+    await client.query(
+      'CREATE TEMP TABLE deletion_barriers (scope text, subject_id text) ON COMMIT DROP',
+    )
   return withBorrowedConnection(client, (db) => lockOrganization(db, organization))
 }
 

@@ -39,6 +39,11 @@ const selections = [
   { name: 'proxy worker', file: `${base}:${proxy}:${worker}`, worker: true },
   { name: 'single-quoted worker', file: `'${base}:${proxy}:${worker}'`, worker: true },
   { name: 'double-quoted worker', file: `"${base}:${proxy}:${worker}"`, worker: true },
+  {
+    name: 'custom domains',
+    file: `'${base}:${proxy}:${worker}:docker-compose.custom-domains.yml'`,
+    worker: true,
+  },
   { name: 'worker before proxy', file: `${base}:${worker}:${proxy}`, worker: true },
   { name: 'commented worker', file: `${base} # optional :${worker}`, worker: false },
   { name: 'different worker file', file: `${base}:${worker}.disabled`, worker: false },
@@ -138,11 +143,13 @@ async function executePastedCommands(
   {
     worker: enabled,
     proxy: hasProxy,
+    customDomains = false,
     failCommand = '',
     zshPty = false,
   }: {
     worker: boolean
     proxy: boolean
+    customDomains?: boolean
     failCommand?: string
     zshPty?: boolean
   },
@@ -157,6 +164,10 @@ async function executePastedCommands(
     mkdirSync(bin)
     writeFileSync(join(directory, '.env'), 'synthetic-backup-settings\n')
     writeFileSync(join(directory, 'Caddyfile'), 'synthetic-operator-customization\n')
+    if (customDomains) {
+      writeFileSync(join(directory, 'Caddyfile.custom-domains'), 'synthetic-on-demand')
+      writeFileSync(join(directory, 'haproxy.custom-domains.cfg'), 'synthetic-gate')
+    }
     const log = `printf '%s\\n' "$command" >> "$CALL_LOG"
 `
     const rejectShellOverride = `if [ "\${COMPOSE_FILE+x}" = x ]; then exit 9; fi\n`
@@ -180,7 +191,8 @@ case "$command" in
   'compose cp proxy:/config '*) command='compose cp proxy:/config' ;;
 esac
 ${rejectShellOverride}${log}case "$command" in
-  'compose config --services') printf '%s\\n' app db${hasProxy ? ' proxy' : ''}${enabled ? ' worker' : ''} ;;
+  'compose config --services') printf '%s\\n' app db${hasProxy ? ' proxy' : ''}${enabled ? ' worker' : ''}${customDomains ? ' handshake' : ''} ;;
+  'compose stop handshake') ;;
   'compose exec -T db pg_dump -U hourmere -d hourmere -Fc') printf '%s\\n' synthetic-dump ;;
   'compose pull proxy db'|'compose pull db'|'compose stop app'|'compose stop app worker'|'compose stop worker'|'compose stop app proxy'|'compose up -d --build --wait'|'compose up -d --wait'|'compose up -d --wait app db'|'compose up -d --wait --no-deps worker'|'compose up -d --wait --force-recreate --no-deps proxy'|'compose cp proxy:/data'|'compose cp proxy:/config') ;;
   *) exit 1 ;;
@@ -323,7 +335,11 @@ describe('documented deployment operations', () => {
             : ''
           const preserved =
             "BETTER_AUTH_SECRET='synthetic-preserved-value'\nPOSTGRES_PASSWORD='synthetic-password'\n"
-          writeFileSync(join(directory, '.env'), `${preserved}DATABASE_URL=unused\n${previous}`)
+          const optIn = file?.includes('custom-domains') ? 'CUSTOM_DOMAINS_ENABLED=true\n' : ''
+          writeFileSync(
+            join(directory, '.env'),
+            `${preserved}DATABASE_URL=unused\n${previous}${optIn}`,
+          )
           const result = spawnSync('sh', ['-eu', '-c', update[0]], {
             cwd: directory,
             encoding: 'utf8',
@@ -337,7 +353,11 @@ describe('documented deployment operations', () => {
           expect(text.match(/^COMPOSE_FILE=/gm)).toHaveLength(1)
           expect(text).toContain(`COMPOSE_FILE=${base}:${proxy}${enabled ? `:${worker}` : ''}\n`)
           expect(text).toContain(`APP_IMAGE=hourmere:${index === 1 ? 'restore' : 'local'}\n`)
-          const octet = index === 1 ? 63 : 62
+          if (index === 1)
+            expect(text.match(/^CUSTOM_DOMAINS_ENABLED=.*$/gm)).toEqual([
+              'CUSTOM_DOMAINS_ENABLED=false',
+            ])
+          const octet = index === 1 ? 64 : 62
           expect(text).toContain(`PROXY_SUBNET=172.30.${octet}.0/28\n`)
           expect(text).toContain(`PROXY_IP=172.30.${octet}.2\n`)
           expect(text).toContain(`PROXY_DYNAMIC_RANGE=172.30.${octet}.8/29\n`)
@@ -434,29 +454,50 @@ docker compose up -d --wait --force-recreate --no-deps proxy`)
     'utf8',
   )
 
-  it.each([
-    ['README', readme],
-    ['self-hosting guide', guide],
-    ['configuration guide', configuration],
-    ['releasing guide', releasing],
-  ])('never bypasses the helper for full-stack startup in the %s', (_name, source) => {
-    // Include inline commands (including release-day tables) as well as shell blocks.
-    // Bare mentions without arguments explain the bypass; runnable calls must name
-    // services explicitly. Keep this allowlist narrow so new options need review.
-    const runnableSource = source
+  // Older revisions may lack the helper. Only the staged recovery procedures
+  // tested below start app + db directly before restarting the proxy last.
+  const proxyRecovery = '-d --wait --force-recreate --no-deps proxy'
+  const stagedRecovery = ['-d --wait app db', '-d --wait --no-deps worker', proxyRecovery]
+  function directStarts(source: string) {
+    const runnable = source
+      .replace(/\\\r?\n/g, ' ')
       .replace(/(?:Direct |direct\s+)`docker compose up`(?: bypasses| does not)/g, '')
       .replaceAll('`docker compose up` command runs', '`./scripts/compose-up.sh` command runs')
-    const calls = [...runnableSource.matchAll(/docker compose up([^`\n;&|]*)/g)].map(
+    return [...runnable.matchAll(/\bdocker[ \t]+compose[ \t]+up\b([^`\n;&|]*)/g)].map(
       (match) => match[1]?.trim() ?? '',
     )
-    for (const args of calls) {
-      const services = args.split(/\s+/).filter((arg) => !arg.startsWith('-'))
-      expect(services, `Full-stack startup bypasses compose-up.sh: ${args}`).not.toEqual([])
-      expect(services.every((service) => ['app', 'db', 'worker', 'proxy'].includes(service))).toBe(
-        true,
-      )
-    }
-  })
+  }
+
+  it.each([
+    { name: 'README', source: readme, allowed: [...stagedRecovery, proxyRecovery] },
+    {
+      name: 'self-hosting guide',
+      source: guide,
+      allowed: ['-d --wait db', ...stagedRecovery, proxyRecovery, ...stagedRecovery],
+    },
+    { name: 'configuration guide', source: configuration, allowed: [] },
+    { name: 'releasing guide', source: releasing, allowed: [] },
+    { name: 'CHANGELOG.md', source: changelog, allowed: [] },
+    {
+      name: 'data model',
+      source: readFileSync(new URL('../docs/data-model.md', import.meta.url), 'utf8'),
+      allowed: [],
+    },
+  ])(
+    'never bypasses the helper for full-stack startup or app starts outside recovery in $name',
+    ({ source, allowed }) => {
+      expect(directStarts(source)).toEqual(allowed)
+    },
+  )
+
+  it.each(['app', '-d --wait app', '--build app worker', 'db app', '-d --wait app db'])(
+    'detects direct app startup in inline and shell instructions with %s',
+    (args) => {
+      expect(
+        directStarts(`Run \`docker compose up ${args}\`.\ndocker compose up ${args} && check`),
+      ).toEqual([args, args])
+    },
+  )
 
   it('keeps the image upgrade backup and pending release-day handoff on the helper', () => {
     const upgrade = releasing.split('Before changing the version,')[1]?.split('## ')[0]
@@ -728,6 +769,24 @@ docker compose up -d --wait --force-recreate --no-deps proxy`)
       expect(result.stdout).toContain(`${backupDirectory}\n`)
     },
   )
+
+  it('drains the custom TLS gate and saves both edge configurations before the dump', async () => {
+    const { result, calls } = await executePastedCommands(backupCommands, {
+      worker: true,
+      proxy: true,
+      customDomains: true,
+    })
+    expectInteractiveShells(result, 0)
+    const expected = backupCalls(true)
+    expected.splice(
+      1,
+      0,
+      'compose stop handshake',
+      'install Caddyfile.custom-domains',
+      'install haproxy.custom-domains.cfg',
+    )
+    expect(calls).toEqual(expected)
+  })
 
   it.each(backupCalls(true))(
     'does not resume the stack after backup prerequisite %s fails',
@@ -1020,6 +1079,35 @@ docker compose up -d --wait --force-recreate --no-deps proxy`)
   })
 
   it.each([
+    ['site', guide],
+    ['repository', readFileSync(new URL('../docs/self-hosting.md', import.meta.url), 'utf8')],
+  ])('stops the %s replay procedure if the isolated migration fails', (_, source) => {
+    const commands = source
+      .split('## Replay deletion exclusions')[1]
+      ?.match(/```sh\n([\s\S]*?)\n```/)?.[1]
+    if (!commands) throw new Error('Missing deletion replay commands')
+    // A pasted block must stop even in an interactive shell without errexit.
+    const result = spawnSync(
+      'sh',
+      [
+        '-c',
+        `docker() {
+  printf '%s\\n' "$*"
+  [ -z "$COMPOSE_FILE$COMPOSE_PROJECT_NAME$APP_IMAGE" ] || return 9
+  return 7
+}
+${commands}`,
+      ],
+      {
+        encoding: 'utf8',
+        env: { COMPOSE_FILE: 'live.yml', COMPOSE_PROJECT_NAME: 'live', APP_IMAGE: 'live:latest' },
+      },
+    )
+    expect(result.stdout.trim()).toBe('compose run --rm --no-deps app npm run db:migrate')
+    expect(result.status).toBe(7)
+  })
+
+  it.each([
     {
       name: 'backup failure recovery',
       section: guide.split('If backup fails')[1]?.split('Set `backup_dir`')[0],
@@ -1036,8 +1124,18 @@ docker compose up -d --wait --force-recreate --no-deps proxy`)
       databaseOnly: true,
     },
     {
-      name: 'actual recovery',
+      name: 'offline deletion replay before restart',
       section: guide.split('For actual recovery,')[1]?.split('## Upgrade and roll back')[0],
+      calls: [
+        'compose run --rm --no-deps app npm run db:migrate',
+        'compose run --rm --no-deps app node apps/server/src/deletion-replay-cli.ts',
+      ],
+    },
+    {
+      name: 'actual recovery',
+      section: guide
+        .split('### Restart after verification')[1]
+        ?.split('## Upgrade and roll back')[0],
       calls: [
         'compose build',
         'compose create proxy',
@@ -1050,7 +1148,9 @@ docker compose up -d --wait --force-recreate --no-deps proxy`)
     },
     {
       name: 'actual recovery with separate worker',
-      section: guide.split('For actual recovery,')[1]?.split('## Upgrade and roll back')[0],
+      section: guide
+        .split('### Restart after verification')[1]
+        ?.split('## Upgrade and roll back')[0],
       workerSelected: true,
       calls: [
         'compose build',

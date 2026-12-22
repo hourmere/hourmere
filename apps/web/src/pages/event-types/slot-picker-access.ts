@@ -1,6 +1,8 @@
 import { getActiveOrganizationMember } from '../../api/auth.ts'
 import { api, unwrap } from '../../api/client.ts'
+import { RequestError } from '../../api/errors.ts'
 import { type EventType, loadProfile, type Profile } from '../../api/resources.ts'
+import { entitlementDenied } from '../../EntitlementHint.tsx'
 import type { Me } from '../../session.tsx'
 
 /** Fresh reads only: cached management access may survive a failed background refresh. */
@@ -13,6 +15,8 @@ export async function verifySlotPickerAccess(me: Me, event: EventType, profile: 
   )
     throw new Error('picker_context_changed')
   if (event.organizationId !== current.organization.id) throw new Error('picker_access_denied')
+  if (entitlementDenied(current.organization.entitlements, ['booking.slotSnippets']))
+    throw new RequestError(403, 'entitlement_denied', '')
   if (event.ownerUserId !== null) {
     if (event.ownerUserId !== current.user.id) throw new Error('picker_access_denied')
     const savedProfile = await loadProfile(new AbortController().signal)

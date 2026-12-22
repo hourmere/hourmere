@@ -9,6 +9,7 @@ import { ConfirmAction } from '../components/ConfirmAction.tsx'
 import { EmptyState } from '../components/EmptyState.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { PageSkeleton } from '../components/PageSkeleton.tsx'
+import { EntitlementHint } from '../EntitlementHint.tsx'
 import { useLoad, useMounted, usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import { msg, type UiText } from '../i18n/translate.ts'
@@ -212,6 +213,7 @@ export function ConferencesPage() {
           'Connect your own Zoom account separately from sign-in and calendars. Identity access and automatic meeting permissions are separate choices.',
         )}
       />
+      <EntitlementHint keys={['meetings.zoom']} />
       {state.status === 'ready' && state.data.zoomEnabled && (
         <p className="muted">
           {text(

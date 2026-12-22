@@ -4,6 +4,7 @@ import { stripTypeScriptTypes } from 'node:module'
 import { isIP } from 'node:net'
 import { interfaceLanguage } from '@hourmere/core/language'
 import { createDb, type Db } from '@hourmere/db'
+import { entitlements } from '@hourmere/db/entitlements'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { type KyselyPlugin, sql } from 'kysely'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -26,6 +27,7 @@ function sourceCopy(change: Change): Service {
     source.replace(...change).replace(/^import[\s\S]*?from '[^']+'\n/gm, ''),
   ).replace(/\bexport /g, '')
   const bindings = {
+    entitlements,
     createHash: crypto.createHash,
     createHmac: crypto.createHmac,
     randomBytes: crypto.randomBytes,

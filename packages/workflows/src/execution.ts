@@ -15,6 +15,7 @@ import {
 } from './dispatcher.ts'
 import { attemptWorkflowEmail } from './email-attempt.ts'
 import { workflowExecution } from './hard-off.ts'
+import type { HostMailSender } from './host-mail-delivery.ts'
 import { type WorkflowSettings, workflowsEnabled } from './operator-settings.ts'
 
 interface WorkflowExecutionContext
@@ -24,6 +25,7 @@ interface WorkflowExecutionContext
   followUpHostNotesEnabled: () => boolean
   scimResourcesEnabled?: boolean
   mailer: Mailer
+  hostMail?: HostMailSender | undefined
   captureWebhook(
     trx: Db,
     input: {

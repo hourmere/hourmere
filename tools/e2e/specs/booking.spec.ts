@@ -1,4 +1,119 @@
-import { expect, fillInvitee, pickSlot, test } from '../fixtures.ts'
+import { expect, fillInvitee, pickSlot, test, waitUntilAtRest } from '../fixtures.ts'
+
+test.describe('phone booking actions', () => {
+  test.use({ viewport: { width: 360, height: 780 }, hasTouch: true })
+
+  test('keeps the actions below Email on short screens and through rotation', async ({
+    page,
+    app,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 256 })
+    await page.goto(app.url + app.personalPath)
+    await pickSlot(page, page)
+    const email = page.getByRole('textbox', { name: 'Email', exact: true })
+    const actions = page.locator('.booking-form-actions')
+    const expectInFlow = async () => {
+      await waitUntilAtRest(email)
+      await expect(actions).toHaveCSS('position', 'static')
+      const field = await email.boundingBox()
+      const bar = await actions.boundingBox()
+      if (!field || !bar) throw new Error('Expected visible booking controls')
+      expect(field.y + field.height).toBeLessThanOrEqual(bar.y)
+    }
+    await expectInFlow()
+    await page.setViewportSize({ width: 360, height: 640 })
+    await expectInFlow()
+    await email.dispatchEvent('pointerdown', { pointerType: 'touch', isPrimary: true })
+    await page.setViewportSize({ width: 568, height: 360 })
+    await expectInFlow()
+    await email.dispatchEvent('pointercancel', { pointerType: 'touch', isPrimary: true })
+    await expectInFlow()
+  })
+
+  for (const resize of [false, true]) {
+    test(`the first tap on Email focuses it ${resize ? 'during a visual viewport resize' : 'at rest'}`, {
+      tag: '@cross-engine',
+    }, async ({ page, app }) => {
+      await page.goto(app.url + app.personalPath)
+      await pickSlot(page, page)
+      await expect(page.getByRole('heading', { name: 'Your details' })).toBeFocused()
+
+      const email = page.getByRole('textbox', { name: 'Email', exact: true })
+      const actions = page.locator('.booking-form-actions')
+      const confirm = actions.getByRole('button', { name: 'Confirm booking' })
+      await waitUntilAtRest(email)
+      await expect(actions).toHaveCSS('position', 'static')
+      const viewportHeight = await page.evaluate(
+        () => window.visualViewport?.height ?? window.innerHeight,
+      )
+      const field = await email.boundingBox()
+      const bar = await actions.boundingBox()
+      const button = await confirm.boundingBox()
+      if (!field || !bar || !button) throw new Error('Expected visible booking controls')
+      expect(field.y).toBeGreaterThanOrEqual(0)
+      expect(field.y + field.height).toBeLessThanOrEqual(viewportHeight)
+      expect(field.y + field.height).toBeLessThanOrEqual(bar.y)
+      expect(button.y).toBeGreaterThanOrEqual(bar.y)
+      expect(button.y + button.height).toBeLessThanOrEqual(bar.y + bar.height)
+
+      // Simulate a keyboard resize after pointerdown, before the compatibility
+      // click. A bottom-anchored button would move to the original tap location.
+      const x = field.x + field.width / 2
+      const y = field.y + field.height / 2
+      const hit = await email.evaluateHandle(
+        (input, { x, y, height }) => {
+          const viewport = window.visualViewport
+          if (!viewport) throw new Error('Expected a visual viewport')
+          const state = { afterPointerDown: false, beforeClick: false, submits: 0 }
+          document.addEventListener('submit', () => state.submits++, true)
+          input.addEventListener(
+            'pointerdown',
+            () => {
+              if (height !== null) {
+                Object.defineProperty(viewport, 'height', { configurable: true, value: height })
+                viewport.dispatchEvent(new Event('resize'))
+              }
+              state.afterPointerDown = document.elementFromPoint(x, y) === input
+            },
+            { once: true },
+          )
+          window.addEventListener(
+            'click',
+            (event) => {
+              state.beforeClick =
+                event.target === input && document.elementFromPoint(x, y) === input
+            },
+            { capture: true, once: true },
+          )
+          return state
+        },
+        { x, y, height: resize ? y + bar.height / 2 : null },
+      )
+      // Tap the original coordinates without Playwright scrolling or retrying.
+      await page.touchscreen.tap(x, y)
+      await expect(email).toBeFocused()
+      expect(await hit.jsonValue()).toEqual({
+        afterPointerDown: true,
+        beforeClick: true,
+        submits: 0,
+      })
+      const summary = page.locator('.booking-form .error-summary')
+      await expect(summary).toHaveCount(0)
+      await expect(actions).toHaveCSS('position', 'static')
+
+      if (resize)
+        await page.evaluate(() => {
+          const viewport = window.visualViewport
+          if (!viewport) throw new Error('Expected a visual viewport')
+          Reflect.deleteProperty(viewport, 'height')
+          viewport.dispatchEvent(new Event('resize'))
+        })
+      await confirm.tap()
+      await expect(summary).toBeVisible()
+      expect((await hit.jsonValue()).submits).toBe(1)
+    })
+  }
+})
 
 for (const kind of ['personal', 'team'] as const)
   test(`anonymous ${kind} booking uses the real API without a session`, {

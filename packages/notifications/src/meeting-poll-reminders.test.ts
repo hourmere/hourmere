@@ -188,6 +188,22 @@ describe.skipIf(!serverUrl)('meeting poll deadline reminder mail', () => {
     }
   }
 
+  it('keeps discarded poll mail and future reminders inactive after recovery', async () => {
+    const s = await setup()
+    await s.invite(email())
+    await sql`WITH request AS (
+      INSERT INTO deletion_requests(scope,subject_id,requested_by,state,requested_at,cancel_before,purge_before)
+      VALUES ('account','former-host','former-host','cancelled',now(),now()+interval '672 hours',now()+interval '720 hours')
+      RETURNING generation)
+      INSERT INTO deletion_work(generation,kind,target_id) SELECT generation,'poll_disabled',${s.poll.id} FROM request`.execute(
+      db,
+    )
+    s.setNow(s.due)
+    await s.run()
+    expect(await s.reminders()).toHaveLength(0)
+    expect(s.messages).toHaveLength(0)
+  })
+
   it('schedules exactly at the lead time and delivers a valid invitee credential after one hour at full capacity', async () => {
     const s = await setup()
     const optedOut = email()

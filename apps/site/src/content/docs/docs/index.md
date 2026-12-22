@@ -8,12 +8,16 @@ no stable release yet; the open-source release is planned for **2026-11-30**. Ho
 is an [invitation-only preview](/#faq) with sign-ups closed.
 The website at hourmere.com is separate from your Hourmere instance.
 
+- [Cloud plans](/docs/cloud-plans) covers space limits and how to check which
+  features are available. [云端套餐与空间权益](/docs/cloud-plans#简体中文)
 - [Self-host with Docker Compose](/docs/self-hosting): install, configure email and a proxy,
   split workers, back up and upgrade.
 - [Cal.com / cal.diy import](/docs/calcom-import): preview and apply local-only busy records,
   inspect limits and overlaps, and recover an incomplete selection.
 - [Install the app](/docs/install-app): add Hourmere to your home screen and understand
   its offline notice and privacy boundaries.
+- [Delete an account or team](/docs/account-deletion) covers ownership, export, deadlines
+  and recovery. [删除账户或团队](/docs/account-deletion#中文操作指南)。
 - [Configuration reference](/docs/configuration): environment variables and Compose behavior.
 - [Troubleshooting](/docs/troubleshooting): email delivery, workers, HTTPS, DNS and database
   startup failures.
@@ -43,6 +47,8 @@ The website at hourmere.com is separate from your Hourmere instance.
   booked, from the admin, REST, MCP or CLI.
 - [Share available times in email](/docs/open-time-snippets) covers picking times in the
   dashboard, pasting direct booking links, and generating snippets through REST, MCP or CLI.
+- [Custom booking domains](/docs/custom-domain-setup) explains how to connect a subdomain
+  and check DNS on enabled installations. [自定义预约域名](/docs/custom-domain-setup#简体中文)
 - [REST quickstart](/docs/rest): create an API key and find, book and manage a time slot.
 - [CSV booking export](/docs/booking-export): download a bounded date range for reporting,
   with personal-owner and team-administrator permissions.
@@ -344,8 +350,9 @@ preview.
 - [Requests to choose another time](/docs/request-reschedule) retain the original booking
   until it is moved or cancelled. Expiry keeps it confirmed; imported and group-seat
   bookings do not support requests.
-- [Branding settings](/docs/branding) store a logo and primary colour per space; public
-  booking pages and emails do not apply them yet.
+- [Branding settings](/docs/branding) apply the owning space’s logo and colours to
+  booking pages, embeds and HTML booking emails. Only eligible Cloud Pro and Team
+  spaces hide the booking footer credit.
 - [CSV exports](/docs/booking-export) require a range of at most 366 elapsed days and
   permit one active export per organization. Each process also permits one export per
   user and two exports total by default (`export_user_in_progress` / `export_busy`);
@@ -397,8 +404,8 @@ preview.
   and booking rules; per-length overrides are unavailable. Web rescheduling keeps the
   original length; changing it requires REST, MCP or CLI.
 - [Calendar RSVP replies](/docs/notifications#email-headers-mime-and-replies)
-  are not processed; declining in a calendar does not cancel an Hourmere booking. Use
-  Hourmere's cancellation action; operators must [handle replies manually](/docs/self-hosting#handle-calendar-replies).
+  are off by default. Even when a host can see a reply, declining in a calendar does not cancel an Hourmere booking.
+  Use Hourmere's cancellation action. Operators should [monitor the organizer mailbox](/docs/self-hosting#handle-calendar-replies).
 - [Follow-ups](/docs/reminders-and-follow-ups) use the scheduled end regardless of
   attendance. Invitees cannot stop them after the meeting starts; cancel in Hourmere
   before the start. Mail limits can permanently suppress a message.

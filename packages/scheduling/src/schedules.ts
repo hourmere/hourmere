@@ -11,6 +11,7 @@ import {
 } from '@hourmere/core'
 import type { InterfaceLanguage } from '@hourmere/core/language'
 import type { Db, Json } from '@hourmere/db'
+import { admission } from '@hourmere/db/entitlements'
 import { sql } from 'kysely'
 import {
   type CatalogPage,
@@ -122,6 +123,7 @@ export async function saveScheduleAvailability(
         'Make another schedule the default instead',
       )
     }
+    await admission(trx, ctx.principal.organization.id)
     if (isDefault === true && !current.schedule.isDefault) {
       await unsetDefault(trx, ctx.principal.user.id)
     }
@@ -193,6 +195,9 @@ export async function listSchedules(ctx: ServiceContext): Promise<Schedule[]> {
     .selectFrom('schedules')
     .selectAll()
     .where('user_id', '=', ctx.principal.user.id)
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='account' AND subject_id=schedules.user_id::text)`,
+    )
     .orderBy('id')
     .execute()
   return rows.map(toSchedule)
@@ -214,6 +219,9 @@ export async function listScheduleCatalog(
     .selectFrom('schedules')
     .select(['id', 'name', 'time_zone', 'is_default'])
     .where('user_id', '=', ctx.principal.user.id)
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='account' AND subject_id=schedules.user_id::text)`,
+    )
   if (after !== undefined) query = query.where('id', '>', after)
   const rows = await query
     .orderBy('id')
@@ -243,6 +251,7 @@ export async function createSchedule(ctx: ServiceContext, input: ScheduleInput):
       .where('user_id', '=', userId)
       .where('is_default', '=', true)
       .executeTakeFirst()
+    await admission(trx, ctx.principal.organization.id)
     if (hasDefault && isDefault) await unsetDefault(trx, userId)
     return trx
       .insertInto('schedules')
@@ -300,6 +309,7 @@ export async function confirmDefaultSchedule(
         'Choose an existing schedule as your default in Availability',
       )
     }
+    await admission(trx, ctx.principal.organization.id)
     const weeklyHours: WeeklyHours = {
       monday: [{ start: '09:00', end: '17:00' }],
       tuesday: [{ start: '09:00', end: '17:00' }],
@@ -350,6 +360,7 @@ export async function updateSchedule(
       )
     }
     const makeDefault = isDefault === true && !current.is_default
+    await admission(trx, ctx.principal.organization.id)
     if (makeDefault) await unsetDefault(trx, userId)
     if (!makeDefault && Object.keys(changes).length === 0) return current
     return trx
@@ -446,6 +457,7 @@ export async function putScheduleOverride(
         throw new DomainError('invalid', 'too_many_overrides')
       }
     }
+    await admission(trx, ctx.principal.organization.id)
     const row = await trx
       .insertInto('schedule_overrides')
       .values({ schedule_id: schedule.id, date: day, intervals: hours })
@@ -494,6 +506,9 @@ async function ownSchedule(db: Db, ctx: ServiceContext, id: string) {
     .selectAll()
     .where('id', '=', id)
     .where('user_id', '=', ctx.principal.user.id)
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='account' AND subject_id=schedules.user_id::text)`,
+    )
     .executeTakeFirst()
   if (!row) throw notFound()
   return row
@@ -508,6 +523,21 @@ async function lockSchedulesOf(trx: Db, userId: string) {
   await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`hourmere.schedules:${userId}`}, 0))`.execute(
     trx,
   )
+  await trx
+    .selectFrom('auth.user')
+    .select('id')
+    .where('id', '=', userId)
+    .forKeyShare()
+    .executeTakeFirst()
+  if (
+    await trx
+      .selectFrom('deletion_barriers')
+      .select('subject_id')
+      .where('scope', '=', 'account')
+      .where('subject_id', '=', userId)
+      .executeTakeFirst()
+  )
+    throw notFound()
 }
 
 async function unsetDefault(trx: Db, userId: string) {

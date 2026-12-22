@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Db } from '@hourmere/db'
+import { optionalAdmission } from '@hourmere/db/entitlements'
 import { latestBookingId } from '@hourmere/scheduling/booking-chain'
 import { sql } from 'kysely'
 import { z } from 'zod'
@@ -223,6 +224,7 @@ function writeFailure(state: WriteState, now: number, reason: Reason, retryMs?: 
 }
 
 interface DesiredEvent {
+  organizationId: string
   revision: string
   active: boolean
   bookingId?: string
@@ -247,14 +249,26 @@ async function desiredEvent(
       .leftJoin('booking_hosts as bh', (join) =>
         join.onRef('bh.booking_id', '=', 'b.id').on('bh.user_id', '=', target.userId),
       )
-      .select(['b.id as bookingId', 'b.title', 'b.start_at as start', 'b.end_at as end'])
+      .select([
+        'b.organization_id as organizationId',
+        'b.id as bookingId',
+        'b.title',
+        'b.start_at as start',
+        'b.end_at as end',
+      ])
       .select(sql<boolean>`b.status='confirmed' AND bh.user_id IS NOT NULL`.as('active'))
       .where('b.id', '=', latestBookingId(payload.bookingId))
       .executeTakeFirst()
     return booking && { ...booking, revision: bookingRevision(booking.bookingId, booking.active) }
   }
   const slot = await groupIntent(db, payload.groupSlotId, target)
-    .select(['title', 'start_at as start', 'end_at as end', 'count_revision as countRevision'])
+    .select([
+      'organization_id as organizationId',
+      'title',
+      'start_at as start',
+      'end_at as end',
+      'count_revision as countRevision',
+    ])
     // Graph owns the body of an online meeting. Only plain appointments can
     // use it to mirror the seat count.
     .select(
@@ -408,6 +422,23 @@ async function claim(
       await setState(trx, payload, target, null)
       if (handoffSource) await recordHandoffCleanup(trx, desired.bookingId, target, 'complete')
       return
+    }
+    // Preserve ordinary calendar writeback and cleanup. A denied Teams request
+    // falls back to a plain appointment and cannot be backfilled after upgrade.
+    if (
+      desired.active &&
+      !mapping &&
+      !state.teamsJoinUrl &&
+      (state.teamsStatus === 'pending' || state.teamsStatus === 'supported') &&
+      (await optionalAdmission(
+        trx,
+        desired.organizationId,
+        'meetings.microsoftTeams',
+        ...('groupSlotId' in payload ? ['booking.group' as const] : []),
+      )) === false
+    ) {
+      state.teamsStatus = 'teams_unavailable'
+      state.teamsJoinUrl = undefined
     }
     const mayCreate = !mapping && desired.active && state.teamsStatus !== 'pending'
     const createRevision = possiblyCreated

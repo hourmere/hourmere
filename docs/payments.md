@@ -275,6 +275,17 @@ at 180 days after the later of meeting end or payment/refund resolution, with a 
 longer accounting option and continued retention of minimal unresolved obligations.
 Stripe manages its own retention separately.
 
+An [account or team purge](account-deletion.md) first detaches both booking links
+from unresolved Checkout operations. The refund worker keeps the original
+obligation, provider binding, lease and deduplication key. An unbound payment
+reference goes to `payment_settlement_exceptions` for investigation only.
+The purge alerts operators to unresolved cases. It discards resolved operations
+unless a mandatory accounting basis and finite expiry were already recorded.
+The scanner removes isolated settlement rows on verified refund success or at
+the hard limit of 180 days after the original live deletion deadline. Accounting
+records expire on their own recorded date. Replaying a purge cannot renew a
+settlement deadline. No financial record retains booking content.
+
 The shipped foundation also erases personal data from never-confirmed `expired` or
 `cancelled` holds once their original hold deadline is at least **seven days** old.
 The minute expiry worker processes at most 500 retention candidates per run, using database
@@ -305,7 +316,10 @@ Run a read-only batch from the Hourmere checkout or server container with the in
 `DATABASE_URL` and `STRIPE_*` configuration. This works with the webhook switch off.
 The command uses the configured Stripe account and mode and reads a page of 20 records
 by default. A page can contain up to 50 records. Follow `nextCursor` through the retained
-booking roots and signed findings. Pages reflect live data.
+booking roots, signed findings and detached settlements. Unbound references
+are flagged for manual review without a Stripe lookup. A detached attempt
+uses its bound merchant and payment reference for read-only refund checks.
+Pages reflect live data.
 
 ```sh
 node apps/server/src/payment-reconciliation-cli.ts --limit 20

@@ -78,6 +78,14 @@ it('keeps private catalogues lazy and the pseudo-locale out of the production bu
   const publicFacades = ['HostPage.tsx', 'BookingPage.tsx', 'ManageBookingPage.tsx', 'Embed.tsx']
   const entries = chunks.filter((chunk) => chunk.facadeModuleId?.endsWith('/apps/web/index.html'))
   expect(entries.length).toBeGreaterThan(0)
+  const frame = chunks.find((chunk) =>
+    chunk.facadeModuleId?.endsWith('/apps/web/booking-frame.html'),
+  )
+  expect(frame).toBeDefined()
+  if (frame) entries.push(frame)
+  expect(output.find((file) => file.fileName === 'booking-frame.html')).toMatchObject({
+    source: expect.stringContaining('__BOOKING_ADDRESS__'),
+  })
   for (const facade of publicFacades) {
     const chunk = chunks.find((entry) =>
       entry.facadeModuleId?.endsWith(`/apps/web/src/public/${facade}`),
@@ -103,6 +111,7 @@ it('keeps private catalogues lazy and the pseudo-locale out of the production bu
       if (!chunk) continue
       for (const id of Object.keys(chunk.modules)) {
         const path = id.split('?', 1)[0] ?? ''
+        if (entry === frame) expect(path).not.toMatch(/\/apps\/web\/src\/(?:App|main)\.tsx$/)
         if (privateModule.test(path) || nonEnglishCatalogue.test(id)) privateModules.add(id)
       }
       pending.push(...chunk.imports)

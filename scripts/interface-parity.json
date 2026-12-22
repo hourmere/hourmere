@@ -1,4 +1,50 @@
 {
+  "getOrganizationEntitlements": { "mcp": "get_organization_entitlements", "cli": "entitlements" },
+  "getBookingActivity": { "mcp": "get_booking_activity", "cli": "booking-activity" },
+  "previewTeamDeletion": {
+    "exemption": "browser-session-only",
+    "reason": "Team deletion and receipt recovery require a live browser session and interactive owner approval for changes."
+  },
+  "challengeTeamDeletion": {
+    "exemption": "browser-session-only",
+    "reason": "Team deletion and receipt recovery require a live browser session and interactive owner approval for changes."
+  },
+  "requestTeamDeletion": {
+    "exemption": "browser-session-only",
+    "reason": "Team deletion and receipt recovery require a live browser session and interactive owner approval for changes."
+  },
+  "cancelTeamDeletion": {
+    "exemption": "browser-session-only",
+    "reason": "Team deletion and receipt recovery require a live browser session and interactive owner approval for changes."
+  },
+  "getTeamDeletionStatus": {
+    "exemption": "browser-session-only",
+    "reason": "Team deletion and receipt recovery require a live browser session and interactive owner approval for changes."
+  },
+  "previewAccountDeletion": {
+    "exemption": "browser-session-only",
+    "reason": "Only the verified account holder in their original browser session may start deletion."
+  },
+  "challengeAccountDeletion": {
+    "exemption": "browser-session-only",
+    "reason": "Only the verified account holder in their original browser session may start deletion."
+  },
+  "requestAccountDeletion": {
+    "exemption": "browser-session-only",
+    "reason": "Only the verified account holder in their original browser session may start deletion."
+  },
+  "challengeAccountRecovery": {
+    "exemption": "browser-recovery-only",
+    "reason": "After session revocation only same-origin mailbox recovery and private receipt checks are available."
+  },
+  "cancelAccountDeletion": {
+    "exemption": "browser-recovery-only",
+    "reason": "After session revocation only same-origin mailbox recovery and private receipt checks are available."
+  },
+  "getAccountDeletionStatus": {
+    "exemption": "browser-recovery-only",
+    "reason": "After session revocation only same-origin mailbox recovery and private receipt checks are available."
+  },
   "getTeamPermissions": {
     "exemption": "browser-session-only",
     "reason": "Team permission decisions describe the current member's browser session."
@@ -565,5 +611,21 @@
   "approveScimTeamMapping": {
     "exemption": "browser-session-only",
     "reason": "Each team owner must record independent consent with fresh browser administration proof."
+  },
+  "getBookingDomain": {
+    "exemption": "browser-session-only",
+    "reason": "Only current space managers with a verified browser session may inspect private domain records."
+  },
+  "issueBookingDomainChallenge": {
+    "exemption": "browser-session-only",
+    "reason": "Creating or rotating a DNS proof discloses the one-time TXT value to the verified manager session."
+  },
+  "disconnectBookingDomain": {
+    "exemption": "browser-session-only",
+    "reason": "Disconnecting a hostname requires a verified manager session bound to the current space."
+  },
+  "replaceEmbedOrigins": {
+    "exemption": "browser-session-only",
+    "reason": "Replacing allowed website origins requires an owner or admin browser session bound to the current space."
   }
 }

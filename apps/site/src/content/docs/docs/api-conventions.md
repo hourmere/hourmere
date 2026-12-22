@@ -552,6 +552,24 @@ to Better Auth's trusted-origin check); the successful `callbackURL` is unchange
   hold private data, and a cached error could hide a later answer), unless its route sets a
   `Cache-Control` of its own.
 
+## Organization limits
+
+After authorization, an assigned Cloud plan can deny a feature or capacity with HTTP
+403 and `{"error":"entitlement_denied","key":"team.members"}`. The CLI preserves
+both fields. Public availability and booking responses hide plan details. If policy
+resolution fails, admission is temporarily unavailable. An over-capacity team can
+still remove members, cancel bookings and revoke access.
+
+API keys and MCP OAuth consents share the minute budget of the credential's
+organization, including when booking elsewhere. A full window
+returns HTTP 429 `rate_limited` with `Retry-After` in seconds. Existing credential
+limits still apply. Browser sessions and anonymous visitors do not use the budget.
+
+中文：通过授权后，云端套餐限制会返回 HTTP 403、`entitlement_denied` 和受限的 `key`。
+公开页面不显示套餐信息。策略读取失败时暂停新操作。超额团队仍可移除成员、取消预约和撤销权限。
+API 密钥与 MCP OAuth 共用凭证所属组织的分钟额度，跨组织预约也计入。HTTP 429 时按
+`Retry-After` 指定的秒数等待。浏览器会话和匿名访问不计入。
+
 ## Errors
 
 Every error response has the same shape:
@@ -683,6 +701,11 @@ Optional `privacyPolicyUrl` and `termsUrl` are this instance operator's legal-pa
 configured with `PRIVACY_POLICY_URL` and `TERMS_URL`. Each field is omitted when unset or
 empty, including on self-hosted instances; clients hide the corresponding link.
 
+Public host, team and event reads include a boolean `hideAttribution` for the page owner.
+One-time booking links return it on `eventType`. The branding settings response includes it
+for the current authorized space’s preview. It is read-only. Clients keep the footer mark
+unless the current page explicitly returns `true`. Responses omit plans and policy details.
+
 `GET /api/v1/me` returns the caller, the organization they act in and whether they used a
 session or an API key. Its additive `personalOrganizationId` is the caller's own personal
 organization UUID, derived from the stored ownership marker independently of the active
@@ -690,6 +713,35 @@ organization, or null when no marker exists. Clients must not infer it from orga
 The MCP server at `/mcp` ([MCP quickstart](/docs/mcp)) accepts API keys and,
 when enabled, MCP OAuth grants. Session cookies never authenticate MCP. OAuth grants are
 limited to MCP tools and do not authenticate REST requests.
+
+### Organization entitlements
+
+`GET /api/v1/instance` describes common instance ceilings only. For current members,
+`GET /api/v1/me` includes optional `organization.entitlements`. Read the same object
+directly with `GET /api/v1/organizations/{organizationId}/entitlements`. The ID must
+match the active session or the organization bound to a `read` or `full` key.
+A `bookings` key or a redacted enrollment session gets no entitlement field and cannot
+read the direct endpoint. Both responses use `Cache-Control: private, no-store` and
+`Vary: Cookie, Authorization`.
+
+The object contains only `plan`, boolean `features`, numeric `limits` and the policy
+`revision`. A null plan uses instance settings and has no additional shared
+`api.requestsPerMinute` budget (null). Missing or failed discovery means unknown.
+Refresh when switching spaces and after a 403 `entitlement_denied`. Check actual
+features and limits even if the plan name and revision are unchanged. Permissions
+and resource eligibility still apply.
+
+For booking domain management, check the instance flag `customDomainsEnabled`
+and the organization's `domain.custom` feature. Only verified manager sessions
+may read or change claims, including on instances where API keys can read
+entitlements.
+
+In Cloud, `mail.templates` requires a positive Pro or Team grant and effective
+`workflows` in an approved space. A null Cloud plan never grants templates.
+Create, update and synthetic preview accept custom content only for `["booker"]`.
+Cloud checks delivery separately. Use plain text without links and no subject variables.
+Only `{{booking.start}}` and `{{booking.end}}` are available in the body. Custom
+mail carries unsubscribe and report actions outside the management API.
 
 ### API key scopes
 
@@ -945,8 +997,8 @@ existing target-bound behavior. Personal
 profile, calendar and schedule writes, API-key management and OAuth connection management
 are excluded. API keys retain their issued organization, and OAuth grants retain their
 consented organization; neither depends on this browser header. Public booking and private
-manage-token operations retain their existing authority. Team deletion is unavailable
-through the browser organization endpoint. Team-administrator booking cancellation uses
+manage-token operations retain their existing authority. The native organization delete endpoint stays closed. The separate
+[team deletion flow](#team-deletion) requires owner confirmation when enabled. Team-administrator booking cancellation uses
 the same context protection; the existing host booking-ID routes still require the caller
 to be a host.
 
@@ -1034,6 +1086,77 @@ use HTTP 403 `TEAM_MANAGEMENT_ACCESS_DENIED` in Better Auth's error shape; missi
 inaccessible role targets receive the same denial. Browser context mismatches use the
 409 or uniform 403 rules above. The server-only Better Auth add-member operation is not an HTTP
 onboarding path; joining a team requires accepting a member invitation.
+
+### Account deletion
+
+For the browser steps, see [Delete an account or team](/docs/account-deletion).
+
+Account deletion is disabled by default. When enabled, the worker can claim a request
+at the cancellation cutoff. A request stays irreversible during retries. The status changes
+to `purged` only after a residual check. Other hosts control their own attendee records.
+Contact the host to request removal of those records.
+
+1. In a verified browser session, `GET /api/v1/account/deletion` shows a warning, estimated UTC
+   deadlines, the bookings CSV export path, ownership blockers and a preview revision. Export
+   before confirming. If a team needs a replacement owner, arrange an accepted transfer where
+   available or request deletion of that team first. Enforced SSO also needs a recovery owner.
+2. Send the revision to `POST /api/v1/account/deletion/challenge`. Enter the code from the
+   existing verified mailbox in the same browser. Within ten minutes, send `revision`, `code`
+   and `confirm: true` to `POST /api/v1/account/deletion`. Refresh the preview if ownership
+   changed. An exact retry within the proof lifetime returns the original receipt and deadlines.
+3. Access stops immediately. Save the private receipt. Send it as `receipt` to
+   `POST /api/v1/account/deletion/status` to see the exact UTC deadlines, pending and unresolved
+   external copies and failed cancellation deliveries. Already delivered copies may remain.
+4. Before 672 elapsed hours (28 days), send `email` to `POST /api/v1/account/deletion/recovery`.
+   The response is the same for unknown addresses. Send the new ten-minute code as `code` with
+   `confirm: true` to `POST /api/v1/account/deletion/cancel`. The cutoff applies even when
+   cleanup is late. The scheduled deletion deadline is 720 hours (30 days) after confirmation.
+
+All POSTs require JSON and the configured browser origin. API keys, OAuth, MCP and the CLI
+cannot perform these operations. Codes and receipts belong in request bodies only.
+Recovery requires signing in again, reconnecting providers and explicitly republishing.
+The personal page and logo remain unavailable until a listed personal event is published.
+Cancelled meetings, refund obligations and separate team deletion requests remain in effect.
+Manage imported bookings in their source systems.
+
+### Team deletion
+
+`ACCOUNT_DELETION_ENABLED` defaults to off for both accounts and teams. The team keeps its
+slug until purge completes. Prior rename reservations keep their original expiry. The native
+organization delete endpoint stays closed. Use a verified browser session, same-origin
+JSON POSTs and no Authorization header.
+
+1. As an owner of the active team, call `GET /api/v1/team/deletion?organizationId=…`.
+   Review the member, booking and integration counts and estimated UTC deadlines.
+   Export bookings first. Detach live directory mappings through the approved unlink flow.
+2. Send `organizationId`, the exact current `slug` and the preview `revision` to
+   `POST /api/v1/team/deletion/challenge`. A 403 with `sso_reauthentication_required`
+   starts fresh proof in this browser. Complete the mailbox challenge or, under enforced
+   SSO, step up with one of the returned `providerIds`. No administrator, custom permission
+   or SSO recovery grant substitutes for owner approval.
+3. Within ten minutes, explicitly approve deletion at `POST /api/v1/team/deletion` with
+   those same three fields, `confirm: true` and the attempt ID as `proofAttemptId`.
+   Refresh stale previews. Access stops immediately. Each member receives a private notice.
+   Send the private `receipt` to `POST /api/v1/team/deletion/status` from any signed-in space
+   to check the exact UTC deadlines and progress.
+4. Before 672 elapsed hours (28 days), an owner at the time of the request who still holds
+   that membership can send `receipt` and `confirm: true` to `POST /api/v1/team/deletion/cancel`.
+   Complete fresh proof and repeat with `proofAttemptId`. A suspended owner must recover
+   their account first. An enforced team must retain a live accepted recovery owner.
+   The cutoff applies even if cleanup is late. The live deletion deadline is 720 hours
+   (30 days) after approval. Backups expire within a further 30 days.
+
+Cancellation notifies members privately. Sign in again, reconnect services, issue new
+credentials and invitations, and republish explicitly. The team page returns when a listed
+team event is published. Cancelled meetings and refund obligations stand. Manage imported
+meetings at their source. Personal spaces and unrelated teams stay available.
+
+中文：团队删除默认关闭。仅当前团队已验证的所有者可以确认准确的团队网址标识、核对影响并通过
+邮箱或强制 SSO 二次验证后单独批准。成员会分别收到通知，可用回执查询进度。申请时的所有者
+须仍持有原成员身份，方可在 28 天截止前凭新验证取消。若账户也在等待删除，须先恢复账户。
+恢复团队后请重新登录、连接服务、邀请成员并发布。已取消的会议不会恢复。
+未撤销时，系统会在确认后的 30 天内清除范围内的在线数据，备份最多再保留 30 天。
+请参阅[删除账户或团队](/docs/account-deletion#中文操作指南)。
 
 ### Team ownership transfer
 
@@ -1514,8 +1637,9 @@ On the self read, an `Authorization` header takes precedence over the session co
 a cookie receives `403 readiness_access_denied`; an invalid bearer or MCP OAuth access
 token receives `401 unauthorized`, even alongside a valid cookie. There is no `userId`,
 organization or audience override; unknown query fields receive `400 invalid_request`.
-The member's calendar details report `syncError: "calendar_removed"` when Microsoft no
-longer lists a previously connected calendar.
+The member's calendar details report `syncError: "calendar_removed"` when Google or
+Microsoft no longer lists a retained calendar, or Google returns 404 while syncing its
+events. Refresh the calendar list and review the conflict selections.
 
 `GET /api/v1/teams/{teamId}/readiness` returns minimal member and event-type summaries for
 the acting team, through the shared team-management access check. Only current verified

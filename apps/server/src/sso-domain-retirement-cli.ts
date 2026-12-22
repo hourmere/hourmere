@@ -46,9 +46,12 @@ if (
         retired = true
       }
       if (!process.env.SMTP_URL || !process.env.MAIL_FROM) throw new Error('notification pending')
+      if (process.env.MAIL_WEBHOOK_SECRET && !process.env.BETTER_AUTH_SECRET)
+        throw new Error('notification pending')
       const result = await notifyDomainRetirement(
         {
           ...deps,
+          secret: process.env.BETTER_AUTH_SECRET,
           mailSuppressionEnabled: Boolean(process.env.MAIL_WEBHOOK_SECRET),
           mailer: createSmtpMailer({ url: process.env.SMTP_URL, from: process.env.MAIL_FROM }),
         },

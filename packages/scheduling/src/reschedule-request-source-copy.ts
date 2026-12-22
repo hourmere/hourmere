@@ -4,12 +4,14 @@ import { stripTypeScriptTypes } from 'node:module'
 import * as HourmereAuth from '@hourmere/auth'
 import * as HourmereDb from '@hourmere/db'
 import * as HourmereAudit from '@hourmere/db/audit'
+import * as Entitlements from '@hourmere/db/entitlements'
 import * as HourmereTeamWrite from '@hourmere/db/team-write'
 import * as Kysely from 'kysely'
 import * as PhoneNumbers from 'libphonenumber-js/max'
 import { expect } from 'vitest'
 import * as Zod from 'zod'
 import * as Availability from './availability.ts'
+import * as BookingBinding from './booking-binding.ts'
 import * as BookingChain from './booking-chain.ts'
 import * as BookingPage from './booking-page.ts'
 import * as BookingPaymentDetails from './booking-payment-details.ts'
@@ -17,6 +19,7 @@ import * as CalendarReplyOrganizer from './calendar-reply-organizer.ts'
 import * as ChangeDeadlines from './change-deadlines.ts'
 import * as Conferences from './conferences.ts'
 import * as Errors from './errors.ts'
+import * as EventAdmission from './event-admission.ts'
 import * as GroupSeatAdmission from './group-seat-admission.ts'
 import * as Hosts from './hosts.ts'
 import * as LocationOptions from './location-options.ts'
@@ -54,9 +57,12 @@ const dependencies: Record<string, object> = {
   zod: Zod,
   '@hourmere/auth': HourmereAuth,
   '@hourmere/db': HourmereDb,
+  '@hourmere/db/entitlements': Entitlements,
+  './event-admission.ts': EventAdmission,
   '@hourmere/db/audit': HourmereAudit,
   '@hourmere/db/team-write': HourmereTeamWrite,
   './availability.ts': Availability,
+  './booking-binding.ts': BookingBinding,
   './booking-chain.ts': BookingChain,
   './booking-page.ts': BookingPage,
   './booking-payment-details.ts': BookingPaymentDetails,

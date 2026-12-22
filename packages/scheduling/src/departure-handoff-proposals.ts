@@ -1,5 +1,6 @@
 import { ssoHardOff, type TeamSsoCapabilities } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
+import { admission } from '@hourmere/db/entitlements'
 import { type InferResult, sql } from 'kysely'
 import { findSlots } from './availability.ts'
 import { lockHosts } from './bookings.ts'
@@ -384,6 +385,7 @@ export function createDepartureHandoffProposal(
     if (!slots.some((slot) => slot.start.equals(start) && slot.end.equals(terms.end)))
       throw new DomainError('conflict', 'slot_unavailable')
 
+    await admission(db, key.organizationId, 'team.handoffs')
     if (previous?.state === 'live') await closeOffer(db, key, previous, 'superseded')
     const offer = await db
       .insertInto('departure_handoff_offers')
@@ -510,6 +512,7 @@ export function resendDepartureHandoffProposal(
     if (sendsUsed(counts, key, recipient.recipient_key) >= DEPARTURE_HANDOFF_SEND_LIMIT)
       throw exhausted()
 
+    await admission(db, key.organizationId, 'team.handoffs')
     await db
       .updateTable('departure_handoff_deliveries')
       .set({ state: 'unavailable' })

@@ -1,4 +1,11 @@
 import { sql, type Transaction } from 'kysely'
+import { recordHostMailEvent } from './host-mail-feedback.ts'
+import {
+  alertHostMail,
+  evaluateHostMail,
+  lockHostMailMonitor,
+  recordHostMailFault,
+} from './host-mail-operations.ts'
 import type { Database, Db } from './index.ts'
 import { mailRecipientHash } from './mail-recipient-hash.ts'
 
@@ -10,6 +17,7 @@ export interface MailFeedbackEvent {
   recipient: string
   occurredAt: Date
   reason: string | null
+  correlation?: Buffer | null
 }
 
 export interface MailSuppression {
@@ -28,7 +36,8 @@ export function mailFeedbackRecipientHash(email: string, secret: string): Buffer
   return mailRecipientHash(email, secret, 'mail-feedback')
 }
 
-function lockMailRecipient(db: Transaction<Database>, recipientHash: string) {
+export function lockMailRecipient(db: Db, recipientHash: string) {
+  if (!db.isTransaction) throw new Error('Mail recipient locks require a transaction')
   return sql`SELECT pg_advisory_xact_lock(hashtextextended(${`hourmere.mail-suppression:${recipientHash}`}, 0))`.execute(
     db,
   )
@@ -45,9 +54,16 @@ function softBounces(db: Db, recipientHash: Buffer) {
 async function suppressMailRecipient(
   db: Db,
   recipient: string,
+  recipientHash: Buffer,
   reason: MailSuppressionReason,
   suppressedAt: Date,
 ) {
+  // A delayed provider callback must not put a purged mailbox back in the
+  // operator list. We already own the same recipient lock as the purge.
+  const existing = await sql`UPDATE erased_mail_suppressions SET reason =
+    CASE WHEN reason='mail_complaint' OR ${reason}='mail_soft_bounce' THEN reason ELSE ${reason} END
+    WHERE recipient_hash=${recipientHash} RETURNING 1`.execute(db)
+  if (existing.rows.length) return
   await db
     .insertInto('mail_suppressions')
     .values({ recipient, reason, suppressed_at: suppressedAt })
@@ -75,15 +91,22 @@ export async function recordMailFeedback(
     receivedAt,
     secret,
     now,
+    hostMail,
   }: {
     requestId: string
     events: readonly MailFeedbackEvent[]
     receivedAt: Date
     secret: string
     now?: () => number
+    hostMail?: {
+      agentTag: string
+      faults: readonly ('provider_suspended' | 'proof_failed' | 'malformed_feedback')[]
+    }
   },
 ): Promise<boolean> {
-  return db.transaction().execute(async (tx) => {
+  let alerts: Awaited<ReturnType<typeof evaluateHostMail>> = []
+  const recorded = await db.transaction().execute(async (tx) => {
+    if (hostMail) await lockHostMailMonitor(tx)
     const request = await tx
       .insertInto('mail_feedback_requests')
       .values({ provider_request_id: requestId })
@@ -105,14 +128,8 @@ export async function recordMailFeedback(
 
     let inserted = false
     const softRecipients = new Map<string, Buffer>()
-    for (const {
-      providerEventId,
-      type,
-      recipient,
-      recipientHash,
-      occurredAt,
-      reason,
-    } of normalizedEvents) {
+    for (const event of normalizedEvents) {
+      const { providerEventId, type, recipient, recipientHash, occurredAt, reason } = event
       const stored = await tx
         .insertInto('mail_feedback_events')
         .values({
@@ -125,6 +142,7 @@ export async function recordMailFeedback(
         .onConflict((conflict) => conflict.column('provider_event_id').doNothing())
         .returning('provider_event_id')
         .executeTakeFirst()
+      if (hostMail) await recordHostMailEvent(tx, event, !!stored)
       if (!stored) continue
       inserted = true
 
@@ -133,6 +151,7 @@ export async function recordMailFeedback(
         await suppressMailRecipient(
           tx,
           recipient,
+          recipientHash,
           type === 'complaint' ? 'mail_complaint' : 'mail_hard_bounce',
           receivedAt,
         )
@@ -149,29 +168,50 @@ export async function recordMailFeedback(
         .limit(SOFT_BOUNCE_THRESHOLD)
         .execute()
       if (recent.length === SOFT_BOUNCE_THRESHOLD)
-        await suppressMailRecipient(tx, recipient, 'mail_soft_bounce', receivedAt)
+        await suppressMailRecipient(tx, recipient, recipientHash, 'mail_soft_bounce', receivedAt)
+    }
+    if (hostMail) {
+      for (const fault of hostMail.faults)
+        await recordHostMailFault(tx, fault, Buffer.from(requestId, 'hex'))
+      alerts = await evaluateHostMail(tx, hostMail.agentTag)
     }
     return events.length === 0 || inserted
   })
+  if (hostMail) alertHostMail(alerts)
+  return recorded
 }
 
-export function purgeMailFeedbackEvents(db: Db, now: Date) {
-  return db
-    .deleteFrom('mail_feedback_events')
-    .where('occurred_at', '<', new Date(now.getTime() - FEEDBACK_RETENTION_MS))
-    .executeTakeFirst()
+export function purgeMailFeedbackEvents(db: Db, now: Date, cloud = false) {
+  return (
+    db
+      .deleteFrom('mail_feedback_events')
+      .where('occurred_at', '<', new Date(now.getTime() - FEEDBACK_RETENTION_MS))
+      // A late callback keeps its evidence window from receipt. Only the
+      // bounded Cloud cleanup may retire that link and release the event.
+      .$if(cloud, (q) =>
+        q.where(
+          'provider_event_id',
+          'not in',
+          db.selectFrom('host_mail_feedback').select('provider_event_id'),
+        ),
+      )
+      .executeTakeFirst()
+  )
 }
 
 export async function findMailSuppression(
   db: Db,
   recipient: string,
+  secret?: string,
 ): Promise<MailSuppressionReason | undefined> {
-  const current = await db
-    .selectFrom('mail_suppressions')
-    .select('reason')
-    .where('recipient', '=', recipient.trim().toLowerCase())
-    .executeTakeFirst()
-  return current?.reason as MailSuppressionReason | undefined
+  const normalized = recipient.trim().toLowerCase()
+  // A single snapshot cannot miss a concurrent move from plaintext to digest.
+  const digest = secret ? mailFeedbackRecipientHash(normalized, secret) : null
+  const result = await sql<{ reason: MailSuppressionReason }>`
+    SELECT reason FROM erased_mail_suppressions WHERE recipient_hash=${digest}
+    UNION ALL SELECT reason FROM mail_suppressions WHERE recipient=${normalized}
+    LIMIT 1`.execute(db)
+  return result.rows[0]?.reason
 }
 
 export async function listMailSuppressions(

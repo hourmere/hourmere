@@ -12,6 +12,7 @@ import {
 } from '@hourmere/auth'
 import { createDb, type Db } from '@hourmere/db'
 import { auditActor, writeAuditEvent } from '@hourmere/db/audit'
+import { admission, EntitlementDenied, planAdmission } from '@hourmere/db/entitlements'
 import { scimSuspended } from '@hourmere/db/scim-suspension'
 import { recordTeamWriteOrganizationLock, teamWriteTransaction } from '@hourmere/db/team-write'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
@@ -98,6 +99,9 @@ function routeCopy(
       auditActor,
       writeAuditEvent,
       auditWebhookSecretGrace,
+      admission,
+      planAdmission,
+      EntitlementDenied,
       clearWebhookSecretGrace,
       recordTeamWriteOrganizationLock,
       teamWriteTransaction,

@@ -3,6 +3,21 @@
 The canonical [MCP quickstart](https://hourmere.com/docs/mcp) covers API keys, OAuth,
 tools and protocol behavior.
 
+On Cloud, a tool denied by the resource owner's plan returns an error result
+containing JSON such as `{"error":"entitlement_denied","key":"team.analytics"}`.
+API keys and OAuth consents share the credential organization's [minute budget](entitlements.md#key-register)
+with REST. On HTTP 429 `rate_limited`, wait the number of seconds in `Retry-After`.
+
+中文：云端工具受资源所属组织的套餐限制时，错误结果包含 `entitlement_denied` 和受限的
+`key`。密钥与 OAuth 授权共用凭证所属组织的 REST 和 MCP 分钟额度。收到 HTTP 429 后，
+请等待 `Retry-After` 指定的秒数。
+
+Account and team deletion and recovery require the browser for self-service.
+No MCP tool, API-key CLI command, API key scope or OAuth grant authorizes them.
+[Emergency maintenance](deletion-operator.md) runs locally on the server under operator authority.
+A pending account loses offline access immediately. Pending teams lose their own grants
+while members keep access to other spaces.
+
 Create an API key at `/app/api-keys`. Choose **Bookings** (`bookings`, the default) for an
 AI booking agent, **Read** (`read`) for analytics/reporting, or **Full account access**
 (`full`) only for software you trust to change your account configuration. The one-time
@@ -41,6 +56,13 @@ claude mcp add --transport http hourmere 'https://hourmere.example.com/mcp' \
 In these documentation examples, replace `https://hourmere.example.com` with the instance's
 `PUBLIC_URL` and `hm_…` with your API key. The endpoint is `<PUBLIC_URL>/mcp`; API keys are
 sent as `Authorization: Bearer <key>`. Session cookies do not authenticate MCP.
+
+## Read the current space’s features and limits
+
+Call `get_organization_entitlements` with `{}` using a `read` or `full` key or an authorized
+MCP OAuth grant. The CLI equivalent is `hourmere entitlements`. The result contains
+`plan`, `features`, `limits` and `revision` for the credential’s organization.
+A null plan uses instance settings. A failed read means the policy is unknown.
 
 ## Key scopes and tool discovery
 
@@ -126,6 +148,7 @@ Series cancellation is a booking write on REST (both series cancel POSTs), MCP (
 | `end_webhook_secret_grace` | — | `webhooks end-secret-grace` | `full` |
 | `list_webhook_deliveries` | — | `webhooks deliveries` | `full, read` |
 | `whoami` | — | `whoami` | `full, read, bookings` |
+| `get_organization_entitlements` | — | `entitlements` | `full, read` |
 | `find_available_slots` | — | `slots` | `full, read, bookings` |
 | `find_available_slots` | `personal` | `slots` | `full, read, bookings` |
 | `find_available_slots` | `team` | `slots` | `full, read, bookings` |
@@ -660,8 +683,8 @@ Checkout on the public booking page. See [Paid bookings](https://hourmere.com/do
 
 ## Store organization branding
 
-`get_branding` reads the current organization's saved logo reference, primary color and
-WCAG contrast results (`full` or `read` keys). `set_branding` accepts `brandPrimaryColor`
+`get_branding` reads the current organization's saved logo reference, primary color,
+WCAG contrast results and read-only `hideAttribution` preview (`full` or `read` keys). `set_branding` accepts `brandPrimaryColor`
 as `#RRGGBB` and `brandLogo` as an existing uploaded SHA-256 reference (`full` keys).
 Omitted fields stay unchanged; `null` clears a field. Personal owners and team
 owners/admins can use these tools; members cannot. Readable black or white button text
@@ -786,6 +809,17 @@ MCP or the CLI; those bookings return `booking_not_found`, just as missing booki
 Non-host team administrators must use a browser session. See the
 [no-show guide](https://hourmere.com/docs/no-shows) for marker behavior and key scopes.
 
+
+For Cloud custom email, check both `workflows` and `mail.templates` with
+`get_organization_entitlements` in the key's space. Only approved Pro or Team
+spaces can save or preview custom copy, with `recipients: ["booker"]`. Cloud checks
+delivery separately. Use plain text without links. Only the body accepts
+`{{booking.start}}` and `{{booking.end}}`. Omit `content`
+from a replacement email action to remove it. Follow-up notes stay disabled.
+
+中文：Cloud 自定义邮件须在密钥所属空间查询 `workflows` 和 `mail.templates` 两项权益。
+仅限获准试点的 Pro 或 Team 空间，且收件人只能是预约者。预览可显示自定义文案，
+发送时会再次检查授权。禁止链接，仅正文可使用预约开始和结束时间变量。替换邮件动作时省略 `content` 可移除自定义文案。
 
 `update_workflow` / `workflows update` requires `full` scope and accepts `id`,
 `expectedRevision` and changed definition fields. REST uses `PATCH /api/v1/workflows/{id}`

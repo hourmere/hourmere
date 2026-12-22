@@ -124,8 +124,15 @@ export async function teamSsoAccess(
     .selectNoFrom([
       jsonObjectFrom(policy).as('policy'),
       (identity
-        ? scimSuspended(organizationId, identity.userId, capabilities.scimResourcesEnabled === true)
-        : sql<boolean>`false`
+        ? sql<boolean>`(${scimSuspended(organizationId, identity.userId, capabilities.scimResourcesEnabled === true)}
+          OR EXISTS (
+            SELECT FROM deletion_work w JOIN deletion_requests r USING (generation)
+            JOIN auth.session s ON s.id::text = ${identity.sessionId} AND s."userId" = ${identity.userId}::uuid
+            WHERE w.kind = 'purge' AND w.target_id = ${organizationId}::uuid::text AND w.completed_at >= s."createdAt"
+              AND r.scope = 'organization' AND r.subject_id = w.target_id AND r.state = 'cancelled'
+          ))`
+        : sql<boolean>`EXISTS (SELECT FROM deletion_barriers WHERE scope='organization'
+            AND subject_id=${organizationId}::uuid::text)`
       ).as('suspended'),
       stored.as('stored'),
     ])
@@ -178,7 +185,7 @@ export async function lockTeamSsoPolicy(
       jsonObjectFrom(lockedPolicy).as('policy'),
       (userId
         ? scimSuspended(organizationId, userId, scimResourcesEnabled)
-        : sql<boolean>`false`
+        : sql<boolean>`EXISTS (SELECT FROM deletion_barriers WHERE scope='organization' AND subject_id=${organizationId}::uuid::text)`
       ).as('suspended'),
     ])
     .$if(admissionBlock !== undefined, (query) =>

@@ -61,6 +61,7 @@ import {
   embedParentRedirectAllowed,
   notifyEmbedBooked,
   notifyEmbedReady,
+  useBookingFrame,
   useEmbedded,
 } from './embed-context.ts'
 import { now as currentTime, detectTimeZone, preferredLocale } from './env.ts'
@@ -172,6 +173,7 @@ export function BookingPage({ team = false }: { team?: boolean } = {}) {
   const params = useParams()
   const location = useLocation()
   const embedded = useEmbedded()
+  const bookingFrame = useBookingFrame()
   const rawHandle = (team ? params.teamSlug : params.handle) ?? ''
   const rawSlug = params.slug ?? ''
   const handle = team ? teamSlug(rawHandle) : normalizedHandle(rawHandle)
@@ -182,13 +184,20 @@ export function BookingPage({ team = false }: { team?: boolean } = {}) {
   )
   const directLink = useMemo(
     () =>
-      !embedded && !params.waitlistToken && window.parent === window
+      !embedded && !params.waitlistToken && (window.parent === window || bookingFrame)
         ? {
             identity: `${location.key}/${location.pathname}${location.search}`,
             intent: parseSlotLink(location.search, window.location.origin + location.pathname),
           }
         : undefined,
-    [embedded, params.waitlistToken, location.key, location.pathname, location.search],
+    [
+      embedded,
+      bookingFrame,
+      params.waitlistToken,
+      location.key,
+      location.pathname,
+      location.search,
+    ],
   )
   if (handle === undefined || slug === undefined) return <PublicNotFound what="event" />
   if (handle !== rawHandle || slug !== rawSlug)
@@ -199,7 +208,7 @@ export function BookingPage({ team = false }: { team?: boolean } = {}) {
       />
     )
   return (
-    <VisitorTimePreferencesProvider>
+    <VisitorTimePreferencesProvider memoryOnly={bookingFrame}>
       <BookingPageContent
         key={`${team}/${handle}/${slug}/${params.waitlistToken !== undefined ? `waitlist/${params.waitlistToken}/${params.suggestedStart}/${params.previewExpiresAt}` : 'ordinary'}`}
         handle={handle}
@@ -316,6 +325,12 @@ interface Confirmed extends PublicBookingResult {
 }
 
 type BookingEvent = PublicEventType | OneTimeBookingPageData['eventType']
+
+// Keep the draft during metadata refreshes, but never revive a grant after failure or abort.
+function clearAttributionGrant(event: BookingEvent): BookingEvent {
+  return event.hideAttribution === true ? { ...event, hideAttribution: false } : event
+}
+
 interface DirectLink {
   identity: string
   intent: SlotIntent
@@ -342,17 +357,20 @@ function BookingFlow({
   const { t, ui, requested, explicit, formatLocale } = useI18n()
 
   const embedded = useEmbedded()
+  const bookingFrame = useBookingFrame()
   const navigate = useNavigate()
   const browserFormatLocale = useMemo(preferredLocale, [])
   const locale = formatLocale ?? browserFormatLocale
-  const [timeZone, setTimeZone] = useState(() => visitorTimeZone(detectTimeZone()))
+  const [timeZone, setTimeZone] = useState(() =>
+    bookingFrame ? detectTimeZone() : visitorTimeZone(detectTimeZone()),
+  )
   const [now, setNow] = useState(currentTime)
   const [event, setEvent] = useState(initialEvent)
   const [durationMinutes, setDurationMinutes] = useState(event.durationMinutes)
   const payment = 'payment' in event ? event.payment : undefined
   const price = payment?.prices.find((entry) => entry.durationMinutes === durationMinutes)
   const paymentAvailable = 'paymentAvailable' in event && event.paymentAvailable === true
-  const bookingPath = `/${encodeURIComponent(handle)}/${encodeURIComponent(slug)}`
+  const bookingPath = `${team ? '/team' : ''}/${encodeURIComponent(handle)}/${encodeURIComponent(slug)}`
   const [durationRefresh, setDurationRefresh] = useState<
     { status: 'loading' } | { status: 'error'; message: UiText } | null
   >(null)
@@ -434,6 +452,7 @@ function BookingFlow({
     refreshController.current?.abort()
     const controller = new AbortController()
     refreshController.current = controller
+    setEvent(clearAttributionGrant)
     setDurationRefresh({ status: 'loading' })
     try {
       const updated = oneTimeToken
@@ -535,6 +554,7 @@ function BookingFlow({
     else if (intent.status === 'invalid')
       done('We could not use the time details in this link. Please choose a time.')
     else {
+      setEvent(clearAttributionGrant)
       setDirectState({ identity, status: 'loading' })
       // The picker independently bounds the restored date to its navigable window.
       const day = dateKeyIn(Date.parse(intent.start), timeZone)
@@ -621,12 +641,20 @@ function BookingFlow({
   }, [waitlist, handle, slug, team, initialEvent.durationMinutes])
 
   if (gone) return oneTimeToken ? <OneTimeLinkUnavailable /> : <PublicNotFound what="event" />
+  // Abort outstanding decorative reads on submit and don't restart them on
+  // confirmation. A late invalidation could erase the only management link.
+  const confirmationEvent =
+    bookingFrame && event.branding
+      ? { ...event, branding: { ...event.branding, logoUrl: null } }
+      : event
   if (confirmed && !directPending)
-    return <Confirmation event={event} confirmed={confirmed} locale={locale} team={team} />
+    return (
+      <Confirmation event={confirmationEvent} confirmed={confirmed} locale={locale} team={team} />
+    )
   if (seriesConfirmed && !directPending)
     return (
       <BookingSeriesConfirmation
-        event={event}
+        event={confirmationEvent}
         result={seriesConfirmed}
         locale={locale}
         timeZone={timeZone}
@@ -668,6 +696,7 @@ function BookingFlow({
     void checkSeries(async (signal) => {
       let policy = recurrence
       if (seriesPreview.status === 'stale') {
+        setEvent(clearAttributionGrant)
         const updated = await getEventType(handle, slug, signal, team)
         if (signal.aborted) return null
         setEvent(updated)
@@ -698,7 +727,11 @@ function BookingFlow({
   async function submit() {
     if (!slot || inFlight.current || directPending || directError) return
     if (isSeries && !bookableSeries) return
-    if (payment && (!price || !paymentAvailable || embedded || oneTimeToken || team)) return
+    if (
+      payment &&
+      (!price || !paymentAvailable || embedded || bookingFrame || oneTimeToken || team)
+    )
+      return
     const guests = guestsFor(values.guests)
     const bookingDetails: Omit<CreateBooking, 'start'> = {
       ...(requestedLocationOptionId && { locationOptionId: requestedLocationOptionId }),
@@ -928,7 +961,13 @@ function BookingFlow({
   }
 
   return (
-    <PublicLayout wide branding={event.branding} timeDisplay>
+    <PublicLayout
+      wide
+      branding={submitting ? confirmationEvent.branding : event.branding}
+      hideAttribution={!directPending && !directError && !durationRefresh && event.hideAttribution}
+      embedBookingPath={embedded && !payment ? bookingPath : undefined}
+      timeDisplay
+    >
       <div className="booking-layout booking-page">
         <BookingEventInfo
           event={event}
@@ -956,7 +995,7 @@ function BookingFlow({
               )}
             </p>
           )}
-          {payment && embedded ? (
+          {payment && (embedded || bookingFrame) ? (
             <a className="button" href={bookingPath} target="_blank" rel="noopener noreferrer">
               {t('Open booking page to pay')}
             </a>
@@ -1152,7 +1191,7 @@ function BookingFlow({
               timeZone={timeZone}
               showTimeZoneIcon
               onTimeZoneChange={(zone) => {
-                rememberVisitorTimeZone(zone)
+                if (!bookingFrame) rememberVisitorTimeZone(zone)
                 setTimeZone(zone)
               }}
               locale={locale}
@@ -1189,6 +1228,7 @@ function Confirmation({
   usePageTitle('Booking confirmed')
   const redirectDescription = useId()
   const embedded = useEmbedded()
+  const bookingFrame = useBookingFrame()
   const notified = useRef(false)
   useEffect(() => {
     if (
@@ -1229,7 +1269,7 @@ function Confirmation({
   const title = t('{event} with {host}', { event: event.title, host: hostName })
   if (booking.source === 'import' || booking.managementPolicy === 'local_only_read_only') {
     return (
-      <PublicLayout branding={event.branding}>
+      <PublicLayout branding={event.branding} hideAttribution={event.hideAttribution}>
         <PublicStatus>
           {t('This imported booking is read-only and managed in the original system.')}
         </PublicStatus>
@@ -1237,7 +1277,7 @@ function Confirmation({
     )
   }
   return (
-    <PublicLayout branding={event.branding} timeDisplay>
+    <PublicLayout branding={event.branding} hideAttribution={event.hideAttribution} timeDisplay>
       <div className="card public-card confirmation">
         {booking.status === 'confirmed' && !ended && booking.conference?.status !== 'failed' && (
           <span className="confirmation-indicator" aria-hidden="true">
@@ -1313,7 +1353,7 @@ function Confirmation({
         <ConferenceNotice
           key={booking.id}
           booking={booking}
-          manageToken={manageToken}
+          manageToken={bookingFrame ? null : manageToken}
           onChange={setBooking}
         />
         {booking.status === 'confirmed' &&
@@ -1380,8 +1420,8 @@ function Confirmation({
                 <Link
                   className="button button-small"
                   to={`/booking#token=${encodeURIComponent(manageToken)}&action=cancel`}
-                  target={embedded ? '_blank' : undefined}
-                  rel={embedded ? 'noopener noreferrer' : undefined}
+                  target={embedded || bookingFrame ? '_blank' : undefined}
+                  rel={embedded || bookingFrame ? 'noopener noreferrer' : undefined}
                 >
                   {t('Cancel booking')}
                 </Link>
@@ -1406,7 +1446,9 @@ function Confirmation({
                     ? confirmed.successRedirect.allowEmbedParent && embedParentRedirectAllowed()
                       ? '_top'
                       : '_blank'
-                    : undefined
+                    : bookingFrame
+                      ? '_blank'
+                      : undefined
                 }
                 rel="noopener noreferrer"
               >
@@ -1419,7 +1461,9 @@ function Confirmation({
                   ? confirmed.successRedirect.allowEmbedParent && embedParentRedirectAllowed()
                     ? 'Opens the host’s website in the parent page.'
                     : 'Opens the host’s website in a new tab.'
-                  : 'Opens the host’s website in this tab.',
+                  : bookingFrame
+                    ? 'Opens the host’s website in a new tab.'
+                    : 'Opens the host’s website in this tab.',
               )}
             </p>
           </div>

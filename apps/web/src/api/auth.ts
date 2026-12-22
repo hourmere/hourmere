@@ -2,7 +2,7 @@
 // sign-out, organizations and API keys. It is not in our OpenAPI document (https://hourmere.com/docs/api-conventions), so
 // the shapes used here are written out by hand. Errors are `{ "message", "code" }`.
 import { safeNextPath, signInPath } from '../next-path.ts'
-import { api, notifyUnauthorized, type Schemas, unwrap } from './client.ts'
+import { api, checkEntitlementDenial, notifyUnauthorized, type Schemas, unwrap } from './client.ts'
 import { errorFromResponse, RequestError } from './errors.ts'
 
 async function authRequest<T>(
@@ -24,7 +24,10 @@ async function authRequest<T>(
     ...(signal && { signal }),
   })
   if (response.status === 401) notifyUnauthorized()
-  if (!response.ok) throw await errorFromResponse(response)
+  if (!response.ok) {
+    await checkEntitlementDenial(response, signal)
+    throw await errorFromResponse(response)
+  }
   return (await response.json()) as T
 }
 

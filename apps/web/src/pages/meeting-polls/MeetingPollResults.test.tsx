@@ -536,6 +536,24 @@ describe('meeting poll results', () => {
     expect(screen.queryByRole('button', { name: 'Schedule meeting' })).toBeNull()
   })
 
+  it('distinguishes a feature denial from losing permission to read results', async () => {
+    const user = userEvent.setup()
+    fakeApi({
+      [getResults]: () => json(200, sampleResults()),
+      [postFinalize]: () => json(403, { error: 'entitlement_denied', key: 'booking.polls' }),
+    })
+    renderResults()
+    await chooseAlice(user)
+    await user.click(schedule())
+    await screen.findByText(
+      'This action is unavailable in this space. Check its features and limits.',
+    )
+    expect(screen.getByRole('table')).toBeTruthy()
+    expect(
+      screen.queryByText('Only team owners and admins can manage meeting polls in this space.'),
+    ).toBeNull()
+  })
+
   it('removes previously loaded voter content when its write access is denied', async () => {
     const user = userEvent.setup()
     fakeApi({

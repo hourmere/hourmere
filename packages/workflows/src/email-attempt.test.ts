@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createDb, type Db, guardPoolErrors } from '@hourmere/db'
+import { enableCloudEntitlements } from '@hourmere/db/entitlements'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { createSmtpMailer, type Mailer, type MailMessage } from '@hourmere/mail'
 import { createNotificationSnapshot } from '@hourmere/scheduling/notification-settings'
@@ -111,7 +112,8 @@ describe.skipIf(!process.env.DATABASE_URL)('workflow email attempts', () => {
     }
   })
 
-  async function fixture(privateContent = false) {
+  async function fixture(privateContent = false, pilot = false) {
+    const db = createDb(owned.pool)
     const user = await createTestUser(db)
     const team = await createTestTeam(db, [{ user, role: 'owner' }])
     const fixtures = createFixtures(db)
@@ -121,7 +123,19 @@ describe.skipIf(!process.env.DATABASE_URL)('workflow email attempts', () => {
       hosts: [{ userId: user.id }],
     })
     const clock = { now: DUE.subtract({ hours: 72 }) }
-    const context = testContext(db, team.as(user), () => clock.now)
+    if (pilot) {
+      enableCloudEntitlements(db)
+      await db
+        .insertInto('organization_entitlements')
+        .values({ organization_id: team.id, plan: 'team', overrides: {} })
+        .execute()
+      await db
+        .insertInto('host_mail_scopes')
+        .values({ organization_id: team.id, pilot_approved: true })
+        .execute()
+    }
+    const settings = pilot ? { workflowTemplates: { mode: 'cloud' as const, enabled: true } } : {}
+    const context = { ...testContext(db, team.as(user), () => clock.now), ...settings }
     const workflow = await createWorkflowDefinition(context, {
       owner: { kind: 'team', id: team.id },
       idempotencyKey: randomUUID(),
@@ -156,6 +170,8 @@ describe.skipIf(!process.env.DATABASE_URL)('workflow email attempts', () => {
         { type: 'created', bookingId, start: START },
         clock.now,
         SECRET,
+        undefined,
+        settings,
       )
     })
     const run = await db
@@ -186,14 +202,15 @@ describe.skipIf(!process.env.DATABASE_URL)('workflow email attempts', () => {
       intent_kind: 'before_start',
       intent_offset_minutes: 90,
     })
-    const execution = (transport = mailer, database = worker) => ({
+    const execution = (transport = mailer, database = pilot ? db : worker) => ({
+      ...settings,
       db: database,
       now: context.now,
       mailer: transport,
       followUpHostNotesEnabled: () => true,
       budget: { secret: SECRET, workflowMailMaxPerHour: 1, workflowOwnerMailMaxPerHour: 1 },
     })
-    const claimDue = (database = worker) =>
+    const claimDue = (database = pilot ? db : worker) =>
       claimDueWorkflowRuns(execution(mailer, database), { runId: run.id })
     const claim = async () => {
       const claims = await claimDue()
@@ -279,6 +296,75 @@ describe.skipIf(!process.env.DATABASE_URL)('workflow email attempts', () => {
     expect(recipient.next_attempt_at).toBeInstanceOf(Date)
     return atInstant(recipient.next_attempt_at as Date)
   }
+
+  it('snapshots fresh approved timers but delivers only built-in copy in the Cloud editor pilot', async () => {
+    const scenario = await fixture(true, true)
+    const capture = await db
+      .selectFrom('host_mail_captures')
+      .selectAll()
+      .where('booking_id', '=', scenario.bookingId)
+      .executeTakeFirstOrThrow()
+    const approval = await db
+      .selectFrom('host_mail_provenance')
+      .selectAll()
+      .where('workflow_id', '=', scenario.workflow.id)
+      .executeTakeFirstOrThrow()
+    expect(capture).toMatchObject({
+      activation_id: approval.activation_id,
+      revision: 1,
+      organization_generation: 1,
+      instance_generation: 1,
+    })
+    const sent: MailMessage[] = []
+    const transport = observeSmtp(mailer, (message) => sent.push(message))
+    expect(await scenario.attempt(await scenario.claim(), transport)).toBe('sent')
+    expect(sent).toHaveLength(1)
+    expect(sent[0]?.subject).not.toBe(scenario.title)
+    expect(sent[0]?.text).toContain(scenario.title)
+    expect(sent[0]?.text).not.toContain(PRIVATE_BODY)
+    expect(sent[0]?.html).not.toContain(PRIVATE_BODY)
+    expect(await db.selectFrom('host_mail_charges').select('claim_id').execute()).toEqual([])
+  })
+
+  it.each([
+    { overrides: { workflows: false }, outcome: 'stale' },
+    { overrides: { 'workflows.mailPerHour': 0 }, outcome: 'budget_suppressed' },
+    { overrides: { 'mail.templates': false }, outcome: 'sent' },
+  ])(
+    'rechecks $overrides after claim and before the email attempt marker',
+    async ({ overrides, outcome }) => {
+      const scenario = await fixture(true)
+      const claim = await scenario.claim()
+      const cloud = createDb(owned.pool)
+      enableCloudEntitlements(cloud)
+      await db
+        .insertInto('organization_entitlements')
+        .values({
+          organization_id: scenario.team.id,
+          plan: 'team',
+          overrides: sql`${JSON.stringify(overrides)}::jsonb`,
+        })
+        .execute()
+      const sent: MailMessage[] = []
+      const context = scenario.execution(
+        observeSmtp(mailer, (message) => sent.push(message)),
+        cloud,
+      )
+      expect(await attemptWorkflowEmail(context, claim, scenario.firstRecipient.id)).toBe(outcome)
+      if (outcome === 'sent') {
+        expect(sent).toHaveLength(1)
+        expect(sent[0]?.subject).not.toBe(scenario.title)
+        expect(sent[0]?.text).not.toContain(PRIVATE_BODY)
+      } else {
+        expect(sent).toEqual([])
+        expect(await scenario.savedRun()).toMatchObject({
+          state: 'skipped',
+          skip_reason: outcome === 'stale' ? 'workflow_disabled' : 'budget_suppressed',
+        })
+        expect(await db.selectFrom('workflow_mail_reservations').selectAll().execute()).toEqual([])
+      }
+    },
+  )
 
   it.each(['connection', 'greeting', 'authentication'] as const)(
     'retries a failed %s with the same reservation, recipient intent and Message-ID',

@@ -14,6 +14,7 @@ import { CopyButton } from '../../components/CopyButton.tsx'
 import { EmptyState } from '../../components/EmptyState.tsx'
 import { PageHeader } from '../../components/PageHeader.tsx'
 import { PageSkeleton } from '../../components/PageSkeleton.tsx'
+import { EntitlementHint } from '../../EntitlementHint.tsx'
 import { useFlash } from '../../flash.ts'
 import { useLoad, useMounted, usePageTitle } from '../../hooks.ts'
 import { formatMinutes } from '../../i18n/duration.ts'
@@ -22,14 +23,15 @@ import type { UiText } from '../../i18n/translate.ts'
 import {
   eventTypePath,
   PATHS,
-  publicPageUrl,
-  publicTeamPageUrl,
+  publicPagePath,
+  publicTeamEventPath,
   TEAM_LINK_SLUG_HINT,
 } from '../../paths.ts'
 import { type Me, useMe } from '../../session.tsx'
 import { useTeamManagementAccess } from '../../team-management.tsx'
 import { teamPageAllows } from '../../team-page-permissions.ts'
 import { validDefault } from '../availability/valid-default.ts'
+import { useBookingLink } from '../booking-links.ts'
 import { ConfigurationChecks } from './ConfigurationChecks.tsx'
 import { EventEmbedAction } from './EventEmbedAction.tsx'
 import { teamReadinessBlocksSharing, useEventReadiness } from './event-readiness.ts'
@@ -119,6 +121,9 @@ function EventTypesCatalogue() {
           </Link>
         )}
       </PageHeader>
+      {!me.organization.personal && (
+        <EntitlementHint keys={['team.roundRobin', 'team.collective']} />
+      )}
       <p className="flash" role="status">
         {uiText(message)}
       </p>
@@ -337,7 +342,7 @@ function EventTypeTable({
                 e.isActive &&
                 (currentOverride || e.ownerUserId !== null || item?.enablement !== 'disabled')
               const roundRobinActive = e.roundRobinActive && item?.activation !== 'inactive'
-              const url =
+              const pathname =
                 e.ownerUserId === null &&
                 !me.organization.personal &&
                 isActive &&
@@ -351,11 +356,10 @@ function EventTypeTable({
                     e.hosts.length >= 1 &&
                     e.hosts.length <= 8)) &&
                 isPublicTeamSlug(me.organization.slug)
-                  ? publicTeamPageUrl(me.organization.slug, e.slug)
+                  ? publicTeamEventPath(me.organization.slug, e.slug)
                   : profile && e.ownerUserId === me.user.id
-                    ? publicPageUrl(profile.handle, e.slug)
+                    ? publicPagePath(profile.handle, e.slug)
                     : null
-              const pathname = url ? new URL(url).pathname : ''
               return (
                 <tr key={e.id} className={!isActive ? 'event-type-inactive' : undefined}>
                   <th scope="row" data-label={t('Title')} className="user-content">
@@ -370,27 +374,8 @@ function EventTypeTable({
                   </td>
                   <td data-label={t('Booking link')} className="link-cell user-content">
                     <div className="table-value">
-                      {url ? (
-                        <span className="booking-link">
-                          <a
-                            href={url}
-                            title={url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="mono booking-link-path"
-                          >
-                            <span className="booking-link-handle">
-                              {pathname.slice(0, pathname.lastIndexOf('/'))}
-                            </span>
-                            <span className="booking-link-slug">/{encodeURIComponent(e.slug)}</span>
-                            <span className="visually-hidden"> {t('(opens in a new tab)')}</span>
-                          </a>
-                          <CopyButton
-                            text={url}
-                            label={t('Copy link')}
-                            accessibleLabel={t('Copy link for {0}', { '0': e.title })}
-                          />
-                        </span>
+                      {pathname ? (
+                        <EventLink pathname={pathname} event={e} />
                       ) : (
                         <span className="muted">
                           {e.ownerUserId === null
@@ -496,11 +481,7 @@ function EventTypeTable({
                         }
                         event={{ ...e, isActive }}
                         bookingPath={
-                          e.schedulingType === 'round_robin' && !roundRobinActive
-                            ? null
-                            : url
-                              ? new URL(url).pathname
-                              : null
+                          e.schedulingType === 'round_robin' && !roundRobinActive ? null : pathname
                         }
                       />
                     </span>
@@ -511,5 +492,32 @@ function EventTypeTable({
         </tbody>
       </table>
     </div>
+  )
+}
+
+/** Only paths are visible in the table. Avoid a domain lookup per row until use. */
+function EventLink({ pathname, event }: { pathname: string; event: EventType }) {
+  const { t } = useI18n()
+  const { href, url, resolveText } = useBookingLink(pathname, event, false)
+  return (
+    <span className="booking-link">
+      <a
+        href={href}
+        title={resolveText ? pathname : (url ?? undefined)}
+        target="_blank"
+        rel="noreferrer"
+        className="mono booking-link-path"
+      >
+        <span className="booking-link-handle">{pathname.slice(0, pathname.lastIndexOf('/'))}</span>
+        <span className="booking-link-slug">/{encodeURIComponent(event.slug)}</span>
+        <span className="visually-hidden"> {t('(opens in a new tab)')}</span>
+      </a>
+      <CopyButton
+        text={url ?? pathname}
+        resolveText={resolveText}
+        label={t('Copy link')}
+        accessibleLabel={t('Copy link for {0}', { '0': event.title })}
+      />
+    </span>
   )
 }

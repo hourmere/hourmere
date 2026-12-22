@@ -1095,19 +1095,26 @@ describe('workflow design numeric contracts', () => {
       expect(instance).toContain(`${field}: z.boolean().optional()`)
   })
 
-  it('keeps host-authored workflow text under the existing Cloud abuse policy', () => {
+  it('separates Cloud editing from delivery and keeps the self-hosted notes policy', () => {
+    expect(text).toContain('Keep `FOLLOW_UP_HOST_NOTES_ENABLED=false` on all roles')
+    expect(text).toContain('`CLOUD_WORKFLOW_TEMPLATES_ENABLED` defaults to false')
+    expect(text).toContain(
+      'explicit Pro or Team plan and both effective features `workflows` and `mail.templates`',
+    )
+    expect(text).toContain('Custom text requires exactly one recipient class, `booker`')
+    expect(text).toContain('There is no per-booking opt-in')
+    expect(text).toContain(
+      'Cloud always sends built-in text for immediate creation, cancellation and series',
+    )
+    expect(text).toContain('A block or exhausted limit skips that send permanently')
+    expect(text).toContain('**Self-hosted.** The Cloud setting has no effect')
     expect(text).toContain(
       'Host-written subject and body text use the same `FOLLOW_UP_HOST_NOTES_ENABLED` policy',
     )
     expect(text).toContain(
-      'When false, save/update/preview reject custom subject/body with `invalid_workflow`; templates permit only built-in localized text and safe variables',
+      'The default is true. When false, save/update/preview reject custom subject/body with `invalid_workflow`',
     )
     expect(text).toContain('Dispatch rechecks the switch and falls back to built-in text')
-    expect(text).toContain('Hourmere Cloud MUST keep it false')
-    expect(text).toContain('Self-hosted defaults retain the existing true host-notes default')
-    expect(text).toContain(
-      'The final workflow default flip does not change this independent switch or relax the Cloud requirement',
-    )
   })
 
   it('orders workflow writers: the organization before the mail budget, a definition before its runs', () => {

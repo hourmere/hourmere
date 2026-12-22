@@ -49,6 +49,7 @@ export {
   type DeleteWorkflowInput,
   DeleteWorkflowInputSchema,
   deleteWorkflow,
+  pauseWorkflowAutomation,
   type WorkflowDeleteContext,
 } from './deletes.ts'
 export {
@@ -75,6 +76,7 @@ export {
   workflowExecution,
   workflowOperation,
 } from './hard-off.ts'
+export { applyHostMailControl } from './host-mail-controls.ts'
 export * from './limits.ts'
 export {
   requireWorkflowsEnabled,
@@ -115,6 +117,7 @@ export {
   WorkflowRunHistoryEntrySchema,
   type WorkflowView,
 } from './reads.ts'
+export { workflowTemplateScope } from './template-policy.ts'
 export {
   type WorkflowBookingInstants,
   type WorkflowCaptureSkipReason,

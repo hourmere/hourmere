@@ -43,13 +43,12 @@ to offer weekly, fortnightly or monthly bookings when your instance allows new s
 Personal, team and one-time booking links use the full screen width on phones. The
 summary shows the meeting length, location and time-zone information with icons beside
 the text. After you choose a time, the booking form scrolls into view and focus moves
-to **Your details**. **Confirm booking** stays at the bottom as you scroll through the form.
-If the on-screen keyboard leaves too little room for the bottom bar, the button appears
-after the form fields and scrolls into view with them.
+to **Your details**. Scroll to the end of the form and tap **Confirm booking**.
+The button stays below the fields even when the on-screen keyboard opens.
 
 中文：个人、团队和一次性预约链接在手机上使用全宽布局。摘要中的时长、地点和时区信息旁
-有图标。选定时间后，页面滚动到预约表单，焦点移到“你的信息”。滚动填写时，“确认预约”按钮保持在屏幕底部。
-如果屏幕键盘使底部空间不足，按钮会显示在表单字段下方，可以滚动查看。
+有图标。选定时间后，页面滚动到预约表单，焦点移到“你的信息”。填写后，滚动到表单末尾，
+轻点“确认预约”。屏幕键盘弹出时，按钮仍在所有字段下方。
 
 ## Preview the booking page
 

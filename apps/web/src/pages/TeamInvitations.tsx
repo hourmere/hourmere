@@ -1,8 +1,14 @@
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { inviteMember, type QueuedInvitation } from '../api/auth.ts'
 import { api, type Schemas, unwrap } from '../api/client.ts'
-import { errorMessage, isOrganizationContextChanged, RequestError } from '../api/errors.ts'
+import {
+  errorMessage,
+  isEntitlementDenied,
+  isOrganizationContextChanged,
+  RequestError,
+} from '../api/errors.ts'
 import { OrganizationContextConflict } from '../components/OrganizationContextConflict.tsx'
+import { EntitlementHint } from '../EntitlementHint.tsx'
 import { useI18n } from '../i18n/runtime.tsx'
 import { type MessageKey, msg, type UiText } from '../i18n/translate.ts'
 import { useUnsavedChanges } from '../unsaved-changes.tsx'
@@ -37,7 +43,7 @@ function InvitationManagement({ organizationId }: { organizationId: string }) {
 }
 
 function invitationError(error: unknown): UiText {
-  if (!(error instanceof RequestError)) return errorMessage(error)
+  if (!(error instanceof RequestError) || isEntitlementDenied(error)) return errorMessage(error)
   const messages: Record<string, MessageKey> = {
     INVITATION_ALREADY_PENDING:
       'An invitation is already pending for this address. Review the pending invitations.',
@@ -124,6 +130,7 @@ function InviteMember({
   return (
     <section className="panel" aria-labelledby={`${id}-heading`}>
       <h2 id={`${id}-heading`}>{t('Invite member')}</h2>
+      <EntitlementHint keys={['team.members', 'team.pendingInvites']} />
       <form className="stack" onSubmit={submit} noValidate aria-label={t('Invite member')}>
         <p className="hint">{t('Invitations always use the member role.')}</p>
         <p className="hint" id={`${id}-policy`}>

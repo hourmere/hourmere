@@ -6,6 +6,7 @@ import {
   type MemberHealth,
   useMemberReadiness,
 } from '../../components/team-members/member-readiness.ts'
+import { useEntitlementDenied } from '../../EntitlementHint.tsx'
 import { useLoad } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { UiText } from '../../i18n/translate.ts'
@@ -54,6 +55,8 @@ export function HostAssignment({
   onTeamsReadiness,
 }: Props) {
   const { t, ui } = useI18n()
+  const roundRobinDenied = useEntitlementDenied(['team.roundRobin'])
+  const collectiveDenied = useEntitlementDenied(['team.collective'])
   const [after, setAfter] = useState<string | undefined>()
   const [previous, setPrevious] = useState<Host[]>([])
   const load = useCallback(
@@ -120,8 +123,12 @@ export function HostAssignment({
         }}
       >
         <option value="individual">{t('Individual: one host')}</option>
-        <option value="collective">{t('Collective: every selected host is required')}</option>
-        <option value="round_robin">{t('Round robin: one available host')}</option>
+        <option value="collective" disabled={collectiveDenied}>
+          {t('Collective: every selected host is required')}
+        </option>
+        <option value="round_robin" disabled={roundRobinDenied}>
+          {t('Round robin: one available host')}
+        </option>
       </select>
       <p id="hosts-hint">
         {t(

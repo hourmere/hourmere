@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setWidgetScriptSource } from './language.ts'
 import { setWidgetThemeDefaults } from './theme.ts'
 import {
   closePopup,
@@ -17,6 +18,7 @@ const dialogMethods = {
   close: Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close'),
 }
 beforeEach(() => {
+  setWidgetScriptSource('https://hourmere.test/hourmere-embed.js')
   vi.stubGlobal('CSS', { supports: vi.fn(() => true) })
 })
 function popupRoot() {
@@ -53,6 +55,7 @@ function mount(raw = url) {
   }
 }
 afterEach(() => {
+  setWidgetScriptSource(undefined)
   closePopup()
   for (const handle of handles.splice(0)) handle.destroy()
   setWidgetThemeDefaults()
@@ -68,6 +71,44 @@ afterEach(() => {
   }
 })
 describe('standalone booking widget', () => {
+  it('keeps saved inline and popup snippets on the script origin even on a hostile page', () => {
+    stubDialogs()
+    const inline = document.createElement('div')
+    const popup = document.createElement('button')
+    inline.dataset.hourmereInline = ''
+    popup.dataset.hourmerePopup = ''
+    for (const element of [inline, popup]) {
+      element.dataset.hourmereUrl = 'https://hourmere.test/team/Acme/intro'
+      element.dataset.hourmereLanguage = 'zh-CN'
+      document.body.append(element)
+    }
+    init()
+    popup.click()
+    for (const frame of [inline.querySelector('iframe'), popupRoot()?.querySelector('iframe')]) {
+      const src = new URL(frame?.src ?? '')
+      expect(src.origin + src.pathname).toBe('https://hourmere.test/embed/team/Acme/intro')
+      expect(src.searchParams.get('language')).toBe('zh-CN')
+      expect(src.searchParams.get('parentOrigin')).toBe(window.location.origin)
+      expect(frame?.getAttribute('sandbox')).not.toContain('allow-top-navigation')
+    }
+    // A pasted branded URL or a parent replacing it after a domain sale cannot
+    // redirect the trusted frame or acquire the widget's permission handshake.
+    const retired = 'https://sold.example.org/team/Acme/intro'
+    const existing = inline.querySelector('iframe')
+    expect(() => initInline({ element: inline, url: retired })).toThrow()
+    expect(inline.querySelector('iframe')).toBe(existing)
+    closePopup()
+    popup.dataset.hourmereUrl = retired
+    popup.click()
+    expect(popupRoot()).toBeNull()
+    expect(document.querySelector('[role="alert"]')).not.toBeNull()
+    destroyInline(inline)
+  })
+  it('never substitutes a parent-supplied booking origin when script identity is absent', () => {
+    setWidgetScriptSource(undefined)
+    expect(() => mount()).toThrow()
+    expect(document.querySelector('iframe')).toBeNull()
+  })
   it('creates independent inline frame IDs without randomUUID on plain HTTP', () => {
     vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) })
     expect(() => mount()).not.toThrow()

@@ -18,4 +18,6 @@ export const eventTypes = {
     'La configuración de reservas recurrentes no está disponible para este evento.',
   'Check the recurring booking settings and try again.':
     'Revise la configuración de reservas recurrentes e inténtelo de nuevo.',
+  // Account and team deletion
+  '(opens in a new tab)': '(se abre en una pestaña nueva)',
 } as const

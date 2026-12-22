@@ -9,6 +9,16 @@ const publicOperations = new Set(
 
 const writeExceptions = new Set([
   // The caller owns these settings independently of the active organization.
+  'POST /api/v1/account/deletion',
+  'POST /api/v1/account/deletion/challenge',
+  'POST /api/v1/account/deletion/recovery',
+  'POST /api/v1/account/deletion/cancel',
+  'POST /api/v1/account/deletion/status',
+  // Team deletion checks the bound team and fresh proof under its own locks.
+  'POST /api/v1/team/deletion/challenge',
+  'POST /api/v1/team/deletion',
+  'POST /api/v1/team/deletion/cancel',
+  'POST /api/v1/team/deletion/status',
   'PATCH /api/v1/profile/name',
   'PUT /api/v1/profile',
   'POST /api/v1/schedules/default',

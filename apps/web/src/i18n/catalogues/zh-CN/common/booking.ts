@@ -219,4 +219,8 @@ export const booking = {
     '请在确认邮件中查找系列预约的管理链接。',
   'We could not confirm the result. Try again to check the same booking request.':
     '暂时无法确认预约结果。请重试以查看同一请求的结果。',
+  // Full-page booking from an embed
+  'Open full booking page': '打开完整预约页面',
+  // Custom booking domains
+  'Open on Hourmere': '在 Hourmere 打开',
 } as const

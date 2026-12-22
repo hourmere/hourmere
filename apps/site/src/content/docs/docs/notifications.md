@@ -13,6 +13,14 @@ helper (`@hourmere/notifications`), the `booking_notifications` table, and the b
 services ([`packages/scheduling/src/bookings.ts`](https://github.com/hourmere/hourmere/blob/main/packages/scheduling/src/bookings.ts)), which queue the jobs in the transaction of
 every booking change, whether it came over REST or MCP (last section).
 
+## Team deletion notices
+
+Team deletion and cancellation queue a separate private email per member with the
+receipt and UTC deadlines. If recovery overtakes delivery, the cancellation notice
+includes the original request time and deadlines and the stale warning is discarded.
+Future team bookings use the normal private cancellation outbox. Invitees and guests
+receive no information about the deletion. Recovery does not undo cancellations.
+
 ## Booking email branding
 
 Booking, reminder, follow-up, reschedule-request, waitlist and group-host HTML emails use
@@ -42,7 +50,8 @@ copies remain host-only busy-time records and do not currently include meeting l
 ## Requests for another time
 
 [Host reschedule requests](/docs/request-reschedule) send the booker a private management
-link and optional plain-text note in the body only. Guests do not receive the request.
+link. Self-hosted instances include the optional plain-text note in the body only.
+Cloud omits the note from email. Guests do not receive the request.
 The ordinary reschedule confirmation tells hosts when a time is chosen; expiry sends a
 host notice while keeping the original booking. Request generations deduplicate delivery
 and superseded requests are skipped. Existing mail budgets and retries apply.
@@ -129,12 +138,27 @@ The sender also omits notes already saved in booking snapshots, while still deli
 built-in follow-up. Saved notes are retained, so enabling the switch again permits them
 in future unsent follow-ups. No mail is backfilled by changing the switch.
 
-Hourmere Cloud must explicitly set `FOLLOW_UP_HOST_NOTES_ENABLED=false` before exposing
-notification writes to tenants, on every web and worker process (including the combined
-`all` role). Keep it disabled until separate abuse controls for host eligibility, recipient
-consent and complaints are reviewed and implemented, in addition to the shared limits
-above. There is no automatic hosted-mode detection; attribution URLs do not
-select this policy. See [configuration](/docs/configuration#email-and-registration).
+Cloud startup requires `FOLLOW_UP_HOST_NOTES_ENABLED=false` on every role. Cloud
+also omits reschedule-request notes and cancellation reasons from email to bookers
+and guests, even for queued messages and retries. This leaves host copies, authorized
+in-app details and calendar updates unchanged. See [configuration](/docs/configuration#email-and-registration).
+
+The separate Cloud workflow email pilot is off by default. When enabled, it lets approved [Pro and Team spaces](/docs/cloud-plans)
+save and preview custom email for the booker only. It requires no opt-in during
+booking. Every custom email identifies the host and includes **Unsubscribe**
+and **Report abuse**. Either link stops this organization's custom messages to
+that mailbox across bookings and leaves essential notices intact. Links expire
+after 30 days. If a click cannot be verified, use the action button on the page.
+A 24-hour cooldown and rolling sender limits apply. Each mailbox may receive
+two custom messages per 24 hours. A booking and its replacements share a lifetime
+limit of two messages to one mailbox. Reports, complaints, excessive bounces or
+failed sender checks can suspend custom delivery. Self-hosted workflow text continues
+to follow the host-notes setting.
+
+中文：Cloud 强制关闭跟进邮件的主持人备注，发给预约者和嘉宾的邮件也会省略改期请求备注和取消原因。
+自定义工作流邮件试点默认关闭，仅限获批的 Pro 和 Team 空间向预约者本人发送。每封邮件提供退订和举报链接，
+任一操作都会阻止该空间继续向此邮箱发送自定义邮件，不影响必要通知。举报、投诉、退信过多或发件检查失败
+都可能导致暂停发送自定义邮件。自托管实例的工作流文案仍由主持人备注开关控制。
 
 ## Meeting poll deadlines
 
@@ -606,11 +630,21 @@ receive only the team-administration detail fields; a link grants no host author
 booking itself is already confirmed in Hourmere. `RSVP=FALSE` deliberately does not solicit
 REPLY messages, but it does **not** stop Gmail from offering Yes/No/Maybe or sending calendar
 replies to the pinned ORGANIZER (normally `MAIL_FROM` for new roots). Legacy roots may still send
-replies directly to their original host organizer. Hourmere has no inbound calendar-response
-processor or automatic two-way calendar sync: a calendar decline neither cancels a booking
-nor automatically notifies its host. Ordinary email Reply-To does not change that routing.
+replies directly to their original host organizer. Ordinary email Reply-To does not change
+that routing. Declining in a calendar never cancels a booking.
 Use Cancel booking on the private management page or the original email's cancellation link.
 The public confirmation and management pages explain this distinction.
+
+Processing calendar replies is off by default and unavailable in the Cloud profile.
+On a [configured test instance](/docs/self-hosting#stage-a-cloudflare-email-worker),
+current hosts can open the booking detail to see each attendee's answer and receipt time
+on an eligible invitation. If the attendee has no recorded reply, the page says so. A first decline
+or a change of answer can also trigger a private host email. Replies record intent only.
+They do not mark attendance, change reminders or update connected calendars.
+
+日历回复处理默认关闭，Cloud 部署不支持开启。在配置好的测试实例上，当前主持人可在符合条件的
+预约详情中查看每位参与者的回复。首次拒绝或更改答复时，主持人可能收到单独的邮件通知。
+回复仅表明出席意向，不记录实际出席情况，也不会更改提醒或已连接的日历。拒绝邀请不会取消预约。
 
 Every email carrying a REQUEST explains the limitation in the recipient's language and
 role. The invitee's hint sits next to Cancel / Reschedule near the top of the body; hosts
@@ -638,9 +672,9 @@ Real Gmail external-invitee and Outlook.com checks, including update/cancel, are
 
 ### Operator runbook for calendar replies
 
-Keep `MAIL_FROM` able to receive mail and assign someone to monitor it. Archive calendar
+Keep `MAIL_FROM` able to receive mail and assign someone to monitor it. Archive its calendar
 replies, identify the booking and contact its actual host manually, including for declines.
-No automatic host notification or handling deadline is provided. Do not treat an incoming
+Replies to this mailbox do not trigger host notices. Do not treat an incoming
 calendar reply as authorization to cancel: cancellation remains an explicit Hourmere action.
 
 An instance with **one fixed host** may use its mail provider's filter to forward calendar

@@ -5,6 +5,7 @@ import {
   type MailSuppressionReason,
   mailRecipientHash,
   purgeExpiredCalendarReplyDedupe,
+  purgeHostMailEvidence,
   purgeMailFeedbackEvents,
 } from '@hourmere/db'
 import { defineJob } from '@hourmere/jobs'
@@ -15,8 +16,14 @@ export interface MailSuppressionSettings {
   mailSuppressionEnabled?: boolean | undefined
 }
 
-export function mailSuppressionReason(db: Db, settings: MailSuppressionSettings, email: string) {
-  return settings.mailSuppressionEnabled ? findMailSuppression(db, email) : undefined
+export function mailSuppressionReason(
+  db: Db,
+  settings: MailSuppressionSettings & { secret?: string | undefined },
+  email: string,
+) {
+  return settings.mailSuppressionEnabled
+    ? findMailSuppression(db, email, settings.secret)
+    : undefined
 }
 
 export interface NotificationMailLimits extends MailSuppressionSettings {
@@ -90,7 +97,7 @@ export async function lockNotificationEmailBudget(db: Db) {
 
 export async function notificationEmailBudget(
   db: Db,
-  limits: NotificationMailLimits,
+  limits: NotificationMailLimits & { secret?: string | undefined },
   hash: Buffer,
   inviteeFacing: boolean,
   now: Date,
@@ -201,6 +208,7 @@ async function purgeCalendarReplySpool(db: Db, signal: AbortSignal) {
 
 export function notificationEmailCleanupJob(deps: {
   db: Db
+  cloud?: boolean
   now?: (() => Temporal.Instant) | undefined
 }) {
   return defineJob({
@@ -213,7 +221,8 @@ export function notificationEmailCleanupJob(deps: {
       const now = new Date((deps.now?.() ?? Temporal.Now.instant()).epochMilliseconds)
       await purgeNotificationEmailSends(deps.db, now)
       await purgeBookingSeriesAdmissions(deps.db, now)
-      await purgeMailFeedbackEvents(deps.db, now)
+      if (deps.cloud) await purgeHostMailEvidence(deps.db)
+      await purgeMailFeedbackEvents(deps.db, now, deps.cloud)
       await purgeCalendarReplySpool(deps.db, signal)
       let deleted: number
       do {

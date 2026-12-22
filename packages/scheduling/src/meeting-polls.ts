@@ -12,6 +12,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { ApiKeyScopeError, requireActiveApiKey } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
+import { admission } from '@hourmere/db/entitlements'
 import { teamWriteTransaction } from '@hourmere/db/team-write'
 import { sql } from 'kysely'
 import {
@@ -23,6 +24,7 @@ import {
 import { canonicalJson, lockHosts } from './bookings.ts'
 import type { ServiceContext } from './context.ts'
 import { DomainError } from './errors.ts'
+import { eventFeatures } from './event-admission.ts'
 import { isUuid, validTimeZone } from './internal.ts'
 import { MEETING_POLL_LIMITS } from './meeting-poll-policy.ts'
 import { allowsManagedTeamOperations, lockVersionedTeamWrite } from './team-permission.ts'
@@ -259,6 +261,7 @@ export async function createMeetingPoll(
     const hostUserIds =
       (
         await findOneTimeEventType(trx, named.id, {
+          deferAdmission: true,
           scimResourcesEnabled,
         })
       )?.hostUserIds ?? []
@@ -322,6 +325,12 @@ export async function createMeetingPoll(
     const createdAt = await clock(trx)
     validateSchedule(createdAt, deadlineAt, starts, event.minimum_notice_minutes)
     await requireBookableCandidates(trx, bookable, starts, durationMinutes, createdAt)
+    await admission(
+      trx,
+      bookable.organizationId,
+      'booking.polls',
+      ...eventFeatures(bookable.schedulingType, bookable.bookingMode, bookable.locations),
+    )
     const settings = await meetingPollEventSettings(trx, event.id, durationMinutes)
     const publicToken =
       request.admissionMode === 'public_link' ? randomBytes(32).toString('base64url') : null
@@ -741,6 +750,7 @@ async function hostWrite(
     public_token_digest?: Buffer
   },
 ) {
+  if (changes.public_token_digest) await admission(trx, poll.organization_id, 'booking.polls')
   for (const column of Object.keys(changes))
     if (!HOST_WRITE_COLUMNS.has(column))
       throw new TypeError(`Poll column ${column} is fixed at creation`)
@@ -988,7 +998,11 @@ async function lockBookableEvent(
   let event: Awaited<ReturnType<typeof findOneTimeEventType>>
   try {
     // ID-addressed booking's resolution, host eligibility and host user/member locks.
-    event = await findOneTimeEventType(trx, eventTypeId, { lock: true, scimResourcesEnabled })
+    event = await findOneTimeEventType(trx, eventTypeId, {
+      lock: true,
+      scimResourcesEnabled,
+      deferAdmission: true,
+    })
   } catch (error) {
     if (error instanceof DomainError && error.code === 'booking_changed') throw eventChanged()
     throw error

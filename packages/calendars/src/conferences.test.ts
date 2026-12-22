@@ -1,4 +1,5 @@
 import { createDb, type Db } from '@hourmere/db'
+import { configureEntitlements, enableCloudEntitlements } from '@hourmere/db/entitlements'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { createJobs } from '@hourmere/jobs'
 import { createLogMailer, type MailMessage, MailRejectedError } from '@hourmere/mail'
@@ -253,6 +254,41 @@ describe.skipIf(!serverUrl)('automatic Meet durable flow (real PostgreSQL)', () 
     await writeBookingConference(deps, b.booking.id)
     return b
   }
+
+  it('suppresses queued Meet work on downgrade without losing booking replays or retrying after upgrade', async () => {
+    const created = await book()
+    const id = created.booking.id
+    const organizationId = owner.organization.id
+    enableCloudEntitlements(db)
+    try {
+      await db
+        .insertInto('organization_entitlements')
+        .values({
+          organization_id: organizationId,
+          plan: 'pro',
+          overrides: JSON.stringify({ 'meetings.googleMeet': false }),
+        })
+        .execute()
+      await expect(book()).resolves.toMatchObject({ replayed: true, booking: { id } })
+      await expect(book('different')).rejects.toMatchObject({ code: 'event_type_not_found' })
+      await writeBookingConference(deps, id)
+      expect(await row()).toMatchObject({ state: 'failed', error_code: 'disabled' })
+      await db
+        .updateTable('organization_entitlements')
+        .set({ overrides: '{}', revision: 2 })
+        .where('organization_id', '=', organizationId)
+        .execute()
+      await writeBookingConference(deps, id)
+      expect(imports()).toHaveLength(0)
+      expect(await row()).toMatchObject({ state: 'failed', attempts: 1 })
+    } finally {
+      configureEntitlements(db)
+      await db
+        .deleteFrom('organization_entitlements')
+        .where('organization_id', '=', organizationId)
+        .execute()
+    }
+  })
 
   it.each(['success', 'failure'] as const)(
     'provisions the selected non-default Meet option with %s',

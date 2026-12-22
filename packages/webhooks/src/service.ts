@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { TeamSsoCapabilities } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
 import { type AuditAction, auditActor, writeAuditEvent } from '@hourmere/db/audit'
+import { admission, EntitlementDenied, planAdmission } from '@hourmere/db/entitlements'
 import { recordTeamWriteOrganizationLock, teamWriteTransaction } from '@hourmere/db/team-write'
 import type { ServiceContext } from '@hourmere/scheduling'
 import { DomainError } from '@hourmere/scheduling/errors'
@@ -252,6 +253,11 @@ export async function createWebhook(
         'webhook_limit_reached',
         'At most ten webhooks per organization',
       )
+    const policy = await admission(trx, ctx.principal.organization.id, 'webhooks')
+    if (policy && events.includes('workflow.executed') && !policy.features.workflows)
+      throw new EntitlementDenied('workflows')
+    if (policy && rows.length >= policy.limits['webhooks.destinations'])
+      throw new EntitlementDenied('webhooks.destinations')
     const id = randomUUID()
     const secret = newWebhookSecret()
     const row = await trx
@@ -315,6 +321,16 @@ export async function updateWebhook(
     // internal-host existence oracle to callers.
     if (!pauseOnly && !webhookUrl(row.url, settings.privateTargets))
       throw destinationNotAllowed(settings)
+    if (!pauseOnly) {
+      const policy = await planAdmission(trx, row.organization_id, 'webhooks')
+      if (
+        policy &&
+        events?.includes('workflow.executed') &&
+        !row.events.includes('workflow.executed') &&
+        !policy.features.workflows
+      )
+        throw new EntitlementDenied('workflows')
+    }
     const updated = await trx
       .updateTable('webhooks')
       .set({
@@ -352,6 +368,7 @@ export async function rotateWebhookSecret(
   return teamWriteTransaction(ctx.db.transaction(), async (trx) => {
     const row = await lockedWebhook(trx, ctx, id)
     const now = ctx.now()
+    await admission(trx, row.organization_id, 'webhooks')
     const graceEndsAt = new Date(now.add({ hours: gracePeriodHours }).epochMilliseconds)
     const attribution = { ...auditActor(ctx.principal), requestId: ctx.requestId }
     await clearWebhookSecretGrace(trx, row, attribution)

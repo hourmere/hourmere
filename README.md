@@ -1,7 +1,5 @@
 # Hourmere
-Open-source scheduling for people and AI agents. Self-host from source; Hourmere Cloud is coming.
-
-> Early development. Nothing here is ready to use yet.
+Open-source scheduling for people and AI agents. Self-host from source. Hourmere Cloud is in an invitation-only preview.
 
 ## Features
 
@@ -10,7 +8,12 @@ Open-source scheduling for people and AI agents. Self-host from source; Hourmere
 - Private [per-attendee no-show marking](https://hourmere.com/docs/no-shows) through the dashboard, REST, MCP and CLI.
 - Personal and team booking pages, including [collective meetings](https://hourmere.com/docs/collective-scheduling)
   and [round-robin scheduling](https://hourmere.com/docs/round-robin-scheduling).
+- [Recurring bookings](https://hourmere.com/docs/recurring-bookings) for 2–12 appointments.
+  New series and previews are off by default (`RECURRING_BOOKINGS_ENABLED=false`).
+  Existing series remain manageable when the setting is off.
 - [Google Calendar](https://hourmere.com/docs/google-calendar) busy-time sync and booking writeback.
+  Sync stops retrying a removed calendar. If it still blocks conflict checks, deselect it
+  or restore access, refresh the calendar list and sync again.
 - [Microsoft Calendar](https://hourmere.com/docs/microsoft-calendar) busy-time conflict checks and booking writeback.
 - [REST](https://hourmere.com/docs/rest), [MCP](https://hourmere.com/docs/mcp) and
   [CLI](https://hourmere.com/docs/cli) access for agents and scripts.
@@ -113,6 +116,9 @@ booking page or copy its full link there; unsaved address changes cannot be copi
 published link. When setup or enablement needs attention, the panel links to the relevant
 settings. Round-robin pools still require a separate explicit activation after saving.
 
+On installations that opt in, see [Connect a custom booking domain](https://hourmere.com/docs/custom-domain-setup)
+for DNS setup, status checks and switching back to main. [连接自定义预约域名](https://hourmere.com/docs/custom-domain-setup#简体中文)
+
 When the operator enables `SLOT_SNIPPETS_ENABLED` (off by default), saved event views
 let personal owners and team owners/admins pick 1–10 open alternatives for one meeting
 length and copy a plain-text or rich-text email snippet. The picker checks ordinary
@@ -171,12 +177,26 @@ published yet**; Compose builds the checked-out source. Application and job migr
 automatically (`AUTO_MIGRATE=true`). Open `/sign-in` and claim the first account immediately;
 `SIGNUP=first-user` restricts later registration as described below.
 
-Use `./scripts/compose-up.sh` for starts and upgrades. It hashes the current host `Caddyfile`
+Use `./scripts/compose-up.sh` for starts and upgrades. It hashes the selected host file (normally `Caddyfile`)
 on each run and makes Compose recreate only the proxy when that content changes, including
-operator edits. This briefly interrupts HTTPS while Caddy restarts. Keep editing the root
-`Caddyfile`; retain its global log filter that removes request URIs and request/response
+operator edits. This briefly interrupts HTTPS while Caddy restarts. Edit the selected file
+in the repository root and retain its global log filter that removes request URIs and request/response
 headers. Review upstream changes alongside customizations before starting the new revision.
 Direct `docker compose up` bypasses this digest update.
+
+**Custom booking domains are off by default.** Keep `CUSTOM_DOMAINS_ENABLED=false`
+in production, including Cloud v1. For an [isolated rehearsal](https://hourmere.com/docs/self-hosting#custom-booking-domains),
+append `docker-compose.custom-domains.yml` to the bundled HTTPS selection. It mounts
+`Caddyfile.custom-domains` and keeps TLS approval private. HAProxy limits incoming
+handshakes on TCP 443, forwards TCP 80 and disables the UDP path. Preserve both
+Caddy volumes and back up both Caddyfiles and `haproxy.custom-domains.cfg`.
+
+**自定义预约域名默认关闭。** 生产环境（含 Cloud v1）请保持 `CUSTOM_DOMAINS_ENABLED=false`。
+仅在[隔离演练](https://hourmere.com/docs/self-hosting#custom-booking-domains)中，
+将 `docker-compose.custom-domains.yml` 追加到内置 HTTPS 配置末尾。
+启动脚本会计算 `Caddyfile.custom-domains` 和 `haproxy.custom-domains.cfg` 的摘要。
+HAProxy 仅开放 TCP 80/443，在 TLS 审批前限制握手，关闭 UDP 入口。请勿公开 TLS 审批端口，
+切换前备份三个配置文件并保留 Caddy 的两个数据卷。
 
 Select `plain` for an existing proxy or an explicitly acknowledged private loopback trial.
 It keeps the app on `127.0.0.1:3000` and PostgreSQL unpublished. For your own proxy, set its
@@ -271,9 +291,15 @@ When upgrading from an older release, compare `sha256sum Caddyfile` with
 on macOS). If the hashes differ, run
 `docker compose up -d --wait --force-recreate --no-deps proxy`, then compare again.
 
-The application image retains small public attribution and booking-confirmation links to the
+Self-hosted installations retain small public attribution and booking-confirmation links to the
 hosted service. `HOSTED_SIGNUP_URL` sets their destination (default `https://hourmere.com`);
 there is no setting to hide them.
+
+`HOURMERE_DEPLOYMENT` defaults to `self-hosted`, which ignores stored plans. Cloud
+operators must set `cloud` consistently on web and worker processes and select
+`CLOUD_DEFAULT_PLAN` for new spaces. Review the [Cloud startup checks](docs/cloud-deployment.md)
+and assign existing spaces before opening access. [Organization entitlements](docs/entitlements.md)
+cover feature discovery, downgrades and the shared API and MCP request budget.
 
 Set `PRIVACY_POLICY_URL` and `TERMS_URL` to your operator's absolute HTTP(S) legal-page
 URLs to display them in the app. Both default to empty, which hides the corresponding
@@ -292,6 +318,8 @@ if a legacy personal `route` handle keeps routing off.
 
 Website widgets support inline and popup booking; see [embedding](https://hourmere.com/docs/embedding) for the
 explicit parent-origin allow list, integration snippets and privacy contract.
+Self-hosting uses the instance list. Cloud spaces with an assigned plan start with
+no approved origins. Owners and admins can approve origins within the operator's limits.
 
 Responses carry security headers: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` (except explicitly approved dedicated embed pages),
 a `Referrer-Policy`, and on pages a Content-Security-Policy that lets only Hourmere's own
@@ -323,7 +351,13 @@ anyone else, and always on a hosted or internet-facing instance. The setup scrip
 SMTP for public deployment; empty SMTP is accepted only for an explicitly acknowledged
 private loopback trial.
 
-`SIGNUP` decides who may create an account; existing users can always sign in. With
+[Account and team deletion](https://hourmere.com/docs/account-deletion) is off by default
+(`ACCOUNT_DELETION_ENABLED=false`). When enabled, verified users can request account
+deletion in Settings. Only an owner can request team deletion. Access stops immediately.
+Cancellation must finish before 28 days elapse and cannot restore cancelled meetings.
+Review [purge deadlines and recovery](docs/deletion-operator.md) before enabling it.
+
+`SIGNUP` decides who may create an account. It does not restrict existing users. With
 `first-user` (the default), the first person to sign in gets an account, and after that only
 addresses in `SIGNUP_ALLOWED_DOMAINS` (comma-separated email domains, e.g.
 `example.com,example.org`; exact match, so list subdomains separately). So sign in right
@@ -451,8 +485,17 @@ Configure event-type reminders and follow-ups through REST, MCP
 Follow-up rules may carry bounded plain-text host notes. These are sent from the instance's
 mail domain to unverified invitee addresses; operators can disable writes and sending of
 notes with `FOLLOW_UP_HOST_NOTES_ENABLED=false` (self-hosting default: `true`). Configure
-web and worker identically. Hourmere Cloud must explicitly set this to `false` until
-reviewed host-text abuse controls are implemented. See [notification settings and host-note policy](https://hourmere.com/docs/notifications#configure-reminders-and-follow-ups).
+web and worker identically. Cloud startup requires an explicit `false`.
+Cloud also omits reschedule-request notes and cancellation reasons from email to bookers
+and guests. See [notification settings and host-note policy](https://hourmere.com/docs/notifications#configure-reminders-and-follow-ups).
+
+Cloud operators should also leave `CLOUD_WORKFLOW_TEMPLATES_ENABLED=false`. This
+separate pilot setting allows approved Pro and Team spaces to save and preview
+booker-only workflow email. Eligible deliveries require a dedicated sender, signed
+feedback and visible unsubscribe and report links. Abuse or sender health problems
+can suspend custom mail. Self-hosted workflow
+templates continue to follow the host-notes setting. See the
+[deployment guide](docs/cloud-deployment.md#workflow-template-editor).
 
 Organization owners can view first-party [booking activity](https://hourmere.com/docs/analytics) at
 `/app/analytics`: daily creations, reschedules and actual cancellations, without visitor
@@ -533,7 +576,11 @@ and linked operating guides before deploying:
 - [Multiple meeting lengths](https://hourmere.com/docs/multiple-durations) share one set of
   hosts, location and booking rules; per-length overrides are unavailable. Web rescheduling
   keeps the original length; changing it requires REST, MCP or CLI.
-- Calendar RSVP replies are not processed; declining in a calendar does not cancel a booking.
+- [Calendar RSVP replies](docs/calendar-replies.md) are off by default. With
+  `CALENDAR_REPLIES_ENABLED=true` and a trusted inbound route, current hosts can see
+  replies to eligible new invitations. Even then, declining in a calendar does not cancel a booking.
+  Invitations still use `RSVP=FALSE`. Keep processing off in production. Cloud v1
+  rejects either reply flag set to true.
 - PostgreSQL 18+ is required; PgBouncer is unsupported.
 - Hourmere must be served at the root of its own host name (no path prefix) in every deployment.
   Bundled Caddy additionally requires ports 80/443, an HTTPS host name without a port,

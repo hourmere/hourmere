@@ -57,6 +57,10 @@ const dependentMigrations = [
   claimPurposeMigration,
   '0208_scim_sso_binding.sql',
   '0209_scim_claim_mailbox_index.sql',
+  // The deletion guard attaches to scim_team_mappings from the omitted hierarchy.
+  '0216_team_deletion.sql',
+  // Purge extends the omitted group and hierarchy guards.
+  '0217_deletion_purge.sql',
 ]
 // Adverse order for the binding cleanup: the connection cascade before the token cascade.
 // No entry is optional, because the coverage run never runs this order.

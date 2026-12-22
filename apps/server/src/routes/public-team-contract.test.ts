@@ -43,6 +43,7 @@ function verifyPublicKeys(
 ) {
   expect(Object.keys(page).sort()).toEqual(
     [
+      'hideAttribution',
       'smsRemindersEnabled',
       'allowGuests',
       'description',
@@ -209,6 +210,7 @@ describe.skipIf(!serverUrl)('public team event contract', () => {
     const body = await response.text()
     for (const value of privateValues) expect(body.includes(value)).toBe(false)
     expect(JSON.parse(body)).toEqual({
+      hideAttribution: false,
       team: { name: 'Research team', slug: s.teamSlug },
       eventTypes: [
         {
@@ -391,6 +393,7 @@ describe.skipIf(!serverUrl)('public team event contract', () => {
     const empty = await app.request(s.catalogPath)
     expect(empty.status).toBe(200)
     expect(await empty.json()).toEqual({
+      hideAttribution: false,
       team: { name: 'Research team', slug: s.teamSlug },
       eventTypes: [],
     })
@@ -426,6 +429,7 @@ describe.skipIf(!serverUrl)('public team event contract', () => {
     const response = await appWith([s.team.id]).request(s.catalogPath)
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({
+      hideAttribution: false,
       team: { name: 'Research team', slug: s.teamSlug },
       eventTypes: [
         {
@@ -467,6 +471,7 @@ describe.skipIf(!serverUrl)('public team event contract', () => {
     const catalog = await app.request(s.catalogPath)
     expect(catalog.status).toBe(200)
     expect(await catalog.json()).toEqual({
+      hideAttribution: false,
       team: page.team,
       eventTypes: [
         {

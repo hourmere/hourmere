@@ -37,15 +37,12 @@ The uploaded JSON retains page IDs, viewports, categories and selector hints.
 
 ## Overlap triage follow-up
 
-- **Booking and routing details.** Both invitee forms share the bottom action
-  dock. The keyboard can shrink the visual viewport enough to put the action
-  inline. The original fallback dropped the scroll space needed to bring the
-  focused field and confirmation button above the keyboard. The fallback now
-  keeps that scroll space and reveals focus as the visual viewport resizes or
-  the user tabs between controls. At regular heights, the dock stays available
-  at the bottom and the form scrolls clear of it. At 320px and 390px, the
-  browser test exercises a 220px layout height and 390px and 225px visual
-  heights in both pseudo locales.
+- **Booking and routing details.** Both invitee forms now keep the action
+  below the fields at every viewport height. This avoids a fixed button moving
+  under a tap as mobile Safari changes its toolbar. Both forms keep enough
+  scroll space to bring the focused control and footer above the keyboard.
+  At 320px and 390px, the browser test exercises a 220px layout height and
+  390px and 225px visual heights in both pseudo locales.
 - **Navigation and time zones.** The desktop sidebar's account footer meets the
   navigation scrollport. Text outside the scrollport had contributed to
   intersections with the footer. The inline time-zone panel had the same issue
@@ -107,7 +104,7 @@ booking action dock.
   description has a collapsed preview, and the host index clamps event-card
   descriptions. These are represented in the clipping counts.
 - The time-zone panel and expanded admin menus cover underlying text while open.
-  The booking and routing confirmation buttons dock over scrollable content on
+  The booking and routing confirmation buttons originally docked over content on
   small screens. The booking list returned overlap candidates in closed CSV
   controls. The desktop sidebar returned candidates involving the account
   footer and text outside the navigation scrollport. These counts describe

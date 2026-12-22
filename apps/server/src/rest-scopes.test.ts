@@ -69,6 +69,7 @@ function fixture(scope: ApiKeyScope) {
 const cases = API_KEY_REST_OPERATIONS.flatMap((operation) =>
   scopes.flatMap((scope) =>
     operation.authentication !== 'session_only' &&
+    operation.authentication !== 'browser_recovery' &&
     operation.authentication !== 'public_metadata' &&
     !expectedScopes[operation.operationClass].includes(scope)
       ? [{ scope, operation }]
@@ -122,7 +123,10 @@ describe('REST scoped-key operation matrix', () => {
         expect(response.status, operation.id).toBe(403)
         expect(await response.json()).toEqual(denied)
         expect(response.headers.get('cache-control')).toBe(
-          operation.path.includes('/public/meeting-polls/') ? 'private, no-store' : 'no-store',
+          operation.path.includes('/public/meeting-polls/') ||
+            operation.path.endsWith('/entitlements')
+            ? 'private, no-store'
+            : 'no-store',
         )
       }
       expect(f.resource).not.toHaveBeenCalled()

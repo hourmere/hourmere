@@ -33,6 +33,10 @@ const ownSiteReferences: Record<string, readonly string[]> = {
     'instance must explicitly set `https://hourmere.com/privacy` and `https://hourmere.com/terms`.',
     '[security@hourmere.com](mailto:security@hourmere.com), not in a public issue. See [SECURITY.md](SECURITY.md).',
   ],
+  'docs/cloud-deployment.md': [
+    '`PRIVACY_POLICY_URL=https://hourmere.com/privacy` and',
+    '`TERMS_URL=https://hourmere.com/terms`. Serve the application at the HTTPS root.',
+  ],
   'docs/website.md': [
     '`Origin` is mandatory: only `https://hourmere.com` and',
     '`https://www.hourmere.com` are accepted in production. Loopback development is',
@@ -59,7 +63,7 @@ const ownSiteReferences: Record<string, readonly string[]> = {
     "www.hourmere.com. Application instances do not publish Hourmere's policy. Review its",
   ],
   [`${siteDocs}/configuration.md`]: [
-    '| `HOSTED_SIGNUP_URL` | `https://hourmere.com` | Hosted service destination for public attribution and confirmation links. Set the hosted sign-up page URL when available; HTTP(S), no credentials, query or fragment. Independent of this instance’s `PUBLIC_URL`; attribution cannot be disabled. |',
+    '| `HOSTED_SIGNUP_URL` | `https://hourmere.com` | Hosted service destination for public attribution and confirmation links. Set the hosted sign-up page URL when available; HTTP(S), no credentials, query or fragment. Independent of this instance’s `PUBLIC_URL`. Self-hosted installations always show attribution. |',
     'PRIVACY_POLICY_URL=https://hourmere.com/privacy',
     'TERMS_URL=https://hourmere.com/terms',
   ],
@@ -240,7 +244,7 @@ describe('launch documentation disclosures', () => {
     {
       topic: 'calendar RSVP and cancellation',
       claims: [
-        /Calendar RSVP replies are not processed/,
+        /Calendar RSVP replies are off by default/,
         /declining in a calendar does not cancel (?:a|an Hourmere) booking/,
       ],
     },
@@ -604,6 +608,10 @@ describe('complete public documentation', () => {
         ?.trimEnd()
       expect(seriesCancellationPolicy).toBeDefined()
       const fieldPolicy = source.match(/An optional `field` string[\s\S]*?older servers\./)?.[0]
+      const entitlements = source
+        .match(/^### Organization entitlements\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
+        ?.trimEnd()
+      expect(entitlements).toContain('organization.entitlements')
       const scopePolicy = source
         .match(/^### API key scopes\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
         ?.replace('](/docs/api-keys)', '](https://hourmere.com/docs/api-keys)')
@@ -670,6 +678,8 @@ describe('complete public documentation', () => {
           '### Validation error fields',
           '',
           fieldPolicy,
+          '',
+          entitlements,
           '',
           scopePolicy,
           '',

@@ -1,5 +1,6 @@
 import { controlProps, Field, FieldError, type FieldErrors } from '../../components/forms.tsx'
 import { TimeZonePicker } from '../../components/TimeZonePicker.tsx'
+import { useEntitlementDenied } from '../../EntitlementHint.tsx'
 import { useI18n } from '../../i18n/runtime.tsx'
 import {
   type RecurrenceDraft,
@@ -24,6 +25,7 @@ export function RecurrenceEditor({
   onChange: (draft: RecurrenceDraft) => void
 }) {
   const { t } = useI18n()
+  const denied = useEntitlementDenied(['booking.recurring'])
   return (
     <>
       <label className="checkbox">
@@ -31,7 +33,7 @@ export function RecurrenceEditor({
           {...controlProps('recurrence', !supported, errors.recurrence)}
           type="checkbox"
           checked={draft.enabled}
-          disabled={!supported && !draft.enabled}
+          disabled={(!supported || denied) && !draft.enabled}
           onChange={(event) => {
             const enabled = event.target.checked
             onChange({ ...draft, enabled, timeZone: draft.timeZone || defaultTimeZone })

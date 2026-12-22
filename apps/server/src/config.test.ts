@@ -31,6 +31,8 @@ describe('loadConfig', () => {
         CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS: undefined,
         CALENDAR_REPLY_TRUSTED_AUTHSERV_ID: undefined,
         CALENDAR_REPLY_MAX_BYTES: 1048576,
+        CALENDAR_REPLY_MAX_PENDING_ROWS: 2000,
+        CALENDAR_REPLY_MAX_PENDING_BYTES: 134217728,
         CALENDAR_REPLY_RSVP_TRUE: false,
       }
       const empty = Object.fromEntries(Object.keys(defaults).map((key) => [key, '']))
@@ -69,6 +71,8 @@ describe('loadConfig', () => {
           CALENDAR_REPLY_LOCAL_PART: 'Accept+Reply',
           CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS: previous,
           CALENDAR_REPLY_MAX_BYTES: '512',
+          CALENDAR_REPLY_MAX_PENDING_ROWS: '5',
+          CALENDAR_REPLY_MAX_PENDING_BYTES: '65536',
           CALENDAR_REPLY_RSVP_TRUE: 'true',
         }),
       ).toMatchObject({
@@ -79,8 +83,25 @@ describe('loadConfig', () => {
         CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS: previous,
         CALENDAR_REPLY_TRUSTED_AUTHSERV_ID: enabled.CALENDAR_REPLY_TRUSTED_AUTHSERV_ID,
         CALENDAR_REPLY_MAX_BYTES: 512,
+        CALENDAR_REPLY_MAX_PENDING_ROWS: 5,
+        CALENDAR_REPLY_MAX_PENDING_BYTES: 65536,
         CALENDAR_REPLY_RSVP_TRUE: true,
       })
+    })
+
+    it.each([
+      [undefined, 1399128],
+      ['510', 1704],
+      ['511', 1708],
+    ] as const)('reserves space for one encrypted reply with raw limit %s', (raw, minimum) => {
+      const env = { ...enabled, CALENDAR_REPLY_MAX_BYTES: raw }
+      expect(() =>
+        loadConfig({ ...env, CALENDAR_REPLY_MAX_PENDING_BYTES: String(minimum - 1) }),
+      ).toThrow(`CALENDAR_REPLY_MAX_PENDING_BYTES must be at least ${minimum}`)
+      expect(
+        loadConfig({ ...env, CALENDAR_REPLY_MAX_PENDING_BYTES: String(minimum) })
+          .CALENDAR_REPLY_MAX_PENDING_BYTES,
+      ).toBe(minimum)
     })
 
     it('reserves SMTP address space for the routing token', () => {
@@ -138,6 +159,10 @@ describe('loadConfig', () => {
       ['CALENDAR_REPLY_MAX_BYTES', '0'],
       ['CALENDAR_REPLY_MAX_BYTES', '12.5'],
       ['CALENDAR_REPLY_MAX_BYTES', '1048577'],
+      ['CALENDAR_REPLY_MAX_PENDING_ROWS', '0'],
+      ['CALENDAR_REPLY_MAX_PENDING_ROWS', '1.5'],
+      ['CALENDAR_REPLY_MAX_PENDING_BYTES', '-1'],
+      ['CALENDAR_REPLY_MAX_PENDING_BYTES', '9007199254740992'],
     ])('rejects invalid %s', (setting, value) => {
       expect(() => loadConfig({ ...enabled, [setting]: value })).toThrow(setting)
     })

@@ -1,6 +1,6 @@
 import type { Database, Db } from '@hourmere/db'
 import { auditActor, writeSsoAuditEvent } from '@hourmere/db/audit'
-import { scimSuspended } from '@hourmere/db/scim-suspension'
+import { memberSuspended, scimSuspended } from '@hourmere/db/scim-suspension'
 import { sql, type Transaction } from 'kysely'
 import { jsonArrayFrom } from 'kysely/helpers/postgres'
 import type { Principal } from './caller.ts'
@@ -18,7 +18,7 @@ export const ssoRecoveryOwner = sql<boolean>`EXISTS (
   SELECT 1 FROM sso_recovery_owners WHERE member_id = "member".id
 )`.as('recoveryOwner')
 
-function currentRecoveryOwners(db: Db) {
+function currentRecoveryOwners(db: Db, proposedLiveTeam = false) {
   return db
     .selectFrom('sso_recovery_owners as recovery')
     .innerJoin('auth.member as member', (join) =>
@@ -26,6 +26,15 @@ function currentRecoveryOwners(db: Db) {
         .onRef('member.id', '=', 'recovery.member_id')
         .onRef('member.organizationId', '=', 'recovery.organization_id')
         .onRef('member.userId', '=', 'recovery.user_id'),
+    )
+    .innerJoin('auth.user as account', 'account.id', 'member.userId')
+    .where('account.emailVerified', '=', true)
+    .where((eb) =>
+      eb.not(
+        proposedLiveTeam
+          ? memberSuspended(eb.ref('member.organizationId'), eb.ref('member.userId'))
+          : scimSuspended(eb.ref('member.organizationId'), eb.ref('member.userId'), true),
+      ),
     )
     .where(sql<boolean>`'owner' = ANY (
       SELECT btrim(token) FROM unnest(string_to_array("member".role, ',')) AS roles(token)
@@ -79,6 +88,17 @@ export function currentSsoRecoveryOwner(db: Db, organizationId: string, userId?:
   return (userId === undefined ? owners : owners.where('recovery.user_id', '=', userId))
     .limit(1)
     .executeTakeFirst()
+}
+
+export async function hasOtherSsoRecoveryOwner(db: Db, organizationId: string, userId?: string) {
+  return Boolean(
+    await currentRecoveryOwners(db, true)
+      .select('recovery.member_id')
+      .where('recovery.organization_id', '=', organizationId)
+      .$if(userId !== undefined, (query) => query.where('recovery.user_id', '!=', userId as string))
+      .limit(1)
+      .executeTakeFirst(),
+  )
 }
 
 /** Better Auth has already refused the departure. Classify its early sole-owner response. */
@@ -155,11 +175,8 @@ export async function removeSsoRecoveryOwner(
     .executeTakeFirst()
   await checkProof()
   if (isOwner && policy?.require_sso) {
-    const replacement = await recoveryOwnersInOrganization(trx, organizationId)
-      .where('recovery.user_id', '!=', userId)
-      .limit(1)
-      .executeTakeFirst()
-    if (!replacement) throw new SsoRecoveryRequiredError()
+    if (!(await hasOtherSsoRecoveryOwner(trx, organizationId, userId)))
+      throw new SsoRecoveryRequiredError()
   }
   const removed = await trx
     .deleteFrom('sso_recovery_owners')

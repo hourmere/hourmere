@@ -12,6 +12,7 @@ import {
   type Json,
 } from '@hourmere/db'
 import { auditActor, writeAuditEvent } from '@hourmere/db/audit'
+import { admission, entitlements, optionalAdmission } from '@hourmere/db/entitlements'
 import { recordTeamWriteOrganizationLock, teamWriteTransaction } from '@hourmere/db/team-write'
 import { type InferResult, sql, type Transaction } from 'kysely'
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max'
@@ -30,6 +31,11 @@ import {
   toInstant,
   toIso,
 } from './availability.ts'
+import {
+  assertBookingTarget,
+  readBookingReplay,
+  validateBookingBinding,
+} from './booking-binding.ts'
 import { latestBookingId } from './booking-chain.ts'
 import { bookingPageQuery, encodeBookingCursor, type ListBookingsInput } from './booking-page.ts'
 import { type HostBookingPayment, readBookingPayment } from './booking-payment-details.ts'
@@ -61,6 +67,7 @@ import {
 } from './conferences.ts'
 import type { BookingEvent, BookingNotifier, PublicContext, ServiceContext } from './context.ts'
 import { DomainError } from './errors.ts'
+import { publicEventAdmission } from './event-admission.ts'
 import { admitGroupSlot, lockGroupBooking } from './group-seat-admission.ts'
 import { bookingHostIds, lockOrganization, resolvedBookingHosts } from './hosts.ts'
 import {
@@ -355,10 +362,12 @@ interface ManagedTarget {
  */
 async function resolveManagedTarget(db: Db, hash: Buffer): Promise<ManagedTarget | undefined> {
   const { rows } = await sql<{ id: string; from_email: boolean }>`
-    SELECT id, false AS from_email FROM bookings WHERE manage_token_hash = ${hash} AND (payment_hold_expires_at IS NULL OR payment_confirmed_at IS NOT NULL)
+    SELECT id, false AS from_email FROM bookings WHERE NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='organization' AND subject_id=bookings.organization_id::text) AND manage_token_hash = ${hash} AND (payment_hold_expires_at IS NULL OR payment_confirmed_at IS NOT NULL)
     UNION ALL
-    SELECT booking_id, true FROM booking_notifications
-     WHERE manage_token_hash = ${hash} AND outcome = 'sent'`.execute(db)
+    SELECT booking_id, true FROM booking_notifications n
+     WHERE NOT EXISTS (SELECT FROM deletion_barriers d JOIN bookings b ON d.subject_id=b.organization_id::text WHERE d.scope='organization' AND b.id=n.booking_id) AND manage_token_hash = ${hash} AND outcome = 'sent'`.execute(
+    db,
+  )
   // One hash in both tables would take 2^256 luck; the booking's own token would win.
   const row = rows.find((r) => !r.from_email) ?? rows[0]
   if (!row) return undefined
@@ -406,8 +415,15 @@ async function inviteeRescheduleCount(db: Db, id: string): Promise<number> {
 export async function assertInviteeRescheduleAllowed(
   ctx: PublicContext,
   id: string,
+  organizationId: string,
+  options: { readOnly?: boolean } = {},
 ): Promise<void> {
-  if ((await inviteeRescheduleCount(ctx.db, id)) >= (ctx.bookingMaxInviteeReschedules ?? 5)) {
+  const policy = await entitlements(ctx.db, organizationId, options)
+  const maximum = Math.min(
+    ctx.bookingMaxInviteeReschedules ?? 5,
+    policy?.limits['booking.inviteeReschedules'] ?? Infinity,
+  )
+  if ((await inviteeRescheduleCount(ctx.db, id)) >= maximum) {
     throw new DomainError(
       'conflict',
       'booking_reschedule_limit',
@@ -507,6 +523,9 @@ async function findReplay(
     .select(['id', 'idempotency_fingerprint', 'success_redirect'])
     .where('payment_hold_expires_at', 'is', null)
     .where('organization_id', '=', scope.organizationId)
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='organization' AND subject_id=bookings.organization_id::text)`,
+    )
     .where('api_key_id', scope.apiKeyId === null ? 'is' : '=', scope.apiKeyId)
     .where(
       'oauth_consent_id',
@@ -1537,6 +1556,8 @@ export async function createPublicBooking(
   if (replay) return replay
   return publicBooking(ctx, input, origin, (db, options) =>
     findPublicEventType(db, input.handle, input.slug, {
+      organizationId: ctx.bookingBinding?.organizationId,
+      deferAdmission: !options?.lock,
       ...options,
       scimResourcesEnabled: ctx.scimResourcesEnabled,
     }),
@@ -1553,6 +1574,8 @@ export async function createPublicTeamBooking(
   if (replay) return replay
   return publicBooking(ctx, input, origin, (db, options) =>
     findPublicTeamEventType(db, input.handle, input.slug, {
+      organizationId: ctx.bookingBinding?.organizationId,
+      deferAdmission: !options?.lock,
       ...options,
       scimResourcesEnabled: ctx.scimResourcesEnabled,
     }),
@@ -1566,7 +1589,9 @@ async function groupCreationReplay(
   origin: BookingOrigin,
   team: boolean,
 ): Promise<CreateBookingResult | undefined> {
-  if (input.idempotencyKey === undefined) return undefined
+  // A bound frame always needs the live, exact-case event. Its group receipts
+  // follow the same checked replay path as individual bookings below.
+  if (ctx.bookingBinding || input.idempotencyKey === undefined) return undefined
   const query = ctx.db
     .selectFrom('event_types as e')
     .select(['e.id', 'e.organization_id'])
@@ -1853,16 +1878,19 @@ async function publicBooking(
   oneTimeLink?: { id: string; token: string },
 ): Promise<CreateBookingResult> {
   const et = await resolve(ctx.db)
+  if (ctx.bookingBinding) assertBookingTarget(ctx, et)
   if (!et) throw bookingEventUnavailable(oneTimeLink !== undefined)
 
   const scope = bookingIdempotency(et, input, origin, oneTimeLink?.id)
   if (scope) {
-    const replay = await findReplay(ctx.db, scope)
+    const replay = await readBookingReplay(ctx, et, (db) => findReplay(db, scope))
     if (replay) return { ...replay, replayed: true }
   }
 
-  // Fails fast before taking the lock; checked again against the current questions.
-  validateResponses(et.questions, input.responses ?? {})
+  if (!(await publicEventAdmission(ctx.db, et, false)))
+    throw bookingEventUnavailable(oneTimeLink !== undefined)
+  // A stale frame must not receive question details before the locked binding check.
+  if (!ctx.bookingBinding) validateResponses(et.questions, input.responses ?? {})
   const attendees = prepareBookingAttendees(input)
 
   try {
@@ -1887,7 +1915,7 @@ async function publicBooking(
     // The same key was committed concurrently for another host (the lock did not apply).
     const { code, constraint } = pgError(err)
     if (scope && code === '23505' && constraint === 'bookings_idempotency') {
-      const replay = await findReplay(ctx.db, scope)
+      const replay = await readBookingReplay(ctx, et, (db) => findReplay(db, scope))
       if (replay) return { ...replay, replayed: true }
     }
     if (code === '23505' && constraint === 'bookings_group_active_mailbox')
@@ -1990,6 +2018,11 @@ async function createBookingInTransaction(
   if (!seriesOccurrence) {
     await lockHosts(trx, et.hostUserIds)
   }
+  // A frame may not use even an exact receipt once its target or grant changes.
+  // Take the event lock after host locks, preserving ordinary main replay semantics.
+  const bound =
+    ctx.bookingBinding && !seriesOccurrence ? await resolve(trx, { lock: true }) : undefined
+  if (ctx.bookingBinding) await validateBookingBinding(ctx, trx, bound)
   // A concurrent request with the same key may have committed while we waited.
   if (scope) {
     const replay = routing
@@ -1999,7 +2032,7 @@ async function createBookingInTransaction(
   }
   // The event type may have changed while we waited (duration, questions, rules), and
   // waiting took time: read both again now that the host is locked.
-  const current = seriesOccurrence ? et : await resolve(trx, { lock: true })
+  const current = seriesOccurrence ? et : (bound ?? (await resolve(trx, { lock: true })))
   if (!current || current.id !== et.id || current.organizationId !== et.organizationId) {
     throw bookingEventUnavailable(oneTimeLink !== undefined)
   }
@@ -2572,6 +2605,14 @@ async function rescheduleLocked(
   const paid = await assertBookingLocallyManaged(trx, old.id, true)
   // The status cannot change while the row is locked; the time check waits for the locks.
   if (old.status === 'cancelled') throw bookingCancelled()
+  if (carryManageToken)
+    await admission(
+      trx,
+      old.organization_id,
+      ...(old.group_slot_id ? ['booking.group' as const] : []),
+    )
+  else if ((await optionalAdmission(trx, old.organization_id)) === false)
+    throw new DomainError('conflict', 'event_type_unavailable')
   if (old.group_slot_id)
     return rescheduleGroupLocked(
       ctx,
@@ -2583,7 +2624,8 @@ async function rescheduleLocked(
       selectedDuration,
       expectedGroupSlotId,
     )
-  if (!carryManageToken) await assertInviteeRescheduleAllowed({ ...ctx, db: trx }, old.id)
+  if (!carryManageToken)
+    await assertInviteeRescheduleAllowed({ ...ctx, db: trx }, old.id, old.organization_id)
 
   const [hosts, attendees] = await Promise.all([
     trx.selectFrom('booking_hosts').select('user_id').where('booking_id', '=', old.id).execute(),
@@ -2775,6 +2817,9 @@ async function groupCapabilityMoveReplay(
     .selectFrom('group_booking_move_receipts as r')
     .select(['r.fingerprint', 'r.result_booking_id'])
     .where('r.authority_kind', '=', 'capability')
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='organization' AND subject_id=r.organization_id::text)`,
+    )
     .where('r.authority_hash', '=', groupMoveCapabilityAuthorityDigest(hash, origin))
     .where('r.request_key', '=', input.idempotencyKey)
     .where((eb) =>
@@ -2968,7 +3013,7 @@ async function rescheduleGroupLocked(
     return { booking: await loadBooking(trx, old.id), manageToken: null }
   if (!carry) {
     assertInviteeChangeOpen('reschedule', toInstant(old.start_at), cutoffsOf(old), now)
-    await assertInviteeRescheduleAllowed({ ...ctx, db: trx }, old.id)
+    await assertInviteeRescheduleAllowed({ ...ctx, db: trx }, old.id, old.organization_id)
   }
   const attendees = await trx
     .selectFrom('booking_attendees')
@@ -3633,6 +3678,7 @@ export async function requestReschedule(
         'booking_reschedule_deadline_passed',
         "The invitee's deadline for rescheduling this booking has passed. Move it yourself or contact the invitee.",
       )
+    await admission(trx, row.organization_id)
     await trx
       .updateTable('booking_reschedule_requests')
       .set({ state: 'replaced', resolved_at: now.toString() })

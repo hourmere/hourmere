@@ -19,4 +19,6 @@ export const eventTypes = {
     'Für dieses Ereignis sind keine Einstellungen für Serienbuchungen verfügbar.',
   'Check the recurring booking settings and try again.':
     'Prüfen Sie die Einstellungen für Serienbuchungen und versuchen Sie es erneut.',
+  // Account and team deletion
+  '(opens in a new tab)': '(öffnet sich in einem neuen Tab)',
 } as const

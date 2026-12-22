@@ -5,7 +5,12 @@ import {
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import type { Schemas } from '../../api/client.ts'
-import { isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
+import {
+  ENTITLEMENT_DENIED,
+  isEntitlementDenied,
+  isOrganizationContextChanged,
+  RequestError,
+} from '../../api/errors.ts'
 import { ConfirmAction } from '../../components/ConfirmAction.tsx'
 import { ErrorSummary, Field, type FieldErrors } from '../../components/forms.tsx'
 import { OrganizationContextConflict } from '../../components/OrganizationContextConflict.tsx'
@@ -153,6 +158,7 @@ type WriteIssue =
   | { message: MessageKey; reload?: boolean; blocked?: boolean }
 
 function writeIssue(error: unknown, fallback: MessageKey): WriteIssue {
+  if (isEntitlementDenied(error)) return { message: ENTITLEMENT_DENIED }
   if (isOrganizationContextChanged(error)) return { context: error }
   if (error instanceof RequestError) {
     if (error.status === 401 || error.status === 403)

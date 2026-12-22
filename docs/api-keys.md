@@ -260,6 +260,10 @@ return `403 session_required` on refresh.
 | `POST /api/v1/event-types/{id}/duplicate` | Session or API key | `full` |
 | `POST /api/v1/event-types/{id}/round-robin/activate` | Session or API key | `full` |
 | `GET /api/v1/instance` | Public; no key needed | `full, read, bookings` |
+| `PUT /api/v1/organizations/{organizationId}/embed-origins` | Browser session only | — |
+| `GET /api/v1/organizations/{organizationId}/booking-domain` | Browser session only | — |
+| `POST /api/v1/organizations/{organizationId}/booking-domain/challenges` | Browser session only | — |
+| `DELETE /api/v1/organizations/{organizationId}/booking-domain` | Browser session only | — |
 | `GET /api/v1/instance/embed` | Browser session only | — |
 | `GET /api/v1/mcp-oauth/connections` | Browser session only | — |
 | `DELETE /api/v1/mcp-oauth/connections/{id}` | Browser session only | — |
@@ -267,10 +271,12 @@ return `403 session_required` on refresh.
 | `POST /api/v1/mcp-oauth/request` | Browser session only | — |
 | `POST /api/v1/mcp-oauth/select` | Browser session only | — |
 | `GET /api/v1/me` | Session or API key | `full, read, bookings` |
+| `GET /api/v1/organizations/{organizationId}/entitlements` | Session or API key | `full, read` |
 | `GET /api/v1/profile` | Session or API key | `full, read, bookings` |
 | `PUT /api/v1/profile` | Session or API key | `full` |
 | `PATCH /api/v1/profile/name` | Session or API key | `full` |
 | `GET /api/v1/public/branding/{organizationId}/logo/{hash}` | Public; no key needed | `full, read, bookings` |
+| `GET /api/v1/booking-link` | Public or manage token; check a supplied key | `full, read, bookings` |
 | `GET /api/v1/public/{handle}` | Public or manage token; check a supplied key | `full, read, bookings` |
 | `GET /api/v1/public/-/routing/{handle}/{slug}` | Public or manage token; check a supplied key | `full, read, bookings` |
 | `GET /api/v1/public/-/routing/teams/{teamSlug}/{slug}` | Public or manage token; check a supplied key | `full, read, bookings` |
@@ -332,6 +338,17 @@ return `403 session_required` on refresh.
 | `POST /api/v1/team/members/{memberUserId}/removal` | Browser session only | — |
 | `GET /api/v1/team/members/{memberUserId}/removal-handling` | Browser session only | — |
 | `POST /api/v1/teams/{teamId}/leave` | Browser session only | — |
+| `GET /api/v1/account/deletion` | Browser session only | — |
+| `POST /api/v1/account/deletion/challenge` | Browser session only | — |
+| `POST /api/v1/account/deletion` | Browser session only | — |
+| `POST /api/v1/account/deletion/recovery` | Same-origin browser recovery or private receipt | — |
+| `POST /api/v1/account/deletion/cancel` | Same-origin browser recovery or private receipt | — |
+| `POST /api/v1/account/deletion/status` | Same-origin browser recovery or private receipt | — |
+| `GET /api/v1/team/deletion` | Browser session only | — |
+| `POST /api/v1/team/deletion/challenge` | Browser session only | — |
+| `POST /api/v1/team/deletion` | Browser session only | — |
+| `POST /api/v1/team/deletion/cancel` | Browser session only | — |
+| `POST /api/v1/team/deletion/status` | Browser session only | — |
 | `GET /api/v1/teams/{teamId}/ownership-transfer` | Browser session only | — |
 | `POST /api/v1/teams/{teamId}/ownership-transfer` | Browser session only | — |
 | `POST /api/v1/teams/{teamId}/ownership-transfer/{transferId}/confirm` | Browser session only | — |
@@ -447,6 +464,7 @@ Series cancellation is a booking write on REST (both series cancel POSTs), MCP (
 | `end_webhook_secret_grace` | — | `webhooks end-secret-grace` | `full` |
 | `list_webhook_deliveries` | — | `webhooks deliveries` | `full, read` |
 | `whoami` | — | `whoami` | `full, read, bookings` |
+| `get_organization_entitlements` | — | `entitlements` | `full, read` |
 | `find_available_slots` | — | `slots` | `full, read, bookings` |
 | `find_available_slots` | `personal` | `slots` | `full, read, bookings` |
 | `find_available_slots` | `team` | `slots` | `full, read, bookings` |

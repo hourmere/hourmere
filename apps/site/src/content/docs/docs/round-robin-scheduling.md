@@ -8,6 +8,9 @@ verified team members. Every booking assigns exactly one available person. Indiv
 collective types keep their existing behavior. Weighted routing is not supported; the
 historical database `weight` field does not change equal rotation.
 
+Of the assigned [Cloud plans](/docs/cloud-plans), only Team includes round robin,
+even for a one-host pool. Check `team.roundRobin` in the space that owns the event.
+
 ## Save, then explicitly activate
 
 Create or update the event type through the editor or REST:

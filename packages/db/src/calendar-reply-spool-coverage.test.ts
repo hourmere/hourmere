@@ -2,7 +2,7 @@ import { copyFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type pg from 'pg'
 import { describe, expect, it } from 'vitest'
-import { createDb, recordCalendarReplyReceipt } from './index.ts'
+import { createDb, recordCalendarReplyReceipt, setCalendarReplyEnablement } from './index.ts'
 import { migrationsDir, runMigrations } from './migrate.ts'
 import { createSeries, createTenant } from './recurring-series-protections.ts'
 import { checkConstraintCoverage } from './testing/constraint-coverage.ts'
@@ -154,7 +154,14 @@ describe.skipIf(!serverUrl)('calendar reply spool', () => {
     try {
       const db = createDb(database.pool)
       const deliveryKey = Buffer.alloc(32, 3)
-      const initial = { deliveryKey, receivedAt: received }
+      const generation = await setCalendarReplyEnablement(db, true)
+      const initial = {
+        deliveryKey,
+        receivedAt: received,
+        generation,
+        maxPendingRows: 1,
+        maxPendingBytes: 1024,
+      }
       const results = await Promise.all([
         recordCalendarReplyReceipt(db, { ...initial, outcome: 202, encryptedPayload: payload }),
         recordCalendarReplyReceipt(db, { ...initial, outcome: 400, encryptedPayload: null }),
@@ -164,7 +171,7 @@ describe.skipIf(!serverUrl)('calendar reply spool', () => {
       const encryptedPayload = firstOutcome === 202 ? payload : null
       await expect(
         recordCalendarReplyReceipt(db, {
-          deliveryKey,
+          ...initial,
           receivedAt: new Date(expires.getTime() - 1),
           outcome: 202,
           encryptedPayload: Buffer.from('different ciphertext'),
@@ -177,6 +184,7 @@ describe.skipIf(!serverUrl)('calendar reply spool', () => {
           expires_at: expires,
           outcome: firstOutcome,
           encrypted_payload: encryptedPayload,
+          enablement_generation: encryptedPayload ? generation : null,
           next_attempt_at: encryptedPayload ? received : null,
           attempt_count: 0,
           processing_outcome: null,
@@ -188,7 +196,7 @@ describe.skipIf(!serverUrl)('calendar reply spool', () => {
       const nextPayload = nextOutcome === 202 ? payload : null
       await expect(
         recordCalendarReplyReceipt(db, {
-          deliveryKey,
+          ...initial,
           receivedAt: expires,
           outcome: nextOutcome,
           encryptedPayload: nextPayload,
@@ -201,6 +209,7 @@ describe.skipIf(!serverUrl)('calendar reply spool', () => {
           expires_at: new Date('2032-03-16T06:59:59.123Z'),
           outcome: nextOutcome,
           encrypted_payload: nextPayload,
+          enablement_generation: nextPayload ? generation : null,
           next_attempt_at: nextPayload ? expires : null,
           attempt_count: 0,
           processing_outcome: null,

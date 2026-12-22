@@ -1,5 +1,5 @@
 import { formatPaymentAmount } from '@hourmere/core/payment'
-import { type ReactNode, useId } from 'react'
+import { type ReactNode, useId, useLayoutEffect, useRef } from 'react'
 import { TimeZoneName } from '../components/TimeZonePicker.tsx'
 import { UserContentList, UserContentMessage } from '../components/UserContent.tsx'
 import { isKnownTimeZone } from '../format.ts'
@@ -12,7 +12,7 @@ import { locationLabel } from './BookingDetails.tsx'
 import { BookingFactIcon } from './BookingFactIcon.tsx'
 import type { BookingLocationOption } from './BookingForm.tsx'
 import { EventDescription } from './EventDescription.tsx'
-import { FocusHeading, HostAvatar } from './PublicLayout.tsx'
+import { HostAvatar } from './PublicLayout.tsx'
 import { formatDate, formatTime, formatTimeRange, offsetAt, offsetLabel, zoneName } from './time.ts'
 import { useVisitorTimePreferences } from './VisitorTimePreferences.tsx'
 
@@ -316,11 +316,20 @@ export function BookingDetailsStep({
   const generatedId = useId()
   const id = headingId ?? generatedId
   const { t } = useI18n()
+  const heading = useRef<HTMLHeadingElement>(null)
+  // Land on the details step before the first paint, even after a long slot list.
+  useLayoutEffect(() => {
+    const title = heading.current
+    if (scrollToStart) {
+      title?.focus({ preventScroll: true })
+      title?.scrollIntoView?.({ block: 'start' })
+    } else title?.focus()
+  }, [scrollToStart])
   return (
     <section className="details-step" aria-labelledby={id}>
-      <FocusHeading level={2} id={id} className="step-title" scrollToStart={scrollToStart}>
+      <h2 ref={heading} id={id} className="step-title" tabIndex={-1}>
         {t('Your details')}
-      </FocusHeading>
+      </h2>
       {children}
     </section>
   )

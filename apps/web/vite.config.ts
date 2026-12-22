@@ -31,6 +31,10 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), catalogueChunks(), offlineShell(enabled)],
     build: {
       rolldownOptions: {
+        input: {
+          index: fileURLToPath(new URL('./index.html', import.meta.url)),
+          bookingFrame: fileURLToPath(new URL('./booking-frame.html', import.meta.url)),
+        },
         output: {
           entryFileNames: chunkFileName,
           chunkFileNames: chunkFileName,

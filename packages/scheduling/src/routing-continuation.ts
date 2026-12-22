@@ -1,3 +1,4 @@
+import { sql } from 'kysely'
 import {
   checkSlotRange,
   eventSlots,
@@ -9,6 +10,7 @@ import {
 import { MAX_NAME } from './bookings.ts'
 import type { PublicContext } from './context.ts'
 import { DomainError } from './errors.ts'
+import { publicAdmission } from './event-admission.ts'
 import { publicLocationOptions } from './location-options.ts'
 import { InvalidStoredQuestionsError } from './questions.ts'
 import {
@@ -94,9 +96,14 @@ async function readContinuation(
     .where('r.consumed_booking_id', 'is', null)
     .where('r.expires_at', '>', checkedAt)
     .where('f.archived_at', 'is', null)
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='organization' AND subject_id=f.organization_id::text)`,
+    )
     .where('f.enabled', '=', true)
     .executeTakeFirst()
   if (!receipt) throw unavailable()
+  if ((await publicAdmission(ctx.db, receipt.organizationId, false, 'routing.forms')) === false)
+    throw unavailable()
 
   const decrypted = openRoutingAnswers(secret, 'continuation', receipt, receipt.ciphertext)
   if (decrypted === undefined) throw unavailable()

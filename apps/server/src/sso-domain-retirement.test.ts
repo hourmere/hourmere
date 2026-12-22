@@ -15,6 +15,7 @@ import {
   notifyDomainRetirement,
   retireSsoDomain,
 } from './sso-domain-retirement.ts'
+import { waitBehindTeamDeletion } from './team-deletion-sso-fixtures.ts'
 
 let owned: TestDatabase
 let db: Db
@@ -278,6 +279,36 @@ describe.skipIf(!process.env.DATABASE_URL)('offline SSO domain retirement', () =
           .executeTakeFirstOrThrow()
       ).retired_at,
     ).toBeNull()
+  })
+  it('keeps an expired claim reserved when deletion wins the lock after challenge issuance', async () => {
+    const client = await owned.pool.connect()
+    const team = await ssoFixture(client).finally(() => client.release())
+    const { id } = await db
+      .insertInto('sso_domains')
+      .values(lapsedDomainValues(team.team, `${randomUUID()}.example.com`))
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    const issue = () => createDomainRetirementChallenge(deps(), id, 1, team.otherTeam)
+    const c = await issue()
+    const resolver = vi.fn(async () => [[c.txtValue]])
+    const retire = () => retireSsoDomain({ ...deps(), resolveTxt: resolver }, c.id)
+    const { request, result } = await waitBehindTeamDeletion(db, team, retire)
+    expect(result).toEqual(new Error('Domain retirement refused'))
+    await expect(issue()).rejects.toThrow('Domain retirement refused')
+    await db
+      .updateTable('deletion_requests')
+      .set({ state: 'purging' })
+      .where('generation', '=', request.generation)
+      .execute()
+    await expect(retire()).rejects.toThrow('Domain retirement refused')
+    expect(resolver).not.toHaveBeenCalled()
+    expect(
+      await db
+        .selectFrom('sso_domains')
+        .select('retired_at')
+        .where('id', '=', id)
+        .executeTakeFirst(),
+    ).toEqual({ retired_at: null })
   })
   it('keeps failed notification pending for retry and skips former owners', async () => {
     await db

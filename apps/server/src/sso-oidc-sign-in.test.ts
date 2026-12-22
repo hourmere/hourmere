@@ -14,6 +14,7 @@ import {
 } from '@hourmere/auth'
 import { decryptCredential } from '@hourmere/calendars'
 import { createDb, type Db } from '@hourmere/db'
+import { configureEntitlements, enableCloudEntitlements } from '@hourmere/db/entitlements'
 import { suspendScimMembership } from '@hourmere/db/scim-suspension'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import type { Mailer, MailMessage } from '@hourmere/mail'
@@ -67,6 +68,7 @@ import {
 import * as oidcSignIn from './sso-oidc-sign-in.ts'
 import { samlSigningIdentity } from './sso-saml-fixtures.ts'
 import { configuredSsoCapabilities } from './sso-setting-fixtures.ts'
+import { recoveryChallenge } from './team-deletion-sso-fixtures.ts'
 
 vi.mock('@hourmere/outbound/sso', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@hourmere/outbound/sso')>()),
@@ -290,6 +292,7 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
 
   function instance({
     enabled = true,
+    accountDeletionEnabled = false,
     samlEnabled = false,
     enforceTeamSso = true,
     expiresIn,
@@ -301,6 +304,7 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     operatorSetting = false,
   }: {
     enabled?: boolean
+    accountDeletionEnabled?: boolean
     samlEnabled?: boolean
     /** As the running server passes it: an off protocol keeps Setting-off behaviour. */
     operatorSetting?: boolean
@@ -315,7 +319,7 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     const protocolCapabilities = operatorSetting
       ? configuredSsoCapabilities(enabled ? 'true' : 'false', samlEnabled ? 'true' : 'false')
       : { ssoOidcEnabled: enabled, ssoSamlEnabled: samlEnabled }
-    const capabilities = { ...protocolCapabilities, scimResourcesEnabled }
+    const capabilities = { ...protocolCapabilities, scimResourcesEnabled, accountDeletionEnabled }
     const authentication = nativeAuth ?? (scimClaims ? scimAuth : auth)
     const groups = scimGroups(db)
     const users = scimUsers(db)
@@ -403,13 +407,18 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     })
   }
 
-  function productionInstance({ scim = true, oidc = true } = {}) {
+  function productionInstance({ scim = true, oidc = true, cloud = false } = {}) {
     const config = loadConfig({
       DATABASE_URL: owned.url,
       BETTER_AUTH_SECRET: secret,
       PUBLIC_URL: publicUrl,
       SSO_ENCRYPTION_KEY: configurationKey.toString('base64'),
       SIGNUP: 'open',
+      ...(cloud && {
+        HOURMERE_DEPLOYMENT: 'cloud',
+        CLOUD_DEFAULT_PLAN: 'free',
+        FOLLOW_UP_HOST_NOTES_ENABLED: 'false',
+      }),
       SCIM_PROVISIONING_ENABLED: String(scim),
       SSO_OIDC_ENABLED: String(oidc),
       SSO_SAML_ENABLED: 'true',
@@ -1248,6 +1257,41 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     expect(response.headers.get('cache-control')).toBe('no-store')
     expect(response.headers.getSetCookie()).toEqual([])
   }
+
+  it('permits only request-bound OIDC step-up for a pending team without signing in', async () => {
+    const f = await stepUpFixture()
+    await enforceSso()
+    await enrollRecoveryOwner()
+    const challenge = await recoveryChallenge(
+      db,
+      publicUrl,
+      { ssoOidcEnabled: true, ssoSamlEnabled: false, accountDeletionEnabled: true },
+      fixture,
+      f.owner.id,
+    )
+    expect(challenge.providerIds).toEqual([f.providerId])
+    expect(challenge.proofMethods).toEqual(['sso'])
+    const pending = {
+      id: challenge.attemptId,
+      cookie: [f.owner.cookie, challenge.binding].join('; '),
+    }
+    expect((await initiateStepUp(f.providerId, pending)).status).toBe(404)
+    app = instance({ accountDeletionEnabled: true })
+    const before = await effects()
+    expect((await post({ providerId: f.providerId, intent: 'sign_in' })).status).toBe(404)
+    expect((await initiateStepUp(f.providerId, { ...pending, id: randomUUID() })).status).toBe(404)
+    const attempt = await startStepUp(f.providerId, pending)
+    const code = idp.issue(attempt, { ...f.claims, auth_time: await authTime() })
+    expectStepUpRedirect(await callback(attempt, code))
+    expect(await effects()).toEqual(before)
+    expect(await challenge.submit(pending.cookie, pending.id)).toMatchObject({
+      status: 'complete',
+      value: { state: 'cancelled' },
+    })
+    await expect(challenge.submit(pending.cookie, pending.id)).rejects.toMatchObject({
+      code: 'team_deletion_denied',
+    })
+  })
 
   async function stepUpDomainProof(cookie: string, body: Record<string, unknown>) {
     return freshProofChallenge(await domainChallenge(cookie, body), cookie, ['sso'])
@@ -3172,6 +3216,24 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
     })
   })
 
+  it('provisions only the new personal space on Cloud SSO admission', async () => {
+    vi.mocked(sendSsoRequest).mockImplementation(idp.send)
+    app = productionInstance({ cloud: true }).app
+    const f = await provider()
+    await selectJit()
+    const { pending } = await pendingAdmission(f)
+    await proveMailbox(pending)
+    expect((await complete(pending)).status).toBe(302)
+    const policies = await db
+      .selectFrom('auth.user as u')
+      .innerJoin('auth.member as m', 'm.userId', 'u.id')
+      .innerJoin('organization_entitlements as e', 'e.organization_id', 'm.organizationId')
+      .select(['m.role', 'e.plan', 'e.revision'])
+      .where('u.email', '=', f.email)
+      .execute()
+    expect(policies).toEqual([{ role: 'owner', plan: 'free', revision: 1 }])
+  })
+
   it('uses one proved admission in the original browser to create a new member and personal space', async () => {
     const f = await provider()
     await selectJit()
@@ -3451,6 +3513,26 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
         .execute(),
     ).toEqual([])
     expect((await attemptRow(pending)).consumed_at).toBeNull()
+  })
+
+  it('rechecks the owning team plan after mailbox proof without exposing the plan or creating an account', async () => {
+    const f = await provider()
+    await selectJit()
+    const { pending } = await pendingAdmission(f)
+    await proveMailbox(pending)
+    const before = await effects()
+    await sql`INSERT INTO organization_entitlements (organization_id, plan)
+      VALUES (${fixture.team}, 'free')`.execute(db)
+    enableCloudEntitlements(db)
+    try {
+      const result = await complete(pending)
+      expect(result.status).toBe(403)
+      expect(await result.json()).toEqual({ error: 'organization_membership_limit_reached' })
+      expect(await effects()).toEqual(before)
+      expect((await attemptRow(pending)).consumed_at).toBeNull()
+    } finally {
+      configureEntitlements(db)
+    }
   })
 
   it('rechecks JIT domain verification and limits concurrent admissions to the final slot', async () => {

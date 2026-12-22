@@ -151,4 +151,14 @@ export const workflows = {
   'Email exceeded the size limit': 'Email exceeded the size limit',
   'Workflow was disabled': 'Workflow was disabled',
   'Workflows were disabled on this instance': 'Workflows were disabled on this instance',
+  // Cloud workflow templates
+  'We could not verify whether custom email text is available.':
+    'We could not verify whether custom email text is available.',
+  'Custom email text is unavailable in this space.':
+    'Custom email text is unavailable in this space.',
+  'Select only the booker to use custom text, or remove all translations.':
+    'Select only the booker to use custom text, or remove all translations.',
+  // Cloud workflow mail delivery
+  'Only the booker can receive custom text after safety checks. Leave out links and subject variables. The body supports only {start} and {end}.':
+    'Only the booker can receive custom text after safety checks. Leave out links and subject variables. The body supports only {start} and {end}.',
 } as const
