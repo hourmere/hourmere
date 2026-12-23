@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { openAdminNavigation } from '../admin-menu.ts'
 import { prepareAuditLocale } from '../audit-pages.ts'
 import { expect, type FixtureApp, test } from '../fixtures.ts'
 
@@ -63,7 +64,7 @@ test.describe('Cloud plan discovery', () => {
     app,
   }, info) => {
     const mobile = info.project.name === 'mobile'
-    const team = await openSpace(page, app, mobile, 'settings')
+    const team = await openSpace(page, app, mobile, 'team/members')
     expect(team.entitlements).toMatchObject({
       plan: 'free',
       limits: { 'team.members': 1, 'api.requestsPerMinute': 60 },
@@ -78,8 +79,12 @@ test.describe('Cloud plan discovery', () => {
       limits: { 'api.requestsPerMinute': 600 },
       features: { 'branding.hideAttribution': true },
     })
+    await expect(page).toHaveURL(`${app.url}/app/settings`)
     await expect(page.locator('[data-entitlement="team.members"]')).toHaveCount(0)
     expect(await switchSpace(page, app, false)).toEqual(team)
+    await openAdminNavigation(page)
+    await page.getByRole('link', { name: /^(Team members|团队成员)$/ }).press('Enter')
+    await expect(page).toHaveURL(`${app.url}/app/team/members`)
     await expectHint(page, 'team.members', mobile)
   })
 })
