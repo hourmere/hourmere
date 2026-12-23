@@ -348,6 +348,72 @@ test('a host moves a booking on the web and the original invitee link opens its 
   ])
 })
 
+test('a team host can open team bookings and share the event link after cancelling', async ({
+  page,
+  app,
+  isMobile,
+}) => {
+  const publicUrl = app.url + app.teamPath
+  await page.goto(publicUrl)
+  await pickSlot(page, page)
+  await fillInvitee(page)
+  await page.getByRole('button', { name: 'Confirm booking' }).click()
+  await expect(page.getByRole('heading', { name: 'You’re booked', exact: true })).toBeVisible()
+
+  const ui = (en: string, zh: string) => (isMobile ? zh : en)
+  await app.auditSignIn(true, ui('en', 'zh-CN'), 'team')
+  await page.goto(`${app.url}/app/bookings`)
+  await page
+    .getByRole('link', { name: ui('View all team bookings', '查看团队所有预约'), exact: true })
+    .press('Enter')
+  await expect(page).toHaveURL(`${app.url}/app/team/bookings`)
+  await expect(
+    page.getByRole('heading', { name: ui('Team bookings', '团队预约'), level: 1 }),
+  ).toBeVisible()
+  await page.goBack()
+  await page
+    .getByRole('row')
+    .filter({ hasText: 'Fixture Invitee' })
+    .getByRole('link')
+    .press('Enter')
+
+  const cancel = page.getByRole('region', { name: ui('Cancel this booking', '取消此预约') })
+  await cancel.getByRole('button', { name: ui('Cancel booking…', '取消预约…') }).press('Enter')
+  await expect(cancel.getByRole('textbox')).toBeFocused()
+  await expect(cancel).toContainText(
+    ui(
+      'Only changing the time? Reschedule above or ask the invitee to choose a new time.',
+      '只改时间？在上方改期或请受邀人选新时间。',
+    ),
+  )
+  await cancel.getByRole('textbox').fill('Fixture cancellation')
+  await cancel.getByRole('button', { name: ui('Cancel booking', '取消预约') }).press('Enter')
+  await expect(
+    page.getByText(ui('The booking is cancelled.', '预约已取消。'), { exact: true }),
+  ).toBeFocused()
+  await expect(
+    page.getByText(
+      ui(
+        'This time is free again. The invitee won’t be moved automatically and needs to book again.',
+        '时段已空出，不自动改期。受邀人需重新预约。',
+      ),
+    ),
+  ).toBeVisible()
+  await expect(page.getByText('Fixture cancellation')).toBeVisible()
+  // Keep the synthetic write off the shared clipboard and never print a private link on failure.
+  const copied = await page.evaluateHandle((expected) => {
+    const result = { matches: false }
+    navigator.clipboard.writeText = async (value) => {
+      result.matches = value === expected
+    }
+    return result
+  }, publicUrl)
+  await page.getByRole('button', { name: ui('Copy booking link', '复制预约链接') }).press('Enter')
+  await expect(page.getByText(ui('Copied', '已复制'), { exact: true })).toBeVisible()
+  expect((await copied.jsonValue()).matches).toBe(true)
+  expect(await app.rows()).toEqual([{ source: 'web', status: 'cancelled' }])
+})
+
 test('a stale public form recovers from a real database booking conflict', async ({
   page,
   context,

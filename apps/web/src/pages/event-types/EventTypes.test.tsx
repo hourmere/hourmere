@@ -360,6 +360,7 @@ describe('creating an event type', () => {
     expect(screen.queryByRole('button', { name: 'Copy booking link' })).toBeNull()
     expect(screen.getByText('Save your changes before sharing this address.')).toBeDefined()
     for (const label of [
+      'More settings',
       'Description and visibility',
       'Additional durations',
       'Booking form',

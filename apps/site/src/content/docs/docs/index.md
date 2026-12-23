@@ -158,6 +158,11 @@ configuration remain unavailable in the editor, as described below.
 
 ## Review bookings
 
+**Bookings** lists meetings you host in the current space. In a team space, owners and
+admins can select **View all team bookings** to open the separate team list.
+
+中文：**预约** 只显示你在当前空间主持的会议。团队所有者和管理员可选择 **查看团队所有预约** 打开团队列表。
+
 Choose **Upcoming**, **Past** or **Cancelled**. Upcoming includes meetings still in
 progress (their end is after the time the view opened), in ascending start order. Past
 uses end times at or before that instant, newest start first. These two time views also
@@ -232,6 +237,8 @@ or **Cancel booking** in its detail. A direct move checks available times and cr
 replacement booking; the original becomes cancelled. A request instead leaves the original
 time booked while the invitee decides; see [requests and expiry](/docs/request-reschedule).
 Cancellation accepts an optional reason and sends the usual cancellation notifications.
+It frees the time (or just the group seat). The invitee needs to book again. If the event
+still has a shareable public page, use **Copy booking link** to send them its address.
 These actions are unavailable for imported read-only records and after the meeting starts.
 Host moves and cancellations bypass invitee [change deadlines](/docs/change-deadlines),
 but requests cannot be sent after the effective invitee reschedule deadline.
@@ -242,7 +249,9 @@ Team owners/admins use the team view's limited actions; team administration alon
 not grant host rescheduling or reschedule-request authority through REST, MCP or CLI.
 
 中文：主持人可在未来且已确认的预约详情中直接改期、请求受邀人另选时间或取消预约。
-直接改期会创建替代预约；改期请求在受邀人回答前保留原时段。缺席标记是开始后的私人管理记录，
+直接改期会创建替代预约，改期请求在受邀人回答前保留原时段。取消会释放时段或团体席位，
+不会自动改期。受邀人需重新预约。如果活动仍有可分享的公开页面，可选择 **复制预约链接** 发给受邀人。
+缺席标记是开始后的私人管理记录，
 不会发送邮件，也不会取消预约。导入记录仍需在原系统管理。
 
 ### Hand off a departed host's booking

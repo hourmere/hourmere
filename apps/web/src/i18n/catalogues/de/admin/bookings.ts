@@ -15,4 +15,16 @@ export const bookings = {
   'An export is already running for your account. Wait for it to finish and try again.':
     'Für Ihr Konto läuft bereits ein Export. Warten Sie, bis er abgeschlossen ist, und versuchen Sie es erneut.',
   'Download CSV': 'CSV herunterladen',
+  // Host cancellation guidance and team bookings shortcut
+  'Only meetings you host are listed here.':
+    'Hier sehen Sie nur Besprechungen, die Sie selbst leiten.',
+  'View all team bookings': 'Alle Teambuchungen ansehen',
+  'Only changing the time? Reschedule above or ask the invitee to choose a new time.':
+    'Sie möchten nur die Uhrzeit ändern? Verschieben Sie den Termin oben oder bitten Sie die eingeladene Person, eine neue Zeit zu wählen.',
+  'Only changing the time? Reschedule above.':
+    'Sie möchten nur die Uhrzeit ändern? Verschieben Sie den Termin oben.',
+  'This time is free again. The invitee won’t be moved automatically and needs to book again.':
+    'Der Termin ist wieder frei. Die eingeladene Person erhält nicht automatisch einen neuen Termin und muss erneut buchen.',
+  'This seat is free again. The invitee won’t be moved automatically and needs to book again.':
+    'Der Platz ist wieder frei. Die eingeladene Person erhält nicht automatisch einen neuen Termin und muss erneut buchen.',
 } as const

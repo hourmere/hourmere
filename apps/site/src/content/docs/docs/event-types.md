@@ -18,22 +18,37 @@ limit, and no invitee change deadlines. The event starts active and listed. Crea
 event does not create working hours or connect a calendar. With an empty account, set your
 availability before expecting bookable times; calendar connections are optional.
 
-The remaining settings start folded: **Additional durations**, **Description and visibility**,
-**Location options and conferencing**, **Booking waitlist**, **Reminders and follow-ups**,
-**Booking form**, **After booking**, and **When people can book**. Team events also have
-host and scheduling controls and initially select you as the host. The first screen
-shows progress or a retry action while the editor checks your team role. Open a section
-only when you need its settings. Its header summarizes the current values, even while the
-section is closed. The same controls are available on phones and desktop, in English
-and Simplified Chinese.
+**Basics** includes **Location options and conferencing**. Next come **Hosts** for
+teams, **When people can book**, and **Booking form**. Team events initially select
+you as the host. The editor shows progress or a retry action while checking your role.
+
+Open **More settings** for description and visibility, group events, additional durations,
+payments, recurring bookings, waitlists, reminders and follow-ups, and after-booking
+redirects. Saved events also have one-time links here. The count shows how many sections
+of the current draft differ from the defaults. Link history stays private until you
+choose **Manage one-time links**.
+
+For a new team [round-robin pool](/docs/round-robin-scheduling), the editor offers
+**Make this available for booking as soon as it is created** if you can activate pools.
+Leave it checked to request activation using each selected host’s default availability.
+Clear it to save the pool for later. If activation fails, the editor shows the reason
+on the saved event. Correct the problem and choose **Activate round robin**.
 
 中文：进入“事件类型 → 新建事件类型”，首屏只需检查标题、预约链接、时长（分钟）和会议地点。
 默认时长为 30 分钟，可选 15、30、45、60 分钟预设或自定义 1–1440 整分钟；地点可留空。
 预约链接会随标题和时长生成，手动编辑后不再自动改动。其余设置默认折叠，直接创建会使用默认
 时间表、零提前预约时间和前后缓冲、不限制预约窗口与预约数量、不设置受邀人改期或取消截止。
 新事件默认启用且列出；创建事件不会创建工作时间。空账号需另设可用时间，连接日历不是必需条件。
-即使设置组处于折叠状态，标题下方也会显示当前设置摘要。
-团队活动的首屏会显示角色检查进度，检查失败时可在此重试。
+“基本信息”中可展开“地点选项与视频会议”。下方依次是“主持人”（团队活动）、“何时可预约”和
+“预约表单”。团队活动的首屏会显示角色检查进度，检查失败时可在此重试。
+
+“更多设置”默认收起，显示当前有多少组设置与默认值不同。展开后可以设置说明与显示方式、群组活动、
+更多时长、收款、重复预约、候补、提醒与会后消息以及预约后的跳转。保存后还可以在这里管理一次性链接。
+只有点击“管理一次性链接”后才会加载链接记录。
+
+新建团队轮询活动时，有激活权限的用户会看到默认勾选的“创建后立即开放预约”。系统会在创建后
+按每位已选主持人的默认可用时间申请激活。取消勾选可稍后激活。如果激活失败，活动仍会保存，
+编辑页会说明原因。解决问题后，点击“激活轮询”即可重试。
 
 See [recurring event settings](/docs/recurring-bookings#for-event-owners-and-hosts)
 to offer weekly, fortnightly or monthly bookings when your instance allows new series.
@@ -72,9 +87,11 @@ the editor.
 
 ## Edit and save
 
-Choose the event title or **Edit** in the list. Sections with saved non-default values
-open automatically. Closing a section keeps its values. Validation focuses the error
-summary for visible fields and opens a closed section to focus its first invalid field.
+Choose the event title or **Edit** in the list. **More settings** starts closed even
+when individual sections have saved changes. Expand it to see their summaries. Closing
+a section keeps its values. A direct link opens the sections leading to its target.
+Validation focuses the error summary for visible fields and reveals a hidden invalid
+field before focusing it.
 Saving an untouched form reports that there are no changes and sends no update. Changing
 only a timing unit or moving locations back to their original order also leaves the
 form unchanged. **Back to event types** follows **Save changes** at the end of the
@@ -104,7 +121,8 @@ See [meeting location choices](/docs/location-choices). Reschedule and cancel de
 inputs remain in whole minutes; each booking keeps its original deadlines. See
 [change deadlines](/docs/change-deadlines), including the earlier effective reschedule cutoff.
 
-中文：在列表点标题或“编辑”，已保存且非默认的设置组会自动展开。收起不会清空数据。可见字段
+中文：在列表点标题或“编辑”，展开“更多设置”即可查看各组摘要。收起不会清空数据。
+通过链接定位字段时，相关设置组会自动展开。可见字段
 校验失败时，焦点移到错误摘要。折叠组内有错时，会展开该组并聚焦第一个出错的字段。未修改时
 保存会提示无需保存，也不会发送更新。只切换时间单位或把地点移回原顺序都不算修改。
 表单末尾，“返回活动类型”位于“保存更改”之后，编辑器上方的面包屑也可返回列表。

@@ -11,7 +11,7 @@ historical database `weight` field does not change equal rotation.
 Of the assigned [Cloud plans](/docs/cloud-plans), only Team includes round robin,
 even for a one-host pool. Check `team.roundRobin` in the space that owns the event.
 
-## Save, then explicitly activate
+## Create and activate a pool
 
 Create or update the event type through the editor or REST:
 
@@ -32,8 +32,19 @@ appear in the paginated editor directory. The directory does not expose private 
 Changing `schedulingType` requires the complete `hosts` list; omitting hosts in a PATCH
 otherwise preserves the pool. UUIDs are normalized before duplicate/bounds checks.
 
-Saving a new pool does **not** activate it. The owner/admin then chooses **Activate round
-robin**, or sends `POST /api/v1/event-types/{id}/round-robin/activate` with `{}`. The response
+In the web editor, select **Round robin** under **Hosts**. The option to open bookings
+on creation is checked by default for users with activation permission. The editor saves
+the event first, then requests activation. Clear the checkbox to keep the pool pending.
+If the server refuses activation, the saved editor shows the reason. Fix the issue and
+choose **Activate round robin**.
+
+中文：在网页编辑器的“主持人”中选择轮询排期。有激活权限时，“创建后立即开放预约”默认勾选。
+系统先保存活动，再使用每位已选主持人的默认可用时间申请激活。取消勾选可让活动保持待激活状态。
+若激活失败，编辑页会显示原因。处理后可点击“激活轮询”重试。
+
+REST, MCP and CLI creation leave the pool pending. To activate it separately, choose
+**Activate round robin** in the editor or send
+`POST /api/v1/event-types/{id}/round-robin/activate` with `{}`. The response
 has `roundRobinActive: true`. The activation transaction rechecks current authorization,
 the full host set and current verified membership. The general `isActive` setting also
 has to be true for the public page to be served.

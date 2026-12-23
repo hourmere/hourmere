@@ -54,7 +54,10 @@ it('explains restricted event settings and leaves an existing waitlist removable
   renderApp(path)
   const mode = await screen.findByLabelText<HTMLSelectElement>('Scheduling')
   for (const option of mode.options) expect(option.disabled).toBe(option.value !== 'individual')
-  await user.click(screen.getByText('Booking waitlist', { selector: 'summary' }))
+  await user.click(screen.getByText('More settings', { selector: 'summary' }))
+  expect(
+    screen.getByText('Booking waitlist', { selector: 'summary' }).closest('details')?.open,
+  ).toBe(true)
   const waitlist = screen.getByLabelText<HTMLInputElement>(
     'Let invitees join a waitlist when no times are available',
   )

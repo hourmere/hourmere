@@ -179,4 +179,14 @@ export const bookings = {
   Tentative: '暂定',
   'Calendar reply: {status} ({time})': '日历回复：{status}（{time}）',
   'Calendar reply: no response recorded': '日历回复：暂无回复记录',
+  // Host cancellation guidance and team bookings shortcut
+  'Only meetings you host are listed here.': '这里只显示你主持的会议。',
+  'View all team bookings': '查看团队所有预约',
+  'Only changing the time? Reschedule above or ask the invitee to choose a new time.':
+    '只改时间？在上方改期或请受邀人选新时间。',
+  'Only changing the time? Reschedule above.': '只改时间？请在上方改期。',
+  'This time is free again. The invitee won’t be moved automatically and needs to book again.':
+    '时段已空出，不自动改期。受邀人需重新预约。',
+  'This seat is free again. The invitee won’t be moved automatically and needs to book again.':
+    '席位已空出，不自动改期。受邀人需重新预约。',
 } as const

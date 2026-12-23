@@ -174,6 +174,9 @@ describe.each(['en', 'zh-CN'] as const)('allowed durations editor in %s', (langu
     const user = userEvent.setup()
     renderApp('/app/event-types/new')
     await user.type(await screen.findByLabelText(copy.title, { exact: true }), 'Intro')
+    await user.click(
+      screen.getByText(language === 'en' ? 'More settings' : '更多设置', { selector: 'summary' }),
+    )
     await user.click(screen.getByText(copy.durationsGroup, { selector: 'summary' }))
     await user.click(screen.getByRole('button', { name: copy.preset }))
     await user.selectOptions(screen.getByLabelText(copy.primaryDuration), '45')

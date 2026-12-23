@@ -40,6 +40,8 @@ beforeAll(() =>
 
 const CREATED_ID = 'e0000000-0000-7000-8000-000000000002'
 const CREATE_ROUTE = 'POST /api/v1/event-types'
+const ACTIVATE_ROUTE = `POST /api/v1/event-types/${CREATED_ID}/round-robin/activate`
+const activateLabel = 'Make this available for booking as soon as it is created'
 const PATCH_ROUTE = `PATCH /api/v1/event-types/${EVENT_TYPE_ID}`
 const TEAM = {
   ...ME,
@@ -113,6 +115,13 @@ function server(initial: EventType[] = [eventType()], overrides: Routes = {}, me
       })
       list = [...list, created]
       return json(201, created)
+    },
+    [ACTIVATE_ROUTE]: () => {
+      const pool = list.find((item) => item.id === CREATED_ID)
+      if (pool?.schedulingType !== 'round_robin') return json(400, { error: 'invalid_hosts' })
+      const updated = { ...pool, roundRobinActive: true }
+      list = list.map((item) => (item.id === updated.id ? updated : item))
+      return json(200, updated)
     },
     [PATCH_ROUTE]: ({ body }) => {
       const saved = list.find((item) => item.id === EVENT_TYPE_ID) as EventType
@@ -389,31 +398,121 @@ describe('viewing and sharing the saved event type', () => {
     },
   )
 
-  it('saves a new round-robin pool without activation, then shares only after explicit activation', async () => {
+  it('explicitly activates the created pool in the original team before reading its share link', async () => {
     const user = userEvent.setup()
-    const activationRoute = `POST /api/v1/event-types/${CREATED_ID}/round-robin/activate`
+    const api = server([], {}, TEAM)
+    await openNew()
+    await user.type(title(), 'Team call')
+    expect(screen.queryByLabelText(activateLabel)).toBeNull()
+    await user.selectOptions(screen.getByLabelText('Scheduling'), 'round_robin')
+    const activate = screen.getByRole<HTMLInputElement>('checkbox', {
+      name: activateLabel,
+      description: 'Uses each selected host’s default availability.',
+    })
+    expect(activate.checked).toBe(true)
+    expect(screen.queryByText('Activate round robin to get a public booking link.')).toBeNull()
+    expect(document.querySelector('.booking-link .preview')?.textContent).toBe(
+      '/team/design-team/team-call',
+    )
+    await user.click(screen.getByRole('button', { name: 'Create event type' }))
+    await screen.findByRole('heading', { name: 'Edit “Team call”', level: 1 })
+    expect(screen.queryByLabelText(activateLabel)).toBeNull()
+    const link = await within(share()).findByRole('link', { name: /View booking page/ })
+    expect(link.getAttribute('href')).toBe(`${window.location.origin}/team/design-team/team-call`)
+    expect(api.to(CREATE_ROUTE)).toHaveLength(1)
+    expect(api.to(CREATE_ROUTE)[0]?.body).not.toHaveProperty('roundRobinActive')
+    expect(api.to(ACTIVATE_ROUTE)).toHaveLength(1)
+    const activation = api.to(ACTIVATE_ROUTE)[0]
+    expect(activation?.body).toEqual({})
+    expect(activation?.headers.get('X-Expected-Organization-Id')).toBe(TEAM.organization.id)
+  })
+
+  it.each([
+    ['invalid_hosts', '请选择一至八位已验证邮箱的现有团队成员。'],
+    ['invalid_schedule_id', '轮询要求每位主持人都使用自己的默认可用时间。'],
+  ])(
+    'keeps the saved pool and focuses the localized activation refusal for %s',
+    async (error, reason) => {
+      chooseLanguage('zh-CN')
+      const user = userEvent.setup()
+      const api = server(
+        [],
+        {
+          [ACTIVATE_ROUTE]: () => json(400, { error, message: 'English server explanation' }),
+        },
+        TEAM,
+      )
+      renderApp('/app/event-types/new')
+      await user.type(await screen.findByLabelText('标题'), 'Team call')
+      await user.selectOptions(screen.getByLabelText('排期方式'), 'round_robin')
+      await user.click(screen.getByRole('button', { name: '创建活动类型' }))
+      await screen.findByRole('heading', { name: '编辑“Team call”', level: 1 })
+      const alert = await screen.findByText(`活动类型已保存，但未能激活轮询。${reason}`)
+      expect(document.activeElement).toBe(alert)
+      expect(screen.getByText('待激活')).toBeDefined()
+      expect(screen.getByRole('button', { name: '激活轮询' })).toBeDefined()
+      expect(screen.queryByRole('link', { name: /查看预约页面/ })).toBeNull()
+      expect(api.to(CREATE_ROUTE)).toHaveLength(1)
+      expect(api.to(ACTIVATE_ROUTE)).toHaveLength(1)
+    },
+  )
+
+  it('keeps the activation refusal and reload action if the team changed before the edit page could load', async () => {
     const api = server(
       [],
       {
-        [activationRoute]: () =>
-          json(
-            200,
-            eventType({
-              id: CREATED_ID,
-              organizationId: TEAM.organization.id,
-              ownerUserId: null,
-              title: 'Team call',
-              slug: 'team-call',
-              schedulingType: 'round_robin',
-              roundRobinActive: true,
-            }),
-          ),
+        [ACTIVATE_ROUTE]: () => json(409, { error: 'organization_context_changed' }),
+        [`GET /api/v1/event-types/${CREATED_ID}`]: () =>
+          json(404, { error: 'event_type_not_found' }),
       },
       TEAM,
+    )
+    const user = userEvent.setup()
+    await openNew()
+    await user.type(title(), 'Team call')
+    await user.selectOptions(screen.getByLabelText('Scheduling'), 'round_robin')
+    await user.click(screen.getByRole('button', { name: 'Create event type' }))
+    const notice = await screen.findByText(
+      'Event type saved. Could not activate round robin. Your team context changed. Reload before making changes.',
+    )
+    expect(document.activeElement).toBe(notice)
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeDefined()
+    expect(api.to(CREATE_ROUTE)).toHaveLength(1)
+    expect(api.to(ACTIVATE_ROUTE)).toHaveLength(1)
+  })
+
+  it('lets a custom role create a pool without offering or attempting an ungranted activation', async () => {
+    const user = userEvent.setup()
+    const api = server(
+      [],
+      {},
+      {
+        ...TEAM,
+        teamManagementPermissions: [
+          'event_types.read',
+          'event_types.create',
+          'event_types.assign_hosts',
+        ],
+      },
     )
     await openNew()
     await user.type(title(), 'Team call')
     await user.selectOptions(screen.getByLabelText('Scheduling'), 'round_robin')
+    expect(screen.queryByLabelText(activateLabel)).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Create event type' }))
+    await screen.findByRole('heading', { name: 'Edit “Team call”', level: 1 })
+    expect(api.to(CREATE_ROUTE)[0]?.body).toMatchObject({ schedulingType: 'round_robin' })
+    expect(api.to(ACTIVATE_ROUTE)).toHaveLength(0)
+    expectNoShareActions()
+  })
+
+  it('saves an opted-out pool without activation, then shares only after explicit activation', async () => {
+    const user = userEvent.setup()
+    const api = server([], {}, TEAM)
+    await openNew()
+    await user.type(title(), 'Team call')
+    await user.selectOptions(screen.getByLabelText('Scheduling'), 'round_robin')
+    await user.click(screen.getByRole('checkbox', { name: activateLabel }))
     await user.click(screen.getByRole('button', { name: 'Create event type' }))
     await screen.findByRole('heading', { name: 'Edit “Team call”', level: 1 })
     await within(screen.getByRole('region', { name: 'Saved event checks' })).findByText(
@@ -424,7 +523,7 @@ describe('viewing and sharing the saved event type', () => {
     expect(share().textContent).toMatch(/activat/i)
     expect(share().querySelector('a[href="#round-robin-heading"]')).not.toBeNull()
     expectShareHashTargets()
-    expect(api.to(activationRoute)).toHaveLength(0)
+    expect(api.to(ACTIVATE_ROUTE)).toHaveLength(0)
     expect(api.to(CREATE_ROUTE)[0]?.body).toMatchObject({ schedulingType: 'round_robin' })
     expect(api.to(CREATE_ROUTE)[0]?.body).not.toHaveProperty('roundRobinActive')
     await user.click(screen.getByRole('button', { name: 'Activate round robin' }))
@@ -437,7 +536,7 @@ describe('viewing and sharing the saved event type', () => {
     ).toBe(expected)
     await user.click(within(share()).getByRole('button', { name: 'Copy booking link' }))
     expect(await navigator.clipboard.readText()).toBe(expected)
-    expect(api.to(activationRoute)).toHaveLength(1)
+    expect(api.to(ACTIVATE_ROUTE)).toHaveLength(1)
   })
 
   it('keeps the saved round-robin repair target when its draft changes scheduling type', async () => {

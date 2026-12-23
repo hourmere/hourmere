@@ -36,6 +36,9 @@ describe('group event editor', () => {
     renderApp('/app/event-types/new')
     const user = userEvent.setup()
     await user.type(await screen.findByLabelText(language === 'en' ? 'Title' : '标题'), 'Workshop')
+    await user.click(
+      screen.getByText(language === 'en' ? 'More settings' : '更多设置', { selector: 'summary' }),
+    )
     await user.click(screen.getByText(language === 'en' ? 'Group events' : '群组活动'))
     await user.selectOptions(
       screen.getByLabelText(language === 'en' ? 'Booking mode' : '预约模式'),

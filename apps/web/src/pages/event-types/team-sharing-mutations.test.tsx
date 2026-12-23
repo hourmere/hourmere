@@ -217,6 +217,8 @@ describe('team sharing production-source negative controls', () => {
             profile: null,
             main: window.location.origin,
             saved: EVENT,
+            offerActivation: false,
+            activateOnCreate: true,
             draft: { ...EVENT, hostUserIds: EVENT.hosts.map((host) => host.userId) },
             shareReadiness: { status: 'ready', item },
           },
@@ -314,7 +316,7 @@ describe('team sharing production-source negative controls', () => {
   it('detects moving readiness status into the slug format hint', () => {
     const editor = readFileSync('apps/web/src/pages/event-types/EventTypeEditor.tsx', 'utf8')
     const fragment = editor.slice(
-      editor.indexOf('<Field\n                id="slug"'),
+      editor.search(/<Field\s+id="slug"/),
       editor.indexOf('<fieldset className="duration-presets">'),
     )
     function assertion(source: string) {
@@ -366,13 +368,9 @@ describe('team sharing production-source negative controls', () => {
 
   it('detects an unconditional booking promise in the team editor visibility hint', () => {
     const source = readFileSync('apps/web/src/pages/event-types/EventTypeEditor.tsx', 'utf8')
-    const start = source.indexOf(
-      "me.organization.personal\n                    ? 'Anyone who knows",
-    )
-    expect(start).toBeGreaterThan(-1)
-    const end = source.indexOf(',\n                )', start)
-    expect(end).toBeGreaterThan(start)
-    const expression = source.slice(start, end)
+    const expression =
+      /me\.organization\.personal\s+\? 'Anyone who knows[^']+'\s+: '[^']+'/.exec(source)?.[0] ?? ''
+    expect(expression).toContain('Unlisted is not access control.')
     function assertion(value: string) {
       const hint = copy<(me: typeof TEAM) => string>(
         `function hint(me) { return (${value}) }`,

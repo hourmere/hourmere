@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fireEvent, render, screen } from '@testing-library/react'
 import * as react from 'react'
 import { useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
 import { ConfirmAction } from '../../components/ConfirmAction.tsx'
@@ -75,6 +76,7 @@ const dialogSource = source.slice(source.indexOf('function OneTimeLinkCreated(')
 type Dialog = react.ComponentType<{ url: string; onDone: () => void }>
 function dialog(code: string): Dialog {
   return copy<Dialog>(code, 'OneTimeLinkCreated', {
+    createPortal,
     useI18n: i18n,
     useRef,
     useId,

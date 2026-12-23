@@ -23,7 +23,11 @@ for (const embedded of [false, true]) {
     await revealEventSetting(page.getByLabel(/^Continue to URL/))
     await expect(page.getByRole('heading', { name: 'After booking', exact: true })).toBeVisible()
     if (!embedded) {
-      await page.getByLabel(/^Continue to URL/).fill('http://continuation.example/thanks')
+      const url = page.getByLabel(/^Continue to URL/)
+      await url.fill('http://continuation.example/thanks')
+      await url.locator('xpath=ancestor::details[1]/summary').press('Enter')
+      await page.locator('summary', { hasText: 'More settings' }).press('Enter')
+      await expect(url).toBeHidden()
       const refusing = page.waitForResponse(
         (result) =>
           result.request().method() === 'PATCH' &&
@@ -36,7 +40,8 @@ for (const embedded of [false, true]) {
         error: 'invalid_success_redirect',
         field: 'successRedirect.url',
       })
-      await expect(page.getByLabel(/^Continue to URL/)).toHaveAttribute('aria-invalid', 'true')
+      await expect(url).toHaveAttribute('aria-invalid', 'true')
+      await expect(url).toBeFocused()
     }
     const target = 'https://continuation.example/thanks?flag&a;b&campaign=fixture%20value#done'
     await page.getByLabel(/^Continue to URL/).fill(target)

@@ -1,10 +1,9 @@
 import type { Locator } from '@playwright/test'
 
-/** Open the real disclosure through its summary before interacting with a setting. */
+/** Open enclosing disclosures from the outside in, using their real summaries. */
 export async function revealEventSetting(field: Locator) {
   await field.waitFor({ state: 'attached' })
-  const group = field.locator('xpath=ancestor::details[1]')
-  if (await group.count()) {
+  for (const group of await field.locator('xpath=ancestor::details').all()) {
     if (!(await group.evaluate((element) => (element as HTMLDetailsElement).open)))
       await group.locator(':scope > summary').click()
   }

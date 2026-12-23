@@ -3,6 +3,7 @@ import {
   ONE_TIME_LINK_PREFILL_NAME_MAX,
 } from '@hourmere/core/one-time-links'
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { api, type Schemas, unwrap } from '../../api/client.ts'
 import { ENTITLEMENT_DENIED, isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
@@ -76,7 +77,7 @@ export function OneTimeLinks({ event, disabled }: { event: EventType; disabled: 
   const heading = useId()
   const content = useId()
   return (
-    <section className="panel" aria-labelledby={heading}>
+    <section id="one-time-links" tabIndex={-1} className="panel" aria-labelledby={heading}>
       <h2 id={heading}>{t('One-time links')}</h2>
       <p>
         {t(
@@ -160,6 +161,7 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
   const [unrecoverable, setUnrecoverable] = useState(false)
   const [error, setError] = useState<MessageKey | null>(null)
   const [status, setStatus] = useState<MessageKey | null>(null)
+  const formId = useId()
   const createButton = useRef<HTMLButtonElement>(null)
   const listHeading = useRef<HTMLHeadingElement>(null)
   const attempt = useRef<{
@@ -300,7 +302,20 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
         </button>
       )}
       <EntitlementHint keys={keys} />
-      <form className="one-time-link-form" onSubmit={create} noValidate>
+      {/* Keep the link controls in More settings but give them a separate form owner.
+          Enter must create a link without also submitting the surrounding event editor. */}
+      {createPortal(
+        <form
+          id={formId}
+          noValidate
+          onSubmit={(e) => {
+            e.stopPropagation()
+            void create(e)
+          }}
+        />,
+        document.body,
+      )}
+      <div className="one-time-link-form">
         <fieldset disabled={busy || contextChanged || denied}>
           <legend>{t('Create a one-time link')}</legend>
           <Field
@@ -310,7 +325,12 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
             hint={t('A day is exactly 24 hours, including daylight-saving changes.')}
           >
             {(props) => (
-              <select {...props} value={expiry} onChange={(e) => setExpiry(e.target.value)}>
+              <select
+                {...props}
+                form={formId}
+                value={expiry}
+                onChange={(e) => setExpiry(e.target.value)}
+              >
                 {ONE_TIME_LINK_EXPIRIES.map((option) => (
                   <option key={option.value} value={option.value}>
                     {t(option.label)}
@@ -324,6 +344,7 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
               {(props) => (
                 <input
                   {...props}
+                  form={formId}
                   value={name}
                   maxLength={ONE_TIME_LINK_PREFILL_NAME_MAX}
                   autoComplete="off"
@@ -335,6 +356,7 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
               {(props) => (
                 <input
                   {...props}
+                  form={formId}
                   type="email"
                   value={email}
                   maxLength={ONE_TIME_LINK_PREFILL_EMAIL_MAX}
@@ -349,6 +371,7 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
           </p>
           <button
             ref={createButton}
+            form={formId}
             type="submit"
             className="button button-primary"
             disabled={!event.isActive || unrecoverable}
@@ -359,7 +382,7 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
             <p>{t('Enable and save this event type before creating a one-time link.')}</p>
           )}
         </fieldset>
-      </form>
+      </div>
       {error && (
         <p className="alert alert-error" role="alert">
           {t(error)}
@@ -479,6 +502,8 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
           url={createdUrl}
           onDone={() => {
             setCreatedUrl(null)
+            const group = createButton.current?.closest('details')
+            if (group) group.open = true
             createButton.current?.focus()
           }}
         />
@@ -508,7 +533,8 @@ function OneTimeLinkCreated({ url, onDone }: { url: string; onDone: () => void }
     if (element && typeof element.close === 'function') element.close()
     onDone()
   }
-  return (
+  // Keep the copy-once URL outside the event form even if More settings closes mid-request.
+  return createPortal(
     <dialog
       ref={dialog}
       className="one-time-link-dialog"
@@ -561,6 +587,7 @@ function OneTimeLinkCreated({ url, onDone }: { url: string; onDone: () => void }
           {t('Close and forget URL')}
         </button>
       </div>
-    </dialog>
+    </dialog>,
+    document.body,
   )
 }

@@ -121,7 +121,9 @@ for permissions, replay handling and limits.
 Saving an event type opens its saved version's **View and share** actions. Open the public
 booking page or copy its full link there; unsaved address changes cannot be copied as a
 published link. When setup or enablement needs attention, the panel links to the relevant
-settings. Round-robin pools still require a separate explicit activation after saving.
+settings. When you create a team round-robin pool in the web editor, a preselected
+checkbox requests activation immediately after creation. Clear it to activate later.
+Existing pools still require explicit activation. See [event settings](https://hourmere.com/docs/event-types).
 
 On installations that opt in, see [Connect a custom booking domain](https://hourmere.com/docs/custom-domain-setup)
 for DNS setup, status checks and switching back to main. [连接自定义预约域名](https://hourmere.com/docs/custom-domain-setup#简体中文)
