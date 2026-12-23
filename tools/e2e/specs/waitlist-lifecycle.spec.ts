@@ -19,6 +19,7 @@ for (const locale of ['en', 'zh-CN'] as const) {
       await page
         .getByRole('link', { name: zh ? '编辑 Fixture call' : 'Edit Fixture call', exact: true })
         .click()
+      await revealEventSetting(page.locator('#waitlist'))
     }
 
     async function joinFullDay(page: Page, app: FixtureApp, day: string, email: string) {
@@ -59,7 +60,6 @@ for (const locale of ['en', 'zh-CN'] as const) {
       const day = await app.configureWaitlist('personal', false)
       await app.auditSignIn(true, locale)
       await hostEditor(page, app)
-      await revealEventSetting(page.locator('#waitlist'))
       await page.locator('#waitlist').check()
       await saveSettings(page)
       await expect(page.locator('#waitlist')).toBeChecked()

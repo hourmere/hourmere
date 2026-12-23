@@ -344,7 +344,7 @@ describe('first-run editor production-source negative controls', () => {
 
 it('detects hiding configured location options in a closed group', () => {
   const start = editor.indexOf('label="Location options and conferencing"')
-  const opening = editor.slice(start, editor.indexOf('<h2 id="location-heading"', start))
+  const opening = editor.slice(start, editor.indexOf('id="location-heading"', start))
   const expression = opening.slice(
     opening.indexOf('initiallyOpen={') + 'initiallyOpen={'.length,
     opening.lastIndexOf('}'),

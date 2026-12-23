@@ -268,4 +268,15 @@ export const eventTypes = {
     '团体活动和付费活动不支持重复预约。',
   'Recurring booking settings are unavailable for this event.': '此活动暂时无法设置重复预约。',
   'Check the recurring booking settings and try again.': '请检查重复预约设置后重试。',
+  // Round-robin activation on creation
+  'Make this available for booking as soon as it is created': '创建后立即开放预约',
+  'Uses each selected host’s default availability.': '使用每位已选主持人的默认可用时间。',
+  'Event type saved. Could not activate round robin. {0}': '活动类型已保存，但未能激活轮询。{0}',
+  'Choose one to eight current team members with verified email addresses.':
+    '请选择一至八位已验证邮箱的现有团队成员。',
+  'Every host must use their default availability for round robin.':
+    '轮询要求每位主持人都使用自己的默认可用时间。',
+  // Event editor settings
+  'More settings': '更多设置',
+  'Sections with custom settings: {count}': '{count}个分区已自定义',
 } as const

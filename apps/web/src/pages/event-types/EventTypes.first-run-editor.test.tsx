@@ -115,6 +115,7 @@ describe('suggested booking links', () => {
     renderApp('/app/event-types/new')
     await screen.findByRole('heading', { name: 'New event type', level: 1 })
     await user.type(screen.getByLabelText('Title', { exact: true }), '初次沟通')
+    await user.click(screen.getByText('More settings', { selector: 'summary' }))
     await user.click(screen.getByText('Additional durations', { selector: 'summary' }))
     const link = screen.getByLabelText<HTMLInputElement>('Booking link')
     await user.click(screen.getByRole('button', { name: 'Add 45 min' }))

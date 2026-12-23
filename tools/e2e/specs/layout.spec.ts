@@ -14,6 +14,7 @@ import {
   openAuditPage,
   settleAuditLayout,
 } from '../audit-pages.ts'
+import { revealEventSetting } from '../event-settings.ts'
 import { expect, test } from '../fixtures.ts'
 import { layoutViewports, measureKeyboard, measureLayout } from '../layout.ts'
 import { scanLayoutPage } from '../layout-scan.ts'
@@ -190,6 +191,7 @@ test.describe('notification editor at 320px', () => {
     }, async ({ page, app }) => {
       await openAuditPage(page, app, 'event-type-editor', { locale })
       const editor = page.locator('.notifications-editor')
+      await revealEventSetting(editor)
       const reminders = editor.locator('fieldset[id="notifications.reminders"]')
       const followUps = editor.locator('fieldset[id="notifications.followUps"]')
       await expect(reminders.locator('.notification-card')).toHaveCount(1)

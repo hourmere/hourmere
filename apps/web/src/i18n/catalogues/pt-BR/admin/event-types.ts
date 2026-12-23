@@ -20,4 +20,19 @@ export const eventTypes = {
     'Verifique as configurações de agendamentos recorrentes e tente novamente.',
   // Account and team deletion
   '(opens in a new tab)': '(abre em uma nova guia)',
+  // Round-robin activation on creation
+  'Make this available for booking as soon as it is created':
+    'Permitir agendamentos assim que o tipo de evento for criado',
+  'Uses each selected host’s default availability.':
+    'Será usada a disponibilidade padrão de cada anfitrião selecionado.',
+  'Event type saved. Could not activate round robin. {0}':
+    'Tipo de evento salvo. Não foi possível ativar o rodízio. {0}',
+  'Choose one to eight current team members with verified email addresses.':
+    'Selecione de um a oito membros atuais da equipe com endereços de e-mail verificados.',
+  'Every host must use their default availability for round robin.':
+    'Para usar o rodízio, cada anfitrião precisa usar sua disponibilidade padrão.',
+  'Activating…': 'Ativando…',
+  // Event editor settings
+  'More settings': 'Mais configurações',
+  'Sections with custom settings: {count}': 'Seções personalizadas: {count}',
 } as const

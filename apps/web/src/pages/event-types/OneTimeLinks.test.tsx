@@ -85,6 +85,7 @@ const create = () => within(region()).getByRole('button', { name: 'Create one-ti
 
 async function open(user: ReturnType<typeof userEvent.setup>) {
   renderApp(`/app/event-types/${EVENT_TYPE_ID}`)
+  await user.click(await screen.findByText('More settings', { selector: 'summary' }))
   await user.click(await screen.findByRole('button', { name: 'Manage one-time links' }))
   await within(region()).findByRole('heading', { name: 'Existing one-time links' })
 }
@@ -138,6 +139,7 @@ describe('one-time links in the saved event editor', () => {
     const user = userEvent.setup()
     const api = server()
     renderApp(`/app/event-types/${EVENT_TYPE_ID}`)
+    await user.click(await screen.findByText('More settings', { selector: 'summary' }))
     await screen.findByRole('heading', { name: 'One-time links' })
     expect(api.to(GET)).toHaveLength(0)
     await user.click(screen.getByRole('button', { name: 'Manage one-time links' }))
@@ -200,6 +202,7 @@ describe('one-time links in the saved event editor', () => {
     expect(request?.headers.get('X-Expected-Organization-Id')).toBe(ME.organization.id)
     expect(request?.headers.get('Idempotency-Key')?.length).toBeGreaterThanOrEqual(32)
     const input = within(dialog).getByLabelText<HTMLInputElement>('One-time booking URL')
+    expect(input.form).toBeNull()
     expect(input.value === URL_ONCE).toBe(true)
     expect(document.activeElement).toBe(input)
     expect(dialog.getAttribute('aria-describedby')).toBe(
@@ -275,6 +278,30 @@ describe('one-time links in the saved event editor', () => {
       'No one-time links yet. Create one above to share this event privately.',
     )
     expect(capabilityInDom()).toBe(false)
+  })
+
+  it('keeps the link form separate and restores focus if More settings closed during creation', async () => {
+    const user = userEvent.setup()
+    const pending = later()
+    const api = server({ [POST]: () => pending.response })
+    await open(user)
+    await user.type(screen.getByLabelText('Title'), ' unsaved')
+    const linkForm = (create() as HTMLButtonElement).form
+    expect(linkForm).not.toBeNull()
+    expect(linkForm?.closest('.editor')).toBeNull()
+    expect(document.querySelector('form form')).toBeNull()
+    await user.click(create())
+    const more = screen.getByText('More settings', { selector: 'summary' })
+    await user.click(more)
+    expect(more.closest('details')?.open).toBe(false)
+    await pending.answer(json(201, { ...link(), url: URL_ONCE }))
+    const input = await screen.findByLabelText<HTMLInputElement>('One-time booking URL')
+    expect(input.form).toBeNull()
+    expect(document.activeElement).toBe(input)
+    await user.keyboard('{Enter}{Escape}')
+    expect(more.closest('details')?.open).toBe(true)
+    expect(document.activeElement).toBe(create())
+    expect(api.calls.filter((call) => call.method !== 'GET')).toHaveLength(1)
   })
 
   it('ignores a late create response after closing the section', async () => {
@@ -468,6 +495,7 @@ describe('one-time links in the saved event editor', () => {
     const user = userEvent.setup()
     server()
     renderApp(`/app/event-types/${EVENT_TYPE_ID}`)
+    await user.click(await screen.findByText('更多设置', { selector: 'summary' }))
     await user.click(await screen.findByRole('button', { name: '管理一次性链接' }))
     await user.click(screen.getByRole('button', { name: '创建一次性链接' }))
     const dialog = await screen.findByRole('dialog', { name: '复制你的一次性链接' })

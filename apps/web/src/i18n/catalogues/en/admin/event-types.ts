@@ -289,4 +289,18 @@ export const eventTypes = {
     'Recurring booking settings are unavailable for this event.',
   'Check the recurring booking settings and try again.':
     'Check the recurring booking settings and try again.',
+  // Round-robin activation on creation
+  'Make this available for booking as soon as it is created':
+    'Make this available for booking as soon as it is created',
+  'Uses each selected host’s default availability.':
+    'Uses each selected host’s default availability.',
+  'Event type saved. Could not activate round robin. {0}':
+    'Event type saved. Could not activate round robin. {0}',
+  'Choose one to eight current team members with verified email addresses.':
+    'Choose one to eight current team members with verified email addresses.',
+  'Every host must use their default availability for round robin.':
+    'Every host must use their default availability for round robin.',
+  // Event editor settings
+  'More settings': 'More settings',
+  'Sections with custom settings: {count}': 'Sections with custom settings: {count}',
 } as const

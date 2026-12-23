@@ -26,3 +26,11 @@ p.event-settings-summary {
   overflow-wrap: anywhere;
   white-space: normal;
 }
+
+.event-basics > .event-settings-group {
+  margin-bottom: 0;
+  padding: var(--space-3) 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+}

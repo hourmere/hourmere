@@ -20,4 +20,19 @@ export const eventTypes = {
     'Revise la configuración de reservas recurrentes e inténtelo de nuevo.',
   // Account and team deletion
   '(opens in a new tab)': '(se abre en una pestaña nueva)',
+  // Round-robin activation on creation
+  'Make this available for booking as soon as it is created':
+    'Permitir reservas desde el momento de la creación',
+  'Uses each selected host’s default availability.':
+    'Se usará la disponibilidad predeterminada de cada anfitrión seleccionado.',
+  'Event type saved. Could not activate round robin. {0}':
+    'Se guardó el tipo de evento, pero no se pudo activar la asignación por turnos. {0}',
+  'Choose one to eight current team members with verified email addresses.':
+    'Elija de uno a ocho miembros actuales del equipo con direcciones de correo verificadas.',
+  'Every host must use their default availability for round robin.':
+    'La asignación por turnos requiere que cada anfitrión use su disponibilidad predeterminada.',
+  'Activating…': 'Activando…',
+  // Event editor settings
+  'More settings': 'Más ajustes',
+  'Sections with custom settings: {count}': 'Secciones personalizadas: {count}',
 } as const

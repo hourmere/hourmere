@@ -93,6 +93,7 @@ it('saves a notification-only grant while keeping general event details read-onl
   renderApp(`/app/event-types/${EVENT_TYPE_ID}`)
   const title = await screen.findByRole('textbox', { name: 'Title' })
   expect(title.closest('fieldset[disabled]')).not.toBeNull()
+  await user.click(screen.getByText('More settings', { selector: 'summary' }))
   await user.click(screen.getByText('Reminders and follow-ups', { selector: 'summary' }))
   await user.click(screen.getByRole('checkbox', { name: 'SMS reminders' }))
   await user.click(screen.getByRole('button', { name: 'Save changes' }))

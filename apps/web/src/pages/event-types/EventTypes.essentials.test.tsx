@@ -106,6 +106,9 @@ describe.each(['en', 'zh-CN'] as const)('settings disclosures in %s', (language)
     renderApp('/app/event-types/new')
     await screen.findByLabelText(language === 'en' ? 'Title' : '标题', { exact: true })
     const field = document.getElementById('description') as HTMLTextAreaElement
+    await user.click(
+      screen.getByText(language === 'en' ? 'More settings' : '更多设置', { selector: 'summary' }),
+    )
     const group = disclosureFor(field)
     const summary = group.querySelector('summary') as HTMLElement
     summary.focus()
@@ -145,7 +148,7 @@ describe.each(['en', 'zh-CN'] as const)('settings disclosures in %s', (language)
   })
 })
 
-it('opens nondefault settings and preserves their values after a collapsed title-only save', async () => {
+it('keeps custom sections open inside collapsed More settings and preserves their values after a collapsed title-only save', async () => {
   chooseLanguage('en')
   const original = eventType({
     description: 'Retained description',
@@ -185,6 +188,16 @@ it('opens nondefault settings and preserves their values after a collapsed title
   const user = userEvent.setup()
   const view = renderApp(`/app/event-types/${EVENT_TYPE_ID}`)
   const title = await screen.findByLabelText('Title', { exact: true })
+  const more = screen.getByText('More settings', { selector: 'summary' })
+  expect(disclosureFor(more).open).toBe(false)
+  expect(more.textContent).toContain('Sections with custom settings: 5')
+  expect(disclosureFor(more).contains(document.getElementById('one-time-links'))).toBe(true)
+  expect(document.getElementById('delete-heading')?.closest('details')).toBeNull()
+  expect(
+    more.compareDocumentPosition(document.getElementById('delete-heading') as HTMLElement) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  await user.click(more)
   for (const id of [
     'description',
     'bufferBeforeMinutes',
@@ -312,6 +325,7 @@ it('keeps focus on a reminder edit after the user closes a failed field group', 
   const group = disclosureFor(invalid)
   await user.click(group.querySelector('summary') as HTMLElement)
   expect(group.open).toBe(false)
+  await user.click(screen.getByText('More settings', { selector: 'summary' }))
   const notifications = disclosureFor(document.getElementById('notifications') as HTMLElement)
   await user.click(notifications.querySelector('summary') as HTMLElement)
   const offset = notifications.querySelector('input[inputmode="numeric"]') as HTMLInputElement
@@ -360,4 +374,40 @@ it('shows team-role loading and failure on create without an empty Hosts group',
   expect(notice.closest('[role="alert"]')).not.toBeNull()
   expect(screen.queryByText('Hosts', { selector: 'summary' })).toBeNull()
   expect(screen.queryByRole('heading', { name: 'Hosts' })).toBeNull()
+})
+
+it('reveals a nested deep link on initial load, including when both disclosures start closed', async () => {
+  chooseLanguage('en')
+  setup()
+  renderApp(`/app/event-types/${EVENT_TYPE_ID}#description`)
+  const field = await screen.findByLabelText('Description (optional)')
+  await waitFor(() => expect(document.activeElement).toBe(field))
+  expect(disclosureFor(field).open).toBe(true)
+  expect(disclosureFor(screen.getByText('More settings', { selector: 'summary' })).open).toBe(true)
+})
+
+it('reopens both levels on validation and on a second visit from the error summary', async () => {
+  chooseLanguage('zh-CN')
+  const api = setup()
+  const user = userEvent.setup()
+  renderApp(`/app/event-types/${EVENT_TYPE_ID}`)
+  const more = await screen.findByText('更多设置', { selector: 'summary' })
+  const display = screen.getByText('说明与显示设置', { selector: 'summary' })
+  const position = document.getElementById('position') as HTMLInputElement
+  await user.click(more)
+  await user.click(display)
+  fireEvent.change(position, { target: { value: '1.2' } })
+  expect(more.textContent).toContain('1 个分区已自定义')
+  await user.click(display)
+  await user.click(more)
+  await user.click(screen.getByRole('button', { name: '保存更改' }))
+  expect(position.getAttribute('aria-invalid')).toBe('true')
+  expect(document.activeElement).toBe(position)
+  expect(disclosureFor(more).open && disclosureFor(display).open).toBe(true)
+  await user.click(display)
+  await user.click(more)
+  await user.click(document.querySelector('a[href="#position"]') as HTMLElement)
+  expect(disclosureFor(more).open && disclosureFor(display).open).toBe(true)
+  expect(document.activeElement).toBe(position)
+  expect(api.calls.every((call) => call.method === 'GET')).toBe(true)
 })

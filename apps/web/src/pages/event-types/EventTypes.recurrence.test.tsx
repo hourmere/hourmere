@@ -98,6 +98,9 @@ async function openSettings(
   label: string = words.en.group,
 ) {
   const summary = await screen.findByText(label, { selector: 'summary' })
+  const outer = summary.parentElement?.parentElement?.closest('details')
+  if (outer && !outer.open)
+    await user.click(within(outer).getByText(/^(More settings|更多设置)$/, { selector: 'summary' }))
   const details = summary.parentElement as HTMLDetailsElement
   if (!details.open) await user.click(summary)
   return within(details)
@@ -189,6 +192,7 @@ describe('event recurrence settings', () => {
     )
     const user = userEvent.setup()
     renderApp(PATH)
+    await user.click(await screen.findByText('More settings', { selector: 'summary' }))
     await user.click(await screen.findByText('Reminders and follow-ups', { selector: 'summary' }))
     expectEditorHidden()
     await user.click(screen.getByRole('checkbox', { name: 'SMS reminders' }))
