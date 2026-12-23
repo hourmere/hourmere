@@ -70,7 +70,7 @@ includes PostgreSQL 18.
 | `TEAM_PUBLIC_HOME_ORGANIZATION_IDS` | Unset | Up to 256 comma-separated organization UUIDs to enable [team home catalogues](/docs/team-public-home). Empty keeps every team home off. Surrounding whitespace and empty entries are ignored, including a trailing comma. Case is normalized. Invalid nonempty entries fail startup. Compose forwards this setting. |
 | `ACCOUNT_DELETION_ENABLED` | `false` | Keep [account deletion](/docs/api-conventions#account-deletion) and [team deletion](/docs/api-conventions#team-deletion) off until account, team, purge and recovery UI acceptance is complete. This switch also controls the irreversible purge and deadline workers. For isolated testing, use `true` on both app and worker with working mail delivery. Recreate both services together. Turning this off stops recovery and purge without lifting suspensions or extending deadlines. |
 | `DELETION_EXCLUSION_DIRECTORY` | Unset | Absolute path inside the container to a persistent, private directory outside database backups. Mount it on every worker and on the recovery container. A missing or insecure mount blocks claims. See [restore exclusions](/docs/self-hosting#replay-deletion-exclusions). |
-| `TEAM_OWNERSHIP_TRANSFER_ENABLED` | `false` | Set `true` to enable the browser-only [team ownership transfer](/docs/api-conventions#team-ownership-transfer) in team member settings. Set the same value on web and any separate worker so the worker can deliver verification emails. Recreate both services after a change. Unset or empty uses the default. Only `true` and `false` are valid nonempty values. The Compose worker inherits this setting from the app. |
+| `TEAM_OWNERSHIP_TRANSFER_ENABLED` | `false` | Set `true` to enable the browser-only [team ownership transfer](/docs/api-conventions#team-ownership-transfer) in **Team members**. Set the same value on web and any separate worker so the worker can deliver verification emails. Recreate both services after a change. Unset or empty uses the default. Only `true` and `false` are valid nonempty values. The Compose worker inherits this setting from the app. |
 | `ROUTING_FORMS_ENABLED` | `true` | Set `false` and restart the server to turn off [routing forms](/docs/routing-forms). Unset or empty uses the server default. Only `true` and `false` are accepted as nonempty values. Invalid values fail startup. Compose forwards this setting. With the default or explicit `true`, a legacy personal `route` handle keeps routing off and triggers a startup warning. |
 | `RECURRING_BOOKINGS_ENABLED` | `false` | Controls admission of new [recurring bookings](/docs/recurring-bookings). Only `true` and `false` are accepted as nonempty values. Unset and empty values use the server default. Setup leaves it empty in `.env`; Compose forwards it to the app and its inherited worker. Turning it off preserves saved event rules, existing series, management access and scheduled delivery. |
 | `TEAM_BOOKING_BULK_CANCELLATION_ENABLED` | `false` | Enable [bulk cancellation for team bookings](/docs#cancel-multiple-team-bookings) after operator acceptance. Set `true` on the app and on any separate worker, then recreate both services to apply the setting. Compose forwards it to both services. |
@@ -135,7 +135,8 @@ directly, even if a space has a saved list. They have no space editor. On upgrad
 
 For a Cloud space with a plan, the instance list is a ceiling. A verified owner or
 admin replaces the [space’s list](/docs/embedding#allow-websites-for-a-cloud-space)
-in **Settings → Booking embeds**. An empty or missing list blocks all embeds.
+under **Booking embeds** in **Personal settings** or **Team settings**. An empty or missing
+list blocks all embeds.
 Each new embed request checks the booking owner’s list against current instance
 and operator limits. Removing an origin takes effect as soon as the web process
 loads the new configuration. Clearing the plan restores the instance list.
@@ -151,7 +152,7 @@ changes the destination only.
 
 中文：自托管实例和未分配套餐的云端空间直接使用 `EMBED_ALLOWED_ORIGINS`，
 忽略空间列表，也没有空间级编辑入口。升级后原有嵌入规则不变。已分配套餐的云端空间
-由已验证的所有者或管理员在“设置 → 嵌入预约页面”中替换列表。未设置或留空均禁止嵌入。
+由已验证的所有者或管理员在**个人设置**或**团队设置**的**嵌入预约页面**中替换列表。未设置或留空均禁止嵌入。
 每次请求都按预约所属空间的列表和当前运维限制检查，实例配置加载后立即生效。
 清除套餐后恢复实例列表，重新分配套餐或解除限制后，保存的来源可能再次生效。
 云端无法确定预约所属空间或读取其策略时，会拒绝嵌入。

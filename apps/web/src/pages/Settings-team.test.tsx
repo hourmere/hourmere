@@ -60,7 +60,7 @@ function renderClaimSettings(role: string, manageClaims: boolean) {
         claims: { items: [], nextCursor: null, providerAvailable: false },
       }),
   })
-  renderApp(PATHS.settings)
+  renderApp(PATHS.teamSettings)
   return api
 }
 
@@ -322,8 +322,7 @@ describe('directory claim management in Settings', () => {
   ])('leaves directory claims off for $role with management=$manageClaims', async (testCase) => {
     const { role, label, manageClaims } = testCase
     const api = renderClaimSettings(role, manageClaims)
-    const account = within(await screen.findByRole('region', { name: 'Account' }))
-    await account.findByText(label)
+    await screen.findByText(label, { selector: 'dd' })
     expect(screen.queryByRole('region', { name: 'Directory claims' })).toBeNull()
     expect(api.to(BINDING)).toHaveLength(0)
   })

@@ -1814,8 +1814,8 @@ describe('the calendars page', () => {
     })
     renderApp('/app/calendars')
     await user.click(await screen.findByRole('button', { name: 'Connect Google Calendar' }))
-    await user.click(screen.getByRole('link', { name: 'Settings' }))
-    await screen.findByRole('heading', { name: 'Settings', level: 1 })
+    await user.click(screen.getByRole('link', { name: 'Personal settings' }))
+    await screen.findByRole('heading', { name: 'Personal settings', level: 1 })
     await act(async () => {
       finish(json(200, { authorizationUrl }))
       await Promise.resolve()

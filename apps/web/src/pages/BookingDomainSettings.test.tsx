@@ -54,7 +54,7 @@ const session = (granted: boolean, account = ME) =>
     },
   })
 
-function setup(routes: Routes = {}) {
+function setup(routes: Routes = {}, destination = '/app/settings') {
   const api = fakeApi({
     ...signedInAs(ME),
     ...profile(),
@@ -63,7 +63,7 @@ function setup(routes: Routes = {}) {
     [read]: () => json(200, { allowed: true, domain: null }),
     ...routes,
   })
-  renderApp('/app/settings')
+  renderApp(destination)
   return api
 }
 
@@ -89,16 +89,19 @@ describe('booking domain management', () => {
   it.each(['member', 'admin', 'owner'])(
     'checks the active team role before reading for a %s',
     async (role) => {
-      const api = setup({
-        ...signedInAs(team),
-        ...emptyTeamLists,
-        ...profile(),
-        'GET /api/v1/instance': () => json(200, { customDomainsEnabled: true }),
-        'GET /api/v1/me': () => session(true, team),
-        'GET /api/auth/organization/get-active-member': () =>
-          json(200, { organizationId: team.organization.id, userId: team.user.id, role }),
-        [teamRead]: () => json(200, { allowed: true, domain: null }),
-      })
+      const api = setup(
+        {
+          ...signedInAs(team),
+          ...emptyTeamLists,
+          ...profile(),
+          'GET /api/v1/instance': () => json(200, { customDomainsEnabled: true }),
+          'GET /api/v1/me': () => session(true, team),
+          'GET /api/auth/organization/get-active-member': () =>
+            json(200, { organizationId: team.organization.id, userId: team.user.id, role }),
+          [teamRead]: () => json(200, { allowed: true, domain: null }),
+        },
+        '/app/team/settings',
+      )
       if (role === 'member') {
         await screen.findByText('Member', { selector: 'dd' })
         expect(screen.queryByText(title)).toBeNull()
@@ -371,6 +374,7 @@ describe('booking domain management', () => {
     await waitFor(() => expect(api.to(issue)).toHaveLength(1))
     switched = true
     fireEvent.focus(window)
+    fireEvent.click(await screen.findByRole('link', { name: 'Team settings' }))
     await waitFor(() => expect(api.to(teamRead)).toHaveLength(1))
     await delayed.answer(json(200, { domain: claim, txtValue: 'old-proof' }))
     expect(panel().queryByText('old-proof')).toBeNull()

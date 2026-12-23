@@ -90,8 +90,8 @@ export const ssoAccess = {
   'Identity links are unavailable.': '暂时无法查看身份关联。',
   'Only another team owner can retire an owner’s identity link.':
     '只有其他团队所有者才能解除所有者的身份关联。',
-  'For your own link, use Your team sign-in in Settings. To link again after retirement, sign in with your usual method and choose the provider there.':
-    '如需解除自己的身份关联，请前往设置中的「你的团队登录方式」。解除后，可用原来的方式登录，再到这里选择身份提供方重新关联。',
+  'For your own link, use Your team sign-in in Team settings. To link again after retirement, sign in with your usual method and choose the provider there.':
+    '如需解除自己的身份关联，请前往团队设置中的「你的团队登录方式」。解除后，可用原来的方式登录，再到这里选择身份提供方重新关联。',
   'There are no other identity links for this provider.': '此身份提供方没有其他身份关联。',
   'Verify the member’s request separately and match the exact link ID before retiring it.':
     '解除关联前，请通过其他渠道核实成员的请求，并核对身份关联 ID。',
@@ -118,8 +118,8 @@ export const ssoAccess = {
   'This credential or its delegation is unavailable. Check the active team and try again.':
     '此凭据或委托不可用。请确认当前团队后重试。',
   'The team’s SSO settings changed. Start again.': '团队的单点登录设置已变更，请重新操作。',
-  'Link a team sign-in method in Settings before binding a delegation.':
-    '请先在设置中关联团队登录方式，再绑定委托。',
+  'Link a team sign-in method in Team settings before binding a delegation.':
+    '请先在团队设置中关联团队登录方式，再绑定委托。',
   'Could not verify your team sign-in settings.': '无法确认你的团队登录设置。',
   'Create a replacement': '创建替代密钥',
   // SAML recovery

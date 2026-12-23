@@ -26,7 +26,7 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
     await app.auditSignIn(true, locale, 'team')
     await page.addInitScript(prepareAuditLocale, locale)
     await page.setViewportSize(viewport)
-    await page.goto(`${app.url}/app/settings`)
+    await page.goto(`${app.url}/app/team/members`)
     const form = page.getByRole('region', {
       name: chinese ? '邀请成员' : 'Invite member',
       exact: true,

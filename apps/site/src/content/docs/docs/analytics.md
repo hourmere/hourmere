@@ -23,7 +23,7 @@ The link takes you to the exact counts for every day, including days with zero a
 Hover over a day to see its count, or tap it to show and hide the same details. Use the
 **Interface language** picker on **Booking activity** to set the language for the report.
 Dates and numbers follow that language. Chart guides follow **First day of the week**
-under **Settings → Profile** and use the report's locale when the setting is **Automatic**.
+under **Personal settings → Profile** and use the report's locale when the setting is **Automatic**.
 The reporting time zone determines which day each action counts toward.
 
 Of the assigned [Cloud plans](/docs/cloud-plans), only Team includes team reports.

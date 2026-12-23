@@ -23,7 +23,7 @@ for (const language of ['en', 'zh-CN'] as const) {
     const response = page.waitForResponse((response) =>
       new URL(response.url()).pathname.endsWith('/member-readiness'),
     )
-    await page.goto(`${app.url}/app/settings`)
+    await page.goto(`${app.url}/app/team/members`)
     const summary = await response
     expect(summary.status()).toBe(200)
     const data = (await summary.json()) as components['schemas']['MemberReadinessPage']
@@ -89,7 +89,7 @@ for (const language of ['en', 'zh-CN'] as const) {
       new URL(response.url()).pathname.endsWith('/member-readiness'),
     )
     await openAdminNavigation(page)
-    await page.getByRole('link', { name: /^(Settings|设置)$/ }).click()
+    await page.getByRole('link', { name: /^(Team members|团队成员)$/ }).click()
     expect((await returned).status()).toBe(200)
     await expect(own.getByText(/^(Default schedule set|已设置默认时间表)$/)).toBeVisible()
     await expect(members).not.toContainText(privateName)

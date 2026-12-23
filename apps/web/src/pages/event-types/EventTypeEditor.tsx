@@ -1465,7 +1465,7 @@ function EventTypeForm({
                     {t(
                       'Ask this member to review their personal working hours and calendars. Only they can change their private schedule.',
                     )}{' '}
-                    <Link to={`${PATHS.settings}#team-members`}>{t('Review member setup')}</Link>
+                    <Link to={`${PATHS.teamMembers}#team-members`}>{t('Review member setup')}</Link>
                   </p>
                 ) : (
                   <Field

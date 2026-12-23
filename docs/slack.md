@@ -20,8 +20,8 @@ incoming-webhook URL as its only Slack credential.
 | `PUBLIC_URL` | Hourmere's public origin, used to build the authenticated booking link. |
 
 Keep a worker running with HTTPS egress to `hooks.slack.com`. The personal owner or a
-current team owner/admin opens **Settings → Integrations → Slack booking notifications**
-in the target Hourmere space, saves the URL and subscriptions, then sends a synthetic
+current team owner/admin opens **Personal settings** or **Team settings** in the target
+Hourmere space, selects **Integrations → Slack booking notifications**, saves the URL and subscriptions, then sends a synthetic
 test and verifies arrival in Slack. To change channels, authorize a new Slack webhook
 and replace the saved URL. The sender uses the current URL for queued work and retries.
 

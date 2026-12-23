@@ -744,7 +744,7 @@ Tests cover both directions, replays, REST and MCP, and the token rules above:
 handler run in-process and a capturing mailer) and [`apps/server/src/server.test.ts`](https://github.com/hourmere/hourmere/blob/main/apps/server/src/server.test.ts) (the
 composition root, with the log mailer and a running worker).
 
-Hosts can edit their display name in Settings. Notifications read the current name when
+Hosts can edit their display name in **Personal settings**. Notifications read the current name when
 sent; an empty legacy name falls back to the profile handle, then the verified email
 address. Email subjects use that current label; calendar organizer CN stays pinned once first sent.
 

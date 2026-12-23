@@ -289,7 +289,9 @@ describe('Brazilian Portuguese public booking language', () => {
       vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['pt-BR', browser])
       fakeApi({ ...signedIn, ...profile({ ...PROFILE, locale: 'pt-BR' }) })
       renderApp('/app/settings')
-      await screen.findByRole('heading', { name: browser === 'en' ? 'Settings' : '设置' })
+      await screen.findByRole('heading', {
+        name: browser === 'en' ? 'Personal settings' : '个人设置',
+      })
       await openAccountMenu(userEvent)
       const picker = screen.getByRole<HTMLSelectElement>('combobox', {
         name: browser === 'en' ? 'Interface language' : '界面语言',

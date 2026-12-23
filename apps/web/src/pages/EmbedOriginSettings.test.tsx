@@ -24,7 +24,7 @@ const initial = {
   embedMaxOrigins: 2,
 }
 
-function settings(routes: Routes = {}) {
+function settings(routes: Routes = {}, path: string = PATHS.settings) {
   const calls = fakeApi({
     ...signedInAs(ME),
     ...profile(),
@@ -32,7 +32,7 @@ function settings(routes: Routes = {}) {
     [WRITE]: ({ body }) => json(200, body),
     ...routes,
   })
-  renderApp(PATHS.settings)
+  renderApp(path)
   return calls
 }
 
@@ -199,12 +199,15 @@ describe('organization embed settings', () => {
         id: '00000000-0000-7000-8000-000000000012',
       },
     }
-    const calls = settings({
-      ...signedInAs(me),
-      ...emptyTeamLists,
-      'GET /api/auth/organization/get-active-member': () =>
-        json(200, { organizationId: me.organization.id, userId: me.user.id, role }),
-    })
+    const calls = settings(
+      {
+        ...signedInAs(me),
+        ...emptyTeamLists,
+        'GET /api/auth/organization/get-active-member': () =>
+          json(200, { organizationId: me.organization.id, userId: me.user.id, role }),
+      },
+      PATHS.teamSettings,
+    )
     if (role === 'admin') {
       await screen.findByLabelText(LABEL)
       expect(calls.to(READ)[0]?.headers.get('X-Expected-Organization-Id')).toBe(me.organization.id)

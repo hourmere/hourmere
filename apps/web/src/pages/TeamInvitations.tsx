@@ -128,7 +128,7 @@ function InviteMember({
   }
 
   return (
-    <section className="panel" aria-labelledby={`${id}-heading`}>
+    <section id="invite-member" className="panel" aria-labelledby={`${id}-heading`}>
       <h2 id={`${id}-heading`}>{t('Invite member')}</h2>
       <EntitlementHint keys={['team.members', 'team.pendingInvites']} />
       <form className="stack" onSubmit={submit} noValidate aria-label={t('Invite member')}>

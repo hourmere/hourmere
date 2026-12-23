@@ -50,7 +50,7 @@ describe('SCIM team mappings', () => {
         'GET /api/v1/instance': () =>
           json(200, { scimProvisioningEnabled: true, scimResourcesEnabled: on }),
       })
-      renderApp('/app/settings')
+      renderApp('/app/team/settings#scim-heading')
       await screen.findByRole('heading', { name: 'SCIM provisioning tokens' })
       expect(screen.queryByRole('heading', { name: 'SCIM team mappings' })).toBeNull()
       expect(api.to(`GET ${base}`)).toHaveLength(0)

@@ -102,8 +102,8 @@ export const customRoles = {
   'Base team role: {role}': '基本团队角色：{role}',
   'Additional team actions available within this scope': '此权限范围内可执行的额外团队操作',
   'Confirm and create key': '确认并创建密钥',
-  'Renew your browser’s team access in Settings before issuing a new credential.':
-    '发放新凭证前，请在设置中重新验证此浏览器的团队权限。',
+  'Renew your browser’s team access in Team members before issuing a new credential.':
+    '发放新凭证前，请在“团队成员”中重新验证此浏览器的团队权限。',
   'Review team access for this connection': '确认此连接的团队权限',
   'Additional team actions available to this app': '此应用可执行的额外团队操作',
   'Team actions available in this browser': '此浏览器可执行的团队操作',

@@ -32,7 +32,7 @@ pages, polls, routing forms and all Hourmere wording in email stay unchanged.
 ## Save settings
 
 1. Switch to the personal or team space you want to configure.
-2. Open **Settings**, then **Booking page branding → Manage branding**.
+2. Open **Personal settings** or **Team settings**, then **Booking page branding → Manage branding**.
 3. Enter the primary colour, choose a logo file, or use **Remove logo**. Leave the
    colour field empty to clear the custom colour.
 4. Review the sample booking page in both **Light** and **Dark** previews and the

@@ -233,7 +233,7 @@ function useFixture(
 
 describe('SSO recovery while hard-off', () => {
   it.each([
-    [PATHS.settings + NOMINATION, 'Settings'],
+    [PATHS.settings + NOMINATION, 'Team settings'],
     [PATHS.eventTypes, 'Event types'],
     [PATHS.sso, 'Page not found'],
     [PATHS.ssoRecovery, 'Page not found'],
@@ -314,7 +314,7 @@ describe('SSO recovery with the capability present', () => {
           expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
         }),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamSettings)
     await userEvent.click(await screen.findByRole('link', { name: 'SSO recovery' }))
     await screen.findByRole('heading', { name: 'SSO recovery for Example team' })
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Team to recover' }), [

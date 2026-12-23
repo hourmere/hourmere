@@ -34,7 +34,7 @@ export function SsoFreshProof({
   onCancel: () => void
   onMailboxStatusChange?: (status: typeof mailboxVerified | null) => void
   title?: MessageKey
-  headingLevel?: 2 | 4
+  headingLevel?: 2 | 3
 }) {
   const { locale, t } = useI18n()
   const id = useId()
@@ -71,7 +71,7 @@ export function SsoFreshProof({
     !expired && canVerify && mailboxRequired && mailbox === 'proven' ? mailboxVerified : null
   const stepUpPending = stepUpRequired && submittedChallenge && submittedChallenge !== challenge
   const { attemptId } = challenge
-  const Heading = headingLevel === 4 ? 'h4' : 'h2'
+  const Heading = headingLevel === 3 ? 'h3' : 'h2'
 
   useEffect(() => heading.current?.focus(), [])
   useEffect(() => {

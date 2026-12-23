@@ -85,7 +85,10 @@ function renderWithCreatedOwner() {
   return render(
     <MemoryRouter
       initialEntries={[
-        { pathname: PATHS.settings, state: { createdMember: { ...ACTIVE_MEMBER, role: 'owner' } } },
+        {
+          pathname: PATHS.teamMembers,
+          state: { createdMember: { ...ACTIVE_MEMBER, role: 'owner' } },
+        },
       ]}
     >
       <App />
@@ -96,7 +99,7 @@ function renderWithCreatedOwner() {
 describe('joined team members and pending invitations in settings', () => {
   it('does not request either team list in a personal space', async () => {
     const api = fakeApi({ ...signedInAs(ME), ...profile(PROFILE) })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     await screen.findByRole('region', { name: 'Account' })
     expect(screen.queryByRole('region', { name: 'Team members' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Pending invitations' })).toBeNull()
@@ -116,13 +119,13 @@ describe('joined team members and pending invitations in settings', () => {
         'GET /api/v1/team/invitations': () =>
           json(200, { data: [invitation(1), invitation(2, 'smtp_accepted')], nextCursor: null }),
       })
-      renderApp(PATHS.settings)
+      renderApp(PATHS.teamMembers)
       const members = await screen.findByRole('region', { name: 'Team members' })
       expect(await within(members).findByText('Joined person 1')).toBeDefined()
       expect(within(members).getByText('Joined person 2')).toBeDefined()
       expect(within(members).getByText('Joined person 3')).toBeDefined()
       for (const label of ['Owner', 'Admin', 'Member']) {
-        expect(within(members).getByText(label)).toBeDefined()
+        expect(within(members).getByText(label, { selector: 'li span' })).toBeDefined()
       }
       expect(within(members).getByText('3 joined members')).toBeDefined()
       expect(within(members).queryByText('5 joined members')).toBeNull()
@@ -159,7 +162,7 @@ describe('joined team members and pending invitations in settings', () => {
 
   it('lets a member read names and roles without requesting administrator invitation data', async () => {
     const api = teamServer('member')
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const members = await screen.findByRole('region', { name: 'Team members' })
     expect(await within(members).findByText('Joined person 1')).toBeDefined()
     expect(within(members).getByText('2 joined members')).toBeDefined()
@@ -179,7 +182,7 @@ describe('joined team members and pending invitations in settings', () => {
     'owner,',
   ])('does not grant invitation access by matching a role substring: %s', async (role) => {
     const api = teamServer(role)
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const members = await screen.findByRole('region', { name: 'Team members' })
     await within(members).findByText('Joined person 1')
     expect(within(members).queryByRole('link', { name: 'Manage team events' })).toBeNull()
@@ -189,7 +192,7 @@ describe('joined team members and pending invitations in settings', () => {
 
   it('recognizes an exact administrator token in the current multiple-role value', async () => {
     const api = teamServer('member, admin')
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const invitations = await screen.findByRole('region', { name: 'Pending invitations' })
     await within(invitations).findByText('No pending invitations on this page.')
     expect(screen.getByRole('link', { name: 'Manage team events' })).toBeDefined()
@@ -203,12 +206,12 @@ describe('joined team members and pending invitations in settings', () => {
         membership.response.then((response) => response.clone()),
     })
     renderWithCreatedOwner()
-    const account = await screen.findByRole('region', { name: 'Account' })
-    expect(within(account).getByText('Owner')).toBeDefined()
+    const account = await screen.findByRole('region', { name: 'Team members' })
+    expect(within(account).getByText('Owner', { selector: 'dd' })).toBeDefined()
     expect(screen.queryByRole('region', { name: 'Pending invitations' })).toBeNull()
     expect(api.to('GET /api/v1/team/invitations')).toHaveLength(0)
     await membership.answer(json(200, ACTIVE_MEMBER))
-    await within(account).findByText('Member')
+    await within(account).findByText('Member', { selector: 'dd' })
     expect(screen.queryByRole('region', { name: 'Pending invitations' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Manage team events' })).toBeNull()
     expect(api.to('GET /api/v1/team/invitations')).toHaveLength(0)
@@ -221,8 +224,8 @@ describe('joined team members and pending invitations in settings', () => {
         'GET /api/auth/organization/get-active-member': () =>
           json(200, { ...ACTIVE_MEMBER, role: 'owner', ...changed }),
       })
-      renderApp(PATHS.settings)
-      const account = await screen.findByRole('region', { name: 'Account' })
+      renderApp(PATHS.teamMembers)
+      const account = await screen.findByRole('region', { name: 'Team members' })
       await within(account).findByRole('alert')
       expect(screen.queryByRole('region', { name: 'Pending invitations' })).toBeNull()
       expect(screen.queryByRole('link', { name: 'Manage team events' })).toBeNull()
@@ -235,7 +238,7 @@ describe('joined team members and pending invitations in settings', () => {
     teamServer('member', {
       'GET /api/auth/organization/list-members': () => response.response,
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const members = await screen.findByRole('region', { name: 'Team members' })
     expect(within(members).getByText('Loading team members…').getAttribute('role')).toBe('status')
     expect(within(members).queryByText('0 joined members')).toBeNull()
@@ -250,7 +253,7 @@ describe('joined team members and pending invitations in settings', () => {
       'GET /api/v1/team/invitations': () =>
         json(200, { data: [invitation(1), invitation(2)], nextCursor: null }),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const members = await screen.findByRole('region', { name: 'Team members' })
     expect(await within(members).findByText('No team members found.')).toBeDefined()
     expect(within(members).getByText('0 joined members')).toBeDefined()
@@ -276,7 +279,7 @@ describe('joined team members and pending invitations in settings', () => {
         })
       },
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const members = await screen.findByRole('region', { name: 'Team members' })
     await within(members).findByText('Joined person 20')
     expect(within(members).getByText('21 joined members')).toBeDefined()
@@ -316,7 +319,7 @@ describe('joined team members and pending invitations in settings', () => {
           return json(503, { code: 'INTERNAL_SERVER_ERROR' })
         },
       })
-      renderApp(PATHS.settings)
+      renderApp(PATHS.teamMembers)
       const members = await screen.findByRole('region', { name: 'Team members' })
       await within(members).findByRole('alert')
       expect(within(members).queryByText('No team members found.')).toBeNull()
@@ -336,7 +339,7 @@ describe('joined team members and pending invitations in settings', () => {
       'GET /api/auth/organization/list-members': () =>
         json(403, { code: 'USER_IS_NOT_A_MEMBER_OF_THE_ORGANIZATION' }),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const members = await screen.findByRole('region', { name: 'Team members' })
     expect((await within(members).findByRole('alert')).textContent).toMatch(/permission|access/i)
     expect(within(members).queryByText('No team members found.')).toBeNull()
@@ -348,7 +351,7 @@ describe('joined team members and pending invitations in settings', () => {
     teamServer('admin', {
       'GET /api/v1/team/invitations': () => response.response,
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const invitations = await screen.findByRole('region', { name: 'Pending invitations' })
     expect(within(invitations).getByText('Loading pending invitations…').getAttribute('role')).toBe(
       'status',
@@ -370,7 +373,7 @@ describe('joined team members and pending invitations in settings', () => {
           nextCursor: null,
         }),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const invitations = await screen.findByRole('region', { name: 'Pending invitations' })
     await within(invitations).findByText('Submission status unknown')
     for (const label of [
@@ -408,7 +411,7 @@ describe('joined team members and pending invitations in settings', () => {
         )
       },
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const invitations = await screen.findByRole('region', { name: 'Pending invitations' })
     await within(invitations).findByRole('heading', {
       name: `Invitation to ${invitation(20).email}`,
@@ -445,7 +448,7 @@ describe('joined team members and pending invitations in settings', () => {
         return json(200, { data: [invitation(1)], nextCursor: null })
       },
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const members = await screen.findByRole('region', { name: 'Team members' })
     await within(members).findByText('2 joined members')
     const invitations = await screen.findByRole('region', { name: 'Pending invitations' })
@@ -464,7 +467,7 @@ describe('joined team members and pending invitations in settings', () => {
     teamServer('owner', {
       'GET /api/v1/team/invitations': () => json(403, { error: 'team_management_access_denied' }),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const invitations = await screen.findByRole('region', { name: 'Pending invitations' })
     expect((await within(invitations).findByRole('alert')).textContent).toMatch(
       /permission|access/i,
@@ -488,7 +491,7 @@ describe('joined team members and pending invitations in settings', () => {
         return json(200, { members: [listedMember(1)], total: 21 })
       },
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const members = await screen.findByRole('region', { name: 'Team members' })
     await within(members).findByText('Joined person 1')
     await user.click(within(members).getByRole('button', { name: 'Next members page' }))
@@ -521,7 +524,7 @@ describe('joined team members and pending invitations in settings', () => {
         return json(200, { data: [invitation(1)], nextCursor: cursor })
       },
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const invitations = await screen.findByRole('region', { name: 'Pending invitations' })
     await within(invitations).findByText('Waiting to send')
     await user.click(within(invitations).getByRole('button', { name: 'Next invitations page' }))
@@ -544,13 +547,13 @@ describe('joined team members and pending invitations in settings', () => {
       'GET /api/v1/team/invitations': () =>
         json(200, { data: [invitation(1), invitation(2, 'smtp_accepted')], nextCursor: null }),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     await screen.findByText('Accepted by the mail server')
     await selectAdminLanguage(user, 'zh-CN')
     const members = screen.getByRole('region', { name: '团队成员' })
     expect(within(members).getByText('2 位已加入的成员')).toBeDefined()
     expect(within(members).getByText('所有者')).toBeDefined()
-    expect(within(members).getByText('管理员')).toBeDefined()
+    expect(within(members).getByText('管理员', { selector: 'li span' })).toBeDefined()
     expect(within(members).getByRole('link', { name: '管理团队活动' })).toBeDefined()
     expect(within(members).getByText('待接受的邀请不计入成员或主持人。')).toBeDefined()
     const invitations = screen.getByRole('region', { name: '待接受的邀请' })
@@ -583,7 +586,7 @@ describe('joined team members and pending invitations in settings', () => {
           nextAfter: null,
         }),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     await screen.findByText(`Invitation to ${invitation(2).email}`)
     expect(screen.getByText('2 joined members')).toBeDefined()
     await user.click(screen.getByRole('link', { name: 'Manage team events' }))
@@ -640,7 +643,7 @@ describe('joined team members and pending invitations in settings', () => {
           ? json(409, { error: 'organization_context_changed' })
           : json(200, { data: [invitation(1, 'smtp_accepted')], nextCursor: null }),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const invitations = await screen.findByRole('region', { name: 'Pending invitations' })
     expect((await within(invitations).findByRole('alert')).textContent).toContain(
       'Your team context changed. Reload before making changes.',

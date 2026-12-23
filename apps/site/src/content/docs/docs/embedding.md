@@ -62,7 +62,8 @@ applies the same allow-list rule to app and third-party origins.
 ## Allow websites for a Cloud space
 
 A Cloud space with a plan and no saved list blocks all embeds. As a verified owner or admin,
-open **Settings → Booking embeds** in the space that owns the booking link.
+switch to the space that owns the booking link. In **Personal settings** or **Team settings**,
+open **Booking embeds**.
 Enter one operator-approved origin per line, up to the displayed limit, and select
 **Save origins**. Saving replaces the whole list. Save a blank list to block all embeds.
 

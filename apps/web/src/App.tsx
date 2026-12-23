@@ -143,7 +143,9 @@ export const appRoutes = createRoutesFromElements(
           <Route path={PATHS.deleteAccount} element={<DeletionPreviewPage key="account" />} />
           <Route path={PATHS.deleteTeam} element={<DeletionPreviewPage key="team" />} />
           <Route path={PATHS.teamDeletion} element={<DeletionStatusPage />} />
-          <Route path="settings" element={<SettingsPage />} />
+          <Route path={PATHS.settings} element={<SettingsPage />} />
+          <Route path={PATHS.teamMembers} element={<SettingsPage />} />
+          <Route path={PATHS.teamSettings} element={<SettingsPage />} />
           <Route path={PATHS.sso} element={<SsoSetupRoute />}>
             {/* The shared setup page selects the pane and keeps the team inventory across routes. */}
             <Route path={PATHS.ssoDomainSettings} element={null} />

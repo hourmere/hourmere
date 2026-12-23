@@ -230,11 +230,24 @@ export async function openMemberSettings(page: Page, app: KeycloakFixture) {
   await signInWithEmail(page, app, app.idp.linkable.email)
   await expectSession(page, app, app.linkableUserId, true)
   await switchToFixtureTeam(page, app)
-  await page.goto(`${app.url}/app/settings`)
-  await expect(page.getByRole('heading', { name: 'Account', exact: true })).toBeVisible()
+  await page.goto(`${app.url}/app/team/settings`)
+  await expect(page.getByRole('heading', { name: 'Team settings', exact: true })).toBeVisible()
   const instance = await readFixtureApi(page, `${app.url}/api/v1/instance`)
   expect(instance.status()).toBe(200)
-  return instance.json()
+  const capabilities = await instance.json()
+  if (!capabilities.ssoOidcEnabled && !capabilities.ssoSamlEnabled) {
+    // A collapsed disclosure must not mask a disabled-protocol regression.
+    await expect(page.locator('#sso-member-heading')).toHaveCount(0)
+  }
+  return capabilities
+}
+
+/** SAML completion returns to the account page. Revisit the linked team's sign-in methods. */
+export async function viewLinkedAccount(page: Page) {
+  await expect(page.getByRole('heading', { name: 'Account', exact: true })).toBeVisible()
+  await openAdminNavigation(page)
+  await page.getByRole('link', { name: 'Team settings', exact: true }).click()
+  await expect(button(page, 'Unlink account (Fixture Keycloak)')).toBeVisible()
 }
 
 export async function startMemberLink(page: Page, app: KeycloakFixture, email: string) {

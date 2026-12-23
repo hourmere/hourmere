@@ -35,7 +35,7 @@ test('Cloud embeds follow the booking space and the current instance ceiling', a
 
   expect(await configuration()).toMatchObject({ embedAllowedOrigins: [], embedMaxOrigins: 2 })
   expect((await openEmbed(team)).status()).toBe(403)
-  await page.goto(`${app.url}/app/settings`)
+  await page.goto(`${app.url}/app/team/settings`)
   const input = page.getByLabel('Allowed website origins', { exact: true })
   await expect(input).toHaveValue('')
   await expect(page.getByText('The instance limit for this space is 2.')).toBeVisible()

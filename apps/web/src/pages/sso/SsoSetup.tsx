@@ -40,8 +40,8 @@ export function SsoSetupPage() {
   return (
     <>
       <PageHeader title={t(title)}>
-        <Link className="button" to={PATHS.settings}>
-          {t('Settings')}
+        <Link className="button" to={`${PATHS.teamSettings}#sso-settings-heading`}>
+          {t('Team settings')}
         </Link>
       </PageHeader>
       {sessionTeam && access.status === 'loading' ? (

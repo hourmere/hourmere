@@ -30,6 +30,7 @@ import { signInPath } from './next-path.ts'
 import { type Handoff, ReceiptContext } from './pages/deletion/receipt.ts'
 import { parseRecoveryNomination } from './pages/sso/recovery-nomination.ts'
 import { PATHS } from './paths.ts'
+import { settingsAnchor, settingsRedirect } from './settings-links.ts'
 import { AUTO_TIME_PREFERENCES, type TimePreferences } from './time-preferences.ts'
 import {
   UnsavedChangesProvider,
@@ -510,17 +511,25 @@ export function RequireSession() {
   }
   if (state.status === 'signed-out') {
     const { pathname, search, hash } = location
-    const nomination = pathname === PATHS.settings && parseRecoveryNomination(hash)
+    const settings = pathname === PATHS.settings || pathname === PATHS.teamSettings
+    const keepHash =
+      (settings && parseRecoveryNomination(hash)) ||
+      ((settings || pathname === PATHS.teamMembers) && settingsAnchor(hash))
     const to =
       state.reason === 'signed-out'
         ? PATHS.signIn
-        : signInPath(pathname + search + (nomination ? hash : ''))
+        : signInPath(pathname + search + (keepHash ? hash : ''))
     return <Navigate to={to} replace />
   }
   // Pages keep state for the account and organization they started with (a key list, a key
   // shown once). When either changes, e.g. after signing in as someone else in another tab,
   // everything below starts over rather than showing one account's data under another.
   const { user, organization } = state.me
+  const redirect = settingsRedirect(location.pathname, location.hash, organization.personal)
+  if (redirect) {
+    const { hash, search, state } = location
+    return <Navigate replace to={{ pathname: redirect, hash, search }} state={state} />
+  }
   return (
     <Fragment key={`${user.id}:${organization.id}`}>
       <CatalogueBoundary awaitingProfile={profilePending} fallback={<AdminLoading />}>

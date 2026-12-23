@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import type { components } from '../../../apps/web/src/api/schema.d.ts'
 import { axeTags } from '../a11y.ts'
+import { openAdminNavigation } from '../admin-menu.ts'
 import { expect, type FixtureApp, test } from '../fixtures.ts'
 
 test.use({ attribution: { deployment: 'cloud', personal: 'free', team: 'team' } })
@@ -108,7 +109,7 @@ test('a keyboard user can retry, connect, copy both records, rotate and disconne
     }
     navigator.clipboard.readText = async () => value
   })
-  await page.goto(`${app.url}/app/settings`)
+  await page.goto(`${app.url}/app/team/settings`)
   await expect(panel).toContainText('Domain status is temporarily unavailable.')
   await expect(panel.getByRole('textbox')).toHaveCount(0)
   await expect(panel).not.toContainText('upgrade')
@@ -180,6 +181,9 @@ test('a keyboard user can retry, connect, copy both records, rotate and disconne
     ),
   ).toBe(false)
   await switchSpace('End')
+  await expect(trigger).toContainText('FixtureTeam')
+  await openAdminNavigation(page)
+  await page.getByRole('link', { name: 'Team settings', exact: true }).press('Enter')
   await expect(panel).toContainText('The TXT value is hidden.')
   await expect(button('Copy TXT value')).toHaveCount(0)
   await button('Disconnect domain').press('Enter')
@@ -214,7 +218,7 @@ test('inspect statuses, keep disconnect after downgrade and hide the claim after
       json: { error: 'entitlement_denied', key: 'domain.custom' },
     })
   })
-  await page.goto(`${app.url}/app/settings`)
+  await page.goto(`${app.url}/app/team/settings`)
   await expect(panel).toContainText('域名待验证')
   await expect(panel).toContainText('暂时无法确认此域名能否提供预约服务')
   domain.challengeExpiresAt = null

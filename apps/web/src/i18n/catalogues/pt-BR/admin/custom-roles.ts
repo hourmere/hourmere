@@ -107,8 +107,8 @@ export const customRoles = {
   'Additional team actions available within this scope':
     'Ações adicionais da equipe disponíveis neste escopo',
   'Confirm and create key': 'Confirmar e criar chave',
-  'Renew your browser’s team access in Settings before issuing a new credential.':
-    'Renove o acesso do navegador à equipe nas configurações antes de emitir uma nova credencial.',
+  'Renew your browser’s team access in Team members before issuing a new credential.':
+    'Renove o acesso do navegador à equipe em Membros da equipe antes de emitir uma nova credencial.',
   'Review team access for this connection': 'Revisar o acesso à equipe desta conexão',
   'Additional team actions available to this app':
     'Ações adicionais da equipe disponíveis para este aplicativo',

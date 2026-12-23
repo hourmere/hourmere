@@ -214,4 +214,11 @@ export const settings = {
   // Booking domain challenge quota
   'Too many requests. Try again later. Each space can request up to five TXT proofs per 24 hours.':
     'Too many requests. Try again later. Each space can request up to five TXT proofs per 24 hours.',
+  // Settings navigation and enterprise disclosure
+  'Personal settings': 'Personal settings',
+  'Team settings': 'Team settings',
+  'Enterprise sign-in and provisioning': 'Enterprise sign-in and provisioning',
+  Configured: 'Configured',
+  'Not configured': 'Not configured',
+  'Review configuration': 'Review configuration',
 } as const

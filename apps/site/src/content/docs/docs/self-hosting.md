@@ -1432,12 +1432,12 @@ origin in CSP `frame-ancestors`. Ordinary booking pages still refuse framing.
 Before assigning a Cloud plan, record which sites need each booking link. A space
 with no saved list starts with embedding blocked, even on Free. After assignment,
 a verified owner or admin can [allow those sites](/docs/embedding#allow-websites-for-a-cloud-space)
-under **Settings → Booking embeds**. Check each widget on its parent site.
+under **Booking embeds** in **Personal settings** or **Team settings**. Check each widget on its parent site.
 
 中文：升级时保留原有的 `EMBED_ALLOWED_ORIGINS`。自托管实例和未分配套餐的云端空间
 沿用原来的来源列表和嵌入安全响应头，无需重新设置或更换嵌入代码。首次分配云端套餐
 （包括 Free）前，请记下每个预约链接所需的网站。空间列表默认为空，禁止嵌入。
-分配后由已验证的所有者或管理员在“设置 → 嵌入预约页面”中添加来源，并逐站验证。
+分配后由已验证的所有者或管理员在**个人设置**或**团队设置**的**嵌入预约页面**中添加来源，并逐站验证。
 
 ### Check legacy series booking addresses
 

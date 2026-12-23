@@ -10,17 +10,17 @@ governs sign-in.
 
 ## Connect your identity provider
 
-1. In a team space, open **Settings → SCIM provisioning tokens**. A team owner can
+1. In a team space, open **Team settings → Enterprise sign-in and provisioning → SCIM provisioning tokens**. A team owner can
    create or rotate a token. Owners and admins can list or revoke tokens.
 2. Configure the IdP's SCIM 2.0 connector to use
    `https://<hourmere-host>/scim/v2/<organization-id>` and bearer authentication.
-   Use the team UUID, available under **Settings → SCIM team mappings**, and keep the
+   Use the team UUID, available under **Team settings → Enterprise sign-in and provisioning → SCIM team mappings**, and keep the
    token in the IdP's protected credential configuration.
 3. Test the connection. An authenticated `GET /ServiceProviderConfig` relative to the
    base URL should return 200 with PATCH and filtering supported. Test a pilot user
    before assigning a larger roster. Use `userName` for matching users.
 4. To sync a Group, first link its exact, case-sensitive directory `externalId` to an
-   existing child team in **Settings → SCIM team mappings**. The current owner of each
+   existing child team in **Team settings → Enterprise sign-in and provisioning → SCIM team mappings**. The current owner of each
    team must approve the same request with fresh proof in their own team. Assign the
    Group in the IdP after the link is in place.
 
@@ -81,13 +81,13 @@ Directory attachment requires SCIM provisioning, OIDC enabled on the instance an
 an explicit owner binding to an enabled OIDC provider on the same team. The provider
 needs current, positively rechecked domain verification.
 
-1. As a team owner, switch to the team and open **Settings → Directory claims**.
+1. As a team owner, switch to the team and open **Team settings → Enterprise sign-in and provisioning → Directory claims**.
    With an existing SCIM connection, choose the provider under **SSO connection**,
    select **Save binding** and confirm your identity in the same browser. A team
    administrator can review claim status and expiry. Binding and renewal are owner actions.
 2. As the member, start a fresh Hourmere session with an email sign-in link,
    **Continue with Google** or **Sign in with Microsoft**, then switch to the team.
-   In **Settings → Your team sign-in**, choose
+   In **Team settings → Enterprise sign-in and provisioning → Your team sign-in**, choose
    **Attach directory account**. Use the **Directory User ID** your owner shared,
    or leave the field blank to match one eligible claim to your verified Hourmere
    email. Choose **Verify and continue**, verify your Hourmere mailbox and sign in
@@ -216,7 +216,7 @@ expired claim to check renewal. Try each control separately, restoring it before
 trying the next one. Run the drill with a team bound to an OIDC provider and repeat
 it with a team bound to a SAML provider.
 
-1. **Team binding:** As the owner, under **Settings → Directory claims**, select
+1. **Team binding:** As the owner, under **Team settings → Enterprise sign-in and provisioning → Directory claims**, select
    **No SSO connection selected**, save the binding and complete fresh verification.
    Verify that you cannot start an attachment, finish one that was staged before
    clearing, or renew a claim. Restoring the binding requires a new attachment attempt,
@@ -237,7 +237,7 @@ it with a team bound to a SAML provider.
 After each check, verify that the attached member still has the same directory attachment,
 SSO link and membership. The pending claim stays unattached, and its original expiry
 keeps running. No switch renews a claim or proof. Restore the original settings and
-binding, refresh Settings and start a new attachment attempt. If the claim expired,
+binding, refresh **Team settings** and start a new attachment attempt. If the claim expired,
 have the owner renew it first. An unspent attempt left over from an instance switch
 can complete after re-enabling only while its original deadlines and all current
 eligibility checks still pass.
@@ -248,7 +248,7 @@ and the [offline mapping recovery runbook](https://github.com/hourmere/hourmere/
 
 ## 中文说明
 
-SCIM 默认开启，自托管实例无需订阅。团队所有者在「设置 → SCIM 预配令牌」中创建令牌，
+SCIM 默认开启，自托管实例无需订阅。团队所有者在「团队设置 → 企业登录与预配 → SCIM 预配令牌」中创建令牌，
 并在身份提供商的 SCIM 2.0 连接器中使用团队专属地址
 `https://<hourmere-host>/scim/v2/<organization-id>`。请先用少量测试用户验证连接。
 同步群组前，父团队和子团队的所有者须分别批准对同一个群组 `externalId` 的映射。
@@ -268,10 +268,10 @@ SCIM 邀请邮件以身份提供商代表团队的名义发出，语言沿用邀
 目录关联需要启用 SCIM 和 OIDC，并由团队所有者明确绑定本团队已启用的 OIDC 提供方。提供方的域名验证必须仍在
 有效期内，且最近一次复查成功。
 
-1. 团队所有者切换到目标团队，打开**设置 → 目录认领**。团队已有 SCIM 连接时，在**单点登录连接**中选择
+1. 团队所有者切换到目标团队，打开**团队设置 → 企业登录与预配 → 目录认领**。团队已有 SCIM 连接时，在**单点登录连接**中选择
    OIDC 提供方，点击**保存绑定**，在同一浏览器中重新验证身份。管理员可查看认领状态和到期时间，绑定和续期由所有者操作。
 2. 成员使用邮件登录链接、**继续使用 Google** 或 **使用 Microsoft 登录**开启新的 Hourmere 会话，再切换到目标团队。
-   在**设置 → 你的团队登录方式**中选择**关联目录账号**。输入所有者提供的**目录用户 ID**，或留空，使用已验证的 Hourmere 邮箱匹配唯一符合条件的认领。
+   在**团队设置 → 企业登录与预配 → 你的团队登录方式**中选择**关联目录账号**。输入所有者提供的**目录用户 ID**，或留空，使用已验证的 Hourmere 邮箱匹配唯一符合条件的认领。
    点击**验证并继续**，验证 Hourmere 邮箱，然后在团队的身份提供方登录。通过团队单点登录建立的会话即使解除登录关联，
    也无法用于目录认领。如果当前会话早于此功能上线，请重新登录，以便 Hourmere 确认会话的登录方式。
 3. 在原浏览器中核对账号和提供方，点击**确认关联目录**。目录随后可以暂停或移除你在此团队的访问权限。关联会保留现有的
@@ -311,7 +311,7 @@ SCIM 邀请邮件以身份提供商代表团队的名义发出，语言沿用邀
 在同一个测试团队中准备一位已关联成员、一条待认领记录及一条符合续期条件的过期认领。每次只调整一个开关，验证后恢复原设置，再演练下一项。
 先在绑定 OIDC 提供方的测试团队演练，再在绑定 SAML 提供方的测试团队重复演练。
 
-1. **清除团队绑定。** 所有者在**设置 → 目录认领**中选择**未选择单点登录连接**，保存并重新验证身份。验证无法发起新关联、
+1. **清除团队绑定。** 所有者在**团队设置 → 企业登录与预配 → 目录认领**中选择**未选择单点登录连接**，保存并重新验证身份。验证无法发起新关联、
    确认清除前已进入确认步骤的尝试或续期认领。即使恢复同一提供方的绑定，成员也必须重新开始关联。强制单点登录导致所有者无法
    重新认证时，先按[单点登录恢复流程](/docs/sso#repair-a-provider-during-recovery)操作。
 2. **关闭 SCIM，保留绑定提供方的协议。** 按上述步骤设置 `SCIM_PROVISIONING_ENABLED=false` 并重建各进程。
@@ -322,5 +322,5 @@ SCIM 邀请邮件以身份提供商代表团队的名义发出，语言沿用邀
    或使用[单点登录恢复](/docs/sso#what-off-means)。
 
 每项演练后检查已关联成员的目录关联、登录关联和成员资格均保留，待处理认领仍未关联，原到期时间继续生效。
-恢复原设置与绑定后，刷新设置页面并重新开始关联；认领过期时，先请所有者续期。若只切换实例开关，恢复后仍想继续之前未用完的
+恢复原设置与绑定后，刷新**团队设置**页面并重新开始关联；认领过期时，先请所有者续期。若只切换实例开关，恢复后仍想继续之前未用完的
 尝试，必须处在原有效期内并通过所有当前检查。关停或恢复都不会延长认领或证明期限。

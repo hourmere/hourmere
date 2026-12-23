@@ -310,7 +310,7 @@ reactivate superseded credentials.
   proof/session IDs and member personal data. Keep current reader and retention rules.
   Record the personal-data permission IDs in assignment and clearance events when the role
   includes them.
-- **UI.** Settings → **Roles and permissions** / 设置 → **角色与权限** shows fixed
+- **UI.** **Team members → Roles and permissions** / **团队成员 → 角色与权限** shows fixed
   roles as read-only and lets an owner edit a custom role by area using
   **No additional access / Read only / Custom** and **不增加权限 / 只读 / 自定义**.
   Explain the base Member access retained by each preset and label fixed
@@ -326,16 +326,16 @@ reactivate superseded credentials.
 ### Team setup and credential renewal
 
 Custom roles are staged behind the instance and team switches, which both start off.
-After operator rollout, a fixed Owner can open **Settings → Roles and permissions**,
+After operator rollout, a fixed Owner can open **Team members → Roles and permissions**,
 review the affected memberships, and verify their identity to enable or disable the
 team setting. An Owner can publish a role's first revision from the editor, publish
 later revisions with the changes shown, and archive a role after removing its
-assignments. **Settings → Members** shows which permissions change before a fixed
+assignments. **Team members** shows which permissions change before a fixed
 Member receives a role or returns to base Member. Saving a role or assignment does
 not add authority to an existing session, key, or OAuth grant.
 
 Affected members can review their team's current authorization and verify their
-identity in Settings. To give an API key the updated authority, use the reviewed
+identity in **Team members → Renew team access**. To give an API key the updated authority, use the reviewed
 browser session to create a replacement key for that team and select its immutable
 scope. To update an MCP OAuth connection, select the same team and approve its
 current authorization. The new consent supersedes the previous team grant for
@@ -353,13 +353,13 @@ effective permissions for memberships whose authorization generation has advance
 The browser reads the allowed team-wide operations from `GET /api/v1/me`. A Member
 with a current custom grant can use the corresponding controls. An affected Admin
 awaiting renewal sees the actions their current session can use and, when renewal is
-available, a link to renew in Settings. Every operation still applies the server’s
+available, a link to renew in **Team members**. Every operation still applies the server’s
 current authorization, feature and resource checks. Fixed-role sessions outside the
 generation boundary retain the existing interface.
 
 中文：活动类型、路由表单和工作流页面按当前浏览器会话的有效权限显示控件。普通成员续签后
 可以使用已获授权的操作。等待续签的管理员只能看到当前会话可用的操作，续签功能可用时可从
-页面进入设置续签。不受授权代际限制的固定角色继续使用原有界面。每次操作仍由服务端检查权限。
+页面进入**团队成员**续签。不受授权代际限制的固定角色继续使用原有界面。每次操作仍由服务端检查权限。
 
 实例使用过此功能后，如果关闭实例运行时开关，浏览器权限续签接口将返回
 `404 custom_roles_disabled`。授权代际大于 1 的成员须等到开关恢复后才能续签；受影响的

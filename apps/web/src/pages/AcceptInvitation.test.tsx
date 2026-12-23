@@ -269,7 +269,7 @@ describe('accept invitation entry', () => {
       expect(alert.textContent).toContain(message)
       if (status === 400 || status === 404)
         expect(alert.textContent).toContain(
-          'Ask a team owner or admin to open Settings → Team members, check Pending invitations, and resend it. If it expired, select Expired and send a new invitation.',
+          'Ask a team owner or admin to open Team members, check Pending invitations, and resend it. If it expired, select Expired and send a new invitation.',
         )
       expect(screen.getByRole('main').textContent).not.toContain('private server prose')
       noJoinButton()
@@ -439,7 +439,7 @@ describe('accept invitation entry', () => {
       const { api } = server({ [lookupRoute]: () => json(200, { ...invitation, ...change }) })
       renderApp(path)
       expect((await screen.findByRole('alert')).textContent).toContain(
-        'Ask a team owner or admin to open Settings → Team members, check Pending invitations, and resend it. If it expired, select Expired and send a new invitation.',
+        'Ask a team owner or admin to open Team members, check Pending invitations, and resend it. If it expired, select Expired and send a new invitation.',
       )
       noJoinButton()
       expect(screen.getByRole('link', { name: 'Go to Hourmere' }).getAttribute('href')).toBe('/app')
@@ -644,7 +644,7 @@ describe('accept invitation entry', () => {
     expect(api.to(acceptRoute)).toHaveLength(0)
     await userEvent.click(joinButton())
     expect((await screen.findByRole('alert')).textContent).toContain(
-      'Ask a team owner or admin to open Settings → Team members, check Pending invitations, and resend it. If it expired, select Expired and send a new invitation.',
+      'Ask a team owner or admin to open Team members, check Pending invitations, and resend it. If it expired, select Expired and send a new invitation.',
     )
     noJoinButton()
     act(() => window.dispatchEvent(new Event('focus')))
@@ -652,7 +652,7 @@ describe('accept invitation entry', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Check invitation status' }))
     await waitFor(() => expect(api.to(lookupRoute)).toHaveLength(2))
     expect((await screen.findByRole('alert')).textContent).toContain(
-      'Ask a team owner or admin to open Settings → Team members, check Pending invitations, and resend it. If it expired, select Expired and send a new invitation.',
+      'Ask a team owner or admin to open Team members, check Pending invitations, and resend it. If it expired, select Expired and send a new invitation.',
     )
     noJoinButton()
     expect(screen.getByRole('main').textContent).not.toContain('private failure details')
@@ -794,7 +794,7 @@ describe('accept invitation entry', () => {
     expect(screen.queryByText('You joined Team Alpha.')).toBeNull()
     expect(screen.getByRole('heading', { name: 'Connect an AI app' })).toBeDefined()
     await userEvent.click(screen.getByRole('link', { name: 'Inspect organization' }))
-    await screen.findByRole('heading', { name: 'Settings', level: 1 })
+    await screen.findByRole('heading', { name: 'Personal settings', level: 1 })
     expect(screen.getByText('Organization').nextElementSibling?.textContent).toBe(team.name)
     // Only the shared refresh read the context: the left page did not confirm it itself.
     expect(api.to('GET /api/v1/me')).toHaveLength(2)
@@ -833,7 +833,7 @@ describe('accept invitation entry', () => {
     await userEvent.click(joinButton())
     await waitFor(() => expect(api.to('GET /api/v1/me')).toHaveLength(2))
     await userEvent.click(screen.getByRole('link', { name: 'Leave invitation' }))
-    await screen.findByRole('heading', { name: 'Settings', level: 1 })
+    await screen.findByRole('heading', { name: 'Personal settings', level: 1 })
     await userEvent.click(screen.getByRole('button', { name: /Switch space Personal/ }))
     await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Team Beta' }))
     await waitFor(() =>
@@ -841,7 +841,7 @@ describe('accept invitation entry', () => {
     )
     await confirmation.answer(json(200, teamMe))
     await waitFor(() => expect(api.to('GET /api/v1/me')).toHaveLength(4))
-    expect(screen.getByRole('heading', { name: 'Settings', level: 1 })).toBeDefined()
+    expect(screen.getByRole('heading', { name: 'Personal settings', level: 1 })).toBeDefined()
     expect(screen.getByText('Organization').nextElementSibling?.textContent).toBe(otherTeam.name)
     expect(api.to(switchRoute).map((call) => call.body)).toEqual([{ organizationId: otherTeam.id }])
     expect(api.to(acceptRoute)).toHaveLength(1)
@@ -873,7 +873,7 @@ describe('accept invitation entry', () => {
     await screen.findByRole('button', { name: 'Join team' })
     await userEvent.click(joinButton())
     await userEvent.click(screen.getByRole('link', { name: 'Leave invitation' }))
-    await screen.findByRole('heading', { name: 'Settings', level: 1 })
+    await screen.findByRole('heading', { name: 'Personal settings', level: 1 })
     state.me = otherMe
     act(() => window.dispatchEvent(new Event('focus')))
     await waitFor(() => expect(api.to('GET /api/v1/me')).toHaveLength(2))
@@ -902,7 +902,7 @@ describe('accept invitation entry', () => {
       if (stage === 'acceptance')
         await userEvent.click(await screen.findByRole('button', { name: '加入团队' }))
       expect((await screen.findByRole('alert')).textContent).toBe(
-        '此邀请不可用。请团队所有者或管理员打开“设置 → 团队成员”，检查待接受的邀请并重新发送。如果邀请已过期，请选择“已过期”并发送新邀请。',
+        '此邀请不可用。请团队所有者或管理员打开“团队成员”，检查待接受的邀请并重新发送。如果邀请已过期，请选择“已过期”并发送新邀请。',
       )
       expect(api.to(acceptRoute)).toHaveLength(stage === 'acceptance' ? 1 : 0)
       expect(api.to(switchRoute)).toHaveLength(0)

@@ -16,12 +16,12 @@ range. Keep the files private. This export covers bookings, not your entire acco
 
 ## Delete your account
 
-1. In **Settings**, choose **Delete account**. This includes your personal space.
+1. In **Personal settings**, choose **Delete account**. This includes your personal space.
    You lose access to all teams, but the teams continue unless separately deleted.
 2. Resolve each ownership warning. A continuing team needs another active owner and,
    if it requires single sign-on (SSO), an accepted recovery owner with an active account.
    Where available, [transfer ownership](/docs/api-conventions#team-ownership-transfer)
-   under **Settings → Members**. Wait for acceptance. A pending offer is insufficient.
+   under **Team members**. Wait for acceptance. A pending offer is insufficient.
    If the team should also close, request team deletion yourself first. You can then
    refresh the account preview without waiting for the team to be erased.
 3. Review the effects and estimated UTC deadlines. Request a code at your verified email
@@ -33,7 +33,7 @@ range. Keep the files private. This export covers bookings, not your entire acco
 
 ## Delete a team
 
-1. Switch to that team. Only a verified owner can choose **Delete team** in **Settings**.
+1. Switch to that team. Only a verified owner can choose **Delete team** in **Personal settings**.
    If linked directory mappings block deletion, follow the approved
    [SCIM unlink procedure](/docs/scim) first.
 2. Check the member, booking and integration counts and both estimated deadlines.
@@ -75,7 +75,7 @@ request a new recovery code. For privacy the response does not confirm whether a
 exists. Enter the new code within ten minutes and explicitly cancel. Requesting a code
 does not stop the clock.
 
-**Team.** Sign in to an available space. In **Settings**, open **Team deletion status**
+**Team.** Sign in to an available space. In **Personal settings**, open **Team deletion status**
 (`/app/deletion/team`) and enter the team receipt. Only someone who was an owner at the
 request and still holds that membership with an active account can cancel. Complete fresh
 verification and confirm cancellation. Members are notified privately.
@@ -100,10 +100,10 @@ inactive. Cancelled meetings stay cancelled. Arrange new bookings as needed.
 
 ### 删除自己的账户
 
-1. 在**设置**中选择**删除账户**。个人空间会一并删除。你将失去所有团队的访问权限，
+1. 在**个人设置**中选择**删除账户**。个人空间会一并删除。你将失去所有团队的访问权限，
    各团队会继续存在，除非另行申请删除。
 2. 逐一处理所有权提示。保留的团队必须另有可用的所有者。强制单点登录（SSO）的团队还需有
-   已接受恢复职责且账户可用的所有者。若已启用所有权转让，请在**设置 → 成员**中发起转让，
+   已接受恢复职责且账户可用的所有者。若已启用所有权转让，请在**团队成员**中发起转让，
    等对方接受后再继续。仅发出邀请无效。如果团队也要关闭，请先自行申请删除该团队，
    然后刷新账户预览，无须等待团队清除完毕。
 3. 核对影响和两个预估的 UTC 截止时间，向已验证邮箱请求一次性验证码。
@@ -113,7 +113,7 @@ inactive. Cancelled meetings stay cancelled. Arrange new bookings as needed.
 
 ### 删除团队
 
-1. 切换到目标团队。仅已验证的团队所有者可在**设置**中选择**删除团队**。
+1. 切换到目标团队。仅已验证的团队所有者可在**个人设置**中选择**删除团队**。
    如果目录映射阻止删除，请先按[SCIM 操作指南](/docs/scim)完成授权解绑。
 2. 核对成员、预约和集成数量以及两个预估截止时间。按原样输入当前团队网址标识，
    在同一浏览器中使用邮件链接或指定的 SSO 服务验证身份，返回原标签页，单独确认删除。
@@ -145,7 +145,7 @@ Hourmere 会取消被删除空间内由本系统管理的未来会议。删除�
 如需取消，输入已验证的邮箱并请求新的恢复验证码。为保护隐私，页面不会透露账户是否存在。
 请在十分钟内输入新验证码并明确确认取消。仅请求验证码不会暂停计时。
 
-**团队。** 登录可用的空间，在**设置**中打开**团队删除状态**（`/app/deletion/team`），
+**团队。** 登录可用的空间，在**个人设置**中打开**团队删除状态**（`/app/deletion/team`），
 输入团队回执。仅申请时已是所有者、仍持有原成员身份且账户可用的人可以取消。
 重新验证身份并确认取消后，系统会分别通知成员。
 

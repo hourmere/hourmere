@@ -171,4 +171,11 @@ export const settings = {
     'Der Hostname ist möglicherweise reserviert oder die Domain hat sich geändert. Prüfen Sie vor einem erneuten Versuch den aktuellen Status.',
   'Could not confirm the change. Refresh the status before trying again.':
     'Die Änderung konnte nicht bestätigt werden. Aktualisieren Sie den Status und versuchen Sie es erneut.',
+  // Settings navigation and enterprise disclosure
+  'Personal settings': 'Persönliche Einstellungen',
+  'Team settings': 'Teameinstellungen',
+  'Enterprise sign-in and provisioning': 'Unternehmensanmeldung und Bereitstellung',
+  Configured: 'Konfiguriert',
+  'Not configured': 'Nicht konfiguriert',
+  'Review configuration': 'Konfiguration prüfen',
 } as const

@@ -88,7 +88,14 @@ npm run dev --workspace @hourmere/web
 Signed-in pages live under `/app` (`/app/event-types`, `/app/availability`, `/app/bookings`, `/app/api-keys`, `/app/settings`); `/sign-in` stays at the top level, and the rest of the root is for public booking pages (`/{handle}/{slug}` for personal types and
 `/team/{teamSlug}/{slug}` for individual, collective and activated round-robin team types). After signing in, people only return to pages under `/app`.
 
-Use **Settings → Profile** to set your [time format and first day of the week](docs/time-preferences.md).
+Use **Personal settings** (`/app/settings`) for your profile, display name, email and
+**Create team**. Under **Profile**, choose your [time format and first day of the week](docs/time-preferences.md).
+
+In a team space, open **Team members** (`/app/team/members`) to see who has joined,
+manage invitations or leave the team. **Team settings** (`/app/team/settings`) contains
+team details, branding and integrations. Expand **Enterprise sign-in and provisioning**
+for SSO and SCIM. It opens automatically for a configured team or a direct link to the
+section. In a personal space, branding and integrations stay in **Personal settings**.
 
 Listed public event pages include [booking-link preview images](docs/og-images.md) for chat and social sharing.
 
@@ -353,7 +360,7 @@ private loopback trial.
 
 [Account and team deletion](https://hourmere.com/docs/account-deletion) is off by default
 (`ACCOUNT_DELETION_ENABLED=false`). When enabled, verified users can request account
-deletion in Settings. Only an owner can request team deletion. Access stops immediately.
+deletion in **Personal settings**. Only an owner can request team deletion. Access stops immediately.
 Cancellation must finish before 28 days elapse and cannot restore cancelled meetings.
 Review [purge deadlines and recovery](docs/deletion-operator.md) before enabling it.
 
@@ -404,7 +411,9 @@ and starts the page over in the selected space. A failed switch keeps the curren
 returning to personal after team access or active context changes shows a notice. Switching
 the web app does not change an API key's organization or an existing MCP OAuth grant.
 
-In a team space, Settings lists joined members by name and role with pagination.
+**Team members** lists joined members by name and role with pagination.
+Changing a role, removing a member or leaving the team opens a dialog to review
+the impact or any blockers. Cancel to return to the button that opened it.
 Owners and admins also see a separate paged section of pending invitations and their
 mail submission status. Mail server acceptance does not confirm inbox receipt;
 pending invitations never count as members or hosts. Owners/admins can resend or cancel each

@@ -134,7 +134,7 @@ describe.skipIf(!url)('booking domain owner notices', () => {
         sensitive: true,
         to: owner.email,
         subject: 'Renew your booking domain verification',
-        text: expect.stringContaining(`${publicUrl}/app/settings`),
+        text: expect.stringContaining(`${publicUrl}/app/settings#booking-domain-heading`),
       }),
     ])
     expect(messages[start]?.text).toContain(claim.generation_expires_at?.toISOString())
@@ -209,7 +209,7 @@ describe.skipIf(!url)('booking domain owner notices', () => {
       expect.objectContaining({
         to: user.email,
         subject: '你的自定义预约域名已暂停使用',
-        text: expect.stringContaining(`${publicUrl}/app/settings`),
+        text: expect.stringContaining(`${publicUrl}/app/settings#booking-domain-heading`),
       }),
     ])
   })

@@ -42,8 +42,8 @@ function membership(role: string) {
   })
 }
 
-const openSettings = async () => {
-  renderApp('/app/settings')
+const openSettings = async (me = TEAM) => {
+  renderApp(me.organization.personal ? '/app/settings' : '/app/team/settings')
   const integrations = await waitFor(() =>
     within(screen.getByRole('main')).getByRole('region', { name: 'Integrations' }),
   )
@@ -59,7 +59,7 @@ describe('Webhooks in Settings → Integrations', () => {
       [ROLE]: () => membership(role),
       [LIST]: () => json(200, []),
     })
-    const integrations = await openSettings()
+    const integrations = await openSettings(me)
     const toggle = await integrations.findByRole('button', { name: 'Webhooks' })
     expect(integrations.getByRole('button', { name: 'Slack booking notifications' })).toBeTruthy()
     expect(api.to(LIST)).toHaveLength(0)
@@ -136,7 +136,7 @@ describe('Webhooks in Settings → Integrations', () => {
       [rotate]: () => rotation.response,
     })
     const user = userEvent.setup()
-    const integrations = await openSettings()
+    const integrations = await openSettings(ME)
     const toggle = await integrations.findByRole('button', { name: 'Webhooks' })
     await user.click(toggle)
     await user.click(await integrations.findByRole('button', { name: 'Edit webhook' }))

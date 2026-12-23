@@ -98,7 +98,7 @@ it.each([
         ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
         await user.click(button)
       }
-      await user.click(screen.getByRole('link', { name: 'Settings' }))
+      await user.click(screen.getByRole('link', { name: 'Personal settings' }))
       expect(window.location.pathname).toBe('/app/settings')
       // This is the important case: the old page has not unmounted yet.
       expect(screen.getByRole('heading', { name: 'Calendars', level: 1 })).toBeDefined()

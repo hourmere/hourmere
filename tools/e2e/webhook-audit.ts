@@ -187,7 +187,8 @@ export async function openWebhookAuditPage(
   await page.route(instanceUrl, instance)
   await page.route(matchesWebhooks, webhooks)
   try {
-    await page.goto(app.url + PATHS.settings)
+    const path = state === 'webhooks-list' ? PATHS.teamSettings : PATHS.settings
+    await page.goto(app.url + path)
     const main = page.getByRole('main')
     const button = (key: Parameters<typeof t>[0]) =>
       main.getByRole('button', { name: t(key), exact: true })
@@ -300,7 +301,7 @@ export async function openWebhookAuditPage(
         }
       }
     }
-    return PATHS.settings
+    return path
   } finally {
     await page.unroute(matchesWebhooks, webhooks)
     await page.unroute(instanceUrl, instance)

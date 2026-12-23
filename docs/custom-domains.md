@@ -172,8 +172,8 @@ confirmation before submitting a new booking.
 
 ### Manage a hostname in Settings
 
-On the main site, select the intended space and open **Settings → Custom booking
-domain**. The panel appears only when the operator has enabled management, for
+On the main site, select the intended space and open **Custom booking domain** under
+**Personal settings** or **Team settings**. The panel appears only when the operator has enabled management, for
 the personal owner or a team owner or admin. Cloud requires Pro or Team with
 the feature allowed. Self-hosted installations need no paid plan.
 
@@ -194,7 +194,7 @@ the feature allowed. Self-hosted installations need no paid plan.
    disconnect any remaining claim. A retired name stays reserved for at least
    seven days. An upgrade requires a new claim and new proof.
 
-在主站切换到目标空间，打开**设置 → 自定义预约域名**。请输入从未使用过的子域名，
+在主站切换到目标空间，在**个人设置**或**团队设置**中打开**自定义预约域名**。请输入从未使用过的子域名，
 核对后再连接。离开或切换空间前，请复制仅显示一次的 TXT 验证值。按页面提示添加
 TXT 和直连的 CNAME 记录并保留两者。更换验证值时，待验证的旧值立即失效；
 已保留的域名会暂存新值，请直接更新原 TXT 记录。页面每 30 秒及返回时查询状态。

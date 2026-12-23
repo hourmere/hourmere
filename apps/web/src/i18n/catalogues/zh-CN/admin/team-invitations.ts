@@ -91,8 +91,8 @@ export const teamInvitations = {
     '此邀请已失效，因为发送邀请的人已不再是团队成员。请联系团队获取新邀请。',
   'Accept invitation': '接受邀请',
   'Checking invitation…': '正在检查邀请…',
-  'This invitation is unavailable. Ask a team owner or admin to open Settings → Team members, check Pending invitations, and resend it. If it expired, select Expired and send a new invitation.':
-    '此邀请不可用。请团队所有者或管理员打开“设置 → 团队成员”，检查待接受的邀请并重新发送。如果邀请已过期，请选择“已过期”并发送新邀请。',
+  'This invitation is unavailable. Ask a team owner or admin to open Team members, check Pending invitations, and resend it. If it expired, select Expired and send a new invitation.':
+    '此邀请不可用。请团队所有者或管理员打开“团队成员”，检查待接受的邀请并重新发送。如果邀请已过期，请选择“已过期”并发送新邀请。',
   'Use the exact email address that received this invitation. Change accounts if you signed in with another address.':
     '请使用收到此邀请的完整邮箱地址。如果你使用了其他邮箱登录，请切换账号。',
   'Confirm your email address by signing in with an email link, then return to this invitation.':

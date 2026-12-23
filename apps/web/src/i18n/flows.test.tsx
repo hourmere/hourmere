@@ -342,7 +342,7 @@ describe('changing interface language through booking and account flows', () => 
       }),
     })
     renderApp('/app/settings')
-    await screen.findByRole('heading', { name: '设置', level: 1 })
+    await screen.findByRole('heading', { name: '个人设置', level: 1 })
     expect((await screen.findByLabelText<HTMLSelectElement>('通知语言')).value).toBe('zh-CN')
     const user = userEvent.setup()
     await setLanguage(user, 'en')

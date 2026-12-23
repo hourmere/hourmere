@@ -1285,7 +1285,7 @@ describe('answers that arrive after leaving or editing on', () => {
     expect(screen.getByRole('button', { name: 'Saving…' })).toBeDefined()
 
     // On to Settings (agreeing to leave), and editing there.
-    await user.click(screen.getByRole('link', { name: 'Settings' }))
+    await user.click(screen.getByRole('link', { name: 'Personal settings' }))
     await user.type(await screen.findByLabelText('Handle'), '-l')
     await create.answer(json(201, eventType()))
 
@@ -1307,7 +1307,7 @@ describe('answers that arrive after leaving or editing on', () => {
         name: 'Delete event type',
       }),
     )
-    await user.click(screen.getByRole('link', { name: 'Settings' }))
+    await user.click(screen.getByRole('link', { name: 'Personal settings' }))
     await user.type(await screen.findByLabelText('Handle'), '-l')
     await remove.answer(new Response(null, { status: 204 }))
 

@@ -1,6 +1,6 @@
 import { explicitLanguage, interfaceLanguage, registeredLocales } from '@hourmere/core/language'
-import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useOutletContext } from 'react-router'
+import { type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Link, useLocation, useMatch, useNavigate, useOutletContext } from 'react-router'
 import { useAdminTimePreferences } from '../admin-time-preferences.ts'
 import { getActiveOrganizationMember, type OrganizationMember } from '../api/auth.ts'
 import { api, unwrap } from '../api/client.ts'
@@ -19,6 +19,7 @@ import { type MessageKey, msg, type UiText } from '../i18n/translate.ts'
 import { ACCOUNT, PROFILE } from '../limits.ts'
 import { PATHS } from '../paths.ts'
 import { type Me, useMe, useSession } from '../session.tsx'
+import { enterpriseAnchors, settingsAnchor } from '../settings-links.ts'
 import type { ClockPreference, TimePreferences, WeekStartPreference } from '../time-preferences.ts'
 import { useUnsavedChanges } from '../unsaved-changes.tsx'
 import { BookingDomainSettings } from './BookingDomainSettings.tsx'
@@ -43,10 +44,22 @@ import { TeamDetailsSettings } from './TeamDetailsSettings.tsx'
 import { TeamMembers } from './TeamMembers.tsx'
 import { WebhookIntegration } from './webhooks/WebhookIntegration.tsx'
 
-export function SettingsPage() {
-  const { t, ui } = useI18n()
+type Destination = 'personal' | 'team' | 'members'
 
-  usePageTitle('Settings')
+export function SettingsPage() {
+  const members = useMatch(PATHS.teamMembers)
+  const team = useMatch(PATHS.teamSettings)
+  const page = members ? 'members' : team ? 'team' : 'personal'
+  return <SettingsDestination key={page} page={page} />
+}
+
+const skipProfile = async () => null
+
+function SettingsDestination({ page }: { page: Destination }) {
+  const { t, ui } = useI18n()
+  const title =
+    page === 'members' ? 'Team members' : page === 'team' ? 'Team settings' : 'Personal settings'
+  usePageTitle(title)
   const me = useMe()
   const shell = useOutletContext<AppShellContext | null>()
   const { refresh, confirmReload } = useSession()
@@ -105,7 +118,7 @@ export function SettingsPage() {
       { replace: true, state: hasCreatedMember && !Object.keys(state).length ? null : state },
     )
   }, [callbackAttemptId, clearNomination, isLinkCallback, location, navigate])
-  const [profile, reload] = useLoad(loadProfile)
+  const [profile, reload] = useLoad(page === 'members' ? skipProfile : loadProfile)
   const loadRole = useCallback(
     async (signal: AbortSignal) => {
       if (personal) return null
@@ -142,11 +155,11 @@ export function SettingsPage() {
     role.status === 'ready' ? (role.data?.split(',').map((value) => value.trim()) ?? []) : []
   const knownRoles = roles.every((value) => ['owner', 'admin', 'member'].includes(value))
   const currentOwner = knownRoles && roles.includes('owner')
-  const teamBrowser = !personal && me.principal.kind === 'session'
+  const teamBrowser = page !== 'personal' && me.principal.kind === 'session'
   const customRolesAvailable = teamBrowser && shell?.customRolesAvailable === true
   const customRoleRenewalAvailable =
     customRolesAvailable || (teamBrowser && shell?.customRoleRenewalAvailable === true)
-  const showCustomRoles = customRolesAvailable && roles.includes('owner')
+  const showCustomRoles = page === 'members' && customRolesAvailable && roles.includes('owner')
   const customRoles = useCustomRolesSettings(organizationId, showCustomRoles)
   const customPermissions = useCustomRolePermissions(organizationId, customRoleRenewalAvailable)
   const customRoleProof = {
@@ -189,13 +202,133 @@ export function SettingsPage() {
     heading.current?.focus()
   }
 
-  return (
+  const [tokens, setTokens] = useState<boolean>()
+  const [mappings, setMappings] = useState<boolean>()
+  const showMemberSignIn =
+    teamBrowser &&
+    (shell?.ssoOidcEnabled === true ||
+      shell?.ssoSamlEnabled === true ||
+      (shell?.ssoStored === true && Boolean(me.sso?.links.length)))
+  const canInspectScim = teamBrowser && (roles.includes('owner') || roles.includes('admin'))
+  const configured = Boolean(
+    me.sso?.requireSso ||
+      me.sso?.providers.length ||
+      me.sso?.links.length ||
+      me.sso?.scimClaimManagement ||
+      me.sso?.scimClaimProviderId ||
+      (shell?.ssoStored && me.sso) ||
+      me.ssoRecoveryTeams?.some((team) => team.id === organizationId) ||
+      (canInspectScim && (tokens || (shell?.scimResourcesEnabled && mappings))),
+  )
+  const known =
+    shell?.enterpriseDiscoveryReady &&
+    canInspectScim &&
+    tokens === false &&
+    (!shell?.scimResourcesEnabled || mappings === false) &&
+    (me.sso !== undefined || (shell?.ssoOidcEnabled === false && shell?.ssoSamlEnabled === false))
+  const showEnterprise =
+    showMemberSignIn ||
+    canInspectScim ||
+    shell?.showSsoSettings ||
+    canStartRecovery ||
+    (recoveryEnabled && activeNomination !== undefined)
+  const linkedEnterprise =
+    enterpriseAnchors.has(location.hash) ||
+    isLinkCallback ||
+    linkCallback !== undefined ||
+    activeNomination !== undefined
+  const details = useRef<HTMLDetailsElement>(null)
+  // Let the user close an automatically opened section and keep unfinished work mounted.
+  useLayoutEffect(() => {
+    if (showEnterprise && details.current && (configured || linkedEnterprise))
+      details.current.open = true
+  }, [configured, linkedEnterprise, showEnterprise])
+
+  // Some destinations mount only after a separate permission or capability check.
+  // Wait once for the requested section, without interrupting a later user action.
+  useEffect(() => {
+    const { hash } = location
+    if (hash === '#team-members' || !settingsAnchor(hash)) return
+    const observer = new MutationObserver(focusSection)
+    function focusSection() {
+      const target = document.getElementById(hash.slice(1))
+      if (!target) return false
+      observer.disconnect()
+      if (enterpriseAnchors.has(hash) && details.current) details.current.open = true
+      const focus = target.querySelector<HTMLElement>('summary, h2') ?? target
+      focus.tabIndex = focus.tagName === 'SUMMARY' ? 0 : -1
+      focus.focus()
+      target.scrollIntoView?.({ block: 'start' })
+      return true
+    }
+    const stop = () => observer.disconnect()
+    const timer = setTimeout(() => {
+      if (document.activeElement?.closest('.space-switcher') || focusSection()) return
+      const main = document.querySelector('main')
+      if (main) observer.observe(main, { childList: true, subtree: true })
+      document.addEventListener('focusin', stop, { once: true })
+      document.addEventListener('pointerdown', stop, { once: true })
+    }, 0)
+    return () => {
+      clearTimeout(timer)
+      stop()
+      document.removeEventListener('focusin', stop)
+      document.removeEventListener('pointerdown', stop)
+    }
+  }, [location])
+
+  if (page === 'members')
+    return (
+      <>
+        <TeamMembers
+          roleSummary={
+            <dl className="details">
+              <TeamRole role={role} reload={reloadRole} createdMember={createdMember} />
+            </dl>
+          }
+          key={`team-members-${organizationId}`}
+          organizationId={organizationId}
+          role={role.status === 'ready' ? role.data : null}
+          currentUserId={userId}
+          onLeft={() => void refresh({ fresh: true })}
+          onReload={confirmReload}
+          canNominateRecoveryOwner={recoveryEnabled && currentOwner && shell?.ssoStored !== true}
+          customRoleAssignments={
+            assignedRoles && {
+              roles: assignedRoles,
+              context: customRoleProof,
+              reload: customRoles.reload,
+            }
+          }
+          ownershipTransferEnabled={
+            me.principal.kind === 'session' && shell?.teamOwnershipTransferEnabled === true
+          }
+          stepUpProviders={ssoStepUpProviders(me.sso, shell)}
+          onTransferRolesChanged={refreshTransferRoles}
+        />
+        {customRoleRenewalAvailable && (
+          <CustomRoleRenewal
+            key={`custom-role-renewal-${organizationId}`}
+            context={customRoleProof}
+            view={customPermissions}
+            onRenewed={() => {
+              customRoles.reload()
+              void refresh({ fresh: true })
+            }}
+          />
+        )}
+        {showCustomRoles && (
+          <CustomRolesSettings
+            key={`custom-roles-${organizationId}`}
+            settings={customRoles}
+            context={customRoleProof}
+          />
+        )}
+      </>
+    )
+
+  const enterprise = (
     <>
-      <PageHeader
-        headingRef={heading}
-        title={t('Settings')}
-        lede={t('Manage your profile and booking defaults.')}
-      />
       {recoveryEnabled && activeNomination !== undefined && (
         <SsoRecoveryAcceptance
           key={
@@ -209,111 +342,9 @@ export function SettingsPage() {
           onReload={reloadRole}
         />
       )}
-      <section className="panel" aria-labelledby="profile-heading">
-        <h2 id="profile-heading">{t('Profile')}</h2>
-        {profile.status === 'loading' && <PageSkeleton label="Loading your profile…" />}
-        {profile.status === 'error' && (
-          <div className="alert alert-error" role="alert">
-            <p>
-              {t('Could not load your profile.')} {ui(profile.message)}
-            </p>
-            <button type="button" className="button button-small" onClick={reload}>
-              {t('Try again')}
-            </button>
-          </div>
-        )}
-        {profile.status === 'ready' && <ProfileForm profile={profile.data} me={me} />}
-      </section>
-
-      <section className="panel" aria-labelledby="account-heading">
-        <h2 id="account-heading">{t('Account')}</h2>
-        <DisplayNameForm name={me.user.name} />
-        <dl className="details">
-          <dt>{t('Email')}</dt>
-          <dd className="user-content" dir="ltr" data-l10n-value="identifier">
-            <BreakableText>{me.user.email}</BreakableText>
-          </dd>
-          <dt>{t('Organization')}</dt>
-          <dd className="user-content">
-            <bdi>
-              <BreakableText>{me.organization.name}</BreakableText>
-            </bdi>
-            {me.organization.personal && <span className="muted">{t(' (personal)')}</span>}
-          </dd>
-          {!personal && <TeamRole role={role} reload={reloadRole} createdMember={createdMember} />}
-        </dl>
-        <p>
-          <Link className="button" to={PATHS.newTeam}>
-            {t('Create team')}
-          </Link>
-        </p>
-        <p className="hint">{t('Your email comes from how you sign in.')}</p>
-      </section>
-      {shell?.accountDeletionEnabled && me.principal.kind === 'session' && (
-        <section className="panel stack" aria-labelledby="deletion-heading">
-          <h2 id="deletion-heading">{t('Deletion and recovery')}</h2>
-          <div className="form-actions">
-            <Link className="button button-wrap" to={PATHS.deleteAccount}>
-              {t('Delete account')}
-            </Link>
-            {!personal && currentOwner && (
-              <Link className="button button-wrap" to={PATHS.deleteTeam}>
-                {t('Delete team')}
-              </Link>
-            )}
-          </div>
-          <div className="form-actions">
-            <Link to={PATHS.accountDeletion}>{t('Account deletion status')}</Link>
-            <Link to={PATHS.teamDeletion}>{t('Team deletion status')}</Link>
-          </div>
-        </section>
-      )}
-      {!personal && me.principal.kind === 'session' && canEditTeamDetails && (
-        <TeamDetailsSettings
-          key={`team-details-${organizationId}`}
-          organization={me.organization}
-        />
-      )}
-      <BrandSettings
-        key={organizationId}
-        organizationId={organizationId}
-        {...(brandingPermissions?.some(({ operation }) => operation === 'branding.read') && {
-          permissionView: {
-            read: canBrand('branding.read'),
-            update: canBrand('branding.update'),
-            upload: canBrand('branding.upload_logo'),
-          },
-        })}
-        canManage={
-          personal
-            ? me.personalOrganizationId === organizationId
-            : role.status === 'ready'
-              ? !!role.data?.split(',').some((value) => ['owner', 'admin'].includes(value.trim()))
-              : null
-        }
-      />
-      {me.principal.kind === 'session' &&
-        (personal ? me.personalOrganizationId === organizationId : canEditTeamDetails) && (
-          <>
-            {shell?.customDomainsEnabled && (
-              <BookingDomainSettings
-                key={`${userId}:${organizationId}:${domainGrant}`}
-                organizationId={organizationId}
-                grant={domainGrant}
-              />
-            )}
-            <EmbedOriginSettings key={`embeds-${organizationId}`} organizationId={organizationId} />
-          </>
-        )}
-      <section className="panel slack-integrations" aria-labelledby="integrations-heading">
-        <h2 id="integrations-heading">{t('Integrations')}</h2>
-        <div className="stack">
-          <SlackIntegrations key={organizationId} organizationId={organizationId} />
-          <WebhookIntegration key={`${userId}:${organizationId}:${location.key}`} />
-        </div>
-      </section>
       {!personal && me.principal.kind === 'session' && (
         <ProvisioningTokens
+          onConfiguration={setTokens}
           organizationId={organizationId}
           timeZone={profile.status === 'ready' ? profile.data?.timeZone : undefined}
           role={role.status === 'ready' ? role.data : null}
@@ -321,6 +352,7 @@ export function SettingsPage() {
       )}
       {!personal && me.principal.kind === 'session' && shell?.scimResourcesEnabled === true && (
         <ScimTeamMappings
+          onConfiguration={setMappings}
           key={`${organizationId}:${location.key}`}
           organizationId={organizationId}
           role={role.status === 'ready' ? role.data : null}
@@ -337,18 +369,14 @@ export function SettingsPage() {
           timeZone={profile.status === 'ready' ? profile.data?.timeZone : undefined}
         />
       )}
-      {!personal &&
-        me.principal.kind === 'session' &&
-        (shell?.ssoOidcEnabled === true ||
-          shell?.ssoSamlEnabled === true ||
-          (shell?.ssoStored === true && Boolean(me.sso?.links.length))) && (
-          <SsoMemberSettings
-            key={String(shell?.ssoSamlEnabled === true)}
-            samlEnabled={shell?.ssoSamlEnabled === true}
-            callbackAttemptId={isLinkCallback ? undefined : linkCallback}
-            onDismissCallback={dismissLinkCallback}
-          />
-        )}
+      {showMemberSignIn && (
+        <SsoMemberSettings
+          key={String(shell?.ssoSamlEnabled === true)}
+          samlEnabled={shell?.ssoSamlEnabled === true}
+          callbackAttemptId={isLinkCallback ? undefined : linkCallback}
+          onDismissCallback={dismissLinkCallback}
+        />
+      )}
       {(shell?.showSsoSettings || canStartRecovery) && (
         <section className="panel" aria-labelledby="sso-settings-heading">
           <h2 id="sso-settings-heading">{t('Single sign-on')}</h2>
@@ -371,47 +399,157 @@ export function SettingsPage() {
           </div>
         </section>
       )}
-      {customRoleRenewalAvailable && (
-        <CustomRoleRenewal
-          key={`custom-role-renewal-${organizationId}`}
-          context={customRoleProof}
-          view={customPermissions}
-          onRenewed={() => {
-            customRoles.reload()
-            void refresh({ fresh: true })
-          }}
-        />
+    </>
+  )
+  return (
+    <>
+      <PageHeader
+        headingRef={heading}
+        title={t(title)}
+        lede={page === 'personal' ? t('Manage your profile and booking defaults.') : undefined}
+      />
+      {page === 'personal' ? (
+        <>
+          <section className="panel" aria-labelledby="profile-heading">
+            <h2 id="profile-heading">{t('Profile')}</h2>
+            {profile.status === 'loading' && <PageSkeleton label="Loading your profile…" />}
+            {profile.status === 'error' && (
+              <div className="alert alert-error" role="alert">
+                <p>
+                  {t('Could not load your profile.')} {ui(profile.message)}
+                </p>
+                <button type="button" className="button button-small" onClick={reload}>
+                  {t('Try again')}
+                </button>
+              </div>
+            )}
+            {profile.status === 'ready' && <ProfileForm profile={profile.data} me={me} />}
+          </section>
+
+          <section className="panel" aria-labelledby="account-heading">
+            <h2 id="account-heading">{t('Account')}</h2>
+            <DisplayNameForm name={me.user.name} />
+            <dl className="details">
+              <dt>{t('Email')}</dt>
+              <dd className="user-content" dir="ltr" data-l10n-value="identifier">
+                <BreakableText>{me.user.email}</BreakableText>
+              </dd>
+              <dt>{t('Organization')}</dt>
+              <dd className="user-content">
+                <bdi>
+                  <BreakableText>{me.organization.name}</BreakableText>
+                </bdi>
+                {me.organization.personal && <span className="muted">{t(' (personal)')}</span>}
+              </dd>
+              {!personal && (
+                <TeamRole role={role} reload={reloadRole} createdMember={createdMember} />
+              )}
+            </dl>
+            <p>
+              <Link className="button" to={PATHS.newTeam}>
+                {t('Create team')}
+              </Link>
+            </p>
+            <p className="hint">{t('Your email comes from how you sign in.')}</p>
+          </section>
+          {shell?.accountDeletionEnabled && me.principal.kind === 'session' && (
+            <section className="panel stack" aria-labelledby="deletion-heading">
+              <h2 id="deletion-heading">{t('Deletion and recovery')}</h2>
+              <div className="form-actions">
+                <Link className="button button-wrap" to={PATHS.deleteAccount}>
+                  {t('Delete account')}
+                </Link>
+                {!personal && currentOwner && (
+                  <Link className="button button-wrap" to={PATHS.deleteTeam}>
+                    {t('Delete team')}
+                  </Link>
+                )}
+              </div>
+              <div className="form-actions">
+                <Link to={PATHS.accountDeletion}>{t('Account deletion status')}</Link>
+                <Link to={PATHS.teamDeletion}>{t('Team deletion status')}</Link>
+              </div>
+            </section>
+          )}
+        </>
+      ) : (
+        <dl className="details">
+          <dt>{t('Organization')}</dt>
+          <dd className="user-content">
+            <bdi>
+              <BreakableText>{me.organization.name}</BreakableText>
+            </bdi>
+          </dd>
+          <TeamRole role={role} reload={reloadRole} createdMember={createdMember} />
+        </dl>
       )}
-      {showCustomRoles && (
-        <CustomRolesSettings
-          key={`custom-roles-${organizationId}`}
-          settings={customRoles}
-          context={customRoleProof}
-        />
-      )}
-      {!personal && (
-        <TeamMembers
-          key={`team-members-${organizationId}`}
-          organizationId={organizationId}
-          role={role.status === 'ready' ? role.data : null}
-          currentUserId={userId}
-          onLeft={() => void refresh({ fresh: true })}
-          onReload={confirmReload}
-          canNominateRecoveryOwner={recoveryEnabled && currentOwner && shell?.ssoStored !== true}
-          customRoleAssignments={
-            assignedRoles && {
-              roles: assignedRoles,
-              context: customRoleProof,
-              reload: customRoles.reload,
+      {(personal || page === 'team') && (
+        <>
+          {!personal && me.principal.kind === 'session' && canEditTeamDetails && (
+            <TeamDetailsSettings
+              key={`team-details-${organizationId}`}
+              organization={me.organization}
+            />
+          )}
+          <BrandSettings
+            key={organizationId}
+            organizationId={organizationId}
+            {...(brandingPermissions?.some(({ operation }) => operation === 'branding.read') && {
+              permissionView: {
+                read: canBrand('branding.read'),
+                update: canBrand('branding.update'),
+                upload: canBrand('branding.upload_logo'),
+              },
+            })}
+            canManage={
+              personal
+                ? me.personalOrganizationId === organizationId
+                : role.status === 'ready'
+                  ? !!role.data
+                      ?.split(',')
+                      .some((value) => ['owner', 'admin'].includes(value.trim()))
+                  : null
             }
-          }
-          ownershipTransferEnabled={
-            me.principal.kind === 'session' && shell?.teamOwnershipTransferEnabled === true
-          }
-          stepUpProviders={ssoStepUpProviders(me.sso, shell)}
-          onTransferRolesChanged={refreshTransferRoles}
-        />
+          />
+          {me.principal.kind === 'session' &&
+            (personal ? me.personalOrganizationId === organizationId : canEditTeamDetails) && (
+              <>
+                {shell?.customDomainsEnabled && (
+                  <BookingDomainSettings
+                    key={`${userId}:${organizationId}:${domainGrant}`}
+                    organizationId={organizationId}
+                    grant={domainGrant}
+                  />
+                )}
+                <EmbedOriginSettings
+                  key={`embeds-${organizationId}`}
+                  organizationId={organizationId}
+                />
+              </>
+            )}
+          <section className="panel slack-integrations" aria-labelledby="integrations-heading">
+            <h2 id="integrations-heading">{t('Integrations')}</h2>
+            <div className="stack">
+              <SlackIntegrations key={organizationId} organizationId={organizationId} />
+              <WebhookIntegration key={`${userId}:${organizationId}:${location.key}`} />
+            </div>
+          </section>
+        </>
       )}
+      {personal
+        ? enterprise
+        : page === 'team' &&
+          showEnterprise && (
+            <details ref={details} id="enterprise-settings" className="panel enterprise-settings">
+              <summary>
+                {t('Enterprise sign-in and provisioning')}
+                <span className="hint">
+                  {t(configured ? 'Configured' : known ? 'Not configured' : 'Review configuration')}
+                </span>
+              </summary>
+              <div className="stack">{enterprise}</div>
+            </details>
+          )}
     </>
   )
 }

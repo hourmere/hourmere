@@ -127,7 +127,7 @@ export function bookingDomainNoticeJob(deps: NotificationDeps | undefined) {
               subject: mailMessage(language, `bookingDomain.${notice.reason}.subject`),
               text: mailMessage(language, `bookingDomain.${notice.reason}.message`, {
                 expires: current.generation_expires_at?.toISOString() ?? '',
-                link: new URL('/app/settings', deps.publicUrl).href,
+                link: new URL('/app/settings#booking-domain-heading', deps.publicUrl).href,
               }),
             },
             { signal },

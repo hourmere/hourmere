@@ -1,7 +1,7 @@
 # Team ownership transfer
 
 The [team role policy](member-leave.md#safe-team-departure) blocks owner assignment and
-demotion through ordinary role changes. The dedicated transfer in team member settings takes
+demotion through ordinary role changes. The dedicated transfer in **Team members** takes
 effect only after the named recipient confirms.
 
 `TEAM_OWNERSHIP_TRANSFER_ENABLED` defaults to off. Enable it in a test instance for two-party
@@ -10,8 +10,8 @@ owner revocations per team in each aligned one-hour window on the database clock
 
 ## Decisions and permissions
 
-Use the signed-in team's member settings. The initiating owner selects an existing member
-and sees what each person's role will become. The recipient opens the same team's settings,
+Open **Team members** in the selected team. The initiating owner selects an existing member
+and sees what each person's role will become. The recipient opens the same team's **Team members** page,
 sees who initiated the offer, its expiration and both role changes, and explicitly confirms.
 Opening the page, following a navigation link or switching teams leaves the offer unchanged.
 
@@ -146,7 +146,7 @@ the former owner on confirmation, once per recipient. Queue [mail outbox jobs](n
 in the same transaction as the roles, recovery cleanup, proof consumption, offer state and audit
 events for that operation. If an audit, outbox or role write fails, roll back the whole operation.
 Use the existing admin-language mail pattern and resolve each recipient's current verified Hourmere
-mailbox at delivery. Mail links go to team settings and carry no offer IDs or confirmation credentials.
+mailbox at delivery. Mail links open **Team members** and carry no offer IDs or confirmation credentials.
 
 Rate-limit create and revoke per team using separate durable budgets shared by all owners and
 server instances. Check and debit each successful transition under the organization lock so owner
@@ -195,9 +195,9 @@ only the offer ID, deadline and state. An offer that has reached its deadline or
 structural eligibility can appear as expired or invalidated before a write records that state.
 Ordinary discovery still returns only a visible pending offer.
 
-In **Settings → Members**, an owner opens **Offer ownership** on the eligible member's row,
+In **Team members**, an owner opens **Offer ownership** on the eligible member's row,
 reviews both role changes and completes the verification prompt. The recipient selects the
-same team, opens **Settings → Members**, reviews the initiator, deadline and role changes,
+same team, opens **Team members**, reviews the initiator, deadline and role changes,
 then accepts with their own verification or declines. A participant who has already viewed
 the offer on that page can refresh its status and see whether it expired, was revoked or
 declined, was invalidated, or completed.

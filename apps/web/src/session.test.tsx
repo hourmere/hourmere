@@ -82,7 +82,7 @@ describe('the session gate', () => {
       'Meeting polls',
       'Booking activity',
       'Audit log',
-      'Settings',
+      'Personal settings',
       'Conference accounts',
       'Calendars',
       'API keys',
@@ -126,8 +126,10 @@ describe('the session gate', () => {
     fakeApi({ ...signedIn, ...emptyAccount })
     renderApp('/app/event-types')
     await screen.findByRole('heading', { name: 'Event types', level: 1 })
-    await userEvent.click(screen.getByRole('link', { name: 'Settings' }))
-    expect(await screen.findByRole('heading', { name: 'Settings', level: 1 })).toBeDefined()
+    await userEvent.click(screen.getByRole('link', { name: 'Personal settings' }))
+    expect(
+      await screen.findByRole('heading', { name: 'Personal settings', level: 1 }),
+    ).toBeDefined()
     expect(location()).toBe('/app/settings')
     await waitFor(() => expect(document.activeElement?.id).toBe('main'))
   })
@@ -146,7 +148,9 @@ describe('the session gate', () => {
     expect((await screen.findByRole('alert')).textContent).toMatch(/can't reach hourmere/i)
     up = true
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
-    expect(await screen.findByRole('heading', { name: 'Settings', level: 1 })).toBeDefined()
+    expect(
+      await screen.findByRole('heading', { name: 'Personal settings', level: 1 }),
+    ).toBeDefined()
   })
 
   it.each([
@@ -283,7 +287,7 @@ describe('the session gate', () => {
       ...profile(),
     })
     renderApp('/app/settings')
-    await screen.findByRole('heading', { name: 'Settings', level: 1 })
+    await screen.findByRole('heading', { name: 'Personal settings', level: 1 })
     // The organization on the Settings page (a <dd> after its <dt>).
     const organization = () => screen.getByText('Organization').nextElementSibling?.textContent
     expect(organization()).toBe('Ada (personal)')
@@ -294,6 +298,8 @@ describe('the session gate', () => {
       window.dispatchEvent(new Event('focus'))
     })
     await vi.waitFor(() => expect(organization()).toBe('Acme'))
+    expect(api.to('GET /api/v1/team/invitations')).toHaveLength(0)
+    await userEvent.click(await screen.findByRole('link', { name: 'Team members' }))
     await screen.findByText('No pending invitations on this page.')
     expect(
       api.to('GET /api/v1/team/invitations')[0]?.headers.get('X-Expected-Organization-Id'),
@@ -305,7 +311,7 @@ describe('the session gate', () => {
       document.dispatchEvent(new Event('visibilitychange'))
     })
     expect(await screen.findByRole('heading', { name: 'Sign in to Hourmere' })).toBeDefined()
-    expect(location()).toBe('/sign-in?next=%2Fapp%2Fsettings')
+    expect(location()).toBe('/sign-in?next=%2Fapp%2Fteam%2Fmembers')
     expect(screen.getByText(EXPIRED)).toBeDefined()
     expect(api.to('GET /api/v1/me').length).toBeGreaterThanOrEqual(2)
   })
@@ -321,13 +327,13 @@ describe('the session gate', () => {
       ...profile(),
     })
     renderApp('/app/settings')
-    await screen.findByRole('heading', { name: 'Settings', level: 1 })
+    await screen.findByRole('heading', { name: 'Personal settings', level: 1 })
     up = false
     act(() => {
       window.dispatchEvent(new Event('focus'))
     })
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
-    expect(screen.getByRole('heading', { name: 'Settings', level: 1 })).toBeDefined()
+    expect(screen.getByRole('heading', { name: 'Personal settings', level: 1 })).toBeDefined()
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
@@ -348,7 +354,7 @@ describe('the session gate', () => {
       'POST /api/auth/sign-out': () => json(200, { success: true }),
     })
     renderApp('/app/settings')
-    await screen.findByRole('heading', { name: 'Settings', level: 1 })
+    await screen.findByRole('heading', { name: 'Personal settings', level: 1 })
     pending = true
     act(() => {
       window.dispatchEvent(new Event('focus'))
@@ -925,8 +931,8 @@ describe('when the account or organization changes elsewhere', () => {
       if (action === 'dismissal') {
         await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
       } else if (action === 'navigation') {
-        await userEvent.click(screen.getByRole('link', { name: 'Settings' }))
-        await screen.findByRole('heading', { name: 'Settings', level: 1 })
+        await userEvent.click(screen.getByRole('link', { name: 'Personal settings' }))
+        await screen.findByRole('heading', { name: 'Personal settings', level: 1 })
       } else {
         fail = false
         await chooseSpace('Acme')
@@ -1174,10 +1180,10 @@ describe('when the account or organization changes elsewhere', () => {
       act(() => window.dispatchEvent(new Event('focus')))
       await screen.findByText(notice)
       await userEvent.click(
-        screen.getByRole('link', { name: language === 'en' ? 'Settings' : '设置' }),
+        screen.getByRole('link', { name: language === 'en' ? 'Personal settings' : '个人设置' }),
       )
       await screen.findByRole('heading', {
-        name: language === 'en' ? 'Settings' : '设置',
+        name: language === 'en' ? 'Personal settings' : '个人设置',
         level: 1,
       })
       expect(screen.getByText(notice)).toBeDefined()

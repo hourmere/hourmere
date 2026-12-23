@@ -11,10 +11,12 @@ import { dateTimeFormatter } from '../time-preferences.ts'
 const loadInstance = (signal: AbortSignal) => unwrap(api.GET('/api/v1/instance', { signal }))
 
 export function ProvisioningTokens({
+  onConfiguration,
   organizationId,
   role,
   timeZone,
 }: {
+  onConfiguration?: ((configured: boolean | undefined) => void) | undefined
   organizationId: string
   role: string | null
   timeZone?: string
@@ -25,6 +27,7 @@ export function ProvisioningTokens({
   // A navigation or organization change destroys the one-time secret and pending work.
   return (
     <TokenPanel
+      onConfiguration={onConfiguration}
       key={`${organizationId}:${location.key}:${role}`}
       organizationId={organizationId}
       timeZone={timeZone}
@@ -39,11 +42,13 @@ export function ProvisioningTokens({
 }
 
 function TokenPanel({
+  onConfiguration,
   organizationId,
   canMint,
   paused,
   timeZone,
 }: {
+  onConfiguration?: ((configured: boolean | undefined) => void) | undefined
   organizationId: string
   canMint: boolean
   paused: boolean
@@ -78,6 +83,11 @@ function TokenPanel({
     [organizationId, after],
   )
   const [tokens, reload] = useLoad(load)
+  useEffect(() => {
+    onConfiguration?.(
+      tokens.status === 'ready' ? tokens.data.tokens.length > 0 || !!tokens.data.after : undefined,
+    )
+  }, [tokens, onConfiguration])
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     if (tokens.status !== 'ready') return

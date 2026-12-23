@@ -75,7 +75,10 @@ describe.each(['en', 'zh-CN'] as const)('admin consistency in %s', (language) =>
     )
     expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull()
     await pending.answer(json(200, ME))
-    await screen.findByRole('heading', { name: language === 'en' ? 'Settings' : '设置', level: 1 })
+    await screen.findByRole('heading', {
+      name: language === 'en' ? 'Personal settings' : '个人设置',
+      level: 1,
+    })
     expect(screen.queryByRole('main')?.closest('[aria-busy="true"]')).toBeNull()
   })
 

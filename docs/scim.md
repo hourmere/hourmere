@@ -436,7 +436,7 @@ checks live admission blockers under the organization lock. A newer ordinary inv
 can clear local removal. SCIM suspension and local suspension each require clearance by
 the authority that recorded them. SSO JIT uses the same blockers for the proven mailbox.
 
-With SCIM provisioning enabled, **Settings → Team members** labels directory-managed
+With SCIM provisioning enabled, **Team members** labels directory-managed
 memberships and shows any active directory suspension, local suspension or local removal.
 Owners and admins can see these labels for the requested team rows. Other members can see
 them on their own row. A directory-suspended member cannot be promoted to admin until the
@@ -788,7 +788,7 @@ existing protocol completion POSTs are the only S6b completion paths.
 
 #### Directory claim controls
 
-When SCIM and the claim protocol are enabled, switch to the team and open **Settings → Directory claims**.
+When SCIM and the claim protocol are enabled, switch to the team and open **Team settings → Enterprise sign-in and provisioning → Directory claims**.
 An owner with an existing SCIM connection can choose an enabled provider with current domain
 verification under **SSO connection**, or choose
 **No SSO connection selected** to clear it. Select **Save binding** and complete the
@@ -796,11 +796,11 @@ fresh verification in the same browser. An administrator can view the binding an
 claim status. Only an owner can change the binding or choose **Renew claim** for an
 eligible expired entry. Renewal requires separate fresh verification and gives the
 same User a new 48-hour claim. Ask the member to start the attachment again after
-renewal. Review invitations and membership in their existing team settings sections.
+renewal. Review invitations and membership in **Team members**.
 Select an OIDC provider when OIDC is enabled or a SAML provider when SAML is enabled.
 
 Members first sign in through an independent Hourmere method and switch to the
-intended team. Under **Settings → Your team sign-in**, choose **Attach directory account**.
+intended team. Under **Team settings → Enterprise sign-in and provisioning → Your team sign-in**, choose **Attach directory account**.
 The control is hidden if the member already has a live directory attachment or sign-in
 link to the bound provider.
 Use the directory User ID supplied by the owner, or leave it blank to use the verified
@@ -811,14 +811,14 @@ membership, including suspension or removal. An unavailable attachment returns a
 refusal. The original SAML browser sees this consent on the SAML completion page.
 If the sign-in source is unknown, start a new independent session before trying again.
 
-SCIM 和认领所用协议均启用时，切换到目标团队，打开**设置 → 目录认领**。若团队已有 SCIM 连接，
+SCIM 和认领所用协议均启用时，切换到目标团队，打开**团队设置 → 企业登录与预配 → 目录认领**。若团队已有 SCIM 连接，
 团队所有者可以选择已启用且域名验证有效的提供方，或选择**未选择单点登录连接**来清除绑定。选择**保存绑定**，
 然后在同一浏览器中重新验证身份。管理员可以查看绑定和认领状态。只有团队所有者可以修改绑定，
 或为符合条件的过期条目选择**续期认领**。每次续期都需要单独验证身份，并为同一目录用户创建有效期
-为 48 小时的新认领。续期后请成员重新开始关联。团队邀请和成员信息仍可在原有设置中查看。
+为 48 小时的新认领。续期后请成员重新开始关联。在**团队成员**中查看团队邀请和成员信息。
 启用 OIDC 时可选择 OIDC 提供方，启用 SAML 时可选择 SAML 提供方。
 
-成员先用独立的 Hourmere 登录方式登录，再切换到目标团队。在**设置 → 你的团队登录方式**中，
+成员先用独立的 Hourmere 登录方式登录，再切换到目标团队。在**团队设置 → 企业登录与预配 → 你的团队登录方式**中，
 选择**关联目录账号**。如果成员已关联有效的目录账号或已有绑定提供方的登录关联，设置中会隐藏此选项。
 请输入团队所有者提供的目录用户 ID，或留空以使用已验证的 Hourmere 邮箱。
 选择**验证并继续**，验证 Hourmere 邮箱，然后前往身份提供方。在原浏览器中核对关联，选择
@@ -1532,7 +1532,7 @@ writes discovered during implementation need their own row and interfaces before
 
 ## Mapping administration
 
-Open **Settings → SCIM team mappings** from the team you administer. Owners and admins
+Open **Team settings → Enterprise sign-in and provisioning → SCIM team mappings** from the team you administer. Owners and admins
 can see that team's live mappings. To link an existing team, the child owner privately
 shares the child Team ID and current link generation with the parent owner. The parent
 owner prepares the request using their team's provisioning connection and the directory's
@@ -1540,7 +1540,7 @@ exact Group `externalId`. The request authorizes the directory to retire the Gro
 detach its managed roster. To unlink, prepare a request from an existing mapping instead.
 
 Share the exact request privately with the other owner's team. Each owner opens and
-reviews it in their own team's Settings and approves it with fresh proof. Both approvals
+reviews it in their own **Team settings** and approves it with fresh proof. Both approvals
 are required even when one person owns both teams. Either approving owner then applies the
 request before both approvals expire. Prepare and approve a fresh request if it expires or
 the selected teams, mapping, Group identifier or generation change.
@@ -1579,7 +1579,7 @@ docker compose exec app node apps/server/src/scim-team-mapping-recovery-cli.ts d
    UUID combination is refused. Check the worker's delivery status after a successful
    command. Owner notices use their saved language with the usual fallback.
 
-普通关联和解除关联可在团队的「设置 → SCIM 团队映射」中办理。关联前，子团队所有者应私下
+普通关联和解除关联可在团队的「团队设置 → 企业登录与预配 → SCIM 团队映射」中办理。关联前，子团队所有者应私下
 提供本团队 ID 和当前关联代次，父团队所有者再用本团队的配置连接及群组 `externalId` 准备
 请求。解除关联时，从已有映射准备请求。双方所有者在各自团队内核对并验证同一份请求，
 然后由任一批准人提交。即使同一人拥有两个团队，也要分别批准。批准过期后，须重新准备请求。

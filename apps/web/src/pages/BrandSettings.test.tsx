@@ -258,7 +258,7 @@ describe('branding settings', () => {
             : json(200, { organizationId: team.organization.id, userId: team.user.id, role }),
         [READ]: () => json(200, BRAND),
       })
-      renderApp(PATHS.settings)
+      renderApp(PATHS.teamSettings)
       const region = await screen.findByRole('region', { name: 'Booking page branding' })
       if (role === 'owner' || role === 'admin')
         await within(region).findByRole('button', { name: 'Manage branding' })

@@ -132,7 +132,7 @@ describe('selected team host member setup', () => {
       expect(other.getByText('Conference accounts need attention')).toBeDefined()
       expect(other.getByText(ASK_MEMBER)).toBeDefined()
       expect(other.getByRole('link', { name: 'Review member setup' }).getAttribute('href')).toBe(
-        '/app/settings#team-members',
+        '/app/team/members#team-members',
       )
       expect(other.queryAllByRole('link')).toHaveLength(1)
       expect(row(PEER.name).innerHTML).not.toContain(privateValue)
@@ -319,7 +319,7 @@ describe('selected team host member setup', () => {
     render(<Editor />)
     await screen.findByText('未设置默认时间表')
     expect(screen.getByRole('link', { name: '查看成员设置' }).getAttribute('href')).toBe(
-      '/app/settings#team-members',
+      '/app/team/members#team-members',
     )
     expect(
       screen.getByText('请该成员检查个人工作时间和日历。只有成员本人可以修改其私人时间表。'),

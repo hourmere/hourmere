@@ -3083,16 +3083,25 @@ h3:lang(zh) {
   }
 }
 
+.enterprise-settings > summary .hint {
+  display: block;
+  margin: 0;
+  font-weight: 400;
+}
+
+.enterprise-settings > summary,
 .event-settings-group > summary {
   cursor: pointer;
   font-weight: 600;
   padding-block: 0.25rem;
 }
 
+.enterprise-settings[open] > summary,
 .event-settings-group[open] > summary {
   margin-bottom: 1rem;
 }
 
+.enterprise-settings > .stack > .panel,
 .event-settings-group > .stack > .panel {
   border: 0;
   box-shadow: none;

@@ -172,7 +172,7 @@ describe.each(['en', 'zh-CN'] as const)('team member identities in %s', (locale)
     const api = server('owner')
     render(contents('owner'))
     await user.click(await screen.findByRole('button', { name: copy[locale].makeAdmin }))
-    const review = screen.getByRole('region', { name: copy[locale].roleReview })
+    const review = screen.getByRole('dialog', { name: copy[locale].roleReview })
     const name = within(review).getByText(NAME, { selector: 'bdi' })
     expect(name.parentElement?.textContent).toBe(copy[locale].roleQuestion)
     expectBreakableEmail(within(review).getByText(PEER_EMAIL), PEER_EMAIL)
@@ -188,7 +188,7 @@ describe.each(['en', 'zh-CN'] as const)('team member identities in %s', (locale)
       const api = server(role)
       render(contents(role))
       await user.click(await screen.findByRole('button', { name: copy[locale].remove }))
-      const review = screen.getByRole('region', { name: copy[locale].removeReview })
+      const review = screen.getByRole('dialog', { name: copy[locale].removeReview })
       expect(within(review).getByText(NAME).getAttribute('dir')).toBe('auto')
       expectBreakableEmail(within(review).getByText(PEER_EMAIL), PEER_EMAIL)
       expect(within(review).queryByText(SELF_EMAIL)).toBeNull()
@@ -225,7 +225,7 @@ it.each(['role', 'remove'] as const)(
     for (const row of memberRows()) {
       expect(row.querySelector('.hint.user-content')).toBeNull()
     }
-    const review = screen.getByRole('region', {
+    const review = screen.getByRole('dialog', {
       name: action === 'role' ? copy.en.roleReview : copy.en.removeReview,
     })
     expect(review.querySelectorAll('p.user-content')).toHaveLength(1)

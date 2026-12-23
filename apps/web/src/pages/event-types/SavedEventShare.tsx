@@ -280,7 +280,7 @@ export function SavedEventShare({
           )}
           {invalidTeamSlug && (
             <li>
-              {t(TEAM_LINK_SLUG_HINT)} <Link to={PATHS.settings}>{t('Settings')}</Link>
+              {t(TEAM_LINK_SLUG_HINT)} <Link to={PATHS.teamSettings}>{t('Team settings')}</Link>
             </li>
           )}
           {invalidHosts && (

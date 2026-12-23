@@ -50,7 +50,7 @@ user IDs, email addresses, hours or calendar details. Location details remain pr
 booking, as on personal pages.
 
 In your team space, owners and admins can edit the name and public address under
-**Settings → Team details**. Teams can share a display name. Changing the name alone keeps
+**Team settings → Team details**. Teams can share a display name. Changing the name alone keeps
 existing URLs. Changing the public address changes links that contain the team slug,
 including public event pages, embeds, team routing links and booking links in already-sent
 waitlist notification emails. Waitlist confirmation and removal links keep working.

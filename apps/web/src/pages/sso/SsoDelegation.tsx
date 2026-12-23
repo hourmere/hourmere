@@ -274,10 +274,10 @@ function DelegationForm({ kind, credentials, reload }: Props) {
             <p role="status">{t('Could not verify your team sign-in settings.')}</p>
           ) : stepUpProviders.length === 0 ? (
             <div className="stack">
-              <p>{t('Link a team sign-in method in Settings before binding a delegation.')}</p>
+              <p>{t('Link a team sign-in method in Team settings before binding a delegation.')}</p>
               <div>
-                <Link className="button" to={PATHS.settings}>
-                  {t('Settings')}
+                <Link className="button" to={`${PATHS.teamSettings}#sso-member-heading`}>
+                  {t('Team settings')}
                 </Link>
               </div>
             </div>

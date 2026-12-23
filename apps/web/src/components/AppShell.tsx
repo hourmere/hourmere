@@ -36,7 +36,9 @@ const PRIMARY_NAV = [
   { to: PATHS.teamBookings, label: 'Team bookings', icon: 'team' },
   { to: PATHS.analytics, label: 'Booking activity', icon: 'activity' },
   { to: PATHS.auditLog, label: 'Audit log', icon: 'audit' },
-  { to: PATHS.settings, label: 'Settings', icon: 'settings' },
+  { to: PATHS.teamMembers, label: 'Team members', icon: 'team' },
+  { to: PATHS.teamSettings, label: 'Team settings', icon: 'settings' },
+  { to: PATHS.settings, label: 'Personal settings', icon: 'settings' },
 ] as const
 
 const INTEGRATION_NAV = [
@@ -54,7 +56,13 @@ const ROUTING_FORM_NAV = {
 
 const WIDE_PAGES: readonly string[] = [...PRIMARY_NAV, ...INTEGRATION_NAV]
   .map(({ to }) => to)
-  .filter((to) => to !== PATHS.settings && to !== PATHS.workflows)
+  .filter(
+    (to) =>
+      to !== PATHS.settings &&
+      to !== PATHS.teamSettings &&
+      to !== PATHS.teamMembers &&
+      to !== PATHS.workflows,
+  )
 
 export type AppShellContext = {
   publicUrl?: string | undefined
@@ -68,6 +76,7 @@ export type AppShellContext = {
    */
   ssoStored: boolean | undefined
   showSsoSettings: boolean
+  enterpriseDiscoveryReady?: boolean
   scimResourcesEnabled: boolean
   customRolesAvailable?: boolean
   customDomainsEnabled?: boolean
@@ -374,6 +383,13 @@ function Shell() {
                 {(showRoutingForms ? [...PRIMARY_NAV, ROUTING_FORM_NAV] : PRIMARY_NAV)
                   .filter(({ to }) => {
                     if (to === PATHS.teamBookings) return managesTeam
+                    if (to === PATHS.teamMembers)
+                      return (
+                        !me.organization.personal &&
+                        teamAccess.status === 'ready' &&
+                        !!teamAccess.roles
+                      )
+                    if (to === PATHS.teamSettings) return !me.organization.personal
                     if (to === PATHS.meetingPolls) return showMeetingPolls
                     if (to === PATHS.workflows) return showWorkflows
                     if (to === PATHS.auditLog) return showAuditLog
@@ -407,7 +423,7 @@ function Shell() {
                   'Your team permissions changed. Verify your identity to use your current access in this browser.',
                 )}
               </p>
-              <Link to={`${PATHS.settings}#team-access-renewal-heading`}>
+              <Link to={`${PATHS.teamMembers}#team-access-renewal-heading`}>
                 {t('Renew team access')}
               </Link>
             </div>
@@ -437,6 +453,10 @@ function Shell() {
                   customRoleRenewalAvailable:
                     instance.status === 'ready' &&
                     instance.data?.customRoleRenewalAvailable === true,
+                  enterpriseDiscoveryReady:
+                    instance.status === 'ready' &&
+                    typeof instance.data?.ssoOidcEnabled === 'boolean' &&
+                    typeof instance.data?.ssoSamlEnabled === 'boolean',
                   scimResourcesEnabled:
                     instance.status === 'ready' && instance.data?.scimResourcesEnabled === true,
                   accountDeletionEnabled:

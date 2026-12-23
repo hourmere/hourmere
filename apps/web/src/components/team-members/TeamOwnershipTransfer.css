@@ -12,7 +12,7 @@
   margin-block: var(--space-4);
 }
 
-.team-ownership-transfer h3,
+.team-ownership-transfer h2,
 .team-ownership-transfer .form-actions:last-child {
   margin-block: 0;
 }
@@ -24,6 +24,6 @@
   min-width: 0;
 }
 
-.team-ownership-transfer-review h4 {
+.team-ownership-transfer-review h3 {
   margin-block-end: var(--space-2);
 }

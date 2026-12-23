@@ -134,7 +134,7 @@ describe('MCP connection approval', () => {
     })
     renderApp(`/oauth/consent?${query}#intent=${intentId}`)
     await screen.findByText(
-      'Renew your browser’s team access in Settings before issuing a new credential.',
+      'Renew your browser’s team access in Team members before issuing a new credential.',
     )
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Allow access' }).disabled).toBe(
       true,

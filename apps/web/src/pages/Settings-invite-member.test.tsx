@@ -117,7 +117,7 @@ describe('inviting a team member in settings', () => {
         return json(403, { error: 'entitlement_denied', key: 'team.members' })
       },
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const { invitationForm, emailInput } = await fillAndSubmit()
     expect(await within(invitationForm).findByText(/Invitations require an open seat/)).toBeTruthy()
     expect(within(invitationForm).getByText(/Pending team invitations.*3/)).toBeTruthy()
@@ -141,7 +141,7 @@ describe('inviting a team member in settings', () => {
         },
         role,
       )
-      renderApp(PATHS.settings)
+      renderApp(PATHS.teamMembers)
       const invitationForm = await form()
       expect(
         within(invitationForm).getByText('Invitations always use the member role.'),
@@ -197,7 +197,7 @@ describe('inviting a team member in settings', () => {
         })
       },
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const pending = await screen.findByRole('region', { name: 'Pending invitations' })
     await user.click(await within(pending).findByRole('button', { name: 'Next invitations page' }))
     await within(pending).findByText('Waiting to send')
@@ -229,7 +229,7 @@ describe('inviting a team member in settings', () => {
             delivery: { ...QUEUED_INVITATION.delivery, state },
           }),
       })
-      renderApp(PATHS.settings)
+      renderApp(PATHS.teamMembers)
       const { invitationForm, emailInput } = await fillAndSubmit()
       expect(
         await within(invitationForm).findByText(
@@ -268,7 +268,7 @@ describe('inviting a team member in settings', () => {
           }),
         [DETAIL_ROUTE]: () => json(200, { ...INVITATION, generation: 2, resendAllowed: false }),
       })
-      renderApp(PATHS.settings)
+      renderApp(PATHS.teamMembers)
       const { user, invitationForm, emailInput } = await fillAndSubmit()
       await within(invitationForm).findByText(
         'An invitation already exists. Review its mail submission status below.',
@@ -328,7 +328,7 @@ describe('inviting a team member in settings', () => {
         return json(200, { data: [{ ...INVITATION, resendAllowed: true }], nextCursor: null })
       },
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const { user, emailInput } = await fillAndSubmit()
     const pending = await screen.findByRole('region', { name: 'Pending invitations' })
     await within(pending).findByRole('button', { name: 'Resend invitation' })
@@ -369,7 +369,7 @@ describe('inviting a team member in settings', () => {
         [INVITE_ROUTE]: () => json(200, { ...QUEUED_INVITATION, existing }),
         [PENDING_ROUTE]: () => json(200, { data: [INVITATION], nextCursor: null }),
       })
-      renderApp(PATHS.settings)
+      renderApp(PATHS.teamMembers)
       const invitationForm = await form()
       const user = userEvent.setup()
       const emailInput = within(invitationForm).getByRole('textbox', { name: 'Email' })
@@ -400,7 +400,7 @@ describe('inviting a team member in settings', () => {
           })
         },
       })
-      renderApp(PATHS.settings)
+      renderApp(PATHS.teamMembers)
       await fillAndSubmit()
       const pending = await screen.findByRole('region', { name: 'Pending invitations' })
       await within(pending).findByText('The invitation changed. Reload before trying again.')
@@ -421,7 +421,7 @@ describe('inviting a team member in settings', () => {
         return json(200, { data: [{ ...INVITATION, resendAllowed: true }], nextCursor: null })
       },
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const { user } = await fillAndSubmit()
     const pending = await screen.findByRole('region', { name: 'Pending invitations' })
     expect((await within(pending).findByRole('alert')).textContent).toContain(
@@ -445,7 +445,7 @@ describe('inviting a team member in settings', () => {
           nextCursor: null,
         }),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const { user, invitationForm } = await fillAndSubmit()
     const existing = await within(invitationForm).findByText(
       'An invitation already exists. Review its mail submission status below.',
@@ -504,7 +504,7 @@ describe('inviting a team member in settings', () => {
           nextCursor: null,
         }),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const { user, invitationForm } = await fillAndSubmit()
     await within(invitationForm).findByText(
       'An invitation already exists. Review its mail submission status below.',
@@ -526,7 +526,7 @@ describe('inviting a team member in settings', () => {
       [PENDING_ROUTE]: () =>
         json(200, { data: [{ ...INVITATION, resendAllowed: true }], nextCursor: null }),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const { user, invitationForm } = await fillAndSubmit()
     await within(invitationForm).findByText(
       'An invitation already exists. Review its mail submission status below.',
@@ -546,7 +546,7 @@ describe('inviting a team member in settings', () => {
       [PENDING_ROUTE]: () =>
         json(200, { data: [{ ...INVITATION, resendAllowed: true }], nextCursor: null }),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const invitationForm = await screen.findByRole('region', { name: '邀请成员' })
     const user = userEvent.setup()
     await user.type(within(invitationForm).getByRole('textbox', { name: '邮箱' }), EMAIL)
@@ -585,7 +585,7 @@ describe('inviting a team member in settings', () => {
     },
   ])('explains $code and retains the email draft on failure', async ({ status, code, message }) => {
     const api = server({ [INVITE_ROUTE]: () => json(status, { code }) })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const { invitationForm, emailInput } = await fillAndSubmit()
     expect((await within(invitationForm).findByRole('alert')).textContent).toMatch(message)
     expect(emailInput.value).toBe(EMAIL)
@@ -607,7 +607,7 @@ describe('inviting a team member in settings', () => {
           return response
         },
       })
-      renderApp(PATHS.settings)
+      renderApp(PATHS.teamMembers)
       const { invitationForm, emailInput } = await fillAndSubmit()
       const message = (await within(invitationForm).findByRole('alert')).textContent
       expect(message).toMatch(/limited|too many|wait/i)
@@ -619,7 +619,7 @@ describe('inviting a team member in settings', () => {
 
   it('explains rate limiting when no retry time is available', async () => {
     server({ [INVITE_ROUTE]: () => json(429, { code: 'INVITATION_RATE_LIMITED' }) })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const { invitationForm, emailInput } = await fillAndSubmit()
     expect((await within(invitationForm).findByRole('alert')).textContent).toMatch(
       /limited|wait|too many/i,
@@ -629,7 +629,7 @@ describe('inviting a team member in settings', () => {
 
   it('rejects invalid email locally and retains it for correction', async () => {
     const api = server()
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const { invitationForm, emailInput } = await fillAndSubmit('invalid-address')
     expect((await within(invitationForm).findByRole('alert')).textContent).toMatch(
       /valid.*email|email.*valid/i,
@@ -646,7 +646,7 @@ describe('inviting a team member in settings', () => {
         return json(200, QUEUED_INVITATION)
       },
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const { user, invitationForm, emailInput } = await fillAndSubmit()
     expect((await within(invitationForm).findByRole('alert')).textContent).toMatch(
       /connection|reach/i,
@@ -662,7 +662,7 @@ describe('inviting a team member in settings', () => {
   it('submits by keyboard and blocks a second request while queueing', async () => {
     const response = later()
     const api = server({ [INVITE_ROUTE]: () => response.response })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const user = userEvent.setup()
     const invitationForm = await form()
     const emailInput = within(invitationForm).getByRole('textbox', { name: 'Email' })
@@ -684,9 +684,8 @@ describe('inviting a team member in settings', () => {
     ['owner,', 'Owner,'],
   ])('does not show the form for role %s', async (role, roleLabel) => {
     const api = server({}, role)
-    renderApp(PATHS.settings)
-    const account = await screen.findByRole('region', { name: 'Account' })
-    await within(account).findByText(roleLabel)
+    renderApp(PATHS.teamMembers)
+    await screen.findByText(roleLabel, { selector: 'dd' })
     const members = await screen.findByRole('region', { name: 'Team members' })
     await within(members).findByText('No team members found.')
     expect(screen.queryByRole('region', { name: 'Invite member' })).toBeNull()
@@ -697,7 +696,7 @@ describe('inviting a team member in settings', () => {
 
   it('shows the server refusal when permissions were removed after the form opened', async () => {
     server({ [INVITE_ROUTE]: () => json(403, { code: 'TEAM_MANAGEMENT_ACCESS_DENIED' }) })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const { invitationForm, emailInput } = await fillAndSubmit()
     expect((await within(invitationForm).findByRole('alert')).textContent).toMatch(
       /permission|access/i,
@@ -709,7 +708,7 @@ describe('inviting a team member in settings', () => {
     const api = server({
       [INVITE_ROUTE]: () => json(409, { code: 'ORGANIZATION_CONTEXT_CHANGED' }),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const { invitationForm, emailInput } = await fillAndSubmit()
     expect((await within(invitationForm).findByRole('alert')).textContent).toContain(
       'Your team context changed. Reload before making changes.',
@@ -762,7 +761,7 @@ describe('inviting a team member in settings', () => {
 
   it('states the restricted sign-up policy without promising registration', async () => {
     server()
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const invitationForm = await form()
     expect(invitationForm.textContent).toMatch(/closed|restricted/i)
     expect(invitationForm.textContent).toMatch(
@@ -777,7 +776,7 @@ describe('inviting a team member in settings', () => {
   it('localizes the invitation form and queued confirmation in Simplified Chinese', async () => {
     chooseLanguage('zh-CN')
     server()
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     const invitationForm = await screen.findByRole('region', { name: '邀请成员' })
     expect(within(invitationForm).getByText(/角色.*成员/)).toBeDefined()
     expect(invitationForm.textContent).toContain(
@@ -809,7 +808,7 @@ describe('inviting a team member in settings', () => {
         [INVITE_ROUTE]: () =>
           json(status, { code, ...(status === 429 && { retryAfterSeconds: 125 }) }),
       })
-      renderApp(PATHS.settings)
+      renderApp(PATHS.teamMembers)
       const invitationForm = await screen.findByRole('region', { name: '邀请成员' })
       const user = userEvent.setup()
       const emailInput = within(invitationForm).getByRole('textbox', {

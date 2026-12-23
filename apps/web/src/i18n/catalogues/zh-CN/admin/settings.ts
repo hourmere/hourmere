@@ -205,4 +205,11 @@ export const settings = {
   // Booking domain challenge quota
   'Too many requests. Try again later. Each space can request up to five TXT proofs per 24 hours.':
     '请求过多，请稍后再试。每个空间每 24 小时最多可申请 5 次 TXT 验证值。',
+  // Settings navigation and enterprise disclosure
+  'Personal settings': '个人设置',
+  'Team settings': '团队设置',
+  'Enterprise sign-in and provisioning': '企业登录与预配',
+  Configured: '已配置',
+  'Not configured': '未配置',
+  'Review configuration': '查看配置',
 } as const

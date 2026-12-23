@@ -124,7 +124,8 @@ an explicit Pro or Team grant. Clearing the plan or losing the grant retires the
 ### Website embed controls
 
 An assigned Cloud space starts with no approved parents. A verified owner or admin
-replaces the list in **Settings → Booking embeds**, or sends a same-origin session
+replaces the list under **Booking embeds** in **Personal settings** or **Team settings**,
+or sends a same-origin session
 `PUT /api/v1/organizations/{organizationId}/embed-origins` with
 `X-Expected-Organization-Id` and `{"origins":["https://www.example.com"]}`.
 Use `{"origins":[]}` to stop embedding. API keys, MCP and the CLI cannot manage it.
@@ -145,7 +146,7 @@ unassigned spaces ignore stored entries and have no organization editor.
 迁移后用服务端的可信环境执行上面的命令。仅在云端环境设置
 `HOURMERE_DEPLOYMENT=cloud`，默认按自托管处理。云端命令和服务使用相同的[部署配置](cloud-deployment.md)。
 新空间创建时会写入 `CLOUD_DEFAULT_PLAN` 指定的套餐，已有空间需在开放访问前逐一补齐。
-已分配套餐的空间在“设置”中管理嵌入来源。初始列表为空，禁止所有嵌入。只允许实例和运维策略均认可的来源。
+已分配套餐的空间在**个人设置**或**团队设置**中管理嵌入来源。初始列表为空，禁止所有嵌入。只允许实例和运维策略均认可的来源。
 清除套餐后恢复实例列表，保留已保存的空间列表。
 云端请求和后台任务按资源所属组织执行策略。云端禁用跟进邮件的主持人备注。自定义工作流邮件默认关闭，
 仅获准试点且拥有相应权益的 Pro 和 Team 空间可编辑及预览仅发给预约者的文案，发送时另行检查。

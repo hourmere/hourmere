@@ -227,7 +227,7 @@ function Blockers({
               {current && access.status === 'ready' && access.role === 'owner' && (
                 <div className="form-actions">
                   {transfer && (
-                    <Link to={`${PATHS.settings}#team-members`}>{t('Transfer ownership')}</Link>
+                    <Link to={`${PATHS.teamMembers}#team-members`}>{t('Transfer ownership')}</Link>
                   )}
                   <Link to={PATHS.deleteTeam}>{t('Delete team')}</Link>
                 </div>

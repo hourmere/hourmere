@@ -170,4 +170,11 @@ export const settings = {
     'Le nom d’hôte est peut-être réservé ou le domaine a changé. Consultez l’état actuel avant de réessayer.',
   'Could not confirm the change. Refresh the status before trying again.':
     'Impossible de confirmer la modification. Actualisez l’état avant de réessayer.',
+  // Settings navigation and enterprise disclosure
+  'Personal settings': 'Paramètres personnels',
+  'Team settings': 'Paramètres de l’équipe',
+  'Enterprise sign-in and provisioning': 'Connexion et provisionnement d’entreprise',
+  Configured: 'Configuré',
+  'Not configured': 'Non configuré',
+  'Review configuration': 'Vérifier la configuration',
 } as const

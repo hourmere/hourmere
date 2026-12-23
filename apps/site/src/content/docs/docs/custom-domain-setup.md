@@ -16,7 +16,7 @@ need [operator enablement](/docs/self-hosting#custom-booking-domains) and no pai
 ## Connect a subdomain
 
 1. Sign in on the main site with a verified account. Select the space that owns
-   the event and open **Settings → Custom booking domain**. The personal owner
+   the event and open **Custom booking domain** under **Personal settings** or **Team settings**. The personal owner
    or a team owner or admin can manage one name per space. Complete team single
    sign-on if required.
 2. Enter a previously unused public subdomain in **Booking hostname**. Replace
@@ -116,7 +116,7 @@ fresh proof, even after an upgrade.
 
 ### 连接子域名
 
-1. 用已验证的账号登录主站，切换到活动所属的空间，打开**设置 → 自定义预约域名**。
+1. 用已验证的账号登录主站，切换到活动所属的空间，在**个人设置**或**团队设置**中打开**自定义预约域名**。
    每个空间限一个域名。个人空间由所有者管理，团队空间由所有者或管理员管理。
    团队要求单点登录时，请先完成认证。
 2. 在**预约主机名**中填写自己控制、从未使用过的公网子域名。请将示例换成你的域名，

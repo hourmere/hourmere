@@ -27,7 +27,7 @@ for (const locale of ['en', 'zh-CN'] as const) {
       width: testInfo.project.name === 'mobile' ? 320 : 1280,
       height: 1000,
     })
-    await page.goto(`${app.url}/app/settings`)
+    await page.goto(`${app.url}/app/team/members`)
     const members = page.getByRole('region', { name: /^(Team members|团队成员)$/ })
     const row = members.getByRole('listitem').filter({ hasText: 'Second Required Host' })
     const ownerRow = members.getByRole('listitem').filter({ hasText: 'Fixture Host' })
@@ -42,8 +42,9 @@ for (const locale of ['en', 'zh-CN'] as const) {
     const promote = row.getByRole('button', { name: /^(Make admin|设为管理员)[:：]/ })
     await promote.focus()
     await page.keyboard.press('Enter')
-    const review = row.getByRole('region', { name: /^(Change team role|更改团队角色)$/ })
+    const review = row.getByRole('dialog', { name: /^(Change team role|更改团队角色)$/ })
     await expect(review.getByRole('heading')).toBeFocused()
+    await expect(review.getByRole('heading')).toBeInViewport()
     await expect(review).toContainText('Second Required Host')
     await auditRoles(page)
     await page.keyboard.press('Escape')

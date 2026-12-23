@@ -173,7 +173,10 @@ for (const deployment of ['cloud', 'self-hosted'] as const) {
       await expect(page.locator('html')).toHaveCSS('color-scheme', colorScheme)
       await link(page, text.account).press('Enter')
       await expect(page.getByText(text.accepted)).toBeVisible()
-      await expect(link(page, text.transfer)).toHaveAttribute('href', /settings#team-members$/)
+      await expect(link(page, text.transfer)).toHaveAttribute(
+        'href',
+        '/app/team/members#team-members',
+      )
       await expect(button(page, text.sendAccount)).toHaveCount(0)
       await audit(page)
       await page
@@ -277,6 +280,9 @@ test.describe('default configuration', () => {
   test('deletion and recovery entry points are hidden', async ({ page, deletion }) => {
     await deletion.signIn('owner')
     await page.goto(`${deletion.url}/app/settings`)
+    await expect(page.getByRole('region', { name: /^(Account|账号)$/ })).toBeVisible()
+    await expect(page.locator('a[href*="/delete-"],a[href*="/deletion/"]')).toHaveCount(0)
+    await page.goto(`${deletion.url}/app/team/members`)
     await expect(page.getByRole('region', { name: /^(Team members|团队成员)$/ })).toBeVisible()
     await expect(page.locator('a[href*="/delete-"],a[href*="/deletion/"]')).toHaveCount(0)
     await page.context().clearCookies()

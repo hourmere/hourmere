@@ -14,6 +14,7 @@ import {
   signOut,
   startMemberLink,
   submitKeycloakLogin,
+  viewLinkedAccount,
 } from '../keycloak/browser.ts'
 import { expect, test } from '../keycloak/fixture.ts'
 
@@ -58,7 +59,7 @@ test.describe('with the default SAML setting', () => {
     const completion = await completeSamlCeremony(page, app, 'Link account')
     expect(completion.status()).toBe(303)
     expect((await completion.headerValue('location')) === '/app/settings').toBe(true)
-    await expect(button(page, 'Unlink account (Fixture Keycloak)')).toBeVisible()
+    await viewLinkedAccount(page)
     expect(await app.account(email)).toEqual({ ...before, linkedSubjects: [subject] })
 
     await signOut(page, app)

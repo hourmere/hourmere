@@ -181,7 +181,7 @@ function settings({
     'POST /api/auth/sso/mailbox-proof/send': () => json(200, { status: 'queued' }),
     'POST /api/auth/sso/mailbox-proof/consume': () => json(200, { status: 'proven' }),
   })
-  renderApp(PATHS.settings)
+  renderApp(PATHS.teamMembers)
   return {
     ...requests,
     user: userEvent.setup(),
@@ -195,9 +195,8 @@ function settings({
 describe('custom roles in team settings', () => {
   it('hides role management while hard-off and sends no feature request', async () => {
     const requests = settings({ available: false })
-    const account = within(await screen.findByRole('region', { name: 'Account' }))
-    await account.findByText('Your role')
-    await account.findByText('Owner')
+    await screen.findByText('Your role')
+    await screen.findByText('Owner', { selector: 'dd' })
     expect(screen.queryByRole('region', { name: 'Roles and permissions' })).toBeNull()
     expect(requests.to(`GET ${modePath}`)).toHaveLength(0)
     expect(requests.to(`GET ${permissionsPath}`)).toHaveLength(0)

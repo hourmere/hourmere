@@ -1,4 +1,5 @@
 import { type Response, request } from '@playwright/test'
+import { openAdminNavigation } from '../admin-menu.ts'
 import { expect, fillInvitee, pickSlot, test } from '../fixtures.ts'
 
 function isTeamUpdate(response: Response) {
@@ -37,7 +38,7 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
     }, async ({ page, app }) => {
       const oldLink = app.url + app.teamPath
       const newLink = `${app.url}/team/research-team/call`
-      const settings = `${app.url}/app/settings`
+      const settings = `${app.url}/app/team/settings`
       const event = page.getByRole('heading', { name: 'Team fixture call', exact: true })
       const details = page.getByRole('region', { name: labels.details, exact: true })
       const name = details.getByRole('textbox', { name: labels.name, exact: true })
@@ -80,7 +81,17 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
       }
 
       await app.auditSignIn(true, locale, 'team')
-      await page.goto(settings)
+      await page.goto(`${app.url}/app/settings`)
+      await expect(
+        page.getByRole('heading', { name: chinese ? '个人设置' : 'Personal settings', level: 1 }),
+      ).toBeVisible()
+      await expect(details).toHaveCount(0)
+      await openAdminNavigation(page)
+      await page
+        .getByRole('link', { name: chinese ? '团队设置' : 'Team settings', exact: true })
+        .press('Enter')
+      await expect(page).toHaveURL(settings)
+      await expect(page.locator('#profile-heading')).toHaveCount(0)
       await name.fill('Renamed research team')
       await expect(notice).toHaveCount(0)
       await save.click()
@@ -149,11 +160,14 @@ test('members and other teams have no editor for the target team', async ({ page
   await page.goto(`${app.url}/app/settings`)
   await expect(account).toContainText('FixtureTeam')
   await expect(account.getByText('Member', { exact: true })).toBeVisible()
+  await openAdminNavigation(page)
+  await page.getByRole('link', { name: 'Team settings', exact: true }).press('Enter')
+  await expect(page.getByRole('heading', { name: 'Team settings', level: 1 })).toBeVisible()
   await expect(details).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Save team details', exact: true })).toHaveCount(0)
 
   await app.authorizeTeamSession('other-team')
-  await page.goto(`${app.url}/app/settings`)
+  await page.goto(`${app.url}/app/team/settings`)
   await expect(details.getByRole('textbox', { name: 'Team public address' })).toHaveValue(
     'other-fixture-team',
   )
@@ -170,7 +184,7 @@ for (const state of ['revoked', 'expired'] as const) {
     app,
   }) => {
     const session = await app.authorizeTeamSession()
-    const settings = `${app.url}/app/settings`
+    const settings = `${app.url}/app/team/settings`
     await page.goto(settings)
     const details = page.getByRole('region', { name: 'Team details', exact: true })
     const name = details.getByRole('textbox', { name: 'Team name', exact: true })

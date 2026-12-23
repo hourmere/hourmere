@@ -255,7 +255,7 @@ async function mockRecovery(page: Page, app: FixtureApp, id: SsoRecoveryAuditPag
 
   for (const [path, handler] of mocks) await page.route(app.url + path, handler)
   return {
-    path: nomination || acceptance ? PATHS.settings : PATHS.ssoRecovery,
+    path: nomination ? PATHS.teamMembers : acceptance ? PATHS.teamSettings : PATHS.ssoRecovery,
     fragment: acceptance
       ? new URLSearchParams({
           ssoRecoveryEnrollment: enrollmentId,

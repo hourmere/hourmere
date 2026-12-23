@@ -65,7 +65,7 @@ test('reads retained webhook delivery states, recovers a cursor, and switches en
   )
 
   try {
-    await page.goto(app.url + PATHS.settings)
+    await page.goto(app.url + (space === 'team' ? PATHS.teamSettings : PATHS.settings))
     const main = page.getByRole('main')
     const button = (name: string) => main.getByRole('button', { name, exact: true })
     const opener = (id: string) =>

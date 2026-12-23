@@ -67,7 +67,7 @@ describe('interface catalogue scope', () => {
       chooseLanguage('de')
       fakeApi({ ...signedIn, ...profile({ ...PROFILE, locale: 'de-AT' }) })
       renderApp(path)
-      await screen.findByRole('heading', { name: 'Settings' })
+      await screen.findByRole('heading', { name: 'Personal settings' })
       await openAccountMenu(userEvent)
       const picker = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Interface language' })
       await waitFor(() => expect(picker.value).toBe('en'))

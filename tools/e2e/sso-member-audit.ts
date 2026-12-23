@@ -228,7 +228,7 @@ export async function openSsoMemberAuditPage(
   const catalog = locale === 'zh-CN' ? chineseCopy : englishCopy
   const copy = (key: CopyKey) => catalog[key]
   const path = isSsoMemberSettingsAuditPage(id)
-    ? PATHS.settings
+    ? PATHS.teamSettings
     : id === 'sso-sign-in'
       ? PATHS.signIn
       : PATHS.mailboxProof

@@ -30,7 +30,7 @@ handle keep working until the owner renames it. Team slugs live under `/team/` a
 keep the name `route`.
 
 Coordinate the rename with the owner. Have them choose an available **Handle** in
-**Settings** under **Profile** and select **Save profile**. Update shared personal
+**Personal settings → Profile** and select **Save profile**. Update shared personal
 booking links and embeds to use the new handle. Restart the server and check
 `routingFormsEnabled` again. New personal handles cannot use `route`.
 

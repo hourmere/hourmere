@@ -124,7 +124,7 @@ describe('team role management in settings', () => {
     const managed = 'Managed by your identity provider'
     const guidance =
       'Restore this membership in your identity provider before making this member an admin.'
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     await screen.findByText('Checking member configuration…')
     expect(screen.queryByText(managed)).toBeNull()
     expect(screen.queryByText('No default schedule')).toBeNull()
@@ -210,7 +210,7 @@ describe('team role management in settings', () => {
     render(contents())
     await openRole(user)
     expect(
-      within(screen.getByRole('region', { name: 'Change team role' })).getByText('Team member', {
+      within(screen.getByRole('dialog', { name: 'Change team role' })).getByText('Team member', {
         selector: 'bdi',
       }).parentElement?.textContent,
     ).toBe('Change Team member from Member to Admin?')
@@ -257,7 +257,7 @@ describe('team role management in settings', () => {
     render(contents())
     await user.click(await screen.findByRole('button', { name: 'Make member: Team admin' }))
     expect(
-      within(await screen.findByRole('region', { name: 'Change team role' })).getByText(
+      within(await screen.findByRole('dialog', { name: 'Change team role' })).getByText(
         'Team admin',
         {
           selector: 'bdi',
@@ -350,7 +350,9 @@ describe('team role management in settings', () => {
       const trigger = await screen.findByRole('button', { name: 'Make admin: Team member' })
       trigger.focus()
       await user.keyboard('{Enter}')
-      const heading = await screen.findByRole('heading', { name: 'Change team role' })
+      const dialog = await screen.findByRole('dialog', { name: 'Change team role' })
+      expect(dialog.hasAttribute('open')).toBe(true)
+      const heading = within(dialog).getByRole('heading', { name: 'Change team role', level: 2 })
       await waitFor(() => expect(document.activeElement).toBe(heading))
       if (method === 'Escape') await user.keyboard('{Escape}')
       else await user.click(screen.getByRole('button', { name: 'Cancel' }))
@@ -598,11 +600,11 @@ describe('team role management in settings', () => {
         'GET /api/auth/organization/get-active-member': () => json(200, self),
         [ROLE_ROUTE]: () => json(status, { code }),
       })
-      renderApp(PATHS.settings)
+      renderApp(PATHS.teamMembers)
       await screen.findByRole('button', { name: 'Make admin: Team member' })
       await selectAdminLanguage(user, 'zh-CN')
       await user.click(await screen.findByRole('button', { name: /设为管理员.*Team member/ }))
-      const review = within(screen.getByRole('region', { name: '更改团队角色' }))
+      const review = within(screen.getByRole('dialog', { name: '更改团队角色' }))
       expect(review.getByText('Team member', { selector: 'bdi' }).parentElement?.textContent).toBe(
         '将 Team member 从成员改为管理员？',
       )

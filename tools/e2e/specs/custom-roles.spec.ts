@@ -135,7 +135,7 @@ test('custom Member actions disappear when the same browser becomes an unrenewed
     page.waitForResponse(
       (response) => response.url() === permissionsUrl && response.request().method() === 'GET',
     ),
-    page.goto(roles.url + PATHS.settings, { waitUntil: 'commit' }).then((settings) => {
+    page.goto(roles.url + PATHS.teamMembers, { waitUntil: 'commit' }).then((settings) => {
       expect(settings?.status(), 'Settings document').toBe(200)
     }),
   ])
@@ -247,7 +247,7 @@ for (const locale of ['en', 'zh-CN'] as const) {
     roles,
   }) => {
     const copy = locale === 'zh-CN' ? chinese : english
-    const settings = `${roles.url}/app/settings`
+    const settings = `${roles.url}/app/team/members`
     const root = `${roles.url}/api/v1/teams/${roles.teamId}`
     const ownerProof = page.getByRole('region', {
       name: /^(Confirm your identity before changing team roles\.|更改团队角色前，请先验证身份。)$/u,
@@ -352,6 +352,7 @@ for (const locale of ['en', 'zh-CN'] as const) {
       page.getByRole('region', { name: wordings.accepted }).getByText(wordings.brandingRead),
     ).toBeVisible()
     expect((await page.request.get(`${roles.url}/api/v1/branding`)).status()).toBe(200)
+    await page.goto(roles.url + PATHS.teamSettings)
     const branding = page.getByRole('region', {
       name: /^(Booking page branding|预约页面品牌设置)$/u,
     })

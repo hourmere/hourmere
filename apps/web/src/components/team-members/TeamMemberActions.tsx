@@ -17,6 +17,7 @@ import { useI18n } from '../../i18n/runtime.tsx'
 import { bookingPath, eventTypePath, PATHS } from '../../paths.ts'
 import { BreakableText } from '../BreakableText.tsx'
 import { DepartureHandoffRunForBooking } from './DepartureHandoffRun.tsx'
+import { MemberReviewDialog } from './MemberReviewDialog.tsx'
 import './TeamMemberActions.css'
 
 type Impact = Schemas['MemberDepartureImpact']
@@ -65,6 +66,7 @@ export function RemoveMemberButton({
     <button
       type="button"
       className="button button-small team-member-remove"
+      aria-haspopup="dialog"
       disabled={disabled}
       aria-label={t('Remove member: {0}', {
         '0': member.user.name.trim() || t('Unnamed team member'),
@@ -107,7 +109,6 @@ export function TeamMemberActions({
   const previousOrganization = useRef(organizationId)
   const leaveButton = useRef<HTMLButtonElement>(null)
   const leftFeedback = useRef<HTMLDivElement>(null)
-  const opener = useRef<HTMLElement | null>(null)
   const mode = selectedMember ? 'remove' : leavingOrganization === organizationId ? 'leave' : null
   const memberUserId = selectedMember?.userId ?? currentUserId
 
@@ -128,7 +129,7 @@ export function TeamMemberActions({
     setLeavingOrganization(null)
     onClose()
     queueMicrotask(() => {
-      if (opener.current?.isConnected) opener.current.focus()
+      if (selectedMember && removalOpener?.isConnected) removalOpener.focus()
       else if (leftFeedback.current) leftFeedback.current.focus()
       else leaveButton.current?.focus()
     })
@@ -142,10 +143,8 @@ export function TeamMemberActions({
           type="button"
           className="button button-small"
           disabled={mode !== null || disabled}
-          onClick={() => {
-            opener.current = leaveButton.current
-            setLeavingOrganization(organizationId)
-          }}
+          aria-haspopup="dialog"
+          onClick={() => setLeavingOrganization(organizationId)}
         >
           {t('Leave team')}
         </button>
@@ -165,17 +164,6 @@ export function TeamMemberActions({
           memberEmail={selectedMember?.user.email}
           mode={mode}
           canManage={mayManage(role)}
-          onOpen={() => {
-            if (selectedMember && removalOpener) {
-              opener.current = removalOpener
-              return
-            }
-            if (
-              document.activeElement instanceof HTMLElement &&
-              document.activeElement !== document.body
-            )
-              opener.current = document.activeElement
-          }}
           onClose={close}
           onRemoved={onRemoved}
           onLeft={() => {
@@ -259,7 +247,6 @@ function DepartureReview({
   memberEmail,
   mode,
   canManage,
-  onOpen,
   onClose,
   onRemoved,
   onLeft,
@@ -272,7 +259,6 @@ function DepartureReview({
   memberEmail?: string
   mode: 'leave' | 'remove'
   canManage: boolean
-  onOpen: () => void
   onClose: () => void
   onRemoved: () => void
   onLeft: () => void
@@ -328,12 +314,6 @@ function DepartureReview({
     void loadImpact()
     return () => active.current?.abort()
   }, [loadImpact])
-  // The keyed review owns one opening and captures its opener before taking focus.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: opening focus happens once per review
-  useEffect(() => {
-    onOpen()
-    heading.current?.focus()
-  }, [])
   useEffect(() => {
     if (error || impactError || left || removal || handlingError) feedback.current?.focus()
   }, [error, impactError, left, removal, handlingError])
@@ -467,21 +447,17 @@ function DepartureReview({
   }
 
   return (
-    <section
+    <MemberReviewDialog
       className="team-member-review"
-      aria-labelledby={headingId}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.preventDefault()
-          event.stopPropagation()
-          if (pending !== 'write') close()
-        }
-      }}
+      headingId={headingId}
+      heading={heading}
+      busy={pending === 'write'}
+      onCancel={close}
     >
       <div className="team-member-review-header">
-        <h3 id={headingId} ref={heading} tabIndex={-1}>
+        <h2 id={headingId} ref={heading} tabIndex={-1}>
           {t(mode === 'leave' ? 'Review leaving this team' : 'Remove team member')}
-        </h3>
+        </h2>
         <button
           type="button"
           className="button button-small"
@@ -584,7 +560,7 @@ function DepartureReview({
         <div className="team-member-handling">
           {removal.deactivatedEventTypeIds.length > 0 && (
             <>
-              <h4>{t('Deactivated event types')}</h4>
+              <h3>{t('Deactivated event types')}</h3>
               <p>
                 {t(
                   'Repair the host assignments, then review and reactivate these event types when ready.',
@@ -608,7 +584,7 @@ function DepartureReview({
               </ul>
             </>
           )}
-          <h4>{t('Handling list')}</h4>
+          <h3>{t('Handling list')}</h3>
           <p>{t('Future bookings are kept and still need handling.')}</p>
           {pending === 'handling' && <p role="status">{t('Loading handling list…')}</p>}
           {handling && (
@@ -650,7 +626,7 @@ function DepartureReview({
           )}
         </div>
       )}
-    </section>
+    </MemberReviewDialog>
   )
 }
 
@@ -681,7 +657,7 @@ function ImpactList({
       )}
       {impact.eventTypes.totalCount > 0 && (
         <>
-          <h4>{t('Affected event types')}</h4>
+          <h3>{t('Affected event types')}</h3>
           <p>
             {t(
               mode === 'leave'
@@ -753,7 +729,7 @@ function ImpactList({
       )}
       {impact.bookings.totalCount > 0 && (
         <>
-          <h4>{t('Bookings needing handling')}</h4>
+          <h3>{t('Bookings needing handling')}</h3>
           <BookingList
             bookings={impact.bookings.data}
             canManage={canManage}

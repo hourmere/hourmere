@@ -91,7 +91,7 @@ async function proveMailbox(
   const submit = button(scope, text.continue)
   await expect(submit).toBeDisabled()
   const keyboard = scope.page().keyboard
-  await expect(scope.getByRole('heading', { name: text.proof, level: 4 })).toBeFocused()
+  await expect(scope.getByRole('heading', { name: text.proof, level: 3 })).toBeFocused()
   await keyboard.press('Tab')
   await expect(button(scope, text.sendMail)).toBeFocused()
   await keyboard.press('Enter')
@@ -212,7 +212,7 @@ test('owner and recipient explicitly verify and see ownership change in their ex
     expect(await transfer.roles()).toEqual(originalRoles)
     await auditNarrowPanel(recipient, recipientPanel)
 
-    await recipientPanel.getByRole('heading', { name: text.region, level: 3 }).focus()
+    await recipientPanel.getByRole('heading', { name: text.region, level: 2 }).focus()
     await recipient.keyboard.press('Tab')
     await expect(button(recipientPanel, text.accept)).toBeFocused()
     await recipient.keyboard.press('Enter')

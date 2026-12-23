@@ -36,7 +36,7 @@ Older `.env` files that omit either switch also use the default for that protoco
 
 ## Set up a team
 
-A team owner or administrator opens **Settings → Single sign-on** in the team's space.
+A team owner or administrator opens **Team settings → Enterprise sign-in and provisioning → Single sign-on** in the team's space.
 
 1. In **SSO domains**, generate a challenge for the team's exact email domain, publish the
    TXT record it shows in DNS, and choose **Verify domain**. Hourmere rechecks the record
@@ -71,7 +71,7 @@ provider.
 - **Sign in:** open the team's sign-in link and choose **Sign in with single sign-on**.
   Your personal space keeps its usual sign-in methods.
 - **Link an existing account:** sign in as usual, switch to the team's space, open
-  **Settings** and choose the provider under **Your team sign-in**. You confirm your
+  **Team settings → Enterprise sign-in and provisioning** and choose the provider under **Your team sign-in**. You confirm your
   Hourmere mailbox, sign in at the identity provider, and confirm the link.
 - **Unlink:** use the same section and confirm your Hourmere mailbox again.
 
@@ -104,14 +104,14 @@ current owner who has accepted **recovery enrollment**.
   which their owner binds under **API keys** or **Connected apps** after a fresh SSO
   sign-in. Each lease lasts at most 30 days and can end sooner when the credential
   expires or a validated IdP session deadline arrives. MCP token refresh never renews it.
-- an enrolled owner can use **SSO recovery** from Settings to turn the requirement off
+- an enrolled owner can use **SSO recovery** from **Personal settings** to turn the requirement off
   without the identity provider, after confirming their mailbox. When all enrolled owners
   lose mailbox access, the instance operator can turn off enforcement for the affected team.
   See the [backup and recovery drill](/docs/self-hosting#sso-backup-and-recovery-drill).
 
 ### Repair a provider during recovery
 
-1. Sign in using your usual Hourmere method. From personal **Settings**, open **SSO recovery**,
+1. Sign in using your usual Hourmere method. From **Personal settings**, open **SSO recovery**,
    select the enforced team, choose **Start recovery** and verify your Hourmere mailbox.
    The session stays in your personal space.
 2. Under **Repair identity providers**, choose **Edit**, or add a replacement provider
@@ -198,11 +198,11 @@ base64）。网页和后台进程使用相同的设置。Compose 部署修改私
 `./scripts/compose-up.sh -d --wait`，其他部署修改进程环境后重启各角色。可用
 `GET /api/v1/instance` 检查两种协议的实际状态。
 
-团队所有者或管理员在团队空间的**设置 → 单点登录**中验证域名、创建并测试身份提供方。SAML
+团队所有者或管理员在团队空间的**团队设置 → 企业登录与预配 → 单点登录**中验证域名、创建并测试身份提供方。SAML
 支持手动填写身份提供方资料和签名证书、粘贴元数据 XML 或通过 HTTPS 网址导入元数据。使用
 Hourmere 的服务提供方元数据在身份提供方登记准确的 ACS 网址和固定的实体 ID，并开启断言签名。
 由所有者启用通过测试的版本后，把登录链接发给成员。SAML 登录链接末尾加上 `&saml=1`。
-成员在**设置**的**你的团队登录方式**中关联或解除关联账号。
+成员在**团队设置 → 企业登录与预配**的**你的团队登录方式**中关联或解除关联账号。
 所有者可在**强制单点登录**中要求团队使用单点登录，前提是至少一位所有者已完成恢复登记。
 
 目录关联要求启用 SCIM 及所用的单点登录协议（OIDC 或 SAML）。团队所有者在**目录认领**中将预配连接绑定到本团队符合条件的相应协议提供方，
@@ -224,7 +224,7 @@ Hourmere 的服务提供方元数据在身份提供方登记准确的 ACS 网址
 已完成的关联和待处理的认领记录均会保留，原有期限继续生效。只回退一个团队时，
 团队所有者可以清除绑定。参见 [目录关联回退演练](/docs/scim#演练目录关联回退)。
 
-已登记的所有者可用原有方式登录，在个人**设置**的**单点登录恢复**中选择团队并验证邮箱。
+已登记的所有者可用原有方式登录，在**个人设置**的**单点登录恢复**中选择团队并验证邮箱。
 SAML 启用时，可下载服务提供方元数据，并为身份提供方手动填写完整的替换证书、粘贴元数据 XML
 或通过 HTTPS 网址导入元数据。已保存的证书和元数据仅供写入。保存修复、在新标签页测试新版本、
 返回查看测试结果并重新启用，各需一次邮箱验证。身份提供方中断时，可以验证邮箱并关闭强制要求。

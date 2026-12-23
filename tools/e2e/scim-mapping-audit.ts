@@ -163,7 +163,7 @@ export async function openScimMappingAuditPage(
   const copy = (key: Key) => (locale === 'zh-CN' ? chinese[key] : english[key])
   const release = await mockScimMappingAudit(page, app, state)
   try {
-    await page.goto(app.url + PATHS.settings)
+    await page.goto(`${app.url}${PATHS.teamSettings}#enterprise-settings`)
     const panel = page.getByRole('region', { name: copy('SCIM team mappings'), exact: true })
     const button = (key: Key) => panel.getByRole('button', { name: copy(key), exact: true })
     const label = (key: Key) => panel.getByLabel(copy(key), { exact: true })
@@ -234,7 +234,7 @@ export async function openScimMappingAuditPage(
           'Your approval is recorded. Either approving owner can apply the request once both have approved.',
         ).waitFor()
     }
-    return PATHS.settings
+    return PATHS.teamSettings
   } finally {
     if (!pending.has(page)) await release()
   }

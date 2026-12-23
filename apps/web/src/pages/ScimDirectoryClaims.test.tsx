@@ -1,6 +1,7 @@
 import '../i18n/admin.ts'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import type { Schemas } from '../api/client.ts'
 import { AccountLanguage, InterfaceScope } from '../i18n/runtime.tsx'
@@ -67,16 +68,18 @@ const mail = {
 
 function show(canWrite = true, locale = 'en') {
   return render(
-    <InterfaceScope surface="admin">
-      <AccountLanguage locale={locale}>
-        <ScimDirectoryClaims
-          organizationId={organizationId}
-          canWrite={canWrite}
-          providers={[provider, samlProvider]}
-          stepUpProviders={[]}
-        />
-      </AccountLanguage>
-    </InterfaceScope>,
+    <MemoryRouter>
+      <InterfaceScope surface="admin">
+        <AccountLanguage locale={locale}>
+          <ScimDirectoryClaims
+            organizationId={organizationId}
+            canWrite={canWrite}
+            providers={[provider, samlProvider]}
+            stepUpProviders={[]}
+          />
+        </AccountLanguage>
+      </InterfaceScope>
+    </MemoryRouter>,
   )
 }
 

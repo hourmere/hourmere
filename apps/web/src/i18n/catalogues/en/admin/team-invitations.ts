@@ -99,8 +99,8 @@ export const teamInvitations = {
     'This invitation is no longer valid because the person who sent it has left the team. Ask the team for a new invitation.',
   'Accept invitation': 'Accept invitation',
   'Checking invitation…': 'Checking invitation…',
-  'This invitation is unavailable. Ask a team owner or admin to open Settings → Team members, check Pending invitations, and resend it. If it expired, select Expired and send a new invitation.':
-    'This invitation is unavailable. Ask a team owner or admin to open Settings → Team members, check Pending invitations, and resend it. If it expired, select Expired and send a new invitation.',
+  'This invitation is unavailable. Ask a team owner or admin to open Team members, check Pending invitations, and resend it. If it expired, select Expired and send a new invitation.':
+    'This invitation is unavailable. Ask a team owner or admin to open Team members, check Pending invitations, and resend it. If it expired, select Expired and send a new invitation.',
   'Use the exact email address that received this invitation. Change accounts if you signed in with another address.':
     'Use the exact email address that received this invitation. Change accounts if you signed in with another address.',
   'Confirm your email address by signing in with an email link, then return to this invitation.':

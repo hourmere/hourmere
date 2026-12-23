@@ -27,6 +27,8 @@ export const PATHS = {
   connectedApps: `${APP_BASE}/connected-apps`,
   apiKeys: `${APP_BASE}/api-keys`,
   auditLog: `${APP_BASE}/audit-log`,
+  teamMembers: `${APP_BASE}/team/members`,
+  teamSettings: `${APP_BASE}/team/settings`,
   settings: `${APP_BASE}/settings`,
   deleteAccount: '/app/settings/delete-account',
   deleteTeam: '/app/settings/delete-team',

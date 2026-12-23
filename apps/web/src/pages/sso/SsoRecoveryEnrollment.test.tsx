@@ -87,7 +87,7 @@ function settings({
     ...routes,
   })
   render(
-    <MemoryRouter initialEntries={[`${PATHS.settings}${hash}`]}>
+    <MemoryRouter initialEntries={[hash ? `${PATHS.settings}${hash}` : PATHS.teamMembers]}>
       <App />
       <CurrentHash />
     </MemoryRouter>,
@@ -255,7 +255,7 @@ describe('SSO recovery enrollment in team settings', () => {
   it('omits owner controls for a confirmed non-owner', async () => {
     const { requests } = settings({ hash: nominationHash(), role: 'admin' })
     await screen.findByText(unavailable)
-    await screen.findByText('Second Owner')
+    await screen.findByRole('heading', { name: 'Team settings' })
     expect(screen.queryByRole('button', { name: 'Accept nomination' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'SSO recovery' })).toBeNull()
     expect(screen.queryByRole('button', { name: /^Nominate/ })).toBeNull()
@@ -300,7 +300,7 @@ describe('SSO recovery enrollment in team settings', () => {
       hash: nominationHash(),
       routes: { 'GET /api/v1/instance': () => instance.response },
     })
-    await screen.findByText('Second Owner')
+    await screen.findByRole('heading', { name: 'Team settings' })
     expect(screen.queryByRole('heading', { name: acceptHeading })).toBeNull()
     expect(screen.queryByRole('button', { name: /^Nominate/ })).toBeNull()
     noSsoCalls(requests)

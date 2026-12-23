@@ -43,7 +43,7 @@ const translations = [
   {
     locale: 'en',
     title: 'Title',
-    settings: 'Settings',
+    settings: 'Personal settings',
     organization: 'Organization',
     save: 'Save changes',
     saved: 'Saved.',
@@ -53,7 +53,7 @@ const translations = [
   {
     locale: 'zh-CN',
     title: '标题',
-    settings: '设置',
+    settings: '个人设置',
     organization: '组织',
     save: '保存更改',
     saved: '已保存。',

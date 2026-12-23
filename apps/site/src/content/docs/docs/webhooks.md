@@ -12,12 +12,12 @@ The private [Zapier app](/docs/zapier) and the trigger
 in the [n8n community node](/docs/n8n) use these endpoints to subscribe and unsubscribe
 automatically. [Make recipes](/docs/make) give manual module settings for
 `booking.created` and `booking.cancelled`. [Slack notifications](/docs/slack) provide a
-separate incoming-webhook destination in Settings → Integrations, reusing this delivery machinery.
+separate incoming-webhook destination in **Integrations**, reusing this delivery machinery.
 
 ## Manage endpoints in Settings
 
-Select the personal or team space you want to manage, then open **Settings → Integrations →
-Webhooks**. The list shows each endpoint's destination origin, ID, events and enabled or
+Select the space you want to manage. Open **Personal settings** or **Team settings**,
+then **Integrations → Webhooks**. The list shows each endpoint's destination origin, ID, events and enabled or
 paused configuration. A space can have up to ten endpoints, including paused endpoints.
 To change a destination URL, create a replacement and update any workflow that references
 the old endpoint ID before deleting it.
@@ -36,7 +36,7 @@ available. A pending delivery may already show a failed attempt. Use **Load olde
 deliveries** to continue, or **Refresh history** to start again at the newest records
 when the page is unavailable. History contains delivery metadata only.
 
-中文：选择个人或团队空间，然后打开 **设置 → 集成 → Webhook**。列表显示目标站点、端点 ID、
+中文：切换到目标空间，在**个人设置**或**团队设置**中打开**集成 → Webhook**。列表显示目标站点、端点 ID、
 订阅事件及启用或暂停状态。每个空间最多有十个端点，包含暂停的端点。更换目标 URL 时，请先
 新建端点，再更新引用旧端点 ID 的工作流，最后删除旧端点。创建或轮换后，请立即将仅展示一次的
 签名密钥复制到接收端的密钥存储。控制台默认提供 24 小时宽限期，也可以立即切换。删除会永久清除保留的投递

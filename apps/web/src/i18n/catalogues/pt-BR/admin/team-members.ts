@@ -47,4 +47,6 @@ export const teamMembers = {
   'Owner roles change only through a confirmed transfer. The team must retain at least one owner.':
     'A função de proprietário só muda após uma transferência confirmada. A equipe deve manter pelo menos um proprietário.',
   Pending: 'Pendente',
+  // Settings navigation
+  'Team members': 'Membros da equipe',
 } as const

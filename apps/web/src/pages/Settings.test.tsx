@@ -322,7 +322,7 @@ describe('unsaved profile changes', () => {
     await user.click(screen.getByRole('link', { name: 'Bookings' }))
     await screen.findByText('No upcoming bookings.')
     expect(confirm).not.toHaveBeenCalled()
-    await user.click(screen.getByRole('link', { name: 'Settings' }))
+    await user.click(screen.getByRole('link', { name: 'Personal settings' }))
 
     await user.clear(await screen.findByLabelText('Handle'))
     await user.type(input('Handle'), 'ada-lovelace')

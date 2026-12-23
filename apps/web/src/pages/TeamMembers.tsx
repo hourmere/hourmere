@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { type ListedOrganizationMember, listOrganizationMembers } from '../api/auth.ts'
 import type { CustomTeamRole } from '../api/custom-roles.ts'
@@ -117,6 +117,7 @@ function PageFeedback<T>({
 export function TeamMembers({
   organizationId,
   role,
+  roleSummary,
   currentUserId,
   onLeft = () => {},
   onReload = () => {},
@@ -128,6 +129,7 @@ export function TeamMembers({
 }: {
   organizationId: string
   role: string | null
+  roleSummary?: ReactNode
   currentUserId?: string
   onLeft?: () => void
   onReload?: () => void
@@ -221,9 +223,10 @@ export function TeamMembers({
         aria-labelledby="team-members-heading"
         ref={section}
       >
-        <h2 id="team-members-heading" ref={heading} tabIndex={-1}>
+        <h1 id="team-members-heading" ref={heading} tabIndex={-1}>
           {t('Team members')}
-        </h2>
+        </h1>
+        {roleSummary}
         <EntitlementHint keys={['team.members']} />
         <p className="hint">{t('Pending invitations are not members or hosts.')}</p>
         <p className="hint">
