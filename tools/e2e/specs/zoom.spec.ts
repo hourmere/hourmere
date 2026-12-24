@@ -15,7 +15,7 @@ const labels = {
     permission:
       'Zoom did not return exactly the requested permissions. Check the app configuration and reconnect.',
     reauth: 'Reconnection required',
-    disabled: 'Zoom connections are not configured on this instance.',
+    disabled: 'You can’t connect Zoom here right now.',
   },
   'zh-CN': {
     title: '会议账号',
@@ -29,7 +29,7 @@ const labels = {
     cancel: '取消',
     permission: 'Zoom 返回的权限与所请求的权限不完全一致。请检查应用配置后重新连接。',
     reauth: '需要重新连接',
-    disabled: '此实例尚未配置 Zoom 连接。',
+    disabled: '这里暂时不能连接 Zoom。',
   },
 } as const
 for (const language of ['en', 'zh-CN'] as const) {
@@ -146,7 +146,12 @@ test.describe('Zoom disabled by default', () => {
     }) => {
       await page.goto(`${zoomApp.url}/app/conferences`)
       await selectAdminLanguage(page, language)
-      await expect(page.getByText(labels[language].disabled, { exact: true })).toBeVisible()
+      const notice = page.getByText(labels[language].disabled)
+      await expect(notice).toBeVisible()
+      await expect(notice.getByRole('link')).toHaveAttribute(
+        'href',
+        'https://hourmere.com/docs/zoom-connections#configure-an-optional-confidential-client',
+      )
       await expect(
         page.getByRole('button', { name: labels[language].connect, exact: true }),
       ).toHaveCount(0)
