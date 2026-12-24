@@ -120,13 +120,11 @@ describe('group event editor', () => {
     })
     renderApp(`/app/event-types/${EVENT_TYPE_ID}`)
     const mode = await screen.findByLabelText('Booking mode')
-    expect(
-      screen.getByText(
-        'Several people book the same session with one host. They can’t bring guests.',
-      ),
-    ).toBeDefined()
+    const hint = 'Several people book the same session with one host. They can’t bring guests.'
+    expect(screen.queryByText(hint)).toBeNull()
     expect(screen.queryByText(locked)).toBeNull()
     await user.selectOptions(mode, 'group')
+    expect(screen.getByText(hint)).toBeDefined()
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() =>
       expect(document.getElementById('bookingMode-error')?.textContent).toContain(locked),

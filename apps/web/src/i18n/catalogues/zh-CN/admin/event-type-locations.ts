@@ -53,4 +53,5 @@ export const eventTypeLocations = {
     'Microsoft Teams 会在主持人的 Microsoft 365 工作或学校日历中为每次预约创建会议链接。',
   'Remove a location option before adding another.': '请移除一个地点选项后再添加。',
   'Open host booking details': '打开主持人预约详情',
+  'Microsoft Teams (needs a Microsoft 365 calendar)': 'Microsoft Teams（需要 Microsoft 365 日历）',
 } as const

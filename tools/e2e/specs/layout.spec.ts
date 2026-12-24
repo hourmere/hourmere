@@ -165,8 +165,8 @@ for (const viewport of [
         const table = page.locator('.table-event-types')
         await expect(table.locator('caption')).toHaveText(
           locale === 'zh-CN'
-            ? '检查通过不代表一定有空档，点“查看预约页面”确认。'
-            : 'Passing checks don’t guarantee open times. Use “View booking page” to confirm.',
+            ? '检查通过不代表一定有空档，请打开预约链接确认。'
+            : 'Passing checks don’t guarantee open times. Open the booking link to confirm.',
         )
         const widths = await table.evaluate((node) => {
           const caption = node.querySelector('caption')

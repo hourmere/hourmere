@@ -8,6 +8,7 @@ import {
   type EventTypeDraft,
   LOCATION_KINDS,
   type LocationOption,
+  needsMicrosoftCalendar,
   orderedLocations,
 } from './event-type-form.ts'
 
@@ -262,7 +263,11 @@ export function OrderedLocationsEditor({
                 value={item.value}
                 disabled={item.value === 'microsoft_teams' && (teamsDenied || Boolean(teamsIssue))}
               >
-                {ui(item.label)}
+                {item.value === 'microsoft_teams' &&
+                !teamsDenied &&
+                needsMicrosoftCalendar(teamsIssue)
+                  ? t('Microsoft Teams (needs a Microsoft 365 calendar)')
+                  : ui(item.label)}
               </option>
             ))}
           </select>

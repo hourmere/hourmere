@@ -61,7 +61,7 @@ it.each(['owner', 'admin', 'member'])(
     expect(createHash('sha256').update(html).digest('hex')).toBe(
       role === 'member'
         ? '7b25b07e2d92126e9baee3f1ccf52fb9bb344440ae4d3f9658868e1e63068216'
-        : 'ad41828121bf2e7762012b66831c39e5d1d5878a9954fa905510f224cf9dc2a4',
+        : 'e3513325bae198069c2094aaeead7d405e1c818e06afdb5426dcd2c03e7a33f4',
     )
   },
 )

@@ -66,6 +66,6 @@ export const teamReadiness = {
   'Review round-robin activation': 'Review round-robin activation',
   // Shorter help text
   'Can accept bookings': 'Can accept bookings',
-  'Passing checks don’t guarantee open times. Use “View booking page” to confirm.':
-    'Passing checks don’t guarantee open times. Use “View booking page” to confirm.',
+  'Passing checks don’t guarantee open times. Open the booking link to confirm.':
+    'Passing checks don’t guarantee open times. Open the booking link to confirm.',
 } as const

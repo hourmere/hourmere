@@ -68,6 +68,13 @@ export const LOCATION_KINDS: { value: LocationKind | ''; label: string }[] = [
   { value: 'link', label: 'Other video or meeting link' },
 ]
 
+/** Whether Teams is unavailable only because no suitable Microsoft 365 calendar is set up. */
+export const needsMicrosoftCalendar = (issue: string | undefined) =>
+  issue ===
+    'Connect a Microsoft 365 work or school calendar and select it for booking write-back.' ||
+  issue ===
+    'The host needs a Microsoft 365 work or school calendar selected for booking write-back.'
+
 export const isChoice = (type: QuestionType) => type === 'select' || type === 'multi_select'
 
 export interface OptionDraft {

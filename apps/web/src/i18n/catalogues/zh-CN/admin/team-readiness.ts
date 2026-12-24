@@ -62,6 +62,6 @@ export const teamReadiness = {
   'Review round-robin activation': '查看轮询激活设置',
   // Shorter help text
   'Can accept bookings': '可以接受预约',
-  'Passing checks don’t guarantee open times. Use “View booking page” to confirm.':
-    '检查通过不代表一定有空档，点“查看预约页面”确认。',
+  'Passing checks don’t guarantee open times. Open the booking link to confirm.':
+    '检查通过不代表一定有空档，请打开预约链接确认。',
 } as const

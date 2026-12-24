@@ -60,6 +60,7 @@ import {
   hasAutomaticLocation,
   LOCATION_KINDS,
   type LocationKind,
+  needsMicrosoftCalendar,
   orderedLocations,
   paidDraftSupported,
   serverErrors,
@@ -1584,27 +1585,31 @@ function EventTypeForm({
                   </select>
                 )}
               </Field>
-              <p className="hint">
-                {t('Several people book the same session with one host. They can’t bring guests.')}
-              </p>
               {draft.bookingMode === 'group' && (
-                <Field
-                  id="groupCapacity"
-                  label={t('Seats per session')}
-                  error={errors.groupCapacity}
-                >
-                  {(props) => (
-                    <input
-                      {...props}
-                      type="number"
-                      min={2}
-                      max={100}
-                      step={1}
-                      value={draft.groupCapacity}
-                      onChange={(event) => set('groupCapacity', event.target.value)}
-                    />
-                  )}
-                </Field>
+                <>
+                  <p className="hint">
+                    {t(
+                      'Several people book the same session with one host. They can’t bring guests.',
+                    )}
+                  </p>
+                  <Field
+                    id="groupCapacity"
+                    label={t('Seats per session')}
+                    error={errors.groupCapacity}
+                  >
+                    {(props) => (
+                      <input
+                        {...props}
+                        type="number"
+                        min={2}
+                        max={100}
+                        step={1}
+                        value={draft.groupCapacity}
+                        onChange={(event) => set('groupCapacity', event.target.value)}
+                      />
+                    )}
+                  </Field>
+                </>
               )}
             </SettingsGroup>
 
@@ -1962,7 +1967,9 @@ function LocationFields({
                 value={k.value}
                 disabled={k.value === 'microsoft_teams' && (teamsDenied || Boolean(teamsIssue))}
               >
-                {ui(k.label)}
+                {k.value === 'microsoft_teams' && !teamsDenied && needsMicrosoftCalendar(teamsIssue)
+                  ? t('Microsoft Teams (needs a Microsoft 365 calendar)')
+                  : ui(k.label)}
               </option>
             ))}
           </select>

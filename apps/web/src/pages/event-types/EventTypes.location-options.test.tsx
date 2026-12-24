@@ -32,20 +32,23 @@ describe('Microsoft Teams location availability', () => {
       response: () => json(200, { microsoftEnabled: true, data: [] }),
       reason:
         'Connect a Microsoft 365 work or school calendar and select it for booking write-back.',
+      option: 'Microsoft Teams (needs a Microsoft 365 calendar)',
     },
     {
       name: 'read-only connection',
       response: () => json(200, microsoft(false)),
       reason: 'Reconnect Microsoft Calendar and allow calendar event writes to use Teams.',
+      option: 'Microsoft Teams',
     },
     {
       name: 'unauthorized readiness',
       response: () => json(403, { error: 'forbidden' }),
       reason: 'Could not verify Microsoft Teams availability for the host.',
+      option: 'Microsoft Teams',
     },
   ])(
     'disables Teams for $name and explains why once Teams is the location',
-    async ({ response, reason }) => {
+    async ({ response, reason, option }) => {
       const saved = eventType({ location: { kind: 'microsoft_teams' } })
       fakeApi({
         ...signedInAs(ME),
@@ -58,16 +61,14 @@ describe('Microsoft Teams location availability', () => {
       const view = renderApp('/app/event-types/new')
       const primary = await screen.findByLabelText('Where the meeting happens')
       expect(
-        within(primary).getByRole<HTMLOptionElement>('option', { name: 'Microsoft Teams' })
-          .disabled,
+        within(primary).getByRole<HTMLOptionElement>('option', { name: option }).disabled,
       ).toBe(true)
       await user.click(
         screen.getByText('Location options and conferencing', { selector: 'summary' }),
       )
       const addition = screen.getByRole('combobox', { name: 'Add location option' })
       expect(
-        within(addition).getByRole<HTMLOptionElement>('option', { name: 'Microsoft Teams' })
-          .disabled,
+        within(addition).getByRole<HTMLOptionElement>('option', { name: option }).disabled,
       ).toBe(true)
       expect(screen.queryByText(reason)).toBeNull()
 
