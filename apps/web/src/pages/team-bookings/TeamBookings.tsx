@@ -381,9 +381,6 @@ function BookingFilters({
     <details className="panel team-bookings-filters">
       <summary>{t('Filter bookings')}</summary>
       <form onSubmit={submit}>
-        <p className="hint">
-          <TimeZoneNote timeZone={timeZone} fromProfile={fromProfile} />
-        </p>
         <fieldset className="field-grid team-booking-filter-fields" disabled={disabled}>
           <legend className="visually-hidden">{t('Filter bookings')}</legend>
           {TIME_FILTERS.map(({ name, label }) => (
@@ -416,11 +413,6 @@ function BookingFilters({
             )}
           </Field>
         </fieldset>
-        <p className="hint">
-          {t(
-            'Upcoming includes meetings in progress. Custom end-time filters replace the tab’s time range.',
-          )}
-        </p>
         <div className="form-actions">
           <button type="submit" className="button button-primary" disabled={disabled}>
             {t('Apply filters')}

@@ -85,7 +85,7 @@ export function WaitlistEditor({
           </label>
           <p className="hint" id="waitlist-hint">
             {t(
-              'Eligible invitees are notified together. Nothing is reserved; the first successful booking wins. Turning this off removes the current entries without sending an email.',
+              'When a time opens, everyone on the waitlist is notified and the first to book gets it. Turning the waitlist off clears the current list.',
             )}
           </p>
           {!supported && (

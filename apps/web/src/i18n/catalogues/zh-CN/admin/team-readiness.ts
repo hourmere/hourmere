@@ -11,19 +11,13 @@ export const teamReadiness = {
   'Ask this member to review their personal working hours and calendars. Only they can change their private schedule.':
     '请该成员检查个人工作时间和日历。只有成员本人可以修改其私人时间表。',
   'Member readiness': '成员就绪状态',
-  'Default schedule set': '已设置默认时间表',
   'No default schedule': '未设置默认时间表',
   'Default schedule not checked': '尚未检查默认时间表',
   'Default schedule needs attention': '默认时间表需要处理',
   'Default schedule check failed': '默认时间表检查失败',
-  'Selected calendar checks passed': '所选日历检查通过',
-  'No external conflict calendar required for basic bookings': '基本预约无需外部冲突检查日历',
   'Selected calendars need attention': '所选日历需要处理',
   'Selected calendars not checked': '尚未检查所选日历',
   'Selected calendar check failed': '所选日历检查失败',
-  'Conference account connected': '已连接会议账户',
-  'No conference account connected; basic bookings do not require one':
-    '未连接会议账户；基本预约无需会议账户',
   'Conference accounts need attention': '会议账户需要处理',
   'Conference accounts not checked': '尚未检查会议账户',
   'Conference account check failed': '会议账户检查失败',
@@ -33,9 +27,6 @@ export const teamReadiness = {
     '你加入的所有团队共用你的个人默认时间表。',
   'Configure default schedule': '配置默认时间表',
   'Configure calendars': '配置日历',
-  'A missing default schedule is a configuration gap, not a report of no free time.':
-    '未设置默认时间表表示配置缺失，不表示当前没有空闲时间。',
-  'An external calendar is optional for basic bookings.': '基本预约无需连接外部日历。',
   'Checking member configuration…': '正在检查成员配置…',
   'Could not check member configuration.': '无法检查成员配置。',
   'Selected calendars cannot provide conflict checks.': '所选日历无法提供冲突检查。',
@@ -49,8 +40,6 @@ export const teamReadiness = {
   'Checking configuration…': '正在检查配置…',
   'Retry checks': '重试检查',
   'Round robin activated': '轮询已激活',
-  'Configuration checks do not guarantee available times. Check the booking page for current availability.':
-    '配置检查不保证有可约时段。当前可约时间以预约页为准。',
   'Working hours are missing.': '缺少工作时间设置。',
   'Host settings need attention.': '主持人设置需要处理。',
   'Selected calendars are waiting for a successful sync.': '所选日历正在等待同步成功。',
@@ -67,10 +56,12 @@ export const teamReadiness = {
   'Review conference accounts': '检查会议账户',
   'Saved event checks': '保存后的配置检查',
   'Save your changes to check the updated event type.': '保存更改后，即可检查更新后的活动类型。',
-  'These checks describe your saved event type. Available times are confirmed when someone books.':
-    '这些检查对应你已保存的活动类型。实际可约时间将在预约时确认。',
   'Readiness checks are unavailable for this account.': '此账号无法使用就绪检查。',
   'Review enablement': '查看启用设置',
   'Review meeting settings': '查看会议设置',
   'Review round-robin activation': '查看轮询激活设置',
+  // Shorter help text
+  'Can accept bookings': '可以接受预约',
+  'Passing checks don’t guarantee open times. Use “View booking page” to confirm.':
+    '检查通过不代表一定有空档，点“查看预约页面”确认。',
 } as const

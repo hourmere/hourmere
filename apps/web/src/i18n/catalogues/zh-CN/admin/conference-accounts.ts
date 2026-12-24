@@ -1,8 +1,5 @@
 export const conferenceAccounts = {
-  'Ask your administrator to enable Zoom connections.': '请联系管理员启用 Zoom 连接。',
   'Connect a Zoom account to get started.': '连接 Zoom 账号以开始使用。',
-  'Connect your own Zoom account separately from sign-in and calendars. Identity access and automatic meeting permissions are separate choices.':
-    '单独连接你自己的 Zoom 账号，与登录和日历互相独立。身份访问与自动创建会议权限需要分别选择。',
   'Connect Zoom requests only basic account identity. Authorize Zoom meetings also requests create, read, update and delete meeting access. You choose your own connection when configuring automatic meetings.':
     '“连接 Zoom”仅请求基本账号身份。“授权 Zoom 会议”还会请求创建、读取、更新和删除会议的权限。配置自动会议时，由你选择自己的连接。',
   'Connect Zoom requests only basic account identity.': '“连接 Zoom”仅请求基本账号身份。',
@@ -61,4 +58,8 @@ export const conferenceAccounts = {
     '无法确认此次 Zoom 刷新结果。请重新连接账号。',
   'This Zoom connection is not available.': '此 Zoom 连接不可用。',
   'Meeting link': '会议链接',
+  // Shorter help text
+  'Connect your Zoom account to create meetings automatically when people book.':
+    '连接你的 Zoom 账号，预约时自动创建会议。',
+  'You can’t connect Zoom here right now.': '这里暂时不能连接 Zoom。',
 } as const

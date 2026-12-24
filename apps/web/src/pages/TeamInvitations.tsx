@@ -132,10 +132,12 @@ function InviteMember({
       <h2 id={`${id}-heading`}>{t('Invite member')}</h2>
       <EntitlementHint keys={['team.members', 'team.pendingInvites']} />
       <form className="stack" onSubmit={submit} noValidate aria-label={t('Invite member')}>
-        <p className="hint">{t('Invitations always use the member role.')}</p>
+        <p className="hint">
+          {t('People you invite join as members. They can be made an admin later.')}
+        </p>
         <p className="hint" id={`${id}-policy`}>
           {t(
-            'On a restricted instance, an invitation permits sign-up only when the inviter is the instance’s earliest user or has a currently allowed email domain. The recipient must verify this exact address and accept the invitation separately to join.',
+            'They must sign in with this email address and select “Join team” to join. If they don’t have an account yet, whether they can sign up depends on this instance’s registration settings.',
           )}
         </p>
         <div className="field">
@@ -282,7 +284,11 @@ function PendingInvitations({
   return (
     <section className="panel" aria-labelledby="pending-invitations-heading">
       <h2 id="pending-invitations-heading">{t('Pending invitations')}</h2>
-      <p className="hint">{t('Mail server acceptance does not confirm receipt in the inbox.')}</p>
+      <p className="hint">
+        {t(
+          'Pending invitations don’t count as members. No email? Ask them to check their spam folder, or resend it.',
+        )}
+      </p>
       <div className="field">
         <label htmlFor={filterId}>{t('Filter invitations')}</label>
         <select

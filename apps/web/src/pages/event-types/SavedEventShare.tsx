@@ -37,6 +37,7 @@ export function SavedEventShare({
   readiness,
   retryReadiness,
   disabled = false,
+  unsavedChanges = false,
   focusVersion = 0,
 }: {
   event: EventType
@@ -46,6 +47,7 @@ export function SavedEventShare({
   readiness: EditorReadiness
   retryReadiness: () => void
   disabled?: boolean
+  unsavedChanges?: boolean
   focusVersion?: number
 }) {
   const { t } = useI18n()
@@ -174,7 +176,11 @@ export function SavedEventShare({
         <p>{t('Your team context changed. Reload before making changes.')}</p>
       ) : url ? (
         <>
-          <p>{t('This booking link uses the saved version. Unsaved changes are not included.')}</p>
+          {unsavedChanges && (
+            <p>
+              {t('This booking link uses the saved version. Unsaved changes are not included.')}
+            </p>
+          )}
           <p>
             {t('Open your booking page to check the available times, then copy its link to share.')}
           </p>
@@ -300,6 +306,7 @@ export function SavedEventShare({
         event={{ ...event, isActive: !inactive }}
         bookingPath={embedPath}
         disabled={disabled}
+        unsavedChanges={unsavedChanges}
       />
       {canPick &&
         instance.status === 'ready' &&

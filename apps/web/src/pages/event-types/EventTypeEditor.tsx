@@ -761,7 +761,6 @@ function EventTypeForm({
   const changed = (...fields: (keyof EventTypeDraft)[]) =>
     editing &&
     fields.some((field) => JSON.stringify(baseline[field]) !== JSON.stringify(defaults[field]))
-  const duration = parseWhole(draft.durationMinutes)
   const customSections = customSettingsCount(draft, defaults, showRecurrence)
   const suggestedSlug = slugSuffix
     ? `${(slugify(draft.slug) || 'event').slice(0, EVENT_TYPE.slugMaxLength - slugSuffix.length - 1).replace(/-+$/, '')}-${slugSuffix}`
@@ -787,6 +786,7 @@ function EventTypeForm({
           profile={profile}
           schedules={schedules}
           disabled={contextChanged}
+          unsavedChanges={dirty}
           focusVersion={shareFocusVersion}
           readiness={shareReadiness}
           retryReadiness={retryReadiness}
@@ -833,11 +833,6 @@ function EventTypeForm({
               </>
             ) : (
               <>
-                <p>
-                  {t(
-                    'These checks describe your saved event type. Available times are confirmed when someone books.',
-                  )}
-                </p>
                 <ConfigurationChecks
                   event={saved}
                   item={readiness.status === 'ready' ? readiness.item : undefined}
@@ -889,7 +884,7 @@ function EventTypeForm({
                   id="slug"
                   label={t('Booking link')}
                   error={errors.slug}
-                  hint={t('Lowercase letters, digits and hyphens. You can change this link.')}
+                  hint={t('Use only lowercase letters, digits and hyphens.')}
                 >
                   {(props) => (
                     <input
@@ -918,9 +913,6 @@ function EventTypeForm({
                           {previewPath.slice(previewPath.lastIndexOf('/'))}
                         </span>
                       </span>
-                      {(dirty || !saved) && (
-                        <span>{t('Save your changes before sharing this address.')}</span>
-                      )}
                     </span>
                   ) : (
                     <span>{ui(slugPreview)}</span>
@@ -1173,13 +1165,14 @@ function EventTypeForm({
                         )}
                       </p>
                     )}
-                    {!offerActivation && !roundRobinDenied && (
-                      <p>
-                        {t(
-                          'Save the pool first, then activate it here. Saving changes never activates a dormant pool.',
-                        )}
-                      </p>
-                    )}
+                    {!offerActivation &&
+                      !roundRobinDenied &&
+                      canActivateRoundRobin &&
+                      !(saved?.roundRobinActive && saved.schedulingType === 'round_robin') && (
+                        <p>
+                          {t('After you save the hosts, use the button below to open bookings.')}
+                        </p>
+                      )}
                     {!usesEffective && access.status === 'ready' && !showHostPicker && (
                       <p>{t('Only team owners and admins can change host assignments.')}</p>
                     )}
@@ -1321,14 +1314,7 @@ function EventTypeForm({
                     value={draft.slotStepMinutes}
                     error={errors.slotStepMinutes}
                     onChange={(v) => set('slotStepMinutes', v)}
-                    rule={RULES.slotStepMinutes}
-                    empty={
-                      duration
-                        ? t('every {0} (the duration)', {
-                            '0': formatMinutes(duration, displayLocale),
-                          })
-                        : t('the duration')
-                    }
+                    hint="Leave empty to space start times by the meeting length."
                   />
                   <TimeUnitField
                     id="minimumNoticeMinutes"
@@ -1337,7 +1323,7 @@ function EventTypeForm({
                     error={errors.minimumNoticeMinutes}
                     onChange={(v) => set('minimumNoticeMinutes', v)}
                     rule={RULES.minimumNoticeMinutes}
-                    extra={t('How far ahead a meeting must be booked.')}
+                    extra={t('How long before a meeting people must book.')}
                   />
                   <TimeUnitField
                     id="bookingWindowDays"
@@ -1348,17 +1334,14 @@ function EventTypeForm({
                     onChange={(value) => set('bookingWindowDays', value)}
                     error={errors.bookingWindowDays}
                     rule={RULES.bookingWindowDays}
-                    extra={t('How far into the future invitees can book, in calendar days.')}
+                    extra={t('How many days ahead people can book.')}
                   />
                   <Field
                     id="maxBookingsPerDay"
                     label={t('Daily limit')}
                     optional
                     error={errors.maxBookingsPerDay}
-                    hint={t('Bookings per day, {0}–{1}. Empty: no limit.', {
-                      '0': RULES.maxBookingsPerDay.min,
-                      '1': RULES.maxBookingsPerDay.max,
-                    })}
+                    hint={t('Leave empty for no limit.')}
                   >
                     {(props) => (
                       <input
@@ -1374,10 +1357,7 @@ function EventTypeForm({
                     label={t('Weekly limit')}
                     optional
                     error={errors.maxBookingsPerWeek}
-                    hint={t('Bookings per week, {0}–{1}. Empty: no limit.', {
-                      '0': RULES.maxBookingsPerWeek.min,
-                      '1': RULES.maxBookingsPerWeek.max,
-                    })}
+                    hint={t('Leave empty for no limit.')}
                   >
                     {(props) => (
                       <input
@@ -1393,10 +1373,7 @@ function EventTypeForm({
                     label={t('Monthly limit')}
                     optional
                     error={errors.maxBookingsPerMonth}
-                    hint={t('Bookings per month, {0}–{1}. Empty: no limit.', {
-                      '0': RULES.maxBookingsPerMonth.min,
-                      '1': RULES.maxBookingsPerMonth.max,
-                    })}
+                    hint={t('Leave empty for no limit.')}
                   >
                     {(props) => (
                       <input
@@ -1414,7 +1391,7 @@ function EventTypeForm({
                     error={errors.bufferBeforeMinutes}
                     onChange={(v) => set('bufferBeforeMinutes', v)}
                     rule={RULES.bufferBeforeMinutes}
-                    extra={t('Free time kept before each meeting.')}
+                    extra={t('Free time before each meeting.')}
                   />
                   <TimeUnitField
                     id="bufferAfterMinutes"
@@ -1423,7 +1400,7 @@ function EventTypeForm({
                     error={errors.bufferAfterMinutes}
                     onChange={(v) => set('bufferAfterMinutes', v)}
                     rule={RULES.bufferAfterMinutes}
-                    extra={t('Free time kept after each meeting.')}
+                    extra={t('Free time after each meeting.')}
                   />
                   <MinutesField
                     id="rescheduleCutoffMinutes"
@@ -1432,9 +1409,7 @@ function EventTypeForm({
                     value={draft.rescheduleCutoffMinutes}
                     error={errors.rescheduleCutoffMinutes}
                     onChange={(v) => set('rescheduleCutoffMinutes', v)}
-                    rule={RULES.rescheduleCutoffMinutes}
-                    empty={t('until the meeting starts')}
-                    extra="How long before the start invitees can no longer reschedule with their booking link. Each booking keeps the deadline it was booked with, and you can still change it yourself."
+                    hint="Invitees can’t reschedule in this period before the meeting starts. You still can. Leave empty for no limit."
                   />
                   <MinutesField
                     id="cancelCutoffMinutes"
@@ -1443,9 +1418,7 @@ function EventTypeForm({
                     value={draft.cancelCutoffMinutes}
                     error={errors.cancelCutoffMinutes}
                     onChange={(v) => set('cancelCutoffMinutes', v)}
-                    rule={RULES.cancelCutoffMinutes}
-                    empty={t('until the meeting starts')}
-                    extra="How long before the start invitees can no longer cancel with their booking link. Each booking keeps the deadline it was booked with, and you can still cancel it yourself."
+                    hint="Invitees can’t cancel in this period before the meeting starts. You still can. Leave empty for no limit."
                   />
                   <p className="field-hint">
                     {t('Rescheduling also closes when the cancellation deadline passes.')}
@@ -1612,9 +1585,7 @@ function EventTypeForm({
                 )}
               </Field>
               <p className="hint">
-                {t(
-                  'Group events use one host and 2–100 seats per session. Additional guests and invitee phone locations are unavailable. Booking mode cannot change while upcoming confirmed bookings exist.',
-                )}
+                {t('Several people book the same session with one host. They can’t bring guests.')}
               </p>
               {draft.bookingMode === 'group' && (
                 <Field
@@ -1913,47 +1884,31 @@ function MinutesField({
   value,
   error,
   onChange,
-  rule,
   optional = false,
-  empty,
-  extra,
+  hint,
 }: {
   id: string
   label: string
   value: string
   error: UiText | undefined
   onChange: (value: string) => void
-  rule: { min: number; max: number }
   optional?: boolean
-  /** What an empty field means, for optional ones. */
-  empty?: string
-  extra?: MessageKey
+  hint: MessageKey
 }) {
-  const { t, ui, locale: displayLocale } = useI18n()
+  const { t, locale: displayLocale } = useI18n()
 
   const minutes = parseWhole(value)
   const amount =
-    minutes === null
-      ? optional && empty
-        ? msg('Empty: {0}.', { '0': empty })
-        : ''
-      : Number.isSafeInteger(minutes) && minutes >= 60
-        ? msg('= {0}.', { '0': formatMinutes(minutes, displayLocale) })
-        : ''
-  const hint = [
-    extra ? ui(extra) : '',
-    t('{0}–{1}.', { '0': String(rule.min), '1': rule.max.toLocaleString(displayLocale) }),
-    ui(amount),
-  ]
-    .filter(Boolean)
-    .join(displayLocale === 'zh-CN' ? '' : ' ')
+    minutes !== null && Number.isSafeInteger(minutes) && minutes >= 60
+      ? t('= {0}.', { '0': formatMinutes(minutes, displayLocale) })
+      : ''
   return (
     <Field
       id={id}
       label={t('{0} (minutes)', { '0': label })}
       optional={optional}
       error={error}
-      hint={hint}
+      hint={[t(hint), amount].filter(Boolean).join(displayLocale === 'zh-CN' ? '' : ' ')}
     >
       {(props) => (
         <input
@@ -1980,11 +1935,12 @@ function LocationFields({
 }) {
   const { t, ui } = useI18n()
   const teamsDenied = useEntitlementDenied(['meetings.microsoftTeams'])
-  const teamsHint =
-    teamsIssue ??
-    (draft.locationKind === 'microsoft_teams'
-      ? 'Microsoft Teams creates a meeting link for each booking on the host’s Microsoft 365 work or school calendar.'
-      : undefined)
+  // A Teams requirement concerns only people who chose Teams.
+  const teamsHint: MessageKey | undefined =
+    draft.locationKind === 'microsoft_teams'
+      ? (teamsIssue ??
+        'Microsoft Teams creates a meeting link for each booking on the host’s Microsoft 365 work or school calendar.')
+      : undefined
 
   return (
     <div className="stack">

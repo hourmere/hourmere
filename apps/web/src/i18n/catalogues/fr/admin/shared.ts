@@ -68,4 +68,11 @@ export const shared = {
   // Custom booking domain
   Retry: 'Réessayer',
   Dismiss: 'Fermer',
+  // Shorter help text
+  'Use only lowercase letters, digits and hyphens.':
+    'Utilisez uniquement des lettres minuscules, des chiffres et des tirets.',
+  'Running your own server? See how to turn this on.':
+    'Vous gérez votre propre serveur ? Découvrez comment activer cette fonction.',
+  'The language of emails you receive and team invitations you send. Pages and emails for visitors use each visitor’s own language. Set the interface language separately in the account menu at the bottom left.':
+    'La langue des e-mails que vous recevez et des invitations d’équipe que vous envoyez. Les pages et e-mails destinés aux visiteurs suivent leur propre langue. La langue de l’interface se règle séparément dans le menu du compte, en bas à gauche.',
 } as const

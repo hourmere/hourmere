@@ -191,4 +191,7 @@ export const calendars = {
     '此 Google 日历已不可用。只要它仍被选中，就无法提供可预约时段。请刷新日历列表。如果仍找不到此日历，请取消选中它并重新选择日历。',
   'This Google calendar is no longer available. Refresh the calendar list and choose a calendar again.':
     '此 Google 日历已不可用。请刷新日历列表并重新选择日历。',
+  // Shorter help text
+  'You can’t connect Google Calendar here right now.': '这里暂时不能连接 Google 日历。',
+  'You can’t connect Microsoft Calendar here right now.': '这里暂时不能连接 Microsoft 日历。',
 } as const

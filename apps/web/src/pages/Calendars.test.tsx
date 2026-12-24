@@ -220,7 +220,12 @@ describe('the calendars page', () => {
       const target = document.getElementById(targetId)
       expect(target?.getAttribute('tabindex')).toBe('-1')
       expect(target?.textContent).toBe(
-        `${provider === 'google' ? 'Google' : 'Microsoft'} Calendar is not configured on this Hourmere instance. Contact its administrator to enable it.`,
+        `You can’t connect ${provider === 'google' ? 'Google' : 'Microsoft'} Calendar here right now. Running your own server? See how to turn this on. (opens in a new tab)`,
+      )
+      expect(target?.querySelector('a')?.getAttribute('href')).toBe(
+        provider === 'google'
+          ? 'https://hourmere.com/docs/google-calendar#configure-the-provider'
+          : 'https://hourmere.com/docs/microsoft-calendar#register-the-application',
       )
       for (const name of [
         'Connect Google Calendar',
@@ -1591,7 +1596,7 @@ describe('the calendars page', () => {
     fakeApi({ ...signedIn, ...list([connection], false) })
     renderApp('/app/calendars')
     expect(
-      await screen.findByText(/Google Calendar is not configured on this Hourmere instance/),
+      await screen.findByText(/You can’t connect Google Calendar here right now/),
     ).toBeDefined()
     expect(screen.getByRole('heading', { name: 'Work calendar (primary)' })).toBeDefined()
     expect(screen.queryByRole('button', { name: 'Connect Google Calendar' })).toBeNull()

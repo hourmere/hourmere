@@ -37,7 +37,7 @@ for (const locale of ['en', 'zh-CN'] as const) {
     await expect(row).toBeVisible()
     await expect(ownerRoleActions).toHaveCount(0)
     await expect(
-      members.getByText(/Only owners can manage admins|只有所有者可以管理管理员/),
+      members.getByText(/Only owners can add or remove admins|只有所有者能设置或取消管理员/),
     ).toBeVisible()
     const promote = row.getByRole('button', { name: /^(Make admin|设为管理员)[:：]/ })
     await promote.focus()

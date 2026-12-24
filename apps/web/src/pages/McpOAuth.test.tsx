@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { goTo } from '../browser.ts'
@@ -287,6 +287,30 @@ describe('MCP connection approval', () => {
     await act(async () => pending.answer(json(200, { redirectUrl: 'https://connector.test/late' })))
     expect(goTo).not.toHaveBeenCalled()
   })
+  it('says plainly that apps cannot connect while MCP OAuth is off, with a setup link', async () => {
+    fakeApi({
+      ...signedIn,
+      'GET /api/v1/mcp-oauth/connections': () => json(409, { error: 'mcp_oauth_disabled' }),
+    })
+    renderApp('/app/connected-apps')
+    const notice = await screen.findByText(/You can’t connect AI apps here right now\./)
+    expect(within(notice).getByRole('link').getAttribute('href')).toBe(
+      'https://hourmere.com/docs/mcp#oauth-21-connectors',
+    )
+    expect(screen.queryByText(/instance|administrator/i)).toBeNull()
+    expect(screen.queryByText('No connected apps.')).toBeNull()
+  })
+
+  it('keeps other connection failures as errors that can be retried', async () => {
+    fakeApi({
+      ...signedIn,
+      'GET /api/v1/mcp-oauth/connections': () => json(503, { error: 'unavailable' }),
+    })
+    renderApp('/app/connected-apps')
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeDefined()
+    expect(screen.queryByText(/You can’t connect AI apps/)).toBeNull()
+  })
+
   it('lets the owner revoke an app, and explains disabled instances', async () => {
     let revoked = false
     const api = fakeApi({

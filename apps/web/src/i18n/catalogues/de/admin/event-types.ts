@@ -36,4 +36,17 @@ export const eventTypes = {
   // Event editor settings
   'More settings': 'Weitere Einstellungen',
   'Sections with custom settings: {count}': 'Abschnitte mit eigenen Einstellungen: {count}',
+  // Shorter help text
+  'Several people book the same session with one host. They can’t bring guests.':
+    'Mehrere Personen buchen denselben Termin bei einem Gastgeber. Weitere Gäste sind nicht möglich.',
+  'Changes apply only to new bookings. Existing bookings keep their hosts.':
+    'Änderungen gelten nur für neue Buchungen. Bestehende Buchungen behalten ihre Gastgeber.',
+  'Choose one host for an individual event, two to eight for a collective event, or one to eight for round robin.':
+    'Wählen Sie einen Gastgeber für Einzeltermine, zwei bis acht für gemeinsame Termine oder einen bis acht für Round-Robin.',
+  'A host has left the team. Replace them before saving.':
+    'Ein Gastgeber hat das Team verlassen. Ersetzen Sie ihn vor dem Speichern.',
+  'Some selected hosts aren’t loaded yet. Load more members to find them.':
+    'Einige ausgewählte Gastgeber sind noch nicht geladen. Laden Sie weitere Mitglieder.',
+  'After you save the hosts, use the button below to open bookings.':
+    'Speichern Sie die Gastgeber und öffnen Sie dann die Buchungen über die Schaltfläche unten.',
 } as const

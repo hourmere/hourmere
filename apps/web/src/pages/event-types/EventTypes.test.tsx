@@ -270,17 +270,15 @@ describe('creating an event type', () => {
     },
   )
 
-  it('separates the English minimum notice description, range and day equivalent with spaces', async () => {
+  it('keeps the minimum notice hint to one sentence while the value changes', async () => {
     const user = userEvent.setup()
     eventTypeServer([])
     await openNew()
     const hint = document.getElementById('minimumNoticeMinutes-hint')
-    expect(hint?.textContent).toContain(
-      'How far ahead a meeting must be booked. Enter 0–525600 minutes, in whole minutes.',
-    )
+    expect(hint?.textContent).toBe('How long before a meeting people must book.')
     await user.clear(field('Minimum notice'))
     await user.type(field('Minimum notice'), '1440')
-    expect(hint?.textContent).toContain('Current value: 1440 minutes.')
+    expect(hint?.textContent).toBe('How long before a meeting people must book.')
   })
 
   it('translates the minimum notice and buffer hints in Simplified Chinese', async () => {
@@ -289,18 +287,26 @@ describe('creating an event type', () => {
     renderApp('/app/event-types/new')
     await screen.findByRole('heading', { name: '新活动类型', level: 1 })
     for (const [id, hint] of [
-      ['minimumNoticeMinutes', '会议至少需要提前多久预约。'],
-      ['bufferBeforeMinutes', '每次会议前保留的空闲时间。'],
-      ['bufferAfterMinutes', '每次会议后保留的空闲时间。'],
-      ['maxBookingsPerWeek', '每周的预约数量，1–1000。留空表示不限。'],
-      ['maxBookingsPerMonth', '每月的预约数量，1–1000。留空表示不限。'],
+      ['slotStepMinutes', '留空则按会议时长排列开始时间。'],
+      ['minimumNoticeMinutes', '最晚要提前多久预约。'],
+      ['bookingWindowDays', '最早可以提前多少天预约。留空不限。'],
+      ['maxBookingsPerDay', '留空不限。'],
+      ['maxBookingsPerWeek', '留空不限。'],
+      ['maxBookingsPerMonth', '留空不限。'],
+      ['bufferBeforeMinutes', '会议前留出的空档。'],
+      ['bufferAfterMinutes', '会议后留出的空档。'],
+      [
+        'rescheduleCutoffMinutes',
+        '会议开始前这段时间内，受邀人不能自己改期（你仍然可以）。留空不限。',
+      ],
+      ['cancelCutoffMinutes', '会议开始前这段时间内，受邀人不能自己取消（你仍然可以）。留空不限。'],
     ]) {
-      expect(document.getElementById(`${id}-hint`)?.textContent).toContain(hint)
+      expect(document.getElementById(`${id}-hint`)?.textContent).toBe(hint)
     }
     expect(screen.getByLabelText(/每周上限/)).toBeDefined()
     expect(screen.getByLabelText(/每月上限/)).toBeDefined()
     expect(document.body.textContent).not.toMatch(
-      /How far ahead|Free time kept|Weekly limit|Monthly limit/,
+      /How long before|Free time|Weekly limit|Monthly limit/,
     )
   })
 
@@ -358,7 +364,6 @@ describe('creating an event type', () => {
     expect(document.querySelector('.booking-link .preview')?.textContent).toBe('/ada/intro-call')
     expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Copy booking link' })).toBeNull()
-    expect(screen.getByText('Save your changes before sharing this address.')).toBeDefined()
     for (const label of [
       'More settings',
       'Description and visibility',
@@ -1082,7 +1087,7 @@ describe('editing an event type', () => {
       screen.getByText('Rescheduling also closes when the cancellation deadline passes.'),
     ).toBeTruthy()
     expect(document.getElementById('rescheduleCutoffMinutes-hint')?.textContent).toContain(
-      'Each booking keeps the deadline it was booked with',
+      'You still can. Leave empty for no limit. = 1 day.',
     )
 
     await user.clear(field('Title'))
@@ -1094,8 +1099,8 @@ describe('editing an event type', () => {
     expect(metadata).not.toHaveProperty('cancelCutoffMinutes')
 
     await user.clear(field(/Invitee reschedule deadline/))
-    expect(document.getElementById('rescheduleCutoffMinutes-hint')?.textContent).toContain(
-      'Empty: until the meeting starts.',
+    expect(document.getElementById('rescheduleCutoffMinutes-hint')?.textContent).toBe(
+      'Invitees can’t reschedule in this period before the meeting starts. You still can. Leave empty for no limit.',
     )
     await user.clear(field(/Invitee cancellation deadline/))
     await user.type(field(/Invitee cancellation deadline/), '30')
@@ -1107,6 +1112,32 @@ describe('editing an event type', () => {
       rescheduleCutoffMinutes: null,
       cancelCutoffMinutes: 30,
     })
+  })
+
+  // The hints no longer name a range, so the refusal has to.
+  it.each([
+    ['slotStepMinutes', '1441', 'Enter a number from 1 to 1,440.'],
+    ['minimumNoticeMinutes', '525601', 'Enter 0–525600 minutes, in whole minutes.'],
+    ['bookingWindowDays', '3651', 'Enter 1–3650 days, in whole days.'],
+    ['maxBookingsPerDay', '1001', 'Enter a number from 1 to 1,000.'],
+    ['maxBookingsPerWeek', '1001', 'Enter a number from 1 to 1,000.'],
+    ['maxBookingsPerMonth', '1001', 'Enter a number from 1 to 1,000.'],
+    ['bufferBeforeMinutes', '1441', 'Enter 0–1440 minutes, in whole minutes.'],
+    ['bufferAfterMinutes', '1441', 'Enter 0–1440 minutes, in whole minutes.'],
+    ['rescheduleCutoffMinutes', '525601', 'Enter a number from 1 to 525,600.'],
+    ['cancelCutoffMinutes', '525601', 'Enter a number from 1 to 525,600.'],
+  ])('names the range of %s only once the value is outside it', async (id, value, range) => {
+    const user = userEvent.setup()
+    const api = eventTypeServer([eventType()])
+    await openExisting()
+    const input = document.getElementById(id) as HTMLInputElement
+    expect(input.closest('.field')?.textContent).not.toMatch(/\d–|\d,\d/)
+    fireEvent.change(input, { target: { value } })
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    const error = document.getElementById(`${id}-error`)
+    expect(error?.textContent).toContain(range)
+    expect(input.getAttribute('aria-describedby')?.split(' ')).toEqual([`${id}-hint`, error?.id])
+    expect(api.to(`PATCH /api/v1/event-types/${EVENT_TYPE_ID}`)).toHaveLength(0)
   })
 
   it('refuses out-of-range invitee change deadlines before sending', async () => {

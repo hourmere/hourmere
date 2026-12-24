@@ -332,13 +332,14 @@ describe('team role management in settings', () => {
     expect(screen.getByRole('button', { name: 'Make admin: Team member' })).toBeDefined()
   })
 
-  it('states the owner-only launch limit, unavailable transfer and continuing owner requirement', async () => {
+  it('states once who manages admins, and puts the transfer note on the owner row', async () => {
     teamServer()
     render(contents())
     await screen.findByRole('button', { name: 'Make admin: Team member' })
     expect(screen.getByText(/Only owners.*admins/i)).toBeDefined()
-    expect(screen.getByText(/Ownership transfer is not available/i)).toBeDefined()
-    expect(screen.getByText(/at least one owner/i)).toBeDefined()
+    const note = screen.getByText('Ownership transfer is not available yet.')
+    expect(note.closest('li')?.textContent).toContain('Owner')
+    expect(screen.queryByText(/at least one owner/i)).toBeNull()
   })
 
   it.each(['Escape', 'Cancel'])(

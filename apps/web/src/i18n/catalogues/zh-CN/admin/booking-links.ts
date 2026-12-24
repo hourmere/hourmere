@@ -36,8 +36,6 @@ export const bookingLinks = {
   'Offer a Continue link after the booking confirmation. Invitees can review their calendar and manage link before leaving. Clear the URL to turn this off.':
     '在预约确认信息后提供继续访问链接。受邀人离开前可以查看日历信息和管理链接。清空网址即可关闭此功能。',
   'Continue to URL': '继续访问的网址',
-  'Use HTTPS. The server checks the destination when you save.':
-    '请使用 HTTPS 网址。保存时，服务器会检查目标地址。',
   'URL parameters': '网址参数',
   'Only selected values are added. Answers, guests, phone numbers and private booking links are never included.':
     '仅添加所选信息，不会包含问题回答、来宾、电话号码或私人预约链接。',
@@ -51,12 +49,8 @@ export const bookingLinks = {
     '警告：分享受邀人的姓名或邮箱后，目标网站及其分析工具将能看到这些信息，浏览器历史记录也可能保存这些信息。仅在确有必要分享时启用。',
   'Allow sharing invitee name and email': '允许分享受邀人姓名和邮箱',
   'Allow embedded bookings to open the parent page': '允许嵌入预约跳转所在页面',
-  'Off by default: Continue opens a new tab from an embed. Enabling this allows an invitee’s click to replace the page containing the booking widget, when its sandbox permits it.':
-    '默认关闭：从嵌入预约点击继续访问时，会打开新标签页。启用后，若沙箱允许，受邀人点击链接即可跳转嵌入预约组件所在的页面。',
   'Example continuation URL': '继续访问网址示例',
   'Enter a URL to preview the continuation.': '输入网址即可预览继续访问的地址。',
-  'Sample values only. The server validates your settings on save.':
-    '此处仅使用示例信息。保存时，服务器会验证设置。',
   'Check the after-booking settings and try again.': '请检查预约完成后的设置，然后重试。',
   'Use an absolute HTTPS URL of at most 2000 characters, without spaces or user information. Local hosts need permission from your instance operator.':
     '请输入不超过 2000 个字符的完整 HTTPS 网址，不得包含空格或用户认证信息。本地主机需要实例管理员授权。',
@@ -185,4 +179,8 @@ export const bookingLinks = {
     '已保存的预约链接无效。请重新加载已保存的活动类型后重试。',
   'The email preview could not be created. Reload the saved event type and try again.':
     '无法创建邮件预览。请重新加载已保存的活动类型后重试。',
+  // Shorter help text
+  'Must start with https://.': '必须是 https:// 开头的网址。',
+  'When this is on, a booking page embedded in your website continues in the same page instead of opening a new tab.':
+    '开启后，嵌入在你网站里的预约页会在当前页面跳转，而不是打开新标签页。',
 } as const

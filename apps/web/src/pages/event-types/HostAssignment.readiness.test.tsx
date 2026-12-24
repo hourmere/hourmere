@@ -84,30 +84,53 @@ function row(name: string) {
 }
 
 describe('selected team host member setup', () => {
-  it.each(['en', 'zh-CN'] as const)(
-    'keeps the %s readiness note above the host rows at the full panel width',
-    async (language) => {
+  it.each([
+    ['en', 'Changes apply only to new bookings. Existing bookings keep their hosts.'],
+    ['zh-CN', '更改只影响新预约，已有预约的主持人不变。'],
+  ] as const)(
+    'describes the hosts in %s without a readiness note or limits',
+    async (language, hint) => {
       chooseLanguage(language)
       server()
       render(<Editor />)
       await screen.findByLabelText(PEER.name)
-      const note = screen.getByText(
-        language === 'zh-CN'
-          ? '配置检查不保证有可约时段。当前可约时间以预约页为准。'
-          : 'Configuration checks do not guarantee available times. Check the booking page for current availability.',
-        { exact: false },
-      )
-      expect(note.tagName).toBe('P')
-      expect(note.classList.contains('hint')).toBe(true)
-      expect(note.parentElement).toBe(
-        screen.getByRole('region', { name: language === 'zh-CN' ? '主持人' : 'Hosts' }),
-      )
-      expect(note.closest('fieldset')).toBeNull()
-      expect(note.compareDocumentPosition(document.getElementById('hosts') as HTMLElement)).toBe(
-        Node.DOCUMENT_POSITION_FOLLOWING,
-      )
+      expect(document.getElementById('hosts-hint')?.textContent).toBe(hint)
+      expect(document.getElementById('hosts')?.getAttribute('aria-describedby')).toBe('hosts-hint')
+      expect(screen.queryByText(/guarantee|不保证|不代表/)).toBeNull()
     },
   )
+
+  it('says a host has left only when the whole directory lacks them', async () => {
+    const LEFT = 'A host has left the team. Replace them before saving.'
+    const NOT_LOADED = 'Some selected hosts aren’t loaded yet. Load more members to find them.'
+    const user = userEvent.setup()
+    const first = later()
+    const last = later()
+    let requests = 0
+    server({ [DIRECTORY]: () => (++requests === 1 ? first.response : last.response) })
+    render(<Editor />)
+    await screen.findByText('Loading team members…')
+    expect(screen.queryByText(LEFT)).toBeNull()
+    expect(screen.queryByText(NOT_LOADED)).toBeNull()
+    await first.answer(json(200, { data: [SELF], nextAfter: SELF.id }))
+    expect(screen.getByText(NOT_LOADED)).toBeDefined()
+    expect(screen.queryByText(LEFT)).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Load more members' }))
+    expect(screen.queryByText(LEFT)).toBeNull()
+    await last.answer(json(200, { data: [], nextAfter: null }))
+    expect(screen.getByText(LEFT)).toBeDefined()
+    expect(screen.queryByText(NOT_LOADED)).toBeNull()
+  })
+
+  it.each([
+    ['a directory error', () => json(503, { error: 'internal_error' }), /Could not load/],
+    ['every host present', () => json(200, { data: [PEER], nextAfter: null }), PEER.name],
+  ] as const)('does not claim a host has left with %s', async (_name, response, settled) => {
+    server({ [DIRECTORY]: response })
+    render(<Editor />)
+    await screen.findByText(settled)
+    expect(screen.queryByText(/has left the team|aren’t loaded yet/)).toBeNull()
+  })
 
   it.each(['owner', 'admin', 'member, admin'])(
     'shows coarse peer reasons and member guidance for %s without private settings',
@@ -184,18 +207,10 @@ describe('selected team host member setup', () => {
         }),
     })
     render(<Editor />)
-    await screen.findByText('Default schedule set')
+    await screen.findByText('Can accept bookings')
     const other = within(row(PEER.name))
-    expect(
-      other.getByText('No external conflict calendar required for basic bookings'),
-    ).toBeDefined()
-    expect(
-      other.getByText('No conference account connected; basic bookings do not require one'),
-    ).toBeDefined()
+    expect(other.queryByRole('listitem')).toBeNull()
     expect(other.queryByText('No default schedule')).toBeNull()
-    expect(
-      screen.getByText('An external calendar is optional for basic bookings.', { exact: false }),
-    ).toBeDefined()
     expect(screen.getByRole('region', { name: 'Hosts' }).textContent).not.toMatch(
       /ready to (?:take|accept) bookings|can be booked|guaranteed/i,
     )

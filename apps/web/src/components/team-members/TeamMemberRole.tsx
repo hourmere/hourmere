@@ -43,20 +43,14 @@ export function RoleManagementNotice({
   const { t } = useI18n()
   return (
     <div className="hint team-role-limits">
-      <p>
-        {t(
-          ownershipTransferEnabled
-            ? 'Only owners can manage admins.'
-            : 'Only owners can manage admins. Ownership transfer is not available yet.',
-        )}
-      </p>
-      <p>
-        {t(
-          ownershipTransferEnabled
-            ? 'Owner roles change only through a confirmed transfer. The team must retain at least one owner.'
-            : 'Owner roles cannot be changed here. The team must retain at least one owner.',
-        )}
-      </p>
+      <p>{t('Only owners can add or remove admins.')}</p>
+      {ownershipTransferEnabled && (
+        <p>
+          {t(
+            'Owner roles change only through a confirmed transfer. The team must retain at least one owner.',
+          )}
+        </p>
+      )}
     </div>
   )
 }

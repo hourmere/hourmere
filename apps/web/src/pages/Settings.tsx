@@ -450,7 +450,6 @@ function SettingsDestination({ page }: { page: Destination }) {
                 {t('Create team')}
               </Link>
             </p>
-            <p className="hint">{t('Your email comes from how you sign in.')}</p>
           </section>
           {shell?.accountDeletionEnabled && me.principal.kind === 'session' && (
             <section className="panel stack" aria-labelledby="deletion-heading">
@@ -891,10 +890,6 @@ function ProfileForm({ profile, me }: { profile: Profile | null; me: Me }) {
               </span>
               {locale === 'zh-CN' ? ' ' : ''}
               {handleHint[1]}
-              {locale === 'zh-CN' ? '' : ' '}
-              {t('Use only lowercase letters, digits and hyphens, up to {count} characters.', {
-                count: PROFILE.handleMaxLength,
-              })}
               {changingHandle && (
                 <strong className="warning">
                   {' '}
@@ -935,7 +930,7 @@ function ProfileForm({ profile, me }: { profile: Profile | null; me: Me }) {
           label={t('Notification language')}
           error={errors.locale}
           hint={t(
-            'Language of your own notification emails and calendar invitations. Booking pages and invitee emails use the visitor’s language. The admin interface also uses this language until you choose an interface language in the account menu. After that, the two languages are independent.',
+            'The language of emails you receive and team invitations you send. Pages and emails for visitors use each visitor’s own language. Set the interface language separately in the account menu at the bottom left.',
           )}
         >
           {(props) => (

@@ -1,8 +1,4 @@
 export const teamMembers = {
-  'Only owners can manage admins. Ownership transfer is not available yet.':
-    'Only owners can manage admins. Ownership transfer is not available yet.',
-  'Owner roles cannot be changed here. The team must retain at least one owner.':
-    'Owner roles cannot be changed here. The team must retain at least one owner.',
   'Make admin': 'Make admin',
   'Make member': 'Make member',
   'Make admin: {0}': 'Make admin: {0}',
@@ -29,7 +25,6 @@ export const teamMembers = {
     'Could not confirm the role change. Reload to check this person’s current role before trying again.',
   Pending: 'Pending',
   'Team members': 'Team members',
-  'Pending invitations are not members or hosts.': 'Pending invitations are not members or hosts.',
   'Manage team events': 'Manage team events',
   'Could not load team members.': 'Could not load team members.',
   'You do not have permission to view team members.':
@@ -116,7 +111,6 @@ export const teamMembers = {
   'Bookings needing handling': 'Bookings needing handling',
   // Team ownership transfer
   'Team ownership transfer': 'Team ownership transfer',
-  'Only owners can manage admins.': 'Only owners can manage admins.',
   'Offer ownership to {name}': 'Offer ownership to {name}',
   'Choose a team member below to offer them ownership.':
     'Choose a team member below to offer them ownership.',
@@ -156,4 +150,7 @@ export const teamMembers = {
     'Verify your identity for this ownership transfer.',
   'Owner roles change only through a confirmed transfer. The team must retain at least one owner.':
     'Owner roles change only through a confirmed transfer. The team must retain at least one owner.',
+  // Shorter help text
+  'Only owners can add or remove admins.': 'Only owners can add or remove admins.',
+  'Ownership transfer is not available yet.': 'Ownership transfer is not available yet.',
 } as const

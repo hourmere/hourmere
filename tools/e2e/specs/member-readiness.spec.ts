@@ -32,7 +32,7 @@ for (const language of ['en', 'zh-CN'] as const) {
     const rows = members.locator(':scope > ul.stack > li')
     const own = rows.filter({ hasText: 'Fixture Host' })
     const peer = rows.filter({ hasText: 'Second Required Host' })
-    await expect(own.getByText(/^(Default schedule set|已设置默认时间表)$/)).toBeVisible()
+    await expect(own.getByText(/^(Can accept bookings|可以接受预约)$/)).toBeVisible()
     const hostedEvents = peer.getByRole('link', {
       name: /^(View hosted team events|查看主持的团队活动)$/,
     })
@@ -42,7 +42,6 @@ for (const language of ['en', 'zh-CN'] as const) {
       /^\/app\/event-types\?hostUserId=[0-9a-f-]{36}$/,
     )
     await expect(own).toContainText(/every team you belong to|所有团队共用/)
-    await expect(members).toContainText(/do not guarantee available times|不保证有可约时段/)
     expect(summaryRequests).toBe(1)
     await page.evaluate(settleAuditLayout)
     const viewport = page.viewportSize()
@@ -91,7 +90,7 @@ for (const language of ['en', 'zh-CN'] as const) {
     await openAdminNavigation(page)
     await page.getByRole('link', { name: /^(Team members|团队成员)$/ }).click()
     expect((await returned).status()).toBe(200)
-    await expect(own.getByText(/^(Default schedule set|已设置默认时间表)$/)).toBeVisible()
+    await expect(own.getByText(/^(Can accept bookings|可以接受预约)$/)).toBeVisible()
     await expect(members).not.toContainText(privateName)
     expect(summaryRequests).toBe(2)
     await hostedEvents.click()

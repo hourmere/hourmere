@@ -9,6 +9,7 @@ import { InstanceLegalLinks } from '../components/LegalLinks.tsx'
 import { Logo } from '../components/Logo.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { PageSkeleton } from '../components/PageSkeleton.tsx'
+import { SetupGuideLink } from '../components/SetupGuideLink.tsx'
 import { useLoad, useMounted, usePageTitle } from '../hooks.ts'
 import { LanguageSwitcher, useI18n } from '../i18n/runtime.tsx'
 import type { UiText } from '../i18n/translate.ts'
@@ -287,7 +288,11 @@ function Authorization({ email }: { email: string }) {
 }
 
 const loadConnections = (signal: AbortSignal) =>
-  unwrap(api.GET('/api/v1/mcp-oauth/connections', { signal }))
+  unwrap(api.GET('/api/v1/mcp-oauth/connections', { signal })).catch((error: unknown) => {
+    if (error instanceof RequestError && error.code === 'mcp_oauth_disabled')
+      return 'disabled' as const
+    throw error
+  })
 export function ConnectedAppsPage() {
   const { t, ui } = useI18n()
 
@@ -295,7 +300,7 @@ export function ConnectedAppsPage() {
   const [connections, reload] = useLoad(loadConnections)
   const delegationCredentials = useMemo(
     () =>
-      connections.status === 'ready'
+      connections.status === 'ready' && connections.data !== 'disabled'
         ? connections.data.data.flatMap((connection) =>
             connection.credentialId
               ? [
@@ -346,7 +351,14 @@ export function ConnectedAppsPage() {
           </button>
         </div>
       )}
+      {connections.status === 'ready' && connections.data === 'disabled' && (
+        <p className="alert alert-info" role="status">
+          {t('You can’t connect AI apps here right now.')}
+          <SetupGuideLink page="mcp#oauth-21-connectors" />
+        </p>
+      )}
       {connections.status === 'ready' &&
+        connections.data !== 'disabled' &&
         (connections.data.data.length ? (
           <ul className="card-list">
             {connections.data.data.map((c) => (

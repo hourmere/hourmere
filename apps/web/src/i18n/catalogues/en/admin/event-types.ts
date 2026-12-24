@@ -4,8 +4,6 @@ export const eventTypes = {
   'Seats per session': 'Seats per session',
   'One invitee per session': 'One invitee per session',
   'Group: multiple invitees per session': 'Group: multiple invitees per session',
-  'Group events use one host and 2–100 seats per session. Additional guests and invitee phone locations are unavailable. Booking mode cannot change while upcoming confirmed bookings exist.':
-    'Group events use one host and 2–100 seats per session. Additional guests and invitee phone locations are unavailable. Booking mode cannot change while upcoming confirmed bookings exist.',
   'Group events require a single host, not collective or round-robin scheduling.':
     'Group events require a single host, not collective or round-robin scheduling.',
   'Turn off additional guests before enabling group events.':
@@ -28,8 +26,6 @@ export const eventTypes = {
   'Activate round robin to get a public booking link.':
     'Activate round robin to get a public booking link.',
   'Round robin: one available host': 'Round robin: one available host',
-  'Choose one individual host, two to eight collective hosts, or one to eight round-robin pool members. Changes affect new bookings; existing meetings retain their original hosts.':
-    'Choose one individual host, two to eight collective hosts, or one to eight round-robin pool members. Changes affect new bookings; existing meetings retain their original hosts.',
   'Host pool': 'Host pool',
   'Remove selected host {0}': 'Remove selected host {0}',
   'Choose one to eight pool members.': 'Choose one to eight pool members.',
@@ -40,8 +36,6 @@ export const eventTypes = {
   'Activate round robin': 'Activate round robin',
   'Activating…': 'Activating…',
   'Round robin activated.': 'Round robin activated.',
-  'Save the pool first, then activate it here. Saving changes never activates a dormant pool.':
-    'Save the pool first, then activate it here. Saving changes never activates a dormant pool.',
   'Save your changes before using these actions.': 'Save your changes before using these actions.',
   'Use hosts’ default availability': 'Use hosts’ default availability',
   'Using default availability…': 'Using default availability…',
@@ -91,7 +85,6 @@ export const eventTypes = {
   'Delete this event type': 'Delete this event type',
   Description: 'Description',
   'Edit event type': 'Edit event type',
-  'Empty: {0}.': 'Empty: {0}.',
   'Enter a full link starting with https:// or http://.':
     'Enter a full link starting with https:// or http://.',
   'Enter a link starting with https:// or http://.':
@@ -107,7 +100,6 @@ export const eventTypes = {
   'Guests receive confirmation emails and calendar invitations. Off by default; changing this does not remove guests from existing bookings.':
     'Guests receive confirmation emails and calendar invitations. Off by default; changing this does not remove guests from existing bookings.',
   'Hide from your booking page': 'Hide from your booking page',
-  'How far ahead a meeting must be booked.': 'How far ahead a meeting must be booked.',
   'In international format, e.g. +14155550123. Invitees see it after booking.':
     'In international format, e.g. +14155550123. Invitees see it after booking.',
   Inactive: 'Inactive',
@@ -168,8 +160,6 @@ export const eventTypes = {
     'Could not load team members. Only team owners and admins can assign hosts.',
   'Required hosts': 'Required hosts',
   'Unnamed team member': 'Unnamed team member',
-  'Some selected hosts are not on the loaded member pages. Load the next page to find them; a host who has left the team must be replaced before saving a host change.':
-    'Some selected hosts are not on the loaded member pages. Load the next page to find them; a host who has left the team must be replaced before saving a host change.',
   'Load more members': 'Load more members',
   'Choose exactly one required host.': 'Choose exactly one required host.',
   'Choose two to eight required hosts.': 'Choose two to eight required hosts.',
@@ -178,8 +168,6 @@ export const eventTypes = {
     'Each required host uses their current default schedule. Times are offered only when every host offers the same start and end.',
   'Choose two to eight required hosts to get a collective booking link.':
     'Choose two to eight required hosts to get a collective booking link.',
-  'Save your changes before sharing this address.':
-    'Save your changes before sharing this address.',
   'This booking link uses the saved version. Unsaved changes are not included.':
     'This booking link uses the saved version. Unsaved changes are not included.',
   'This event type is inactive. Enable it and save before sharing.':
@@ -196,8 +184,6 @@ export const eventTypes = {
   'This event type has no public booking link in the current space.':
     'This event type has no public booking link in the current space.',
   'Review saved event checks': 'Review saved event checks',
-  'Lowercase letters, digits and hyphens. You can change this link.':
-    'Lowercase letters, digits and hyphens. You can change this link.',
   // Event type editor summaries and booking page preview
   'Preview booking page': 'Preview booking page',
   'Duration not set': 'Duration not set',
@@ -303,4 +289,17 @@ export const eventTypes = {
   // Event editor settings
   'More settings': 'More settings',
   'Sections with custom settings: {count}': 'Sections with custom settings: {count}',
+  // Shorter help text
+  'Several people book the same session with one host. They can’t bring guests.':
+    'Several people book the same session with one host. They can’t bring guests.',
+  'Changes apply only to new bookings. Existing bookings keep their hosts.':
+    'Changes apply only to new bookings. Existing bookings keep their hosts.',
+  'Choose one host for an individual event, two to eight for a collective event, or one to eight for round robin.':
+    'Choose one host for an individual event, two to eight for a collective event, or one to eight for round robin.',
+  'A host has left the team. Replace them before saving.':
+    'A host has left the team. Replace them before saving.',
+  'Some selected hosts aren’t loaded yet. Load more members to find them.':
+    'Some selected hosts aren’t loaded yet. Load more members to find them.',
+  'After you save the hosts, use the button below to open bookings.':
+    'After you save the hosts, use the button below to open bookings.',
 } as const

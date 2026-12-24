@@ -1048,7 +1048,7 @@ export function serverErrors(
     case 'invalid_hosts':
       return field(
         'hosts',
-        'Choose one individual host, two to eight collective hosts, or one to eight round-robin pool members. Changes affect new bookings; existing meetings retain their original hosts.',
+        'Choose one host for an individual event, two to eight for a collective event, or one to eight for round robin.',
       )
     case 'invalid_schedule_id':
       return field('scheduleId', 'This schedule no longer exists. Choose another one.')

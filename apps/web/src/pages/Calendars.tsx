@@ -9,6 +9,7 @@ import { ConfirmAction } from '../components/ConfirmAction.tsx'
 import { EmptyState } from '../components/EmptyState.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { PageSkeleton } from '../components/PageSkeleton.tsx'
+import { SetupGuideLink } from '../components/SetupGuideLink.tsx'
 import { useLoad, useMounted, usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import { type MessageKey, msg, type UiText } from '../i18n/translate.ts'
@@ -982,9 +983,8 @@ export function CalendarsPage() {
             </section>
           ) : (
             <p id="calendar-connection-options" tabIndex={-1} className="alert alert-info">
-              {t(
-                'Google Calendar is not configured on this Hourmere instance. Contact its administrator to enable it.',
-              )}
+              {t('You can’t connect Google Calendar here right now.')}
+              <SetupGuideLink page="google-calendar#configure-the-provider" />
             </p>
           )}
           {state.data.microsoftEnabled ? (
@@ -1022,9 +1022,8 @@ export function CalendarsPage() {
               tabIndex={-1}
               className="alert alert-info"
             >
-              {t(
-                'Microsoft Calendar is not configured on this Hourmere instance. Contact its administrator to enable it.',
-              )}
+              {t('You can’t connect Microsoft Calendar here right now.')}
+              <SetupGuideLink page="microsoft-calendar#register-the-application" />
             </p>
           )}
         </>

@@ -63,5 +63,9 @@ export const publicTeamHomePath = (teamSlug: string) => `/team/${encodeURICompon
 export const publicTeamEventPath = (teamSlug: string, slug: string) =>
   `${publicTeamHomePath(teamSlug)}/${encodeURIComponent(slug)}`
 
+export const TEAM_SLUG_FIELD_HINT =
+  'Use only letters A–Z, digits and hyphens. This appears in your team’s booking links.'
+
+/** The complete rule, for an address that breaks it. */
 export const TEAM_LINK_SLUG_HINT =
   'Choose a non-reserved team slug of 1–64 ASCII letters, digits or hyphens. Start and end with a letter or digit. New slugs are saved in lowercase.'

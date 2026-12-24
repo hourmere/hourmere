@@ -179,7 +179,7 @@ describe('team member readiness privacy and batching', () => {
   it('keeps another member neutral for an ordinary member without reading private self details', async () => {
     const api = server({ [READINESS_ROUTE]: () => json(200, page([check(self)])) })
     render(contents({ role: 'member' }))
-    await screen.findAllByText('Default schedule set')
+    await screen.findAllByText('Can accept bookings')
     expect(
       within(row(peer.user.name)).getByText(
         'Only team owners and admins can view other members’ readiness.',
@@ -229,7 +229,7 @@ describe('team member readiness privacy and batching', () => {
           ),
       })
       render(contents({ role }))
-      await screen.findAllByText('Default schedule set')
+      await screen.findAllByText('Can accept bookings')
       const members = screen.getByRole('region', { name: 'Team members' })
       for (const marker of [
         privateData.calendarTitle,
@@ -265,7 +265,7 @@ describe('team member readiness privacy and batching', () => {
         ),
     })
     render(contents())
-    await screen.findAllByText('Default schedule set')
+    await screen.findAllByText('Can accept bookings')
     expect(api.to(READINESS_ROUTE)).toHaveLength(1)
     expect(selectedIds(api.to(READINESS_ROUTE)[0]?.path ?? '')).toEqual(
       people.slice(0, 20).map((person) => person.id),
@@ -286,26 +286,24 @@ describe('team member readiness privacy and batching', () => {
     await response.answer(json(200, { members: [self, peer], total: 2 }))
     expect(api.to(READINESS_ROUTE)).toHaveLength(0)
     view.rerender(contents({ role: 'owner' }))
-    await screen.findAllByText('Default schedule set')
+    await screen.findAllByText('Can accept bookings')
     expect(api.to(READINESS_ROUTE)).toHaveLength(1)
   })
 
   it('does not infer successful configuration for a missing member summary', async () => {
     server({ [READINESS_ROUTE]: () => json(200, page([check(self)])) })
     render(contents())
-    await screen.findAllByText('Default schedule set')
+    await screen.findAllByText('Can accept bookings')
     const other = within(row(peer.user.name))
-    expect(other.queryByText('Default schedule set')).toBeNull()
+    expect(other.queryByText('Can accept bookings')).toBeNull()
     expect(other.queryByText('No default schedule')).toBeNull()
-    expect(
-      other.queryByText('No external conflict calendar required for basic bookings'),
-    ).toBeNull()
+    expect(other.getByText('Configuration not checked')).toBeDefined()
   })
 })
 
 const copy = {
   en: {
-    ready: 'Default schedule set',
+    ready: 'Can accept bookings',
     missing: 'No default schedule',
     loading: 'Checking member configuration…',
     error: 'Could not check member configuration.',
@@ -316,12 +314,9 @@ const copy = {
     calendarsLink: 'Configure calendars',
     conferenceLink: 'Review conference accounts',
     reuse: 'Your default schedule is reused in every team you belong to.',
-    optionalCalendar: 'No external conflict calendar required for basic bookings',
-    safety:
-      'Configuration checks do not guarantee available times. Check the booking page for current availability.',
   },
   'zh-CN': {
-    ready: '已设置默认时间表',
+    ready: '可以接受预约',
     missing: '未设置默认时间表',
     loading: '正在检查成员配置…',
     error: '无法检查成员配置。',
@@ -332,15 +327,13 @@ const copy = {
     calendarsLink: '配置日历',
     conferenceLink: '检查会议账户',
     reuse: '你加入的所有团队共用你的个人默认时间表。',
-    optionalCalendar: '基本预约无需外部冲突检查日历',
-    safety: '配置检查不保证有可约时段。当前可约时间以预约页为准。',
   },
 } as const
 
 describe.each(['en', 'zh-CN'] as const)(
   'member readiness recovery and own configuration in %s',
   (language) => {
-    it('keeps missing default hours distinct from current free time and an optional external calendar', async () => {
+    it('lists only what is missing and collapses a member whose checks are fine', async () => {
       chooseLanguage(language)
       const api = server({
         [READINESS_ROUTE]: () =>
@@ -359,10 +352,12 @@ describe.each(['en', 'zh-CN'] as const)(
       await screen.findByText(copy[language].missing)
       const ownRow = within(row(self.user.name))
       const otherRow = within(row(peer.user.name))
-      expect(ownRow.getByText(copy[language].optionalCalendar)).toBeDefined()
+      expect(ownRow.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+        copy[language].missing,
+      ])
+      expect(ownRow.queryByText(copy[language].ready)).toBeNull()
       expect(otherRow.getByText(copy[language].ready)).toBeDefined()
-      expect(otherRow.getByText(copy[language].optionalCalendar)).toBeDefined()
-      expect(screen.getByText(copy[language].safety, { exact: false })).toBeDefined()
+      expect(otherRow.queryAllByRole('listitem')).toHaveLength(0)
       expect(row(self.user.name).textContent).not.toMatch(
         /no (?:free time|availability|available slots)|没有空闲|没有可用时段/i,
       )
@@ -635,11 +630,7 @@ describe('member health observations', () => {
         selectedCalendars: 'satisfied',
         conferenceAccounts: 'connected',
       },
-      labels: [
-        'Default schedule set',
-        'Selected calendar checks passed',
-        'Conference account connected',
-      ],
+      labels: ['Can accept bookings'],
     },
     {
       language: 'zh-CN',
@@ -648,7 +639,7 @@ describe('member health observations', () => {
         selectedCalendars: 'satisfied',
         conferenceAccounts: 'connected',
       },
-      labels: ['已设置默认时间表', '所选日历检查通过', '已连接会议账户'],
+      labels: ['可以接受预约'],
     },
     {
       language: 'en',
@@ -681,6 +672,10 @@ describe('member health observations', () => {
       await screen.findByText(self.user.name)
       const own = within(row(self.user.name))
       for (const label of labels) expect(await own.findByText(label)).toBeDefined()
+      const readiness = row(self.user.name).querySelector('.member-readiness')
+      // A result that is unknown is listed as such; it never joins the passed summary.
+      expect(readiness?.querySelectorAll('li')).toHaveLength(labels.length === 1 ? 0 : 3)
+      if (labels.length > 1) expect(own.queryByText(copy[language].ready)).toBeNull()
       expectNoBookingPromise(row(self.user.name))
     },
   )

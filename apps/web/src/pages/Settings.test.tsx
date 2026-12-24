@@ -102,7 +102,7 @@ describe('the profile settings', () => {
       bookingLanguage.getAttribute('aria-describedby') ?? '',
     )
     expect(explanation?.textContent).toBe(
-      'Language of your own notification emails and calendar invitations. Booking pages and invitee emails use the visitor’s language. The admin interface also uses this language until you choose an interface language in the account menu. After that, the two languages are independent.',
+      'The language of emails you receive and team invitations you send. Pages and emails for visitors use each visitor’s own language. Set the interface language separately in the account menu at the bottom left.',
     )
     await user.selectOptions(bookingLanguage, 'zh-CN')
     await openAccountMenu(user)
@@ -114,32 +114,42 @@ describe('the profile settings', () => {
     await selectAdminLanguage(user, 'zh-CN')
     expect(screen.getByLabelText<HTMLSelectElement>('通知语言').value).toBe('zh-CN')
     expect(explanation?.textContent).toBe(
-      '你收到的通知邮件和日历邀请所用的语言。预约页面和受邀者邮件使用访客的语言。在账户菜单中选择界面语言之前，管理界面也使用此语言；选择后，两种语言互不影响。',
+      '你收到的邮件、以及你发出的团队邀请所用的语言。访客看到的页面和邮件跟随访客自己的语言。界面语言在左下角账户菜单里另外设置。',
     )
     await user.click(screen.getByRole('button', { name: '保存个人资料' }))
     await screen.findByText('已保存。')
     expect(api.to('PUT /api/v1/profile')[0]?.body).toMatchObject({ locale: 'zh-CN' })
   })
 
-  it('explains the handle and character limit naturally in English and Chinese', async () => {
+  it('explains the handle in one sentence and names the limits only when it breaks them', async () => {
     const user = userEvent.setup()
     profileServer(PROFILE)
     renderApp('/app/settings')
     const handle = await screen.findByLabelText('Handle')
     const hint = document.getElementById(handle.getAttribute('aria-describedby') ?? '')
-    expect(hint?.textContent).toBe(
-      'Your booking links start with /ada/. Use only lowercase letters, digits and hyphens, up to 40 characters.',
-    )
+    expect(hint?.textContent).toBe('Your booking links start with /ada/.')
     expect(hint?.querySelector('.mono.preview')?.textContent).toBe('/ada/')
     await selectAdminLanguage(user, 'zh-CN')
-    expect(hint?.textContent).toBe(
-      '你的预约链接以 /ada/ 开头。只能用小写字母、数字和连字符，最多 40 个字符。',
-    )
+    expect(hint?.textContent).toBe('你的预约链接以 /ada/ 开头。')
     expect(hint?.querySelector('.mono.preview')?.textContent).toBe('/ada/')
     await user.clear(handle)
     await user.type(handle, 'accept545-zh')
     expect(hint?.textContent).toContain('你的预约链接以 /accept545-zh/ 开头。')
     expect(hint?.querySelector('.mono.preview')?.textContent).toBe('/accept545-zh/')
+    for (const [value, problem] of [
+      ['a'.repeat(41), '最多 40 个字符。'],
+      ['Ada!', '请使用小写字母、数字和连字符，首尾须为字母或数字。'],
+    ] as const) {
+      await user.clear(handle)
+      await user.type(handle, value)
+      await user.click(screen.getByRole('button', { name: '保存个人资料' }))
+      const error = await waitFor(() => {
+        const element = document.getElementById('handle-error')
+        expect(element?.textContent).toContain(problem)
+        return element
+      })
+      expect(handle.getAttribute('aria-describedby')).toContain(error?.id)
+    }
     const timeZone = screen.getByRole('combobox', { name: '时区' })
     expect(timeZone.getAttribute('placeholder')).toBe('搜索城市（例如上海）或时差')
     expect(

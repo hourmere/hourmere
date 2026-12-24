@@ -279,9 +279,7 @@ function EventTypeTable({
       <table className="table table-event-types">
         {readiness.status !== 'unavailable' && (
           <caption>
-            {t(
-              'Configuration checks do not guarantee available times. Check the booking page for current availability.',
-            )}
+            {t('Passing checks don’t guarantee open times. Use “View booking page” to confirm.')}
           </caption>
         )}
         <thead>

@@ -186,9 +186,6 @@ export const booking = {
     'Öffnet die Website des Gastgebers auf der übergeordneten Seite.',
   'Opens the host’s website in a new tab.': 'Öffnet die Website des Gastgebers in einem neuen Tab.',
   'Opens the host’s website in this tab.': 'Öffnet die Website des Gastgebers in diesem Tab.',
-  // Booking page preview
-  'These are sample times. Booking is disabled in the preview.':
-    'Dies sind Beispielzeiten. In der Vorschau lassen sich keine Termine buchen.',
   // Team public home
   'This team has no public events right now.':
     'Dieses Team hat derzeit keine öffentlichen Termine.',
@@ -239,4 +236,6 @@ export const booking = {
   'Open full booking page': 'Vollständige Buchungsseite öffnen',
   // Custom booking domains
   'Open on Hourmere': 'Auf Hourmere öffnen',
+  // Booking page preview
+  'Preview only. You can’t book here.': 'Nur eine Vorschau. Hier kann nicht gebucht werden.',
 } as const

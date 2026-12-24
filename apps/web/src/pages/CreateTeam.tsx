@@ -17,7 +17,7 @@ import { PageHeader } from '../components/PageHeader.tsx'
 import { useMounted, usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import type { UiText } from '../i18n/translate.ts'
-import { PATHS, publicTeamEventPath, TEAM_LINK_SLUG_HINT } from '../paths.ts'
+import { PATHS, publicTeamEventPath, TEAM_LINK_SLUG_HINT, TEAM_SLUG_FIELD_HINT } from '../paths.ts'
 import { type Me, useMe, useSession } from '../session.tsx'
 import { useUnsavedChanges } from '../unsaved-changes.tsx'
 import { useBookingLinkConfig } from './booking-links.ts'
@@ -343,12 +343,7 @@ export function CreateTeamPage() {
           disabled={busy || Boolean(uncertain || created)}
           role="presentation"
         >
-          <Field
-            id="teamName"
-            label={t('Team name')}
-            error={errors.teamName}
-            hint={t('Use a name your teammates will recognize, up to 200 characters.')}
-          >
+          <Field id="teamName" label={t('Team name')} error={errors.teamName}>
             {(props) => (
               <input
                 {...props}
@@ -364,7 +359,7 @@ export function CreateTeamPage() {
             error={errors.teamSlug}
             hint={
               <>
-                {t(TEAM_LINK_SLUG_HINT)} {t('Team addresses are separate from personal handles.')}
+                {t(TEAM_SLUG_FIELD_HINT)}
                 {retrySlug && (
                   <>
                     {' '}
@@ -398,11 +393,6 @@ export function CreateTeamPage() {
               {main +
                 publicTeamEventPath(draft.slug.trim().toLowerCase() || 'your-team', 'event-link')}
             </BreakableText>
-          </p>
-          <p className="hint">
-            {t(
-              'Each team event gets its own address at the end of this URL. Creating a team does not publish a booking page.',
-            )}
           </p>
         </div>
         <div className="form-actions">

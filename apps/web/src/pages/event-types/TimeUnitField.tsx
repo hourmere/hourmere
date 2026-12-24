@@ -50,7 +50,7 @@ export function TimeUnitField({
   error?: UiText
   extra?: string
 }) {
-  const { t, ui, locale } = useI18n()
+  const { t, locale } = useI18n()
   const [unit, setUnit] = useState<TimeUnit>(() => initialTimeUnit(value, storageUnit))
   const [entry, setEntry] = useState<{ canonical: string; unit: TimeUnit; text: string } | null>(
     null,
@@ -76,17 +76,7 @@ export function TimeUnitField({
       label={label}
       optional={optional}
       error={error ? range : undefined}
-      hint={[
-        extra,
-        ui(range),
-        value !== '' && value !== 'invalid'
-          ? t('Current value: {value} {unit}.', {
-              value,
-              unit: t(storageUnit === 'minutes' ? 'minutes' : 'days'),
-            })
-          : '',
-        optional ? t('Empty: no limit.') : '',
-      ]
+      hint={[extra, optional ? t('Leave empty for no limit.') : '']
         .filter(Boolean)
         .join(locale === 'zh-CN' ? '' : ' ')}
     >

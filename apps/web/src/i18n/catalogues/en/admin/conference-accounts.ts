@@ -1,9 +1,5 @@
 export const conferenceAccounts = {
-  'Ask your administrator to enable Zoom connections.':
-    'Ask your administrator to enable Zoom connections.',
   'Connect a Zoom account to get started.': 'Connect a Zoom account to get started.',
-  'Connect your own Zoom account separately from sign-in and calendars. Identity access and automatic meeting permissions are separate choices.':
-    'Connect your own Zoom account separately from sign-in and calendars. Identity access and automatic meeting permissions are separate choices.',
   'Connect Zoom requests only basic account identity. Authorize Zoom meetings also requests create, read, update and delete meeting access. You choose your own connection when configuring automatic meetings.':
     'Connect Zoom requests only basic account identity. Authorize Zoom meetings also requests create, read, update and delete meeting access. You choose your own connection when configuring automatic meetings.',
   'Connect Zoom requests only basic account identity.':
@@ -68,4 +64,8 @@ export const conferenceAccounts = {
     'This Zoom refresh could not be confirmed. Reconnect the account.',
   'This Zoom connection is not available.': 'This Zoom connection is not available.',
   'Meeting link': 'Meeting link',
+  // Shorter help text
+  'Connect your Zoom account to create meetings automatically when people book.':
+    'Connect your Zoom account to create meetings automatically when people book.',
+  'You can’t connect Zoom here right now.': 'You can’t connect Zoom here right now.',
 } as const

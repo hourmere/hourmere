@@ -90,7 +90,7 @@ export function requestError(
         ? record.code
         : undefined
   const oauthMessages: Record<string, string> = {
-    mcp_oauth_disabled: 'MCP OAuth is disabled on this Hourmere instance.',
+    mcp_oauth_disabled: 'You can’t connect AI apps here right now.',
     oauth_request_expired:
       'This connection attempt expired or was already used. Restart it from your AI app.',
     invalid_oauth_request:
@@ -258,7 +258,7 @@ export function errorMessage(err: unknown): UiText {
     zoom_identity_mismatch: 'Choose the same Zoom account when reconnecting this connection.',
     zoom_refresh_incomplete: 'This Zoom refresh could not be confirmed. Reconnect the account.',
 
-    mcp_oauth_disabled: 'MCP OAuth is disabled on this Hourmere instance.',
+    mcp_oauth_disabled: 'You can’t connect AI apps here right now.',
     oauth_request_expired:
       'This connection attempt expired or was already used. Restart it from your AI app.',
     invalid_oauth_request:

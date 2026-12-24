@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
@@ -28,7 +28,6 @@ const copy = {
     roleQuestion: `Change ${NAME} from Member to Admin?`,
     remove: `Remove member: ${NAME}`,
     removeReview: 'Remove team member',
-    note: 'Configuration checks do not guarantee available times. Check the booking page for current availability.',
   },
   'zh-CN': {
     members: '团队成员',
@@ -38,7 +37,6 @@ const copy = {
     roleQuestion: `将${NAME}从成员改为管理员？`,
     remove: `移除成员：${NAME}`,
     removeReview: '移除团队成员',
-    note: '配置检查不保证有可约时段。当前可约时间以预约页为准。',
   },
 } as const
 
@@ -196,18 +194,17 @@ describe.each(['en', 'zh-CN'] as const)('team member identities in %s', (locale)
     },
   )
 
-  it('keeps the readiness note outside member rows and action columns', () => {
+  it('explains who sets admins once, without repeating it for every member', async () => {
     chooseLanguage(locale)
     server('member')
     render(contents('member'))
+    await waitFor(() => expect(memberRows()).toHaveLength(2))
     const section = screen.getByRole('region', { name: copy[locale].members })
     const note = within(section).getByText(
-      (text, element) => element?.tagName === 'P' && text.includes(copy[locale].note),
+      locale === 'en' ? 'Only owners can add or remove admins.' : '只有所有者能设置或取消管理员。',
     )
-    expect(note.tagName).toBe('P')
-    expect(note.classList.contains('hint')).toBe(true)
-    expect(note.parentElement).toBe(section)
-    expect(note.closest('.card-item, .card-actions, li')).toBeNull()
+    expect(note.closest('li')).toBeNull()
+    expect(section.textContent).not.toMatch(/guarantee|不保证|Pending invitations|待接受的邀请/)
   })
 })
 

@@ -247,14 +247,7 @@ export function OrderedLocationsEditor({
       <Field
         id="location-option-add-kind"
         label={t('Add location option')}
-        hint={
-          atLimit
-            ? t('Remove a location option before adding another.')
-            : !teamsDenied &&
-              teamsIssue &&
-              available.some((kind) => kind.value === 'microsoft_teams') &&
-              t(teamsIssue)
-        }
+        hint={atLimit && t('Remove a location option before adding another.')}
       >
         {(props) => (
           <select

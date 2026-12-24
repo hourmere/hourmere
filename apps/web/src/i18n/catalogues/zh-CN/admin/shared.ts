@@ -99,8 +99,6 @@ export const shared = {
   '{first} and {second}': '{first}与{second}',
   // Admin navigation and account menu
   'Account menu': '账户菜单',
-  'Language of your own notification emails and calendar invitations. Booking pages and invitee emails use the visitor’s language. The admin interface also uses this language until you choose an interface language in the account menu. After that, the two languages are independent.':
-    '你收到的通知邮件和日历邀请所用的语言。预约页面和受邀者邮件使用访客的语言。在账户菜单中选择界面语言之前，管理界面也使用此语言；选择后，两种语言互不影响。',
   // Organization entitlements
   'This action is unavailable in this space. Check its features and limits.':
     '当前空间暂不支持此操作。请查看空间可用的功能和额度。',
@@ -146,4 +144,9 @@ export const shared = {
     '此团队已达到成员上限。请联系所有者核对成员名单。',
   'This team has reached its invitation limit. Resolve pending invitations before inviting more people.':
     '团队已达到邀请上限。请先处理待处理的邀请，再邀请其他人。',
+  // Shorter help text
+  'Use only lowercase letters, digits and hyphens.': '只能用小写字母、数字和连字符。',
+  'Running your own server? See how to turn this on.': '自建部署？查看启用方法。',
+  'The language of emails you receive and team invitations you send. Pages and emails for visitors use each visitor’s own language. Set the interface language separately in the account menu at the bottom left.':
+    '你收到的邮件、以及你发出的团队邀请所用的语言。访客看到的页面和邮件跟随访客自己的语言。界面语言在左下角账户菜单里另外设置。',
 } as const

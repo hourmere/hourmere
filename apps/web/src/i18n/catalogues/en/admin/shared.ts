@@ -102,8 +102,6 @@ export const shared = {
   '{first} and {second}': '{first} and {second}',
   // Admin navigation and account menu
   'Account menu': 'Account menu',
-  'Language of your own notification emails and calendar invitations. Booking pages and invitee emails use the visitor’s language. The admin interface also uses this language until you choose an interface language in the account menu. After that, the two languages are independent.':
-    'Language of your own notification emails and calendar invitations. Booking pages and invitee emails use the visitor’s language. The admin interface also uses this language until you choose an interface language in the account menu. After that, the two languages are independent.',
   // Organization entitlements
   'This action is unavailable in this space. Check its features and limits.':
     'This action is unavailable in this space. Check its features and limits.',
@@ -150,4 +148,11 @@ export const shared = {
     'This team has reached its member limit. Ask the owner to review the member list.',
   'This team has reached its invitation limit. Resolve pending invitations before inviting more people.':
     'This team has reached its invitation limit. Resolve pending invitations before inviting more people.',
+  // Shorter help text
+  'Use only lowercase letters, digits and hyphens.':
+    'Use only lowercase letters, digits and hyphens.',
+  'Running your own server? See how to turn this on.':
+    'Running your own server? See how to turn this on.',
+  'The language of emails you receive and team invitations you send. Pages and emails for visitors use each visitor’s own language. Set the interface language separately in the account menu at the bottom left.':
+    'The language of emails you receive and team invitations you send. Pages and emails for visitors use each visitor’s own language. Set the interface language separately in the account menu at the bottom left.',
 } as const

@@ -180,9 +180,6 @@ export const booking = {
   'Opens the host’s website in the parent page.': 'Opens the host’s website in the parent page.',
   'Opens the host’s website in a new tab.': 'Opens the host’s website in a new tab.',
   'Opens the host’s website in this tab.': 'Opens the host’s website in this tab.',
-  // Booking page preview
-  'These are sample times. Booking is disabled in the preview.':
-    'These are sample times. Booking is disabled in the preview.',
   // Team public home
   'This team has no public events right now.': 'This team has no public events right now.',
   'This team page is unavailable.': 'This team page is unavailable.',
@@ -231,4 +228,6 @@ export const booking = {
   'Open full booking page': 'Open full booking page',
   // Custom booking domains
   'Open on Hourmere': 'Open on Hourmere',
+  // Booking page preview
+  'Preview only. You can’t book here.': 'Preview only. You can’t book here.',
 } as const

@@ -8,8 +8,6 @@ export const waitlist = {
   'Waitlist management is unavailable for this account.': '此账户目前无法使用候补管理。',
   'Let invitees join a waitlist when no times are available':
     '没有可预约时间时，允许受邀人加入候补名单',
-  'Eligible invitees are notified together. Nothing is reserved; the first successful booking wins. Turning this off removes the current entries without sending an email.':
-    '系统会统一向符合条件的受邀人发送通知。不会预留任何时段，最先成功预约的人获得该时段。关闭此功能会移除现有候补条目，且不会发送邮件。',
   'Waitlists are available only for one-on-one event types with a single host (not round-robin or collective).':
     '候补名单仅适用于只有一位主持人的一对一活动类型（不含轮询和集体活动）。',
   'View waitlist entries': '查看候补名单',
@@ -32,4 +30,7 @@ export const waitlist = {
     '要移除此候补条目吗？联系信息将被清除，不会发送邮件。',
   'Could not remove the waitlist entry.': '无法移除此候补条目。',
   'Removing…': '正在移除…',
+  // Shorter help text
+  'When a time opens, everyone on the waitlist is notified and the first to book gets it. Turning the waitlist off clears the current list.':
+    '有空位时通知所有候补的人，先订到的人得到这个时段。关闭候补会清空现有名单。',
 } as const

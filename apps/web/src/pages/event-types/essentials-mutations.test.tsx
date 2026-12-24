@@ -103,7 +103,7 @@ describe('essentials production-source negative controls', () => {
 
   it('detects silently hiding nondefault settings on edit', () => {
     const start = source.indexOf('  const changed = (...fields:')
-    const changed = source.slice(start, source.indexOf('  const duration', start))
+    const changed = source.slice(start, source.indexOf('  const customSections', start))
     detects(changed, 'editing &&', 'false &&', (copy) => {
       const defaults = emptyDraft()
       const check = compile<(...fields: string[]) => boolean>(copy, 'changed', {

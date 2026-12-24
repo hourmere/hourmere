@@ -177,6 +177,14 @@ describe('creating a team', () => {
       await screen.findByRole('alert')
       await waitFor(() => expect(document.activeElement).toBe(slugInput()))
       expect(slugInput().getAttribute('aria-invalid')).toBe('true')
+      expect(document.getElementById('teamSlug-hint')?.textContent).toBe(
+        'Use only letters A–Z, digits and hyphens. This appears in your team’s booking links.',
+      )
+      // The complete rule, length included, belongs to the refusal.
+      if (slug.length > 64)
+        expect(document.getElementById('teamSlug-error')?.textContent).toContain(
+          '1–64 ASCII letters, digits or hyphens',
+        )
       expect(api.to('POST /api/auth/organization/create')).toHaveLength(0)
     },
   )

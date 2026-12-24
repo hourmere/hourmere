@@ -508,9 +508,7 @@ function PollCreateForm({
         <Field
           id={DEADLINE}
           label={t('Voting deadline')}
-          hint={t(
-            'Set the deadline 1 hour to 30 days from now. Leave the event’s minimum notice before the earliest candidate.',
-          )}
+          hint={t('Leave the event’s minimum notice before the earliest candidate.')}
           error={errors[DEADLINE]}
         >
           {(control) => (

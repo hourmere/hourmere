@@ -555,7 +555,6 @@ describe('joined team members and pending invitations in settings', () => {
     expect(within(members).getByText('所有者')).toBeDefined()
     expect(within(members).getByText('管理员', { selector: 'li span' })).toBeDefined()
     expect(within(members).getByRole('link', { name: '管理团队活动' })).toBeDefined()
-    expect(within(members).getByText('待接受的邀请不计入成员或主持人。')).toBeDefined()
     const invitations = screen.getByRole('region', { name: '待接受的邀请' })
     expect(
       within(invitations).getByRole('heading', { name: '发给 invitee-1@example.com 的邀请' }),
@@ -564,7 +563,9 @@ describe('joined team members and pending invitations in settings', () => {
     expect(within(invitations).getByText('等待发送')).toBeDefined()
     expect(within(invitations).getByText('邮件服务器已接受')).toBeDefined()
     expect(
-      within(invitations).getByText('邮件服务器接受邮件并不代表邮件已到达收件箱。'),
+      within(invitations).getByText(
+        '待接受的邀请不算成员。没收到邮件？让对方查看垃圾邮件，或重新发送。',
+      ),
     ).toBeDefined()
     expect(api.to('GET /api/auth/organization/list-members')).toHaveLength(1)
     expect(api.to('GET /api/v1/team/invitations')).toHaveLength(1)

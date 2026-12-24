@@ -82,7 +82,7 @@ export function SuccessRedirectEditor({
           label={t('Continue to URL')}
           optional
           error={errors['successRedirect.url']}
-          hint={t('Use HTTPS. The server checks the destination when you save.')}
+          hint={t('Must start with https://.')}
         >
           {(props) => (
             <input
@@ -197,7 +197,7 @@ export function SuccessRedirectEditor({
           </label>
           <p id="success-redirect-embed-hint" className="hint">
             {t(
-              'Off by default: Continue opens a new tab from an embed. Enabling this allows an invitee’s click to replace the page containing the booking widget, when its sandbox permits it.',
+              'When this is on, a booking page embedded in your website continues in the same page instead of opening a new tab.',
             )}
           </p>
           {errors['successRedirect.allowEmbedParent'] && (
@@ -216,9 +216,6 @@ export function SuccessRedirectEditor({
           >
             {preview ?? t('Enter a URL to preview the continuation.')}
           </output>
-          <p className="hint">
-            {t('Sample values only. The server validates your settings on save.')}
-          </p>
         </div>
       </div>
     </section>

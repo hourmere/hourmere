@@ -11,20 +11,13 @@ export const teamReadiness = {
   'Ask this member to review their personal working hours and calendars. Only they can change their private schedule.':
     'Ask this member to review their personal working hours and calendars. Only they can change their private schedule.',
   'Member readiness': 'Member readiness',
-  'Default schedule set': 'Default schedule set',
   'No default schedule': 'No default schedule',
   'Default schedule not checked': 'Default schedule not checked',
   'Default schedule needs attention': 'Default schedule needs attention',
   'Default schedule check failed': 'Default schedule check failed',
-  'Selected calendar checks passed': 'Selected calendar checks passed',
-  'No external conflict calendar required for basic bookings':
-    'No external conflict calendar required for basic bookings',
   'Selected calendars need attention': 'Selected calendars need attention',
   'Selected calendars not checked': 'Selected calendars not checked',
   'Selected calendar check failed': 'Selected calendar check failed',
-  'Conference account connected': 'Conference account connected',
-  'No conference account connected; basic bookings do not require one':
-    'No conference account connected; basic bookings do not require one',
   'Conference accounts need attention': 'Conference accounts need attention',
   'Conference accounts not checked': 'Conference accounts not checked',
   'Conference account check failed': 'Conference account check failed',
@@ -34,10 +27,6 @@ export const teamReadiness = {
     'Your default schedule is reused in every team you belong to.',
   'Configure default schedule': 'Configure default schedule',
   'Configure calendars': 'Configure calendars',
-  'A missing default schedule is a configuration gap, not a report of no free time.':
-    'A missing default schedule is a configuration gap, not a report of no free time.',
-  'An external calendar is optional for basic bookings.':
-    'An external calendar is optional for basic bookings.',
   'Checking member configuration…': 'Checking member configuration…',
   'Could not check member configuration.': 'Could not check member configuration.',
   'Selected calendars cannot provide conflict checks.':
@@ -52,8 +41,6 @@ export const teamReadiness = {
   'Checking configuration…': 'Checking configuration…',
   'Retry checks': 'Retry checks',
   'Round robin activated': 'Round robin activated',
-  'Configuration checks do not guarantee available times. Check the booking page for current availability.':
-    'Configuration checks do not guarantee available times. Check the booking page for current availability.',
   'Working hours are missing.': 'Working hours are missing.',
   'Host settings need attention.': 'Host settings need attention.',
   'Selected calendars are waiting for a successful sync.':
@@ -72,11 +59,13 @@ export const teamReadiness = {
   'Saved event checks': 'Saved event checks',
   'Save your changes to check the updated event type.':
     'Save your changes to check the updated event type.',
-  'These checks describe your saved event type. Available times are confirmed when someone books.':
-    'These checks describe your saved event type. Available times are confirmed when someone books.',
   'Readiness checks are unavailable for this account.':
     'Readiness checks are unavailable for this account.',
   'Review enablement': 'Review enablement',
   'Review meeting settings': 'Review meeting settings',
   'Review round-robin activation': 'Review round-robin activation',
+  // Shorter help text
+  'Can accept bookings': 'Can accept bookings',
+  'Passing checks don’t guarantee open times. Use “View booking page” to confirm.':
+    'Passing checks don’t guarantee open times. Use “View booking page” to confirm.',
 } as const

@@ -43,31 +43,44 @@ describe('Microsoft Teams location availability', () => {
       response: () => json(403, { error: 'forbidden' }),
       reason: 'Could not verify Microsoft Teams availability for the host.',
     },
-  ])('disables both selectors for $name and explains why', async ({ response, reason }) => {
-    fakeApi({
-      ...signedInAs(ME),
-      ...profile(),
-      'GET /api/v1/calendar-connections': response,
-      'GET /api/v1/schedules': () => json(200, { data: [schedule()] }),
-    })
-    const user = userEvent.setup()
-    renderApp('/app/event-types/new')
-    const primary = await screen.findByLabelText('Where the meeting happens')
-    expect(
-      within(primary).getByRole<HTMLOptionElement>('option', { name: 'Microsoft Teams' }).disabled,
-    ).toBe(true)
-    expect(
-      screen.getByRole('combobox', { name: 'Where the meeting happens', description: reason }),
-    ).toBe(primary)
-    await user.click(screen.getByText('Location options and conferencing', { selector: 'summary' }))
-    const addition = screen.getByRole('combobox', {
-      name: 'Add location option',
-      description: reason,
-    })
-    expect(
-      within(addition).getByRole<HTMLOptionElement>('option', { name: 'Microsoft Teams' }).disabled,
-    ).toBe(true)
-  })
+  ])(
+    'disables Teams for $name and explains why once Teams is the location',
+    async ({ response, reason }) => {
+      const saved = eventType({ location: { kind: 'microsoft_teams' } })
+      fakeApi({
+        ...signedInAs(ME),
+        ...profile(),
+        'GET /api/v1/calendar-connections': response,
+        'GET /api/v1/schedules': () => json(200, { data: [schedule()] }),
+        [`GET /api/v1/event-types/${EVENT_TYPE_ID}`]: () => json(200, saved),
+      })
+      const user = userEvent.setup()
+      const view = renderApp('/app/event-types/new')
+      const primary = await screen.findByLabelText('Where the meeting happens')
+      expect(
+        within(primary).getByRole<HTMLOptionElement>('option', { name: 'Microsoft Teams' })
+          .disabled,
+      ).toBe(true)
+      await user.click(
+        screen.getByText('Location options and conferencing', { selector: 'summary' }),
+      )
+      const addition = screen.getByRole('combobox', { name: 'Add location option' })
+      expect(
+        within(addition).getByRole<HTMLOptionElement>('option', { name: 'Microsoft Teams' })
+          .disabled,
+      ).toBe(true)
+      expect(screen.queryByText(reason)).toBeNull()
+
+      view.unmount()
+      renderApp(`/app/event-types/${EVENT_TYPE_ID}`)
+      expect(
+        await screen.findByRole('combobox', {
+          name: 'Where the meeting happens',
+          description: reason,
+        }),
+      ).toHaveProperty('value', 'microsoft_teams')
+    },
+  )
 
   it('uses readiness for the signed-in team host and disables Teams for other hosts and collective scheduling', async () => {
     const memberId = '22222222-2222-4222-8222-222222222222'
@@ -109,6 +122,7 @@ describe('Microsoft Teams location availability', () => {
       name: 'Microsoft Teams',
     })
     await waitFor(() => expect(teams.disabled).toBe(false))
+    await user.selectOptions(primary, 'microsoft_teams')
     await user.click(screen.getByText('Hosts', { selector: 'summary' }))
     await user.click(await screen.findByRole('checkbox', { name: otherHost.name }))
     expect(teams.disabled).toBe(true)

@@ -1,10 +1,7 @@
 export const eventTypeTiming = {
-  'Current value: {value} {unit}.': '当前值：{value} {unit}。',
   minutes: '分钟',
   hours: '小时',
   days: '天',
-  'How far into the future invitees can book, in calendar days.':
-    '受邀人可以提前多少个日历日预约。',
   'All 12 lengths are in use. Remove a length in Additional durations before adding another.':
     '已使用全部 12 个时长。请先在「更多时长」中移除一个时长，再添加新时长。',
   'All 12 lengths are in use. Remove a length before adding another.':
@@ -18,7 +15,6 @@ export const eventTypeTiming = {
   '{label} unit': '{label}单位',
   'Enter {min}–{max} {unit}, in whole {storageUnit}.':
     '请输入{min}–{max} {unit}，且必须为整数{storageUnit}。',
-  'Empty: no limit.': '留空表示不限制。',
   'Additional durations': '更多时长',
   'Duration (minutes)': '时长（分钟）',
   'Allowed durations': '可选时长',
@@ -40,31 +36,29 @@ export const eventTypeTiming = {
   'Include the default duration in the allowed durations.': '请在可选时长中包含默认时长。',
   'Added {0}.': '已添加{0}。',
   '.': '。',
-  '{0}–{1}.': '{0}–{1}。',
   '= {0}.': '= {0}。',
   'Booking window': '可预约范围',
-  'Bookings per day, {0}–{1}. Empty: no limit.': '每天的预约数量，{0}–{1}。留空表示不限。',
   'Buffer after': '会后缓冲',
   'Buffer before': '会前缓冲',
-  'Bookings per week, {0}–{1}. Empty: no limit.': '每周的预约数量，{0}–{1}。留空表示不限。',
-  'Bookings per month, {0}–{1}. Empty: no limit.': '每月的预约数量，{0}–{1}。留空表示不限。',
   'Booking limits changed elsewhere. Reload to see the current limits before saving again. Your changes have not been saved.':
     '预约上限已在其他地方更改。请重新加载查看当前上限后再保存。你的更改尚未保存。',
   Duration: '时长',
-  'Free time kept after each meeting.': '每次会议后保留的空闲时间。',
-  'Free time kept before each meeting.': '每次会议前保留的空闲时间。',
   'Minimum notice': '最短提前预约时间',
-  'the duration': '活动时长',
-  'every {0} (the duration)': '每{0}（会议时长）',
   'Rescheduling also closes when the cancellation deadline passes.':
     '取消截止时间一到，受邀人也将无法改期。',
   'Invitee reschedule deadline': '受邀人改期截止时间',
   'Invitee cancellation deadline': '受邀人取消截止时间',
-  'until the meeting starts': '会议开始前均可操作',
-  'How long before the start invitees can no longer reschedule with their booking link. Each booking keeps the deadline it was booked with, and you can still change it yourself.':
-    '会议开始前多久起，受邀人无法再通过预约链接改期。每个预约沿用预约时的截止时间；你自己仍可更改预约。',
-  'How long before the start invitees can no longer cancel with their booking link. Each booking keeps the deadline it was booked with, and you can still cancel it yourself.':
-    '会议开始前多久起，受邀人无法再通过预约链接取消。每个预约沿用预约时的截止时间；你自己仍可取消预约。',
   // Additional durations
   'Removed {0}. Selected length: {1}.': '已移除{0}。当前选中的时长为{1}。',
+  // Shorter help text
+  'Leave empty to space start times by the meeting length.': '留空则按会议时长排列开始时间。',
+  'How long before a meeting people must book.': '最晚要提前多久预约。',
+  'How many days ahead people can book.': '最早可以提前多少天预约。',
+  'Leave empty for no limit.': '留空不限。',
+  'Free time before each meeting.': '会议前留出的空档。',
+  'Free time after each meeting.': '会议后留出的空档。',
+  'Invitees can’t reschedule in this period before the meeting starts. You still can. Leave empty for no limit.':
+    '会议开始前这段时间内，受邀人不能自己改期（你仍然可以）。留空不限。',
+  'Invitees can’t cancel in this period before the meeting starts. You still can. Leave empty for no limit.':
+    '会议开始前这段时间内，受邀人不能自己取消（你仍然可以）。留空不限。',
 } as const

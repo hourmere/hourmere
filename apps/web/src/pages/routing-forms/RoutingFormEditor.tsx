@@ -528,7 +528,7 @@ export function RoutingFormEditor({
             <Field
               id={slugField}
               label={t('Form address')}
-              hint={t(slugHint)}
+              hint={t('Use only lowercase letters, digits and hyphens.')}
               error={errors[slugField]}
             >
               {(control) => (

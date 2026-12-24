@@ -173,9 +173,6 @@ export const booking = {
   'Opens the host’s website in the parent page.': '将在上层页面中打开主办者的网站。',
   'Opens the host’s website in a new tab.': '将在新标签页中打开主办者的网站。',
   'Opens the host’s website in this tab.': '将在当前标签页中打开主办者的网站。',
-  // Booking page preview
-  'These are sample times. Booking is disabled in the preview.':
-    '这些时间仅供示例。预览中无法提交预约。',
   // Team public home
   'This team has no public events right now.': '此团队目前没有公开活动。',
   'This team page is unavailable.': '此团队页面暂不可用。',
@@ -223,4 +220,6 @@ export const booking = {
   'Open full booking page': '打开完整预约页面',
   // Custom booking domains
   'Open on Hourmere': '在 Hourmere 打开',
+  // Booking page preview
+  'Preview only. You can’t book here.': '预览，不能提交。',
 } as const

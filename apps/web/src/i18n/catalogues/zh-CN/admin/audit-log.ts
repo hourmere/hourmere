@@ -65,8 +65,6 @@ export const auditLog = {
   'Instance default': '实例默认值',
   'This space follows the instance default.': '此空间使用实例默认值。',
   'This space has its own retention setting.': '此空间使用自己的保留期限设置。',
-  'Events older than the retention are deleted every hour. Events younger than 30 days are never deleted.':
-    '超过保留期限的事件每小时删除一次。不满 30 天的事件绝不会被删除。',
   'Only owners can change retention.': '只有所有者可以更改保留期限。',
   'Enter a whole number of days from 30 to 3650.': '请输入 30 到 3650 之间的整数天数。',
   'Could not save retention. {0}': '无法保存保留期限。{0}',
@@ -78,4 +76,7 @@ export const auditLog = {
   'From 30 to 3650 days.': '30 到 3650 天。',
   'Retention saved.': '保留期限已保存。',
   'Save retention': '保存保留期限',
+  // Shorter help text
+  'Records older than the retention period are deleted automatically. The shortest period is 30 days.':
+    '超过保留期限的记录会被自动删除，最短保留 30 天。',
 } as const

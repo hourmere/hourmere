@@ -35,4 +35,17 @@ export const eventTypes = {
   // Event editor settings
   'More settings': 'Más ajustes',
   'Sections with custom settings: {count}': 'Secciones personalizadas: {count}',
+  // Shorter help text
+  'Several people book the same session with one host. They can’t bring guests.':
+    'Varias personas reservan la misma sesión con un solo anfitrión. No pueden llevar acompañantes.',
+  'Changes apply only to new bookings. Existing bookings keep their hosts.':
+    'Los cambios solo afectan a las reservas nuevas. Las existentes conservan sus anfitriones.',
+  'Choose one host for an individual event, two to eight for a collective event, or one to eight for round robin.':
+    'Elija un anfitrión para un evento individual, de dos a ocho para uno colectivo o de uno a ocho para la asignación por turnos.',
+  'A host has left the team. Replace them before saving.':
+    'Un anfitrión ha dejado el equipo. Sustitúyalo antes de guardar.',
+  'Some selected hosts aren’t loaded yet. Load more members to find them.':
+    'Algunos anfitriones seleccionados aún no se han cargado. Cargue más miembros para verlos.',
+  'After you save the hosts, use the button below to open bookings.':
+    'Después de guardar los anfitriones, use el botón de abajo para abrir las reservas.',
 } as const

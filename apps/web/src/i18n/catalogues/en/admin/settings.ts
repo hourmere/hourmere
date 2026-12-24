@@ -2,8 +2,6 @@ export const settings = {
   'Manage your profile and booking defaults.': 'Manage your profile and booking defaults.',
   'Notification language': 'Notification language',
   'Choose a supported notification language.': 'Choose a supported notification language.',
-  'Use only lowercase letters, digits and hyphens, up to {count} characters.':
-    'Use only lowercase letters, digits and hyphens, up to {count} characters.',
   Account: 'Account',
   'Bookings are shown in this zone. Type to search, e.g. “Berlin”.':
     'Bookings are shown in this zone. Type to search, e.g. “Berlin”.',
@@ -44,7 +42,6 @@ export const settings = {
   'Use lowercase letters, digits and hyphens, starting and ending with a letter or digit.':
     'Use lowercase letters, digits and hyphens, starting and ending with a letter or digit.',
   'Your booking links start with {path}.': 'Your booking links start with {path}.',
-  'Your email comes from how you sign in.': 'Your email comes from how you sign in.',
   'your-handle': 'your-handle',
   // Time preferences
   'Time format': 'Time format',

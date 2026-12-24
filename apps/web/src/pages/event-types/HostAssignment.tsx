@@ -131,9 +131,7 @@ export function HostAssignment({
         </option>
       </select>
       <p id="hosts-hint">
-        {t(
-          'Choose one individual host, two to eight collective hosts, or one to eight round-robin pool members. Changes affect new bookings; existing meetings retain their original hosts.',
-        )}
+        {t('Changes apply only to new bookings. Existing bookings keep their hosts.')}
       </p>
       {error && (
         <p className="field-error" role="alert">
@@ -167,12 +165,6 @@ export function HostAssignment({
       )}
       {selected.length > 0 && (
         <>
-          <p className="hint">
-            {t(
-              'Configuration checks do not guarantee available times. Check the booking page for current availability.',
-            )}{' '}
-            {t('An external calendar is optional for basic bookings.')}
-          </p>
           {readiness.status === 'loading' && (
             <p role="status">{t('Checking member configuration…')}</p>
           )}
@@ -246,11 +238,16 @@ export function HostAssignment({
         ))}
         {missing.length > 0 && (
           <>
-            <p>
-              {t(
-                'Some selected hosts are not on the loaded member pages. Load the next page to find them; a host who has left the team must be replaced before saving a host change.',
-              )}
-            </p>
+            {/* Only a complete directory shows that a host has left; loading and errors do not. */}
+            {state.status === 'ready' && (
+              <p>
+                {t(
+                  state.data.nextAfter
+                    ? 'Some selected hosts aren’t loaded yet. Load more members to find them.'
+                    : 'A host has left the team. Replace them before saving.',
+                )}
+              </p>
+            )}
             {missing.map((id, index) => (
               <button
                 key={id}

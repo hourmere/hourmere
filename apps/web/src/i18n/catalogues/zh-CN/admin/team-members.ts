@@ -1,8 +1,4 @@
 export const teamMembers = {
-  'Only owners can manage admins. Ownership transfer is not available yet.':
-    '只有所有者可以管理管理员。暂不支持转移所有权。',
-  'Owner roles cannot be changed here. The team must retain at least one owner.':
-    '此处不能更改所有者角色。团队必须保留至少一位所有者。',
   'Make admin': '设为管理员',
   'Make member': '设为成员',
   'Make admin: {0}': '设为管理员：{0}',
@@ -29,7 +25,6 @@ export const teamMembers = {
     '无法确认角色更改结果。请重新加载并核实此人的当前角色后再试。',
   Pending: '待接受',
   'Team members': '团队成员',
-  'Pending invitations are not members or hosts.': '待接受的邀请不计入成员或主持人。',
   'Manage team events': '管理团队活动',
   'Could not load team members.': '无法加载团队成员。',
   'You do not have permission to view team members.': '你没有查看团队成员的权限。',
@@ -108,7 +103,6 @@ export const teamMembers = {
   'Bookings needing handling': '待处理预约',
   // Team ownership transfer
   'Team ownership transfer': '团队所有权转移',
-  'Only owners can manage admins.': '只有所有者可以管理管理员。',
   'Offer ownership to {name}': '向{name}发出所有权转移提议',
   'Choose a team member below to offer them ownership.':
     '从下方选择一名团队成员，向其发出所有权转移提议。',
@@ -145,4 +139,7 @@ export const teamMembers = {
   'Verify your identity for this ownership transfer.': '请验证身份以继续此次所有权转移。',
   'Owner roles change only through a confirmed transfer. The team must retain at least one owner.':
     '只有确认转移后，才能变更所有者角色。团队必须至少保留一名所有者。',
+  // Shorter help text
+  'Only owners can add or remove admins.': '只有所有者能设置或取消管理员。',
+  'Ownership transfer is not available yet.': '暂不支持转移所有权。',
 } as const

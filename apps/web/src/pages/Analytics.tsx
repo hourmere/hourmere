@@ -72,9 +72,7 @@ function AnalyticsContent() {
     <div className="analytics-page" lang={locale}>
       <PageHeader
         title={t('Booking activity')}
-        lede={t(
-          'Booking actions by the day they were recorded, rather than the meeting date. These counts describe currently retained bookings; deleting data can change history.',
-        )}
+        lede={t('Counted by the day each action happened, not by the meeting date.')}
       >
         <LanguageSwitcher documentLanguage={false} />
       </PageHeader>
@@ -253,11 +251,7 @@ function ActivityReport({ filters }: { filters: Filters }) {
           ),
         )}
       </h2>
-      <p>
-        {t('Reporting time zone: {0}. Days can have 23 or 25 hours when the clocks change.', {
-          '0': data.timeZone,
-        })}
-      </p>
+      <p>{t('Reporting time zone: {0}.', { '0': data.timeZone })}</p>
       <dl className="metric-cards">
         <div>
           <dt>{t('Bookings created')}</dt>
@@ -276,14 +270,17 @@ function ActivityReport({ filters }: { filters: Filters }) {
           <dd>{data.totals.noShows == null ? '—' : number.format(data.totals.noShows)}</dd>
         </div>
       </dl>
-      <p className="hint">
-        {t(
-          'Creations count the initial booking once. Reschedules count each move. Cancellations exclude the old booking withdrawn during a move. These are activity counts, without visitor or conversion tracking.',
-        )}{' '}
-        {t(
-          'No-shows count each attendee currently marked as a no-show, by the meeting date, on bookings that are still confirmed.',
-        )}
-      </p>
+      <details>
+        <summary>{t('How these numbers are counted')}</summary>
+        <p className="hint">
+          {t(
+            'Creations count the initial booking once. Reschedules count each move. Cancellations exclude the old booking withdrawn during a move. These are activity counts, without visitor or conversion tracking.',
+          )}{' '}
+          {t(
+            'No-shows count each attendee currently marked as a no-show, by the meeting date, on bookings that are still confirmed.',
+          )}
+        </p>
+      </details>
       <BookingActionCharts
         report={data}
         tableId={tableId}

@@ -342,7 +342,7 @@ describe('team sharing production-source negative controls', () => {
       const view = render(<Preview />)
       try {
         expect(view.container.querySelector('#slug-hint')?.textContent).toBe(
-          'Lowercase letters, digits and hyphens. You can change this link.',
+          'Use only lowercase letters, digits and hyphens.',
         )
         const status = view.container.querySelector('#booking-link-status')
         expect(status?.textContent).toContain('Configuration check failed')
@@ -357,8 +357,8 @@ describe('team sharing production-source negative controls', () => {
     assertion(fragment)
     const mutant = mutate(
       fragment,
-      "hint={t('Lowercase letters, digits and hyphens. You can change this link.')}",
-      "hint={<>{t('Lowercase letters, digits and hyphens. You can change this link.')} {t(previewReadinessMessage)}</>}",
+      "hint={t('Use only lowercase letters, digits and hyphens.')}",
+      "hint={<>{t('Use only lowercase letters, digits and hyphens.')} {t(previewReadinessMessage)}</>}",
     )
     expect(() => assertion(mutant)).toThrowError(
       expect.objectContaining({ name: 'AssertionError' }),

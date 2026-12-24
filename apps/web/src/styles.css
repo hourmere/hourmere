@@ -2908,6 +2908,11 @@ input[aria-invalid="true"] {
   overflow-wrap: anywhere;
 }
 
+.analytics-chart-instructions {
+  margin: var(--space-2) 0 0;
+  color: var(--muted);
+}
+
 .analytics-table-link {
   display: inline-block;
   margin-top: var(--space-3);

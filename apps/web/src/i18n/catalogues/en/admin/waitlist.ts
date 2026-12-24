@@ -10,8 +10,6 @@ export const waitlist = {
     'Waitlist management is unavailable for this account.',
   'Let invitees join a waitlist when no times are available':
     'Let invitees join a waitlist when no times are available',
-  'Eligible invitees are notified together. Nothing is reserved; the first successful booking wins. Turning this off removes the current entries without sending an email.':
-    'Eligible invitees are notified together. Nothing is reserved; the first successful booking wins. Turning this off removes the current entries without sending an email.',
   'Waitlists are available only for one-on-one event types with a single host (not round-robin or collective).':
     'Waitlists are available only for one-on-one event types with a single host (not round-robin or collective).',
   'View waitlist entries': 'View waitlist entries',
@@ -34,4 +32,7 @@ export const waitlist = {
     'Remove this waitlist entry? Their contact details will be cleared. No email will be sent.',
   'Could not remove the waitlist entry.': 'Could not remove the waitlist entry.',
   'Removing…': 'Removing…',
+  // Shorter help text
+  'When a time opens, everyone on the waitlist is notified and the first to book gets it. Turning the waitlist off clears the current list.':
+    'When a time opens, everyone on the waitlist is notified and the first to book gets it. Turning the waitlist off clears the current list.',
 } as const

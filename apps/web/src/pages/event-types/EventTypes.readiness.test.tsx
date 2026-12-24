@@ -249,8 +249,8 @@ describe('event type configuration checks', () => {
       expect(
         screen.getByText(
           language === 'en'
-            ? 'Configuration checks do not guarantee available times. Check the booking page for current availability.'
-            : '配置检查不保证有可约时段。当前可约时间以预约页为准。',
+            ? 'Passing checks don’t guarantee open times. Use “View booking page” to confirm.'
+            : '检查通过不代表一定有空档，点“查看预约页面”确认。',
         ),
       ).toBeDefined()
     },
@@ -360,7 +360,7 @@ describe('event type configuration checks', () => {
     expect(api.to(teamRoute)).toHaveLength(0)
     expect(
       screen.getByText(
-        'Configuration checks do not guarantee available times. Check the booking page for current availability.',
+        'Passing checks don’t guarantee open times. Use “View booking page” to confirm.',
       ),
     ).toBeDefined()
   })

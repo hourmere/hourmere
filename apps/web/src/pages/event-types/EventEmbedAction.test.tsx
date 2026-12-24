@@ -273,7 +273,7 @@ describe('saved event embed dialog', () => {
   it('opens a native labelled modal, handles cancellation and returns focus', async () => {
     const user = await openAction()
     expect(HTMLDialogElement.prototype.showModal).toHaveBeenCalled()
-    expect(dialog().getAttribute('aria-describedby')).toBeTruthy()
+    expect(dialog().hasAttribute('aria-describedby')).toBe(false)
     expect(document.activeElement).toBe(within(dialog()).getByRole('button', { name: 'Close' }))
     fireEvent(dialog(), new Event('cancel', { bubbles: false, cancelable: true }))
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -281,6 +281,17 @@ describe('saved event embed dialog', () => {
     await user.keyboard('{Enter}')
     await user.click(screen.getByRole('button', { name: 'Close' }))
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Embed' }))
+  })
+
+  it('says that the link leaves out unsaved changes only when there are some', async () => {
+    fakeApi({ 'GET /api/v1/instance/embed': () => json(200, instance([])) })
+    const note = 'This booking link uses the saved version. Unsaved changes are not included.'
+    const props = { event: eventType(), bookingPath: '/ada/intro-call' }
+    const view = render(<EventEmbedAction {...props} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Embed' }))
+    expect(screen.queryByText(note)).toBeNull()
+    view.rerender(<EventEmbedAction {...props} unsavedChanges />)
+    expect(dialog().getAttribute('aria-describedby')).toBe(screen.getByText(note).id)
   })
 
   it('translates the complete dialog into Simplified Chinese', async () => {

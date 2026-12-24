@@ -36,8 +36,6 @@ export const bookingLinks = {
   'Offer a Continue link after the booking confirmation. Invitees can review their calendar and manage link before leaving. Clear the URL to turn this off.':
     'Offer a Continue link after the booking confirmation. Invitees can review their calendar and manage link before leaving. Clear the URL to turn this off.',
   'Continue to URL': 'Continue to URL',
-  'Use HTTPS. The server checks the destination when you save.':
-    'Use HTTPS. The server checks the destination when you save.',
   'URL parameters': 'URL parameters',
   'Only selected values are added. Answers, guests, phone numbers and private booking links are never included.':
     'Only selected values are added. Answers, guests, phone numbers and private booking links are never included.',
@@ -52,12 +50,8 @@ export const bookingLinks = {
   'Allow sharing invitee name and email': 'Allow sharing invitee name and email',
   'Allow embedded bookings to open the parent page':
     'Allow embedded bookings to open the parent page',
-  'Off by default: Continue opens a new tab from an embed. Enabling this allows an invitee’s click to replace the page containing the booking widget, when its sandbox permits it.':
-    'Off by default: Continue opens a new tab from an embed. Enabling this allows an invitee’s click to replace the page containing the booking widget, when its sandbox permits it.',
   'Example continuation URL': 'Example continuation URL',
   'Enter a URL to preview the continuation.': 'Enter a URL to preview the continuation.',
-  'Sample values only. The server validates your settings on save.':
-    'Sample values only. The server validates your settings on save.',
   'Check the after-booking settings and try again.':
     'Check the after-booking settings and try again.',
   'Use an absolute HTTPS URL of at most 2000 characters, without spaces or user information. Local hosts need permission from your instance operator.':
@@ -191,4 +185,8 @@ export const bookingLinks = {
     'The saved booking link is invalid. Reload the saved event type and try again.',
   'The email preview could not be created. Reload the saved event type and try again.':
     'The email preview could not be created. Reload the saved event type and try again.',
+  // Shorter help text
+  'Must start with https://.': 'Must start with https://.',
+  'When this is on, a booking page embedded in your website continues in the same page instead of opening a new tab.':
+    'When this is on, a booking page embedded in your website continues in the same page instead of opening a new tab.',
 } as const

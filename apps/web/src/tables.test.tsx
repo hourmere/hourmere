@@ -119,8 +119,8 @@ describe.each(['en', 'zh-CN'] as const)('table card markup in %s', (language) =>
     const note = table.querySelector('caption')
     expect(note?.textContent).toBe(
       zh
-        ? '配置检查不保证有可约时段。当前可约时间以预约页为准。'
-        : 'Configuration checks do not guarantee available times. Check the booking page for current availability.',
+        ? '检查通过不代表一定有空档，点“查看预约页面”确认。'
+        : 'Passing checks don’t guarantee open times. Use “View booking page” to confirm.',
     )
     expect(note?.parentElement).toBe(table)
     expect(note?.nextElementSibling).toBe(table.querySelector('thead'))

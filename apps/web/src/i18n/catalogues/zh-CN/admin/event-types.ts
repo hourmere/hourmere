@@ -4,8 +4,6 @@ export const eventTypes = {
   'Seats per session': '每场席位数',
   'One invitee per session': '每场一位受邀人',
   'Group: multiple invitees per session': '群组：每场多位受邀人',
-  'Group events use one host and 2–100 seats per session. Additional guests and invitee phone locations are unavailable. Booking mode cannot change while upcoming confirmed bookings exist.':
-    '群组活动由一位主持人主持，每场提供 2–100 个席位。不支持额外来宾和受邀人提供的会议电话号码。有未开始的有效预约时不能切换预约模式。',
   'Group events require a single host, not collective or round-robin scheduling.':
     '群组活动需要一位主持人，不支持集体或轮流分配模式。',
   'Turn off additional guests before enabling group events.': '启用群组活动前，请关闭额外来宾。',
@@ -26,8 +24,6 @@ export const eventTypes = {
   'Use suggested link': '使用建议的链接',
   'Activate round robin to get a public booking link.': '请先激活轮询，以获取公开预约链接。',
   'Round robin: one available host': '轮询：分配一位可用主持人',
-  'Choose one individual host, two to eight collective hosts, or one to eight round-robin pool members. Changes affect new bookings; existing meetings retain their original hosts.':
-    '单人会议选择一位主持人，集体会议选择两至八位，轮询池选择一至八位。更改只影响新预约；已有会议保留原主持人。',
   'Host pool': '主持人池',
   'Remove selected host {0}': '移除已选主持人{0}',
   'Choose one to eight pool members.': '请选择一至八位主持人池成员。',
@@ -38,8 +34,6 @@ export const eventTypes = {
   'Activate round robin': '激活轮询',
   'Activating…': '正在激活…',
   'Round robin activated.': '轮询已激活。',
-  'Save the pool first, then activate it here. Saving changes never activates a dormant pool.':
-    '请先保存主持人池，再在此激活。保存更改不会自动激活尚未激活的主持人池。',
   'Save your changes before using these actions.': '使用这些操作前，请先保存更改。',
   'Use hosts’ default availability': '使用主持人的默认可用时间',
   'Using default availability…': '正在使用默认可用时间…',
@@ -85,7 +79,6 @@ export const eventTypes = {
   'Delete this event type': '删除此活动类型',
   Description: '描述',
   'Edit event type': '编辑活动类型',
-  'Empty: {0}.': '留空：{0}。',
   'Enter a full link starting with https:// or http://.':
     '请输入以 https:// 或 http:// 开头的完整链接。',
   'Enter a link starting with https:// or http://.': '请输入以 https:// 或 http:// 开头的链接。',
@@ -99,7 +92,6 @@ export const eventTypes = {
   'Guests receive confirmation emails and calendar invitations. Off by default; changing this does not remove guests from existing bookings.':
     '来宾会收到确认邮件和日历邀请。默认关闭；更改此项不会移除现有预约的来宾。',
   'Hide from your booking page': '在预约主页中隐藏',
-  'How far ahead a meeting must be booked.': '会议至少需要提前多久预约。',
   'In international format, e.g. +14155550123. Invitees see it after booking.':
     '使用国际格式，例如 +14155550123。受邀人在预约后可见。',
   Inactive: '未启用',
@@ -155,8 +147,6 @@ export const eventTypes = {
     '无法加载团队成员。只有团队所有者和管理员可以分配主持人。',
   'Required hosts': '必选主持人',
   'Unnamed team member': '未命名的团队成员',
-  'Some selected hosts are not on the loaded member pages. Load the next page to find them; a host who has left the team must be replaced before saving a host change.':
-    '部分选中的主持人不在已加载的成员页面中。请加载下一页查找；保存主持人变更前，必须替换已离开团队的主持人。',
   'Load more members': '加载更多成员',
   'Choose exactly one required host.': '请选择一位必选主持人。',
   'Choose two to eight required hosts.': '请选择两至八位必选主持人。',
@@ -165,7 +155,6 @@ export const eventTypes = {
     '每位必选主持人使用各自当前的默认时间安排。只有所有主持人都可在同一时间开始和结束时，才会提供该时段。',
   'Choose two to eight required hosts to get a collective booking link.':
     '选择两至八位必选主持人后即可获取集体会议预约链接。',
-  'Save your changes before sharing this address.': '分享此地址前，请先保存你的更改。',
   'This booking link uses the saved version. Unsaved changes are not included.':
     '此预约链接对应已保存的版本，不包含未保存的更改。',
   'This event type is inactive. Enable it and save before sharing.':
@@ -182,8 +171,6 @@ export const eventTypes = {
   'This event type has no public booking link in the current space.':
     '此活动类型在当前空间中没有公开预约链接。',
   'Review saved event checks': '查看保存后的配置检查',
-  'Lowercase letters, digits and hyphens. You can change this link.':
-    '使用小写字母、数字和连字符。你可以修改此链接。',
   // Event type editor summaries and booking page preview
   'Preview booking page': '预览预约页面',
   'Duration not set': '未设置时长',
@@ -279,4 +266,16 @@ export const eventTypes = {
   // Event editor settings
   'More settings': '更多设置',
   'Sections with custom settings: {count}': '{count}个分区已自定义',
+  // Shorter help text
+  'Several people book the same session with one host. They can’t bring guests.':
+    '多人报名同一场，由一位主持人主持。不能带来宾。',
+  'Changes apply only to new bookings. Existing bookings keep their hosts.':
+    '更改只影响新预约，已有预约的主持人不变。',
+  'Choose one host for an individual event, two to eight for a collective event, or one to eight for round robin.':
+    '单人会议选择一位主持人，集体会议选择两至八位，轮询池选择一至八位。',
+  'A host has left the team. Replace them before saving.': '有主持人已离开团队，保存前请换人。',
+  'Some selected hosts aren’t loaded yet. Load more members to find them.':
+    '部分已选主持人尚未加载，请加载更多成员查看。',
+  'After you save the hosts, use the button below to open bookings.':
+    '保存主持人后，点下面的按钮开放预约。',
 } as const

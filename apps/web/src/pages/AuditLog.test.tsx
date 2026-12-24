@@ -426,7 +426,7 @@ describe('audit log page', () => {
     expect(screen.getByText('This space follows the instance default.')).toBeDefined()
     expect(
       screen.getByText(
-        'Events older than the retention are deleted every hour. Events younger than 30 days are never deleted.',
+        'Records older than the retention period are deleted automatically. The shortest period is 30 days.',
       ),
     ).toBeDefined()
   })

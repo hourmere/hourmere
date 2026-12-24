@@ -144,7 +144,9 @@ describe('inviting a team member in settings', () => {
       renderApp(PATHS.teamMembers)
       const invitationForm = await form()
       expect(
-        within(invitationForm).getByText('Invitations always use the member role.'),
+        within(invitationForm).getByText(
+          'People you invite join as members. They can be made an admin later.',
+        ),
       ).toBeDefined()
       expect(within(invitationForm).queryByRole('combobox')).toBeNull()
       const initialPending = screen.getByRole('region', { name: 'Pending invitations' })
@@ -763,13 +765,11 @@ describe('inviting a team member in settings', () => {
     server()
     renderApp(PATHS.teamMembers)
     const invitationForm = await form()
-    expect(invitationForm.textContent).toMatch(/closed|restricted/i)
-    expect(invitationForm.textContent).toMatch(
-      /earliest user or has a currently allowed email domain/i,
-    )
+    // The client is not told whether sign-up is restricted, so the wording stays neutral.
     expect(invitationForm.textContent).toContain(
-      'The recipient must verify this exact address and accept the invitation separately to join.',
+      'They must sign in with this email address and select “Join team” to join. If they don’t have an account yet, whether they can sign up depends on this instance’s registration settings.',
     )
+    expect(invitationForm.textContent).not.toMatch(/restricted|earliest user|administrator/i)
     expect(invitationForm.textContent).not.toMatch(/anyone can sign up|every invited address can/i)
   })
 
@@ -778,12 +778,11 @@ describe('inviting a team member in settings', () => {
     server()
     renderApp(PATHS.teamMembers)
     const invitationForm = await screen.findByRole('region', { name: '邀请成员' })
-    expect(within(invitationForm).getByText(/角色.*成员/)).toBeDefined()
+    expect(
+      within(invitationForm).getByText('受邀人以普通成员身份加入，之后可以改为管理员。'),
+    ).toBeDefined()
     expect(invitationForm.textContent).toContain(
-      '仅当邀请者为实例首位用户，或其当前邮箱域名在允许名单中时，邀请才允许注册。',
-    )
-    expect(invitationForm.textContent).toContain(
-      '受邀者须验证该确切邮箱地址，并另行接受邀请才能加入团队。',
+      '对方需要用这个邮箱登录，并点“加入团队”才算加入。如果对方还没有账号，能否注册取决于此实例的注册设置。',
     )
     const user = userEvent.setup()
     await user.type(within(invitationForm).getByRole('textbox', { name: '邮箱' }), EMAIL)

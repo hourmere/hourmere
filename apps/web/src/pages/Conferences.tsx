@@ -9,6 +9,7 @@ import { ConfirmAction } from '../components/ConfirmAction.tsx'
 import { EmptyState } from '../components/EmptyState.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { PageSkeleton } from '../components/PageSkeleton.tsx'
+import { SetupGuideLink } from '../components/SetupGuideLink.tsx'
 import { EntitlementHint } from '../EntitlementHint.tsx'
 import { useLoad, useMounted, usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
@@ -209,9 +210,7 @@ export function ConferencesPage() {
     <>
       <PageHeader
         title={t('Conference accounts')}
-        lede={t(
-          'Connect your own Zoom account separately from sign-in and calendars. Identity access and automatic meeting permissions are separate choices.',
-        )}
+        lede={t('Connect your Zoom account to create meetings automatically when people book.')}
       />
       <EntitlementHint keys={['meetings.zoom']} />
       {state.status === 'ready' && state.data.zoomEnabled && (
@@ -246,7 +245,8 @@ export function ConferencesPage() {
         <>
           {!state.data.zoomEnabled && (
             <p className="alert alert-info" role="status">
-              {t('Zoom connections are not configured on this instance.')}
+              {t('You can’t connect Zoom here right now.')}
+              <SetupGuideLink page="zoom-connections#configure-an-optional-confidential-client" />
             </p>
           )}
           {state.data.data.length > 0 && connectActions}
@@ -271,15 +271,9 @@ export function ConferencesPage() {
               )}
             </p>
           )}
-          {state.data.data.length === 0 && (
+          {state.data.zoomEnabled && state.data.data.length === 0 && (
             <EmptyState title={t('No Zoom accounts connected.')} action={connectActions}>
-              <p>
-                {t(
-                  state.data.zoomEnabled
-                    ? 'Connect a Zoom account to get started.'
-                    : 'Ask your administrator to enable Zoom connections.',
-                )}
-              </p>
+              <p>{t('Connect a Zoom account to get started.')}</p>
             </EmptyState>
           )}
           <div className="card-list">

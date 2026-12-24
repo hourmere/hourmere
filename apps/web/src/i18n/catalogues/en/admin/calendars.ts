@@ -204,4 +204,9 @@ export const calendars = {
     'This Google calendar is no longer available. Booking times stay unavailable while it is selected. Refresh the calendar list. If the calendar is still missing, clear this selection and choose a calendar again.',
   'This Google calendar is no longer available. Refresh the calendar list and choose a calendar again.':
     'This Google calendar is no longer available. Refresh the calendar list and choose a calendar again.',
+  // Shorter help text
+  'You can’t connect Google Calendar here right now.':
+    'You can’t connect Google Calendar here right now.',
+  'You can’t connect Microsoft Calendar here right now.':
+    'You can’t connect Microsoft Calendar here right now.',
 } as const

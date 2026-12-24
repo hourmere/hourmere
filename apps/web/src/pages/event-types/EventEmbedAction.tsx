@@ -17,6 +17,8 @@ export interface EventEmbedProps {
   /** Only the saved, reusable public address. Never a one-time link or draft. */
   bookingPath: string | null
   disabled?: boolean
+  /** The dialog describes the saved event; it says so while the editor differs from it. */
+  unsavedChanges?: boolean
 }
 
 /** Saved-event actions share a keyboard-operable menu. */
@@ -24,6 +26,7 @@ export function EventEmbedAction({
   event,
   bookingPath,
   disabled = false,
+  unsavedChanges = false,
   inMenu = false,
   onDuplicate,
   onDelete,
@@ -184,6 +187,7 @@ export function EventEmbedAction({
           key={event.organizationId}
           event={event}
           bookingPath={bookingPath}
+          unsavedChanges={unsavedChanges}
           onClose={close}
         />
       )}
@@ -263,6 +267,7 @@ function DeleteEventDialog({
 function EventEmbedDialog({
   event,
   bookingPath,
+  unsavedChanges = false,
   onClose,
 }: EventEmbedProps & { onClose: () => void }) {
   const { t } = useI18n()
@@ -315,7 +320,7 @@ function EventEmbedDialog({
       ref={dialog}
       className="embed-dialog"
       aria-labelledby={`${id}-title`}
-      aria-describedby={`${id}-description`}
+      aria-describedby={unsavedChanges ? `${id}-description` : undefined}
       onCancel={(event) => {
         event.preventDefault()
         closeDialog()
@@ -329,9 +334,11 @@ function EventEmbedDialog({
           {t('Close')}
         </button>
       </div>
-      <p id={`${id}-description`}>
-        {t('This booking link uses the saved version. Unsaved changes are not included.')}
-      </p>
+      {unsavedChanges && (
+        <p id={`${id}-description`}>
+          {t('This booking link uses the saved version. Unsaved changes are not included.')}
+        </p>
+      )}
       {denied ? (
         <EntitlementHint keys={widgetDenied ? ['embed.widget'] : ['embed.maxOrigins']} />
       ) : instance.status === 'loading' ? (

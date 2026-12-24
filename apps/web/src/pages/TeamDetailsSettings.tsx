@@ -7,7 +7,7 @@ import { OrganizationContextConflict } from '../components/OrganizationContextCo
 import { useMounted } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import type { UiText } from '../i18n/translate.ts'
-import { TEAM_LINK_SLUG_HINT } from '../paths.ts'
+import { TEAM_LINK_SLUG_HINT, TEAM_SLUG_FIELD_HINT } from '../paths.ts'
 import { useSession } from '../session.tsx'
 import { useUnsavedChanges } from '../unsaved-changes.tsx'
 
@@ -118,12 +118,7 @@ export function TeamDetailsSettings({
       <form className="stack" onSubmit={submit} noValidate aria-labelledby="team-details-heading">
         <ErrorSummary errors={errors} labels={labels} message={error} attempt={attempt} />
         <fieldset className="form-fieldset stack" disabled={saving} role="presentation">
-          <Field
-            id="teamName"
-            label={t(labels.teamName)}
-            hint={t('Use a name your teammates will recognize, up to 200 characters.')}
-            error={errors.teamName}
-          >
+          <Field id="teamName" label={t(labels.teamName)} error={errors.teamName}>
             {(props) => (
               <input
                 {...props}
@@ -139,7 +134,7 @@ export function TeamDetailsSettings({
           <Field
             id="teamSlug"
             label={t(labels.teamSlug)}
-            hint={t(TEAM_LINK_SLUG_HINT)}
+            hint={t(TEAM_SLUG_FIELD_HINT)}
             error={errors.teamSlug}
           >
             {(props) => (

@@ -17,6 +17,9 @@ type ActivityDay = Pick<
 
 type Report = Pick<Schemas['BookingActivity'], 'data' | 'startDate' | 'endDate' | 'totals'>
 
+const KEYBOARD_INSTRUCTIONS =
+  'Use the arrow keys to move by day, Home or End to jump, and Escape to leave the chart.'
+
 export function shapeBookingActions(days: readonly ActivityDay[]) {
   const series = actions.map(([action, label]) => ({
     action,
@@ -77,10 +80,8 @@ export function BookingActionCharts({
           <p className="hint">
             {t('The charts share a count scale. See the daily table below for exact counts.')}
           </p>
-          <p className="hint" id={instructionsId}>
-            {t(
-              'Use the arrow keys to move by day, Home or End to jump, and Escape to leave the chart.',
-            )}
+          <p className="visually-hidden" id={instructionsId}>
+            {t(KEYBOARD_INSTRUCTIONS)}
           </p>
           <div className="analytics-chart-grid">
             {series.map((chart) => (
@@ -297,6 +298,10 @@ function BookingActionChart({
       <div className="analytics-chart-readout" aria-hidden="true">
         {activeIndex !== null && (
           <div className="analytics-chart-tooltip">{dayText(activeIndex)}</div>
+        )}
+        {/* The chart is already described by the shared instructions; this copy is for the eye. */}
+        {keyboardIndex !== null && (
+          <p className="analytics-chart-instructions">{t(KEYBOARD_INSTRUCTIONS)}</p>
         )}
       </div>
       <div className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
