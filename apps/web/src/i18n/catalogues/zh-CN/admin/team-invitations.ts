@@ -111,4 +111,5 @@ export const teamInvitations = {
     '对方需要用这个邮箱登录，并点“加入团队”才算加入。如果对方还没有账号，能否注册取决于此实例的注册设置。',
   'Pending invitations don’t count as members. No email? Ask them to check their spam folder, or resend it.':
     '待接受的邀请不算成员。没收到邮件？让对方查看垃圾邮件，或重新发送。',
+  'Team created. Next, invite your members.': '团队已创建，接下来可以邀请成员。',
 } as const

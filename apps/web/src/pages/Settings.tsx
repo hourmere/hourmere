@@ -280,6 +280,12 @@ function SettingsDestination({ page }: { page: Destination }) {
   if (page === 'members')
     return (
       <>
+        {/* Only a creation confirmed in this visit hands over a member; see CreateTeam.tsx. */}
+        {createdMember && (
+          <p className="alert alert-info" role="status">
+            {t('Team created. Next, invite your members.')}
+          </p>
+        )}
         <TeamMembers
           roleSummary={
             <dl className="details">

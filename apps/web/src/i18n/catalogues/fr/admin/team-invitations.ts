@@ -11,4 +11,5 @@ export const teamInvitations = {
     'Pour rejoindre l’équipe, la personne doit se connecter avec cette adresse e-mail et sélectionner « Rejoindre l’équipe ». Si la personne n’a pas encore de compte, la possibilité de s’inscrire dépend des paramètres d’inscription de cette instance.',
   'Pending invitations don’t count as members. No email? Ask them to check their spam folder, or resend it.':
     'Les invitations en attente ne comptent pas comme membres. E-mail non reçu ? Demandez à la personne de vérifier ses spams ou renvoyez l’invitation.',
+  'Team created. Next, invite your members.': 'Équipe créée. Invitez maintenant vos membres.',
 } as const

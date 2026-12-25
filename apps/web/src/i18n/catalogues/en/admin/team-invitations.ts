@@ -119,4 +119,5 @@ export const teamInvitations = {
     'They must sign in with this email address and select “Join team” to join. If they don’t have an account yet, whether they can sign up depends on this instance’s registration settings.',
   'Pending invitations don’t count as members. No email? Ask them to check their spam folder, or resend it.':
     'Pending invitations don’t count as members. No email? Ask them to check their spam folder, or resend it.',
+  'Team created. Next, invite your members.': 'Team created. Next, invite your members.',
 } as const

@@ -179,7 +179,7 @@ export function CreateTeamPage() {
       return
     }
     setComplete(true)
-    navigate(PATHS.settings, { replace: true, state: { createdMember: member } })
+    navigate(PATHS.teamMembers, { replace: true, state: { createdMember: member } })
     accept(confirmed)
   }
 
