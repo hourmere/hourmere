@@ -163,6 +163,9 @@ export async function openScimMappingAuditPage(
   const copy = (key: Key) => (locale === 'zh-CN' ? chinese[key] : english[key])
   const release = await mockScimMappingAudit(page, app, state)
   try {
+    // The previous audit state may be on this same path. A hash-only change keeps that
+    // document, so leave it first to load the page with this state's mocks.
+    await page.goto(`${app.url}/favicon.svg`)
     await page.goto(`${app.url}${PATHS.teamSettings}#enterprise-settings`)
     const panel = page.getByRole('region', { name: copy('SCIM team mappings'), exact: true })
     const button = (key: Key) => panel.getByRole('button', { name: copy(key), exact: true })
