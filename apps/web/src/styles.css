@@ -2053,11 +2053,13 @@ input[type="radio"] {
     min-inline-size: min-content;
   }
 
-  /* Labels wrap between words only; Chinese labels stay on one line. */
+  /* Labels wrap between words only, so Chinese labels stay on one line. The cell's own
+     overflow-wrap: anywhere would otherwise shrink the button to single characters. */
   .table .booking-link > .copy > .button {
     max-inline-size: 100%;
     white-space: normal;
     word-break: keep-all;
+    overflow-wrap: break-word;
     text-align: center;
   }
 }

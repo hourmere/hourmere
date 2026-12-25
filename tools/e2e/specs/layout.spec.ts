@@ -182,6 +182,24 @@ for (const viewport of [
   })
 }
 
+test.describe('event types copy button beside the booking link', () => {
+  test.use({ viewport: { width: 1280, height: 860 } })
+  test('keeps its Chinese label on one line', { tag: '@layout-readiness' }, async ({
+    page,
+    app,
+  }) => {
+    await openAuditPage(page, app, 'event-types', { locale: 'zh-CN' })
+    const button = page.locator('.table-event-types .booking-link .copy .button').first()
+    await expect(button).toBeVisible()
+    const lines = await button.evaluate((node) => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size
+    })
+    expect(lines).toBe(1)
+  })
+})
+
 test.describe('notification editor at 320px', () => {
   const viewport = { width: 320, height: 568 }
   test.use({ viewport, isMobile: true, hasTouch: true, notificationEditor: true })
