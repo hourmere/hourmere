@@ -1933,13 +1933,13 @@ export const test = base.extend<{
         rows: () =>
           db.selectFrom('bookings').select(['source', 'status']).orderBy('created_at').execute(),
       })
-      expect(externalRequests, 'No external browser request is permitted').toBe(0)
-    } finally {
       // Pages may still be loading. Stop forwarding before the server closes, or a slow
       // runner reports the interrupted request as a failure of a test that already passed.
       for (const target of [...context.pages(), context])
         await target.unrouteAll({ behavior: 'ignoreErrors' })
       await context.route('**/*', (route) => route.abort().catch(() => undefined))
+      expect(externalRequests, 'No external browser request is permitted').toBe(0)
+    } finally {
       try {
         try {
           await parentListener?.close()
