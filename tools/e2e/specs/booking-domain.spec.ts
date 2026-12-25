@@ -248,9 +248,14 @@ test('inspect statuses, keep disconnect after downgrade and hide the claim after
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await button('更换验证值').press('Enter')
   await app.setTeamPlan('free')
-  const refreshed = page.waitForResponse(`${app.url}/api/v1/me`)
+  // A refresh from an earlier step may still be in flight with the previous plan.
+  const refreshed = page.waitForResponse(
+    async (response) =>
+      response.url() === `${app.url}/api/v1/me` &&
+      (await response.json()).organization.entitlements.plan === 'free',
+  )
   await page.getByRole('dialog').getByRole('button', { name: '确认更换' }).press('Enter')
-  expect((await (await refreshed).json()).organization.entitlements.plan).toBe('free')
+  await refreshed
   await expect(panel).toContainText('请升级到 Pro 或 Team')
   await expect(panel).toContainText('套餐降级或权益受限后')
   await expect(button('更换验证值')).toHaveCount(0)
