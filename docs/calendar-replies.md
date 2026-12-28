@@ -2,8 +2,15 @@
 
 Hourmere sends calendar invitations. Processing email replies is off by default.
 The [Cloud profile](cloud-deployment.md#cloud-startup-checks) rejects enabling either
-reply flag. Keep production processing off pending real-client acceptance. On a
-self-hosted test instance, processing applies only to eligible new invitations.
+reply flag. Self-hosters can enable processing in production once the receiving path is
+ready and tested. It applies only to eligible new invitations.
+
+| Client | Result with real accounts, December 2026 |
+| --- | --- |
+| Gmail (web) | Accept, decline and tentative responses were recorded. |
+| Apple Calendar and Mail on macOS | Replies arrived without the attendee and response fields. Hourmere ignored them, and hosts see that no response was recorded. |
+| Outlook | Not tested. |
+
 Declining in a calendar leaves the Hourmere booking confirmed. Invitees
 cancel or reschedule through the private Hourmere management page or the email's management
 links. Existing operator guidance remains applicable.
@@ -173,8 +180,8 @@ intact alias, independently of visible recipient headers, and meet the push cont
 
 ### Reference Cloudflare Email Worker
 
-Keep `CALENDAR_REPLIES_ENABLED=false` in production. For an approved staging run, use a
-dedicated test domain and controlled accounts. From the repository root, run
+Test the receiving path on a staging instance before setting `CALENDAR_REPLIES_ENABLED=true`
+in production. For the staging run, use a dedicated test domain and controlled accounts. From the repository root, run
 `cd tools/calendar-reply-email-worker` and `npm ci --ignore-scripts`. Authenticate
 Wrangler to the intended Cloudflare account. Choose **one** target for the routing rule.
 
@@ -229,8 +236,9 @@ Worker. Only the app matches issued aliases. Confirm that `message.to` retains t
 processing. Check the [owner prerequisites](#owner-prerequisites) below. A disabled app
 returns `404`, so forwarding to it silently drops mail.
 
-中文：Hourmere Cloud 已选定 `hourmere.app` 专收日历回复，生产环境保持
-`CALENDAR_REPLIES_ENABLED=false`。采样只用获批的测试域和受控账号。先为私有 R2 桶设置
+中文：Hourmere Cloud 已选定 `hourmere.app` 专收日历回复。自托管请先在测试实例验证收信链路，
+再在生产环境设置 `CALENDAR_REPLIES_ENABLED=true`。Gmail 的回复实测可以记录，Apple 日历的
+回复会被忽略，Outlook 尚未测试。采样只用获批的测试域和受控账号。先为私有 R2 桶设置
 7 天自动删除规则，再按上面的采样命令配置独立的 32 字节随机密钥（标准 Base64）并部署。
 在本机通过环境变量传入 `CAPTURE_KEY`，按对象 UUID 下载到仓库外的新目录，分析后删除明文。
 转发时使用默认环境，填写完整的 HTTPS 入口地址和与服务器一致的签名密钥。在专用域启用

@@ -1836,7 +1836,7 @@ Gmail can still offer Yes/No/Maybe and send replies to the pinned calendar organ
 normally `MAIL_FROM` for new bookings. Older bookings keep their original organizer, which may be
 the host's mailbox. Reply-To controls ordinary email replies, not calendar responses.
 Declining in a calendar never cancels the booking. Automatic reply processing is off by
-default. Only eligible new bookings on a [configured test instance](#stage-a-cloudflare-email-worker)
+default. Only eligible new bookings on a [configured instance](#stage-a-cloudflare-email-worker)
 can show [RSVP status and notify current hosts](/docs/notifications#email-headers-mime-and-replies).
 
 Keep `MAIL_FROM` monitored. Archive incoming calendar replies, identify the booking and
@@ -1873,8 +1873,10 @@ calendar or make them the organizer.
 ### Stage a Cloudflare Email Worker
 
 Hourmere Cloud reserves `hourmere.app` for calendar replies. Self-hosters can use a dedicated
-domain they control. Keep `CALENDAR_REPLIES_ENABLED=false` in production and retain the
-manual procedure above. Use only controlled test accounts for staging.
+domain they control. Complete these steps on a staging instance with controlled test accounts
+before setting `CALENDAR_REPLIES_ENABLED=true` in production. Keep the manual procedure
+above for replies that Hourmere cannot record. Gmail responses were recorded in tests with
+real clients, Apple Calendar replies are ignored and Outlook has not been tested.
 
 1. Configure SMTP and the [calendar reply settings](/docs/configuration#email-and-registration) on the test
    instance. Set `CALENDAR_REPLY_DOMAIN` to the receiving domain. Confirm that the receiver
@@ -1902,7 +1904,8 @@ Use a separate capture Worker, a private R2 bucket with seven-day expiration and
 independent encryption key. Capture never sends mail to the app.
 
 中文：Hourmere Cloud 的日历回复专用域是 `hourmere.app`。自托管请使用自己的专用域，
-生产环境保持关闭。按上述步骤在测试实例配置收件域和可信认证来源，安装 Worker 依赖，
+先在测试实例验证，再在生产环境开启。Gmail 的回复实测可以记录，Apple 日历的回复会被忽略，
+Outlook 尚未测试，请保留上面的人工处理流程。按上述步骤在测试实例配置收件域和可信认证来源，安装 Worker 依赖，
 填写完整 HTTPS 入口地址，通过 Wrangler 密钥提示输入与服务器一致的签名密钥并部署。
 地址或密钥缺失、格式错误时，Worker 会抛出临时错误，供发件方重试。若密钥格式正确但与
 服务器不一致，服务器会返回 `401`，Worker 会丢弃邮件。

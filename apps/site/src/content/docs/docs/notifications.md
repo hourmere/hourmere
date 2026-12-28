@@ -636,13 +636,13 @@ Use Cancel booking on the private management page or the original email's cancel
 The public confirmation and management pages explain this distinction.
 
 Processing calendar replies is off by default and unavailable in the Cloud profile.
-On a [configured test instance](/docs/self-hosting#stage-a-cloudflare-email-worker),
+On a [configured self-hosted instance](/docs/self-hosting#stage-a-cloudflare-email-worker),
 current hosts can open the booking detail to see each attendee's answer and receipt time
 on an eligible invitation. If the attendee has no recorded reply, the page says so. A first decline
 or a change of answer can also trigger a private host email. Replies record intent only.
 They do not mark attendance, change reminders or update connected calendars.
 
-日历回复处理默认关闭，Cloud 部署不支持开启。在配置好的测试实例上，当前主持人可在符合条件的
+日历回复处理默认关闭，Cloud 部署不支持开启。在配置好的自托管实例上，当前主持人可在符合条件的
 预约详情中查看每位参与者的回复。首次拒绝或更改答复时，主持人可能收到单独的邮件通知。
 回复仅表明出席意向，不记录实际出席情况，也不会更改提醒或已连接的日历。拒绝邀请不会取消预约。
 

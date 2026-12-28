@@ -590,7 +590,8 @@ and linked operating guides before deploying:
 - [Calendar RSVP replies](docs/calendar-replies.md) are off by default. With
   `CALENDAR_REPLIES_ENABLED=true` and a trusted inbound route, current hosts can see
   replies to eligible new invitations. Even then, declining in a calendar does not cancel a booking.
-  Invitations still use `RSVP=FALSE`. Keep processing off in production. Cloud v1
+  Gmail responses were recorded in tests with real clients. Apple Calendar replies are
+  ignored and Outlook has not been tested. Invitations still use `RSVP=FALSE`. Cloud v1
   rejects either reply flag set to true.
 - PostgreSQL 18+ is required; PgBouncer is unsupported.
 - Hourmere must be served at the root of its own host name (no path prefix) in every deployment.

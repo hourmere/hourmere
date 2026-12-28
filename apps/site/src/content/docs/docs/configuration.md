@@ -329,13 +329,13 @@ cancellation link. Keep the mailbox monitored and archive replies for manual hos
 see the [calendar-reply runbook](/docs/self-hosting#handle-calendar-replies) for a fixed
 single-host forwarding option and its multi-host limitation.
 
-Cloud startup rejects enabling either calendar reply flag. On a self-hosted test
+Cloud startup rejects enabling either calendar reply flag. On a self-hosted
 instance with processing enabled, new eligible bookings use dedicated reply
 addresses. Existing bookings keep their organizers. Disabling the setting stops assigning
 new reply addresses. Existing reply organizers still need their receiving domain, valid SMTP
 configuration and the same `BETTER_AUTH_SECRET` so updates and cancellations can reuse them. Rotating the auth secret also makes up to 24 hours of in-flight ingress spool rows unreadable.
 
-Cloud 部署开启任一日历回复开关都会导致启动失败。在启用日历回复的自托管测试实例中，符合条件的新预约使用专用回复地址。
+Cloud 部署开启任一日历回复开关都会导致启动失败。在启用日历回复的自托管实例中，符合条件的新预约使用专用回复地址。
 已有预约沿用其组织者地址。关闭此设置后，系统停止分配新的回复地址。为确保改期和取消继续使用原地址，请保留接收域名、有效的 SMTP 配置和原有的 `BETTER_AUTH_SECRET`。
 更换该密钥也会导致过去 24 小时内仍在排队的回复无法解密。
 
@@ -363,14 +363,14 @@ will be discarded without applying them.
 
 For the [reference Email Worker](/docs/self-hosting#stage-a-cloudflare-email-worker),
 Hourmere Cloud reserves `hourmere.app`. Self-hosters use their own dedicated
-`CALENDAR_REPLY_DOMAIN`. Keep production at `CALENDAR_REPLIES_ENABLED=false`. Configure
+`CALENDAR_REPLY_DOMAIN`. Test the receiving path before setting `CALENDAR_REPLIES_ENABLED=true` in production. Configure
 `MODE` and `HOURMERE_INGRESS_URL` on the Worker. The default `forward` mode needs the
 current `CALENDAR_REPLY_INGRESS_SECRET` as a Worker secret. The separate `capture`
 environment needs a private R2 binding (`CAPTURE_BUCKET`) with seven-day expiration and
 a distinct Worker secret (`CAPTURE_KEY`, 32 random bytes in standard base64).
 
 中文：Hourmere Cloud 使用 `hourmere.app` 专收日历回复，自托管请配置自己的专用域。
-生产环境保持关闭。按 [Worker 部署指南](/docs/self-hosting#stage-a-cloudflare-email-worker)
+请先在测试实例验证收信链路，再在生产环境开启。按 [Worker 部署指南](/docs/self-hosting#stage-a-cloudflare-email-worker)
 在转发 Worker 上配置完整的 HTTPS 地址和当前签名密钥。采样环境使用单独的加密密钥
 和设有 7 天自动删除规则的私有 R2 桶。
 
