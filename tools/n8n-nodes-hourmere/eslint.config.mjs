@@ -16,7 +16,7 @@ registerHooks({
 const { config } = await import('@n8n/node-cli/eslint')
 
 // The CLI pins rimraf 6.0.1 and brings in several minimatch 10 consumers; n8n-workflow pins
-// axios 1.20.0.
+// axios 1.20.0, and @n8n/utils pins semver 7.7.3.
 // Allow only these dev-tool fixes in the private manifest. Release packing removes them.
 const manifest = require('./package.json')
 const devPinsOnly =
@@ -24,8 +24,9 @@ const devPinsOnly =
   !Object.hasOwn(manifest, 'resolutions') &&
   isDeepStrictEqual(manifest.overrides, {
     '@n8n/node-cli': { rimraf: '6.1.5' },
-    axios: '1.21.0',
+    axios: '1.22.0',
     'minimatch@^10': '11.0.13',
+    'semver@^7': '7.8.6',
   })
 
 export default [
