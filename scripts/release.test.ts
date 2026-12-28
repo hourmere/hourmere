@@ -74,6 +74,12 @@ describe('release preparation', () => {
     expect(notes).toMatch(/host's time zone[\s\S]*?GMT offsets[\s\S]*?invitee's local time/)
     expect(notes).toContain('additive, nullable `timeZone` field')
     expect(notes).toContain('branded sign-in confirmation page')
+    const limitations = notes.split('### Known limitations')[1]?.split('### Upgrade notes')[0]
+    expect(limitations).toContain('Custom team roles are unavailable')
+    expect(limitations).toMatch(/`STRIPE_MODE=test`[\s\S]*?Live checkout is unavailable/)
+    const upgrades = notes.split('### Upgrade notes')[1]?.replace(/\s+/g, ' ')
+    expect(upgrades).toContain('Old versions treat scoped keys as full access')
+    expect(upgrades).toMatch(/\[replay current exclusions\]\([^)]+\) offline/)
     expect(notes).toMatch(
       /published GHCR release image[\s\S]*?`docker-compose.image.yml`[\s\S]*?`setup.sh --image`[\s\S]*?`--version`[\s\S]*?`HOURMERE_VERSION`[\s\S]*?refuses a mismatch/,
     )

@@ -12,17 +12,50 @@ must approve publication through the [release workflow](https://github.com/hourm
 
 ### Added
 
+- The dashboard separates **Personal settings**, **Team members** and **Team settings**.
+  Creating a team opens its members page. Switch spaces from the navigation menu,
+  including on phones. Configured teams see SSO and SCIM controls expanded.
+  Names and other user text retain their reading direction alongside interface labels.
+- The [event editor](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/event-types.md)
+  starts with the essentials, groups optional controls under **More settings** and
+  opens sections that need attention. Personal owners and team owners or admins can
+  preview drafts and duplicate event types. The team event list prompts hosts to
+  **Set your weekly hours** when needed. **View and share** offers the saved
+  booking link and embed code.
+  For a new round-robin pool, a preselected checkbox requests activation after saving.
+  If activation fails, the saved pool stays available for correction.
+- Hosts can copy weekly hours across days and save hours and date overrides together.
+  Personal owners and team owners or admins can [troubleshoot availability](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/availability-troubleshooting.md)
+  for a specific event and day in the dashboard, REST, MCP or CLI. API keys need `full` scope.
+- [Group events](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/group-events.md)
+  let a single host offer 2–100 independent seats per time. Invitees see remaining
+  capacity. Hosts can review the private roster and cancel one seat or the whole occurrence.
+- [Booking waitlists](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/booking-waitlist.md)
+  require SMTP and opt-in per eligible single-host event, including group events.
+  When no times are open in the selected period, invitees can verify their email
+  to hear about openings at the default length. Notifications reserve no time or seat.
+  Personal owners and team owners or admins can manage entries in the dashboard,
+  REST, MCP and CLI. Turning off a waitlist clears its contacts and revokes pending work.
+- [Meeting polls](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/meeting-polls.md)
+  let organizers propose 2–20 times, invite voters or share a public link, and
+  schedule one booking after reviewing votes. Voting reserves no time. Organizers
+  can manage polls in the dashboard, REST, MCP and CLI.
 - [Recurring bookings](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/recurring-bookings.md)
-  support 2–12 appointments. `RECURRING_BOOKINGS_ENABLED` defaults to `false`.
+  support 2–12 weekly, fortnightly or monthly appointments booked together.
+  Bookers can move one occurrence or cancel one or more dates. To offer new series,
+  set `RECURRING_BOOKINGS_ENABLED=true` (default off) and configure the event type.
   Turning it off blocks new series and previews. Existing series remain manageable.
 - [Calendar replies](https://github.com/hourmere/hourmere/blob/main/docs/calendar-replies.md)
-  are optional for eligible new invitations. Current hosts can see responses and receive
-  notices for declines and changes. `CALENDAR_REPLIES_ENABLED` defaults off and Cloud v1
-  requires it off. Invitations still use `RSVP=FALSE`. Intake limits bound body reads and queued mail.
+  are off by default. Keep processing off in production and Cloud v1. In self-hosted
+  tests, current hosts can see responses to eligible new invitations in the dashboard
+  and REST booking detail and receive notices for declines and changes. Invitations
+  still use `RSVP=FALSE`. Intake limits bound body reads and queued mail.
   Disabling processing invalidates queued replies even after re-enabling it.
 - [Account and team deletion](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/account-deletion.md)
-  is off by default (`ACCOUNT_DELETION_ENABLED`). Confirmation in the browser suspends
-  access immediately. Cancel before 28 days have elapsed. The live-data purge deadline
+  is off by default (`ACCOUNT_DELETION_ENABLED`). Only owners can request team deletion.
+  Confirmation in the browser suspends access immediately. Keep the private receipt
+  to check progress or recover.
+  Cancel before 28 days have elapsed. The live-data purge deadline
   is 30 days, and recovery does not restore cancelled meetings.
 - `HOURMERE_DEPLOYMENT` defaults to `self-hosted`, which ignores plans. The opt-in
   [Cloud profile](https://github.com/hourmere/hourmere/blob/main/docs/cloud-deployment.md)
@@ -34,7 +67,10 @@ must approve publication through the [release workflow](https://github.com/hourm
   and embed credit.
 - [Custom booking domains](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/custom-domain-setup.md)
   are off by default (`CUSTOM_DOMAINS_ENABLED=false`) and unavailable in Cloud v1.
-  Self-hosted tests require operator setup and DNS verification.
+  For isolated self-hosted tests, configure the dedicated ingress, set
+  `CUSTOM_DOMAINS_ENABLED=true` and verify DNS ownership.
+- The Hourmere Cloud website has a separate signup waitlist. Joining it does not
+  create an account or enroll anyone in a booking waitlist.
 
 - Routing forms ask invitees questions and offer a booking or show a message based on
   their answers. Hosts can manage forms, inspect saved answers and include them in
@@ -42,10 +78,12 @@ must approve publication through the [release workflow](https://github.com/hourm
   `ROUTING_FORMS_ENABLED`. Explicit `false` or a legacy personal `route` handle
   keeps routing off. See the [routing forms guide](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/routing-forms.md).
 
-- Booking workflows are enabled by default for unset or empty `WORKFLOWS_ENABLED`, including
-  on upgrades. Set `WORKFLOWS_ENABLED=false` across web and worker to pause capture and
-  delivery admissions. A slow workflow webhook receiver can no longer delay a booking's
-  cancellation or reschedule. See the
+- Booking workflows send a conditional email or signed webhook on a booking change
+  or timer. Owners and admins can preview rules and inspect run history in the app,
+  REST, MCP and CLI. Workflows are enabled by default for unset or empty
+  `WORKFLOWS_ENABLED`, including on upgrades. Set `WORKFLOWS_ENABLED=false` across web
+  and worker to pause capture and delivery admissions.
+  A slow workflow webhook receiver can no longer delay a booking's cancellation or reschedule. See the
   [workflow operating guide](https://github.com/hourmere/hourmere/blob/main/docs/workflows.md#operating-guide).
 
 - Organization single sign-on through OIDC and SAML 2.0 is available on every
@@ -53,7 +91,9 @@ must approve publication through the [release workflow](https://github.com/hourm
   on upgrades with empty or unset settings. Teams configure a provider and enable enforcement
   separately. Turn off either protocol with `SSO_OIDC_ENABLED=false` or `SSO_SAML_ENABLED=false`.
   Turning a protocol off suspends its browser proofs and delegations while stored team
-  enforcement continues. Enrolled owners can recover through their Hourmere mailbox, and
+  enforcement continues. Enforced teams require live browser proof or a valid
+  delegation for an API key or MCP OAuth grant.
+  Enrolled owners can recover through their Hourmere mailbox, and
   operators can turn off enforcement without reaching the identity provider. See the
   [single sign-on guide](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/sso.md).
 
@@ -66,7 +106,8 @@ must approve publication through the [release workflow](https://github.com/hourm
 
 - Audit log reading and retention: owners and admins filter their team's or personal
   space's audit log by time, actor and action on a new admin page and through REST, MCP and
-  the CLI (full-scope API keys only). Owners choose to keep it forever or 30–3650 days over
+  the CLI. API keys need `full` scope. MCP also accepts authorized OAuth grants.
+  Owners choose to keep it forever or 30–3650 days over
   the operator's `AUDIT_LOG_RETENTION_DAYS` default (`forever`); the worker deletes older
   events hourly and never anything younger than 30 days.
 - Private per-attendee no-show marking after the scheduled start, with dashboard, REST,
@@ -84,23 +125,78 @@ must approve publication through the [release workflow](https://github.com/hourm
   Web and worker must share the setting; Hourmere Cloud must never set it.
 - Hosts can offer 1–12 meeting lengths on one event type in the editor, REST, MCP and CLI,
   with an explicit default. Invitees choose a length before selecting an available time.
+- Hosts can offer up to five [location choices](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/location-choices.md)
+  of different kinds, including a phone call using a number the invitee supplies.
+  Moving a booking preserves its chosen location. Group seats share one location.
 - Hosts can set daily, weekly and monthly booking limits per event type in the editor,
   REST, MCP and CLI. Limits use each host’s schedule time zone; lowering a ceiling
   does not cancel existing bookings.
 - Personal booking pages and direct-link unlisted event types, with configurable duration,
   booking questions, locations, buffers, minimum notice, booking windows and booking limits.
   Working-hours schedules, date overrides and IANA time zones account for daylight saving.
+- [One-time booking links](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/one-time-links.md)
+  can expire, be revoked or prefill editable invitee details. Only a successful
+  booking consumes the link. The event's ordinary booking address remains reusable.
+- Links can suggest a start time without holding it. With `SLOT_SNIPPETS_ENABLED=true`
+  (default off), the app, REST, MCP and CLI can format 1–10 open times for email.
+- After confirmation, an event can offer a **Continue** link to an HTTPS destination.
+  Sharing the invitee's name or email and navigating an embed's parent page require
+  separate opt-ins.
 - Team invitations and organization roles; single-host team events, collective meetings
   with two to eight required hosts, and explicitly activated equal-rotation round-robin
   pools with one to eight hosts.
+- Team owners and admins can review member setup without seeing private calendar details,
+  track invitation delivery, resend or cancel invitations and replace expired ones.
+  Members review invitations before joining. Leaving or removing a member shows
+  affected events and bookings first. Existing bookings stay in place.
+- Team owners and admins can edit the team name and address. Changing the address reserves
+  the previous one for 90 days. Operators can publish a [team directory](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/team-public-home.md)
+  of listed events at `/team/{teamSlug}` by adding the team's UUID to
+  `TEAM_PUBLIC_HOME_ORGANIZATION_IDS` (empty by default).
+- Team owners and admins can review and cancel eligible bookings across hosts
+  in **Team bookings** with a browser session. After cancellation, hosts can share
+  the current booking link when available. Cancellation frees the time or seat.
+- Browser-only ownership transfer defaults off. For testing, setting
+  `TEAM_OWNERSHIP_TRANSFER_ENABLED=true` on web and worker lets a verified owner
+  transfer ownership in the browser after both parties verify and the recipient
+  confirms. The former owner becomes an admin.
+- Bulk cancellation defaults off. With `TEAM_BOOKING_BULK_CANCELLATION_ENABLED=true`
+  on web and worker, team owners and admins can use the browser to preview and
+  cancel up to 25 eligible bookings on one page and check each result.
+- Departure handoff defaults off. For testing, configure SMTP and set
+  `DEPARTURE_HANDOFFS_ENABLED=true` on web and worker. Team owners and admins can
+  [propose a replacement host](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/booking-handoffs.md)
+  for eligible single-host appointments. The booker and every guest must agree
+  to the same proposal before the original booking can be replaced.
 - Invitee and host booking management: create, reschedule, cancel and browse history.
+  Hosts can search their bookings, review cancelled meetings and step through a
+  detail panel without losing their place in the list. Booking records keep creation
+  and cancellation sources separate.
   Invitees manage bookings without an account through private links; host moves preserve
   their existing links. Transactional conflict checks prevent double-booking, and booking
   creation supports idempotent retries.
+- Hosts can [request another time](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/request-reschedule.md)
+  while the original booking stays confirmed, even if the request expires.
+  Optional invitee change deadlines follow the booking through moves. The cancellation
+  deadline also closes rescheduling. Hosts retain control after either deadline.
+- Personal owners and team owners or admins can [export bookings as CSV](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/booking-export.md)
+  with filters, a date range and spreadsheet formula protection. Team exports require
+  a verified browser session. Personal exports also support REST and CLI access.
+  `BOOKING_EXPORT_MAX_CONCURRENT` defaults to two exports per process.
+- A local operator CLI previews and applies [Cal.com and cal.diy imports](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/calcom-import.md)
+  for consenting account holders. Event types arrive as inactive drafts. Bookings
+  block time locally and remain read-only, with no outgoing mail, calendar writes
+  or webhooks. Manage them in the original system.
 - Individual booking pages show the host's time zone, and public booking pages remember
   the visitor's chosen zone. Each private manage link starts in the booking's saved invitee
   zone. Booking emails include readable zone names and date-specific GMT offsets; host
   emails also show the invitee's local time when their zones differ.
+- Hosts can save their time format and first day of the week across spaces.
+  Visitors choose their own display preferences. On phones, selecting a time
+  brings the details form into view and confirmation stays below its fields.
+- Personal owners and team owners or admins can set a logo and primary colour for booking
+  pages, embeds and HTML booking mail. Personal pages show a host image or initials.
+  Listed booking links have social preview images. Unlisted events use generic artwork.
 - Passwordless email-link sign-in, optional Google and Microsoft sign-in, verified-email
   accounts, controlled registration, organization-bound API keys and account settings.
 - A branded sign-in confirmation page with Hourmere's mark and wordmark, light and dark
@@ -108,11 +204,23 @@ must approve publication through the [release workflow](https://github.com/hourm
 - A versioned REST API with OpenAPI types, remote MCP tools and an API-key command-line
   client for discovering configuration, finding slots and managing bookings. Optional MCP
   OAuth adds explicit organization consent and revocable connected apps.
+- [API keys](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/api-keys.md)
+  have one immutable scope. The web form defaults to `bookings`, with `read` for
+  reporting and `full` for configuration changes. MCP lists tools allowed by the key.
+  The creation screen shows the key once with REST and MCP examples.
+  Replace and revoke a key to change scope.
 - Independent Google Calendar connections with selected busy-time synchronization and
   owned-calendar booking writeback. Microsoft Calendar connections support busy-time
   synchronization and booking writeback.
+- [CalDAV](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/caldav.md)
+  adds busy-time sync and booking copies for iCloud, Fastmail, Nextcloud and generic
+  HTTPS servers. Set `CALENDAR_ENCRYPTION_KEY` and run a worker. Only the owner can
+  enter credentials in a browser session.
+- A single host can add automatic Microsoft Teams meetings from their own browser
+  session using a supported Microsoft 365 work or school calendar. Group seats
+  share the occurrence's meeting.
 - Calendar listings in the REST API include an additive, nullable `timeZone` field.
-- The user's own API keys can change their non-credential calendar settings and select
+- The user's own `full` API keys can change their non-credential calendar settings and select
   their own authorized Zoom connection on event types they actually host, subject to the
   same organization permissions as browser sessions. Provider authorization and
   disconnect still require a browser session.
@@ -123,11 +231,36 @@ must approve publication through the [release workflow](https://github.com/hourm
 - Durable confirmation, reschedule, cancellation and reminder emails with calendar
   invitations; queued sign-in emails; optional signed organization booking webhooks with
   bounded retries; first-party daily booking activity reports without visitor tracking.
+  Booking activity includes keyboard-navigable charts and exact daily counts in all
+  six public languages.
+- Event types can set the timing and recipients of up to five reminders and three
+  follow-ups in the editor, REST, MCP and CLI. Self-hosted follow-ups allow plain-text
+  host notes by default. Set `FOLLOW_UP_HOST_NOTES_ENABLED=false` to disable them.
+- [SMS reminders](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/sms-provider.md)
+  are off by default. Self-hosters can set `SMS_PROVIDER=twilio`, configure a sender
+  and credentials, and supply an independent `SMS_HASH_KEY`. Sending requires event
+  opt-in and invitee consent. Recipients can opt out.
+- With `WEBHOOKS_ENABLED=true` (default off) and `WEBHOOK_ENCRYPTION_KEY`, owners
+  and admins can manage [signed webhooks](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/webhooks.md)
+  in Settings, REST, MCP and CLI. They can pause delivery, rotate secrets and check
+  attempts and HTTP status without exposing payloads. The dashboard offers 24 hours
+  of overlap by default or an immediate switch.
+- The same webhook settings enable [Slack notifications](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/slack.md)
+  to one channel per space, with event filters and a test message. The repository
+  also includes a self-hosted n8n community node, a private Zapier app built from
+  source and manual Make recipes.
 - Inline and popup booking widgets with an explicit parent-origin allowlist, plus English
-  and Simplified Chinese web interfaces. `data-hourmere-height` and the JavaScript `height`
+  and Simplified Chinese web interfaces. Embeds support colour scheme, accent, corner
+  radius and font options. The `hourmere:booking-completed` event carries no booking
+  details. `data-hourmere-height` and the JavaScript `height`
   option reserve an initial iframe height from 240 to 2000 px. Popups dim the backdrop,
   lock background scrolling and close on outside clicks while keeping clicks in the dialog's
   padding open; only one popup can be open at a time.
+- The [dashboard can be installed](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/install-app.md)
+  from supported browsers over HTTPS. The offline cache contains static files and
+  an offline notice. Account data and booking actions require a connection.
+- The [accessibility statement](https://github.com/hourmere/hourmere/blob/main/docs/accessibility/statement.md)
+  describes tested interfaces, known limitations and checks still pending.
 - Docker Compose self-hosting with PostgreSQL-backed jobs, optional separate web/worker
   processes, health checks, security headers, request limits and graceful shutdown.
 - Support for installing a published GHCR release image with `docker-compose.image.yml`
@@ -166,7 +299,7 @@ must approve publication through the [release workflow](https://github.com/hourm
 
 - Keep concurrent MCP OAuth organization selection and consent from exhausting the application database connection pool.
 
-- Upgrade the Better Auth family and schema CLI from 1.7.12 to 1.7.16 for
+- The Better Auth family and schema CLI are at 1.7.25, including the 1.7.16 fixes for
   GHSA-9hm7-xhfp-cx58 (unverified OAuth email), GHSA-fvxx-76fc-893x (revoked
   cached sessions), GHSA-c85h-5mrr-mgx4 (padded organization owner roles),
   GHSA-fmh4-wcc4-5jm3 (organization invitations accepted by an unverified account)
@@ -175,7 +308,7 @@ must approve publication through the [release workflow](https://github.com/hourm
   required a verified email before accepting an invitation, so GHSA-fmh4 was blocked
   by its own check as well; change-email is not enabled, so GHSA-hwq2 does not apply. Google and Microsoft
   sign-in reject false email-verification claims, including the string `"false"`.
-  No database migration is needed. Rebuild and restart all application roles;
+  The dependency update alone needs no database migration. Rebuild and restart all application roles;
   Hourmere uses PostgreSQL sessions without secondary storage or cookie caching.
   Social token/JWKS requests now reject redirects, and invalid MCP client-metadata
   responses fail with `invalid_client`. See the self-hosting upgrade notes.
@@ -225,16 +358,19 @@ must approve publication through the [release workflow](https://github.com/hourm
 
 ### Security
 
-- OIDC account self-linking leaves pending SCIM claims and directory attachments unchanged.
-  New SCIM enrollment claims complete only through invitation acceptance with Hourmere
-  mailbox proof until explicit SCIM claim completion through SSO linking ships.
+- Ordinary SSO linking leaves pending SCIM claims unchanged. In addition to invitation
+  acceptance, existing members without owner or admin privileges can explicitly attach
+  an eligible directory account. This requires SCIM, an owner-bound OIDC or SAML
+  provider, a session started outside team SSO, mailbox and provider verification,
+  and consent in the same browser. Owners can renew eligible expired claims.
 - Public booking and sign-in email abuse is bounded by a chain-wide invitee reschedule cap
   (default 5), separate rolling recipient limits for booking and sign-in mail (each 5/hour
   and 20/day), and one instance-wide mail cap (100/hour with a 20% reserve shared by host
   and sign-in mail). Sign-in requests retain the same HTTP response when mail is suppressed.
   Suppressed mail is never retried; recipient counters use domain-separated HMAC-SHA-256
-  hashes derived from `BETTER_AUTH_SECRET`, and ledger rows expire after two days. Hosts
-  can still reschedule and invitees can still cancel at the reschedule cap.
+  hashes derived from `BETTER_AUTH_SECRET`, and ledger rows expire after two days.
+  The cap does not restrict host moves. Invitees can still cancel before their
+  cancellation deadline.
 - Calendar, conference, sign-in and webhook credentials use separate protection domains;
   tokens and private booking management links are excluded from public catalogs and
   webhook snapshots. Optional provider integrations retain explicit ownership checks.
@@ -249,16 +385,26 @@ must approve publication through the [release workflow](https://github.com/hourm
 
 ### Known limitations
 
+- Custom team roles are unavailable. `CUSTOM_ROLES_ENABLED` cannot enable them
+  in production. Teams use the built-in owner, admin and member roles.
+- [Paid bookings](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/payments.md)
+  are off by default. For isolated self-hosted tests on eligible personal events,
+  set `PAID_BOOKINGS_ENABLED=true` and `STRIPE_MODE=test`, verify the Stripe account
+  and configure signed payment webhooks. Live checkout is unavailable.
+- Turning off dashboard installation requires a source rebuild with
+  `VITE_PWA_ENABLED=false`. Restarting a prebuilt image cannot change that setting.
 - [Booking limits](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/booking-limits.md) apply per event type and actual host, across
   all meeting lengths. Organization-wide quotas and rolling windows are unavailable.
   Lowering a limit does not cancel existing bookings.
-- Public booking and sign-in pages have no CAPTCHA; invitee/guest email addresses remain
-  unverified. Email abuse budgets apply per instance/database; separate instances do not
-  share limits. Per-IP request limits remain in process memory.
+- Public booking and sign-in pages have no CAPTCHA. Ordinary booking invitee and guest
+  addresses remain unverified. Public poll enrollment and booking waitlists require
+  email verification. Email abuse budgets apply per instance/database; separate instances do not
+  share limits.
 - [Microsoft Calendar](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/microsoft-calendar.md)
   incrementally updates busy-time snapshots and creates new booking copies.
   It updates the original copy after rescheduling and removes it after cancellation.
   Microsoft sign-in and calendar connections have not had real-account acceptance.
+  Real-tenant Teams and iCloud CalDAV acceptance are also pending.
 - [Automatic Zoom](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/automatic-zoom.md)
   supports personal event types and individual team event types with one actual host;
   collective and round-robin event types are unsupported.
@@ -274,8 +420,9 @@ must approve publication through the [release workflow](https://github.com/hourm
   [Bundled Caddy](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/self-hosting.md#prepare-the-host)
   additionally requires ports 80/443, an HTTPS host name without a port, and an IPv4-only ingress network.
 - [Rate limiting](https://github.com/hourmere/hourmere/blob/main/apps/server/src/rate-limit.ts)
-  uses in-process memory; multiple web replicas multiply the limits. Run a single web process;
-  a separate worker is supported.
+  uses in-process memory at the transport layer, so multiple web replicas multiply the limits.
+  Meeting polls and booking waitlists also enforce shared PostgreSQL budgets.
+  Run a single web process; a separate worker is supported.
 - [Public booking pages and emails](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/interface-languages.md)
   support English, Simplified Chinese, German, French, Spanish and Brazilian Portuguese. Account and sign-in interfaces
   support English and Simplified Chinese.
@@ -293,11 +440,55 @@ schema downgrade is not automatic. Direct source deployments require Node.js 26.
 Hourmere requires PostgreSQL 18+ because migrations use `uuidv7()`; the provided Compose
 stack includes PostgreSQL 18.
 
+- **Plan one coordinated upgrade.** Build first, back up, drain any calendar replies
+  as described below and stop every old web, all-role and worker process before
+  migrating. Restart all roles on matching code. Compatibility notes for individual
+  migrations apply only to their immediate predecessors. They do not make the whole
+  upgrade safe to roll out gradually.
+- **Check the Cloud profile before starting.** For `HOURMERE_DEPLOYMENT=cloud`, set
+  `CLOUD_DEFAULT_PLAN`, `SIGNUP=open` and `FOLLOW_UP_HOST_NOTES_ENABLED=false`.
+  Follow the [Cloud startup checks](https://github.com/hourmere/hourmere/blob/main/docs/cloud-deployment.md#cloud-startup-checks).
+  Assign plans to existing spaces explicitly after 0218. Record required embed sites
+  before assignment and approve them per space after 0219. Apply 0222 with both
+  host notes and `CLOUD_WORKFLOW_TEMPLATES_ENABLED` off. No pilot approvals are seeded.
+- **Protect restored data.** Before testing deletion (0215–0217), mount a private,
+  persistent `DELETION_EXCLUSION_DIRECTORY` outside database backups on workers
+  and the recovery container. Set `ACCOUNT_DELETION_ENABLED=true` on web and worker
+  with working mail in an isolated test. Keep production off pending acceptance.
+  Once a request is live, turning
+  it off stops recovery and purge without extending deadlines. Before restarting
+  a restored backup, reconcile pending requests and [replay current exclusions](https://github.com/hourmere/hourmere/blob/main/docs/self-hosting.md#replay-deletion-exclusions)
+  offline. For custom domains (0220–0221), also [invalidate restored approvals](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/self-hosting.md#restore-domain-state-before-startup)
+  before serving traffic.
 - **Drain calendar replies before migration 0223.** If processing is enabled, pause
   forwarding and let workers finish pending deliveries. Stop all old web and worker
-  processes before upgrading. Earlier receipts lack an enablement generation and
-  cannot be applied after upgrade. Restart all roles with matching settings before
-  resuming forwarding. See the [upgrade procedure](https://github.com/hourmere/hourmere/blob/main/docs/calendar-replies.md#enablement-and-migration-0223).
+  processes before upgrading. If also crossing 0214, hold mail at the adapter and
+  disable ingress on all instances before that migration. Pre-0223 receipts lack an
+  enablement generation and cannot be applied after upgrade. Restart all roles with
+  matching settings before resuming forwarding. See the [upgrade procedure](https://github.com/hourmere/hourmere/blob/main/docs/calendar-replies.md#enablement-and-migration-0223).
+  For self-hosted tests set `CALENDAR_REPLIES_ENABLED=true` with SMTP,
+  `CALENDAR_REPLY_DOMAIN`, `CALENDAR_REPLY_INGRESS_SECRET` and
+  `CALENDAR_REPLY_TRUSTED_AUTHSERV_ID`. Use a trusted signed inbound route such as
+  the [reference Cloudflare Email Worker](https://github.com/hourmere/hourmere/blob/main/docs/calendar-replies.md#reference-cloudflare-email-worker).
+  Leave `CALENDAR_REPLY_RSVP_TRUE` off. Cloud v1 rejects either flag set to true.
+- **Review mail controls.** Migration 0211 adds transactional mail feedback.
+  Set `MAIL_WEBHOOK_SECRET` on web and worker to apply signed ZeptoMail bounce and
+  complaint reports. User-requested sign-in and SSO mailbox proofs remain available.
+  A separate `MAIL_SUPPRESSION_ADMIN_TOKEN` allows operator review and removal.
+  Workflow email also has hourly caps, `WORKFLOW_MAIL_MAX_PER_HOUR` (20) and
+  `WORKFLOW_OWNER_MAIL_MAX_PER_HOUR` (5), within the shared mail budget.
+- **Prepare SSO and SCIM.** Configure HTTPS, SMTP and a stable, independent 32-byte
+  base64 `SSO_ENCRYPTION_KEY` before storing providers. Back up the key. Self-hosters
+  can allow specific private provider hosts and ports with `SSO_PRIVATE_TARGETS`.
+  Migrations 0207–0210 leave existing SCIM connections unbound and mark old sessions'
+  sign-in source as unknown. Sign in again outside team SSO before attaching a
+  directory account. Claims predating purpose tracking cannot use this flow.
+- **Update webhook clients and workers.** Migration 0147 replaces the delivery
+  uniqueness key from 0064 to include workflow runs. Old writers cannot use it.
+  Apply 0206 before rotating with a grace period. Session writes to event types
+  and webhooks require `X-Expected-Organization-Id`. Accept new event names in
+  responses and subscribe explicitly to reschedule requests, expirations, no-show
+  changes or `workflow.executed`.
 - **Membership authorization snapshots (migration 0200).** PostgreSQL writes a snapshot
   on every membership insert or role update, including personal spaces and installations
   with custom roles disabled. Record team creation, member addition and role-change
@@ -308,9 +499,9 @@ stack includes PostgreSQL 18.
   organization IDs. Check the database before upgrading and rename enough teams to make
   every address unique. The renamed teams' published links change. See the
   [team address preflight and recovery steps](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/self-hosting.md#resolve-team-address-collisions-migration-0194).
-- **SSO audit actions (migration 0085) upgrade in place.** The migration follows 0080: it
-  replaces the audit details check with 0080's rules, unchanged, plus allow-lists for the SSO
-  audit actions, which no version records yet. It is safe to apply while the previous version
+- **SSO audit actions (migration 0085) upgrade in place.** The migration extends
+  0080's audit details check with allow-lists for SSO actions such as provider
+  creation. It is safe to apply while the previous version
   is still running. Like 0080, the check is validated in the migration's transaction, so
   writes to `audit_events` wait while existing rows are checked. A journal row written
   outside the application with an SSO action whose new rule requires details, such as
@@ -368,6 +559,24 @@ stack includes PostgreSQL 18.
   and worker process before applying the migration, then restart every role with the new
   code. The webhook delivery uniqueness constraint changes to include the request identity;
   old booking writers cannot use it after migration. Do not run mixed application versions.
+- **Upgrade booking readers and writers together.** Group seats and shared resources
+  (0059, 0061), imports (0060), payment holds (0065) and Slack destinations (0068)
+  change how existing tables are read, even when new features are unused. Update
+  clients that validate `Booking.source` to accept `import` and respect the read-only
+  management policy. Preserve `WEBHOOK_ENCRYPTION_KEY` for Slack URLs too.
+- **Review existing event settings.** Migration 0049 preserves the 24-hour reminder
+  and schedules no historical follow-ups. Waitlists start off (0051). Old processes
+  cannot handle waitlist cleanup, follow-up notes (0052) or multiple locations (0056).
+  Weekly and monthly limits (0057) and invitee deadlines (0089) start unset.
+- **Stop all old key readers and writers before 0048.** Old versions treat scoped keys
+  as full access. Existing keys and native creation requests that omit scope retain
+  `full`. Malformed or non-object metadata blocks migration. Review the affected
+  metadata before retrying. See [API key upgrades](https://github.com/hourmere/hourmere/blob/main/apps/site/src/content/docs/docs/api-keys.md#upgrade-safely).
+- **Review invitation delivery.** Migration 0042 marks unexpired pending invitations
+  `legacy_delivery_unknown` without resending. Check delivery status before resending.
+  App invitations have per-inviter and per-team limits. Migration 0045 records the
+  administrator authorizing each send. Migration 0192 separates SCIM
+  attribution and budgets. Stop old senders before upgrading.
 - **Coordinate the mail-budget upgrade (migration 0040).** Build the new application,
   stop every old `web`, `all` and `worker` process, including any on other hosts, then
   start all roles with the upgraded code: build → stop app (and any separate worker) → up.
@@ -441,7 +650,16 @@ stack includes PostgreSQL 18.
   `WEBHOOK_ENCRYPTION_KEY` makes stored webhook signing secrets undecryptable; deliveries
   fail with `secret_unavailable`. Back up the original keys rather than replacing them
   during an upgrade. Keep `BETTER_AUTH_SECRET` stable too: it protects sign-in OAuth
-  tokens, queued sign-in links and enabled MCP signing keys.
+  tokens, queued sign-in links and enabled MCP signing keys. Starting with a different
+  secret can clear waitlist contacts and revoke their links even if startup then fails
+  because poll voters, mailbox counters or Cloud host-mail records still use the old key.
+- **Review proxy and integration settings.** Use `./scripts/compose-up.sh` to pick up
+  changes to the mounted Caddyfile. The standard proxy defaults to `app:3000`.
+  Set `APP_UPSTREAM` to a unique host and port on shared Docker networks.
+  `CALDAV_ALLOWED_ORIGINS` permits additional HTTPS credential destinations for
+  generic CalDAV. `CALDAV_PRIVATE_TARGETS` controls private addresses separately.
+  Set `ZOOM_WEBHOOK_SECRET_TOKEN` to process signed Zoom app removals.
+  `PRIVACY_POLICY_URL` and `TERMS_URL` add the operator's own legal links.
 - **Compose now forwards `AUTO_MIGRATE`, defaulting to `true`.** An existing `.env` entry
   of `AUTO_MIGRATE=false` now takes effect in the app and inherited worker. Configuration
   accepts only lowercase `true` or `false`; previously ignored values such as `0`, `no`
@@ -449,8 +667,9 @@ stack includes PostgreSQL 18.
   database before starting the new version; it applies application migrations and
   pg-boss's own schema migration. The server still requires database access at startup.
   Connect directly to PostgreSQL: the sign-up check requires preserved `options` startup
-  settings (`hourmere.*` and `search_path`), and PgBouncer is unsupported. Use read committed
-  or serializable isolation for first-user registration.
+  settings (`hourmere.*` and `search_path`), and PgBouncer is unsupported. Use read
+  committed isolation for application connections. The meeting-poll key check
+  requires it at startup, even though first-user registration also accepts serializable.
 - **Move old worker edits to the tracked overlay before pulling.** If you uncommented the
   old worker block, `git pull --ff-only` refuses to overwrite the edited
   `docker-compose.yml`. Run `./scripts/enable-worker.sh` if available. On an older checkout,
@@ -476,8 +695,9 @@ stack includes PostgreSQL 18.
   separate-worker upgrade sequences in the self-hosting guide.
 - **Sign-in ID tokens are discarded.** Migration `0031_discard_sign_in_id_tokens.sql`
   clears existing `auth.account."idToken"` values, and account create/update hooks keep
-  them NULL. Other account data is preserved; sign-in access/refresh tokens remain
-  encrypted. Calendar connections and MCP grants are independent.
+  them NULL. Google sign-in also discards refresh tokens on account creation and
+  update. Retained OAuth tokens stay encrypted. Calendar connections and MCP grants
+  are independent.
 - **Unused Better Auth account endpoints are disabled.** `/api/auth/account-info`,
   `/api/auth/get-access-token`, `/api/auth/refresh-token`, `/api/auth/link-social` and
   `/api/auth/list-accounts` now return HTTP 404, including for signed-in sessions and with
@@ -495,7 +715,9 @@ stack includes PostgreSQL 18.
   unwanted pending invitations before upgrading. Migration
   `0027_nontransitive_invited_signup.sql` restricts that exception to invitations whose
   inviter has a currently allowed email domain or is the earliest remaining auth user,
-  applying the current domain allowlist to existing invitations too. Creating a team or
+  applying the current domain allowlist to existing invitations too. Migration 0046
+  also requires the original inviter to remain a team member. If they leave, a current
+  owner or admin must cancel the pending invitation and issue a fresh one. Creating a team or
   accepting an invitation gives no right to admit further accounts. Existing users can
   still sign in.
   Google/Microsoft sign-in requires verified email; Microsoft registrations need the
@@ -509,9 +731,12 @@ stack includes PostgreSQL 18.
   35 seconds for container shutdown.
 - **Review public addresses and clients.** Signed-in pages are under `/app`; personal
   booking pages remain at `/{handle}/{slug}` and team pages at `/team/{teamSlug}/{slug}`.
-  Previously stored reserved handles/team slugs are not rewritten, but their public
-  pages are unavailable until renamed. New writes reject reserved names. Invitee secrets
-  belong in the URL fragment and `X-Manage-Token` API header. API/MCP validation rejects
+  Check legacy addresses before upgrading. A personal `route` handle keeps routing
+  forms off. The series management page takes precedence at `/series/manage` even
+  when new series are off. Rename any conflicting event and share its new address.
+  New writes reject reserved names. Keep booking management secrets in the URL
+  fragment. Send one API header, `X-Manage-Token` for a booking or
+  `X-Series-Manage-Token` for a series capability. API/MCP validation rejects
   unknown fields and malformed text; clients must follow the current OpenAPI/tool schema.
 - **HTTPS enables a one-year HSTS policy by default.** For an HTTPS `PUBLIC_URL` on a DNS
   hostname other than `localhost` or a `.localhost` subdomain, responses send
