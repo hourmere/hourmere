@@ -349,11 +349,10 @@ preview.
   scheduling. Email requires working SMTP and a worker, and terminal poll history stays
   until the poll, its linked booking or the space is deleted.
   中文：会议投票最多提供 20 个候选时段和 40 个投票名额。投票不预留时段，不自动选出时间，也不支持团体名额、付费结账或一次性预约链接。投票人页面保留最初选定的时间。投票邮件依赖 SMTP 和后台工作进程。已结束的投票记录会保留，直至删除投票、关联预约或所属空间。
-- CalDAV (including iCloud, Fastmail and Nextcloud) is not available to connect yet.
-  The [design and internal connection foundation](https://github.com/hourmere/hourmere/blob/main/docs/caldav.md)
-  includes internal busy-time sync and conditional booking writes, with no production
-  worker registration or UI/API/MCP/CLI access. Real-account acceptance
-  is still pending; see the [operator note](/docs/self-hosting#caldav-foundation).
+- [CalDAV](/docs/caldav#known-limitations) connections for iCloud, Nextcloud, Fastmail and
+  other HTTPS servers need `CALENDAR_ENCRYPTION_KEY` and a worker. Only the owner can
+  connect an account in a browser session. Fastmail has not been tested with a real
+  account; see the [operator note](/docs/self-hosting#caldav).
 - Paid bookings support Stripe Checkout, automatic refunds and read-only reconciliation
   in Stripe test mode after operator opt-in. [Paid bookings](/docs/payments).
 - [Requests to choose another time](/docs/request-reschedule) retain the original booking

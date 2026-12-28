@@ -519,7 +519,7 @@ An allowed private address does not authorize credentials to cross origins; an a
 origin does not bypass address checks. Both policies apply to discovery, sync and writes.
 The iCloud preset at `https://caldav.icloud.com/` uses its own public-only policy.
 Discovery can authorize and save one exact `p<1–3 digits>-caldav.icloud.com` shard
-over HTTPS port 443. Real iCloud acceptance is pending.
+over HTTPS port 443.
 Private Nextcloud servers need a narrow exception and a certificate trusted by the process.
 
 ## Compose-only settings and overrides

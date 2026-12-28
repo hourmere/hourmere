@@ -55,8 +55,9 @@ Open-source scheduling for people and AI agents. Self-host from source. Hourmere
 [CalDAV connections](https://hourmere.com/docs/caldav) are available on the Calendars
 page with iCloud, Fastmail, Nextcloud and generic HTTPS presets, busy-time sync and
 booking writes. Credential entry requires the owner’s browser session; MCP, CLI and
-API keys cannot submit provider passwords. No real-account acceptance has been completed;
-cross-origin iCloud discovery and private servers remain subject to the documented limits.
+API keys cannot submit provider passwords. Tests with a real iCloud account and
+a Nextcloud server passed; Fastmail is untested with a real account. Cross-origin iCloud
+discovery and private servers remain subject to the documented limits.
 
 ## Development
 

@@ -179,35 +179,28 @@ Any required sensitive-scope verification is your responsibility as the self-hos
 your own project. Follow the [Google Calendar publishing guide](/docs/google-calendar#publishing-status-and-verification)
 for verification requirements, exceptions and reconnecting expired grants.
 
-## CalDAV foundation
+## CalDAV
 
-CalDAV connections are not available in the app yet. The
-[design and foundation](https://github.com/hourmere/hourmere/blob/main/docs/caldav.md)
-provides encrypted credentials, guarded discovery (including calendar colour and advisory
-write permission), internal owner-authorized persistence, and bounded busy-time
-synchronization with sync-token recovery. Internal booking copies now support stable-resource
-create, reschedule and cancel with conditional ETags and replay recovery. Production
-workers and connection surfaces remain unavailable. Calendar copies do not send provider
-invitations; Hourmere email delivery remains separate. External edits cause a conflict
-instead of being overwritten. Unsupported recurrence/timezone responses fail closed; no real-account
-compatibility is claimed. Relative discovery hrefs resolve against
-the request URI, including nested endpoints that respond without redirects. Internal
-decrypted credentials hide usernames and passwords from routine serialization and
-spread/clone copies; explicit field reads remain sensitive. Raw caller inputs are not
-protected by that wrapper. Real-provider compatibility testing is still pending.
+Users can connect iCloud, Nextcloud, Fastmail or another HTTPS server from **Calendars**.
+Set `CALENDAR_ENCRYPTION_KEY` on web and worker, keep it stable and run a worker for
+busy-time sync and booking copies. See the [setup guide](/docs/caldav) and
+[CalDAV settings](/docs/configuration#caldav).
 
-中文：CalDAV 仍未开放应用入口或生产任务。内部服务已支持预约写入、同一资源改期及
-取消，使用 ETag 防止覆盖外部修改，重放不会重复创建；不通过日历服务器发送邀请。
-真实账号兼容性仍待验证。
+Web and worker need outbound DNS and verified HTTPS to the calendar server; no new inbound
+port is needed. For a private Nextcloud installation, add only its exact host and port, or a
+narrow private range, to `CALDAV_PRIVATE_TARGETS`. This list is separate from
+`WEBHOOK_PRIVATE_TARGETS`. Exceptions do not bypass TLS verification, allow cloud metadata
+or link-local addresses, or authorize sending passwords to another origin. Use a
+certificate trusted by the process; there is no “ignore certificate errors” option. Apply
+narrow egress rules and use the same settings for web and worker.
 
-Future CalDAV workers will need outbound DNS and verified HTTPS to the calendar server;
-no new inbound port is needed. For private Nextcloud installations, the internal
-interface accepts trusted operator host/port or private-network exceptions. These are
-not application settings yet, and `WEBHOOK_PRIVATE_TARGETS` remains webhook-specific.
-Private exceptions do not bypass TLS verification, allow cloud metadata/link-local
-addresses, or authorize sending passwords to another origin. Use a certificate trusted
-by the process; there is no “ignore certificate errors” option. Apply narrow egress
-rules and, when configuration is introduced, keep web and worker policy consistent.
+Calendar copies do not send provider invitations; Hourmere email delivery remains
+separate. An external edit causes a conflict instead of being overwritten.
+
+中文：用户可在 **日历** 页连接 iCloud、Nextcloud、Fastmail 或其他 HTTPS 服务器。请在 Web 和
+worker 上设置相同且固定的 `CALENDAR_ENCRYPTION_KEY`，并运行 worker。私有 Nextcloud 服务器需在
+`CALDAV_PRIVATE_TARGETS` 中添加准确的主机和端口，仍须使用进程信任的证书。预约副本不会通过
+日历服务器发送邀请，也不会覆盖外部修改。
 
 ## Private identity providers
 
