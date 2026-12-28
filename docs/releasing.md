@@ -2,7 +2,7 @@
 
 Hourmere releases are published from `main` in the public
 [`hourmere/hourmere`](https://github.com/hourmere/hourmere) repository under AGPL-3.0-only.
-The first stable release is planned for **2026-11-30**. Preparing or merging release files
+No date is set for the first stable release. Preparing or merging release files
 does not publish an image, tag, package or GitHub Release.
 
 ## Versioning and release notes
@@ -30,9 +30,9 @@ Review and commit these metadata changes together before tagging. Release prepar
 rejects a tag that differs from the root version, and CI checks all version surfaces.
 
 [CHANGELOG.md](../CHANGELOG.md) is the source of GitHub Release notes. The prepared
-`## [Unreleased → 1.0.0]` section is the matching, undated candidate for `v1.0.0`; the
-planned launch date appears in the introduction above the first `##` heading, outside
-the extracted release body. The owner reviews the exact candidate at the publication
+`## [Unreleased → 1.0.0]` section is the matching, undated candidate for `v1.0.0`.
+The introduction above the first `##` heading stays outside the extracted release
+body. The owner reviews the exact candidate at the publication
 approval. Use absolute HTTPS links in release sections so they work on GitHub Release
 pages. Release preparation points this repository's `blob/main` links at the release tag,
 so published guidance stays with that version. Subsequent releases use a matching dated
@@ -40,6 +40,16 @@ heading such as `## [1.0.1] - 2026-12-07`, with `### Added`, `### Changed`, `###
 `### Security` and `### Upgrade notes` as applicable. The workflow extracts only the
 matching section and refuses missing or ambiguous notes. Keep upgrade instructions with
 their release, including migrations, changed defaults and secrets that must stay stable.
+
+For `v1.0.0-rc.1`, use `npm version 1.0.0-rc.1 --no-git-tag-version` and the checks
+above. Add a separate `## [Unreleased → 1.0.0-rc.1]` section before the stable
+candidate with a short testing notice and a link to
+`https://github.com/hourmere/hourmere/blob/main/CHANGELOG.md` for changes, limitations
+and upgrade notes. Keep the stable section intact for the release and site tests.
+Review and test the RC commit itself. A second commit can immediately restore the
+candidate metadata and remove the temporary section. Both can travel in one sync if
+it preserves history. Verify the RC commit is still an ancestor of GitHub `main`
+before tagging it. A squash that drops the RC commit will fail this check.
 
 ## Website publication
 
@@ -179,11 +189,11 @@ after changing the Dockerfile, release tooling or build dependencies, and before
 an approved tag attempt. In GitHub **Actions → Release dry run → Run workflow**, select
 `main` and enter the version **without `v`**. The dry-run version input must equal the
 root `package.json` version at the chosen commit and have matching, nonempty CHANGELOG
-notes. The default `1.0.0` matches the existing root manifest and candidate notes. To
-rehearse `1.0.0-rc.0`, first run `npm version 1.0.0-rc.0 --no-git-tag-version`, follow the
-versioning procedure above, and commit the synchronized metadata and matching CHANGELOG
-section to `main`. The rehearsal does not change the manifest, synthesize notes or bypass
-version validation.
+notes. The default `1.0.0` matches the stable candidate. To test the RC, select a
+branch still pointing to the RC commit once that commit is on GitHub `main`, and
+enter `1.0.0-rc.1`. After restoring the stable version on `main`, entering the RC
+version there will fail. The rehearsal does not change the manifest, synthesize
+notes or bypass version validation.
 
 The workflow fetches full history and creates a tag only in the disposable runner's local
 checkout. It uses the same `scripts/release.ts prepare` entry point as publication to check
@@ -213,17 +223,24 @@ multi-architecture build; the owner still reviews and approves the separate publ
 
 ## Tag → checks → owner approval → image → release
 
-Only an explicitly authorized owner or release operator pushes the reviewed tag. For
-example, after the owner has authorized starting the release attempt:
+Only an explicitly authorized owner or release operator pushes the reviewed tag.
+Wait for the sync PR, required checks and merge queue to finish. Confirm that
+`release.yml` is active and review the workflow at the target commit. Use a dedicated
+GitHub checkout for tagging. A push to a LAN mirror does not trigger GitHub Actions.
+For example, after the owner authorizes the stable release, set `REVIEWED_SHA` to the
+full approved commit ID and run:
 
 ```sh
-git fetch origin main
-git tag -a v1.0.0 <reviewed-main-commit> -m 'Release Hourmere 1.0.0'
-git push origin refs/tags/v1.0.0
+repo=git@github.com:hourmere/hourmere.git
+git fetch --no-tags "$repo" refs/heads/main &&
+git merge-base --is-ancestor "${REVIEWED_SHA:?}" FETCH_HEAD &&
+git tag -a v1.0.0 "$REVIEWED_SHA" -m 'Release Hourmere 1.0.0' &&
+git push "$repo" refs/tags/v1.0.0
 ```
 
 These are publication-triggering commands, not preparation steps. Do not run them while
-preparing a release PR. The tag must point to a commit reachable from `origin/main`.
+preparing a release PR. The tag must point to a commit reachable from GitHub `main`
+(`origin/main` on the runner).
 Tags on other commits, versions that differ from the root manifest, invalid versions,
 or missing changelog sections fail before any
 registry push or release creation. There is no manual or branch-push publication trigger.
@@ -256,6 +273,13 @@ GitHub Release for the same tag using the exact matching changelog body; prerele
 marked as such. It does not publish npm workspaces. A disabled `publish-cli` job is included
 in the same workflow; enabling it requires the separate owner preparation below.
 
+The workflow attaches no release assets. The notes artifact stays in Actions and the
+image stays in GHCR. If adding assets, attach them to a draft before publication.
+With [immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
+enabled, publishing locks the assets and tag, including for an RC. Deleting the
+release allows tag deletion but never reuse of that name. Use a new RC number for
+corrections even when immutability is off.
+
 ## What the approver sees
 
 Before CI starts and before the publishing job waits for approval, the `prepare` job writes
@@ -273,8 +297,8 @@ Use these values for publication verification and reproducible deployments.
 The owner chose the published GHCR image as the primary self-hosting path on 2026-10-20
 (card 197, option A). The installer and `docker-compose.image.yml` are prepared now;
 the live README and website must continue to select `setup.sh --source` until publication.
-No public image is available yet. Rehearse the image path during the approved November
-11–13 RC window, after an RC has actually been published and made public through the
+No public image is available yet. Rehearse the image path after an approved RC has
+actually been published and made public through the
 release process above. A successful dry-run build alone does not make an image pullable.
 
 For the approved RC, replace `1.0.0-rc.1` below with its **exact** version. On both an
@@ -345,7 +369,8 @@ gh attestation verify oci://ghcr.io/hourmere/hourmere:1.0.0 -R hourmere/hourmere
 ```
 
 Smoke-test the intended deployment and check the upgrade notes before announcing
-availability. After the first successful image push, complete this publication checklist.
+availability. Check package access on the first push, even for an RC. Reserve the
+stable documentation changes and website branch cut for verified stable publication.
 Make the documentation changes in a separate follow-up after verifying public access:
 
 - **Done before tagging:** `scripts/setup.sh` and `scripts/setup.test.ts` report the
@@ -357,10 +382,13 @@ Make the documentation changes in a separate follow-up after verifying public ac
 - After the first authorized `GITHUB_TOKEN` push, check the GHCR package's **Manage Actions
   access** settings: publishing a package through a workflow automatically grants the
   repository **Admin** access, as described in GitHub's [Container registry documentation](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry).
-  Confirm **Admin** access, repair missing access, set visibility to **Public**, and verify
-  unauthenticated access. Check this after the push, when the package exists.
-- Rename the changelog heading to `## [1.0.0] - 2026-11-30` and remove the introductory
-  candidate note above the first `##` heading.
+  Confirm **Admin** access, repair missing access and check the linked repository.
+  New packages default to private. Obtain owner approval before making the package
+  **Public** and verifying anonymous pulls. GitHub [does not allow switching it back
+  to private](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility).
+- After stable publication, rename the changelog heading to `## [1.0.0] - YYYY-MM-DD`
+  using the actual release date, update the site test that requires the undated heading
+  and remove the introductory candidate note above the first `##` heading.
 - Update `README.md` line 2 (`Self-host from source`) to describe the published image.
 - Merge the separate **draft** PR titled **Release day: install from the published image**
   together with the release-day docs PR (card 213), only after anonymous pull and

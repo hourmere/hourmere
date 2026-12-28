@@ -461,6 +461,32 @@ describe('release publication checklist', () => {
       'utf8',
     ).replace(/\s+/g, ' ')
 
+  it.each([0, 1])('checks GitHub ancestry before tagging (merge-base exit %i)', (status) => {
+    const example = readFileSync(
+      process.env.HOURMERE_RELEASE_DOCS ?? new URL('../docs/releasing.md', import.meta.url),
+      'utf8',
+    )
+      .split('## Tag → checks → owner approval → image → release')[1]
+      ?.split('```sh\n')[1]
+      ?.split('```')[0]
+    expect(example).toBeDefined()
+    const sha = 'a'.repeat(40)
+    const repo = 'git@github.com:hourmere/hourmere.git'
+    const fake = 'git() { echo "$*"; if [ "$1" = merge-base ]; then return "$ANCESTRY"; fi; }\n'
+    const result = spawnSync('/bin/bash', ['-c', fake + example], {
+      encoding: 'utf8',
+      env: { PATH: '', REVIEWED_SHA: sha, ANCESTRY: String(status) },
+    })
+    expect(result.status).toBe(status)
+    expect(result.stdout.trim().split('\n')).toEqual([
+      `fetch --no-tags ${repo} refs/heads/main`,
+      `merge-base --is-ancestor ${sha} FETCH_HEAD`,
+      ...(status === 0
+        ? [`tag -a v1.0.0 ${sha} -m Release Hourmere 1.0.0`, `push ${repo} refs/tags/v1.0.0`]
+        : []),
+    ])
+  })
+
   it('rehearses anonymous native-platform pulls and attestation before image installation', () => {
     const rehearsal =
       docs().split('## RC image installation rehearsal')[1]?.split('## Verify publication')[0] ?? ''
