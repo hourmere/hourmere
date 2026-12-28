@@ -215,7 +215,18 @@ describe('launch documentation disclosures', () => {
   })
 
   it('records the comparison claims re-verification date', () => {
-    expect(read(`${siteDocs}/comparison.md`)).toMatch(/^lastVerified: '2026-10-20'$/m)
+    expect(read(`${siteDocs}/comparison.md`)).toMatch(/^lastVerified: '2026-12-27'$/m)
+  })
+
+  it('qualifies comparison claims by key scope, setup and provider acceptance', () => {
+    const comparison = prose(read(`${siteDocs}/comparison.md`))
+    expect(comparison).toContain('bookings or full key')
+    expect(comparison).toContain('A read key cannot change bookings')
+    expect(comparison).toContain('Hourmere Cloud keeps notes off')
+    expect(comparison).toContain('With SMTP configured, you can enable booking waitlists')
+    expect(comparison).toContain('Both are disabled in the Cloud preview')
+    expect(comparison).toContain('Testing with a real Microsoft 365 tenant is still pending')
+    expect(comparison).toContain('with a development-mode app')
   })
 
   const limitations = [
