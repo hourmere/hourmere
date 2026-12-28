@@ -205,11 +205,11 @@ describe('self-hosting documentation links', () => {
 })
 
 describe('launch documentation disclosures', () => {
-  it('keeps the docs overview consistent with the planned release and Cloud preview', () => {
+  it('keeps the docs overview consistent with the undated release and Cloud preview', () => {
     const intro = prose(read(`${siteDocs}/index.md`).split(/^## /m)[0] ?? '')
     expect(intro).toMatch(/no stable release yet/i)
-    expect(intro).toContain('2026-11-30')
-    expect(intro).toMatch(/release.*planned|planned.*release/i)
+    expect(intro).toContain('no stable release yet, and no release date has been set')
+    expect(intro).not.toContain('2026-11-30')
     expect(intro).toMatch(/Hourmere Cloud is (?:in )?an invitation-only preview/)
     expect(intro).not.toMatch(/no.*hosted booking service|stable release is available/i)
   })

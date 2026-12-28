@@ -4,7 +4,7 @@ description: Run Hourmere yourself and connect booking clients through REST or M
 ---
 
 Hourmere is in early development. These guides describe the current source tree; there is
-no stable release yet; the open-source release is planned for **2026-11-30**. Hourmere Cloud
+no stable release yet, and no release date has been set. Hourmere Cloud
 is an [invitation-only preview](/#faq) with sign-ups closed.
 The website at hourmere.com is separate from your Hourmere instance.
 

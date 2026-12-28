@@ -92,7 +92,7 @@ describe('comparison review information', () => {
     )
     expect(text).toContain('Sign-ups are currently closed.')
     expect(text).toContain(
-      'The open-source release for self-hosting is planned for November 30, 2026.',
+      'There is no stable open-source release yet, and no release date has been set.',
     )
     expect(home).toContain('href="https://app.hourmere.com"')
     expect(home).toContain('operated by {company.shortName}')
