@@ -3,22 +3,22 @@ import { embedOrigin, publicBookingPath } from '@hourmere/core/embed'
 import { embedSnippet } from '@hourmere/core/embed-snippet'
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { api, unwrap } from '../../api/client.ts'
 import { errorMessage } from '../../api/errors.ts'
 import type { EventType } from '../../api/resources.ts'
 import { CopyButton } from '../../components/CopyButton.tsx'
 import { UserContentMessage } from '../../components/UserContent.tsx'
-import { useLoad } from '../../hooks.ts'
+import { EntitlementHint, useEntitlementDenied } from '../../EntitlementHint.tsx'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { UiText } from '../../i18n/translate.ts'
-
-const loadInstance = (signal: AbortSignal) => unwrap(api.GET('/api/v1/instance/embed', { signal }))
+import { useEmbedConfiguration } from '../use-embed-configuration.ts'
 
 export interface EventEmbedProps {
   event: EventType
   /** Only the saved, reusable public address. Never a one-time link or draft. */
   bookingPath: string | null
   disabled?: boolean
+  /** The dialog describes the saved event; it says so while the editor differs from it. */
+  unsavedChanges?: boolean
 }
 
 /** Saved-event actions share a keyboard-operable menu. */
@@ -26,6 +26,7 @@ export function EventEmbedAction({
   event,
   bookingPath,
   disabled = false,
+  unsavedChanges = false,
   inMenu = false,
   onDuplicate,
   onDelete,
@@ -182,7 +183,13 @@ export function EventEmbedAction({
         />
       )}
       {open && !disabled && (
-        <EventEmbedDialog event={event} bookingPath={bookingPath} onClose={close} />
+        <EventEmbedDialog
+          key={event.organizationId}
+          event={event}
+          bookingPath={bookingPath}
+          unsavedChanges={unsavedChanges}
+          onClose={close}
+        />
       )}
     </span>
   )
@@ -260,12 +267,15 @@ function DeleteEventDialog({
 function EventEmbedDialog({
   event,
   bookingPath,
+  unsavedChanges = false,
   onClose,
 }: EventEmbedProps & { onClose: () => void }) {
   const { t } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
   const id = useId()
-  const [instance, retry] = useLoad(loadInstance)
+  const widgetDenied = useEntitlementDenied(['embed.widget'])
+  const denied = useEntitlementDenied(['embed.maxOrigins']) || widgetDenied
+  const [instance, retry] = useEmbedConfiguration(event.organizationId)
   const [mode, setMode] = useState<'inline' | 'popup'>('inline')
   const [height, setHeight] = useState('720')
   const [buttonLabel, setButtonLabel] = useState(t('Book a meeting'))
@@ -310,7 +320,7 @@ function EventEmbedDialog({
       ref={dialog}
       className="embed-dialog"
       aria-labelledby={`${id}-title`}
-      aria-describedby={`${id}-description`}
+      aria-describedby={unsavedChanges ? `${id}-description` : undefined}
       onCancel={(event) => {
         event.preventDefault()
         closeDialog()
@@ -324,10 +334,14 @@ function EventEmbedDialog({
           {t('Close')}
         </button>
       </div>
-      <p id={`${id}-description`}>
-        {t('This booking link uses the saved version. Unsaved changes are not included.')}
-      </p>
-      {instance.status === 'loading' ? (
+      {unsavedChanges && (
+        <p id={`${id}-description`}>
+          {t('This booking link uses the saved version. Unsaved changes are not included.')}
+        </p>
+      )}
+      {denied ? (
+        <EntitlementHint keys={widgetDenied ? ['embed.widget'] : ['embed.maxOrigins']} />
+      ) : instance.status === 'loading' ? (
         <p role="status">{t('Loading instance settings…')}</p>
       ) : origins === undefined ? (
         <p role="status">
@@ -336,20 +350,28 @@ function EventEmbedDialog({
           )}
         </p>
       ) : origins.length === 0 ? (
-        <div className="alert alert-info">
-          <p>
+        instance.status === 'ready' && instance.data.embedMaxOrigins !== undefined ? (
+          <p className="alert alert-info">
             {t(
-              'Embedding is disabled. The instance operator must set EMBED_ALLOWED_ORIGINS and restart the web process. For example:',
+              'No websites can embed bookings for this space. Owners and admins can review the list in Settings.',
             )}
           </p>
-          <pre className="embed-config">
-            <code>
-              {
-                'PUBLIC_URL=https://hourmere.example.com\nEMBED_ALLOWED_ORIGINS=https://www.example.com,https://blog.example.com'
-              }
-            </code>
-          </pre>
-        </div>
+        ) : (
+          <div className="alert alert-info">
+            <p>
+              {t(
+                'Embedding is disabled. The instance operator must set EMBED_ALLOWED_ORIGINS and restart the web process. For example:',
+              )}
+            </p>
+            <pre className="embed-config">
+              <code>
+                {
+                  'PUBLIC_URL=https://hourmere.example.com\nEMBED_ALLOWED_ORIGINS=https://www.example.com,https://blog.example.com'
+                }
+              </code>
+            </pre>
+          </div>
+        )
       ) : (
         <div>
           <p>{t('Allowed website origins')}</p>
@@ -367,7 +389,7 @@ function EventEmbedDialog({
           {t('Try again')}
         </button>
       )}
-      {!event.isActive ? (
+      {denied ? null : !event.isActive ? (
         <p>{t('This event type is inactive. Enable it and save before generating embed code.')}</p>
       ) : !bookingPath ? (
         <p>{t('Complete the saved event setup before generating embed code.')}</p>

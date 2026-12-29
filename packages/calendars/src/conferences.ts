@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { type Db, importedBookingCondition, isImportedBooking } from '@hourmere/db'
+import { admission, optionalAdmission } from '@hourmere/db/entitlements'
 import { teamWriteTransaction } from '@hourmere/db/team-write'
 import { defineJob, type EnqueueOptions } from '@hourmere/jobs'
 import type { ServiceContext } from '@hourmere/scheduling'
@@ -266,6 +267,17 @@ export async function runConferenceProviderWork(
 ): Promise<ConferenceProviderOutcome> {
   if (c.booking.status === 'confirmed' && !(await conferenceOrganizerAvailable(deps.db, c)))
     return { error: 'organizer_unavailable', knownNoCreate: c.create }
+  // Cancellation and orphan cleanup must still reach the pinned provider.
+  if (
+    c.booking.status === 'confirmed' &&
+    (await optionalAdmission(
+      deps.db,
+      c.organization_id,
+      c.provider === 'zoom' ? 'meetings.zoom' : 'meetings.googleMeet',
+      ...(c.seatCount === undefined ? [] : ['booking.group' as const]),
+    )) === false
+  )
+    return { error: 'disabled', knownNoCreate: c.create }
   if (c.provider === 'zoom')
     return deps.zoomConferenceWork
       ? deps.zoomConferenceWork(
@@ -807,6 +819,12 @@ export async function retryBookingConference(ctx: ServiceContext, bookingId: str
       c.state !== 'failed'
     )
       throw new DomainError('conflict', 'conference_not_retryable')
+    if (b.status === 'confirmed')
+      await admission(
+        trx,
+        c.organization_id,
+        c.provider === 'zoom' ? 'meetings.zoom' : 'meetings.googleMeet',
+      )
     const knownFailure = c.external_event_id && c.error_code === 'conference_failed'
     await trx
       .updateTable('booking_conferences')

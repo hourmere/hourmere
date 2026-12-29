@@ -10,6 +10,9 @@ For one-host equal rotation, see [round-robin scheduling](/docs/round-robin-sche
 and newly saved round-robin pools remain metadata-only until explicitly activated; ordinary
 metadata saves never activate them.
 
+Of the assigned [Cloud plans](/docs/cloud-plans), only Team includes collective
+scheduling. Check `team.collective` in the space that owns the event.
+
 ## Configuration
 
 `POST /api/v1/event-types` and `PATCH /api/v1/event-types/{id}` accept optional fields:
@@ -47,7 +50,7 @@ user IDs, email addresses, hours or calendar details. Location details remain pr
 booking, as on personal pages.
 
 In your team space, owners and admins can edit the name and public address under
-**Settings → Team details**. Teams can share a display name. Changing the name alone keeps
+**Team settings → Team details**. Teams can share a display name. Changing the name alone keeps
 existing URLs. Changing the public address changes links that contain the team slug,
 including public event pages, embeds, team routing links and booking links in already-sent
 waitlist notification emails. Waitlist confirmation and removal links keep working.

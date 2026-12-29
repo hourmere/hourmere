@@ -1,0 +1,7 @@
+{
+  "migration": "0223_calendar_reply_enablement.sql",
+  "objects": {
+    "constraint public.calendar_reply_enablement.calendar_reply_enablement_pkey": "PRIMARY KEY (singleton)",
+    "constraint public.calendar_reply_enablement.calendar_reply_enablement_singleton_check": "CHECK (singleton)"
+  }
+}

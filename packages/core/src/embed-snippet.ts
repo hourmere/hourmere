@@ -1,3 +1,4 @@
+import { bookingOrigin } from './booking-origin.ts'
 import { embedOrigin, publicBookingPath } from './embed.ts'
 
 export interface EmbedSnippetOptions {
@@ -25,7 +26,8 @@ export function embedSnippet({
   height = 720,
   buttonLabel = 'Book a meeting',
 }: EmbedSnippetOptions): string {
-  const origin = embedOrigin(publicUrl)
+  const main = embedOrigin(publicUrl)
+  const origin = main && bookingOrigin(main, 'embed')
   const path = publicBookingPath(bookingPath)
   if (!origin || !path) throw new Error('Invalid Hourmere public booking address')
   if (mode !== 'inline' && mode !== 'popup') throw new Error('Invalid Hourmere embed mode')

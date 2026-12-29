@@ -39,6 +39,7 @@ export function workflowTools({
   db,
   followUpHostNotesEnabled,
   workflowRunCursorSecret,
+  workflowTemplates,
   workflowsEnabled,
 }: {
   db: Db
@@ -50,6 +51,7 @@ export function workflowTools({
   const writeContext = (principal: Principal) => ({
     db,
     followUpHostNotesEnabled,
+    workflowTemplates,
     principal,
     ...settings,
   })

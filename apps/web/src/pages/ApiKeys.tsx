@@ -611,9 +611,11 @@ function CreateKeyForm({
       {renewalNeeded && (
         <div className="alert" role="alert">
           <p>
-            {t('Renew your browser’s team access in Settings before issuing a new credential.')}
+            {t('Renew your browser’s team access in Team members before issuing a new credential.')}
           </p>
-          <Link to={PATHS.settings}>{t('Settings')}</Link>
+          <Link to={`${PATHS.teamMembers}#team-access-renewal-heading`}>
+            {t('Renew team access')}
+          </Link>
         </div>
       )}
       {error && (

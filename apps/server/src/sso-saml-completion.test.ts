@@ -51,6 +51,7 @@ import { samlSigningIdentity } from './sso-saml-fixtures.ts'
 import { samlClockSkew } from './sso-saml-limits.ts'
 import * as samlReplay from './sso-saml-replay.ts'
 import { samlSignInRoutes } from './sso-saml-sign-in.ts'
+import { recoveryChallenge } from './team-deletion-sso-fixtures.ts'
 
 const databaseUrl = process.env.DATABASE_URL
 const publicUrl = 'https://hourmere.example.test'
@@ -941,6 +942,26 @@ describe.skipIf(!databaseUrl)('SAML ACS and browser completion', () => {
       }
       return { fixture, claim, manager, provider, link, challenge }
     }
+
+    it('stages SAML recovery only for a bound owner after active selection is cleared', async () => {
+      const { fixture, provider, link } = await setup()
+      const capabilities = { ...samlOnly, accountDeletionEnabled: true }
+      const request = instance(capabilities)
+      const session = await browserSession(fixture.owner, fixture.team)
+      await db.insertInto('sso_recovery_owners').values(recoveryOwnerValues(fixture)).execute()
+      const challenge = await recoveryChallenge(db, publicUrl, capabilities, fixture, session.id)
+      expect(challenge.providerIds).toEqual([provider.id])
+      const before = await identityEffects()
+      expect((await signIn(provider.id, request)).status).toBe(404)
+      const cookies = [...session.cookies, challenge.binding]
+      await stepUp(request, provider, challenge.attemptId, cookies)
+      expect(await readProof(challenge.attemptId)).toMatchObject({ step_up_link_id: link.id })
+      expect(await identityEffects()).toEqual(before)
+      expect(await challenge.submit(cookies.join('; '), challenge.attemptId)).toMatchObject({
+        status: 'complete',
+        value: { state: 'cancelled' },
+      })
+    })
 
     const readProof = (id: string) =>
       db

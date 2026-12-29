@@ -113,7 +113,10 @@ describe.skipIf(!serverUrl)('SSO identity storage', () => {
       'sso_identity_links_user_id',
       retentionIndex,
     ])
-    expect(triggers).toHaveLength(8)
+    // The pending-team guard has its own catalog-drop coverage in 0216.
+    const teamAccessGuard = 'sso_attempts_team_access_guard'
+    expect(triggers).toContain(teamAccessGuard)
+    expect(triggers).toHaveLength(9)
     expect(new Set(rules).size).toBe(rules.length)
     expect(rules).toHaveLength(41)
     // Two FK target keys restate their primary keys; constraint coverage allow-lists them.
@@ -123,6 +126,7 @@ describe.skipIf(!serverUrl)('SSO identity storage', () => {
         ...Object.values(identityProtections).flatMap(({ objects }) => objects),
         ...targets,
         retentionIndex,
+        teamAccessGuard,
       ]),
     ]
     expect(covered.sort()).toEqual(objects)

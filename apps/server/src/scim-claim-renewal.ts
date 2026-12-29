@@ -1,5 +1,6 @@
 import { invitationLifetimeMs, type Principal, type SignupPolicy } from '@hourmere/auth'
 import { auditActor, writeAuditEvent } from '@hourmere/db/audit'
+import { admission } from '@hourmere/db/entitlements'
 import { checkTeamWriteDeadline } from '@hourmere/db/team-write'
 import { DomainError } from '@hourmere/scheduling'
 import { HTTPException } from 'hono/http-exception'
@@ -194,6 +195,7 @@ export function renewScimClaim(
           .limit(1)
           .executeTakeFirst()
         if (block) throw unavailable()
+        await admission(trx, organizationId, 'identity.scim')
         return undefined
       },
       mutate: async (trx) => {

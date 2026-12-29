@@ -4,7 +4,7 @@ import {
   type InterfaceLanguage,
   interfaceLanguage,
 } from '@hourmere/core/language'
-import { type Db, isImportedBooking } from '@hourmere/db'
+import { bookingDispatchBlocked, type Db, isImportedBooking } from '@hourmere/db'
 import { defineJob, type EnqueueOptions, type KyselyTransactionLike } from '@hourmere/jobs'
 import {
   DEFAULT_NOTIFICATIONS,
@@ -176,6 +176,7 @@ export async function deliverBookingSmsReminder(deps: SmsReminderDeps, payload: 
         }),
         organizationId: booking.organization_id,
         idempotencyKey: `reminder:${payload.bookingId}:${createHash('sha256').update(payload.ruleId).digest('hex').slice(0, 16)}:${attendee.id}`,
+        beforeDispatch: async () => !(await bookingDispatchBlocked(deps.db, payload.bookingId)),
         beforeReserve: async (tx) => {
           const current = await sql<{ eligible: boolean }>`SELECT true AS eligible FROM bookings b
             JOIN booking_attendees a ON a.booking_id=b.id
@@ -183,7 +184,10 @@ export async function deliverBookingSmsReminder(deps: SmsReminderDeps, payload: 
             AND b.start_at=${payload.startAt}::timestamptz AND b.start_at > clock_timestamp()
             AND a.id=${attendee.id} AND a.sms_consent AND a.sms_phone=${attendee.sms_phone}
             FOR SHARE OF b,a`.execute(tx)
-          return current.rows[0]?.eligible === true
+          return (
+            current.rows[0]?.eligible === true &&
+            !(await bookingDispatchBlocked(tx, payload.bookingId))
+          )
         },
       })
     } catch (error) {

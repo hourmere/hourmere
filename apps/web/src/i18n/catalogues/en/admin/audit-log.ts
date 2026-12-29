@@ -68,8 +68,6 @@ export const auditLog = {
   'Instance default': 'Instance default',
   'This space follows the instance default.': 'This space follows the instance default.',
   'This space has its own retention setting.': 'This space has its own retention setting.',
-  'Events older than the retention are deleted every hour. Events younger than 30 days are never deleted.':
-    'Events older than the retention are deleted every hour. Events younger than 30 days are never deleted.',
   'Only owners can change retention.': 'Only owners can change retention.',
   'Enter a whole number of days from 30 to 3650.': 'Enter a whole number of days from 30 to 3650.',
   'Could not save retention. {0}': 'Could not save retention. {0}',
@@ -81,4 +79,7 @@ export const auditLog = {
   'From 30 to 3650 days.': 'From 30 to 3650 days.',
   'Retention saved.': 'Retention saved.',
   'Save retention': 'Save retention',
+  // Shorter help text
+  'Records older than the retention period are deleted automatically. The shortest period is 30 days.':
+    'Records older than the retention period are deleted automatically. The shortest period is 30 days.',
 } as const

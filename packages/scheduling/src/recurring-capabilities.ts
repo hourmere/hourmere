@@ -76,6 +76,7 @@ function scopedAuthority(token: string, options: SeriesCapabilityScope) {
     ), authority AS (
       SELECT * FROM candidates
       WHERE (SELECT count(*) FROM candidates) = 1
+        AND NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='organization' AND subject_id=candidates.organization_id::text)
         AND (${options.scope} = 'read' OR is_booker)
         AND (${options.organizationId ?? null}::uuid IS NULL OR organization_id = ${options.organizationId ?? null}::uuid)
         AND (${options.seriesId ?? null}::uuid IS NULL OR series_id = ${options.seriesId ?? null}::uuid)

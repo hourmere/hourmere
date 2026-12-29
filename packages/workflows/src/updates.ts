@@ -11,7 +11,8 @@ import { WORKFLOW_MAX_ENABLED_PER_EVENT } from './limits.ts'
 import { requireWorkflowUpdateAllowed } from './operator-settings.ts'
 import { uuidSchema } from './ownership.ts'
 import { type WorkflowView, workflowView } from './reads.ts'
-import { validateWorkflowWriteDefinition } from './write-definition.ts'
+import { checkTemplateCandidate, recordTemplateRevision } from './template-policy.ts'
+import { admitWorkflowDefinition, validateWorkflowWriteDefinition } from './write-definition.ts'
 
 export const UpdateWorkflowInputSchema = WorkflowDefinitionSchema.partial().extend({
   expectedRevision: z.number().int().min(1),
@@ -84,7 +85,12 @@ export async function updateWorkflowDefinition(
     const disableOnly = patch.enabled === false && Object.keys(patch).length === 1
     const definition = disableOnly
       ? candidate
-      : await validateWorkflowWriteDefinition(trx, candidate, owner, ctx.followUpHostNotesEnabled)
+      : await validateWorkflowWriteDefinition(
+          trx,
+          candidate,
+          owner,
+          checkTemplateCandidate(ctx, candidate),
+        )
     const existing = await trx
       .selectFrom('workflow_definitions as d')
       .innerJoin('workflow_revisions as r', (join) =>
@@ -100,6 +106,7 @@ export async function updateWorkflowDefinition(
       .where('d.deleted_at', 'is', null)
       .where('d.id', '!=', id)
       .execute()
+    let enabledPerEvent = 0
     if (definition.enabled) {
       const scopes = existing
         .filter((row) => row.enabled)
@@ -117,8 +124,22 @@ export async function updateWorkflowDefinition(
           ? all + (perEvent.get(definition.scope.eventTypeId) ?? 0)
           : all + Math.max(0, ...perEvent.values())
       if (count >= WORKFLOW_MAX_ENABLED_PER_EVENT) throw limitReached()
+      enabledPerEvent = count + 1
     }
 
+    let approval: Awaited<ReturnType<typeof admitWorkflowDefinition>>
+    if (!disableOnly) {
+      // At a reduced limit a previously enabled rule can still narrow its scope.
+      const previous = WorkflowDefinitionSchema.parse(current.definition).scope
+      const expands =
+        !current.enabled ||
+        (previous.type === 'event_type' &&
+          (definition.scope.type !== 'event_type' ||
+            previous.eventTypeId !== definition.scope.eventTypeId))
+      approval = await admitWorkflowDefinition(trx, owner, definition, {
+        enabledPerEvent: expands ? enabledPerEvent : 0,
+      })
+    }
     const { enabled, ...revision } = definition
     const edited = Object.keys(patch).some((key) => key !== 'enabled')
     const nextRevision = current.revision + (edited ? 1 : 0)
@@ -132,6 +153,17 @@ export async function updateWorkflowDefinition(
           definition: sql`${JSON.stringify(revision)}::jsonb`,
         })
         .execute()
+    const activated =
+      approval &&
+      (await recordTemplateRevision(
+        trx,
+        { organization_id: owner.organizationId, workflow_id: id, revision: nextRevision },
+        ctx.principal.user.id,
+        approval,
+        edited,
+        patch.enabled === true,
+        current.enabled,
+      ))
     const row = await trx
       .updateTable('workflow_definitions')
       .set({ enabled })
@@ -141,7 +173,7 @@ export async function updateWorkflowDefinition(
     const audit = ctx.audit ?? workflowAuditPort
     const auditEvents = [
       ...(edited ? ['workflow.updated' as const] : []),
-      ...(enabled !== current.enabled
+      ...(enabled !== current.enabled || activated
         ? [enabled ? ('workflow.enabled' as const) : ('workflow.disabled' as const)]
         : []),
     ]

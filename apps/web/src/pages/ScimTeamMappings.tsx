@@ -119,10 +119,12 @@ function mutationError(cause: unknown, finalizing: boolean): MessageKey {
 }
 
 export function ScimTeamMappings({
+  onConfiguration,
   organizationId,
   role,
   stepUpProviders,
 }: {
+  onConfiguration?: ((configured: boolean | undefined) => void) | undefined
   organizationId: string
   role: string | null
   stepUpProviders: StepUpProvider[]
@@ -132,6 +134,7 @@ export function ScimTeamMappings({
   const owner = roles.includes('owner')
   return (
     <MappingPanel
+      onConfiguration={onConfiguration}
       key={String(owner)}
       organizationId={organizationId}
       owner={owner}
@@ -141,10 +144,12 @@ export function ScimTeamMappings({
 }
 
 function MappingPanel({
+  onConfiguration,
   organizationId,
   owner,
   stepUpProviders,
 }: {
+  onConfiguration?: ((configured: boolean | undefined) => void) | undefined
   organizationId: string
   owner: boolean
   stepUpProviders: StepUpProvider[]
@@ -327,10 +332,13 @@ function MappingPanel({
   }
 
   const data = inventory.status === 'ready' ? inventory.data : null
+  useEffect(() => {
+    onConfiguration?.(data ? !!data.connectionId || data.mappings.length > 0 : undefined)
+  }, [data, onConfiguration])
   const canApprove = owner && data?.linkGeneration != null
   const connectionId = data?.connectionId
   return (
-    <section className="panel stack" aria-labelledby={`${id}-heading`}>
+    <section id="scim-mappings-heading" className="panel stack" aria-labelledby={`${id}-heading`}>
       <h2 id={`${id}-heading`} ref={panelHeading} tabIndex={-1}>
         {t('SCIM team mappings')}
       </h2>

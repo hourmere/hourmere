@@ -30,7 +30,7 @@ const appPages = [
   ['/app/api-keys', 'API keys'],
   ['/app/connected-apps', 'Connected apps'],
   ['/app/audit-log', 'Audit log'],
-  ['/app/settings', 'Settings'],
+  ['/app/settings', 'Personal settings'],
   ['/app/routing-forms', 'Routing forms'],
 ] as const
 

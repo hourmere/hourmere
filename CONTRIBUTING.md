@@ -422,6 +422,14 @@ npx playwright install --with-deps webkit firefox
 )
 ```
 
+Layout, axe and pseudo-layout scans fetch same-origin `/assets/` bundles through Playwright's
+HTTP client so Docker network changes cannot interrupt Chrome's module loading. Each fixture
+reuses only successful immutable bundles. Documents and API calls keep their usual routing.
+
+布局、axe 和伪本地化扫描通过 Playwright 的 HTTP 客户端读取同源 `/assets/` 资源，避免 Docker
+网络变化中断 Chrome 的模块加载。每个夹具只复用成功返回且标记为不可变的资源。文档和 API
+请求仍按原方式处理。
+
 Reports go to ignored `temp/ui-audit-reports/` (override `HOURMERE_UI_REPORT_DIR`). Layout
 and axe summaries include per-page finding counts. The layout matrix retries page preparation
 once on navigation failure. A successful retry records a non-blocking `scan-flaky` with the

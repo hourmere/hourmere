@@ -1,5 +1,6 @@
 import type { InterfaceLanguage } from '@hourmere/core/locales'
 import {
+  buildSlotSnippetBookingUrl,
   formatSlotSnippet,
   resolveSnippetLocale,
   resolveSnippetTimeZone,
@@ -7,9 +8,11 @@ import {
   type SlotSnippetAddress,
   SlotSnippetError,
 } from '@hourmere/core/slot-snippet'
+import { readAdmission } from '@hourmere/db/entitlements'
 import { listPublicSlots, listPublicTeamSlots, selectDurationMinutes } from './availability.ts'
 import type { ServiceContext } from './context.ts'
 import { DomainError } from './errors.ts'
+import { eventFeatures } from './event-admission.ts'
 import { isUuid } from './internal.ts'
 import { allowsManagedTeamOperations } from './team-permission.ts'
 
@@ -28,6 +31,14 @@ export interface GenerateOpenTimeSnippetInput {
 export interface OpenTimeSnippetOptions {
   publicUrl: string
   slotSnippetsEnabled: boolean
+  resolveSlotOrigin?:
+    | ((target: {
+        eventTypeId: string
+        organizationId: string
+        path: string
+        scimResourcesEnabled: boolean
+      }) => Promise<string>)
+    | undefined
 }
 
 /** Read-only selection of the earliest available alternatives; never reserves or books. */
@@ -63,7 +74,7 @@ export async function generateOpenTimeSnippet(
     throw new DomainError('invalid', 'range_too_long')
 
   // One snapshot binds the saved address, permissions, rules and public availability.
-  return ctx.db
+  const selection = await ctx.db
     .transaction()
     .setIsolationLevel('repeatable read')
     .execute(async (db) => {
@@ -136,6 +147,12 @@ export async function generateOpenTimeSnippet(
         },
         input.durationMinutes,
       )
+      await readAdmission(
+        db,
+        event.organization_id,
+        'booking.slotSnippets',
+        ...eventFeatures(event.scheduling_type, event.booking_mode, event.locations),
+      )
       const query = {
         handle: address.kind === 'personal' ? address.handle : address.teamSlug,
         slug: event.slug,
@@ -148,19 +165,31 @@ export async function generateOpenTimeSnippet(
         query,
       )
       if (!slots.length) throw new DomainError('conflict', 'no_available_slots')
-      try {
-        return formatSlotSnippet({
-          publicUrl: options.publicUrl,
-          address,
-          title: event.title,
-          durationMinutes,
-          starts: slots.slice(0, count).map((slot) => slot.start),
-          locale: input.locale ?? resolveSnippetLocale(profile?.locale),
-          displayTimeZone: input.displayTimeZone ?? resolveSnippetTimeZone(profile?.time_zone),
-        })
-      } catch (error) {
-        if (error instanceof SlotSnippetError) throw new DomainError('invalid', error.code)
-        throw error
+      return {
+        eventTypeId: event.id,
+        organizationId: event.organization_id,
+        address,
+        title: event.title,
+        durationMinutes,
+        starts: slots.slice(0, count).map((slot) => slot.start),
+        locale: input.locale ?? resolveSnippetLocale(profile?.locale),
+        displayTimeZone: input.displayTimeZone ?? resolveSnippetTimeZone(profile?.time_zone),
       }
     })
+  // Release the availability transaction before resolving the live publication grant.
+  const { eventTypeId, organizationId, ...snippet } = selection
+  try {
+    const publicUrl = options.resolveSlotOrigin
+      ? await options.resolveSlotOrigin({
+          eventTypeId,
+          organizationId,
+          path: new URL(buildSlotSnippetBookingUrl(options.publicUrl, snippet.address)).pathname,
+          scimResourcesEnabled: !!ctx.scimResourcesEnabled,
+        })
+      : options.publicUrl
+    return formatSlotSnippet({ ...snippet, publicUrl })
+  } catch (error) {
+    if (error instanceof SlotSnippetError) throw new DomainError('invalid', error.code)
+    throw error
+  }
 }

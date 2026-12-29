@@ -52,6 +52,7 @@ import { GOOGLE_CALENDAR_SYNC_SCOPES } from '../../../packages/calendars/src/goo
 import { fakeGoogle, TEST_CALENDAR_KEY } from '../../../packages/calendars/src/testing.ts'
 import { fakeSmtpServer } from '../../../packages/mail/src/smtp-testing.ts'
 import { decodeMime, unfold } from '../../../packages/notifications/src/testing/raw-mime.ts'
+import { notificationTestWorker } from './notification-test-worker.ts'
 import { BookingSeriesCancellation, bookingRoutes } from './routes/bookings.ts'
 import { productApp } from './routes/test-app.ts'
 
@@ -2590,6 +2591,78 @@ describe.skipIf(!serverUrl)('aggregate series notification delivery on PostgreSQ
       )
     }
   })
+
+  it.each(['cloud', 'self-hosted'])(
+    'applies %s mail policy to queued occurrence cancellations and retried series summaries',
+    async (deployment) => {
+      const f = await seriesFixture(2, 1)
+      const first = required(f.occurrences[0])
+      const second = required(f.occurrences[1])
+      await dispatch()
+      sent.length = 0
+      const singleReason = 'Private change to the first workshop'
+      const seriesReason = 'Private change to the remaining workshops'
+      await cancelManagedBooking(
+        context(),
+        { seriesManageToken: f.token, ordinal: 1, expectedRevision: '1' },
+        { reason: singleReason },
+      )
+      await cancelManagedBookingSeries(context(), f.token, {
+        ...all(),
+        expectedRevision: '2',
+        reason: seriesReason,
+      })
+
+      const worker = notificationTestWorker(owned, deployment)
+      await runBookingMail([first.bookingId], 'cancelled', worker)
+      const single = sent.splice(0)
+      refuseAddress = booker.email
+      await dispatch(worker)
+      refuseAddress = undefined
+      clock = now().add({ minutes: 1 })
+      await dispatch(worker)
+      expect(await seriesOutbox(f.seriesId)).toContainEqual(
+        expect.objectContaining({ kind: 'cancellation', attempts: 2, outbox_state: 'done' }),
+      )
+
+      const host = required(f.hosts[0]).email
+      const recipients = [host, booker.email, required(f.guests[0]).email].sort()
+      const summaries = sent.filter((message) => !isOccurrenceCancellation(message))
+      const companions = sent.filter(isOccurrenceCancellation)
+      for (const [messages, occurrence, reason] of [
+        [single, first, singleReason],
+        [summaries, second, seriesReason],
+        [companions, second, null],
+      ] as const) {
+        expect(messages.map(({ to }) => to).sort()).toEqual(recipients)
+        const when = formatMeetingTime(
+          Temporal.Instant.from(occurrence.start),
+          Temporal.Instant.from(occurrence.end),
+          timeZone,
+        )
+        for (const message of messages) {
+          const showReason = deployment === 'self-hosted' || message.to === host
+          for (const body of [message.text, required(message.html)]) {
+            expect(body.includes(eventName)).toBe(true)
+            expect(body.includes(when)).toBe(true)
+            expect.soft(body.includes(singleReason)).toBe(showReason && reason === singleReason)
+            expect.soft(body.includes(seriesReason)).toBe(showReason && reason === seriesReason)
+          }
+          expect(
+            parseCalendar(message).events.map((event) => event.getFirstPropertyValue('uid')),
+          ).toEqual([`${occurrence.bookingId}@hourmere`])
+        }
+      }
+      expect(
+        await db
+          .selectFrom('bookings')
+          .select('cancel_reason')
+          .where('id', 'in', [first.bookingId, second.bookingId])
+          .orderBy('start_at')
+          .execute(),
+      ).toEqual([{ cancel_reason: singleReason }, { cancel_reason: seriesReason }])
+    },
+  )
 
   it('keeps ordinary booking and single-member move, cancel and reminder delivery on the per-booking path', async () => {
     const f = await seriesFixture()

@@ -340,7 +340,8 @@ describe.skipIf(!serverUrl)('routed booking management', () => {
       )
 
       const query = (part: string) => expect.stringContaining(part)
-      expect(moveCount).toBe(actor === 'host' ? 62 : 67)
+      // Team moves recheck the deletion barrier after acquiring the organization lock.
+      expect(moveCount).toBe(actor === 'host' ? 63 : 68)
       expect(cancelCount).toBe(actor === 'host' ? 33 : 37)
       expect(moveLocks).toEqual([
         query('from "auth"."organization" where "id" = $1 for share'),

@@ -26,6 +26,7 @@ function sourceCopy(mutate: (source: string) => string): typeof Widget {
     'randomHex',
     'widgetLanguage',
     'widgetMessages',
+    'widgetOrigin',
     'withWidgetMessages',
     'applyWidgetTheme',
     `${source}\nreturn { initInline }`,
@@ -37,6 +38,7 @@ function sourceCopy(mutate: (source: string) => string): typeof Widget {
     randomHex,
     widgetLanguage,
     widgetMessages,
+    'https://hourmere.test',
     withWidgetMessages,
     applyWidgetTheme,
   )

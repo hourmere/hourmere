@@ -8,6 +8,7 @@ import * as auth from '@hourmere/auth'
 import * as calendars from '@hourmere/calendars'
 import type { Db } from '@hourmere/db'
 import { auditActor } from '@hourmere/db/audit'
+import { EntitlementDenied, EntitlementUnavailable } from '@hourmere/db/entitlements'
 import * as scheduling from '@hourmere/scheduling'
 import { describe, expect, it, vi } from 'vitest'
 import { hasUnsafeJsonText } from '../app.ts'
@@ -116,6 +117,8 @@ function runner(change?: Change) {
       ...auth,
       ...scheduling,
       MeetingPollHostOutput,
+      EntitlementDenied,
+      EntitlementUnavailable,
       hasUnsafeJsonText,
       redactOneTimeLogDetails,
       successRedirectErrorField,

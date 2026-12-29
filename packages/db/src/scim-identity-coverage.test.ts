@@ -41,6 +41,8 @@ describe.skipIf(!serverUrl)('SCIM identity constraint coverage', () => {
           '0184_scim_group_members.sql',
           '0197_custom_role_storage.sql',
           '0200_custom_role_membership_lifecycle.sql',
+          // Purge extends the Group guard from 0183, omitted in this fixture.
+          '0217_deletion_purge.sql',
         ]
         for (const file of await readdir(migrationsDir)) {
           if (file.endsWith('.sql') && !later.includes(file)) {

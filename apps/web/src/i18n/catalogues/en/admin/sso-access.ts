@@ -92,8 +92,8 @@ export const ssoAccess = {
   'Identity links are unavailable.': 'Identity links are unavailable.',
   'Only another team owner can retire an owner’s identity link.':
     'Only another team owner can retire an owner’s identity link.',
-  'For your own link, use Your team sign-in in Settings. To link again after retirement, sign in with your usual method and choose the provider there.':
-    'For your own link, use Your team sign-in in Settings. To link again after retirement, sign in with your usual method and choose the provider there.',
+  'For your own link, use Your team sign-in in Team settings. To link again after retirement, sign in with your usual method and choose the provider there.':
+    'For your own link, use Your team sign-in in Team settings. To link again after retirement, sign in with your usual method and choose the provider there.',
   'There are no other identity links for this provider.':
     'There are no other identity links for this provider.',
   'Verify the member’s request separately and match the exact link ID before retiring it.':
@@ -122,8 +122,8 @@ export const ssoAccess = {
   'This credential or its delegation is unavailable. Check the active team and try again.':
     'This credential or its delegation is unavailable. Check the active team and try again.',
   'The team’s SSO settings changed. Start again.': 'The team’s SSO settings changed. Start again.',
-  'Link a team sign-in method in Settings before binding a delegation.':
-    'Link a team sign-in method in Settings before binding a delegation.',
+  'Link a team sign-in method in Team settings before binding a delegation.':
+    'Link a team sign-in method in Team settings before binding a delegation.',
   'Could not verify your team sign-in settings.': 'Could not verify your team sign-in settings.',
   'Create a replacement': 'Create a replacement',
   // SAML recovery

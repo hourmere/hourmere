@@ -19,8 +19,6 @@ export const teamBookings = {
   Order: '排序',
   'Oldest first': '最早优先',
   'Newest first': '最新优先',
-  'Upcoming includes meetings in progress. Custom end-time filters replace the tab’s time range.':
-    '即将进行包含正在进行的会议。自定义结束时间筛选会替换标签页的时间范围。',
   'Apply filters': '应用筛选',
   'Clear filters': '清除筛选',
   'Could not load team bookings.': '无法加载团队预约。',

@@ -357,6 +357,97 @@ for worker cadence and retention behavior.
 
 ## Tables
 
+### Organization entitlements
+
+Migration `0218_organization_entitlements.sql` adds three private tables in `public`.
+All reference `auth.organization.id` with cascade on deletion. Existing organizations
+receive no rows from the migration. In [Cloud](cloud-deployment.md), creation of a
+personal or team organization writes its operator-selected plan and history at revision
+one in the same transaction. Self-hosted creation leaves both tables untouched.
+The [operator CLI](entitlements.md#operator-commands) locks the
+organization for update before reading `organization_entitlements`, including on first
+assignment. A missing row means revision zero. Each write advances the revision by one
+and appends matching before/after policies, actor and reason to
+`organization_entitlement_history` in the same transaction. A clear retains the row
+with a null plan and empty overrides. Better Auth metadata stays untouched.
+
+`organization_api_minute_counters` uses the organization and UTC database minute as
+its primary key. Atomic increments return the count and the next minute boundary.
+Changing a plan or credential leaves these counts intact. The Cloud worker deletes
+expired windows in bounded batches every minute. Cloud API keys and MCP OAuth
+consents share the credential organization's window when a plan is assigned.
+Browser sessions and anonymous traffic do not consume it.
+
+### Organization embed origins
+
+Migration `0219_organization_embed_origins.sql` adds one optional row per organization,
+with a cascading foreign key to `auth.organization` and an ordered array of at most
+32 distinct origins. No existing space is backfilled. A missing or empty row denies
+embedding for assigned Cloud spaces. Writes lock the active organization before reading
+the policy and replace the array and append the audit event atomically. A public Cloud
+embed resolves the booking owner and reads policy and list in one repeatable-read
+snapshot. See [website embed controls](entitlements.md#website-embed-controls).
+
+### Booking domain claims
+
+Migration `0220_booking_domains.sql` adds private storage for [custom booking
+domains](custom-domains.md). It enables no traffic and grants no SSO authority.
+Each organization has one live slot. Pending challenges expire after 48 hours
+and reserve no name. Verification takes the exclusive name, including while
+suspended or retiring. Retirement immediately frees the organization's slot.
+
+Call `@hourmere/db/booking-domains` in the same transaction as authorization
+and audit. The caller checks the public suffix and operator zones, supplies a
+fresh random UUID and bound SHA-256 digest per challenge, and checks the grant
+under the organization lock. Updates lock the claim after the organization and
+match its ID, generation and revision. A positive check renews the 24-hour
+lease only up to the generation's 365-day cap. A staged replacement has its
+own 48-hour deadline. Promotion discards the old digest. A suspended claim
+requires fresh proof and a new TLS check.
+
+An organization deletion barrier discards pending challenges and suspends
+held claims. Recovery restores no approvals. Root deletion detaches held names,
+clears proofs and observations and preserves an existing quarantine deadline.
+Release deletes the row. For a held name it requires both seven days of
+quarantine and confirmation of cleanup for that exact generation.
+
+### Booking domain operations
+
+Migration `0221_booking_domain_operations.sql` keeps custom traffic disabled.
+Use the following storage operations from `@hourmere/db/booking-domains`.
+
+- `consumeBookingDomainQuota` charges all applicable [challenge, manual check
+  or issuance windows](custom-domains.md#capacity-and-abuse-controls) in one
+  transaction. Each window starts with its first charge on the database clock.
+  A denial rolls back the whole charge. Replicas must use the same secret,
+  canonical subjects and ACME account. Only purpose-specific HMACs, counts and
+  times persist in `booking_domain_quotas`. Purge does not reset these budgets.
+  `purgeExpiredBookingDomainQuotas` removes up to 1,000 expired rows per call.
+- `acquireBookingDomainIssuance` takes the organization and claim locks and
+  charges the initial issuance budgets for a verified name. A busy or throttled
+  claim returns null. Active certificate loads and renewals leave those budgets
+  untouched. The caller checks the grant, supplies the registrable domain and
+  enforces separate renewal capacity. The random token in `booking_domain_issuance`
+  is tied to one claim, generation and revision. It expires after five minutes
+  or earlier at proof or certificate expiry. Pass it to the `activate` action
+  on success or `closeBookingDomainIssuance` on failure. Never refund a failure.
+- After reconciling certificate storage, record `cleanup` with
+  `advanceBookingDomain` for the exact retiring version. Only the completion
+  timestamp is added to the hold. Use the returned revision for `release`
+  once quarantine ends. The same unique name index covers detached holds
+  until release commits. An unfinished cleanup keeps the name unavailable.
+  The [offline cleanup command](custom-domain-cleanup.md) inspects storage again
+  before release. An operator hold blocks release even after purge. During the
+  redirect window DNS checks update observations and the next check, never the
+  original proof expiry. A definitive loss clears the proof and TLS evidence.
+- Offline deletion exclusion replay calls `invalidateRestoredBookingDomains`
+  after validating the complete receipt selection, before any purge. It
+  discards pending attempts and issuance leases, suspends surviving bindings,
+  clears proof, TLS and cleanup evidence and preserves quarantine deadlines
+  and quotas. For a restore without deletion exclusions, run the same storage
+  function in an offline transaction before startup. Reconcile cleanup again
+  and require fresh verification before resuming service.
+
 ### Organization branding
 
 Migration `0063_organization_branding.sql` adds `organization_branding`, keyed by organization, with nullable
@@ -593,8 +684,8 @@ reruns cannot restore erased targets. See the [0060 rollout note](../packages/db
   demotion take the same organization row write lock before checking current owner role
   tokens and writing the membership. Native and REST management paths share this rule.
   Owners cannot be demoted or administratively removed; only their own safe departure
-  is allowed. Team deletion and ownership transfer are unavailable at launch; rejected
-  deletion requests cannot cascade into booking history.
+  is allowed. Native team deletion remains closed. The separate owner-confirmed flow records a
+  pending request without cascading into booking history.
 - **Native team creation and joining commit together.** Better Auth's organization,
   creator-owner membership and session activation use one PostgreSQL transaction.
   Invitation acceptance likewise commits its accepted status, membership and session
@@ -1396,19 +1487,13 @@ upgrade test preserves a populated predecessor, including the SSO configuration 
 ## Workflow definition storage
 
 Migration 0076 installs the definition storage of the [booking workflows design](workflows.md)
-(step 2 of its plan): `workflow_definitions` and `workflow_revisions`. Only the definition
-reads of step 4 (`packages/workflows/src/reads.ts`), creation of step 5
-(`packages/workflows/src/creates.ts`), updates of step 6
-(`packages/workflows/src/updates.ts`) and deletion of step 7
-(`packages/workflows/src/deletes.ts`) and booking lifecycle capture
-(`packages/workflows/src/capture.ts`) and internal dispatch/repair
-(`packages/workflows/src/dispatcher.ts`) access them behind the hard-off guard. Definition
-operations answer `workflows_disabled`, and capture, dispatch and repair do nothing, while workflows stay off behind
-`WORKFLOWS_IMPLEMENTED = false`. Creation writes the definition and immutable first revision
-with its retained creation key. Updates check the expected revision, append immutable content
-revisions and change the live enabled flag without touching execution snapshots; no worker
-or setting uses them.
-A test keeps every other production module outside the storage layer from naming them.
+(step 2 of its plan): `workflow_definitions` and `workflow_revisions`. Workflows
+are on by default. Setting `WORKFLOWS_ENABLED=false` pauses capture and delivery
+admission while preserving authorized reads, disabling and deletion. The separate
+[Cloud mail controls](#cloud-workflow-mail-safety) apply to custom workflow text.
+Creation writes the definition and immutable first revision with its retained creation
+key. Updates check the expected revision, append immutable content revisions and
+change the live enabled flag without touching execution snapshots.
 
 - **Definitions** have an immutable ID, organization, owner and creation time. Definition IDs
   are server-generated: every definition takes the column's `uuidv7()` default, and callers
@@ -1453,6 +1538,57 @@ mutations that remove or weaken it (`packages/db/src/workflow-storage-protection
 against the predecessor schema. The upgrade test preserves a populated predecessor with
 configured reminders, follow-ups, booking snapshots, scheduled messages and receipts down to
 row versions, and compares fresh and upgraded schemas.
+
+## Cloud workflow mail safety
+
+Migration `0222_host_mail_safety.sql` installs private storage for the
+[host-written mail safeguards](host-text-safety.md). Its only seed is the
+instance row of `host_mail_scopes`, identified by a null organization. A
+separate row must explicitly approve each organization. Either scope can
+suspend custom text. Each transition advances the corresponding generation
+by one, including an organization losing its effective template grant.
+The normal tenant audit and discovery APIs expose no safety records.
+
+- `host_mail_provenance` records the author of an exact workflow revision.
+  Activation saves a second verified actor, a fresh activation ID and both
+  generations together. `host_mail_captures` binds that approval to an
+  enrollment in the same space, booking and revision. Later activations
+  leave these snapshots unchanged. No upgrade backfill infers an actor or
+  approves existing revisions, enrollments or carried timers. A new protected
+  claim uses a purpose-keyed UUIDv8 over the random enrollment, activation, recipient,
+  mailbox digest and assigned hosts. Existing claim IDs cannot acquire approval.
+  Carrying a timer requires the original approval, same mailbox and unchanged hosts.
+- `host_mail_blocks` keeps one keyed mailbox digest per organization,
+  independent of bookings, definitions and plan changes.
+  `host_mail_chain_counts` binds the original booking to one mailbox and a
+  nondecreasing count across successors. Neither expires with a token.
+- `host_mail_charges` admits one row per live recipient claim. It stores
+  purpose-specific mailbox and actor digests, so erasing an account or
+  removing a workflow cannot reset rolling usage. Organization erasure
+  detaches the organization ID and preserves the opaque scope ID.
+  `host_mail_tokens` stores only keyed token digests for distinct report and
+  unsubscribe actions. Each action inherits its mailbox from the charge.
+  A delivery has at most one `host_mail_reports` case.
+- `host_mail_attempts` links each attempt to its scoped charge.
+  `host_mail_feedback` holds unresolved events or links one deduplicated
+  provider event to one attempt through its scope and keyed correlation
+  digest. The dedicated signature selects the agent. Only an exact keyed
+  match of that agent, a fresh relay reference and the normalized mailbox can
+  prove a submitted claim. Pending matches survive restart and settlement.
+  A conflicting pending reference loses eligibility for attribution.
+  The storage grants no permission to send or retry.
+- `host_mail_journal` is a separate, append-only operator record with opaque
+  references, actor classes, codes, counts and transition state. It has no
+  free-text payload, address, token or account field. The Cloud hourly email
+  cleanup uses database time and skips locked rows, deleting at most 100
+  per table per pass even when template editing is disabled. Tokens expire
+  after 30 days, delivery evidence and reports after 37 days, and control
+  history after 180 days. A parent remains until dependent evidence expires.
+  The minute monitor also retires one bounded journal batch. It records
+  heartbeats, keyed probe registrations and signed proof here. A resume
+  journal timestamp marks the last review of attributed complaints. Explicit
+  feedback reviews retain a digest of the exact unresolved set. Neither
+  cursor removes evidence or changes the rolling rates.
 
 ## Workflow execution storage
 
@@ -1585,9 +1721,7 @@ ledger counts and purge unchanged on the same rows across the upgrade.
 Migration 0087 installs `workflow_creation_keys`, the retained client idempotency key that
 creation in the [booking workflows design](workflows.md) requires (step 5a of its plan). The
 creation service added in step 5b reads and writes it transactionally with the definition and
-first revision. Its REST, MCP and CLI operations stay hard-off behind
-`WORKFLOWS_IMPLEMENTED = false`. The test that keeps production modules away from the workflow
-tables covers it too.
+first revision. REST, MCP and CLI use the same creation service and replay rules.
 
 - **One key per created definition.** A row names the definition a create request made
   (`organization_id`, `workflow_id`) through a composite foreign key, so the key's organization
@@ -1664,7 +1798,7 @@ application foreign keys reference its tables.
 Column removals use two releases: release N stops writing the column, and release N+1
 removes it. Stop all old app (`all` or `web`) and worker processes before applying a version
 whose migrations drop columns; this includes workers managed outside the app's Compose
-project. A single-container `docker compose up -d --build` stops the old app before
+project. A single-container `./scripts/compose-up.sh -d --build --wait` stops the old app before
 starting its replacement, but a separate worker must be stopped explicitly before the new
 app or a manual migration applies the drop. Restart every role with the upgraded code.
 See the [operator upgrade procedure](https://hourmere.com/docs/self-hosting#upgrade-and-roll-back).
@@ -2136,10 +2270,18 @@ the normalized address for operators. Removing a suppression resets the soft-bou
 while preserving event deduplication for the retention period. Booking notification
 receipts record the suppression reason and omit the manage-token hash.
 
+At account purge, migration 0217's `erased_mail_suppressions` replaces an active
+suppression's plaintext address with the purpose-keyed mailbox digest and its
+reason. This pseudonymous record is restricted to suppression checks and feedback
+updates. It stays outside the operator list and survives re-registration.
+The purge and callbacks share the recipient lock, so later complaints can
+strengthen the suppression without reintroducing the address. Event replay and
+the shorter mail-send budget windows are unchanged.
+
 ## Calendar reply ingress
 
 Migration 0212 stores an opaque delivery key, first receipt time and transport outcome
-in `calendar_reply_spool`. Accepted deliveries also store the signed envelope and exact
+in `calendar_reply_spool`. Pending deliveries also store the signed envelope and exact
 mail bytes together under the application encryption key. The first outcome and receipt
 time are reused for 24 elapsed hours, including concurrent retries. `expires_at` bounds
 the replay window and indexes the rows the scheduled notification cleanup hard-deletes
@@ -2156,8 +2298,22 @@ result. The terminal update
 clears `encrypted_payload` and `next_attempt_at` in the same transaction as any
 semantic dedupe, RSVP writes and any host notice enqueue.
 
-中文：日历回复入口默认关闭。通过传输校验的邮件会加密入库，投递 ID 的首次结果
-在 24 小时内复用。入口签名密钥轮换不影响去重。定时通知清理任务会分批永久删除
+Migration 0223 adds a singleton `calendar_reply_enablement` row and a nullable
+`calendar_reply_spool.enablement_generation`. Enabled processes share a UUID until
+a disabled startup clears it. For encrypted mail, ingress locks the singleton with
+`FOR NO KEY UPDATE`, checks replay and unexpired pending rows and bytes, and stamps
+the current database generation. Payload-less receipts skip that row lock. Both paths
+replace only expired delivery keys on conflict and replay the first live outcome.
+The worker holds
+`FOR KEY SHARE` on the active generation during claim and again through processing
+commit. A flag change takes `FOR UPDATE` and waits for those transactions. Old or
+missing generations become terminal `ineligible` without opening the payload.
+
+中文：日历回复入口默认关闭。不符合别名格式的域内合法地址仅记录终态。符合格式的邮件加密入库，
+过期邮件不占用配额，超过容量时返回 503 且不写入回执。迁移 0223 使用单行表管理启用代次，
+入口在锁内读取当前代次并随密文写入。无载荷回执不锁定该单行。
+关闭后重新启用时，旧代次及无代次的邮件不再生效。投递 ID 的首次结果在 24 小时内复用。
+入口签名密钥轮换不影响去重。定时通知清理任务会分批永久删除
 过期暂存记录，即使入口已关闭。后台保留重试进度，并在处理进入终态时删除加密原文，
 仅记录结果代码和固定失败原因。
 
@@ -2547,8 +2703,10 @@ configuration is activated by migration. See [round-robin scheduling](https://ho
 Migration0038 adds `bookings.ical_version` and nullable organizer-name/email snapshots.
 Predecessor rows are v1, with the best surviving host/conference organizer backfilled while
 preserving existing timestamps; newly inserted rows default to v2. Notification workers
-always read the reschedule-chain root's fields. A new root atomically pins its configured
-sending mailbox before its first SMTP invitation; later versions reuse that identity.
+always read the reschedule-chain root's fields. Before the first SMTP invitation, a new root
+atomically pins the configured sending mailbox by default, or the sealed reply organizer
+for an eligible booking with reply processing enabled at creation. Later versions reuse
+that identity.
 See [calendar invitations](https://hourmere.com/docs/notifications#calendar-invitations) for the coordinated upgrade,
 legacy compatibility, recipient policy and reply limitations.
 
@@ -2638,8 +2796,8 @@ cancelled predecessor with a successor in the same organization returns
 Notes follow follow-up host-note write sanitization: CRLF becomes LF, bidi embedding/isolate
 controls are removed, other controls (including tabs) are rejected, and the result must be
 well-formed Unicode of at most 2000 UTF-16 code units. The sender defensively normalizes
-stored text and HTML-escapes it. Notes appear only in the request email body, never its
-subject, headers or webhook payload. Request mail uses existing invitee mail budgets and
+stored text and HTML-escapes it. Self-hosted request emails include the note in the
+body only. Cloud omits it at dispatch. Webhook payloads never contain the note. Request mail uses existing invitee mail budgets and
 bounded retry/deduplication rules. The follow-up-note feature switch does not disable this
 separate request capability. Self-hosting includes the complete feature.
 
@@ -3018,3 +3176,72 @@ Public poll transport request budgets use `meeting_poll_request_limits` (migrati
 a purpose-bound keyed IP digest, bounded positive request count and reset timestamp. REST
 and MCP share the same 60-second windows; expired rows are deleted in bounded batches
 during requests. No mailbox, raw IP or capability is stored in this table.
+
+## Pending account deletion
+
+Migration `0215_deletion_lifecycle.sql` introduces one open `deletion_requests` row per
+scope and subject. The random generation fences work. A separate private receipt exposes
+dates and aggregate results without identifying the account. PostgreSQL supplies the
+request instant and enforces cancellation and purge deadlines at 672 and 720 elapsed hours.
+A delayed claim leaves the request irreversible after the cancellation cutoff.
+
+Lock the account, affected organizations in ID order, memberships, SSO policies and open
+requests in subject order. Retry when the affected set grows. Count only eligible remaining
+owners, including a recovery owner under enforced SSO. Record the exact generation of any
+blocking team already pending at this user's request. Account recovery leaves those requests
+alone. Check session and proof validity after waits and consume the mailbox proof in the
+same transaction as the state change. Recovery checks database wall time again on update.
+
+`deletion_barriers` suspends the user and personal space while preserving team records.
+Credential issuance serializes with the actor lock. `deletion_work` pins booking and provider
+targets and records discarded dispatches. A cleanup worker can use isolated provider grants
+for up to 15 minutes without refreshing them. It removes them from storage before attempting
+cleanup and records unresolved copies on failure or expiry. Recovery invalidates outstanding
+grants and leaves publications disabled. Committed private cancellation notices continue
+through the notification outbox, even after recovery. Uncertain payments remain separate
+reconciliation work.
+
+## Pending team deletion
+
+Migration `0216_team_deletion.sql` binds each eligible recovery to the original owner
+and membership IDs in `team_deletion_owners`. Account work keeps its existing
+`linked_team` intent, with a generated foreign key to the exact team generation.
+The actor, organization, memberships, policy, linked requests and browser session
+serialize approval and recovery. Read the barrier in a separate statement after
+waiting for the team lock. Recovery counts only live owners and, where required,
+a live accepted SSO recovery owner. It clears only its own barrier.
+
+The organization retains its case-folded slug and domain claims. Release the slug
+under the folded advisory lock when deleting the purging root. Existing rename
+reservations keep their deadlines. Revoked grants, invitations and SCIM tokens stay
+inactive. Only a request-bound challenge can step up with SSO during suspension.
+Reopening requires a new sign-in to select the team and explicit republication.
+Each member notice has an opaque work key. Delivery clears the temporary membership
+reference. The private receipt contains neither member identities nor addresses.
+
+## Purge and restore
+
+Migration `0217_deletion_purge.sql` adds a generation-bound lease, phase, primary-key
+cursor, retry time and progress time. With `ACCOUNT_DELETION_ENABLED` on, the
+minute scanner rechecks the database clock and owner continuity under lock. It
+must durably publish a restricted encrypted [restore exclusion](self-hosting.md#replay-deletion-exclusions)
+before a destructive batch. Every checkpoint requires the current unexpired
+two-minute lease in the same transaction. A crash leaves the last committed
+cursor available to the next claimant.
+
+Delete matching queue entries and encrypted outbox copies before losing their
+lookup keys. Keep unresolved or legally required [payment facts](payments.md)
+separate. Move suppression to a keyed normalized mailbox digest and reason.
+This is pseudonymous information used only for suppression checks. Ordinary send
+limits retain their shorter lifetimes. Scrub [audit records](audit-log.md)
+before deleting credentials and identifiers. Keep other hosts' attendee records
+under their control. Refer invitee erasure requests to those hosts. A shared
+reserved missing-host UUID and “Deleted host” replace departed host references
+and display snapshots without making the remaining hosts sufficient.
+
+Check indirect references before discarding work keys. Remove organization and
+user roots last. The final transaction releases the folded team slug, checks for
+residue and destroys receipt-to-subject mappings. A failed check rolls back that
+transaction and restarts the scan. Status retains the original dates and aggregate
+failures. The anonymous lifecycle journal records a random receipt, scope, actor
+class, action, time, outcome and count. See [operator procedures](deletion-operator.md).

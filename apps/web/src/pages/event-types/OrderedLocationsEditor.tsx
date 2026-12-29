@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Field, type FieldErrors } from '../../components/forms.tsx'
+import { useEntitlementDenied } from '../../EntitlementHint.tsx'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { MessageKey } from '../../i18n/translate.ts'
 import { EVENT_TYPE } from '../../limits.ts'
@@ -7,6 +8,7 @@ import {
   type EventTypeDraft,
   LOCATION_KINDS,
   type LocationOption,
+  needsMicrosoftCalendar,
   orderedLocations,
 } from './event-type-form.ts'
 
@@ -22,6 +24,7 @@ export function OrderedLocationsEditor({
   teamsIssue?: MessageKey | undefined
 }) {
   const { t, ui } = useI18n()
+  const teamsDenied = useEntitlementDenied(['meetings.microsoftTeams'])
   const [addition, setAddition] = useState('')
   const pendingFocus = useRef<string | null>(null)
   useLayoutEffect(() => {
@@ -35,7 +38,9 @@ export function OrderedLocationsEditor({
   const available = LOCATION_KINDS.filter(
     (kind) => kind.value && !options.some((option) => option.kind === kind.value),
   )
-  const enabled = available.filter((kind) => kind.value !== 'microsoft_teams' || !teamsIssue)
+  const enabled = available.filter(
+    (kind) => kind.value !== 'microsoft_teams' || (!teamsDenied && !teamsIssue),
+  )
   const newKind = enabled.find((kind) => kind.value === addition)?.value ?? enabled[0]?.value
   const atLimit = options.length === EVENT_TYPE.maxLocationOptions
   function update(id: string, change: LocationOption) {
@@ -88,7 +93,7 @@ export function OrderedLocationsEditor({
             <legend>
               {ui(LOCATION_KINDS.find((kind) => kind.value === option.kind)?.label ?? '')}
             </legend>
-            {option.kind === 'microsoft_teams' && (
+            {option.kind === 'microsoft_teams' && !teamsDenied && (
               <p className="hint">
                 {t(
                   teamsIssue ??
@@ -243,13 +248,7 @@ export function OrderedLocationsEditor({
       <Field
         id="location-option-add-kind"
         label={t('Add location option')}
-        hint={
-          atLimit
-            ? t('Remove a location option before adding another.')
-            : teamsIssue &&
-              available.some((kind) => kind.value === 'microsoft_teams') &&
-              t(teamsIssue)
-        }
+        hint={atLimit && t('Remove a location option before adding another.')}
       >
         {(props) => (
           <select
@@ -262,9 +261,13 @@ export function OrderedLocationsEditor({
               <option
                 key={item.value}
                 value={item.value}
-                disabled={item.value === 'microsoft_teams' && Boolean(teamsIssue)}
+                disabled={item.value === 'microsoft_teams' && (teamsDenied || Boolean(teamsIssue))}
               >
-                {ui(item.label)}
+                {item.value === 'microsoft_teams' &&
+                !teamsDenied &&
+                needsMicrosoftCalendar(teamsIssue)
+                  ? t('Microsoft Teams (needs a Microsoft 365 calendar)')
+                  : ui(item.label)}
               </option>
             ))}
           </select>

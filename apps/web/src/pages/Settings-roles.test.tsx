@@ -124,7 +124,7 @@ describe('team role management in settings', () => {
     const managed = 'Managed by your identity provider'
     const guidance =
       'Restore this membership in your identity provider before making this member an admin.'
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     await screen.findByText('Checking member configuration…')
     expect(screen.queryByText(managed)).toBeNull()
     expect(screen.queryByText('No default schedule')).toBeNull()
@@ -210,7 +210,7 @@ describe('team role management in settings', () => {
     render(contents())
     await openRole(user)
     expect(
-      within(screen.getByRole('region', { name: 'Change team role' })).getByText('Team member', {
+      within(screen.getByRole('dialog', { name: 'Change team role' })).getByText('Team member', {
         selector: 'bdi',
       }).parentElement?.textContent,
     ).toBe('Change Team member from Member to Admin?')
@@ -257,7 +257,7 @@ describe('team role management in settings', () => {
     render(contents())
     await user.click(await screen.findByRole('button', { name: 'Make member: Team admin' }))
     expect(
-      within(await screen.findByRole('region', { name: 'Change team role' })).getByText(
+      within(await screen.findByRole('dialog', { name: 'Change team role' })).getByText(
         'Team admin',
         {
           selector: 'bdi',
@@ -332,13 +332,14 @@ describe('team role management in settings', () => {
     expect(screen.getByRole('button', { name: 'Make admin: Team member' })).toBeDefined()
   })
 
-  it('states the owner-only launch limit, unavailable transfer and continuing owner requirement', async () => {
+  it('states once who manages admins, and puts the transfer note on the owner row', async () => {
     teamServer()
     render(contents())
     await screen.findByRole('button', { name: 'Make admin: Team member' })
     expect(screen.getByText(/Only owners.*admins/i)).toBeDefined()
-    expect(screen.getByText(/Ownership transfer is not available/i)).toBeDefined()
-    expect(screen.getByText(/at least one owner/i)).toBeDefined()
+    const note = screen.getByText('Ownership transfer is not available yet.')
+    expect(note.closest('li')?.textContent).toContain('Owner')
+    expect(screen.queryByText(/at least one owner/i)).toBeNull()
   })
 
   it.each(['Escape', 'Cancel'])(
@@ -350,7 +351,9 @@ describe('team role management in settings', () => {
       const trigger = await screen.findByRole('button', { name: 'Make admin: Team member' })
       trigger.focus()
       await user.keyboard('{Enter}')
-      const heading = await screen.findByRole('heading', { name: 'Change team role' })
+      const dialog = await screen.findByRole('dialog', { name: 'Change team role' })
+      expect(dialog.hasAttribute('open')).toBe(true)
+      const heading = within(dialog).getByRole('heading', { name: 'Change team role', level: 2 })
       await waitFor(() => expect(document.activeElement).toBe(heading))
       if (method === 'Escape') await user.keyboard('{Escape}')
       else await user.click(screen.getByRole('button', { name: 'Cancel' }))
@@ -432,6 +435,19 @@ describe('team role management in settings', () => {
     await user.click(screen.getByRole('button', { name: 'Reload team' }))
     expect(reload).toHaveBeenCalledTimes(1)
     expect(api.to(ROLE_ROUTE)).toHaveLength(1)
+  })
+
+  it('explains a membership limit without implying that the owner lost access', async () => {
+    const user = userEvent.setup()
+    teamServer({
+      [ROLE_ROUTE]: () => json(403, { error: 'entitlement_denied', key: 'team.members' }),
+    })
+    render(contents())
+    await openRole(user)
+    await user.click(screen.getByRole('button', { name: 'Confirm role change' }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/member limit/)
+    expect(memberRow('Team member').getByText('Member')).toBeDefined()
+    noSuccess()
   })
 
   it('shows revoked owner authority with reload guidance after a server denial', async () => {
@@ -585,11 +601,11 @@ describe('team role management in settings', () => {
         'GET /api/auth/organization/get-active-member': () => json(200, self),
         [ROLE_ROUTE]: () => json(status, { code }),
       })
-      renderApp(PATHS.settings)
+      renderApp(PATHS.teamMembers)
       await screen.findByRole('button', { name: 'Make admin: Team member' })
       await selectAdminLanguage(user, 'zh-CN')
       await user.click(await screen.findByRole('button', { name: /设为管理员.*Team member/ }))
-      const review = within(screen.getByRole('region', { name: '更改团队角色' }))
+      const review = within(screen.getByRole('dialog', { name: '更改团队角色' }))
       expect(review.getByText('Team member', { selector: 'bdi' }).parentElement?.textContent).toBe(
         '将 Team member 从成员改为管理员？',
       )

@@ -6,6 +6,7 @@ import {
   type MemberHealth,
   useMemberReadiness,
 } from '../../components/team-members/member-readiness.ts'
+import { useEntitlementDenied } from '../../EntitlementHint.tsx'
 import { useLoad } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { UiText } from '../../i18n/translate.ts'
@@ -54,6 +55,8 @@ export function HostAssignment({
   onTeamsReadiness,
 }: Props) {
   const { t, ui } = useI18n()
+  const roundRobinDenied = useEntitlementDenied(['team.roundRobin'])
+  const collectiveDenied = useEntitlementDenied(['team.collective'])
   const [after, setAfter] = useState<string | undefined>()
   const [previous, setPrevious] = useState<Host[]>([])
   const load = useCallback(
@@ -120,13 +123,15 @@ export function HostAssignment({
         }}
       >
         <option value="individual">{t('Individual: one host')}</option>
-        <option value="collective">{t('Collective: every selected host is required')}</option>
-        <option value="round_robin">{t('Round robin: one available host')}</option>
+        <option value="collective" disabled={collectiveDenied}>
+          {t('Collective: every selected host is required')}
+        </option>
+        <option value="round_robin" disabled={roundRobinDenied}>
+          {t('Round robin: one available host')}
+        </option>
       </select>
       <p id="hosts-hint">
-        {t(
-          'Choose one individual host, two to eight collective hosts, or one to eight round-robin pool members. Changes affect new bookings; existing meetings retain their original hosts.',
-        )}
+        {t('Changes apply only to new bookings. Existing bookings keep their hosts.')}
       </p>
       {error && (
         <p className="field-error" role="alert">
@@ -160,12 +165,6 @@ export function HostAssignment({
       )}
       {selected.length > 0 && (
         <>
-          <p className="hint">
-            {t(
-              'Configuration checks do not guarantee available times. Check the booking page for current availability.',
-            )}{' '}
-            {t('An external calendar is optional for basic bookings.')}
-          </p>
           {readiness.status === 'loading' && (
             <p role="status">{t('Checking member configuration…')}</p>
           )}
@@ -230,7 +229,7 @@ export function HostAssignment({
                     {t(
                       'Ask this member to review their personal working hours and calendars. Only they can change their private schedule.',
                     )}{' '}
-                    <Link to={`${PATHS.settings}#team-members`}>{t('Review member setup')}</Link>
+                    <Link to={`${PATHS.teamMembers}#team-members`}>{t('Review member setup')}</Link>
                   </p>
                 )}
               </>
@@ -239,11 +238,16 @@ export function HostAssignment({
         ))}
         {missing.length > 0 && (
           <>
-            <p>
-              {t(
-                'Some selected hosts are not on the loaded member pages. Load the next page to find them; a host who has left the team must be replaced before saving a host change.',
-              )}
-            </p>
+            {/* Only a complete directory shows that a host has left; loading and errors do not. */}
+            {state.status === 'ready' && (
+              <p>
+                {t(
+                  state.data.nextAfter
+                    ? 'Some selected hosts aren’t loaded yet. Load more members to find them.'
+                    : 'A host has left the team. Replace them before saving.',
+                )}
+              </p>
+            )}
             {missing.map((id, index) => (
               <button
                 key={id}

@@ -92,6 +92,12 @@ describe.skipIf(!serverUrl)('startServer', () => {
           expect(rows.map(({ name }) => name)).toEqual(
             enabled === 'true' ? [CALENDAR_REPLY_WORKER_JOB, cleanup] : [cleanup],
           )
+          const { generation } = await createDb(testDb.pool)
+            .selectFrom('calendar_reply_enablement')
+            .select('generation')
+            .executeTakeFirstOrThrow()
+          if (enabled === 'true') expect(generation).toBeTypeOf('string')
+          else expect(generation).toBeNull()
         } finally {
           await worker.close()
         }
@@ -201,10 +207,12 @@ describe.skipIf(!serverUrl)('startServer', () => {
         CALENDAR_REPLY_INGRESS_SECRET_PREVIOUS: previousSecret,
         CALENDAR_REPLY_TRUSTED_AUTHSERV_ID: 'mx.example.test',
         CALENDAR_REPLY_MAX_BYTES: '128',
+        CALENDAR_REPLY_LOCAL_PART: 'custom',
+        CALENDAR_REPLY_MAX_PENDING_ROWS: '1',
       })
       try {
         const body = 'From: attendee@example.test\r\n\r\nSynthetic reply'
-        const to = 'rsvp+test@replies.example.test'
+        const to = 'CUSTOM+abcdefghijklmnopqrstuvwxyz@replies.example.test'
         const from = 'attendee@example.test'
         const timestamp = String(Math.floor(Date.now() / 1000))
         const deliveryId = randomUUID()
@@ -228,6 +236,19 @@ describe.skipIf(!serverUrl)('startServer', () => {
           },
         )
         expect(response.status).toBe(202)
+        const db = createDb(testDb.pool)
+        const active = await db
+          .selectFrom('calendar_reply_enablement')
+          .select('generation')
+          .executeTakeFirstOrThrow()
+        expect(active.generation).toBeTypeOf('string')
+        const pending = await db
+          .selectFrom('calendar_reply_spool')
+          .select(['enablement_generation', 'encrypted_payload'])
+          .where('delivery_key', '=', createHash('sha256').update(deliveryId).digest())
+          .executeTakeFirstOrThrow()
+        expect(pending.enablement_generation).toBe(active.generation)
+        expect(pending.encrypted_payload).toBeInstanceOf(Buffer)
       } finally {
         await server.close()
       }

@@ -316,8 +316,127 @@ describe('phone booking actions', () => {
     return { media, viewport }
   }
 
-  it('docks a single native submit at the end of the form and leaves desktop and embeds in flow', async () => {
-    const { media } = phoneViewport()
+  const touch = { pointerType: 'touch', isPrimary: true }
+  const inset = () => document.documentElement.style.getPropertyValue('--booking-viewport-inset')
+
+  it.each([
+    { scale: 1, height: 640 },
+    { scale: 1.0000001, height: 580 },
+    { scale: 0, height: 0 },
+    { scale: 1, height: 220 },
+  ])(
+    'keeps actions in flow from the first layout at scale $scale and height $height',
+    (initial) => {
+      const { viewport } = phoneViewport()
+      Object.assign(viewport, initial)
+      const submit = vi.fn()
+      render(
+        <div className="public">
+          <Form onSubmit={submit} />
+        </div>,
+      )
+      const email = screen.getByLabelText('Email')
+      const confirm = screen.getByRole<HTMLButtonElement>('button', { name: 'Confirm booking' })
+      const bar = confirm.parentElement
+      const expectInFlow = () => {
+        expect(confirm.form?.lastElementChild).toBe(bar)
+        expect(bar?.hasAttribute('data-docked')).toBe(false)
+        expect(bar?.style.top).toBe('')
+        expect(bar?.style.bottom).toBe('')
+        expect(document.documentElement.style.getPropertyValue('--booking-actions-height')).toBe('')
+      }
+      expectInFlow()
+      fireEvent.pointerDown(email, touch)
+      Object.assign(viewport, { scale: 1, height: 400 })
+      viewport.dispatchEvent(new Event('resize'))
+      act(() => email.focus())
+      expectInFlow()
+      fireEvent.pointerUp(email, touch)
+      viewport.offsetTop = 10
+      viewport.dispatchEvent(new Event('scroll'))
+      expectInFlow()
+      fireEvent.click(email)
+      expectInFlow()
+      expect(document.activeElement).toBe(email)
+      expect(submit).not.toHaveBeenCalled()
+      expect(inset()).toBe('230px')
+      viewport.height = 640
+      viewport.offsetTop = 0
+      viewport.dispatchEvent(new Event('resize'))
+      expectInFlow()
+      expect(inset()).toBe('')
+    },
+  )
+
+  it('defers keyboard scrolling until click or cancellation, even after pointerup', () => {
+    const { viewport } = phoneViewport()
+    let frame: FrameRequestCallback = () => {}
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      frame = callback
+      return 1
+    })
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
+    render(
+      <div className="public">
+        <Form />
+      </div>,
+    )
+    const email = screen.getByLabelText('Email')
+    vi.spyOn(email, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 321, 360, 44))
+    fireEvent.pointerDown(email, touch)
+    viewport.height = 361
+    viewport.dispatchEvent(new Event('resize'))
+    act(() => email.focus())
+    frame(0)
+    fireEvent.pointerUp(email, touch)
+    expect(inset()).toBe('')
+    expect(scrollBy).not.toHaveBeenCalled()
+    fireEvent.click(email)
+    expect(inset()).toBe('279px')
+    frame(0)
+    expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 12, behavior: 'instant' })
+
+    fireEvent.pointerDown(email, touch)
+    viewport.height = 630
+    viewport.dispatchEvent(new Event('resize'))
+    expect(inset()).toBe('279px')
+    fireEvent.pointerCancel(email, touch)
+    expect(inset()).toBe('10px')
+  })
+
+  it('resumes keyboard updates after a gesture without a click and cancels pending work on unmount', () => {
+    vi.useFakeTimers()
+    try {
+      const { viewport } = phoneViewport()
+      const { unmount } = render(
+        <div className="public">
+          <Form />
+        </div>,
+      )
+      const email = screen.getByLabelText('Email')
+      fireEvent.pointerDown(email, touch)
+      viewport.height = 400
+      viewport.dispatchEvent(new Event('resize'))
+      fireEvent.pointerUp(email, touch)
+      expect(inset()).toBe('')
+      vi.runAllTimers()
+      expect(inset()).toBe('240px')
+
+      fireEvent.pointerDown(email, touch)
+      viewport.height = 320
+      viewport.dispatchEvent(new Event('resize'))
+      fireEvent.pointerUp(email, touch)
+      unmount()
+      vi.runAllTimers()
+      expect(inset()).toBe('')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps a single native submit in tab order and limits keyboard insets to standalone phones', async () => {
+    const { media, viewport } = phoneViewport()
+    viewport.height = 420
     const user = userEvent.setup()
     const submit = vi.fn()
     const form = (embedded: boolean) => (
@@ -330,7 +449,7 @@ describe('phone booking actions', () => {
     const { rerender } = render(form(false))
     const confirm = screen.getByRole<HTMLButtonElement>('button', { name: 'Confirm booking' })
     const bar = confirm.parentElement
-    expect(bar?.hasAttribute('data-docked')).toBe(true)
+    expect(inset()).toBe('220px')
     expect(confirm.form?.lastElementChild).toBe(bar)
     expect(confirm.type).toBe('submit')
     await user.tab()
@@ -346,16 +465,16 @@ describe('phone booking actions', () => {
 
     media.matches = false
     media.dispatchEvent(new Event('change'))
-    expect(bar?.hasAttribute('data-docked')).toBe(false)
+    expect(inset()).toBe('')
     media.matches = true
     media.dispatchEvent(new Event('change'))
-    expect(bar?.hasAttribute('data-docked')).toBe(true)
+    expect(inset()).toBe('220px')
     rerender(form(true))
-    expect(bar?.hasAttribute('data-docked')).toBe(false)
+    expect(inset()).toBe('')
     expect(screen.getByRole('button', { name: 'Confirm booking' })).toBe(confirm)
   })
 
-  it('tracks the keyboard inset and scrolls the active field clear of the dock', () => {
+  it('tracks the keyboard inset and reveals the active field above the keyboard', () => {
     const { viewport } = phoneViewport()
     let frame: FrameRequestCallback = () => {}
     vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
@@ -364,68 +483,47 @@ describe('phone booking actions', () => {
     })
     vi.stubGlobal('cancelAnimationFrame', vi.fn())
     const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
-    const root = document.documentElement
-    const dockHeight = 61
-    const rect = Element.prototype.getBoundingClientRect
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
-      this: Element,
-    ) {
-      if (this.classList.contains('booking-form-actions')) {
-        const inset = Number.parseFloat(root.style.getPropertyValue('--booking-viewport-inset'))
-        return { ...rect.call(this), height: dockHeight, top: 640 - inset - dockHeight }
-      }
-      return this.getAttribute('data-field') === 'email'
-        ? { ...rect.call(this), top: 321, height: 44, bottom: 365 }
-        : rect.call(this)
-    })
     const { unmount } = render(
       <div className="public">
         <Form />
       </div>,
     )
-    const confirm = screen.getByRole('button', { name: 'Confirm booking' })
     const email = screen.getByLabelText('Email')
+    vi.spyOn(email, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 321, 360, 44))
     act(() => email.focus())
     frame(0)
     expect(scrollBy).not.toHaveBeenCalled()
-    expect(root.style.getPropertyValue('--booking-actions-height')).toBe('61px')
+    expect(inset()).toBe('')
 
     viewport.height = 361
     viewport.dispatchEvent(new Event('resize'))
     frame(0)
-    expect(root.style.getPropertyValue('--booking-viewport-inset')).toBe('279px')
-    expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 73, behavior: 'instant' })
+    expect(inset()).toBe('279px')
+    expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 12, behavior: 'instant' })
     expect(document.activeElement).toBe(email)
 
     viewport.offsetTop = 42
     viewport.dispatchEvent(new Event('scroll'))
-    expect(root.style.getPropertyValue('--booking-viewport-inset')).toBe('237px')
+    expect(inset()).toBe('237px')
     expect(scrollBy).toHaveBeenCalledTimes(1)
 
     viewport.height = 220
     viewport.dispatchEvent(new Event('resize'))
-    expect(confirm.parentElement?.hasAttribute('data-docked')).toBe(false)
-    expect(root.style.getPropertyValue('--booking-viewport-inset')).toBe('378px')
+    expect(inset()).toBe('378px')
     frame(0)
     expect(scrollBy).toHaveBeenLastCalledWith({ top: 111, behavior: 'instant' })
-    viewport.height = 640
-    viewport.offsetTop = 0
-    viewport.dispatchEvent(new Event('resize'))
-    expect(confirm.parentElement?.hasAttribute('data-docked')).toBe(true)
-    expect(root.style.getPropertyValue('--booking-viewport-inset')).toBe('0px')
 
     viewport.scale = 2
     viewport.dispatchEvent(new Event('resize'))
-    expect(confirm.parentElement?.hasAttribute('data-docked')).toBe(false)
+    expect(inset()).toBe('')
     viewport.scale = 1
     viewport.dispatchEvent(new Event('resize'))
-    expect(confirm.parentElement?.hasAttribute('data-docked')).toBe(true)
+    expect(inset()).toBe('378px')
 
     unmount()
-    expect(root.style.getPropertyValue('--booking-actions-height')).toBe('')
-    expect(root.style.getPropertyValue('--booking-viewport-inset')).toBe('')
+    expect(inset()).toBe('')
     viewport.dispatchEvent(new Event('resize'))
-    expect(root.style.getPropertyValue('--booking-actions-height')).toBe('')
+    expect(inset()).toBe('')
   })
 })
 

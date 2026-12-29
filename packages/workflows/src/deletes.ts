@@ -1,11 +1,12 @@
 import { ApiKeyScopeError } from '@hourmere/auth'
+import type { Db } from '@hourmere/db'
 import { teamWriteTransaction } from '@hourmere/db/team-write'
 import { DomainError } from '@hourmere/scheduling/errors'
 import { sql } from 'kysely'
 import { z } from 'zod'
 import { workflowAuditActor, workflowAuditPort } from './audit.ts'
 import { type WorkflowCreateContext, writableOwner } from './creates.ts'
-import { workflowOperation } from './hard-off.ts'
+import { workflowExecution, workflowOperation } from './hard-off.ts'
 import { uuidSchema } from './ownership.ts'
 
 export const DeleteWorkflowInputSchema = z.strictObject({
@@ -94,4 +95,47 @@ export async function deleteWorkflowDefinition(
 export const deleteWorkflow = workflowOperation(
   (ctx: Omit<WorkflowDeleteContext, 'audit'>, id: string, input: unknown) =>
     deleteWorkflowDefinition({ ...ctx, audit: workflowAuditPort }, id, input),
+)
+
+/** Offline policy writes already hold the organization exclusively. Pause live
+ * definitions and retire queued work in the same transaction, so an immediate
+ * upgrade cannot revive it. An old run can have a different action than the
+ * current definition, hence the separate checks against immutable revisions. */
+export const pauseWorkflowAutomation = workflowExecution(
+  async (trx: Db, organizationId: string, webhookActionsOnly: boolean) => {
+    if (!trx.isTransaction) throw new Error('Workflow pause needs the policy transaction')
+    const webhookAction = sql<boolean>`r.definition #>> '{actions,0,type}' = 'webhook'`
+    await trx
+      .updateTable('workflow_definitions as d')
+      .from('workflow_revisions as r')
+      .set({ enabled: false })
+      .where('d.organization_id', '=', organizationId)
+      .where('d.enabled', '=', true)
+      .whereRef('r.organization_id', '=', 'd.organization_id')
+      .whereRef('r.workflow_id', '=', 'd.id')
+      .whereRef('r.revision', '=', 'd.revision')
+      .$if(webhookActionsOnly, (q) => q.where(webhookAction))
+      .execute()
+    await trx
+      .updateTable('workflow_runs as run')
+      .from('workflow_enrollments as e')
+      .innerJoin('workflow_revisions as r', (join) =>
+        join
+          .onRef('r.organization_id', '=', 'e.organization_id')
+          .onRef('r.workflow_id', '=', 'e.workflow_id')
+          .onRef('r.revision', '=', 'e.revision'),
+      )
+      .set({
+        state: 'retired',
+        claim_token: null,
+        lease_until: null,
+        finished_at: sql`clock_timestamp()`,
+      })
+      .where('run.organization_id', '=', organizationId)
+      .whereRef('e.organization_id', '=', 'run.organization_id')
+      .whereRef('e.id', '=', 'run.enrollment_id')
+      .where('run.state', 'in', ['pending', 'claimed'])
+      .$if(webhookActionsOnly, (q) => q.where(webhookAction))
+      .execute()
+  },
 )

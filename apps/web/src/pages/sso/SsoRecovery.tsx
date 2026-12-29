@@ -70,8 +70,11 @@ export function SsoRecoveryPage() {
           )
         }
       >
-        <Link className="button" to={PATHS.settings}>
-          {t('Settings')}
+        <Link
+          className="button"
+          to={team ? `${PATHS.teamSettings}#sso-settings-heading` : PATHS.settings}
+        >
+          {t(team ? 'Team settings' : 'Personal settings')}
         </Link>
       </PageHeader>
       {showPicker && (

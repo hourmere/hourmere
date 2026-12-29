@@ -14,6 +14,7 @@ import { DeleteWorkflowInputSchema, deleteWorkflow } from './deletes.ts'
 import * as hardOff from './hard-off.ts'
 import * as operatorSettings from './operator-settings.ts'
 import { PreviewWorkflowInputSchema, previewWorkflow, WorkflowPreviewSchema } from './preview.ts'
+import { workflowTemplateScope } from './template-policy.ts'
 import { UpdateWorkflowInputSchema, updateWorkflow } from './updates.ts'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
@@ -67,6 +68,8 @@ const PACKAGE_EXPORTS = [
   'WorkflowRunHistoryEntrySchema',
   'WorkflowScopeSchema',
   'WorkflowTriggerSchema',
+  // Recipient protection remains available on rollback.
+  'applyHostMailControl',
   'captureWorkflowBooking',
   'captureWorkflowCreation',
   'createWorkflow',
@@ -86,6 +89,7 @@ const PACKAGE_EXPORTS = [
   'ownsEventType',
   'ownsWebhook',
   'parseWorkflowDefinition',
+  'pauseWorkflowAutomation',
   'previewWorkflow',
   // Pure rendering has no delivery or other side effects.
   'renderWorkflowEmail',
@@ -110,6 +114,8 @@ const PACKAGE_EXPORTS = [
   'workflowRecipientHash',
   'workflowReferences',
   'workflowRunTiming',
+  // Read-only pilot scope lookup shared by entitlement discovery and admission.
+  'workflowTemplateScope',
   'workflowTimerDueAt',
   // Read-only identity lookup for the shared webhook repair job's workflow rows.
   'workflowWebhookAuditIdentities',
@@ -222,6 +228,7 @@ describe('workflow implementation flag', () => {
     for (const [name, value] of Object.entries(operatorSettings))
       expect((workflows as Record<string, unknown>)[name], name).toBe(value)
     expect(Object.keys(workflows).sort()).toEqual(PACKAGE_EXPORTS)
+    expect(workflows.workflowTemplateScope).toBe(workflowTemplateScope)
     expect(workflows.createWorkflow).toBe(createWorkflow)
     expect(workflows.CreateWorkflowInputSchema).toBe(CreateWorkflowInputSchema)
     expect(workflows.updateWorkflow).toBe(updateWorkflow)
@@ -411,13 +418,21 @@ describe('workflow implementation flag', () => {
     // Authoring uses scope enforcement, SQL and the shared committing transaction.
     // These imports stay confined to the writers; hard-off.ts keeps its existing pin.
     const writeImports = new Set(['@hourmere/auth', '@hourmere/db/team-write', 'kysely'])
-    const creationImports = new Set(['node:crypto', ...writeImports])
+    const creationImports = new Set(['node:crypto', '@hourmere/db/entitlements', ...writeImports])
+    // The template policy locks approvals and generates opaque activation IDs.
+    const templateImports = new Set(['node:crypto', '@hourmere/db/entitlements', 'kysely'])
     const previewImports = new Set(['@hourmere/auth', '@hourmere/core', '@hourmere/db/team-write'])
     const readImports = new Set(['@hourmere/scheduling/sealed-secret', 'kysely'])
-    const dispatcherImports = new Set(['node:crypto', 'kysely', '@hourmere/jobs'])
+    const dispatcherImports = new Set([
+      'node:crypto',
+      'kysely',
+      '@hourmere/jobs',
+      '@hourmere/db/entitlements',
+    ])
     // The renderer reads static notification catalogues and text helpers without the mailer.
     const emailImports = new Set(['@hourmere/mail/catalogue', '@hourmere/mail/text'])
     const emailAttemptImports = new Set([
+      '@hourmere/db/entitlements',
       '@hourmere/mail',
       '@hourmere/notifications',
       '@hourmere/notifications/workflow-mail',
@@ -425,6 +440,7 @@ describe('workflow implementation flag', () => {
     ])
     const executionImports = new Set(['@hourmere/mail', '@hourmere/notifications/workflow-mail'])
     const captureImports = new Set([
+      '@hourmere/db/entitlements',
       'node:crypto',
       'kysely',
       '@hourmere/scheduling/notification-settings',
@@ -446,6 +462,31 @@ describe('workflow implementation flag', () => {
           (specifier) =>
             !specifier.startsWith('./') &&
             !allowed.has(specifier) &&
+            !(
+              file === 'packages/workflows/src/write-definition.ts' &&
+              specifier === '@hourmere/db/entitlements'
+            ) &&
+            !(
+              file === 'packages/workflows/src/template-policy.ts' && templateImports.has(specifier)
+            ) &&
+            !(
+              file === 'packages/workflows/src/host-mail-controls.ts' &&
+              specifier === '@hourmere/db/entitlements'
+            ) &&
+            !(
+              [
+                'packages/workflows/src/host-mail-controls.ts',
+                'packages/workflows/src/host-mail-capture.ts',
+              ].includes(file) && ['node:crypto', 'kysely'].includes(specifier)
+            ) &&
+            !(
+              file === 'packages/workflows/src/host-mail-delivery.ts' &&
+              [
+                ...templateImports,
+                '@hourmere/mail',
+                '@hourmere/notifications/workflow-mail',
+              ].includes(specifier)
+            ) &&
             !(file === 'packages/workflows/src/audit.ts' && auditImports.has(specifier)) &&
             !(file === 'packages/workflows/src/creates.ts' && creationImports.has(specifier)) &&
             !(file === 'packages/workflows/src/updates.ts' && writeImports.has(specifier)) &&

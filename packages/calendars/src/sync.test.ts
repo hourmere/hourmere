@@ -478,10 +478,10 @@ describe.skipIf(!url)('Google busy and booking synchronization (real Postgres)',
     expect(
       await db
         .selectFrom('calendars')
-        .select(['id', 'check_conflicts'])
+        .select(['id', 'name', 'check_conflicts', 'sync_error'])
         .where('id', '=', calendarId)
         .executeTakeFirst(),
-    ).toEqual({ id: calendarId, check_conflicts: true })
+    ).toEqual({ id: calendarId, name: 'Hidden calendar', check_conflicts: true, sync_error: null })
     expect((await busy()).map((row) => row.external_event_id)).toEqual(['hidden-busy'])
     expect(await db.selectFrom('booking_calendar_targets').select('calendar_id').execute()).toEqual(
       [{ calendar_id: calendarId }],
@@ -496,6 +496,83 @@ describe.skipIf(!url)('Google busy and booking synchronization (real Postgres)',
       ).destination_calendar_id,
     ).toBe(calendarId)
   })
+  it('stops jobs for a missing calendar and continues syncing its sibling on the same account', async () => {
+    await select()
+    const sibling = await db
+      .insertInto('calendars')
+      .values({
+        connection_id: connectionId,
+        external_id: 'sibling',
+        name: 'Sibling',
+        check_conflicts: true,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    const context = { id: 'synthetic-job', signal: new AbortController().signal, attempt: 1 }
+    const sync = calendarSyncJob(deps)
+    provider.controls.eventHook = async (url) =>
+      url.pathname.endsWith('/sibling/events')
+        ? Response.json({ items: [timed('sibling-busy')], nextSyncToken: 'ok' })
+        : new Response(null, { status: 404 })
+    await expect(sync.handler({ calendarId }, context)).resolves.toBeUndefined()
+    expect((await listCalendarConnections(deps, owner)).data[0]).toMatchObject({
+      status: 'active',
+      lastError: null,
+      calendars: [
+        { id: calendarId, syncError: 'calendar_removed', checkConflicts: true, available: false },
+        { id: sibling.id, syncError: null, available: true },
+      ],
+    })
+    const calls = provider.calls.length
+    now += 3_600_000
+    await sync.handler({ calendarId }, context)
+    expect(provider.calls).toHaveLength(calls)
+    const enqueued: string[] = []
+    await calendarDispatchJob(deps, async (id) => enqueued.push(id)).handler({}, context)
+    expect(enqueued).toEqual([sibling.id])
+    await sync.handler({ calendarId: sibling.id }, context)
+    expect(
+      await db.selectFrom('calendar_busy').select(['calendar_id', 'external_event_id']).execute(),
+    ).toEqual([{ calendar_id: sibling.id, external_event_id: 'sibling-busy' }])
+  })
+
+  it('blocks availability and public booking on a fresh snapshot after removal until deselected', async () => {
+    await select()
+    await f.schedule(owner.user.id, { timeZone: 'UTC' })
+    const eventTypeId = await f.eventType(owner.organization.id, owner.user.id, {
+      slug: 'removed-calendar',
+    })
+    const start = instant('2026-11-02T10:00:00Z')
+    const clock = () => Temporal.Instant.fromEpochMilliseconds(now)
+    const availability = () =>
+      buildAvailabilityInput(db, {
+        eventTypeId,
+        hostUserId: owner.user.id,
+        rangeStart: start,
+        rangeEnd: start.add({ hours: 1 }),
+        now: clock(),
+      })
+    const book = () =>
+      createPublicBooking(
+        { db, now: clock },
+        {
+          handle: 'sync-host',
+          slug: 'removed-calendar',
+          start,
+          invitee: { name: 'Test Invitee', email: 'invitee@example.test', timeZone: 'UTC' },
+        },
+      )
+    await syncGoogleCalendar(deps, calendarId)
+    await expect(availability()).resolves.toBeDefined()
+    provider.controls.eventHook = async (url) =>
+      new Response(null, { status: url.searchParams.has('syncToken') ? 410 : 404 })
+    await syncGoogleCalendar(deps, calendarId)
+    await expect(availability()).rejects.toMatchObject({ code: 'calendar_sync_unavailable' })
+    await expect(book()).rejects.toMatchObject({ code: 'calendar_sync_unavailable' })
+    await configureCalendar(deps, owner, calendarId, false)
+    await expect(book()).resolves.toMatchObject({ booking: { id: expect.any(String) } })
+  })
+
   it('recovers a 410 with a complete replacement rather than publishing half a sync', async () => {
     await select()
     provider.controls.eventPages = [{ items: [timed('old')], nextSyncToken: 'old' }]

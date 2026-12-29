@@ -1,4 +1,5 @@
 import type { Db } from '@hourmere/db'
+import { optionalAdmission } from '@hourmere/db/entitlements'
 import { type InferResult, sql } from 'kysely'
 import { parseLocation } from './availability.ts'
 import { lockHosts } from './bookings.ts'
@@ -261,6 +262,11 @@ export async function answerDepartureHandoffParticipantOffer(
         .forUpdate()
         .executeTakeFirst()
       if (!pending) throw unavailable()
+      if (
+        input.decision === 'accept' &&
+        (await optionalAdmission(db, organization.id, 'team.handoffs')) === false
+      )
+        throw unavailable()
       const { deadline } = await verifiedTerms({ ...ctx, db }, recipient, offer, true)
       const now = ctx.now()
       assertWindow(now, offer.issuedAt, deadline)

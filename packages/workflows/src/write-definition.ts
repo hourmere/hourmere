@@ -1,4 +1,5 @@
 import type { Db } from '@hourmere/db'
+import { admission, cloudEnabled, EntitlementDenied } from '@hourmere/db/entitlements'
 import { parseQuestions } from '@hourmere/scheduling'
 import {
   validateWorkflowDefinition,
@@ -7,6 +8,7 @@ import {
   workflowReferences,
 } from './definition.ts'
 import type { WorkflowOwner } from './ownership.ts'
+import { requireTemplateScope } from './template-policy.ts'
 
 /** Load and lock the live references a definition's acceptance depends on. */
 export async function validateWorkflowWriteDefinition(
@@ -56,6 +58,7 @@ export async function loadWorkflowDefinitionFacts(
     : []
   return {
     owner,
+    cloud: cloudEnabled(trx),
     followUpHostNotesEnabled,
     webhooks: new Map(
       endpoints.map((endpoint) => [
@@ -82,4 +85,31 @@ export async function loadWorkflowDefinitionFacts(
       ]),
     ),
   }
+}
+
+/** Called only after ownership, referenced resources and hard instance limits are checked.
+ * The owner lock serializes both counts against other edits and creations. */
+export async function admitWorkflowDefinition(
+  trx: Db,
+  owner: WorkflowOwner,
+  definition: WorkflowDefinition,
+  growth: { retained?: number; enabledPerEvent?: number } = {},
+) {
+  const action = definition.actions[0]
+  const policy = await admission(trx, owner.organizationId, 'workflows')
+  const custom = action?.type === 'email' && action.content !== undefined
+  // admission returns null for both self-hosting and unassigned Cloud spaces.
+  if (custom && cloudEnabled(trx) && !policy) throw new EntitlementDenied('mail.templates')
+  if (!policy) return
+  if (action?.type === 'webhook' && !policy.features.webhooks)
+    throw new EntitlementDenied('webhooks')
+  if (custom && !policy.features['mail.templates']) throw new EntitlementDenied('mail.templates')
+  if (growth.retained !== undefined && growth.retained > policy.limits['workflows.retained'])
+    throw new EntitlementDenied('workflows.retained')
+  if (
+    growth.enabledPerEvent !== undefined &&
+    growth.enabledPerEvent > policy.limits['workflows.enabledPerEvent']
+  )
+    throw new EntitlementDenied('workflows.enabledPerEvent')
+  if (custom) return requireTemplateScope(trx, owner.organizationId)
 }

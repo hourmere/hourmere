@@ -71,6 +71,7 @@ for (const locale of ['en', 'zh-CN'] as const) {
     await page.getByRole('button', { name: zh ? '保存更改' : 'Save changes', exact: true }).click()
     expect((await saving).status()).toBe(200)
     await page.reload()
+    await revealEventSetting(editor)
     await expect(
       page.getByLabel(zh ? '主持人留言（可选）' : 'Host note (optional)', { exact: true }),
     ).toHaveValue(REMINDER_NOTE)

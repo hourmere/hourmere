@@ -393,6 +393,8 @@ export async function deliverWaitlistEmail(
       const signal = shutdown ? AbortSignal.any([shutdown, timeout]) : timeout
       let failure: ReturnType<typeof failureCode> | undefined
       try {
+        const live = await workRow(db, request)
+        if (live?.state !== 'processing' || live.claim_token !== claim.token) return
         await boundedSend(deps.mailer, brandEmail(message, branding), signal)
       } catch (error) {
         failure = failureCode(error)

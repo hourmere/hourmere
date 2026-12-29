@@ -26,7 +26,7 @@ export function HostPage() {
   if (handle === undefined) return <PublicNotFound />
   // Handles are lowercase: /Ada becomes /ada.
   if (handle !== raw) return <Navigate to={`/${handle}`} replace />
-  return <HostPageContent handle={handle} />
+  return <HostPageContent key={handle} handle={handle} />
 }
 
 function HostPageContent({ handle }: { handle: string }) {
@@ -58,7 +58,7 @@ function HostPageContent({ handle }: { handle: string }) {
   }
   const { host, eventTypes, branding } = state.data
   return (
-    <PublicLayout branding={branding}>
+    <PublicLayout branding={branding} hideAttribution={state.data.hideAttribution}>
       <header className="host-header">
         <HostAvatar name={host.name} image={host.image} />
         <h1 dir="auto" data-l10n-value="name">

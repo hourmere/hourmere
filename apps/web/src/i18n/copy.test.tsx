@@ -202,21 +202,11 @@ describe('Chinese copy and punctuation', () => {
     expect(translate('zh-CN', 'Share the links of your {0} so people can book you.')).toBe(
       '分享你的{0}，以便他人预约你。',
     )
-    expect(
-      translate(
-        'zh-CN',
-        'Reporting time zone: {0}. Days can have 23 or 25 hours when the clocks change.',
-        { '0': 'Europe/London' },
-      ),
-    ).toBe('统计时区：Europe/London。夏令时切换时，一天可能有 23 或 25 小时。')
-    expect(
-      translate(
-        'en',
-        'Reporting time zone: {0}. Days can have 23 or 25 hours when the clocks change.',
-        { '0': 'Europe/London' },
-      ),
-    ).toBe(
-      'Reporting time zone: Europe/London. Days can have 23 or 25 hours when the clocks change.',
+    expect(translate('zh-CN', 'Reporting time zone: {0}.', { '0': 'Europe/London' })).toBe(
+      '统计时区：Europe/London。',
+    )
+    expect(translate('en', 'Reporting time zone: {0}.', { '0': 'Europe/London' })).toBe(
+      'Reporting time zone: Europe/London.',
     )
   })
 

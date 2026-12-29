@@ -303,9 +303,9 @@ export function TeamOwnershipTransfer({
 
   return (
     <section className="team-ownership-transfer" aria-labelledby={`${id}-heading`} aria-busy={busy}>
-      <h3 id={`${id}-heading`} ref={heading} tabIndex={-1}>
+      <h2 id={`${id}-heading`} ref={heading} tabIndex={-1}>
         {t('Team ownership transfer')}
-      </h3>
+      </h2>
       {stale ? (
         <div className="alert alert-error" role="alert">
           <p>{t('Your team context changed. Reload before making changes.')}</p>
@@ -367,9 +367,9 @@ export function TeamOwnershipTransfer({
           )}
           {inReview && (
             <div className="team-ownership-transfer-review">
-              <h4 ref={reviewHeading} tabIndex={-1}>
+              <h3 ref={reviewHeading} tabIndex={-1}>
                 {t('Review ownership transfer')}
-              </h4>
+              </h3>
               <ul>
                 <li>{t('You will become an admin when the recipient accepts.')}</li>
                 <li>
@@ -401,7 +401,7 @@ export function TeamOwnershipTransfer({
               stepUpProviders={stepUpProviders}
               busy={busy}
               title="Verify your identity for this ownership transfer."
-              headingLevel={4}
+              headingLevel={3}
               onMailboxStatusChange={setProofStatus}
               onRetry={() => void submit(proof.intent, proof.challenge.attemptId)}
               onCancel={dismiss}

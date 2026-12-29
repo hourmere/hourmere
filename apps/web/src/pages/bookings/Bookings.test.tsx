@@ -8,13 +8,15 @@ import { browserLocale } from '../../test/browser-locale.ts'
 import {
   fakeApi,
   json,
+  later,
   PROFILE,
   profile,
   type Routes,
   renderApp,
   signedIn,
 } from '../../test/fake-api.tsx'
-import { BOOKING_ID, booking, EVENT_TYPE_ID, eventType } from '../../test/fixtures.ts'
+import { BOOKING_ID, booking, EVENT_TYPE_ID, eventType, schedule } from '../../test/fixtures.ts'
+import { EVENT } from '../../test/public-fixtures.ts'
 import { PAGE_SIZE } from './Bookings.tsx'
 
 const location = () => screen.getByTestId('location').textContent
@@ -465,6 +467,8 @@ describe('a booking', () => {
     await user.click(await screen.findByRole('button', { name: '取消预约…' }))
     await user.click(screen.getByRole('button', { name: '取消预约' }))
     await screen.findByText('预约已取消。')
+    expect(screen.getByText('时段已空出，不自动改期。受邀人需重新预约。')).toBeDefined()
+    await screen.findByRole('button', { name: '复制预约链接' })
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
       '与 Grace Hopper 的初次通话已取消',
     )
@@ -563,6 +567,8 @@ describe('a booking', () => {
       ...profile(),
       [`GET /api/v1/bookings/${BOOKING_ID}`]: () => json(200, state),
       [`GET /api/v1/event-types/${EVENT_TYPE_ID}`]: () => json(200, asks),
+      'GET /api/v1/schedules': () => json(200, { data: [schedule()] }),
+      'GET /api/v1/public/ada/intro-call': () => json(200, { ...EVENT, slug: 'intro-call' }),
       [`POST /api/v1/bookings/${BOOKING_ID}/cancel`]: ({ body }) => {
         const reason = (body as { reason?: string } | undefined)?.reason ?? null
         state = {
@@ -716,6 +722,10 @@ describe('a booking', () => {
     await user.click(within(section).getByRole('button', { name: 'Cancel booking…' }))
     const reason = within(section).getByLabelText(/Reason/)
     await waitForFocus(reason)
+    expect(reason.getAttribute('aria-describedby')).toContain('cancel-reason-hint')
+    expect(document.getElementById('cancel-reason-hint')?.textContent).toContain(
+      'Only changing the time? Reschedule above or ask the invitee to choose a new time.',
+    )
 
     // Keeping it closes the form and goes back to the button.
     await user.click(within(section).getByRole('button', { name: 'Keep booking' }))
@@ -733,9 +743,74 @@ describe('a booking', () => {
     ])
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Intro callCancelled')
     const firstLine = screen.getByText('آسف (Sorry).')
+    const copy = await screen.findByRole('button', { name: 'Copy booking link' })
+    await user.click(copy)
+    expect(await navigator.clipboard.readText()).toBe(`${window.location.origin}/ada/intro-call`)
     expect(firstLine.tagName).toBe('BDI')
     expect(firstLine.parentElement?.textContent).toBe('Reason: آسف (Sorry).\nNext week?')
     expect(screen.queryByRole('region', { name: 'Cancel this booking' })).toBeNull()
+  })
+
+  it.each([
+    ['gone', 404, { error: 'event_type_not_found' }],
+    ['not authorized', 403, { error: 'forbidden' }],
+    ['disabled', 200, eventType({ isActive: false })],
+    ['unlisted', 200, eventType({ isHidden: true })],
+    ['another space', 200, eventType({ organizationId: 'other' })],
+    ['another owner', 200, eventType({ ownerUserId: 'other' })],
+  ] as const)(
+    'keeps the cancellation result without a link when the event is %s',
+    async (_, code, body) => {
+      const user = userEvent.setup()
+      const saved = later()
+      const path = `GET /api/v1/event-types/${EVENT_TYPE_ID}`
+      const api = bookingServer(booking({ questions: [] }), { [path]: () => saved.response })
+      renderApp(`/app/bookings/${BOOKING_ID}`)
+      await user.click(await screen.findByRole('button', { name: 'Cancel booking…' }))
+      expect(api.to(path)).toHaveLength(0)
+      await user.click(screen.getByRole('button', { name: 'Cancel booking' }))
+      await screen.findByText(
+        'This time is free again. The invitee won’t be moved automatically and needs to book again.',
+      )
+      await vi.waitFor(() => expect(api.to(path)).toHaveLength(1))
+      expect(screen.queryByRole('button', { name: 'Copy booking link' })).toBeNull()
+      await saved.answer(json(code, body))
+      expect(screen.queryByRole('button', { name: 'Copy booking link' })).toBeNull()
+      expect(api.to('GET /api/v1/public/ada/intro-call')).toHaveLength(0)
+      expect(screen.getByText('The booking is cancelled.')).toBe(document.activeElement)
+    },
+  )
+
+  it('omits the link if the saved personal schedule is no longer available', async () => {
+    const user = userEvent.setup()
+    const schedules = later()
+    const api = bookingServer(booking(), {
+      'GET /api/v1/schedules': () => schedules.response,
+    })
+    renderApp(`/app/bookings/${BOOKING_ID}`)
+    await user.click(await screen.findByRole('button', { name: 'Cancel booking…' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel booking' }))
+    await screen.findByText('The booking is cancelled.')
+    await vi.waitFor(() => expect(api.to('GET /api/v1/schedules')).toHaveLength(1))
+    await schedules.answer(json(200, { data: [schedule({ isDefault: false })] }))
+    expect(screen.queryByRole('button', { name: 'Copy booking link' })).toBeNull()
+    expect(api.to('GET /api/v1/public/ada/intro-call')).toHaveLength(0)
+  })
+
+  it('only offers a direct move for a group seat and describes the released seat', async () => {
+    const user = userEvent.setup()
+    bookingServer(booking({ isGroupSeat: true, eventTypeId: null }))
+    renderApp(`/app/bookings/${BOOKING_ID}`)
+    await user.click(await screen.findByRole('button', { name: 'Cancel booking…' }))
+    expect(document.getElementById('cancel-reason-hint')?.textContent).toContain(
+      'Only changing the time? Reschedule above.',
+    )
+    expect(screen.queryByRole('button', { name: 'Request reschedule' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Cancel booking' }))
+    await screen.findByText(
+      'This seat is free again. The invitee won’t be moved automatically and needs to book again.',
+    )
+    expect(screen.queryByRole('button', { name: 'Copy booking link' })).toBeNull()
   })
 
   it('is cancelled without a reason', async () => {

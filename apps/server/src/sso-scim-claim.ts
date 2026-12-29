@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { findLiveScimMembershipBlock, independentSignInSources } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
+import { optionalAdmission } from '@hourmere/db/entitlements'
 import { sql } from 'kysely'
 import { z } from 'zod'
 import { scimUnfinishedClaimsForMailbox } from './scim-claim-conflicts.ts'
@@ -167,6 +168,7 @@ export async function lockScimClaimCandidate(
   const entry = entryById.get(claim.scim_user_id)
   if (!entry?.active || entry.linked_user_id !== null || entry.mailbox !== mailbox) return undefined
 
+  if ((await optionalAdmission(trx, organizationId, 'identity.scim')) === false) return undefined
   const binding: ScimClaimBinding = {
     claimId: claim.id,
     userId: entry.id,

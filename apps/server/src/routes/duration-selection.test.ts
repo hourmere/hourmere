@@ -367,7 +367,7 @@ describe.skipIf(!serverUrl)('REST meeting length selection', () => {
     await expect(
       verifyPublicSlots(
         publicCopy([
-          'end: Temporal.Instant.from(end),\n            durationMinutes,',
+          /end: Temporal\.Instant\.from\(end\),\n +durationMinutes,/g,
           'end: Temporal.Instant.from(end),',
         ]),
       ),

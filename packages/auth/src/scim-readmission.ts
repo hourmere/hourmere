@@ -1,10 +1,12 @@
 import type { Database, Db, ScimMembershipBlocks } from '@hourmere/db'
 import { auditActor } from '@hourmere/db/audit'
 import { advanceAffectedMembership } from '@hourmere/db/custom-role-authorization'
+import { admission } from '@hourmere/db/entitlements'
 import { createAuthEndpoint, sensitiveSessionMiddleware } from 'better-auth/api'
 import { type Expression, expressionBuilder, sql } from 'kysely'
 import { z } from 'zod'
 import { finishScimClaim } from './scim-claims.ts'
+import { nativeEntitlementError } from './team-entitlements.ts'
 import { TeamManagementError, teamSession, teamSessionUser } from './team-management.ts'
 import { teamRoleDenied } from './team-role-policy.ts'
 
@@ -87,6 +89,7 @@ export function scimReadmission(db: Db) {
               .execute((trx) => completeReadmission(trx, principal, organizationId, scimUserId))
           } catch (error) {
             if (error instanceof TeamManagementError) throw teamRoleDenied()
+            nativeEntitlementError(error)
             throw error
           }
           return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
@@ -187,6 +190,7 @@ async function completeReadmission(
     .forUpdate('block')
     .execute()
   if (blocks.length !== 1 || !blocks[0]?.retiredSuspension) throw teamRoleDenied()
+  await admission(trx, team.id, 'identity.scim')
   await trx
     .updateTable('scim_membership_blocks')
     .set({ cleared_at: sql<Date>`clock_timestamp()` })

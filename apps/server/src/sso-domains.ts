@@ -9,7 +9,7 @@ import { HTTPException } from 'hono/http-exception'
 import { sql } from 'kysely'
 import { parse } from 'tldts'
 import { z } from 'zod'
-import { requireSsoEnabled, requireSsoRetained } from './sso.ts'
+import { requireSsoConfiguration, requireSsoEnabled, requireSsoRetained } from './sso.ts'
 import { type FreshProofDeps, runWithFreshProof } from './sso-fresh-proof.ts'
 import { databaseClock } from './sso-mailbox-proof.ts'
 import { authorizeSsoRead } from './sso-reads.ts'
@@ -212,6 +212,7 @@ export async function createSsoDomainChallenge(
       authorize: async (db) => {
         await authorize(deps, db, p, headers)
         await lockSsoDomain(db, CreateSsoDomainChallengeInput.parse(input).domain)
+        await requireSsoConfiguration(db, p.organization.id, deps.capabilities)
       },
       mutate: async (db, raw) => {
         const { domain: name } = create.parse(raw)
@@ -322,6 +323,7 @@ export async function verifySsoDomain(
               new Date(row.verification_expires_at).getTime() <= Date.parse(now)
             : new Date(row.challenge_expires_at).getTime() <= Date.parse(now)
         if (expired()) throw unverified()
+        await requireSsoConfiguration(db, p.organization.id, deps.capabilities)
         let outcome: 'positive' | 'failed' | 'unknown'
         try {
           const answers = await (deps.resolveTxt ?? resolveSsoDomainTxt)(

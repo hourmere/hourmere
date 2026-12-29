@@ -1163,8 +1163,8 @@ describe.skipIf(!serverUrl)('team owner continuity through HTTP', () => {
     const copy = await sourceCopy({
       leave: [
         [
-          'const personalId = await ensurePersonalOrganization(ctx.db, principal.user.id)',
-          `const personalId = await ensurePersonalOrganization(ctx.db, principal.user.id)
+          'const personalId = await ensurePersonalOrganization(ctx.db, principal.user.id, cloudDefaultPlan)',
+          `const personalId = await ensurePersonalOrganization(ctx.db, principal.user.id, cloudDefaultPlan)
   const ownersBeforeLock = await ctx.db.selectFrom('auth.member').select('role').where('organizationId', '=', input.teamId).where('userId', '!=', principal.user.id).execute()`,
         ],
         [

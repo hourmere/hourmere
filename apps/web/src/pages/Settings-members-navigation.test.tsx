@@ -50,12 +50,12 @@ function teamServer() {
 
 function renderSettingsNavigation() {
   return render(
-    <MemoryRouter initialEntries={[PATHS.settings]}>
+    <MemoryRouter initialEntries={[PATHS.teamMembers]}>
       <App />
       <nav aria-label="Test navigation">
         <Link to={PATHS.apiKeys}>Open keys page</Link>
-        <Link to={PATHS.settings}>Open settings top</Link>
-        <Link to={`${PATHS.settings}#team-members`}>Open members section</Link>
+        <Link to={PATHS.teamMembers}>Open settings top</Link>
+        <Link to={`${PATHS.teamMembers}#team-members`}>Open members section</Link>
       </nav>
     </MemoryRouter>,
   )
@@ -97,7 +97,7 @@ describe('team members settings destination', () => {
     fakeApi(teamServer())
     renderSettingsNavigation()
     await screen.findByRole('heading', { name: 'Team members' })
-    await within(screen.getByRole('region', { name: 'Account' })).findByText('Owner')
+    await screen.findByText('Owner', { selector: 'dd' })
     await screen.findByText('No team members found.')
     expect(scrollIntoView).not.toHaveBeenCalled()
     await user.click(screen.getByRole('link', { name: 'Open keys page' }))
@@ -136,9 +136,8 @@ describe('team members settings destination', () => {
   it('leaves ordinary settings navigation and other hash targets alone', async () => {
     fakeApi(teamServer())
     renderApp(`${PATHS.settings}#account-heading`)
-    await screen.findByRole('heading', { name: 'Team members' })
-    await screen.findByText('No team members found.')
+    await screen.findByRole('heading', { name: 'Account' })
     expect(scrollIntoView).not.toHaveBeenCalled()
-    expect(document.activeElement).not.toBe(screen.getByRole('heading', { name: 'Team members' }))
+    expect(screen.queryByRole('heading', { name: 'Team members' })).toBeNull()
   })
 })

@@ -198,7 +198,7 @@ export function calendarRoutes(deps: CalendarDeps): RouteModule {
             400: 'invalid_request',
             403: `${CROSS_ORIGIN_WRITE} or session_required when the browser session becomes invalid during the request`,
             404: 'calendar_not_found',
-            409: 'google_calendar_permissions_missing, microsoft_calendar_permissions_missing, microsoft_calendar_disabled, microsoft_calendar_removed or calendar_events_unreadable',
+            409: 'google_calendar_permissions_missing, google_calendar_removed, microsoft_calendar_permissions_missing, microsoft_calendar_disabled, microsoft_calendar_removed or calendar_events_unreadable',
           }),
         },
       }),
@@ -228,7 +228,7 @@ export function calendarRoutes(deps: CalendarDeps): RouteModule {
           ...errorResponses({
             403: `${CROSS_ORIGIN_WRITE} or session_required when the browser session becomes invalid during the request`,
             404: 'calendar_not_found',
-            409: 'calendar_sync_disabled, calendar_events_unreadable, caldav_calendar_disabled, caldav_needs_reauth, caldav_reconnect_required, caldav_provider_unavailable, google_calendar_provider_unavailable, microsoft_calendar_provider_unavailable, microsoft_calendar_needs_reauth, microsoft_calendar_permissions_missing, microsoft_calendar_disabled or microsoft_calendar_removed',
+            409: 'calendar_sync_disabled, calendar_events_unreadable, caldav_calendar_disabled, caldav_needs_reauth, caldav_reconnect_required, caldav_provider_unavailable, google_calendar_provider_unavailable, google_calendar_removed, microsoft_calendar_provider_unavailable, microsoft_calendar_needs_reauth, microsoft_calendar_permissions_missing, microsoft_calendar_disabled or microsoft_calendar_removed',
           }),
         },
       }),
@@ -258,7 +258,7 @@ export function calendarRoutes(deps: CalendarDeps): RouteModule {
           ...errorResponses({
             403: `${CROSS_ORIGIN_WRITE} or session_required when the browser session becomes invalid during the request`,
             404: 'calendar_not_found or profile_not_found',
-            409: 'calendar_not_writable, microsoft_calendar_not_writable, microsoft_calendar_permissions_missing, microsoft_calendar_needs_reauth, microsoft_calendar_removed, microsoft_calendar_disabled, caldav_calendar_unavailable or caldav_calendar_disabled',
+            409: 'calendar_not_writable, google_calendar_removed, microsoft_calendar_not_writable, microsoft_calendar_permissions_missing, microsoft_calendar_needs_reauth, microsoft_calendar_removed, microsoft_calendar_disabled, caldav_calendar_unavailable or caldav_calendar_disabled',
           }),
         },
       }),

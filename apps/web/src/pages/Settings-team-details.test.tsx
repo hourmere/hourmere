@@ -50,7 +50,7 @@ function settings(role: string, update?: Handler) {
     [MEMBERSHIP]: () => json(200, { ...MEMBER, role }),
     ...(update && { [UPDATE]: update }),
   })
-  renderApp(PATHS.settings)
+  renderApp(PATHS.teamSettings)
   return { api, state }
 }
 
@@ -68,7 +68,6 @@ describe('editing team details in Settings', () => {
       state.organization = renamed
       return json(200, renamed)
     })
-    const account = await screen.findByRole('region', { name: 'Account' })
     const name = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Team name' })
     expect(name.value).toBe(TEAM.name)
     expect(addressInput().value).toBe(TEAM.slug)
@@ -77,7 +76,7 @@ describe('editing team details in Settings', () => {
     expect(screen.queryByText(LINK_WARNING)).toBeNull()
     await user.click(save())
 
-    await within(account).findByText(renamed.name)
+    await screen.findByText(renamed.name, { selector: 'dd bdi' })
     const calls = api.to(UPDATE)
     expect(calls).toHaveLength(1)
     const [call] = calls
@@ -130,7 +129,7 @@ describe('editing team details in Settings', () => {
     await editAddress(user, 'my-draft-address')
     state.organization = changedElsewhere
     fireEvent(window, new Event('focus'))
-    await within(screen.getByRole('region', { name: 'Account' })).findByText(changedElsewhere.name)
+    await within(screen.getByRole('main')).findByText(changedElsewhere.name)
     expect(nameInput().value).toBe(TEAM.name)
     expect(addressInput().value).toBe('my-draft-address')
     await user.click(save())
@@ -172,8 +171,7 @@ describe('editing team details in Settings', () => {
     ['owner,unknown', 'Owner, unknown'],
   ])('does not offer team details editing to role %s', async (role, label) => {
     const { api } = settings(role)
-    const account = await screen.findByRole('region', { name: 'Account' })
-    await within(account).findByText(label)
+    await screen.findByText(label, { selector: 'dd' })
     expect(screen.queryByRole('button', { name: 'Save team details' })).toBeNull()
     expect(screen.queryByRole('textbox', { name: 'Team public address' })).toBeNull()
     expect(api.to(UPDATE)).toHaveLength(0)

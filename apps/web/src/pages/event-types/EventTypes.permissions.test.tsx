@@ -61,7 +61,7 @@ it.each(['owner', 'admin', 'member'])(
     expect(createHash('sha256').update(html).digest('hex')).toBe(
       role === 'member'
         ? '7b25b07e2d92126e9baee3f1ccf52fb9bb344440ae4d3f9658868e1e63068216'
-        : '7d301d6c9b96b7d9581d2ae13434d243cd3a333080ad18a48113e6aef50129b6',
+        : 'e3513325bae198069c2094aaeead7d405e1c818e06afdb5426dcd2c03e7a33f4',
     )
   },
 )
@@ -93,6 +93,7 @@ it('saves a notification-only grant while keeping general event details read-onl
   renderApp(`/app/event-types/${EVENT_TYPE_ID}`)
   const title = await screen.findByRole('textbox', { name: 'Title' })
   expect(title.closest('fieldset[disabled]')).not.toBeNull()
+  await user.click(screen.getByText('More settings', { selector: 'summary' }))
   await user.click(screen.getByText('Reminders and follow-ups', { selector: 'summary' }))
   await user.click(screen.getByRole('checkbox', { name: 'SMS reminders' }))
   await user.click(screen.getByRole('button', { name: 'Save changes' }))

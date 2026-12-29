@@ -24,8 +24,8 @@ register. The webhook URL is the only Slack credential you enter in Hourmere.
 
 ## Connect in Hourmere
 
-1. Switch to the personal or team space that owns the bookings. Open **Settings →
-   Integrations → Slack booking notifications**.
+1. Switch to the personal or team space that owns the bookings. Open **Personal settings**
+   or **Team settings**, then **Integrations → Slack booking notifications**.
 2. Paste the **Slack incoming-webhook URL**, select the events to post, and choose an
    **Event type filter** or **All event types**. Leave **Enable Slack notifications**
    checked and select **Save Slack destination**.

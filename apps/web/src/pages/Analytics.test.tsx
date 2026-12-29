@@ -164,9 +164,19 @@ describe('booking activity page', () => {
     expect(live.textContent).toBe('')
     expect(indicator()).toBeNull()
 
+    const visibleHelp = () => figure.querySelector('.analytics-chart-instructions')
+    const spokenHelp = document.getElementById(
+      plot.getAttribute('aria-describedby')?.split(' ')[1] ?? '',
+    )
+    expect(spokenHelp?.className).toBe('visually-hidden')
+    expect(visibleHelp()).toBeNull()
+
     await user.click(screen.getByRole('button', { name: 'Update report' }))
     await user.tab()
+    expect(document.activeElement?.tagName).toBe('SUMMARY')
+    await user.tab()
     expect(document.activeElement).toBe(plot)
+    expect(visibleHelp()?.textContent).toBe(spokenHelp?.textContent)
     const first = 'Sunday, March 29, 2026. Bookings created: 4.'
     const last = 'Monday, March 30, 2026. Bookings created: 0.'
     expect(live.textContent).toBe(first)
@@ -191,6 +201,7 @@ describe('booking activity page', () => {
     expect(document.activeElement).toBe(screen.getByRole('application', { name: 'Reschedules' }))
     expect(live.textContent).toBe('')
     expect(indicator()).toBeNull()
+    expect(visibleHelp()).toBeNull()
     await user.keyboard('{Escape}')
     const link = screen.getByRole('link', { name: 'View daily booking activity table' })
     const table = screen.getByRole('table', { name: 'Daily booking activity' })
@@ -198,6 +209,28 @@ describe('booking activity page', () => {
     expect(link.getAttribute('href')).toBe(`#${table.id}`)
     expect(table.tabIndex).toBe(-1)
   })
+
+  it.each([
+    ['en', 'How these numbers are counted', /Creations count.*No-shows count/],
+    ['zh-CN', '统计口径', /新建预约仅计入首次预约.*/],
+  ] as const)(
+    'keeps the counting rules folded until asked for in %s',
+    async (locale, title, rules) => {
+      chooseLanguage(locale)
+      fakeApi({
+        ...signedIn,
+        ...profile(),
+        'GET /api/v1/analytics/bookings': () => json(200, result),
+      })
+      renderApp('/app/analytics')
+      const summary = await screen.findByText(title, { selector: 'summary' })
+      const details = summary.closest('details') as HTMLDetailsElement
+      expect(details.open).toBe(false)
+      expect(within(details).getByText(rules)).toBeDefined()
+      await userEvent.click(summary)
+      expect(details.open).toBe(true)
+    },
+  )
 
   it('shows the same tooltip on hover and tap without announcing pointer movement', async () => {
     chooseLanguage('en')

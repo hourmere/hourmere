@@ -2,6 +2,7 @@ import { useId } from 'react'
 import { isReadOnlyBooking } from '../api/booking-policy.ts'
 import { CopyButton } from '../components/CopyButton.tsx'
 import { useI18n } from '../i18n/runtime.tsx'
+import { useBookingFrame } from './embed-context.ts'
 import { type CalendarEvent, googleCalendarUrl, icsDataUrl, outlookCalendarUrl } from './ics.ts'
 
 /** Download an .ics file, or open the event in Google Calendar or Outlook. Nothing secret in any. */
@@ -64,6 +65,7 @@ export function ManageLink({
   booking?: { source?: string; managementPolicy?: string }
 }) {
   const { t, ui, locale } = useI18n()
+  const bookingFrame = useBookingFrame()
 
   const headingId = useId()
   const inputId = useId()
@@ -86,6 +88,11 @@ export function ManageLink({
         <input id={inputId} readOnly value={url} onFocus={(e) => e.currentTarget.select()} />
         <CopyButton text={url} label={t('Copy link')} />
       </div>
+      {bookingFrame && (
+        <a className="button button-small" href={url} target="_blank" rel="noopener noreferrer">
+          {t('Manage booking')}
+        </a>
+      )}
     </section>
   )
 }

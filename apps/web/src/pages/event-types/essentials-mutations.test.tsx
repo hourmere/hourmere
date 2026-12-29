@@ -66,8 +66,12 @@ describe('essentials production-source negative controls', () => {
     })
   })
 
-  const effectStart = source.indexOf('  useEffect(() => {', source.indexOf('const formRef'))
-  const effect = source.slice(effectStart, source.indexOf('  const mounted', effectStart))
+  const reveal = source.slice(
+    source.indexOf('function revealSetting('),
+    source.indexOf('function customSettingsCount('),
+  )
+  const effectStart = source.indexOf('  useEffect(() => {', source.indexOf('const focusedAttempt'))
+  const effect = reveal + source.slice(effectStart, source.indexOf('  const mounted', effectStart))
   it.each([
     ['group.open = true', 'group.open = false'],
     ['hiddenField.focus()', 'void hiddenField'],
@@ -99,7 +103,7 @@ describe('essentials production-source negative controls', () => {
 
   it('detects silently hiding nondefault settings on edit', () => {
     const start = source.indexOf('  const changed = (...fields:')
-    const changed = source.slice(start, source.indexOf('  const duration', start))
+    const changed = source.slice(start, source.indexOf('  const customSections', start))
     detects(changed, 'editing &&', 'false &&', (copy) => {
       const defaults = emptyDraft()
       const check = compile<(...fields: string[]) => boolean>(copy, 'changed', {
@@ -115,9 +119,9 @@ describe('essentials production-source negative controls', () => {
   })
 
   it('detects leaving an error-summary destination hidden after manual collapse', () => {
-    const start = source.indexOf('          const link = (event.target as HTMLElement)')
-    const handler = source.slice(start, source.indexOf('        }}', start))
-    detects(handler, 'if (group) group.open = true', 'if (group) group.open = false', (copy) => {
+    const start = source.indexOf('const link = (event.target as HTMLElement)')
+    const handler = reveal + source.slice(start, source.indexOf('      }}', start))
+    detects(handler, 'if (field) revealSetting(field)', 'if (field) return', (copy) => {
       const view = render(
         <form>
           <a href="#summary-destination">Fix timing</a>

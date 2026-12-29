@@ -1,4 +1,119 @@
-import { expect, fillInvitee, pickSlot, test } from '../fixtures.ts'
+import { expect, fillInvitee, pickSlot, test, waitUntilAtRest } from '../fixtures.ts'
+
+test.describe('phone booking actions', () => {
+  test.use({ viewport: { width: 360, height: 780 }, hasTouch: true })
+
+  test('keeps the actions below Email on short screens and through rotation', async ({
+    page,
+    app,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 256 })
+    await page.goto(app.url + app.personalPath)
+    await pickSlot(page, page)
+    const email = page.getByRole('textbox', { name: 'Email', exact: true })
+    const actions = page.locator('.booking-form-actions')
+    const expectInFlow = async () => {
+      await waitUntilAtRest(email)
+      await expect(actions).toHaveCSS('position', 'static')
+      const field = await email.boundingBox()
+      const bar = await actions.boundingBox()
+      if (!field || !bar) throw new Error('Expected visible booking controls')
+      expect(field.y + field.height).toBeLessThanOrEqual(bar.y)
+    }
+    await expectInFlow()
+    await page.setViewportSize({ width: 360, height: 640 })
+    await expectInFlow()
+    await email.dispatchEvent('pointerdown', { pointerType: 'touch', isPrimary: true })
+    await page.setViewportSize({ width: 568, height: 360 })
+    await expectInFlow()
+    await email.dispatchEvent('pointercancel', { pointerType: 'touch', isPrimary: true })
+    await expectInFlow()
+  })
+
+  for (const resize of [false, true]) {
+    test(`the first tap on Email focuses it ${resize ? 'during a visual viewport resize' : 'at rest'}`, {
+      tag: '@cross-engine',
+    }, async ({ page, app }) => {
+      await page.goto(app.url + app.personalPath)
+      await pickSlot(page, page)
+      await expect(page.getByRole('heading', { name: 'Your details' })).toBeFocused()
+
+      const email = page.getByRole('textbox', { name: 'Email', exact: true })
+      const actions = page.locator('.booking-form-actions')
+      const confirm = actions.getByRole('button', { name: 'Confirm booking' })
+      await waitUntilAtRest(email)
+      await expect(actions).toHaveCSS('position', 'static')
+      const viewportHeight = await page.evaluate(
+        () => window.visualViewport?.height ?? window.innerHeight,
+      )
+      const field = await email.boundingBox()
+      const bar = await actions.boundingBox()
+      const button = await confirm.boundingBox()
+      if (!field || !bar || !button) throw new Error('Expected visible booking controls')
+      expect(field.y).toBeGreaterThanOrEqual(0)
+      expect(field.y + field.height).toBeLessThanOrEqual(viewportHeight)
+      expect(field.y + field.height).toBeLessThanOrEqual(bar.y)
+      expect(button.y).toBeGreaterThanOrEqual(bar.y)
+      expect(button.y + button.height).toBeLessThanOrEqual(bar.y + bar.height)
+
+      // Simulate a keyboard resize after pointerdown, before the compatibility
+      // click. A bottom-anchored button would move to the original tap location.
+      const x = field.x + field.width / 2
+      const y = field.y + field.height / 2
+      const hit = await email.evaluateHandle(
+        (input, { x, y, height }) => {
+          const viewport = window.visualViewport
+          if (!viewport) throw new Error('Expected a visual viewport')
+          const state = { afterPointerDown: false, beforeClick: false, submits: 0 }
+          document.addEventListener('submit', () => state.submits++, true)
+          input.addEventListener(
+            'pointerdown',
+            () => {
+              if (height !== null) {
+                Object.defineProperty(viewport, 'height', { configurable: true, value: height })
+                viewport.dispatchEvent(new Event('resize'))
+              }
+              state.afterPointerDown = document.elementFromPoint(x, y) === input
+            },
+            { once: true },
+          )
+          window.addEventListener(
+            'click',
+            (event) => {
+              state.beforeClick =
+                event.target === input && document.elementFromPoint(x, y) === input
+            },
+            { capture: true, once: true },
+          )
+          return state
+        },
+        { x, y, height: resize ? y + bar.height / 2 : null },
+      )
+      // Tap the original coordinates without Playwright scrolling or retrying.
+      await page.touchscreen.tap(x, y)
+      await expect(email).toBeFocused()
+      expect(await hit.jsonValue()).toEqual({
+        afterPointerDown: true,
+        beforeClick: true,
+        submits: 0,
+      })
+      const summary = page.locator('.booking-form .error-summary')
+      await expect(summary).toHaveCount(0)
+      await expect(actions).toHaveCSS('position', 'static')
+
+      if (resize)
+        await page.evaluate(() => {
+          const viewport = window.visualViewport
+          if (!viewport) throw new Error('Expected a visual viewport')
+          Reflect.deleteProperty(viewport, 'height')
+          viewport.dispatchEvent(new Event('resize'))
+        })
+      await confirm.tap()
+      await expect(summary).toBeVisible()
+      expect((await hit.jsonValue()).submits).toBe(1)
+    })
+  }
+})
 
 for (const kind of ['personal', 'team'] as const)
   test(`anonymous ${kind} booking uses the real API without a session`, {
@@ -231,6 +346,72 @@ test('a host moves a booking on the web and the original invitee link opens its 
     { source: 'web', status: 'cancelled' },
     { source: 'api', status: 'confirmed' },
   ])
+})
+
+test('a team host can open team bookings and share the event link after cancelling', async ({
+  page,
+  app,
+  isMobile,
+}) => {
+  const publicUrl = app.url + app.teamPath
+  await page.goto(publicUrl)
+  await pickSlot(page, page)
+  await fillInvitee(page)
+  await page.getByRole('button', { name: 'Confirm booking' }).click()
+  await expect(page.getByRole('heading', { name: 'You’re booked', exact: true })).toBeVisible()
+
+  const ui = (en: string, zh: string) => (isMobile ? zh : en)
+  await app.auditSignIn(true, ui('en', 'zh-CN'), 'team')
+  await page.goto(`${app.url}/app/bookings`)
+  await page
+    .getByRole('link', { name: ui('View all team bookings', '查看团队所有预约'), exact: true })
+    .press('Enter')
+  await expect(page).toHaveURL(`${app.url}/app/team/bookings`)
+  await expect(
+    page.getByRole('heading', { name: ui('Team bookings', '团队预约'), level: 1 }),
+  ).toBeVisible()
+  await page.goBack()
+  await page
+    .getByRole('row')
+    .filter({ hasText: 'Fixture Invitee' })
+    .getByRole('link')
+    .press('Enter')
+
+  const cancel = page.getByRole('region', { name: ui('Cancel this booking', '取消此预约') })
+  await cancel.getByRole('button', { name: ui('Cancel booking…', '取消预约…') }).press('Enter')
+  await expect(cancel.getByRole('textbox')).toBeFocused()
+  await expect(cancel).toContainText(
+    ui(
+      'Only changing the time? Reschedule above or ask the invitee to choose a new time.',
+      '只改时间？在上方改期或请受邀人选新时间。',
+    ),
+  )
+  await cancel.getByRole('textbox').fill('Fixture cancellation')
+  await cancel.getByRole('button', { name: ui('Cancel booking', '取消预约') }).press('Enter')
+  await expect(
+    page.getByText(ui('The booking is cancelled.', '预约已取消。'), { exact: true }),
+  ).toBeFocused()
+  await expect(
+    page.getByText(
+      ui(
+        'This time is free again. The invitee won’t be moved automatically and needs to book again.',
+        '时段已空出，不自动改期。受邀人需重新预约。',
+      ),
+    ),
+  ).toBeVisible()
+  await expect(page.getByText('Fixture cancellation')).toBeVisible()
+  // Keep the synthetic write off the shared clipboard and never print a private link on failure.
+  const copied = await page.evaluateHandle((expected) => {
+    const result = { matches: false }
+    navigator.clipboard.writeText = async (value) => {
+      result.matches = value === expected
+    }
+    return result
+  }, publicUrl)
+  await page.getByRole('button', { name: ui('Copy booking link', '复制预约链接') }).press('Enter')
+  await expect(page.getByText(ui('Copied', '已复制'), { exact: true })).toBeVisible()
+  expect((await copied.jsonValue()).matches).toBe(true)
+  expect(await app.rows()).toEqual([{ source: 'web', status: 'cancelled' }])
 })
 
 test('a stale public form recovers from a real database booking conflict', async ({

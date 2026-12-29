@@ -1,7 +1,16 @@
+import type { Db } from '@hourmere/db'
+import { admission, EntitlementDenied } from '@hourmere/db/entitlements'
 import { DomainError } from '@hourmere/scheduling'
 
 export const USE_SSO_RECOVERY = 'useSsoRecovery'
 export const SCIM_MAPPING_CONSENT = 'approveScimTeamMapping'
+export const REQUEST_TEAM_DELETION = 'requestTeamDeletion'
+export const CANCEL_TEAM_DELETION = 'cancelTeamDeletion'
+
+export function isTeamDeletionProofOperation(operation: string | null) {
+  return operation === REQUEST_TEAM_DELETION || operation === CANCEL_TEAM_DELETION
+}
+
 export const CREATE_OWNERSHIP_TRANSFER = 'createOwnershipTransfer'
 export const CONFIRM_OWNERSHIP_TRANSFER = 'confirmOwnershipTransfer'
 
@@ -23,6 +32,7 @@ export function isCustomRoleProofOperation(operation: string | null) {
 }
 
 export interface SsoCapabilities {
+  readonly accountDeletionEnabled?: boolean | undefined
   readonly ssoOidcEnabled: boolean
   readonly ssoSamlEnabled: boolean
   /** The effective provisioning capability, or absent if this service was built without it. */
@@ -92,4 +102,21 @@ export function samlLinkRecoveryAvailable(capabilities: SsoCapabilities): boolea
  */
 export function requireSsoRetained(capabilities: SsoCapabilities): void {
   if (!ssoRetained(capabilities)) throw new DomainError('not_found', 'sso_disabled')
+}
+
+/** Protocol-neutral configuration can add trust through either enabled IdP.
+ * Required sign-in and recovery continue to follow the stored security policy. */
+export async function requireSsoConfiguration(
+  db: Db,
+  organizationId: string,
+  capabilities: SsoCapabilities,
+  protocols: readonly string[] = enabledSsoProtocols(capabilities),
+) {
+  const policy = await admission(db, organizationId)
+  if (!policy) return
+  const allowed = protocols.some(
+    (protocol) => policy.features[protocol === 'saml' ? 'identity.saml' : 'identity.oidc'],
+  )
+  if (!allowed)
+    throw new EntitlementDenied(protocols.includes('oidc') ? 'identity.oidc' : 'identity.saml')
 }

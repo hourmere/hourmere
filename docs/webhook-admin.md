@@ -2,8 +2,8 @@
 
 ## Decisions
 
-Add **Webhooks** under **Settings → Integrations** for the current personal or team
-space. Keep **Slack booking notifications** separate in the same settings area. The
+Add **Webhooks** under **Integrations** in **Personal settings** or **Team settings**
+for the current space. Keep **Slack booking notifications** separate in the same settings area. The
 workflow editor on main already lists eligible signed endpoints for its action picker.
 That picker remains a consumer of the endpoint list. The settings design uses the six
 existing signed webhook operations for configuration and delivery history. Ending a signing

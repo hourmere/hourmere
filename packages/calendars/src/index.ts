@@ -239,21 +239,20 @@ export async function saveCalendars(
   calendars: ProviderCalendar[],
   provider: CalendarProvider,
 ) {
+  const ids = calendars.map((calendar) => calendar.id)
   if (calendars.length) {
-    if (provider === 'microsoft') {
-      // Once the provider lists a removed calendar again, rebuild its snapshot before use.
-      await db
-        .updateTable('calendars')
-        .set({ sync_error: 'provider_unavailable', last_synced_at: null, sync_state: null })
-        .where('connection_id', '=', connectionId)
-        .where('sync_error', '=', 'calendar_removed')
-        .where(
-          'external_id',
-          'in',
-          calendars.map((calendar) => calendar.id),
-        )
-        .execute()
-    }
+    // Once the provider lists a removed calendar again, rebuild its snapshot before use.
+    await db
+      .updateTable('calendars')
+      .set({
+        sync_error: provider === 'microsoft' ? 'provider_unavailable' : null,
+        last_synced_at: null,
+        sync_state: null,
+      })
+      .where('connection_id', '=', connectionId)
+      .where('sync_error', '=', 'calendar_removed')
+      .where('external_id', 'in', ids)
+      .execute()
     await db
       .insertInto('calendars')
       .values(
@@ -280,37 +279,30 @@ export async function saveCalendars(
       )
       .execute()
   }
-  let removed = db.deleteFrom('calendars').where('connection_id', '=', connectionId)
-  if (calendars.length)
-    removed = removed.where(
-      'external_id',
-      'not in',
-      calendars.map((c) => c.id),
-    )
-  if (provider === 'microsoft') {
-    // Preserve selected and pinned destinations when a complete list omits the calendar.
-    const retained = sql<boolean>`(check_conflicts
+  // Preserve selected and pinned destinations when a complete list omits the calendar.
+  const retained = sql<boolean>`(check_conflicts
       OR EXISTS (SELECT 1 FROM profiles p WHERE p.destination_calendar_id=calendars.id)
       OR EXISTS (SELECT 1 FROM event_type_hosts h WHERE h.destination_calendar_id=calendars.id)
       OR EXISTS (SELECT 1 FROM booking_calendar_targets t WHERE t.calendar_id=calendars.id)
       OR EXISTS (SELECT 1 FROM group_slots s WHERE s.destination_calendar_id=calendars.id))`
-    await db
-      .updateTable('calendars')
-      .set({ sync_error: 'calendar_removed' })
-      .where('connection_id', '=', connectionId)
-      .where(retained)
-      .where('sync_error', 'is distinct from', 'calendar_removed')
-      .$if(calendars.length > 0, (q) =>
-        q.where(
-          'external_id',
-          'not in',
-          calendars.map((c) => c.id),
-        ),
-      )
-      .execute()
-    removed = removed.where(sql<boolean>`NOT ${retained}`)
-  }
-  await removed.execute()
+  await db
+    .updateTable('calendars')
+    .set({ sync_error: 'calendar_removed' })
+    .where('connection_id', '=', connectionId)
+    .where(retained)
+    // A Google primary can change ID. Demote the old row even if sync already marked it removed.
+    .$if(provider === 'google', (q) => q.set({ is_primary: false }))
+    .$if(provider === 'microsoft', (q) =>
+      q.where('sync_error', 'is distinct from', 'calendar_removed'),
+    )
+    .$if(ids.length > 0, (q) => q.where('external_id', 'not in', ids))
+    .execute()
+  await db
+    .deleteFrom('calendars')
+    .where('connection_id', '=', connectionId)
+    .where(sql<boolean>`NOT ${retained}`)
+    .$if(ids.length > 0, (q) => q.where('external_id', 'not in', ids))
+    .execute()
 }
 
 function visibleCalendarProviders(principal: Principal) {

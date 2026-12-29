@@ -1351,6 +1351,24 @@ describe('CLI transport and arguments', () => {
     expect(stdout).toContain('Commands: whoami')
     expect(stdout.includes(KEY)).toBe(false)
   })
+  it('reads entitlements for the bound organization without passing a target', async () => {
+    const policy = {
+      plan: 'pro',
+      features: { webhooks: true },
+      limits: { 'team.members': 1 },
+      revision: 2,
+    }
+    const result = await run(['entitlements'], undefined, {
+      fetch: async (_, init) => {
+        const { params } = JSON.parse(String(init?.body))
+        expect(params.name).toBe('get_organization_entitlements')
+        expect(params.arguments).toEqual({})
+        return response(policy)
+      },
+    })
+    expect(result.code).toBe(0)
+    expect(JSON.parse(result.stdout)).toEqual(policy)
+  })
   it.each([
     ['whoami', 'whoami'],
     ['profile', 'get_profile'],
