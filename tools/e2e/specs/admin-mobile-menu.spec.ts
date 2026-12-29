@@ -3,11 +3,60 @@ import { axeTags } from '../a11y.ts'
 import { accountMenuButton, accountMenuPanel } from '../account-menu.ts'
 import { adminMenuButton } from '../admin-menu.ts'
 import { openAuditPage } from '../audit-pages.ts'
-import { expect, test } from '../fixtures.ts'
+import { expect, test, waitUntilAtRest } from '../fixtures.ts'
 import { focusedMeasurement } from '../layout.ts'
 
 test.use({ uiAudit: true })
 test.skip(({ isMobile }) => !isMobile, 'Uses a touch context at each compact width')
+
+test('opening the account menu reveals Sign out and a swipe keeps it open', async ({
+  page,
+  app,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openAuditPage(page, app, 'event-types')
+  await adminMenuButton(page).tap()
+  const account = accountMenuButton(page)
+  await account.tap()
+  const panel = accountMenuPanel(page)
+  const signOut = panel.getByRole('button', { name: 'Sign out' })
+  await waitUntilAtRest(signOut)
+  const bounds = await signOut.evaluate((button) => {
+    const viewport = window.visualViewport
+    const top = viewport?.offsetTop ?? 0
+    const bottom = top + (viewport?.height ?? innerHeight)
+    const rect = button.closest('section')?.getBoundingClientRect()
+    if (!rect) throw new Error('Missing account panel')
+    return {
+      panelTop: rect.top - top,
+      panelClearance: bottom - rect.bottom,
+      signOutClearance: bottom - button.getBoundingClientRect().bottom,
+    }
+  })
+  expect.soft(bounds.panelTop).toBeGreaterThanOrEqual(0)
+  expect.soft(bounds.panelClearance).toBeGreaterThanOrEqual(44)
+  expect.soft(bounds.signOutClearance).toBeGreaterThanOrEqual(0)
+
+  // Start outside the account panel, where a swipe and a tap share the same pointerdown.
+  const before = await page.evaluate(() => scrollY)
+  const session = await page.context().newCDPSession(page)
+  try {
+    const point = { x: 160, y: 450 }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+    for (const y of [420, 380, 340]) {
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: point.x, y }],
+      })
+    }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  } finally {
+    await session.detach()
+  }
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(before)
+  await expect(account).toHaveAttribute('aria-expanded', 'true')
+  await expect(panel).toBeVisible()
+})
 
 test('tabbing out of the account menu reveals the focused link on a short screen', async ({
   page,

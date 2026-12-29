@@ -1,11 +1,19 @@
 import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 
-export function useShellDisclosure({ revealFocusOnClose = false } = {}) {
+export function useShellDisclosure({ inline = false, hidden = false } = {}) {
   const [open, setOpen] = useState(false)
   const container = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const focusAfterClose = useRef<HTMLElement | null>(null)
   const panelId = useId()
+  const wasInline = useRef(inline)
+
+  useLayoutEffect(() => {
+    // A touch activation need not focus the toggle, so focus changes alone
+    // cannot reset the disclosure when its parent hides or changes layout.
+    if (hidden || wasInline.current !== inline) setOpen(false)
+    wasInline.current = inline
+  }, [hidden, inline])
 
   function closeAndRestoreFocus() {
     setOpen(false)
@@ -28,7 +36,7 @@ export function useShellDisclosure({ revealFocusOnClose = false } = {}) {
       const target = event.target
       if (!(target instanceof Node) || container.current?.contains(target)) return
       if (
-        revealFocusOnClose &&
+        inline &&
         event instanceof FocusEvent &&
         event.relatedTarget instanceof Node &&
         container.current?.contains(event.relatedTarget) &&
@@ -39,13 +47,16 @@ export function useShellDisclosure({ revealFocusOnClose = false } = {}) {
       }
       setOpen(false)
     }
-    document.addEventListener('pointerdown', closeOutside)
+    // A swipe can start outside the inline panel. Wait for a tap, since scrolling
+    // cancels the pointer after pointerdown and does not dispatch a click.
+    const outsideEvent = inline ? 'click' : 'pointerdown'
+    document.addEventListener(outsideEvent, closeOutside)
     document.addEventListener('focusin', closeOutside)
     return () => {
-      document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener(outsideEvent, closeOutside)
       document.removeEventListener('focusin', closeOutside)
     }
-  }, [open, revealFocusOnClose])
+  }, [open, inline])
 
   return {
     open,

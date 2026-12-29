@@ -4,6 +4,7 @@ import {
   LONG_BOOKING_HANDLE,
   LONG_BOOKING_SLUG,
   measureBookingLinkPreview,
+  measureEventTypeCard,
   measureEventTypesTable,
   SHORT_BOOKING_SLUG,
   setLongBookingPath,
@@ -77,6 +78,33 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
     })
     await expect(bar).toHaveAttribute('data-sticky', 'false')
     await expect(bar).toHaveCSS('position', 'static')
+  })
+
+  test(`event-type cards fit badges, inset the hint and align actions ${locale}`, async ({
+    page,
+    app,
+  }) => {
+    await openAuditPage(page, app, 'event-types', { locale })
+    const row = page.locator('.table-event-types tbody tr').filter({
+      has: page.locator(`.booking-link a[href$="/${SHORT_BOOKING_SLUG}"]`),
+    })
+    await expect(row.locator('.event-checks .badge-success')).toBeVisible()
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 820, height: 1180 },
+    ]) {
+      await page.setViewportSize(viewport)
+      const card = await measureEventTypeCard(row)
+      const size = `${viewport.width}px`
+      expect(card.cardMode, `${size} card mode`).toBe(true)
+      for (const name of ['active', 'checks'] as const) {
+        const { height, oneLine } = card[name]
+        // Allow subpixel rounding between the line box and computed line-height.
+        expect.soft(height, `${size} ${name} badge`).toBeLessThanOrEqual(oneLine + 1)
+      }
+      expect.soft(card.hintInset, `${size} hint inset`).toBeGreaterThan(0)
+      expect.soft(card.actionsAligned, `${size} edit and more actions`).toBe(true)
+    }
   })
 
   test(`desktop event-types table keeps its title column beside a long slug ${locale}`, async ({

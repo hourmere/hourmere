@@ -216,7 +216,7 @@ function Shell() {
   const navigationId = useId()
   const navigationToggle = useRef<HTMLButtonElement>(null)
   const navigationPanel = useRef<HTMLDivElement>(null)
-  const resizeFocus = useRef<'toggle' | 'link' | null>(null)
+  const resizeFocus = useRef<'toggle' | 'link' | 'account' | null>(null)
   const focusMainAfterClose = useRef(false)
   const main = useRef<HTMLElement>(null)
   const location = useLocation()
@@ -241,6 +241,8 @@ function Shell() {
         (focused === navigationToggle.current || focused?.matches('.integration-toggle'))
       ) {
         resizeFocus.current = 'link'
+      } else if (matches && focused?.closest('.account-menu')) {
+        resizeFocus.current = 'account'
       } else if (!matches && navigationPanel.current?.contains(focused)) {
         resizeFocus.current = 'toggle'
       }
@@ -258,6 +260,8 @@ function Shell() {
       main.current?.focus()
     } else if (compact && resizeFocus.current === 'toggle') {
       navigationToggle.current?.focus()
+    } else if (resizeFocus.current === 'account') {
+      navigationPanel.current?.querySelector<HTMLButtonElement>('.account-toggle')?.focus()
     }
     if (resizeFocus.current === 'link' || navigationOpen) {
       navigationPanel.current?.querySelector<HTMLAnchorElement>('nav a')?.focus()
@@ -404,6 +408,7 @@ function Shell() {
             <AccountMenu
               user={me.user}
               compact={compact}
+              navigationOpen={navigationOpen}
               confirmLeave={confirmLeave}
               onSignOut={handleSignOut}
             />

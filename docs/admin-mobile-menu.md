@@ -18,6 +18,12 @@ Tap, click, Enter or Space opens the panel. Focus moves to the first link in
 Integrations and the account controls. Shift+Tab from the first link returns
 to the toggle. Integrations and Account menu retain their own disclosures.
 
+Opening **Account menu** brings the panel into view when needed, leaving room
+below **Sign out** for browser controls and the device safe area. With reduced
+motion enabled, the scroll is immediate. Swiping through the navigation or
+scrolling the page keeps the account panel open. Closing **Navigation menu**
+also closes **Account menu**.
+
 The panel is non-modal. It expands in the page above the content, so people can
 continue to the page and use its controls while the panel is open. Tab and
 Shift+Tab can leave the panel. The rest of the page stays interactive, and the

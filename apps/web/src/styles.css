@@ -502,6 +502,11 @@ pre,
   overflow-wrap: anywhere;
 }
 
+.sidebar[data-compact="true"] .account-panel {
+  /* Keep the last control clear of floating browser controls when revealing the panel. */
+  scroll-margin-block-end: calc(4rem + env(safe-area-inset-bottom, 0px));
+}
+
 .sidebar[data-compact="true"] :is(.sidenav a, .account-panel select, .account-panel button) {
   min-inline-size: 44px;
   min-block-size: 44px;
@@ -1326,6 +1331,36 @@ input[readonly] {
     width: 100%;
     padding-inline: var(--space-3);
   }
+
+  /* The caption moves inside the border when the table turns into cards. */
+  .table-event-types caption {
+    padding-block-start: var(--space-3);
+  }
+
+  /* Neither the switch nor a wrapped field label should stretch a badge. */
+  .table-event-types :is(.event-enablement, .event-checks) .badge {
+    align-self: center;
+  }
+
+  /* Keep the card's label column, but let a wide badge move below it as a unit. */
+  .table-event-types td[data-label]:has(.event-checks > .badge:only-child) {
+    display: flex;
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+  }
+
+  .table-event-types td[data-label]::before {
+    flex-basis: 6.5rem;
+  }
+
+  .table-event-types .event-row-actions {
+    justify-items: start;
+  }
+
+  .table-event-types .event-actions-menu {
+    right: auto;
+    inset-inline-start: 0;
+  }
 }
 
 /* Negated min-width keeps upper bounds exclusive, including fractional CSS widths. */
@@ -1529,6 +1564,10 @@ input[readonly] {
   .table td[data-label] {
     grid-template-columns: 5rem minmax(0, 1fr);
     gap: var(--space-2);
+  }
+
+  .table-event-types td[data-label]::before {
+    flex-basis: 5rem;
   }
 }
 

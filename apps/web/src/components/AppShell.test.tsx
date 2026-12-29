@@ -21,6 +21,7 @@ const session = vi.hoisted(() => ({
     principal: { kind: 'session', apiKeyId: null },
   },
   accept: vi.fn(),
+  signOut: vi.fn(),
 }))
 
 vi.mock('../session.tsx', () => ({
@@ -28,7 +29,7 @@ vi.mock('../session.tsx', () => ({
   useSession: () => ({
     accept: session.accept,
     beginContextSwitch: () => vi.fn(),
-    signOut: vi.fn(),
+    signOut: session.signOut,
     notice: null,
     setNotice: vi.fn(),
   }),
@@ -39,6 +40,7 @@ beforeEach(() => {
   session.me.personalOrganizationId = 'personal-space'
   session.me.principal.kind = 'session'
   session.accept.mockClear()
+  session.signOut.mockClear()
   fakeApi({})
 })
 
@@ -63,9 +65,10 @@ function shell(path = '/app/event-types', content: ReactNode = <h1>Page content<
   )
 }
 
-function mobileViewport() {
+function mobileViewport(reducedMotion = false) {
   const desktopQuery = Object.assign(new EventTarget(), { matches: false })
   vi.stubGlobal('matchMedia', (query: string) => {
+    if (query === '(prefers-reduced-motion: reduce)') return { matches: reducedMotion }
     if (query !== '(min-width: 960px)') throw new Error(`Unexpected media query: ${query}`)
     return desktopQuery
   })
@@ -82,7 +85,7 @@ function mobileViewport() {
 function mobileMenu(label = 'Navigation menu') {
   const toggle = screen.getByRole('button', { name: label })
   const panel = document.getElementById(toggle.getAttribute('aria-controls') ?? '')
-  if (!panel) throw new Error('The navigation toggle must control a panel in the document')
+  if (!panel) throw new Error('The toggle must control a panel in the document')
   return { toggle, panel }
 }
 
@@ -262,6 +265,102 @@ function UnsavedPage() {
 }
 
 describe('the mobile admin navigation', () => {
+  it.each([
+    [false, 'smooth'],
+    [true, 'instant'],
+  ] as const)('reveals the account panel on tap (reduced motion: %s)', async (reduce, behavior) => {
+    mobileViewport(reduce)
+    const user = userEvent.setup()
+    shell()
+    await user.click(mobileMenu().toggle)
+    const { toggle, panel } = mobileMenu('Account menu')
+    const reveal = vi.fn()
+    panel.scrollIntoView = reveal
+    await user.pointer({ keys: '[TouchA]', target: toggle })
+    expect(panel.hidden).toBe(false)
+    expect(reveal).toHaveBeenCalledExactlyOnceWith({ block: 'nearest', behavior })
+    await user.pointer({ keys: '[TouchA]', target: toggle })
+    expect(panel.hidden).toBe(true)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('keeps the account panel open across swipes but dismisses it on an outside tap', async () => {
+    mobileViewport()
+    const user = userEvent.setup()
+    shell()
+    await user.click(mobileMenu().toggle)
+    const { toggle, panel } = mobileMenu('Account menu')
+    await user.click(toggle)
+    for (const target of [screen.getByRole('navigation'), screen.getByRole('main')]) {
+      fireEvent.pointerDown(target, { pointerType: 'touch' })
+      fireEvent.pointerCancel(target, { pointerType: 'touch' })
+      fireEvent.scroll(target)
+      expect(toggle.getAttribute('aria-expanded')).toBe('true')
+      expect(panel.hidden).toBe(false)
+    }
+    await user.pointer({ keys: '[TouchA]', target: screen.getByRole('heading') })
+    expect(panel.hidden).toBe(true)
+  })
+
+  it('restores account focus on Escape and sign-out, and resets with navigation', async () => {
+    mobileViewport()
+    const user = userEvent.setup()
+    shell()
+    const navigation = mobileMenu()
+    await user.click(navigation.toggle)
+    const { toggle, panel } = mobileMenu('Account menu')
+    toggle.focus()
+    await user.keyboard('{Enter}')
+    await user.tab()
+    expect(document.activeElement).toBe(within(panel).getByRole('combobox'))
+    await user.keyboard('{Escape}')
+    expect(panel.hidden).toBe(true)
+    expect(document.activeElement).toBe(toggle)
+    expect(navigation.panel.hidden).toBe(false)
+    await user.keyboard('{Enter}')
+    await user.click(within(panel).getByRole('button', { name: 'Sign out' }))
+    expect(session.signOut).toHaveBeenCalledOnce()
+    expect(panel.hidden).toBe(true)
+    expect(document.activeElement).toBe(toggle)
+    await user.click(toggle)
+    await user.click(navigation.toggle)
+    expect(document.activeElement).toBe(navigation.toggle)
+    await user.click(navigation.toggle)
+    expect(mobileMenu('Account menu').panel.hidden).toBe(true)
+  })
+
+  it('returns account focus to the wide toggle when compact navigation closes on resize', async () => {
+    const viewport = mobileViewport()
+    const user = userEvent.setup()
+    shell()
+    await user.click(mobileMenu().toggle)
+    await user.click(mobileMenu('Account menu').toggle)
+    await user.tab()
+    expect(document.activeElement).toBe(screen.getByRole('combobox'))
+    viewport.setDesktop(true)
+    const { toggle, panel } = mobileMenu('Account menu')
+    expect(panel.hidden).toBe(true)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(toggle)
+  })
+
+  it('does not reveal or retain an unfocused wide account panel when navigation hides', () => {
+    const viewport = mobileViewport()
+    shell()
+    viewport.setDesktop(true)
+    const { toggle, panel } = mobileMenu('Account menu')
+    const reveal = vi.fn()
+    panel.scrollIntoView = reveal
+    // Safari can activate a button without focusing it.
+    fireEvent.click(toggle)
+    expect(panel.hidden).toBe(false)
+    viewport.setDesktop(false)
+    expect(mobileMenu().panel.hidden).toBe(true)
+    expect(reveal).not.toHaveBeenCalled()
+    viewport.setDesktop(true)
+    expect(mobileMenu('Account menu').panel.hidden).toBe(true)
+  })
+
   it.each([
     ['en', 'Navigation menu', 'Main', 'Event types'],
     ['zh-CN', '导航菜单', '主导航', '活动类型'],
