@@ -157,25 +157,43 @@ describe('admin shell layout', () => {
   )
 
   it('exposes the current integration in the compact navigation disclosure', async () => {
+    mobileViewport()
     const user = userEvent.setup()
     shell('/app/api-keys')
+    await user.click(mobileMenu().toggle)
     const group = screen.getByRole('region', { name: 'Integrations' })
-    const trigger = within(group).getByRole('button', { name: 'Integrations' })
+    const { toggle: trigger, panel: links } = mobileMenu('Integrations')
+    const reveal = vi.fn()
+    links.scrollIntoView = reveal
+    // JSDOM does not switch to :focus-visible on keyboard input.
+    const matches = trigger.matches.bind(trigger)
+    vi.spyOn(trigger, 'matches').mockImplementation(
+      (selector) => selector === ':focus-visible' || matches(selector),
+    )
     expect(trigger.getAttribute('aria-current')).toBe('location')
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
     trigger.focus()
     await user.keyboard('{Enter}')
     expect(trigger.getAttribute('aria-expanded')).toBe('true')
     expect(trigger.getAttribute('aria-current')).toBeNull()
-    const links = within(group).getByRole('list')
-    expect(links.id).toBe(trigger.getAttribute('aria-controls'))
+    expect(reveal).toHaveBeenCalledExactlyOnceWith({ block: 'nearest', behavior: 'instant' })
+    expect(within(group).getByRole('list')).toBe(links)
+    expect(within(links).getByRole('link', { name: 'API keys' }).getAttribute('aria-current')).toBe(
+      'page',
+    )
     await user.tab()
     expect(document.activeElement).toBe(
       within(links).getByRole('link', { name: 'Conference accounts' }),
     )
     await user.keyboard('{Escape}')
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(trigger.getAttribute('aria-current')).toBe('location')
     expect(document.activeElement).toBe(trigger)
+    await user.keyboard('{Enter}')
+    await user.click(within(links).getByRole('link', { name: 'Calendars' }))
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(mobileMenu().panel.hidden).toBe(true)
+    expect(document.activeElement).toBe(screen.getByRole('main'))
   })
 
   it.each([
@@ -266,40 +284,71 @@ function UnsavedPage() {
 
 describe('the mobile admin navigation', () => {
   it.each([
-    [false, 'smooth'],
-    [true, 'instant'],
-  ] as const)('reveals the account panel on tap (reduced motion: %s)', async (reduce, behavior) => {
+    ['Account menu', false, 'smooth'],
+    ['Account menu', true, 'instant'],
+    ['Integrations', false, 'smooth'],
+    ['Integrations', true, 'instant'],
+  ] as const)('reveals %s on tap (reduced motion: %s)', async (name, reduce, behavior) => {
     mobileViewport(reduce)
     const user = userEvent.setup()
     shell()
     await user.click(mobileMenu().toggle)
-    const { toggle, panel } = mobileMenu('Account menu')
+    const { toggle, panel } = mobileMenu(name)
     const reveal = vi.fn()
     panel.scrollIntoView = reveal
     await user.pointer({ keys: '[TouchA]', target: toggle })
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
     expect(panel.hidden).toBe(false)
     expect(reveal).toHaveBeenCalledExactlyOnceWith({ block: 'nearest', behavior })
     await user.pointer({ keys: '[TouchA]', target: toggle })
-    expect(panel.hidden).toBe(true)
+    if (name === 'Account menu') expect(panel.hidden).toBe(true)
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('keeps the account panel open across swipes but dismisses it on an outside tap', async () => {
-    mobileViewport()
+  it.each(['Account menu', 'Integrations'])(
+    'keeps %s open across swipes but dismisses it on an outside tap',
+    async (name) => {
+      mobileViewport()
+      const user = userEvent.setup()
+      shell()
+      await user.click(mobileMenu().toggle)
+      const { toggle, panel } = mobileMenu(name)
+      await user.click(toggle)
+      for (const target of [screen.getByRole('navigation'), screen.getByRole('main')]) {
+        fireEvent.pointerDown(target, { pointerType: 'touch' })
+        fireEvent.pointerCancel(target, { pointerType: 'touch' })
+        fireEvent.scroll(target)
+        expect(toggle.getAttribute('aria-expanded')).toBe('true')
+        expect(panel.hidden).toBe(false)
+      }
+      await user.pointer({ keys: '[TouchA]', target: screen.getByRole('heading') })
+      expect(toggle.getAttribute('aria-expanded')).toBe('false')
+      if (name === 'Account menu') expect(panel.hidden).toBe(true)
+    },
+  )
+
+  it('keeps focus on a persistent integration link when widening and resets the disclosure', async () => {
+    const viewport = mobileViewport()
     const user = userEvent.setup()
-    shell()
-    await user.click(mobileMenu().toggle)
-    const { toggle, panel } = mobileMenu('Account menu')
+    shell('/app/calendars')
+    const navigation = mobileMenu()
+    await user.click(navigation.toggle)
+    const { toggle, panel } = mobileMenu('Integrations')
     await user.click(toggle)
-    for (const target of [screen.getByRole('navigation'), screen.getByRole('main')]) {
-      fireEvent.pointerDown(target, { pointerType: 'touch' })
-      fireEvent.pointerCancel(target, { pointerType: 'touch' })
-      fireEvent.scroll(target)
-      expect(toggle.getAttribute('aria-expanded')).toBe('true')
-      expect(panel.hidden).toBe(false)
-    }
-    await user.pointer({ keys: '[TouchA]', target: screen.getByRole('heading') })
-    expect(panel.hidden).toBe(true)
+    const calendars = within(panel).getByRole('link', { name: 'Calendars' })
+    calendars.focus()
+    const reveal = vi.fn()
+    panel.scrollIntoView = reveal
+    viewport.setDesktop(true)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(calendars)
+    expect(calendars.getAttribute('aria-current')).toBe('page')
+    expect(within(panel).getAllByRole('link')).toHaveLength(4)
+    viewport.setDesktop(false)
+    expect(document.activeElement).toBe(navigation.toggle)
+    await user.click(navigation.toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(reveal).not.toHaveBeenCalled()
   })
 
   it('restores account focus on Escape and sign-out, and resets with navigation', async () => {

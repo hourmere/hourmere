@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
+import type { Locator, Page } from '@playwright/test'
 import { axeTags } from '../a11y.ts'
 import { accountMenuButton, accountMenuPanel } from '../account-menu.ts'
 import { adminMenuButton } from '../admin-menu.ts'
@@ -8,6 +9,92 @@ import { focusedMeasurement } from '../layout.ts'
 
 test.use({ uiAudit: true })
 test.skip(({ isMobile }) => !isMobile, 'Uses a touch context at each compact width')
+
+async function swipeOutside(page: Page, disclosure: Locator) {
+  const point = { x: 160, y: 450 }
+  expect(
+    await disclosure.evaluate(
+      (element, { x, y }) => element.contains(document.elementFromPoint(x, y)),
+      point,
+    ),
+  ).toBe(false)
+  const before = await page.evaluate(() => scrollY)
+  const session = await page.context().newCDPSession(page)
+  try {
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+    for (const y of [420, 380, 340]) {
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: point.x, y }],
+      })
+    }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  } finally {
+    await session.detach()
+  }
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(before)
+}
+
+async function expectAboveToolbar(controls: Locator) {
+  await waitUntilAtRest(controls.last())
+  const clearances = await controls.evaluateAll((elements) => {
+    const viewport = window.visualViewport
+    const top = viewport?.offsetTop ?? 0
+    const left = viewport?.offsetLeft ?? 0
+    const right = left + (viewport?.width ?? innerWidth)
+    // Reserve 4rem even on devices with no bottom safe area. Scroll offsets round to pixels.
+    const bottom =
+      top +
+      (viewport?.height ?? innerHeight) -
+      4 * Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
+    return elements.map((element) => {
+      const rect = element.getBoundingClientRect()
+      return Math.min(rect.top - top, rect.left - left, right - rect.right, bottom - rect.bottom)
+    })
+  })
+  for (const clearance of clearances) expect.soft(clearance).toBeGreaterThanOrEqual(-1)
+}
+
+for (const locale of ['en-US', 'zh-CN'] as const) {
+  test(`integration links stay reachable across swipes and menu switches in ${locale}`, async ({
+    page,
+    app,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    // Team navigation has more links above Integrations than a personal space.
+    await openAuditPage(page, app, 'team-bookings', { locale })
+    const navigation = adminMenuButton(page)
+    const group = page.getByRole('region', { name: /^(Integrations|集成)$/ })
+    const toggle = group.getByRole('button')
+    const links = group.getByRole('link')
+    const account = accountMenuButton(page)
+    await navigation.tap()
+    await toggle.tap()
+    await expect(links).toHaveCount(4)
+    await expectAboveToolbar(links)
+    await swipeOutside(page, group)
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(links).toHaveCount(4)
+
+    await navigation.tap()
+    await expect(group).toBeHidden()
+    await navigation.tap()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(links).toHaveCount(0)
+    await toggle.tap()
+    await expectAboveToolbar(links)
+    await account.tap()
+    await expect(account).toHaveAttribute('aria-expanded', 'true')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expectAboveToolbar(
+      accountMenuPanel(page).getByRole('button', { name: /^(Sign out|退出登录)$/ }),
+    )
+    await toggle.tap()
+    await expect(account).toHaveAttribute('aria-expanded', 'false')
+    await expect(links).toHaveCount(4)
+    await expectAboveToolbar(links)
+  })
+}
 
 test('opening the account menu reveals Sign out and a swipe keeps it open', async ({
   page,
@@ -37,23 +124,7 @@ test('opening the account menu reveals Sign out and a swipe keeps it open', asyn
   expect.soft(bounds.panelClearance).toBeGreaterThanOrEqual(44)
   expect.soft(bounds.signOutClearance).toBeGreaterThanOrEqual(0)
 
-  // Start outside the account panel, where a swipe and a tap share the same pointerdown.
-  const before = await page.evaluate(() => scrollY)
-  const session = await page.context().newCDPSession(page)
-  try {
-    const point = { x: 160, y: 450 }
-    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
-    for (const y of [420, 380, 340]) {
-      await session.send('Input.dispatchTouchEvent', {
-        type: 'touchMove',
-        touchPoints: [{ x: point.x, y }],
-      })
-    }
-    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  } finally {
-    await session.detach()
-  }
-  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(before)
+  await swipeOutside(page, panel)
   await expect(account).toHaveAttribute('aria-expanded', 'true')
   await expect(panel).toBeVisible()
 })

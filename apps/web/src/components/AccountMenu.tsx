@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef } from 'react'
+import { useId } from 'react'
 import { LanguageSwitcher, useI18n } from '../i18n/runtime.tsx'
 import type { Me } from '../session.tsx'
 import { ShellIcon } from './ShellIcon.tsx'
@@ -18,18 +18,8 @@ export function AccountMenu({
   onSignOut: () => Promise<void>
 }) {
   const { t } = useI18n()
-  const menu = useShellDisclosure({ inline: compact, hidden: compact && !navigationOpen })
-  const panel = useRef<HTMLElement>(null)
+  const menu = useShellDisclosure({ compact, navigationOpen })
   const buttonId = useId()
-
-  useLayoutEffect(() => {
-    if (!navigationOpen || !menu.open) return
-    // Keyboard users can Tab into the panel immediately, before an animation would finish.
-    const instant =
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
-      document.activeElement?.matches(':focus-visible')
-    panel.current?.scrollIntoView?.({ block: 'nearest', behavior: instant ? 'instant' : 'smooth' })
-  }, [navigationOpen, menu.open])
 
   const initials = (user.name.trim() || user.email)
     .split(/\s+/)
@@ -48,8 +38,7 @@ export function AccountMenu({
         <ShellIcon name="chevron" />
       </button>
       <section
-        ref={panel}
-        id={menu.panelId}
+        {...menu.panelProps}
         className="account-panel"
         aria-labelledby={buttonId}
         hidden={!menu.open}

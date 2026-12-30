@@ -502,7 +502,7 @@ pre,
   overflow-wrap: anywhere;
 }
 
-.sidebar[data-compact="true"] .account-panel {
+.sidebar[data-compact="true"] :is(.account-panel, .integration-links) {
   /* Keep the last control clear of floating browser controls when revealing the panel. */
   scroll-margin-block-end: calc(4rem + env(safe-area-inset-bottom, 0px));
 }

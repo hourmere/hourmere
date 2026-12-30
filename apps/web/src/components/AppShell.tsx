@@ -108,9 +108,17 @@ function ShellNavLink({
   )
 }
 
-function IntegrationNav({ pathname }: { pathname: string }) {
+function IntegrationNav({
+  pathname,
+  compact,
+  navigationOpen,
+}: {
+  pathname: string
+  compact: boolean
+  navigationOpen: boolean
+}) {
   const { t } = useI18n()
-  const menu = useShellDisclosure()
+  const menu = useShellDisclosure<HTMLUListElement>({ compact, navigationOpen })
   const current = INTEGRATION_NAV.some(({ to }) => matchPath(to, pathname))
 
   return (
@@ -129,7 +137,7 @@ function IntegrationNav({ pathname }: { pathname: string }) {
           {t('Integrations')}
           <ShellIcon name="chevron" />
         </button>
-        <ul id={menu.panelId} className="integration-links">
+        <ul {...menu.panelProps} className="integration-links">
           {INTEGRATION_NAV.map((item) => (
             <ShellNavLink
               key={item.to}
@@ -403,7 +411,11 @@ function Shell() {
                     <ShellNavLink key={item.to} {...item} label={t(item.label)} />
                   ))}
               </ul>
-              <IntegrationNav pathname={pathname} />
+              <IntegrationNav
+                pathname={pathname}
+                compact={compact}
+                navigationOpen={navigationOpen}
+              />
             </nav>
             <AccountMenu
               user={me.user}
