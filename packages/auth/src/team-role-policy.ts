@@ -4,6 +4,7 @@ import { isPublicTeamSlugFormat } from '@hourmere/core'
 import type { Database, Db } from '@hourmere/db'
 import { auditActor, writeAuditEvent } from '@hourmere/db/audit'
 import { advanceAffectedMembership } from '@hourmere/db/custom-role-authorization'
+import { admission, cloudEnabled } from '@hourmere/db/entitlements'
 import { retirePendingOwnershipTransfer } from '@hourmere/db/ownership-transfer'
 import { scimManagedMember, scimProvisioned, scimSuspended } from '@hourmere/db/scim-suspension'
 import type { DBTransactionAdapter, Where } from 'better-auth/adapters'
@@ -30,6 +31,7 @@ import {
   soleOwnerDepartureFlags,
   ssoRecoveryOwner,
 } from './sso-recovery-membership.ts'
+import { nativeEntitlementError, requireTeamSeats } from './team-entitlements.ts'
 import {
   checkTeamManagementAccess,
   checkTeamManagementMembership,
@@ -181,6 +183,7 @@ async function asAuthError<T>(operation: () => Promise<T>): Promise<T> {
   try {
     return await operation()
   } catch (error) {
+    nativeEntitlementError(error)
     if (error instanceof MemberDepartureOwnerRequiredError) {
       throw new APIError('CONFLICT', {
         code: error.code,
@@ -565,6 +568,7 @@ export function createTeamRolePolicy(
       audit: auditActor(actor),
     })
     if (claim?.refused) throw teamRoleDenied()
+    await requireTeamSeats(trx, organization.id, 1, !!claim?.finish)
     if (claim?.finish) {
       // The link commits with the native member and session writes, or not at all.
       if (transactions.getStore() !== trx) throw teamRoleDenied()
@@ -643,6 +647,22 @@ export function createTeamRolePolicy(
       return (request: Request) =>
         requests.run({}, async () => {
           const response = await handler(request)
+          if (cloudEnabled(db) && (response.status === 403 || response.status === 503)) {
+            const body = (await response
+              .clone()
+              .json()
+              .catch(() => null)) as { code?: string; key?: string } | null
+            if (body?.code === 'ENTITLEMENT_DENIED' || body?.code === 'ENTITLEMENT_UNAVAILABLE') {
+              const headers = new Headers(response.headers)
+              headers.delete('content-length')
+              return Response.json(
+                body.code === 'ENTITLEMENT_DENIED'
+                  ? { error: 'entitlement_denied', key: body.key }
+                  : { error: 'service_unavailable' },
+                { status: response.status, headers },
+              )
+            }
+          }
           if (response.status !== 400) return response
           let result: unknown
           try {
@@ -714,6 +734,8 @@ export function createTeamRolePolicy(
             // The native insert and this fresh read use the same transaction. A blocker
             // committed while addMember waited for the organization rolls the insert back.
             await requireProof(trx, ctx, organizationId, userId)
+            // The trusted adapter has already inserted the member in this transaction.
+            await admission(trx, organizationId)
             return member
           })
         }
@@ -1091,6 +1113,7 @@ export function createTeamRolePolicy(
               },
             })
             await requireProof(trx, ctx, facts.organizationId)
+            await admission(trx, facts.organizationId)
             return updated as never
           }).catch(mapOrganizationSlugConflict)
         }
@@ -1142,6 +1165,7 @@ export function createTeamRolePolicy(
               })
             }
             await requireProof(trx, ctx, facts.organizationId)
+            if (role === 'admin' && target.role !== role) await admission(trx, facts.organizationId)
             return updated as never
           })
         }

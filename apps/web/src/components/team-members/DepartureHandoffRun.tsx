@@ -63,7 +63,7 @@ const requestIssues: Partial<Record<string, MessageKey>> = {
 
 export const handoffBookingParam = 'handoffBooking'
 export const departureHandoffRunPath = (bookingId: string) =>
-  `${PATHS.settings}?${new URLSearchParams({ [handoffBookingParam]: bookingId })}#team-members`
+  `${PATHS.teamMembers}?${new URLSearchParams({ [handoffBookingParam]: bookingId })}#team-members`
 
 /** Use the server-projected switch and original host's current membership on every opening. */
 export function departedHandoffHost(booking: Booking) {
@@ -178,8 +178,8 @@ function DepartureHandoffRun({
 }) {
   const { t } = useI18n()
   const headingId = useId()
-  const Heading = inRemovalReview ? 'h4' : 'h3'
-  const ReceiptHeading = inRemovalReview ? 'h5' : 'h4'
+  const Heading = inRemovalReview ? 'h3' : 'h2'
+  const ReceiptHeading = inRemovalReview ? 'h4' : 'h3'
   const storageKey = `hourmere:departure-handoff-run:${viewerUserId}:${organizationId}:${host.userId}`
   const [saved, setSaved] = useState(() => readSavedRun(storageKey))
   const [run, setRun] = useState<Run | null>(null)

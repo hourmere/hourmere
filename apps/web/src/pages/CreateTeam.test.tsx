@@ -121,7 +121,9 @@ describe('creating a team', () => {
       )
       expect(preview.textContent).toBe(`${window.location.origin}/team/${team.slug}/event-link`)
       await user.keyboard('{Enter}')
-      await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/app/settings'))
+      await waitFor(() =>
+        expect(screen.getByTestId('location').textContent).toBe('/app/team/members'),
+      )
       expect(api.to('POST /api/auth/organization/create').map((call) => call.body)).toEqual([
         { name: team.name, slug: team.slug, keepCurrentActiveOrganization: true },
       ])
@@ -133,10 +135,14 @@ describe('creating a team', () => {
           .to('POST /api/auth/organization/set-active')[0]
           ?.headers.get('X-Expected-Organization-Id'),
       ).toBe(ME.organization.id)
-      const account = await screen.findByRole('region', {
-        name: locale === 'en' ? 'Account' : '账号',
-      })
-      expect(account.textContent).toContain(team.name)
+      expect(
+        await screen.findByText(
+          locale === 'en'
+            ? 'Team created. Next, invite your members.'
+            : '团队已创建，接下来可以邀请成员。',
+        ),
+      ).toBeDefined()
+      expect(screen.getByRole('banner').textContent).toContain(team.name)
       expect(
         await within(screen.getByRole('main')).findByText(locale === 'en' ? 'Owner' : '所有者'),
       ).toBeDefined()
@@ -161,7 +167,9 @@ describe('creating a team', () => {
     renderApp('/app/teams/new')
     const user = await fill()
     await user.click(submit())
-    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/app/settings'))
+    await waitFor(() =>
+      expect(screen.getByTestId('location').textContent).toBe('/app/team/members'),
+    )
     expect(await within(screen.getByRole('main')).findByText('Member')).toBeDefined()
     expect(within(screen.getByRole('main')).queryByText('Owner')).toBeNull()
   })
@@ -177,6 +185,14 @@ describe('creating a team', () => {
       await screen.findByRole('alert')
       await waitFor(() => expect(document.activeElement).toBe(slugInput()))
       expect(slugInput().getAttribute('aria-invalid')).toBe('true')
+      expect(document.getElementById('teamSlug-hint')?.textContent).toBe(
+        'Use only letters A–Z, digits and hyphens. This appears in your team’s booking links.',
+      )
+      // The complete rule, length included, belongs to the refusal.
+      if (slug.length > 64)
+        expect(document.getElementById('teamSlug-error')?.textContent).toContain(
+          '1–64 ASCII letters, digits or hyphens',
+        )
       expect(api.to('POST /api/auth/organization/create')).toHaveLength(0)
     },
   )
@@ -227,7 +243,9 @@ describe('creating a team', () => {
     expect(api.to('POST /api/auth/organization/create')).toHaveLength(1)
     expect(leaving()).toBe(true)
     await pending.answer(json(200, team))
-    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/app/settings'))
+    await waitFor(() =>
+      expect(screen.getByTestId('location').textContent).toBe('/app/team/members'),
+    )
     expect(api.to('POST /api/auth/organization/create')).toHaveLength(1)
   })
 
@@ -390,7 +408,9 @@ describe('reconciling an uncertain creation result', () => {
       await user.clear(slugInput())
       await user.type(slugInput(), team.slug)
       await user.click(submit())
-      await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/app/settings'))
+      await waitFor(() =>
+        expect(screen.getByTestId('location').textContent).toBe('/app/team/members'),
+      )
       expect(api.to('POST /api/auth/organization/create').map((call) => call.body)).toEqual([
         { name: team.name, slug: 'taken-team', keepCurrentActiveOrganization: true },
         { name: team.name, slug: 'taken-team', keepCurrentActiveOrganization: true },
@@ -422,7 +442,9 @@ describe('reconciling an uncertain creation result', () => {
     await user.clear(slugInput())
     await user.type(slugInput(), team.slug)
     await user.click(submit())
-    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/app/settings'))
+    await waitFor(() =>
+      expect(screen.getByTestId('location').textContent).toBe('/app/team/members'),
+    )
     expect(api.to('POST /api/auth/organization/create').map((call) => call.body)).toEqual([
       { name: team.name, slug: ME.organization.slug, keepCurrentActiveOrganization: true },
       { name: team.name, slug: team.slug, keepCurrentActiveOrganization: true },
@@ -464,7 +486,7 @@ describe('reconciling an uncertain creation result', () => {
     await user.clear(slugInput())
     await user.type(slugInput(), 'Corrected-Team')
     expect(slugInput().value).toBe('Corrected-Team')
-    await user.click(screen.getByRole('link', { name: 'Settings' }))
+    await user.click(screen.getByRole('link', { name: 'Personal settings' }))
     const account = await screen.findByRole('region', { name: 'Account' })
     expect(account.textContent).toContain(ME.organization.name)
     expect(account.textContent).toContain('(personal)')
@@ -557,10 +579,13 @@ describe('reconciling an uncertain creation result', () => {
     expect(screen.getByTestId('location').textContent).toBe('/app/teams/new')
     expect(createButton()).toBeNull()
     await user.click(await screen.findByRole('button', { name: 'Open team' }))
-    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/app/settings'))
+    await waitFor(() =>
+      expect(screen.getByTestId('location').textContent).toBe('/app/team/members'),
+    )
     expect(api.to('GET /api/v1/me').length).toBeGreaterThan(1)
     expect(api.to('POST /api/auth/organization/create')).toHaveLength(1)
     expect(await within(screen.getByRole('main')).findByText('Owner')).toBeDefined()
+    expect(screen.queryByText('Team created. Next, invite your members.')).toBeNull()
   })
 
   it('permits only an explicit retry after refreshed session and list prove no matching team', async () => {
@@ -583,7 +608,9 @@ describe('reconciling an uncertain creation result', () => {
     expect(nameInput().value).toBe(team.name)
     expect(leaving()).toBe(true)
     await user.click(submit())
-    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/app/settings'))
+    await waitFor(() =>
+      expect(screen.getByTestId('location').textContent).toBe('/app/team/members'),
+    )
     expect(api.to('POST /api/auth/organization/create')).toHaveLength(2)
   })
 
@@ -633,7 +660,9 @@ describe('reconciling an uncertain creation result', () => {
       expect(api.to('GET /api/auth/organization/list')).toHaveLength(initialLists + 1),
     )
     await user.click(await screen.findByRole('button', { name: 'Open team' }))
-    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/app/settings'))
+    await waitFor(() =>
+      expect(screen.getByTestId('location').textContent).toBe('/app/team/members'),
+    )
     expect(api.to('POST /api/auth/organization/create')).toHaveLength(1)
   })
 
@@ -682,7 +711,9 @@ describe('reconciling an uncertain creation result', () => {
     expect(createButton()).toBeNull()
     expect(screen.getByText(team.name)).toBeDefined()
     await user.click(open)
-    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/app/settings'))
+    await waitFor(() =>
+      expect(screen.getByTestId('location').textContent).toBe('/app/team/members'),
+    )
     expect(api.to('POST /api/auth/organization/create')).toHaveLength(2)
   })
 
@@ -715,7 +746,9 @@ describe('reconciling an uncertain creation result', () => {
       expect(screen.getByText(team.name)).toBeDefined()
       expect(within(screen.getByRole('main')).getByText('Owner')).toBeDefined()
       await user.click(open)
-      await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/app/settings'))
+      await waitFor(() =>
+        expect(screen.getByTestId('location').textContent).toBe('/app/team/members'),
+      )
       expect(api.to('POST /api/auth/organization/create')).toHaveLength(1)
       expect(api.to('POST /api/auth/organization/set-active')).toHaveLength(
         failure === 'confirmation' ? 1 : 2,
@@ -858,7 +891,7 @@ describe('reconciling an uncertain creation result', () => {
     await pending.answer(json(200, teamMe))
     expect(screen.getByTestId('location').textContent).toBe('/app/bookings')
     expect(api.to('POST /api/auth/organization/create')).toHaveLength(1)
-    await user.click(screen.getByRole('link', { name: 'Settings' }))
+    await user.click(screen.getByRole('link', { name: 'Personal settings' }))
     const account = await screen.findByRole('region', { name: 'Account' })
     expect(account.textContent).toContain(ME.organization.name)
     expect(account.textContent).not.toContain(team.name)

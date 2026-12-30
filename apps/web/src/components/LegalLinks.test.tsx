@@ -33,7 +33,7 @@ const surfaces: { name: string; path: string; routes: Routes; heading: string }[
     name: 'signed-in settings',
     path: '/app/settings',
     routes: { ...signedIn, ...profile(), ...organizations() },
-    heading: 'Settings',
+    heading: 'Personal settings',
   },
   ...['authorize', 'consent'].map((step) => ({
     name: `MCP ${step}`,

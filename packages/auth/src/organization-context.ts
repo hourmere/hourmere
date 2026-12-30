@@ -1,3 +1,4 @@
+import type { EntitlementPlan } from '@hourmere/core/entitlements'
 import type { Db } from '@hourmere/db'
 import { APIError, getSessionFromCtx } from 'better-auth/api'
 import { sql } from 'kysely'
@@ -84,6 +85,7 @@ export async function organizationContext(
   ctx: AuthMiddlewareContext,
   db: Db,
   scimResourcesEnabled = false,
+  cloudDefaultPlan?: EntitlementPlan,
 ) {
   // Launch limits also apply to trusted auth.api calls, before any native cascade.
   if (ctx.path === '/organization/delete') {
@@ -205,7 +207,7 @@ export async function organizationContext(
     live.activeOrganizationId &&
     (await isMember(db, session.user.id, live.activeOrganizationId, scimResourcesEnabled))
       ? live.activeOrganizationId
-      : await ensurePersonalOrganization(db, session.user.id)
+      : await ensurePersonalOrganization(db, session.user.id, cloudDefaultPlan)
   if (expectedId !== active.toLowerCase()) {
     if (!boundSwitch) {
       try {

@@ -7,6 +7,7 @@ export const TOKEN = 'tOkEn_0123456789abcdefghijklmnopqrstuvwxyzA'
 export const NEW_TOKEN = 'nEwToKeN_123456789abcdefghijklmnopqrstuvwxy'
 
 export const EVENT: Schemas['PublicEventType'] = {
+  hideAttribution: false,
   handle: 'ada',
   slug: 'intro',
   title: 'Intro call',

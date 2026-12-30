@@ -91,14 +91,12 @@ The view never fetches providers itself. **Refresh calendar list** alone is not 
   provider. Cancelled, transparent and self-declined events do not block; tentative opaque
   events do. All-day events use exclusive end dates and expand in the evaluated host's
   schedule zone. Timed events retain their absolute instants, including overnight/DST spans.
-- **CalDAV:** internal services now support busy synchronization and booking write-back.
-  They consume server-expanded recurring instances and exceptions, exclude transparent and
-  cancelled events, and keep tentative events busy. Declined events remain conservatively
+- **CalDAV:** Hourmere uses server-expanded recurring instances and exceptions, excludes
+  transparent and cancelled events, and keeps tentative events busy. Declined events remain conservatively
   busy because the sync service does not yet supply verified calendar-user addresses.
   Unexpanded recurrence, unsupported custom time zones and ambiguous/nonexistent local DST
-  values fail sync unless the server supplies usable expanded values. Connection routes,
-  app controls and production worker registration remain unavailable; these services do not
-  mean a user can connect iCloud, Fastmail or Nextcloud today.
+  values fail sync unless the server supplies usable expanded values. See
+  [CalDAV connections](/docs/caldav).
 - **Microsoft:** selected Outlook calendars use incremental Graph sync. Timed and all-day
   events use the absolute intervals returned by Graph. An incomplete or failed sync leaves
   availability unknown until synchronization succeeds. If Microsoft stops listing a selected
@@ -234,7 +232,7 @@ The CLI prints the same JSON. It needs a `full` key.
 - `collective_member_unavailable`：集体会议需要所有主持人空闲，请查看各人的原因。
 - `no_eligible_round_robin_host`：没有符合条件且空闲的轮值主持人；核对池的启用、资格、日程及日历状态。
 
-`calendar_sync_unavailable` 是整个请求的错误，不是忙碌原因。Google、Microsoft 和内部 CalDAV
+`calendar_sync_unavailable` 是整个请求的错误，不是忙碌原因。Google、Microsoft 和 CalDAV
 冲突日历的快照缺失、失败、超过十分钟、版本不兼容或未覆盖查询及缓冲范围时，不能
 判断为空闲。个人及集体检查返回错误；轮值可跳过受影响的人而由其他人提供时间。
 检查连接状态、按提示重新连接并等待同步成功；只刷新日历列表不能代替忙碌同步。

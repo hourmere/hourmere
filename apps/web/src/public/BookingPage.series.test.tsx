@@ -1,14 +1,18 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryLanguage } from '../i18n/runtime.tsx'
 import { fakeApi, json, renderApp } from '../test/fake-api.tsx'
-import { EVENT, eventRoutes } from '../test/public-fixtures.ts'
+import { EVENT, eventRoutes, TOKEN } from '../test/public-fixtures.ts'
 import type {
   BookingSeriesPreview,
   CreateBookingSeries,
   PublicEventType,
   SeriesPreviewInput,
 } from './api.ts'
+import { BookingPage } from './BookingPage.tsx'
+import { BookingFrameContext } from './embed-context.ts'
 
 const env = vi.hoisted(() => ({ zone: 'America/New_York' }))
 vi.mock('./env.ts', async (original) => ({
@@ -74,6 +78,62 @@ beforeEach(() => {
 })
 
 describe('public series booking', () => {
+  it('books a suggested series in the dedicated frame even when the browser blocks its logo', async () => {
+    const user = userEvent.setup()
+    const postMessage = vi.fn()
+    vi.spyOn(window, 'parent', 'get').mockReturnValue({ postMessage } as unknown as Window)
+    const logoUrl = `/api/v1/public/branding/example/logo/${'a'.repeat(64)}`
+    const api = fakeApi({
+      ...eventRoutes(
+        {
+          ...EVENT_WITH_SERIES,
+          host: { ...EVENT.host, image: '/avatars/ada.png' },
+          branding: { name: 'Studio', primaryColor: '#5c248a', logoDataUrl: null, logoUrl },
+        },
+        [FIRST],
+      ),
+      [`GET ${logoUrl}`]: () => {
+        throw new TypeError('PRIVATE logo error')
+      },
+      [`POST ${API}/series-preview`]: () => json(200, full),
+      [`POST ${API}/booking-series`]: () =>
+        json(201, {
+          manageToken: TOKEN,
+          occurrences: full.occurrences,
+          replayed: false,
+        }),
+    })
+    render(
+      <MemoryRouter initialEntries={[`${PAGE}?start=${FIRST}&durationMinutes=30`]}>
+        <MemoryLanguage language="en">
+          <BookingFrameContext value={true}>
+            <Routes>
+              <Route path="/:handle/:slug" element={<BookingPage />} />
+            </Routes>
+          </BookingFrameContext>
+        </MemoryLanguage>
+      </MemoryRouter>,
+    )
+    await screen.findByRole('heading', { name: 'Your details' })
+    expect(document.querySelector('.host-avatar')?.textContent).toBe('AL')
+    expect(document.querySelector('.public-brand-logo')).toBeNull()
+    expect(document.body.textContent).not.toContain('PRIVATE')
+    await user.selectOptions(screen.getByLabelText('Repeat'), 'weekly')
+    await user.click(screen.getByRole('button', { name: 'Preview dates' }))
+    await screen.findByText('All dates are available.')
+    await user.type(screen.getByLabelText('Your name'), 'Ada')
+    await user.type(screen.getByLabelText('Email'), 'ada@example.invalid')
+    await user.click(confirm())
+    const link = await screen.findByRole<HTMLAnchorElement>('link', { name: 'Manage series' })
+    expect(link.href).toBe(`${location.origin}/series/manage#${TOKEN}`)
+    expect(link.target).toBe('_blank')
+    expect(link.rel).toBe('noopener noreferrer')
+    expect(api.to(`GET ${logoUrl}`)).toHaveLength(1)
+    expect(api.to(`POST ${API}/booking-series`)).toHaveLength(1)
+    expect(api.to(`POST ${API}/bookings`)).toHaveLength(0)
+    expect(postMessage).not.toHaveBeenCalled()
+  })
+
   it('offers the fourth and last monthly rules when both match the first date', async () => {
     const user = userEvent.setup()
     const starts = '2026-11-24T14:00:00Z'

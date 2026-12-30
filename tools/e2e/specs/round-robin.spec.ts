@@ -1,11 +1,17 @@
+import type { Page } from '@playwright/test'
 import { revealEventSetting } from '../event-settings.ts'
-import { expect, fillInvitee, pickSlot, test, waitUntilAtRest } from '../fixtures.ts'
+import {
+  expect,
+  type FixtureApp,
+  fillInvitee,
+  pickSlot,
+  test,
+  waitUntilAtRest,
+} from '../fixtures.ts'
 
 for (const selected of ['en', 'zh-CN'] as const) {
   const zh = selected === 'zh-CN'
-  test(`round-robin owner saves, explicitly activates and books actual hosts with stable management (${selected})`, {
-    tag: selected === 'en' ? '@cross-engine' : [],
-  }, async ({ page, app }) => {
+  async function preparePool(page: Page, app: FixtureApp) {
     await page.addInitScript((value) => localStorage.setItem('hourmere-language', value), selected)
     await app.authorizeHost('owner')
     await page.goto(`${app.url}/app/event-types/new`)
@@ -15,9 +21,47 @@ for (const selected of ['en', 'zh-CN'] as const) {
       .getByLabel(zh ? '排期方式' : 'Scheduling', { exact: true })
       .selectOption('round_robin')
     await page.getByLabel('Second Required Host', { exact: true }).check()
-    await page
-      .getByRole('button', { name: zh ? '创建活动类型' : 'Create event type', exact: true })
-      .click()
+    const activate = page.getByRole('checkbox', {
+      name: zh ? '创建后立即开放预约' : 'Make this available for booking as soon as it is created',
+      exact: true,
+    })
+    await expect(activate).toBeChecked()
+    const create = page.getByRole('button', {
+      name: zh ? '创建活动类型' : 'Create event type',
+      exact: true,
+    })
+    return { activate, create }
+  }
+
+  test(`round-robin creation activates by default and makes the saved link bookable (${selected})`, async ({
+    page,
+    app,
+  }) => {
+    const { activate, create } = await preparePool(page, app)
+    const activation = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname.endsWith('/round-robin/activate'),
+    )
+    await create.click()
+    expect((await activation).status()).toBe(200)
+    const link = page.getByRole('link', { name: zh ? /^查看预约页面/ : /^View booking page/ })
+    await expect(link).toBeVisible()
+    await expect(link).toHaveAttribute('href', /\/team\/FixtureTeam\/rotating-introduction$/)
+    await expect(activate).toHaveCount(0)
+    expect(
+      (
+        await page.request.get(`${app.url}/api/v1/public/teams/FixtureTeam/rotating-introduction`)
+      ).status(),
+    ).toBe(200)
+  })
+
+  test(`round-robin owner opts out, explicitly activates and books actual hosts with stable management (${selected})`, {
+    tag: selected === 'en' ? '@cross-engine' : [],
+  }, async ({ page, app }) => {
+    const { activate, create } = await preparePool(page, app)
+    await activate.uncheck()
+    await create.click()
     await expect(
       page.getByRole('heading', { name: zh ? '轮询激活' : 'Round-robin activation', exact: true }),
     ).toBeVisible()

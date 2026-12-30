@@ -166,7 +166,7 @@ describe('the API keys page', () => {
     await user.type(await screen.findByLabelText('Name'), 'Pending key')
     await user.click(screen.getByRole('button', { name: 'Create key' }))
     await screen.findByText(
-      'Renew your browser’s team access in Settings before issuing a new credential.',
+      'Renew your browser’s team access in Team members before issuing a new credential.',
     )
     expect(requests.to('POST /api/auth/api-key/create')).toHaveLength(0)
   })
@@ -825,7 +825,7 @@ describe('the API keys page', () => {
       .getAllByRole<HTMLInputElement>('radio')
       .find((radio) => radio.value === 'full')
     await user.click(full as HTMLInputElement)
-    await user.click(screen.getByRole('link', { name: 'Settings' }))
+    await user.click(screen.getByRole('link', { name: 'Personal settings' }))
     expect(confirm).toHaveBeenCalledWith(LEAVE_WITH_UNSAVED_CHANGES)
     expect(screen.getByRole('heading', { name: 'API keys', level: 1 })).toBeDefined()
     expect(full?.checked).toBe(true)
@@ -1235,8 +1235,8 @@ describe('the API keys page', () => {
     await user.type(screen.getByLabelText('Name'), 'Navigation key')
     await user.click(screen.getByRole('button', { name: 'Create key' }))
     await screen.findByRole('region', { name: 'MCP client JSON' })
-    await user.click(screen.getByRole('link', { name: 'Settings' }))
-    await screen.findByRole('heading', { name: 'Settings', level: 1 })
+    await user.click(screen.getByRole('link', { name: 'Personal settings' }))
+    await screen.findByRole('heading', { name: 'Personal settings', level: 1 })
     expect(document.body.innerHTML.includes(SECRET)).toBe(false)
     await user.click(screen.getByRole('link', { name: 'API keys' }))
     await rowFor('Navigation key')
@@ -1553,8 +1553,8 @@ describe('the API keys page', () => {
     await user.type(screen.getByLabelText('Name'), 'Team agent')
     await user.click(screen.getByRole('button', { name: 'Create key' }))
 
-    await user.click(screen.getByRole('link', { name: 'Settings' }))
-    await screen.findByRole('heading', { name: 'Settings', level: 1 })
+    await user.click(screen.getByRole('link', { name: 'Personal settings' }))
+    await screen.findByRole('heading', { name: 'Personal settings', level: 1 })
     // Not even for a moment: screen readers announce an alert as soon as it appears.
     const alerts: string[] = []
     // Records alerts that were added, even if removed again before the observer ran: a

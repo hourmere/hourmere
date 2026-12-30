@@ -42,8 +42,8 @@
     "not_null public.departure_handoff_recipients.organization_id": "NOT NULL",
     "not_null public.departure_handoff_recipients.recipient_key": "NOT NULL",
     "not_null public.departure_handoff_recipients.source_booking_id": "NOT NULL",
-    "trigger public.departure_booking_handoffs.departure_booking_handoffs_guard": "CREATE TRIGGER departure_booking_handoffs_guard BEFORE INSERT OR DELETE OR UPDATE ON public.departure_booking_handoffs FOR EACH ROW EXECUTE FUNCTION guard_departure_booking_handoff() -- function SET search_path=pg_catalog, pg_temp md5 50b1d1adb3846cf6a04c8e38f0d9bed9",
-    "trigger public.departure_handoff_offers.departure_handoff_offers_immutable": "CREATE TRIGGER departure_handoff_offers_immutable BEFORE UPDATE ON public.departure_handoff_offers FOR EACH ROW EXECUTE FUNCTION guard_departure_handoff_offer() -- function SET search_path=pg_catalog, pg_temp md5 a49cf77bdbf05c5aacbca7debaa1aab1",
+    "trigger public.departure_booking_handoffs.departure_booking_handoffs_guard": "CREATE TRIGGER departure_booking_handoffs_guard BEFORE INSERT OR DELETE OR UPDATE ON public.departure_booking_handoffs FOR EACH ROW EXECUTE FUNCTION guard_departure_booking_handoff() -- function SET search_path=pg_catalog, pg_temp md5 ee4448fc6a76330418412cca42674ca0",
+    "trigger public.departure_handoff_offers.departure_handoff_offers_immutable": "CREATE TRIGGER departure_handoff_offers_immutable BEFORE UPDATE ON public.departure_handoff_offers FOR EACH ROW EXECUTE FUNCTION guard_departure_handoff_offer() -- function SET search_path=pg_catalog, pg_temp md5 9047c1e7e73173f755b3cba363e8ed8f",
     "trigger public.departure_handoff_recipients.departure_handoff_recipients_immutable": "CREATE TRIGGER departure_handoff_recipients_immutable BEFORE UPDATE ON public.departure_handoff_recipients FOR EACH ROW EXECUTE FUNCTION guard_departure_handoff_recipient() -- function SET search_path=pg_catalog, pg_temp md5 b123ac4b337f3b7bef36192ed9de0445"
   }
 }

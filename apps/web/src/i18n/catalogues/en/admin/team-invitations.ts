@@ -37,7 +37,6 @@ export const teamInvitations = {
   'The invitation request could not be queued. Try again later.':
     'The invitation request could not be queued. Try again later.',
   'Invite member': 'Invite member',
-  'Invitations always use the member role.': 'Invitations always use the member role.',
   'Invitation queued for delivery.': 'Invitation queued for delivery.',
   'Queueing invitation…': 'Queueing invitation…',
   'Waiting to send': 'Waiting to send',
@@ -62,8 +61,6 @@ export const teamInvitations = {
   'Invitation requests are temporarily limited. Try again later.':
     'Invitation requests are temporarily limited. Try again later.',
   'Try again in {0} seconds.': 'Try again in {0} seconds.',
-  'On a restricted instance, an invitation permits sign-up only when the inviter is the instance’s earliest user or has a currently allowed email domain. The recipient must verify this exact address and accept the invitation separately to join.':
-    'On a restricted instance, an invitation permits sign-up only when the inviter is the instance’s earliest user or has a currently allowed email domain. The recipient must verify this exact address and accept the invitation separately to join.',
   'Join team': 'Join team',
   'Go to team': 'Go to team',
   'Invited email': 'Invited email',
@@ -71,8 +68,6 @@ export const teamInvitations = {
   'If you cannot sign in with the invited email, ask the team owner to check the invitation or contact this instance’s administrator about registration access.':
     'If you cannot sign in with the invited email, ask the team owner to check the invitation or contact this instance’s administrator about registration access.',
   'Pending invitations': 'Pending invitations',
-  'Mail server acceptance does not confirm receipt in the inbox.':
-    'Mail server acceptance does not confirm receipt in the inbox.',
   'Loading pending invitations…': 'Loading pending invitations…',
   'Could not load pending invitations.': 'Could not load pending invitations.',
   'You do not have permission to view pending invitations.':
@@ -99,8 +94,8 @@ export const teamInvitations = {
     'This invitation is no longer valid because the person who sent it has left the team. Ask the team for a new invitation.',
   'Accept invitation': 'Accept invitation',
   'Checking invitation…': 'Checking invitation…',
-  'This invitation is unavailable. Ask a team owner or admin to open Settings → Team members, check Pending invitations, and resend it. If it expired, select Expired and send a new invitation.':
-    'This invitation is unavailable. Ask a team owner or admin to open Settings → Team members, check Pending invitations, and resend it. If it expired, select Expired and send a new invitation.',
+  'This invitation is unavailable. Ask a team owner or admin to open Team members, check Pending invitations, and resend it. If it expired, select Expired and send a new invitation.':
+    'This invitation is unavailable. Ask a team owner or admin to open Team members, check Pending invitations, and resend it. If it expired, select Expired and send a new invitation.',
   'Use the exact email address that received this invitation. Change accounts if you signed in with another address.':
     'Use the exact email address that received this invitation. Change accounts if you signed in with another address.',
   'Confirm your email address by signing in with an email link, then return to this invitation.':
@@ -117,4 +112,12 @@ export const teamInvitations = {
   'Check invitation status': 'Check invitation status',
   'Could not confirm acceptance. Check the invitation status before trying again.':
     'Could not confirm acceptance. Check the invitation status before trying again.',
+  // Shorter help text
+  'People you invite join as members. They can be made an admin later.':
+    'People you invite join as members. They can be made an admin later.',
+  'They must sign in with this email address and select “Join team” to join. If they don’t have an account yet, whether they can sign up depends on this instance’s registration settings.':
+    'They must sign in with this email address and select “Join team” to join. If they don’t have an account yet, whether they can sign up depends on this instance’s registration settings.',
+  'Pending invitations don’t count as members. No email? Ask them to check their spam folder, or resend it.':
+    'Pending invitations don’t count as members. No email? Ask them to check their spam folder, or resend it.',
+  'Team created. Next, invite your members.': 'Team created. Next, invite your members.',
 } as const

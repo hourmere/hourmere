@@ -12,7 +12,7 @@ import { App } from '../../App.tsx'
 import type { Booking } from '../../api/resources.ts'
 import { AppShell, BookingsPage, RequireSession, SessionLayout } from '../../lazy-pages.tsx'
 import { fakeApi, json, later, profile, type Routes, signedIn } from '../../test/fake-api.tsx'
-import { booking } from '../../test/fixtures.ts'
+import { booking, EVENT_TYPE_ID, eventType, schedule } from '../../test/fixtures.ts'
 import { slotsAnswer } from '../../test/public-fixtures.ts'
 import { resolveLazy } from '../../test/resolve-lazy.ts'
 
@@ -268,6 +268,9 @@ describe('booking list detail navigation', () => {
 
   it('reflects a detail cancellation in the existing row without reloading the list', async () => {
     const api = server({
+      [`GET /api/v1/event-types/${EVENT_TYPE_ID}`]: () => json(200, eventType()),
+      'GET /api/v1/schedules': () => json(200, { data: [schedule()] }),
+      'GET /api/v1/public/ada/intro-call': () => json(404, { error: 'event_type_not_found' }),
       [`POST /api/v1/bookings/${first.id}/cancel`]: () =>
         json(200, {
           ...first,
@@ -284,6 +287,8 @@ describe('booking list detail navigation', () => {
     await user.click(screen.getByRole('button', { name: 'Cancel booking' }))
     await waitFor(() => expect(within(row).getByText('Cancelled')).toBeTruthy())
     expect(api.to(listRoute)).toHaveLength(1)
+    await waitFor(() => expect(api.to('GET /api/v1/public/ada/intro-call')).toHaveLength(1))
+    expect(screen.queryByRole('button', { name: 'Copy booking link' })).toBeNull()
     await user.click(close())
     expect(within(row).getByText('Cancelled')).toBeTruthy()
   })

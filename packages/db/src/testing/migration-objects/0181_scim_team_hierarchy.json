@@ -54,7 +54,7 @@
     "not_null public.scim_team_mappings.parent_organization_id": "NOT NULL",
     "trigger public.scim_team_mapping_consents.scim_team_mapping_consents_check_scope": "CREATE TRIGGER scim_team_mapping_consents_check_scope BEFORE INSERT OR UPDATE ON public.scim_team_mapping_consents FOR EACH ROW EXECUTE FUNCTION scim_check_team_mapping_consent() -- function SET search_path=public, pg_catalog md5 3c4c002e77f82a1e3be2b3b3f5b02c5d",
     "trigger public.scim_team_mapping_intents.scim_team_mapping_intents_freeze": "CREATE TRIGGER scim_team_mapping_intents_freeze BEFORE UPDATE ON public.scim_team_mapping_intents FOR EACH ROW EXECUTE FUNCTION scim_freeze_team_mapping_intent() -- function SET search_path=public, pg_catalog md5 8978db764020a91c7fa2cb4676e523c3",
-    "trigger public.scim_team_mappings.scim_team_mappings_guard": "CREATE TRIGGER scim_team_mappings_guard BEFORE INSERT OR DELETE OR UPDATE ON public.scim_team_mappings FOR EACH ROW EXECUTE FUNCTION scim_guard_team_mapping() -- function SET search_path=public, pg_catalog md5 a2acc530732aaa905b18d10a69fa12b5",
+    "trigger public.scim_team_mappings.scim_team_mappings_guard": "CREATE TRIGGER scim_team_mappings_guard BEFORE INSERT OR DELETE OR UPDATE ON public.scim_team_mappings FOR EACH ROW EXECUTE FUNCTION scim_guard_team_mapping() -- function SET search_path=public, pg_catalog md5 9dfa1fa00852d85c8feb169b33cda48a",
     "trigger public.scim_team_mappings.scim_team_mappings_sync_link": "CREATE TRIGGER scim_team_mappings_sync_link AFTER INSERT OR UPDATE OF retired_at ON public.scim_team_mappings FOR EACH ROW EXECUTE FUNCTION scim_sync_team_link() -- function SET search_path=public, pg_catalog md5 49522b3151ac8c91fd3c07d6d1710149"
   }
 }

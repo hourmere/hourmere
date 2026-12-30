@@ -47,7 +47,9 @@ describe('separate conference accounts page', () => {
           json(200, { ...list([], zoomEnabled), zoomMeetingsEnabled }),
       })
       renderApp('/app/conferences')
-      await screen.findByText('No Zoom accounts connected.')
+      await screen.findByText(
+        zoomEnabled ? 'No Zoom accounts connected.' : /You can’t connect Zoom here right now\./,
+      )
       if (locale === 'zh-CN') await selectAdminLanguage(user, locale)
       const identityText =
         locale === 'en'
@@ -149,10 +151,15 @@ describe('separate conference accounts page', () => {
         json(200, { ...list([], false), pendingAttempts: 1 }),
     })
     renderApp('/app/conferences?zoom=synthetic-private-provider-message')
-    const notice = await screen.findByText('Zoom connections are not configured on this instance.')
+    const notice = await screen.findByText(/You can’t connect Zoom here right now\./)
     expect(notice.classList.contains('alert-info')).toBe(true)
     expect(screen.queryByRole('button', { name: 'Connect Zoom' })).toBeNull()
-    expect(screen.getByText('No Zoom accounts connected.').closest('.empty')).not.toBeNull()
+    // One sentence says it; a setup link remains for whoever runs the server.
+    expect(within(notice).getByRole('link').getAttribute('href')).toBe(
+      'https://hourmere.com/docs/zoom-connections#configure-an-optional-confidential-client',
+    )
+    expect(screen.queryByText('No Zoom accounts connected.')).toBeNull()
+    expect(screen.queryByText(/administrator|not configured/i)).toBeNull()
     expect(screen.getByText(/authorization attempt is pending/)).toBeDefined()
     expect(screen.queryByText(/Connect up to five Zoom identities/)).toBeNull()
     expect(screen.queryByText(/New automatic Zoom authorization is disabled/)).toBeNull()

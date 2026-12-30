@@ -4,16 +4,20 @@ description: Run Hourmere yourself and connect booking clients through REST or M
 ---
 
 Hourmere is in early development. These guides describe the current source tree; there is
-no stable release yet; the open-source release is planned for **2026-11-30**. Hourmere Cloud
+no stable release yet, and no release date has been set. Hourmere Cloud
 is an [invitation-only preview](/#faq) with sign-ups closed.
 The website at hourmere.com is separate from your Hourmere instance.
 
+- [Cloud plans](/docs/cloud-plans) covers space limits and how to check which
+  features are available. [云端套餐与空间权益](/docs/cloud-plans#简体中文)
 - [Self-host with Docker Compose](/docs/self-hosting): install, configure email and a proxy,
   split workers, back up and upgrade.
 - [Cal.com / cal.diy import](/docs/calcom-import): preview and apply local-only busy records,
   inspect limits and overlaps, and recover an incomplete selection.
 - [Install the app](/docs/install-app): add Hourmere to your home screen and understand
   its offline notice and privacy boundaries.
+- [Delete an account or team](/docs/account-deletion) covers ownership, export, deadlines
+  and recovery. [删除账户或团队](/docs/account-deletion#中文操作指南)。
 - [Configuration reference](/docs/configuration): environment variables and Compose behavior.
 - [Troubleshooting](/docs/troubleshooting): email delivery, workers, HTTPS, DNS and database
   startup failures.
@@ -43,6 +47,8 @@ The website at hourmere.com is separate from your Hourmere instance.
   booked, from the admin, REST, MCP or CLI.
 - [Share available times in email](/docs/open-time-snippets) covers picking times in the
   dashboard, pasting direct booking links, and generating snippets through REST, MCP or CLI.
+- [Custom booking domains](/docs/custom-domain-setup) explains how to connect a subdomain
+  and check DNS on enabled installations. [自定义预约域名](/docs/custom-domain-setup#简体中文)
 - [REST quickstart](/docs/rest): create an API key and find, book and manage a time slot.
 - [CSV booking export](/docs/booking-export): download a bounded date range for reporting,
   with personal-owner and team-administrator permissions.
@@ -152,6 +158,11 @@ configuration remain unavailable in the editor, as described below.
 
 ## Review bookings
 
+**Bookings** lists meetings you host in the current space. In a team space, owners and
+admins can select **View all team bookings** to open the separate team list.
+
+中文：**预约** 只显示你在当前空间主持的会议。团队所有者和管理员可选择 **查看团队所有预约** 打开团队列表。
+
 Choose **Upcoming**, **Past** or **Cancelled**. Upcoming includes meetings still in
 progress (their end is after the time the view opened), in ascending start order. Past
 uses end times at or before that instant, newest start first. These two time views also
@@ -226,6 +237,8 @@ or **Cancel booking** in its detail. A direct move checks available times and cr
 replacement booking; the original becomes cancelled. A request instead leaves the original
 time booked while the invitee decides; see [requests and expiry](/docs/request-reschedule).
 Cancellation accepts an optional reason and sends the usual cancellation notifications.
+It frees the time (or just the group seat). The invitee needs to book again. If the event
+still has a shareable public page, use **Copy booking link** to send them its address.
 These actions are unavailable for imported read-only records and after the meeting starts.
 Host moves and cancellations bypass invitee [change deadlines](/docs/change-deadlines),
 but requests cannot be sent after the effective invitee reschedule deadline.
@@ -236,7 +249,9 @@ Team owners/admins use the team view's limited actions; team administration alon
 not grant host rescheduling or reschedule-request authority through REST, MCP or CLI.
 
 中文：主持人可在未来且已确认的预约详情中直接改期、请求受邀人另选时间或取消预约。
-直接改期会创建替代预约；改期请求在受邀人回答前保留原时段。缺席标记是开始后的私人管理记录，
+直接改期会创建替代预约，改期请求在受邀人回答前保留原时段。取消会释放时段或团体席位，
+不会自动改期。受邀人需重新预约。如果活动仍有可分享的公开页面，可选择 **复制预约链接** 发给受邀人。
+缺席标记是开始后的私人管理记录，
 不会发送邮件，也不会取消预约。导入记录仍需在原系统管理。
 
 ### Hand off a departed host's booking
@@ -334,18 +349,18 @@ preview.
   scheduling. Email requires working SMTP and a worker, and terminal poll history stays
   until the poll, its linked booking or the space is deleted.
   中文：会议投票最多提供 20 个候选时段和 40 个投票名额。投票不预留时段，不自动选出时间，也不支持团体名额、付费结账或一次性预约链接。投票人页面保留最初选定的时间。投票邮件依赖 SMTP 和后台工作进程。已结束的投票记录会保留，直至删除投票、关联预约或所属空间。
-- CalDAV (including iCloud, Fastmail and Nextcloud) is not available to connect yet.
-  The [design and internal connection foundation](https://github.com/hourmere/hourmere/blob/main/docs/caldav.md)
-  includes internal busy-time sync and conditional booking writes, with no production
-  worker registration or UI/API/MCP/CLI access. Real-account acceptance
-  is still pending; see the [operator note](/docs/self-hosting#caldav-foundation).
+- [CalDAV](/docs/caldav#known-limitations) connections for iCloud, Nextcloud, Fastmail and
+  other HTTPS servers need `CALENDAR_ENCRYPTION_KEY` and a worker. Only the owner can
+  connect an account in a browser session. Fastmail has not been tested with a real
+  account; see the [operator note](/docs/self-hosting#caldav).
 - Paid bookings support Stripe Checkout, automatic refunds and read-only reconciliation
   in Stripe test mode after operator opt-in. [Paid bookings](/docs/payments).
 - [Requests to choose another time](/docs/request-reschedule) retain the original booking
   until it is moved or cancelled. Expiry keeps it confirmed; imported and group-seat
   bookings do not support requests.
-- [Branding settings](/docs/branding) store a logo and primary colour per space; public
-  booking pages and emails do not apply them yet.
+- [Branding settings](/docs/branding) apply the owning space’s logo and colours to
+  booking pages, embeds and HTML booking emails. Only eligible Cloud Pro and Team
+  spaces hide the booking footer credit.
 - [CSV exports](/docs/booking-export) require a range of at most 366 elapsed days and
   permit one active export per organization. Each process also permits one export per
   user and two exports total by default (`export_user_in_progress` / `export_busy`);
@@ -397,8 +412,8 @@ preview.
   and booking rules; per-length overrides are unavailable. Web rescheduling keeps the
   original length; changing it requires REST, MCP or CLI.
 - [Calendar RSVP replies](/docs/notifications#email-headers-mime-and-replies)
-  are not processed; declining in a calendar does not cancel an Hourmere booking. Use
-  Hourmere's cancellation action; operators must [handle replies manually](/docs/self-hosting#handle-calendar-replies).
+  are off by default. Even when a host can see a reply, declining in a calendar does not cancel an Hourmere booking.
+  Use Hourmere's cancellation action. Operators should [monitor the organizer mailbox](/docs/self-hosting#handle-calendar-replies).
 - [Follow-ups](/docs/reminders-and-follow-ups) use the scheduled end regardless of
   attendance. Invitees cannot stop them after the meeting starts; cancel in Hourmere
   before the start. Mail limits can permanently suppress a message.

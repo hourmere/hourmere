@@ -10,6 +10,11 @@ import {
   selectDurationMinutes,
 } from './availability.ts'
 import {
+  assertBookingTarget,
+  readBookingReplay,
+  validateBookingBinding,
+} from './booking-binding.ts'
+import {
   type BookingOrigin,
   type BookingStatus,
   type CreateBookingInput,
@@ -29,6 +34,7 @@ import {
 } from './conferences.ts'
 import type { BookingNotifier, PublicContext } from './context.ts'
 import { DomainError } from './errors.ts'
+import { publicEventAdmission } from './event-admission.ts'
 import { lockOrganization } from './hosts.ts'
 import { engineValidation, isConstraintViolation, jsonb, SQLSTATE, timestamp } from './internal.ts'
 import { createNotificationSnapshot } from './notification-settings.ts'
@@ -151,6 +157,8 @@ export function createPublicBookingSeries(
   return createBookingSeries(ctx, input, options, (db, lock) =>
     findPublicEventType(db, input.handle, input.slug, {
       ...lock,
+      organizationId: ctx.bookingBinding?.organizationId,
+      deferAdmission: true,
       scimResourcesEnabled: ctx.scimResourcesEnabled,
     }),
   )
@@ -164,6 +172,8 @@ export function createPublicTeamBookingSeries(
   return createBookingSeries(ctx, input, options, (db, lock) =>
     findPublicTeamEventType(db, input.handle, input.slug, {
       ...lock,
+      organizationId: ctx.bookingBinding?.organizationId,
+      deferAdmission: true,
       scimResourcesEnabled: ctx.scimResourcesEnabled,
     }),
   )
@@ -177,6 +187,7 @@ async function createBookingSeries(
 ): Promise<CreateBookingSeriesResult> {
   const enabled = recurringBookingAdmissionEnabled(options)
   const event = await resolve(ctx.db)
+  assertBookingTarget(ctx, event)
   if (!event) throw enabled ? eventTypeNotFound() : recurrenceNotSupported()
   const origin = options.origin ?? BOOKING_PAGE
   const identity = origin.oauthConsentId
@@ -190,15 +201,19 @@ async function createBookingSeries(
 
   // All receipt reads follow public event authorization. A later retry also needs to
   // pass that check again, including after a uniqueness conflict across host pools.
-  const authorizedReplay = async () => {
-    const current = await resolve(ctx.db)
-    if (!current || current.id !== event.id || current.organizationId !== event.organizationId)
-      throw eventTypeNotFound()
-    return findReplay(ctx.db, request.scope)
-  }
-  const replay = await findReplay(ctx.db, request.scope, enabled)
+  const authorizedReplay = () =>
+    readBookingReplay(ctx, event, async (db) => {
+      const current = await resolve(db)
+      assertBookingTarget(ctx, current)
+      if (!current || current.id !== event.id || current.organizationId !== event.organizationId)
+        throw eventTypeNotFound()
+      return findReplay(db, request.scope)
+    })
+  const replay = await readBookingReplay(ctx, event, (db) => findReplay(db, request.scope, enabled))
   if (replay) return replay
   if (!enabled || input.waitlistToken !== undefined) throw recurrenceNotSupported()
+  if (!(await publicEventAdmission(ctx.db, event, false, 'booking.recurring')))
+    throw recurrenceNotSupported()
   if (!actorDigest) {
     console.error('Series admission requires a trusted actor digest')
     throw seriesCheckUnavailable()
@@ -226,11 +241,14 @@ async function createBookingSeries(
       await lockOrganization(trx, event.organizationId)
       await lockHosts(trx, event.hostUserIds)
       const current = await resolve(trx, { lock: true })
+      await validateBookingBinding(ctx, trx, current)
       if (!current || current.id !== event.id || current.organizationId !== event.organizationId)
         throw eventTypeNotFound()
 
       const committed = await findReplay(trx, request.scope)
       if (committed) return committed
+      if (!(await publicEventAdmission(trx, current, true, 'booking.recurring')))
+        throw recurrenceNotSupported()
       const lockedRetryAfter = await admissionRetryAfter(trx, current, actorDigest)
       if (lockedRetryAfter !== undefined) throw new BookingSeriesRateLimitError(lockedRetryAfter)
 

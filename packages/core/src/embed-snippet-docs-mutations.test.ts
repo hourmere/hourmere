@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { describe, expect, it } from 'vitest'
+import { bookingOrigin } from './booking-origin.ts'
 import { embedOrigin, publicBookingPath } from './embed.ts'
 import { embedSnippet } from './embed-snippet.ts'
 
@@ -13,12 +14,14 @@ const docs = readFileSync(
 /** Run isolated source copies so parallel tests never see a modified production file. */
 function copy(code: string): typeof embedSnippet {
   const compiled = stripTypeScriptTypes(code)
-    .replace(/^import .*$/m, '')
+    .replace(/^import .*$/gm, '')
     .replace('export function embedSnippet', 'function embedSnippet')
-  return new Function('embedOrigin', 'publicBookingPath', `${compiled}; return embedSnippet`)(
-    embedOrigin,
-    publicBookingPath,
-  ) as typeof embedSnippet
+  return new Function(
+    'bookingOrigin',
+    'embedOrigin',
+    'publicBookingPath',
+    `${compiled}; return embedSnippet`,
+  )(bookingOrigin, embedOrigin, publicBookingPath) as typeof embedSnippet
 }
 
 function assertDocumentedDefaults(generate: typeof embedSnippet) {

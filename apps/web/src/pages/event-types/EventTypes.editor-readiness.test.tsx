@@ -218,11 +218,6 @@ describe('saved event type readiness in the editor', () => {
     expect(within(readiness()).getByText('Working hours are missing.')).toBeDefined()
     expect(screen.getByText('Saved.')).toBeDefined()
     expect(readiness().querySelector('.badge-success')).toBeNull()
-    expect(
-      within(readiness()).getByText(
-        'These checks describe your saved event type. Available times are confirmed when someone books.',
-      ),
-    ).toBeDefined()
     expect(api.to(PATCH_ROUTE)[0]?.body).toHaveProperty('title', 'Submitted title')
   })
 
@@ -241,13 +236,6 @@ describe('saved event type readiness in the editor', () => {
       })
       const passed = language === 'en' ? 'Configuration checks passed' : '配置检查通过'
       await within(region).findByText(passed)
-      expect(
-        within(region).getByText(
-          language === 'en'
-            ? 'These checks describe your saved event type. Available times are confirmed when someone books.'
-            : '这些检查对应你已保存的活动类型。实际可约时间将在预约时确认。',
-        ),
-      ).toBeDefined()
       const input = screen.getByLabelText<HTMLInputElement>(language === 'en' ? 'Title' : '标题', {
         exact: true,
       })
@@ -786,6 +774,56 @@ describe('saved event type readiness in the editor', () => {
     },
   )
 
+  it.each([
+    { roundRobinActive: false, role: 'owner', shown: true },
+    { roundRobinActive: true, role: 'owner', shown: false },
+    { roundRobinActive: false, role: 'member', shown: false },
+  ] as const)(
+    'offers the next round-robin step to people who can take it (active $roundRobinActive, $role)',
+    async ({ roundRobinActive, role, shown }) => {
+      server(
+        eventType({
+          organizationId: TEAM.organization.id,
+          ownerUserId: null,
+          schedulingType: 'round_robin',
+          roundRobinActive,
+        }),
+        {
+          'GET /api/auth/organization/get-active-member': () =>
+            json(200, { organizationId: TEAM.organization.id, userId: ME.user.id, role }),
+        },
+        TEAM,
+      )
+      await open()
+      const activation = await screen.findByRole('region', { name: 'Round-robin activation' })
+      await within(activation).findByText(roundRobinActive ? 'Active' : 'Needs activation')
+      if (role === 'member')
+        await within(activation).findByText(
+          'Only team owners and admins can change host assignments.',
+        )
+      else await screen.findByLabelText('Scheduling')
+      const next = 'After you save the hosts, use the button below to open bookings.'
+      expect(within(activation).queryAllByText(next)).toHaveLength(shown ? 1 : 0)
+      expect(
+        within(activation).queryAllByRole('button', { name: 'Activate round robin' }),
+      ).toHaveLength(shown ? 1 : 0)
+    },
+  )
+
+  it('mentions unsaved changes beside the booking link only while there are some', async () => {
+    const user = userEvent.setup()
+    server()
+    await open()
+    const share = screen.getByRole('region', { name: 'View and share' })
+    await within(share).findByRole('link', { name: /View booking page/ })
+    const note = 'This booking link uses the saved version. Unsaved changes are not included.'
+    expect(within(share).queryByText(note)).toBeNull()
+    await user.type(title(), ' draft')
+    expect(within(share).getByText(note)).toBeDefined()
+    await user.type(title(), '{Backspace}'.repeat(6))
+    expect(within(share).queryByText(note)).toBeNull()
+  })
+
   it('does not describe a failed role check as denied round-robin management', async () => {
     server(
       eventType({
@@ -984,8 +1022,8 @@ describe('saved event type readiness in the editor', () => {
       const hint = document.getElementById('slug-hint') as HTMLElement
       expect(hint.textContent).toBe(
         language === 'en'
-          ? 'Lowercase letters, digits and hyphens. You can change this link.'
-          : '使用小写字母、数字和连字符。你可以修改此链接。',
+          ? 'Use only lowercase letters, digits and hyphens.'
+          : '只能用小写字母、数字和连字符。',
       )
       expect(hint.contains(preview)).toBe(false)
       expect(

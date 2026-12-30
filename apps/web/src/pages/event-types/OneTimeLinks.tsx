@@ -3,18 +3,22 @@ import {
   ONE_TIME_LINK_PREFILL_NAME_MAX,
 } from '@hourmere/core/one-time-links'
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { api, type Schemas, unwrap } from '../../api/client.ts'
-import { isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
+import { ENTITLEMENT_DENIED, isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
 import type { EventType } from '../../api/resources.ts'
 import { ConfirmAction } from '../../components/ConfirmAction.tsx'
 import { CopyButton } from '../../components/CopyButton.tsx'
 import { Field } from '../../components/forms.tsx'
+import { EntitlementHint, useEntitlementDenied } from '../../EntitlementHint.tsx'
 import { useLoad, useMounted } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { MessageKey } from '../../i18n/translate.ts'
 import { randomHex } from '../../random.ts'
 import { useMe, useSession } from '../../session.tsx'
+import { useTeamManagementAccess } from '../../team-management.tsx'
+import { teamPageAllows } from '../../team-page-permissions.ts'
 import { dateTimeFormatter } from '../../time-preferences.ts'
 import { ONE_TIME_LINK_EXPIRIES } from './one-time-link-options.ts'
 
@@ -59,6 +63,7 @@ export function oneTimeLinkError(error: unknown): MessageKey {
       return 'This request already created a link, but its URL cannot be retrieved. Review the list and revoke it if needed, then start a new request.'
     if (error.code === 'invalid_one_time_link' || error.code === 'invalid_request')
       return 'Check the expiry and invitee details, then try again.'
+    if (error.status === 403 && error.code === 'entitlement_denied') return ENTITLEMENT_DENIED
     if (error.status === 403) return 'One-time links are unavailable with your current permissions.'
   }
   return 'Could not update one-time links. Try again.'
@@ -72,7 +77,7 @@ export function OneTimeLinks({ event, disabled }: { event: EventType; disabled: 
   const heading = useId()
   const content = useId()
   return (
-    <section className="panel" aria-labelledby={heading}>
+    <section id="one-time-links" tabIndex={-1} className="panel" aria-labelledby={heading}>
       <h2 id={heading}>{t('One-time links')}</h2>
       <p>
         {t(
@@ -113,6 +118,16 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
   const { clock } = useAdminTimePreferences()
   const me = useMe()
   const { confirmReload } = useSession()
+  const access = useTeamManagementAccess()
+  const memberLimited =
+    !me.organization.personal &&
+    access.status === 'ready' &&
+    access.roles !== null &&
+    !teamPageAllows(me, 'one_time_links.create', access.role !== null)
+  const keys = memberLimited
+    ? (['booking.oneTimeLinks', 'links.active', 'links.activePerMember'] as const)
+    : (['booking.oneTimeLinks', 'links.active'] as const)
+  const denied = useEntitlementDenied(keys)
   const [organizationId] = useState(me.organization.id)
   const headers = { 'X-Expected-Organization-Id': organizationId }
   const mounted = useMounted()
@@ -146,6 +161,7 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
   const [unrecoverable, setUnrecoverable] = useState(false)
   const [error, setError] = useState<MessageKey | null>(null)
   const [status, setStatus] = useState<MessageKey | null>(null)
+  const formId = useId()
   const createButton = useRef<HTMLButtonElement>(null)
   const listHeading = useRef<HTMLHeadingElement>(null)
   const attempt = useRef<{
@@ -178,7 +194,7 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
 
   async function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (busy || contextChanged) return
+    if (busy || contextChanged || denied) return
     setError(null)
     setStatus(null)
     if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
@@ -285,8 +301,22 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
           {t('Reload')}
         </button>
       )}
-      <form className="one-time-link-form" onSubmit={create} noValidate>
-        <fieldset disabled={busy || contextChanged}>
+      <EntitlementHint keys={keys} />
+      {/* Keep the link controls in More settings but give them a separate form owner.
+          Enter must create a link without also submitting the surrounding event editor. */}
+      {createPortal(
+        <form
+          id={formId}
+          noValidate
+          onSubmit={(e) => {
+            e.stopPropagation()
+            void create(e)
+          }}
+        />,
+        document.body,
+      )}
+      <div className="one-time-link-form">
+        <fieldset disabled={busy || contextChanged || denied}>
           <legend>{t('Create a one-time link')}</legend>
           <Field
             id="one-time-expiry"
@@ -295,7 +325,12 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
             hint={t('A day is exactly 24 hours, including daylight-saving changes.')}
           >
             {(props) => (
-              <select {...props} value={expiry} onChange={(e) => setExpiry(e.target.value)}>
+              <select
+                {...props}
+                form={formId}
+                value={expiry}
+                onChange={(e) => setExpiry(e.target.value)}
+              >
                 {ONE_TIME_LINK_EXPIRIES.map((option) => (
                   <option key={option.value} value={option.value}>
                     {t(option.label)}
@@ -309,6 +344,7 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
               {(props) => (
                 <input
                   {...props}
+                  form={formId}
                   value={name}
                   maxLength={ONE_TIME_LINK_PREFILL_NAME_MAX}
                   autoComplete="off"
@@ -320,6 +356,7 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
               {(props) => (
                 <input
                   {...props}
+                  form={formId}
                   type="email"
                   value={email}
                   maxLength={ONE_TIME_LINK_PREFILL_EMAIL_MAX}
@@ -334,6 +371,7 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
           </p>
           <button
             ref={createButton}
+            form={formId}
             type="submit"
             className="button button-primary"
             disabled={!event.isActive || unrecoverable}
@@ -344,7 +382,7 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
             <p>{t('Enable and save this event type before creating a one-time link.')}</p>
           )}
         </fieldset>
-      </form>
+      </div>
       {error && (
         <p className="alert alert-error" role="alert">
           {t(error)}
@@ -383,7 +421,7 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
           </button>
         </div>
       )}
-      {links.status === 'ready' && visible.length === 0 && (
+      {links.status === 'ready' && visible.length === 0 && !denied && (
         <p className="empty">
           {t('No one-time links yet. Create one above to share this event privately.')}
         </p>
@@ -464,6 +502,8 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
           url={createdUrl}
           onDone={() => {
             setCreatedUrl(null)
+            const group = createButton.current?.closest('details')
+            if (group) group.open = true
             createButton.current?.focus()
           }}
         />
@@ -493,7 +533,8 @@ function OneTimeLinkCreated({ url, onDone }: { url: string; onDone: () => void }
     if (element && typeof element.close === 'function') element.close()
     onDone()
   }
-  return (
+  // Keep the copy-once URL outside the event form even if More settings closes mid-request.
+  return createPortal(
     <dialog
       ref={dialog}
       className="one-time-link-dialog"
@@ -546,6 +587,7 @@ function OneTimeLinkCreated({ url, onDone }: { url: string; onDone: () => void }
           {t('Close and forget URL')}
         </button>
       </div>
-    </dialog>
+    </dialog>,
+    document.body,
   )
 }

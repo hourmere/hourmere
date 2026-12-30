@@ -2620,6 +2620,22 @@ describe.skipIf(!process.env.DATABASE_URL)('SCIM User creation over HTTP', () =>
   })
   it('lets the earliest owner with a verified address invite', () =>
     verifyInviter(scimUserCreation))
+  it('does not issue team invitations in the name of an owner pending account deletion', async () => {
+    const organization = await team()
+    const owner = organization.people.owner
+    await sql`WITH request AS (
+      INSERT INTO deletion_requests(scope, subject_id, requested_by, requested_at, cancel_before, purge_before)
+      VALUES ('account', ${owner}, ${owner}, now(), now()+interval '672 hours', now()+interval '720 hours')
+      RETURNING generation, scope, subject_id
+    ) INSERT INTO deletion_barriers(scope, subject_id, generation)
+      SELECT scope, subject_id, generation FROM request`.execute(db)
+    const { post } = client(scimUserCreation, organization)
+    const address = `inviter-${unique()}@example.com`
+    expect((await post(user(`inviter-${unique()}`, work(address)))).status).toBe(201)
+    expect(
+      (await written(organization.id)).invitations.find((row) => row.email === address)?.inviterId,
+    ).toBe(organization.people.laterOwner)
+  })
   it('still answers 201 when the queue is down after commit', () =>
     verifyQueueOutage(scimUserCreation))
   it('applies the invitation admission limits', () => verifyLimits(scimUserCreation))

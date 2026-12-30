@@ -1,8 +1,6 @@
 export const analytics = {
   Date: 'Date',
   'Booking activity': 'Booking activity',
-  'Booking actions by the day they were recorded, rather than the meeting date. These counts describe currently retained bookings; deleting data can change history.':
-    'Booking actions by the day they were recorded, rather than the meeting date. These counts describe currently retained bookings; deleting data can change history.',
   'Loading reporting preferences…': 'Loading reporting preferences…',
   'Could not load reporting preferences.': 'Could not load reporting preferences.',
   'Enter a valid start date.': 'Enter a valid start date.',
@@ -20,8 +18,6 @@ export const analytics = {
   'Booking activity is available to personal account owners and team owners or admins. Your current team role does not permit this report.':
     'Booking activity is available to personal account owners and team owners or admins. Your current team role does not permit this report.',
   to: 'to',
-  'Reporting time zone: {0}. Days can have 23 or 25 hours when the clocks change.':
-    'Reporting time zone: {0}. Days can have 23 or 25 hours when the clocks change.',
   'Bookings created': 'Bookings created',
   Reschedules: 'Reschedules',
   Cancellations: 'Cancellations',
@@ -32,4 +28,9 @@ export const analytics = {
   'No booking activity was recorded in this range.':
     'No booking activity was recorded in this range.',
   'Daily booking activity': 'Daily booking activity',
+  // Shorter help text
+  'Counted by the day each action happened, not by the meeting date.':
+    'Counted by the day each action happened, not by the meeting date.',
+  'How these numbers are counted': 'How these numbers are counted',
+  'Reporting time zone: {0}.': 'Reporting time zone: {0}.',
 } as const

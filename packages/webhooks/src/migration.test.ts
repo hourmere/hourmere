@@ -11,6 +11,7 @@ import {
   type TestDatabaseTemplate,
 } from '@hourmere/db/testing'
 import { createFixtures, createTestUser } from '@hourmere/scheduling/testing'
+import { sql } from 'kysely'
 import { expect, it, vi } from 'vitest'
 import { encryptWebhookSecret } from './crypto.ts'
 
@@ -44,7 +45,12 @@ it.skipIf(!serverUrl)(
       owned = await template.clone(undefined, { migrate: false, tag: 'webhook_upgrade' })
       const pool = owned.pool
       const db = createDb(pool)
-      const user = await createTestUser(db)
+      const user = await db.transaction().execute(async (trx) => {
+        // Keep current bootstrap reads local to the historical fixture.
+        await sql`CREATE TEMP TABLE deletion_barriers (scope text, subject_id text, generation uuid)
+          ON COMMIT DROP`.execute(trx)
+        return createTestUser(trx)
+      })
       const key = Buffer.alloc(32, 9).toString('base64')
       // Seed the historical schema directly: current services also write later columns and tables.
       const webhook = { id: randomUUID(), organizationId: user.principal.organization.id }

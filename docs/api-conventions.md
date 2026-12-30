@@ -305,6 +305,35 @@ New values may appear within `/api/v1`; clients must ignore unknown values and f
 to the error code and optional message. The published schema is an open string, not a
 closed enum. The field may be absent, including when talking to older servers.
 
+### Organization entitlements
+
+`GET /api/v1/instance` describes common instance ceilings only. For current members,
+`GET /api/v1/me` includes optional `organization.entitlements`. Read the same object
+directly with `GET /api/v1/organizations/{organizationId}/entitlements`. The ID must
+match the active session or the organization bound to a `read` or `full` key.
+A `bookings` key or a redacted enrollment session gets no entitlement field and cannot
+read the direct endpoint. Both responses use `Cache-Control: private, no-store` and
+`Vary: Cookie, Authorization`.
+
+The object contains only `plan`, boolean `features`, numeric `limits` and the policy
+`revision`. A null plan uses instance settings and has no additional shared
+`api.requestsPerMinute` budget (null). Missing or failed discovery means unknown.
+Refresh when switching spaces and after a 403 `entitlement_denied`. Check actual
+features and limits even if the plan name and revision are unchanged. Permissions
+and resource eligibility still apply.
+
+For booking domain management, check the instance flag `customDomainsEnabled`
+and the organization's `domain.custom` feature. Only verified manager sessions
+may read or change claims, including on instances where API keys can read
+entitlements.
+
+In Cloud, `mail.templates` requires a positive Pro or Team grant and effective
+`workflows` in an approved space. A null Cloud plan never grants templates.
+Create, update and synthetic preview accept custom content only for `["booker"]`.
+Cloud checks delivery separately. Use plain text without links and no subject variables.
+Only `{{booking.start}}` and `{{booking.end}}` are available in the body. Custom
+mail carries unsubscribe and report actions outside the management API.
+
 ### API key scopes
 
 Keys have one immutable scope: `full`, `read` or `bookings`. The web creation form defaults

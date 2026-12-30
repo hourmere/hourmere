@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { EntitlementHint } from '../../EntitlementHint.tsx'
 import { useI18n } from '../../i18n/runtime.tsx'
 import { useMe } from '../../session.tsx'
 import { useTeamManagementAccess } from '../../team-management.tsx'
@@ -80,6 +81,7 @@ export function WebhookIntegration() {
       >
         {t('Webhooks')}
       </button>
+      <EntitlementHint keys={['webhooks', 'webhooks.destinations']} />
       {open && (
         <section id="webhook-settings" className="stack" aria-labelledby="webhook-settings-heading">
           <h3 id="webhook-settings-heading" ref={heading} tabIndex={-1}>

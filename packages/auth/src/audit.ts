@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { runWithTransaction, tryGetCurrentAuthEndpointContext } from '@better-auth/core/context'
 import type { Database } from '@hourmere/db'
 import { writeAuditEvent, writeSsoAuditEvent } from '@hourmere/db/audit'
+import { admission, cloudEnabled } from '@hourmere/db/entitlements'
 import { scimSuspended } from '@hourmere/db/scim-suspension'
 import type { BetterAuthPlugin } from 'better-auth'
 import type { DBTransactionAdapter } from 'better-auth/adapters'
@@ -263,16 +264,25 @@ export function authAuditRecords(
               let before = method === 'create' ? [] : await selectedRows()
               // When resource handlers are enabled, a lifecycle write can revoke keys even
               // for a team whose SCIM connection first appears during this request.
-              const writesKeyBinding =
+              const activatingKey =
                 request.model === 'apikey' &&
-                (method === 'create' ||
-                  (method === 'update' && Object.hasOwn((request.update ?? {}) as Row, 'metadata')))
+                method === 'update' &&
+                (request.update as Row | undefined)?.enabled === true &&
+                cloudEnabled(trx)
+              const writesKeyBinding =
+                activatingKey ||
+                (request.model === 'apikey' &&
+                  (method === 'create' ||
+                    (method === 'update' &&
+                      Object.hasOwn((request.update ?? {}) as Row, 'metadata'))))
               const lockKeyOrganizations =
                 request.model === 'apikey' && (scimResourcesEnabled || writesKeyBinding)
               const proposedKey = lockKeyOrganizations
                 ? ((request.data ?? request.update) as Row | undefined)
                 : undefined
-              const keyTarget = keyOrganization(proposedKey)
+              const keyTarget =
+                keyOrganization(proposedKey) ??
+                (activatingKey ? keyOrganization(before[0]) : undefined)
               const keyOrganizations = new Set<string>()
               if (lockKeyOrganizations) {
                 if (keyTarget) keyOrganizations.add(keyTarget)
@@ -406,6 +416,8 @@ export function authAuditRecords(
                       keyCeiling = facts
                     }
                   }
+                  if (method === 'create' || source !== keyTarget || activatingKey)
+                    await admission(trx, keyTarget)
                 }
               }
               const presented =

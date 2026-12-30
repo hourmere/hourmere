@@ -62,6 +62,8 @@ it('updates every personal settings summary and leaves the values visible when g
     expect(group.open).toBe(false)
   }
 
+  expect(summary('More settings')).toBe('Sections with custom settings: 0')
+  await user.click(disclosure('More settings'))
   await edit('Description and visibility', async (controls) => {
     await user.type(controls.getByLabelText(/^Description/), 'A new description')
     await user.click(controls.getByLabelText('Hide from your booking page'))
@@ -117,6 +119,8 @@ it('updates every personal settings summary and leaves the values visible when g
     })
     await user.click(controls.getByLabelText('Start time'))
   })
+  await user.click(disclosure('More settings'))
+  expect(summary('More settings')).toBe('Sections with custom settings: 5')
   expect(summary('After booking')).toBe('Continue to example.com · 1 URL parameter')
 
   await edit('When people can book', async (controls) => {
@@ -198,7 +202,9 @@ it.each([
     fireEvent.change(secondLabel, { target: { value: other } })
     await user.click(header)
 
-    const basicsSummary = basics.getByText(label, { selector: 'bdi' }).parentElement
+    const basicsSummary = basics.getByText(label, {
+      selector: 'p.event-settings-summary > bdi',
+    }).parentElement
     expect(basicsSummary?.textContent).toBe(`${copy.basicsPrefix}${label}`)
     const locationsSummary = header.querySelector('.event-settings-summary')
     expect(locationsSummary?.textContent).toBe(`${label}${copy.defaultSuffix}${other}`)
@@ -227,6 +233,11 @@ it('summarizes team scheduling and the selected host count as the assignment cha
   renderApp('/app/event-types/new')
   await screen.findByLabelText('标题', { exact: true }, { timeout: 5000 })
   const header = disclosure('主持人')
+  const sections = Array.from(document.querySelectorAll('form.editor > fieldset > .panel'))
+  expect(
+    sections.map((section) => section.querySelector('h2,summary')?.firstChild?.textContent),
+  ).toEqual(['基本信息', '主持人', '何时可预约', '预约表单', '更多设置'])
+  expect(sections[0]?.contains(disclosure('地点选项与视频会议'))).toBe(true)
   expect(summary('主持人')).toBe('单一主持人；已选 1 位主持人')
   await user.click(header)
   const controls = within(header.closest('details') as HTMLDetailsElement)

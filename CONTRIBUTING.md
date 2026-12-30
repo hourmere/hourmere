@@ -333,7 +333,10 @@ The reusable [CI workflow](.github/workflows/ci.yml) runs the first three alongs
 jobs, and the [DCO workflow](.github/workflows/dco.yml) runs `sign-off`. Six `e2e-shard` jobs run the
 complete functional browser suite in parallel; the `e2e` aggregator succeeds only
 when every shard succeeds, including on merge-queue runs. Each shard builds its own
-web and static site and retains the browser-artifact privacy check. The optional
+web and static site and retains the browser-artifact privacy check. On GitHub Actions a failed
+Vitest test and a failed test in the required Playwright shards are retried once. A test that passes only on the retry does
+not fail the job. Vitest lists it under "Flaky Tests" in the job summary and Playwright
+lists it as `flaky` at the end of the shard log. Local runs do not retry. The optional
 [UI checks workflow](.github/workflows/ui-checks.yml) runs on pushes to `main` and manual
 dispatches. To request the audits on a pull request, add the `ui-checks` label. Adding the
 label or pushing new commits while it is present runs the audits when the changed files match
@@ -379,7 +382,8 @@ runs even on cache hits because a browser cache does not preserve runner apt pac
 Playwright installs system packages only when its dry-run check finds packages missing.
 
 可复用 CI 保留原有必需检查名称。功能浏览器测试分为四片并行运行，
-`e2e` 汇总任务仅在所有分片成功时通过，合并队列也执行这些任务。可选的 **UI checks** 工作流在推送到 `main` 或手动触发时运行。
+`e2e` 汇总任务仅在所有分片成功时通过，合并队列也执行这些任务。在 GitHub Actions 上，失败的 Vitest 测试和必需 Playwright 分片中失败的测试会重试一次；
+仅在重试后通过的测试不会使任务失败：Vitest 会把它列在任务摘要的“Flaky Tests”下，Playwright 会在分片日志末尾列为 `flaky`。本地运行不重试。可选的 **UI checks** 工作流在推送到 `main` 或手动触发时运行。
 如需对拉取请求执行检测，请添加 `ui-checks` 标签。添加标签或保留标签并推送新提交时，变更文件须匹配工作流的路径筛选规则。
 未加标签的拉取请求会跳过所有 UI 检测任务。
 布局、axe 严重/致命问题和跨引擎测试回归会使任务失败；视觉检测仍为建议项。
@@ -421,6 +425,14 @@ npx playwright install --with-deps webkit firefox
   node tools/e2e/reports-summary.ts --suite=cross-engine
 )
 ```
+
+Layout, axe and pseudo-layout scans fetch same-origin `/assets/` bundles through Playwright's
+HTTP client so Docker network changes cannot interrupt Chrome's module loading. Each fixture
+reuses only successful immutable bundles. Documents and API calls keep their usual routing.
+
+布局、axe 和伪本地化扫描通过 Playwright 的 HTTP 客户端读取同源 `/assets/` 资源，避免 Docker
+网络变化中断 Chrome 的模块加载。每个夹具只复用成功返回且标记为不可变的资源。文档和 API
+请求仍按原方式处理。
 
 Reports go to ignored `temp/ui-audit-reports/` (override `HOURMERE_UI_REPORT_DIR`). Layout
 and axe summaries include per-page finding counts. The layout matrix retries page preparation

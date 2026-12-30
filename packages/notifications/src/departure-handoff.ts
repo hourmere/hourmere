@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { Db } from '@hourmere/db'
+import { optionalAdmission } from '@hourmere/db/entitlements'
 import { defineJob, type EnqueueOptions } from '@hourmere/jobs'
 import {
   departureHandoffEmail,
@@ -172,6 +173,8 @@ async function claimDelivery(
     if (!deps.mailer.sendWorkflowAttempt) return setState(trx, jobId, 'unavailable')
 
     const { organization_id, source_booking_id, recipient_key } = work.identity
+    if ((await optionalAdmission(trx, organization_id, 'team.handoffs')) === false)
+      return setState(trx, jobId, 'skipped')
     const recipientHash = departureHandoffRecipientHash(source_booking_id, recipient_key)
     const budgets = trx
       .selectFrom('departure_handoff_send_budgets')
@@ -254,7 +257,11 @@ function checkDelivery(
     const work = await lockDelivery(trx, recipientId, jobId)
     if (work?.state !== 'unknown') return false
     const ownsDigest = work.recipient.token_digest === digest
-    const active = ownsDigest && isLive(work, clock(deps))
+    const active =
+      ownsDigest &&
+      isLive(work, clock(deps)) &&
+      (outcome !== undefined ||
+        (await optionalAdmission(trx, work.identity.organization_id, 'team.handoffs')) !== false)
     // A known SMTP result belongs to this historical attempt even when its link
     // was revoked while the exchange was under way.
     const state = outcome ?? (active ? undefined : 'skipped')

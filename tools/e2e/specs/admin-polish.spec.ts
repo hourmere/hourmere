@@ -26,13 +26,18 @@ test('loading navigation pills stay visible and contained at narrow and wide wid
   page,
 }) => {
   await app.auditSignIn(true, 'en-US')
-  const session = Promise.withResolvers<void>()
+  const requested = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
   await page.route('**/api/v1/me', async (route) => {
-    await session.promise
+    requested.resolve()
+    await release.promise
     await route.continue()
   })
   try {
     await page.goto(`${app.url}/app/event-types`)
+    // The lazy route replaces its Suspense skeleton with an identical session skeleton.
+    // Measure only after the session has mounted, while its request is still held.
+    await requested.promise
     const nav = page.locator('.skeleton-nav')
     await expect(nav.locator('.skeleton').first()).toBeVisible()
     for (const colorScheme of ['light', 'dark'] as const) {
@@ -74,7 +79,7 @@ test('loading navigation pills stay visible and contained at narrow and wide wid
       }
     }
   } finally {
-    session.resolve()
+    release.resolve()
   }
   await expect(page.getByRole('heading', { name: 'Event types', exact: true })).toBeVisible()
 })

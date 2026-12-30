@@ -36,6 +36,8 @@ import {
 } from '../../../packages/calendars/src/testing.ts'
 import { createOneTimeBookingLink } from '../../../packages/scheduling/src/one-time-links.ts'
 import { createApp } from './app.ts'
+import { loadConfig } from './config.ts'
+import { entitlementDiscovery } from './entitlement-discovery.ts'
 import { productRoutes } from './server.ts'
 
 const scopes = ['full', 'read', 'bookings'] as const
@@ -80,6 +82,7 @@ const classes = {
     'GET /api/v1/event-types/{id}',
     'GET /api/v1/me',
     'GET /api/v1/profile',
+    'GET /api/v1/booking-link',
     'GET /api/v1/public/{handle}',
     'GET /api/v1/public/-/routing/{handle}/{slug}',
     'GET /api/v1/public/-/routing/teams/{teamSlug}/{slug}',
@@ -142,6 +145,7 @@ const classes = {
     'POST /api/v1/public/teams/{handle}/{slug}/waitlist/resend',
   ],
   other_read: [
+    'GET /api/v1/organizations/{organizationId}/entitlements',
     'GET /api/v1/routing-forms',
     'GET /api/v1/routing-forms/{id}',
     'GET /api/v1/branding',
@@ -213,7 +217,19 @@ const classes = {
     'POST /api/v1/webhooks/{id}/rotate-secret',
     'POST /api/v1/webhooks/{id}/end-secret-grace',
   ],
+  // Account actions and mailbox recovery never accept keys.
   session_only: [
+    'GET /api/v1/account/deletion',
+    'POST /api/v1/account/deletion/challenge',
+    'POST /api/v1/account/deletion',
+    'POST /api/v1/account/deletion/recovery',
+    'POST /api/v1/account/deletion/cancel',
+    'POST /api/v1/account/deletion/status',
+    'GET /api/v1/team/deletion',
+    'POST /api/v1/team/deletion/challenge',
+    'POST /api/v1/team/deletion',
+    'POST /api/v1/team/deletion/cancel',
+    'POST /api/v1/team/deletion/status',
     'POST /api/v1/team/sso/domains',
     'POST /api/v1/team/sso/domains/{domainId}/verify',
     'DELETE /api/v1/team/sso/domains/{domainId}',
@@ -250,7 +266,11 @@ const classes = {
     'POST /api/v1/conference-connections/{id}/refresh',
     'POST /api/v1/conference-connections/zoom/authorize',
     'POST /api/v1/conference-connections/zoom/authorize-meetings',
+    'GET /api/v1/organizations/{organizationId}/booking-domain',
+    'POST /api/v1/organizations/{organizationId}/booking-domain/challenges',
+    'DELETE /api/v1/organizations/{organizationId}/booking-domain',
     'GET /api/v1/instance/embed',
+    'PUT /api/v1/organizations/{organizationId}/embed-origins',
     'GET /api/v1/mcp-oauth/connections',
     'DELETE /api/v1/mcp-oauth/connections/{id}',
     'POST /api/v1/mcp-oauth/consent',
@@ -466,6 +486,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
       app = createApp({
         checkDb: async () => {},
         authHandler: auth.handler,
+        discoverEntitlements: entitlementDiscovery(
+          db,
+          loadConfig({ DATABASE_URL: database.url, BETTER_AUTH_SECRET: secret }),
+          true,
+        ),
         resolveCaller,
         publicUrl,
         routes: productRoutes({
@@ -574,6 +599,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
                 : { token: 'unavailable' }
         expectedStatus = template.endsWith('/recover') ? 202 : 404
       }
+      if (template.endsWith('/entitlements')) path = path.replace('{organizationId}', teamId)
       if (template === '/api/v1/bookings/export.csv') path += `?from=${start}&to=${end}`
       if (template.startsWith('/api/v1/booking-series/')) {
         id = randomUUID()
@@ -584,6 +610,21 @@ describe.skipIf(!process.env.DATABASE_URL)(
         }
       }
       if (kind === 'session_only') {
+        if (
+          template.startsWith('/api/v1/account/deletion') ||
+          template.startsWith('/api/v1/team/deletion')
+        ) {
+          return {
+            method,
+            path,
+            payload,
+            headers,
+            expectedStatus: 404,
+            nativeError: template.startsWith('/api/v1/team/')
+              ? 'team_deletion_disabled'
+              : 'account_deletion_disabled',
+          }
+        }
         if (template === scimSsoBindingPath && method === 'PUT') {
           headers.origin = publicUrl
           headers['X-Expected-Organization-Id'] = teamId
@@ -640,14 +681,16 @@ describe.skipIf(!process.env.DATABASE_URL)(
           .replaceAll('{memberUserId}', owner.user.id)
           .replaceAll('{teamId}', teamId)
           .replaceAll('{organizationId}', teamId)
-        const bulkCancellationOff = template.startsWith('/api/v1/team/bookings/bulk-cancellations/')
-        const error = bulkCancellationOff
+        const featureOff =
+          template.startsWith('/api/v1/team/bookings/bulk-cancellations/') ||
+          template.includes('/booking-domain')
+        const error = featureOff
           ? 'not_found'
           : template === '/api/v1/bookings/{id}/organization'
             ? 'booking_not_found'
             : template === '/api/v1/readiness/self'
               ? 'readiness_access_denied'
-              : template === '/api/v1/instance/embed'
+              : template === '/api/v1/instance/embed' || template.endsWith('/embed-origins')
                 ? 'embed_configuration_access_denied'
                 : template === scimSsoBindingPath ||
                     template === scimClaimRenewalPath ||
@@ -661,7 +704,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
           path,
           payload,
           headers,
-          expectedStatus: bulkCancellationOff || error === 'booking_not_found' ? 404 : 403,
+          expectedStatus: featureOff || error === 'booking_not_found' ? 404 : 403,
           nativeError: error,
           cleanupEvent,
           cleanupSchedule,
@@ -937,6 +980,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
             expectedStatus = 202
           }
         }
+      } else if (template === '/api/v1/booking-link') {
+        path += `?path=/ada/intro&eventTypeId=${mainEvent}&purpose=share`
       } else if (template === '/api/v1/open-time-snippets') {
         payload = { eventTypeId: mainEvent, from: start, to: end }
       } else if (template.startsWith('/api/v1/schedules')) {
@@ -1403,7 +1448,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
         expect(response.headers.get('cache-control')).toBe(
           operation === 'GET /api/v1/public/branding/{organizationId}/logo/{hash}'
             ? 'public, max-age=31536000, immutable'
-            : operation === 'GET /api/v1/instance/embed' ||
+            : operation === 'GET /api/v1/me' ||
+                operation.endsWith('/entitlements') ||
+                operation === 'GET /api/v1/instance/embed' ||
+                operation.endsWith('/embed-origins') ||
+                operation.includes('/booking-domain') ||
                 operation.includes('/provisioning-tokens') ||
                 operation.endsWith(scimSsoBindingPath) ||
                 operation.endsWith(scimClaimRenewalPath) ||

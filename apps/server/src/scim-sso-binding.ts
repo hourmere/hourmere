@@ -6,6 +6,7 @@ import {
 } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
 import { auditActor, writeAuditEvent } from '@hourmere/db/audit'
+import { admission } from '@hourmere/db/entitlements'
 import { checkTeamWriteDeadline } from '@hourmere/db/team-write'
 import { DomainError } from '@hourmere/scheduling'
 import { HTTPException } from 'hono/http-exception'
@@ -161,6 +162,12 @@ async function requireBindingProvider(deps: FreshProofDeps, db: Db, teamId: stri
     .forShare('d')
     .executeTakeFirst()
   if (!domain) throw new DomainError('conflict', 'sso_domain_unverified')
+  await admission(
+    db,
+    teamId,
+    'identity.scim',
+    provider.protocol === 'saml' ? 'identity.saml' : 'identity.oidc',
+  )
   return domain.deadline
 }
 

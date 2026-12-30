@@ -142,7 +142,7 @@ function teamServer(role = 'member', routes: Routes = {}) {
 async function findLeaveTrigger() {
   const trigger = await screen.findByRole('button', { name: 'Leave team' })
   // The review is keyed by role, which can still be loading when the trigger first appears.
-  await within(screen.getByRole('region', { name: 'Account' })).findByText(/^(Owner|Admin|Member)$/)
+  await screen.findByText(/^(Owner|Admin|Member)$/, { selector: 'dd' })
   return trigger
 }
 
@@ -204,7 +204,7 @@ describe('team member leave actions', () => {
       },
       'GET /api/v1/me': () => json(200, left ? ME : TEAM_ME),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     await openLeave(user)
     expect(screen.getByText('Loading departure impact…')).toBeDefined()
     expect(api.to(LEAVE_ROUTE)).toHaveLength(0)
@@ -215,6 +215,8 @@ describe('team member leave actions', () => {
     expect(screen.queryByText('You left the team. Reload to open your personal space.')).toBeNull()
     expect(screen.getByRole('button', { name: 'Cancel' }).hasAttribute('disabled')).toBe(true)
     await user.keyboard('{Escape}')
+    const dialog = screen.getByRole('dialog', { name: 'Review leaving this team' })
+    expect(fireEvent(dialog, new Event('cancel', { cancelable: true }))).toBe(false)
     expect(screen.getByRole('heading', { name: 'Review leaving this team' })).toBeDefined()
     expect(api.to(LEAVE_ROUTE)[0]).toMatchObject({ body: {} })
     expect(api.to(LEAVE_ROUTE)[0]?.headers.get('X-Expected-Organization-Id')).toBe(TEAM_ID)
@@ -248,7 +250,7 @@ describe('team member leave actions', () => {
               ? json(503, { error: 'internal_error' })
               : json(200, ME),
       })
-      renderApp(PATHS.settings)
+      renderApp(PATHS.teamMembers)
       await openLeave(user)
       await user.click(await screen.findByRole('button', { name: 'Leave this team' }))
       await screen.findByText('You left the team. Reload to open your personal space.')
@@ -289,12 +291,14 @@ describe('team member leave actions', () => {
           handling: blockedHandling,
         }),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     await openLeave(user)
     await user.click(await screen.findByRole('button', { name: 'Leave this team' }))
     expect((await screen.findByRole('alert')).textContent).toMatch(/before.*leav|cannot.*leav/i)
-    expect(await screen.findByText(eventType().title)).toBeDefined()
-    expect(screen.getByText('Saved meeting 1')).toBeDefined()
+    const dialog = screen.getByRole('dialog', { name: 'Review leaving this team' })
+    expect(dialog.contains(document.activeElement)).toBe(true)
+    expect(within(dialog).getByText(eventType().title)).toBeDefined()
+    expect(within(dialog).getByText('Saved meeting 1')).toBeDefined()
     expect(screen.getByText('Saved meeting 2')).toBeDefined()
     expect(screen.getByText('Replace or remove yourself as a host before leaving.')).toBeDefined()
     expect(screen.queryByText(/replace or remove this member/i)).toBeNull()
@@ -315,7 +319,7 @@ describe('team member leave actions', () => {
     teamServer('member', {
       [impactRoute(ME.user.id)]: () => json(200, impact([eventType()], [booking()])),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     await openLeave(user)
     await screen.findByText(eventType().title)
     expect(
@@ -343,7 +347,7 @@ describe('team member leave actions', () => {
             handling: blockedHandling,
           }),
       })
-      renderApp(PATHS.settings)
+      renderApp(PATHS.teamMembers)
       await openLeave(user)
       if (response === 'blocked')
         await user.click(await screen.findByRole('button', { name: 'Leave this team' }))
@@ -380,7 +384,7 @@ describe('team member leave actions', () => {
       teamServer(role, {
         [impactRoute(ME.user.id)]: () => json(200, impact([sole, pool, collective])),
       })
-      renderApp(PATHS.settings)
+      renderApp(PATHS.teamMembers)
       await openLeave(user)
       await screen.findByText(collective.title)
       expect(
@@ -420,7 +424,7 @@ describe('team member leave actions', () => {
     const api = teamServer('member', {
       [LEAVE_ROUTE]: () => json(403, { error: 'team_management_access_denied' }),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     await openLeave(user)
     await user.click(await screen.findByRole('button', { name: 'Leave this team' }))
     const alert = await screen.findByRole('alert')
@@ -448,7 +452,7 @@ describe('team member leave actions', () => {
           },
         }),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     await openLeave(user)
     await user.click(await screen.findByRole('button', { name: 'Leave this team' }))
     expect((await screen.findByRole('alert')).textContent).toMatch(/another owner|retain.*owner/i)
@@ -465,7 +469,7 @@ describe('team member leave actions', () => {
           error: status === 403 ? 'team_management_access_denied' : 'internal_error',
         }),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     await openLeave(user)
     await user.click(await screen.findByRole('button', { name: 'Leave this team' }))
     await screen.findByRole('alert')
@@ -486,7 +490,7 @@ describe('team member removal actions', () => {
       [handlingRoute]: () => json(200, handling([source])),
       [detailRoute]: () => detail.response,
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     await openRemoval(user)
     await user.click(await screen.findByRole('button', { name: 'Remove member' }))
     await waitFor(() => expect(api.to(detailRoute)).toHaveLength(1))
@@ -499,7 +503,7 @@ describe('team member removal actions', () => {
         hosts: [{ userId: MEMBER_ID, name: 'Saved host', isCurrentMember: false, timeZone: null }],
       }),
     )
-    const review = screen.getByRole('region', { name: 'Remove team member' })
+    const review = screen.getByRole('dialog', { name: 'Remove team member' })
     expect(
       await within(review).findByRole('button', {
         name: 'Start automatic handoff for this departed member',
@@ -525,7 +529,7 @@ describe('team member removal actions', () => {
       [removalRoute(MEMBER_ID)]: () => json(200, removed()),
       [handlingRoute]: () => json(200, handling(bookings)),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     await openRemoval(user)
     await screen.findByText('Saved meeting 1')
     expectBookingLink(1, true)
@@ -571,7 +575,7 @@ describe('team member removal actions', () => {
             total: wasRemoved ? 3 : 4,
           }),
       })
-      renderApp(PATHS.settings)
+      renderApp(PATHS.teamMembers)
       await openRemoval(user, name)
       await screen.findByText(eventType().title)
       expect(eventManagementLink(eventType().title).getAttribute('href')).toBe(
@@ -583,8 +587,9 @@ describe('team member removal actions', () => {
       expect(api.to(removalRoute(userId))).toHaveLength(0)
       await user.click(screen.getByRole('button', { name: 'Remove member' }))
       await screen.findByText('Member removed. Access was revoked immediately.')
-      await screen.findByRole('heading', { name: 'Handling list' })
-      await screen.findByText('Saved meeting 1')
+      const dialog = screen.getByRole('dialog', { name: 'Remove team member' })
+      await within(dialog).findByRole('heading', { name: 'Handling list', level: 3 })
+      await within(dialog).findByText('Saved meeting 1')
       expect(screen.getByText('Saved meeting 2')).toBeDefined()
       expect(api.to(removalRoute(userId))).toHaveLength(1)
       expect(api.to(removalRoute(userId))[0]?.body).toEqual({ teamId: TEAM_ID })
@@ -608,9 +613,9 @@ describe('team member removal actions', () => {
     'offers removal only for exact permitted roles when the actor is %s',
     async (role, roleLabel) => {
       teamServer(role)
-      renderApp(PATHS.settings)
+      renderApp(PATHS.teamMembers)
       await screen.findByText('Team member', { selector: 'span' })
-      await within(screen.getByRole('region', { name: 'Account' })).findByText(roleLabel)
+      await screen.findByText(roleLabel, { selector: 'dd' })
       expect(screen.queryByRole('button', { name: 'Remove member: Other owner' })).toBeNull()
       expect(screen.queryByRole('button', { name: 'Remove member: Ada' })).toBeNull()
       expect(Boolean(screen.queryByRole('button', { name: 'Remove member: Team admin' }))).toBe(
@@ -627,7 +632,7 @@ describe('team member removal actions', () => {
       'GET /api/auth/organization/list-members': () =>
         json(200, { members: [{ ...ordinaryMember, role: 'member, owner' }], total: 1 }),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     await screen.findByText('Team member', { selector: 'span' })
     await screen.findByRole('link', { name: 'Manage team events' })
     expect(screen.queryByRole('button', { name: 'Remove member: Team member' })).toBeNull()
@@ -638,7 +643,7 @@ describe('team member removal actions', () => {
     const api = teamServer('owner', {
       [removalRoute(ADMIN_ID)]: () => json(403, { error: 'team_management_access_denied' }),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     await openRemoval(user, 'Team admin')
     await user.click(await screen.findByRole('button', { name: 'Remove member' }))
     expect((await screen.findByRole('alert')).textContent).toMatch(/permission|access|no longer/i)
@@ -696,7 +701,7 @@ describe('team member removal actions', () => {
             error: status === 403 ? 'team_management_access_denied' : 'internal_error',
           }),
       })
-      renderApp(PATHS.settings)
+      renderApp(PATHS.teamMembers)
       await openRemoval(user)
       await user.click(await screen.findByRole('button', { name: 'Remove member' }))
       await screen.findByRole('alert')
@@ -713,7 +718,7 @@ describe('team member removal actions', () => {
     const user = userEvent.setup()
     const response = later()
     const api = teamServer('owner', { [removalRoute(MEMBER_ID)]: () => response.response })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     await openRemoval(user)
     await user.click(await screen.findByRole('button', { name: 'Remove member' }))
     await waitFor(() => expect(api.to(removalRoute(MEMBER_ID))).toHaveLength(1))
@@ -725,7 +730,7 @@ describe('team member removal actions', () => {
     expect(otherTarget.hasAttribute('disabled')).toBe(true)
     await user.click(otherTarget)
     expect(
-      within(screen.getByRole('region', { name: 'Remove team member' })).getByText('Team member'),
+      within(screen.getByRole('dialog', { name: 'Remove team member' })).getByText('Team member'),
     ).toBeDefined()
     expect(api.to(impactRoute(ADMIN_ID))).toHaveLength(0)
     expect(screen.getByRole('region', { name: 'Team members' }).textContent).toContain(
@@ -744,7 +749,7 @@ describe('team member removal actions', () => {
       [handlingRoute]: () =>
         fail ? json(503, { error: 'internal_error' }) : json(200, handling([booking()])),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     await openRemoval(user)
     await user.click(await screen.findByRole('button', { name: 'Remove member' }))
     await screen.findByText('Member removed. Access was revoked immediately.')
@@ -781,7 +786,7 @@ describe('member action recovery and accessibility', () => {
             handling: blockedHandling,
           }),
       })
-      renderApp(PATHS.settings)
+      renderApp(PATHS.teamMembers)
       await openLeave(user)
       await user.click(await screen.findByRole('button', { name: 'Leave this team' }))
       const reason = 'You cannot leave while team events or bookings still need handling.'
@@ -837,7 +842,7 @@ describe('member action recovery and accessibility', () => {
             handling: blockedHandling,
           }),
       })
-      renderApp(PATHS.settings)
+      renderApp(PATHS.teamMembers)
       await openLeave(user)
       await user.click(await screen.findByRole('button', { name: 'Leave this team' }))
       const reason = 'You cannot leave while team events or bookings still need handling.'
@@ -881,7 +886,7 @@ describe('member action recovery and accessibility', () => {
         },
         'GET /api/v1/me': () => json(200, contextChanged ? ME : TEAM_ME),
       })
-      renderApp(PATHS.settings)
+      renderApp(PATHS.teamMembers)
       if (action === 'leave') await openLeave(user)
       else await openRemoval(user)
       await user.click(
@@ -913,30 +918,43 @@ describe('member action recovery and accessibility', () => {
     },
   )
 
-  it('moves keyboard focus to the review and returns it to the leave trigger on Escape', async () => {
-    const user = userEvent.setup()
-    teamServer()
-    renderApp(PATHS.settings)
-    const trigger = await findLeaveTrigger()
-    trigger.focus()
-    await user.keyboard('{Enter}')
-    const heading = await screen.findByRole('heading', { name: 'Review leaving this team' })
-    await waitFor(() => expect(document.activeElement).toBe(heading))
-    await user.keyboard('{Escape}')
-    expect(screen.queryByRole('heading', { name: 'Review leaving this team' })).toBeNull()
-    await waitFor(() => expect(document.activeElement).toBe(trigger))
-  })
+  it.each(['Escape', 'Cancel', 'native cancel'])(
+    'moves focus to the review and returns it to the leave trigger on %s',
+    async (method) => {
+      const user = userEvent.setup()
+      teamServer()
+      renderApp(PATHS.teamMembers)
+      const trigger = await findLeaveTrigger()
+      trigger.focus()
+      await user.keyboard('{Enter}')
+      const dialog = await screen.findByRole('dialog', { name: 'Review leaving this team' })
+      expect(dialog.hasAttribute('open')).toBe(true)
+      const heading = within(dialog).getByRole('heading', {
+        name: 'Review leaving this team',
+        level: 2,
+      })
+      await waitFor(() => expect(document.activeElement).toBe(heading))
+      if (method === 'Escape') await user.keyboard('{Escape}')
+      else if (method === 'Cancel')
+        await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+      else fireEvent(dialog, new Event('cancel', { cancelable: true }))
+      expect(screen.queryByRole('heading', { name: 'Review leaving this team' })).toBeNull()
+      await waitFor(() => expect(document.activeElement).toBe(trigger))
+    },
+  )
 
   it.each(['Escape', 'Cancel'])(
     'returns focus to the removal opener after %s closes the review',
     async (method) => {
       const user = userEvent.setup()
       teamServer('owner')
-      renderApp(PATHS.settings)
+      renderApp(PATHS.teamMembers)
       const trigger = await screen.findByRole('button', { name: 'Remove member: Team member' })
       trigger.focus()
       await user.keyboard('{Enter}')
-      const heading = await screen.findByRole('heading', { name: 'Remove team member' })
+      const dialog = await screen.findByRole('dialog', { name: 'Remove team member' })
+      expect(dialog.hasAttribute('open')).toBe(true)
+      const heading = within(dialog).getByRole('heading', { name: 'Remove team member', level: 2 })
       await waitFor(() => expect(document.activeElement).toBe(heading))
       if (method === 'Escape') await user.keyboard('{Escape}')
       else await user.click(screen.getByRole('button', { name: 'Cancel' }))
@@ -954,7 +972,7 @@ describe('member action recovery and accessibility', () => {
       [impactRoute(ME.user.id)]: () =>
         ++requests === 1 ? oldPreview.response : json(200, impact()),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     await openLeave(user)
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     await oldPreview.answer(json(200, impact([eventType()])))
@@ -974,7 +992,7 @@ describe('member action recovery and accessibility', () => {
       [impactRoute(ME.user.id)]: () => oldPreview.response,
       'GET /api/v1/me': () => json(200, changed ? ME : TEAM_ME),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     await openLeave(user)
     changed = true
     fireEvent(window, new Event('focus'))
@@ -989,7 +1007,7 @@ describe('member action recovery and accessibility', () => {
     const user = userEvent.setup()
     const response = later()
     const api = teamServer('owner', { [removalRoute(MEMBER_ID)]: () => response.response })
-    const view = renderApp(PATHS.settings)
+    const view = renderApp(PATHS.teamMembers)
     await openRemoval(user)
     await user.click(await screen.findByRole('button', { name: 'Remove member' }))
     view.unmount()
@@ -1023,7 +1041,7 @@ describe('member action recovery and accessibility', () => {
         return json(200, first)
       },
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     await openLeave(user)
     await screen.findByText('Saved meeting 1')
     await user.click(screen.getByRole('button', { name: 'More event types' }))
@@ -1058,7 +1076,7 @@ describe('member action recovery and accessibility', () => {
         return fail ? json(503, { error: 'internal_error' }) : json(200, handling([booking(2)]))
       },
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     await openRemoval(user)
     await user.click(await screen.findByRole('button', { name: 'Remove member' }))
     await screen.findByText('Saved meeting 1')
@@ -1086,7 +1104,7 @@ describe('member action recovery and accessibility', () => {
       [impactRoute(ME.user.id)]: () =>
         json(200, impact([eventType()], [booking(), booking(2, true)])),
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamMembers)
     await findLeaveTrigger()
     await selectAdminLanguage(user, 'zh-CN')
     await user.click(await screen.findByRole('button', { name: '退出团队' }))

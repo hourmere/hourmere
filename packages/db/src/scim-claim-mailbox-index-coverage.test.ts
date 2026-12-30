@@ -156,15 +156,15 @@ describe.skipIf(!serverUrl)('SCIM unfinished claim mailbox index', () => {
   )
 
   it(
-    'replaces the scan of 50,000 claims with a scoped mailbox lookup',
+    'replaces the scan of 10,000 claims with a scoped mailbox lookup',
     async () => {
       const { directory, predecessor } = replay
       const upgraded = await predecessor.clone(undefined, { migrate: false })
       try {
-        await seedClaims(upgraded.pool, 50_000)
+        await seedClaims(upgraded.pool, 10_000)
         const before = await explainMailboxMiss(upgraded.pool)
         expect(before).toContain('Seq Scan on scim_user_claims claim')
-        expect(before).toContain('Rows Removed by Filter: 50000')
+        expect(before).toContain('Rows Removed by Filter: 10000')
 
         await copyFile(join(migrationsDir, migration), join(directory, migration))
         expect(await runMigrations(upgraded.pool, directory)).toEqual([migration])

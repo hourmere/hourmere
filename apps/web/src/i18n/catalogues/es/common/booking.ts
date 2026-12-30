@@ -186,9 +186,6 @@ export const booking = {
     'Abre el sitio web del anfitrión en la página principal.',
   'Opens the host’s website in a new tab.': 'Abre el sitio web del anfitrión en una pestaña nueva.',
   'Opens the host’s website in this tab.': 'Abre el sitio web del anfitrión en esta pestaña.',
-  // Booking page preview
-  'These are sample times. Booking is disabled in the preview.':
-    'Estos horarios son de ejemplo. No se pueden hacer reservas en la vista previa.',
   // Team public home
   'This team has no public events right now.':
     'Este equipo no tiene eventos públicos en este momento.',
@@ -234,4 +231,10 @@ export const booking = {
     'Consulte su correo de confirmación para encontrar el enlace para gestionar la serie.',
   'We could not confirm the result. Try again to check the same booking request.':
     'No se ha podido confirmar el resultado. Vuelva a intentarlo para comprobar la misma solicitud de reserva.',
+  // Full-page booking from an embed
+  'Open full booking page': 'Abrir la página de reservas completa',
+  // Custom booking domains
+  'Open on Hourmere': 'Abrir en Hourmere',
+  // Booking page preview
+  'Preview only. You can’t book here.': 'Solo es una vista previa. Aquí no se puede reservar.',
 } as const

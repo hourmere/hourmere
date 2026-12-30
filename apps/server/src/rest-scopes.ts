@@ -246,6 +246,9 @@ export function installRestApiKeyScopes(
             403: {
               description:
                 forbiddenDescription +
+                (policy?.authentication === 'key' || policy?.authentication === 'session_only'
+                  ? `. entitlement_denied: The organization lacks the requested feature or capacity (key)${protectedByScope ? '' : '.'}`
+                  : '') +
                 (protectedByScope
                   ? '. insufficient_scope: This API key does not allow this operation.'
                   : '') +
@@ -255,6 +258,13 @@ export function installRestApiKeyScopes(
               content: forbiddenContent,
             },
           }),
+          ...(protectedByScope &&
+            !route.responses[429] && {
+              429: {
+                description: 'rate_limited. Retry-After gives the delay in seconds.',
+                content: json(ErrorBody),
+              },
+            }),
           ...(policy?.authentication === 'optional_key' && {
             401: { description: 'The supplied API key is invalid', content: json(ErrorBody) },
           }),

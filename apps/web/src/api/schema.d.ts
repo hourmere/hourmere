@@ -329,6 +329,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/account/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Review irreversible effects and estimated UTC deadlines before confirming in this browser */
+        get: operations["previewAccountDeletion"];
+        put?: never;
+        /** Stop access immediately and schedule irreversible deletion of your own account */
+        post: operations["requestAccountDeletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/deletion/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel this generation before the UTC cutoff with the new mailbox code. Sign in again afterwards. */
+        post: operations["cancelAccountDeletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/deletion/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send confirmation to the verified mailbox for this browser session and preview */
+        post: operations["challengeAccountDeletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/deletion/recovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Request a single-use cancellation code from the same origin after session revocation */
+        post: operations["challengeAccountRecovery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/deletion/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check deadlines with a private receipt after session revocation */
+        post: operations["getAccountDeletionStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/analytics/bookings": {
         parameters: {
             query?: never;
@@ -340,66 +426,7 @@ export interface paths {
          * Daily booking activity of the acting organization
          * @description Counts initial creations, reschedule operations and actual cancellations by their stored operation dates in an IANA time zone. Both dates inclusive, at most 90 local dates. Reschedule withdrawals are excluded from cancellations. noShows counts currently marked attendees on still-confirmed bookings by the scheduled start date instead. Based on currently retained rows; deletion can alter history. No traffic or conversion metrics. Also available as MCP get_booking_activity and CLI booking-activity.
          */
-        get: {
-            parameters: {
-                query: {
-                    endDate: string;
-                    startDate: string;
-                    timeZone: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Totals and zero-filled daily counts, ordered by date */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["BookingActivity"];
-                    };
-                };
-                /** @description invalid_request, invalid_time_zone or invalid_analytics_range */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description No valid session or API key */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description insufficient_role: requires the personal owner or a team owner/admin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description The API key's rate limit is used up */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        get: operations["getBookingActivity"];
         put?: never;
         post?: never;
         delete?: never;
@@ -681,6 +708,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/booking-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Resolve a saved event’s current full-page share URL
+         * @description Use the canonical personal or team booking path. Returns the main URL unless this exact event has an eligible, active custom domain. Resolve again before copying. Never use this URL for widget markup or private actions.
+         */
+        get: operations["resolveBookingLink"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/booking-series": {
         parameters: {
             query?: never;
@@ -846,7 +893,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Forbidden. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1045,7 +1092,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Forbidden sso_required: This team requires a current SSO proof. */
+                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1179,7 +1226,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Forbidden. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1585,7 +1632,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Forbidden. insufficient_scope: This API key does not allow this operation. */
+                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1594,7 +1641,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description The API key's rate limit is used up */
+                /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
                 429: {
                     headers: {
                         [name: string]: unknown;
@@ -1834,7 +1881,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description conference_access_denied or conference_session_required. insufficient_scope: This API key does not allow this operation. */
+                /** @description conference_access_denied or conference_session_required. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1843,7 +1890,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description The API key's rate limit is used up */
+                /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
                 429: {
                     headers: {
                         [name: string]: unknown;
@@ -2038,7 +2085,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+                /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2047,7 +2094,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description The API key's rate limit is used up */
+                /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
                 429: {
                     headers: {
                         [name: string]: unknown;
@@ -2104,7 +2151,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Forbidden. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2113,7 +2160,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description The API key's rate limit is used up */
+                /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
                 429: {
                     headers: {
                         [name: string]: unknown;
@@ -2188,7 +2235,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description insufficient_role; team_management_access_denied; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+                /** @description insufficient_role; team_management_access_denied; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2206,7 +2253,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description The API key's rate limit is used up */
+                /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
                 429: {
                     headers: {
                         [name: string]: unknown;
@@ -2267,7 +2314,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description insufficient_role; team_management_access_denied; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+                /** @description insufficient_role; team_management_access_denied; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2285,7 +2332,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description The API key's rate limit is used up */
+                /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
                 429: {
                     headers: {
                         [name: string]: unknown;
@@ -2345,7 +2392,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Forbidden. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2363,7 +2410,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description The API key's rate limit is used up */
+                /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
                 429: {
                     headers: {
                         [name: string]: unknown;
@@ -2613,12 +2660,15 @@ export interface paths {
         };
         /**
          * Read the embed configuration for the signed-in host interface
-         * @description Requires a verified web session and current organization membership. Returns the operator-approved website origins to hosts generating booking widgets; these origins are never included in public instance discovery. API keys and MCP OAuth tokens cannot read this browser-session-only configuration. An absent origin list means unknown configuration; an empty list means embedding is disabled.
+         * @description Requires a verified web session and current organization membership. Returns only the current organization’s effective website origins to hosts generating booking widgets; these origins are never included in public instance discovery. API keys and MCP OAuth tokens cannot read this browser-session-only configuration. An absent origin list means unknown configuration; an empty list means embedding is disabled.
          */
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Bind to the current space. Required for writes. */
+                    "x-expected-organization-id"?: string;
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -2642,7 +2692,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description embed_configuration_access_denied: requires a verified web session */
+                /** @description embed_configuration_access_denied or sso_required */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2651,8 +2701,26 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description The API key's rate limit is used up */
+                /** @description organization_context_changed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
                 429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description embed_configuration_unavailable */
+                503: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2749,7 +2817,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description The API key's rate limit is used up */
+                /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
                 429: {
                     headers: {
                         [name: string]: unknown;
@@ -2867,7 +2935,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Forbidden. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3143,6 +3211,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations/{organizationId}/booking-domain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect the current space’s booking hostname without revealing its proof */
+        get: operations["getBookingDomain"];
+        put?: never;
+        post?: never;
+        /** Discard a pending claim or retire a held hostname, including after loss of grant */
+        delete: operations["disconnectBookingDomain"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organizationId}/booking-domain/challenges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim one hostname or rotate its TXT proof
+         * @description Supply a name and revision zero for an empty slot, or the current claim ID and revision to rotate. Save the returned TXT value now. A pending claim reserves no name.
+         */
+        post: operations["issueBookingDomainChallenge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organizationId}/embed-origins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the current organization’s website embed origins
+         * @description Assigned Cloud spaces only. Requires a verified owner or admin session and X-Expected-Organization-Id. Supply exact HTTPS origins within the operator ceiling (HTTP only on loopback). An empty list disables embedding.
+         */
+        put: operations["replaceEmbedOrigins"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organizationId}/entitlements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the current organization’s effective features and limits
+         * @description The path must match the active session organization or the organization bound to a read or full API key. Unavailable discovery means unknown.
+         */
+        get: operations["getOrganizationEntitlements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations/{organizationId}/provisioning-tokens": {
         parameters: {
             query?: never;
@@ -3286,7 +3432,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Forbidden. insufficient_scope: This API key does not allow this operation. */
+                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3304,7 +3450,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description The API key's rate limit is used up */
+                /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
                 429: {
                     headers: {
                         [name: string]: unknown;
@@ -4320,7 +4466,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description readiness_access_denied: requires a current verified web session and membership sso_required: This team requires a current SSO proof. */
+                /** @description readiness_access_denied: requires a current verified web session and membership. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4329,7 +4475,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description The API key's rate limit is used up */
+                /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
                 429: {
                     headers: {
                         [name: string]: unknown;
@@ -4544,7 +4690,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Forbidden. insufficient_scope: This API key does not allow this operation. */
+                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4553,7 +4699,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description The API key's rate limit is used up */
+                /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
                 429: {
                     headers: {
                         [name: string]: unknown;
@@ -4610,7 +4756,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Forbidden. insufficient_scope: This API key does not allow this operation. */
+                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4628,7 +4774,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description The API key's rate limit is used up */
+                /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
                 429: {
                     headers: {
                         [name: string]: unknown;
@@ -4724,7 +4870,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Forbidden. insufficient_scope: This API key does not allow this operation. */
+                /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4742,7 +4888,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description The API key's rate limit is used up */
+                /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
                 429: {
                     headers: {
                         [name: string]: unknown;
@@ -4989,7 +5135,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description team_management_access_denied: requires a current team owner/admin session without Authorization sso_required: This team requires a current SSO proof. */
+                /** @description team_management_access_denied: requires a current team owner/admin session without Authorization. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5068,7 +5214,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description team_management_access_denied: requires a current team owner/admin session without Authorization sso_required: This team requires a current SSO proof. */
+                /** @description team_management_access_denied: requires a current team owner/admin session without Authorization. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5095,7 +5241,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description The API key's rate limit is used up */
+                /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
                 429: {
                     headers: {
                         [name: string]: unknown;
@@ -5374,6 +5520,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/team/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Review team impact, export option and estimated UTC deadlines as the active team owner */
+        get: operations["previewTeamDeletion"];
+        put?: never;
+        /** Approve destructive team deletion after separate slug confirmation and fresh proof */
+        post: operations["requestTeamDeletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/team/deletion/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recover an unpublished team by receipt as an eligible original owner with fresh proof */
+        post: operations["cancelTeamDeletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/team/deletion/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm the exact slug and impact to obtain a browser-bound proof challenge */
+        post: operations["challengeTeamDeletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/team/deletion/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check completion and UTC deadlines with a private team receipt from any space */
+        post: operations["getTeamDeletionStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/team/invitations": {
         parameters: {
             query?: never;
@@ -5420,7 +5635,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description team_management_access_denied: requires a current verified team owner/admin session without Authorization; invalid, personal or inaccessible expected organizations receive the same denial sso_required: This team requires a current SSO proof. */
+                /** @description team_management_access_denied: requires a current verified team owner/admin session without Authorization; invalid, personal or inaccessible expected organizations receive the same denial. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5490,7 +5705,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description team_management_access_denied sso_required: This team requires a current SSO proof. */
+                /** @description team_management_access_denied. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5585,7 +5800,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description team_management_access_denied: inaccessible team or removal record sso_required: This team requires a current SSO proof. */
+                /** @description team_management_access_denied: inaccessible team or removal record. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5603,7 +5818,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description The API key's rate limit is used up */
+                /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
                 429: {
                     headers: {
                         [name: string]: unknown;
@@ -5671,7 +5886,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description team_management_access_denied: requires a current team session without Authorization and an accessible member sso_required: This team requires a current SSO proof. */
+                /** @description team_management_access_denied: requires a current team session without Authorization and an accessible member. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5766,7 +5981,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description team_management_access_denied: inaccessible team or removal record sso_required: This team requires a current SSO proof. */
+                /** @description team_management_access_denied: inaccessible team or removal record. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5784,7 +5999,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description The API key's rate limit is used up */
+                /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
                 429: {
                     headers: {
                         [name: string]: unknown;
@@ -6192,7 +6407,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description team_management_access_denied: requires current verified team membership sso_required: This team requires a current SSO proof. */
+                /** @description team_management_access_denied: requires current verified team membership. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -6210,7 +6425,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description The API key's rate limit is used up */
+                /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
                 429: {
                     headers: {
                         [name: string]: unknown;
@@ -6439,7 +6654,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description team_management_access_denied: requires the current team owner/admin web session without Authorization sso_required: This team requires a current SSO proof. */
+                /** @description team_management_access_denied: requires the current team owner/admin web session without Authorization. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -6618,13 +6833,13 @@ export interface paths {
         };
         /**
          * List the booking workflows of the owner the caller acts as
-         * @description Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Requires full or read API-key scope. Name the owner explicitly: ownerKind=personal with your user ID in your personal organization, or ownerKind=team with the team ID while acting in that team as a current owner or admin. Any other owner, existing or not, gets the same 403 insufficient_role. Deleted workflows are not listed. Oldest first, by time-ordered ID; pass nextCursor as cursor with the same owner for the next page.
+         * @description Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Cloud custom email requires an approved Pro or Team space with workflows and mail.templates enabled, and only the booker as recipient. Synthetic preview can show custom copy. Cloud delivery rechecks safety limits and recipient blocks before sending. Requires full or read API-key scope. Name the owner explicitly: ownerKind=personal with your user ID in your personal organization, or ownerKind=team with the team ID while acting in that team as a current owner or admin. Any other owner, existing or not, gets the same 403 insufficient_role. Deleted workflows are not listed. Oldest first, by time-ordered ID; pass nextCursor as cursor with the same owner for the next page.
          */
         get: operations["listWorkflows"];
         put?: never;
         /**
          * Create a booking workflow
-         * @description Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Requires full API-key scope. Name your personal owner or a team you currently own or administer in the active organization. Retain idempotencyKey for retries: the same normalized request returns the stored definition, while changed input conflicts. IDs are server-generated; caller-supplied IDs and unknown fields are rejected. Webhook actions require an active endpoint in the acting organization subscribed to workflow.executed. Creation does not send mail.
+         * @description Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Cloud custom email requires an approved Pro or Team space with workflows and mail.templates enabled, and only the booker as recipient. Synthetic preview can show custom copy. Cloud delivery rechecks safety limits and recipient blocks before sending. Requires full API-key scope. Name your personal owner or a team you currently own or administer in the active organization. Retain idempotencyKey for retries: the same normalized request returns the stored definition, while changed input conflicts. IDs are server-generated; caller-supplied IDs and unknown fields are rejected. Webhook actions require an active endpoint in the acting organization subscribed to workflow.executed. Creation does not send mail.
          */
         post: operations["createWorkflow"];
         delete?: never;
@@ -6642,21 +6857,21 @@ export interface paths {
         };
         /**
          * Read one booking workflow
-         * @description Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Requires full or read API-key scope. Returns a workflow of the owner the caller acts as in its current organization: its own personal workflow, or a team workflow while it is a current owner or admin of that team. A missing, deleted or malformed ID, another owner's workflow and a workflow of another organization all get the same 404 workflow_not_found.
+         * @description Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Cloud custom email requires an approved Pro or Team space with workflows and mail.templates enabled, and only the booker as recipient. Synthetic preview can show custom copy. Cloud delivery rechecks safety limits and recipient blocks before sending. Requires full or read API-key scope. Returns a workflow of the owner the caller acts as in its current organization: its own personal workflow, or a team workflow while it is a current owner or admin of that team. A missing, deleted or malformed ID, another owner's workflow and a workflow of another organization all get the same 404 workflow_not_found.
          */
         get: operations["getWorkflow"];
         put?: never;
         post?: never;
         /**
          * Delete a booking workflow
-         * @description Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Requires full API-key scope and expectedRevision. Tombstones the definition and retires its pending runs. Repeated authorized deletion is safe. Missing, foreign and mismatched owner contexts return workflow_not_found. Revisions and creation keys remain with the tombstone; existing minimal history follows retention.
+         * @description Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Cloud custom email requires an approved Pro or Team space with workflows and mail.templates enabled, and only the booker as recipient. Synthetic preview can show custom copy. Cloud delivery rechecks safety limits and recipient blocks before sending. Requires full API-key scope and expectedRevision. Tombstones the definition and retires its pending runs. Repeated authorized deletion is safe. Missing, foreign and mismatched owner contexts return workflow_not_found. Revisions and creation keys remain with the tombstone; existing minimal history follows retention.
          */
         delete: operations["deleteWorkflow"];
         options?: never;
         head?: never;
         /**
          * Edit, enable or disable a booking workflow
-         * @description Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Requires full API-key scope. Supply expectedRevision and the fields to change. Content edits append an immutable revision; changing only enabled preserves the revision. A stale revision conflicts. Missing, foreign and mismatched owner contexts return workflow_not_found. Disabling or enabling changes no existing booking enrollment or execution. Webhook actions require an active endpoint in the acting organization subscribed to workflow.executed.
+         * @description Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Cloud custom email requires an approved Pro or Team space with workflows and mail.templates enabled, and only the booker as recipient. Synthetic preview can show custom copy. Cloud delivery rechecks safety limits and recipient blocks before sending. Requires full API-key scope. Supply expectedRevision and the fields to change. Content edits append an immutable revision; changing only enabled preserves the revision. A stale revision conflicts. Missing, foreign and mismatched owner contexts return workflow_not_found. Disabling or enabling changes no existing booking enrollment or execution. Webhook actions require an active endpoint in the acting organization subscribed to workflow.executed.
          */
         patch: operations["updateWorkflow"];
         trace?: never;
@@ -6670,7 +6885,7 @@ export interface paths {
         };
         /**
          * List finished runs of a booking workflow
-         * @description Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Requires full or read API-key scope and personal ownership or current team owner/admin access in the active organization. Returns metadata and aggregate outcomes only, newest first. Pass nextCursor as cursor with the same workflow for the next page. Missing, deleted, malformed and inaccessible workflow IDs return workflow_not_found.
+         * @description Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Cloud custom email requires an approved Pro or Team space with workflows and mail.templates enabled, and only the booker as recipient. Synthetic preview can show custom copy. Cloud delivery rechecks safety limits and recipient blocks before sending. Requires full or read API-key scope and personal ownership or current team owner/admin access in the active organization. Returns metadata and aggregate outcomes only, newest first. Pass nextCursor as cursor with the same workflow for the next page. Missing, deleted, malformed and inaccessible workflow IDs return workflow_not_found.
          */
         get: operations["listWorkflowRuns"];
         put?: never;
@@ -6692,7 +6907,7 @@ export interface paths {
         put?: never;
         /**
          * Preview a booking workflow with synthetic data
-         * @description Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Requires full API-key scope and current personal ownership or team owner/admin access in the active organization. Supply owner, the candidate definition fields and optional synthetic example values. Returns the match outcome, rendered email text and escaped HTML, and static estimates. Preview uses synthetic booking data and makes no deliveries.
+         * @description Booking workflows are enabled by default. The operator can pause them with WORKFLOWS_ENABLED=false. While off, creation, preview, enabling and other edits return 404 workflows_disabled. Authorized reads, disable-only updates and deletion remain available. Cloud custom email requires an approved Pro or Team space with workflows and mail.templates enabled, and only the booker as recipient. Synthetic preview can show custom copy. Cloud delivery rechecks safety limits and recipient blocks before sending. Requires full API-key scope and current personal ownership or team owner/admin access in the active organization. Supply owner, the candidate definition fields and optional synthetic example values. Returns the match outcome, rendered email text and escaped HTML, and static estimates. Preview uses synthetic booking data and makes no deliveries.
          */
         post: operations["previewWorkflow"];
         delete?: never;
@@ -7101,6 +7316,32 @@ export interface components {
                 noShowMarkedBy: string | null;
             }[];
         };
+        BookingDomain: {
+            /**
+             * Format: date-time
+             * @description Pending or staged TXT proof deadline.
+             */
+            challengeExpiresAt: string | null;
+            cnameTarget: string;
+            /** Format: date-time */
+            generationExpiresAt: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            lastCheckedAt: string | null;
+            lastCheckOutcome: string | null;
+            name: string;
+            /** Format: date-time */
+            nextCheckAt: string;
+            /** Format: date-time */
+            proofExpiresAt: string | null;
+            revision: number;
+            /** @description Stored claim state (pending, verified, active or suspended). Does not imply serving readiness. */
+            state: string;
+            /** Format: date-time */
+            tlsNotAfter: string | null;
+            txtName: string;
+        };
         /** @description Where the meeting happens. Details depend on the kind: `number` (phone), `address` (in_person), `url` (link or a ready online meeting). A Teams join URL requires host access or the invitee’s booking capability. */
         BookingLocation: ({
             /** @enum {string} */
@@ -7341,6 +7582,8 @@ export interface components {
             /** @description Readable button text, currently #FFFFFF or #000000 */
             buttonTextColor: string | null;
             buttonTextContrast: number | null;
+            /** @description Read-only booking footer preview for this organization */
+            hideAttribution: boolean;
         };
         BulkCancellationPreview: {
             /** Format: uuid */
@@ -7927,6 +8170,8 @@ export interface components {
         EmbedConfiguration: {
             /** @description Exact website origins approved for embedding; empty when disabled, absent when unknown */
             embedAllowedOrigins?: string[];
+            /** @description Maximum number of eligible origins for a space with its own list. Zero when disabled. */
+            embedMaxOrigins?: number;
             /**
              * Format: uri
              * @description The public origin of this instance, configured by its operator
@@ -7939,6 +8184,8 @@ export interface components {
             errorAlias?: components["schemas"]["ErrorAlias"];
             /** @description Optional stable validation field name. Known values: successRedirect, successRedirect.url, successRedirect.parameters, successRedirect.includeInviteePersonalData, successRedirect.allowEmbedParent, recurrence, and responses.<questionId> for a rejected routed booking answer. New values may appear within /api/v1; ignore unknown values. */
             field?: string;
+            /** @description Feature or capacity key for a 403 entitlement_denied response. */
+            key?: string;
             /** @description Human-readable detail */
             message?: string;
         };
@@ -8821,8 +9068,12 @@ export interface components {
             } | null;
         };
         Instance: {
+            /** @enum {boolean} */
+            accountDeletionEnabled?: true;
             automaticGoogleMeet?: boolean;
             automaticZoom?: boolean;
+            /** @description Whether custom booking domain management is enabled on this instance. The organization also needs domain.custom. Absent when unknown. */
+            customDomainsEnabled?: boolean;
             /** @enum {boolean} */
             customRoleRenewalAvailable?: true;
             /** @enum {boolean} */
@@ -8969,6 +9220,7 @@ export interface components {
         Me: {
             /** @description The organization the caller acts in */
             organization: {
+                entitlements?: components["schemas"]["OrganizationEntitlements"] & unknown;
                 /** Format: uuid */
                 id: string;
                 name: string;
@@ -9474,6 +9726,8 @@ export interface components {
             branding?: components["schemas"]["PublicBranding"];
             description: string | null;
             durationMinutes: number;
+            /** @description Hide only the Powered by Hourmere mark on this booking page when true */
+            hideAttribution: boolean;
             host: {
                 /** @description An existing first-party raster image path; external profile pictures are omitted */
                 image?: string;
@@ -9541,6 +9795,71 @@ export interface components {
                 url: string;
             }[];
             text: string;
+        };
+        /** @description Effective organization ceilings. Membership, role, provider and resource checks still apply. */
+        OrganizationEntitlements: {
+            features: {
+                "api.mcpOAuth": boolean;
+                "booking.group": boolean;
+                "booking.oneTimeLinks": boolean;
+                "booking.paid": boolean;
+                "booking.polls": boolean;
+                "booking.recurring": boolean;
+                "booking.slotSnippets": boolean;
+                "booking.waitlist": boolean;
+                branding: boolean;
+                "branding.hideAttribution": boolean;
+                "domain.custom": boolean;
+                "embed.widget": boolean;
+                "identity.oidc": boolean;
+                "identity.saml": boolean;
+                "identity.scim": boolean;
+                "mail.hostNotes": boolean;
+                "mail.sms": boolean;
+                "mail.templates": boolean;
+                "meetings.googleMeet": boolean;
+                "meetings.microsoftTeams": boolean;
+                "meetings.zoom": boolean;
+                "routing.forms": boolean;
+                slack: boolean;
+                "team.analytics": boolean;
+                "team.bulkCancel": boolean;
+                "team.collective": boolean;
+                "team.customRoles": boolean;
+                "team.handoffs": boolean;
+                "team.publicHome": boolean;
+                "team.roundRobin": boolean;
+                "team.transfer": boolean;
+                webhooks: boolean;
+                workflows: boolean;
+            };
+            limits: {
+                /** @description Shared API/MCP budget per UTC minute, or null for no additional organization budget. */
+                "api.requestsPerMinute": number | null;
+                "booking.inviteeReschedules": number;
+                "embed.maxOrigins": number;
+                "identity.scimTokens": number;
+                "links.active": number;
+                "links.activePerMember": number;
+                "routing.liveReceiptsPerForm": number;
+                "routing.total": number;
+                "routing.unarchived": number;
+                "routing.versionsPerForm": number;
+                "slack.destinations": number;
+                "team.members": number;
+                "team.pendingInvites": number;
+                "waitlist.livePerEvent": number;
+                "webhooks.destinations": number;
+                "workflows.enabledPerEvent": number;
+                "workflows.mailPerHour": number;
+                "workflows.retained": number;
+            };
+            /**
+             * @description Null for self-hosted or unassigned organizations. Never infer Free from null.
+             * @enum {string|null}
+             */
+            plan: "free" | "pro" | "team" | null;
+            revision: number;
         };
         PreviewRoutingForm: {
             /** @description Map question UUIDs to text or select option UUIDs. Omit or use null for an unanswered optional question. */
@@ -9667,6 +9986,8 @@ export interface components {
             description: string | null;
             durationMinutes: number;
             handle: string;
+            /** @description Hide only the Powered by Hourmere mark on this booking page when true */
+            hideAttribution: boolean;
             host: {
                 /** @description An existing first-party raster image path; external profile pictures are omitted */
                 image?: string;
@@ -9749,6 +10070,8 @@ export interface components {
                 title: string;
             }[];
             handle: string;
+            /** @description Hide only the Powered by Hourmere mark on this booking page when true */
+            hideAttribution: boolean;
             host: {
                 /** @description An existing first-party raster image path; external profile pictures are omitted */
                 image?: string;
@@ -9839,6 +10162,8 @@ export interface components {
                 slug: string;
                 title: string;
             }[];
+            /** @description Hide only the Powered by Hourmere mark on this booking page when true */
+            hideAttribution: boolean;
             team: {
                 name: string;
                 slug: string;
@@ -11332,7 +11657,7 @@ export interface components {
             updatedAt: string;
         };
         WorkflowAction: {
-            /** @description Custom subject and body per locale; other locales use the built-in template */
+            /** @description Custom subject and body per locale. Cloud accepts booker-only drafts and previews in approved spaces. Cloud permits plain text without links and only {{booking.start}} and {{booking.end}} in the body. */
             content?: {
                 de?: {
                     body: string;
@@ -11651,6 +11976,547 @@ export interface operations {
             };
         };
     };
+    previewAccountDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Export option, ownership blockers and revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        blockedTeams: string[];
+                        estimated: {
+                            /** Format: date-time */
+                            cancelBefore: string;
+                            /** Format: date-time */
+                            purgeBefore: string;
+                        };
+                        exportPath: string;
+                        revision: string;
+                        transferEnabled: boolean;
+                        warning: {
+                            en: string;
+                            "zh-CN": string;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Browser origin, authority or proof refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Account deletion disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Refresh the preview, arrange another eligible owner or request team deletion first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request budget exhausted */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    requestAccountDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                    /** @enum {boolean} */
+                    confirm: true;
+                    revision: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Receipt with exact UTC deadlines */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: date-time */
+                        cancelBefore: string;
+                        /** Format: date-time */
+                        purgeBefore: string;
+                        /** Format: uuid */
+                        receipt: string;
+                        /** Format: date-time */
+                        requestedAt: string;
+                        state: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Browser origin, authority or proof refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Account deletion disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Refresh the preview, arrange another eligible owner or request team deletion first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request budget exhausted */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cancelAccountDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                    /** @enum {boolean} */
+                    confirm: true;
+                };
+            };
+        };
+        responses: {
+            /** @description Receipt with exact UTC deadlines */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: date-time */
+                        cancelBefore: string;
+                        /** Format: date-time */
+                        purgeBefore: string;
+                        /** Format: uuid */
+                        receipt: string;
+                        /** Format: date-time */
+                        requestedAt: string;
+                        state: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Browser origin, authority or proof refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Account deletion disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Refresh the preview, arrange another eligible owner or request team deletion first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request budget exhausted */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    challengeAccountDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    revision: string;
+                };
+            };
+        };
+        responses: {
+            /** @description If eligible and within the send budget, a ten-minute code will be sent */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        accepted: true;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Browser origin, authority or proof refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Account deletion disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Refresh the preview, arrange another eligible owner or request team deletion first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request budget exhausted */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    challengeAccountRecovery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: email */
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            /** @description If eligible and within the send budget, a ten-minute code will be sent */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        accepted: true;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Browser origin, authority or proof refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Account deletion disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Refresh the preview, arrange another eligible owner or request team deletion first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request budget exhausted */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getAccountDeletionStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    receipt: string;
+                };
+            };
+        };
+        responses: {
+            /** @description UTC deadlines and aggregate cleanup and delivery results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: date-time */
+                        cancelBefore: string;
+                        failedCancellationNotices: number;
+                        pendingExternalCopies: number;
+                        /** Format: date-time */
+                        purgeBefore: string;
+                        /** Format: uuid */
+                        receipt: string;
+                        /** Format: date-time */
+                        requestedAt: string;
+                        state: string;
+                        unresolvedExternalCopies: number;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Browser origin, authority or proof refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Account deletion disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Refresh the preview, arrange another eligible owner or request team deletion first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request budget exhausted */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getBookingActivity: {
+        parameters: {
+            query: {
+                endDate: string;
+                startDate: string;
+                timeZone: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Totals and zero-filled daily counts, ordered by date */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingActivity"];
+                };
+            };
+            /** @description invalid_request, invalid_time_zone or invalid_analytics_range */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session or API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description insufficient_role: requires the personal owner or a team owner/admin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listAuditEvents: {
         parameters: {
             query?: {
@@ -11705,7 +12571,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11723,7 +12589,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -11764,7 +12630,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11782,7 +12648,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -11836,7 +12702,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied or insufficient_role. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied or insufficient_role. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11854,7 +12720,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -12154,6 +13020,69 @@ export interface operations {
             };
         };
     };
+    resolveBookingLink: {
+        parameters: {
+            query: {
+                eventTypeId: string;
+                path: string;
+                purpose: "share" | "slot";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Full-page booking URL without query or fragment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uri */
+                        url: string;
+                    };
+                };
+            };
+            /** @description invalid_request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The supplied API key is invalid */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listBookingSeries: {
         parameters: {
             query?: {
@@ -12195,7 +13124,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12245,7 +13174,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12322,7 +13251,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12543,7 +13472,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12610,7 +13539,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_scope. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_scope. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12687,7 +13616,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden or insufficient_scope. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description Forbidden or insufficient_scope. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12768,7 +13697,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12788,6 +13717,15 @@ export interface operations {
             };
             /** @description calendar_copy_not_retryable or organization_context_changed */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description rate_limited. Retry-After gives the delay in seconds. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12842,7 +13780,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12923,7 +13861,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12943,6 +13881,15 @@ export interface operations {
             };
             /** @description conference_not_retryable or organization_context_changed */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description rate_limited. Retry-After gives the delay in seconds. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12997,7 +13944,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13080,7 +14027,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13174,7 +14121,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Personal ownership or verified browser team-admin access required; team_management_access_denied for team agent credentials. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description Personal ownership or verified browser team-admin access required; team_management_access_denied for team agent credentials. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13458,7 +14405,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role, team_management_access_denied or forbidden. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role, team_management_access_denied or forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13485,7 +14432,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -13542,7 +14489,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role, team_management_access_denied or forbidden. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role, team_management_access_denied or forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13569,7 +14516,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -13625,7 +14572,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role, team_management_access_denied or forbidden. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role, team_management_access_denied or forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13661,7 +14608,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -13713,7 +14660,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role, team_management_access_denied or forbidden. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role, team_management_access_denied or forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13740,7 +14687,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -13805,7 +14752,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -13856,7 +14803,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin, or session_required for an API key without a matching Google or Microsoft connection or a browser session that expires during the request. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin, or session_required for an API key without a matching Google or Microsoft connection or a browser session that expires during the request. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13883,7 +14830,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -13979,7 +14926,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14076,7 +15023,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14151,7 +15098,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14223,7 +15170,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14266,7 +15213,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin or session_required when the browser session becomes invalid during the request. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin or session_required when the browser session becomes invalid during the request. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14284,7 +15231,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description calendar_not_writable, microsoft_calendar_not_writable, microsoft_calendar_permissions_missing, microsoft_calendar_needs_reauth, microsoft_calendar_removed, microsoft_calendar_disabled, caldav_calendar_unavailable or caldav_calendar_disabled */
+            /** @description calendar_not_writable, google_calendar_removed, microsoft_calendar_not_writable, microsoft_calendar_permissions_missing, microsoft_calendar_needs_reauth, microsoft_calendar_removed, microsoft_calendar_disabled, caldav_calendar_unavailable or caldav_calendar_disabled */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14293,7 +15240,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14346,7 +15293,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin or session_required when the browser session becomes invalid during the request. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin or session_required when the browser session becomes invalid during the request. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14364,7 +15311,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description google_calendar_permissions_missing, microsoft_calendar_permissions_missing, microsoft_calendar_disabled, microsoft_calendar_removed or calendar_events_unreadable */
+            /** @description google_calendar_permissions_missing, google_calendar_removed, microsoft_calendar_permissions_missing, microsoft_calendar_disabled, microsoft_calendar_removed or calendar_events_unreadable */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14373,7 +15320,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14415,7 +15362,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin or session_required when the browser session becomes invalid during the request. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin or session_required when the browser session becomes invalid during the request. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14433,7 +15380,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description calendar_sync_disabled, calendar_events_unreadable, caldav_calendar_disabled, caldav_needs_reauth, caldav_reconnect_required, caldav_provider_unavailable, google_calendar_provider_unavailable, microsoft_calendar_provider_unavailable, microsoft_calendar_needs_reauth, microsoft_calendar_permissions_missing, microsoft_calendar_disabled or microsoft_calendar_removed */
+            /** @description calendar_sync_disabled, calendar_events_unreadable, caldav_calendar_disabled, caldav_needs_reauth, caldav_reconnect_required, caldav_provider_unavailable, google_calendar_provider_unavailable, google_calendar_removed, microsoft_calendar_provider_unavailable, microsoft_calendar_needs_reauth, microsoft_calendar_permissions_missing, microsoft_calendar_disabled or microsoft_calendar_removed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14442,7 +15389,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14511,7 +15458,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14594,7 +15541,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14677,7 +15624,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14755,7 +15702,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14827,7 +15774,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14908,7 +15855,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14962,7 +15909,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin; microsoft_teams_host_session_required: adding a Microsoft Teams location, changing its host, reactivating or duplicating it requires the assigned host’s signed-in session. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin; microsoft_teams_host_session_required: adding a Microsoft Teams location, changing its host, reactivating or duplicating it requires the assigned host’s signed-in session. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14980,7 +15927,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15036,7 +15983,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role; team_management_access_denied; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role; team_management_access_denied; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15063,7 +16010,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15106,7 +16053,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role; team_management_access_denied; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role; team_management_access_denied; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15133,7 +16080,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15174,7 +16121,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15201,7 +16148,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15257,7 +16204,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin; microsoft_teams_host_session_required: adding a Microsoft Teams location, changing its host, reactivating or duplicating it requires the assigned host’s signed-in session. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin; microsoft_teams_host_session_required: adding a Microsoft Teams location, changing its host, reactivating or duplicating it requires the assigned host’s signed-in session. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15284,7 +16231,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15339,7 +16286,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_scope: API keys need full scope. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_scope: API keys need full scope. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15366,7 +16313,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15422,7 +16369,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin; microsoft_teams_host_session_required: adding a Microsoft Teams location, changing its host, reactivating or duplicating it requires the assigned host’s signed-in session. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin; microsoft_teams_host_session_required: adding a Microsoft Teams location, changing its host, reactivating or duplicating it requires the assigned host’s signed-in session. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15449,7 +16396,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15507,7 +16454,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15534,7 +16481,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15590,7 +16537,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15617,7 +16564,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15657,7 +16604,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15675,7 +16622,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15731,7 +16678,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15758,7 +16705,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15810,7 +16757,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15828,7 +16775,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15875,7 +16822,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: team event types need the owner or admin role; team_management_access_denied: session writes require current verified owner or admin access; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15902,7 +16849,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15956,7 +16903,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_scope. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_scope. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16030,7 +16977,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description A cookie-authenticated write that does not come from the app itself (`forbidden`). entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16126,7 +17073,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -16203,7 +17150,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -16299,7 +17246,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -16374,7 +17321,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -16426,7 +17373,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16435,7 +17382,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -16504,7 +17451,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16597,7 +17544,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16615,7 +17562,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -16671,7 +17618,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16698,7 +17645,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -16756,7 +17703,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16783,7 +17730,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -16841,7 +17788,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16868,7 +17815,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -16950,7 +17897,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16979,7 +17926,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -17055,7 +18002,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17152,7 +18099,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17246,7 +18193,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17273,7 +18220,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -17331,7 +18278,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17349,7 +18296,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -17418,7 +18365,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17445,7 +18392,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -17504,7 +18451,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires current poll management authority; insufficient_scope; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17531,7 +18478,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -17591,7 +18538,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17618,8 +18565,454 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getBookingDomain: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-expected-organization-id"?: string;
+            };
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Effective grant and current claim, including after loss of grant */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        allowed: boolean;
+                        domain: components["schemas"]["BookingDomain"] | null;
+                    };
+                };
+            };
+            /** @description invalid_request or invalid_booking_domain */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Requires a verified personal owner or team owner/admin session with current SSO and exact write Origin. New challenges also require domain.custom. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Custom domains are disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_context_changed or booking_domain_conflict. Refresh status before retrying. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description service_unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    disconnectBookingDomain: {
+        parameters: {
+            query: {
+                expectedRevision: string;
+                id: string;
+            };
+            header: {
+                "x-expected-organization-id": string;
+            };
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invalid_request or invalid_booking_domain */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Requires a verified personal owner or team owner/admin session with current SSO and exact write Origin. New challenges also require domain.custom. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Custom domains are disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_context_changed or booking_domain_conflict. Refresh status before retrying. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description service_unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    issueBookingDomainChallenge: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-expected-organization-id": string;
+            };
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {number} */
+                    expectedRevision: 0;
+                    name: string;
+                } | {
+                    expectedRevision: number;
+                    /** Format: uuid */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Claim and one-time TXT value */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        domain: components["schemas"]["BookingDomain"];
+                        txtValue: string;
+                    };
+                };
+            };
+            /** @description invalid_request or invalid_booking_domain */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Requires a verified personal owner or team owner/admin session with current SSO and exact write Origin. New challenges also require domain.custom. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Custom domains are disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_context_changed or booking_domain_conflict. Refresh status before retrying. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description service_unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    replaceEmbedOrigins: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Bind to the current space. Required for writes. */
+                "x-expected-organization-id": string;
+            };
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    origins: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Canonical origins in saved order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        origins: string[];
+                    };
+                };
+            };
+            /** @description invalid_request or embed_origin_not_allowed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session or API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description embed_configuration_access_denied, team_management_access_denied, forbidden or entitlement_denied. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": (components["schemas"]["Error"] & {
+                        /** @enum {string} */
+                        key?: "embed.widget" | "embed.maxOrigins";
+                    }) | components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_context_changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description embed_configuration_unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getOrganizationEntitlements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Effective organization entitlements */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationEntitlements"];
+                };
+            };
+            /** @description invalid_request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No valid session or API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description sso_required or team_management_access_denied. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description organization_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description service_unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17674,7 +19067,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description session_required or scim_token_access_denied or scim_token_forbidden or forbidden sso_required: This team requires a current SSO proof. */
+            /** @description session_required or scim_token_access_denied or scim_token_forbidden or forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17758,7 +19151,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description session_required or scim_token_access_denied or scim_token_forbidden or forbidden sso_required: This team requires a current SSO proof. */
+            /** @description session_required or scim_token_access_denied or scim_token_forbidden or forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17839,7 +19232,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description session_required or scim_token_access_denied or scim_token_forbidden or forbidden sso_required: This team requires a current SSO proof. */
+            /** @description session_required or scim_token_access_denied or scim_token_forbidden or forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17925,7 +19318,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description session_required or scim_token_access_denied or scim_token_forbidden or forbidden sso_required: This team requires a current SSO proof. */
+            /** @description session_required or scim_token_access_denied or scim_token_forbidden or forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18006,7 +19399,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18015,7 +19408,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -18077,7 +19470,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied or sso_reauthentication_required sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied or sso_reauthentication_required. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18166,7 +19559,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied or sso_reauthentication_required sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied or sso_reauthentication_required. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18254,7 +19647,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18272,7 +19665,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -18323,7 +19716,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18359,7 +19752,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -20924,7 +22317,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied, insufficient_scope, cross_origin_write. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied, insufficient_scope, cross_origin_write. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20951,7 +22344,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -21005,7 +22398,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied, insufficient_scope, cross_origin_write. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied, insufficient_scope, cross_origin_write. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21032,7 +22425,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -21084,7 +22477,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied, insufficient_scope, cross_origin_write. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied, insufficient_scope, cross_origin_write. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21111,7 +22504,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -21165,7 +22558,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied, insufficient_scope, cross_origin_write. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied, insufficient_scope, cross_origin_write. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21192,7 +22585,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -21248,7 +22641,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied, insufficient_scope, cross_origin_write. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied, insufficient_scope, cross_origin_write. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21275,7 +22668,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -21331,7 +22724,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied, insufficient_scope, forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied, insufficient_scope, forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21367,7 +22760,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -21423,7 +22816,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied, insufficient_scope, cross_origin_write. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied, insufficient_scope, cross_origin_write. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21459,7 +22852,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -21510,7 +22903,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21519,7 +22912,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -21557,7 +22950,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21584,7 +22977,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -21637,7 +23030,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21664,7 +23057,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -21704,7 +23097,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. */
+            /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21722,7 +23115,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -21775,7 +23168,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21811,7 +23204,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -21875,7 +23268,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21893,7 +23286,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -21942,7 +23335,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21960,7 +23353,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -22026,7 +23419,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. */
+            /** @description forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22044,7 +23437,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -22085,7 +23478,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description scim_mapping_access_denied. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description scim_mapping_access_denied. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22094,7 +23487,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -22151,7 +23544,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description scim_mapping_access_denied or scim_mapping_privileged_member. insufficient_scope: This API key does not allow this operation. */
+            /** @description scim_mapping_access_denied or scim_mapping_privileged_member. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22169,7 +23562,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -22228,7 +23621,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description scim_mapping_access_denied or scim_mapping_privileged_member. insufficient_scope: This API key does not allow this operation. */
+            /** @description scim_mapping_access_denied or scim_mapping_privileged_member. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22246,7 +23639,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -22353,7 +23746,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -22403,7 +23796,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22430,7 +23823,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -22490,7 +23883,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22517,7 +23910,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -22567,7 +23960,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22594,7 +23987,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -22656,7 +24049,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22683,7 +24076,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -22738,7 +24131,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22821,7 +24214,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires a current team owner/admin and an accessible cancellable booking; forbidden: cookie writes require same-origin Origin or Referer sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires a current team owner/admin and an accessible cancellable booking; forbidden: cookie writes require same-origin Origin or Referer. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22839,7 +24232,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -22907,7 +24300,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Verified team owner/admin browser session required. Authorization headers are denied. sso_required: This team requires a current SSO proof. */
+            /** @description Verified team owner/admin browser session required. Authorization headers are denied.. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22943,7 +24336,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -23007,7 +24400,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Verified team owner/admin browser session required. Authorization headers are denied. sso_required: This team requires a current SSO proof. */
+            /** @description Verified team owner/admin browser session required. Authorization headers are denied.. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23034,7 +24427,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -23093,7 +24486,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Verified team owner/admin browser session required. Authorization headers are denied. sso_required: This team requires a current SSO proof. */
+            /** @description Verified team owner/admin browser session required. Authorization headers are denied.. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23120,7 +24513,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -23192,7 +24585,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Verified team owner/admin browser session required. Authorization headers are denied. sso_required: This team requires a current SSO proof. */
+            /** @description Verified team owner/admin browser session required. Authorization headers are denied.. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23228,7 +24621,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -23296,7 +24689,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Verified team owner/admin browser session required. Authorization headers are denied. sso_required: This team requires a current SSO proof. */
+            /** @description Verified team owner/admin browser session required. Authorization headers are denied.. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23332,7 +24725,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -23384,7 +24777,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Verified team owner/admin browser session required. Authorization headers are denied. sso_required: This team requires a current SSO proof. */
+            /** @description Verified team owner/admin browser session required. Authorization headers are denied.. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23411,7 +24804,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -23454,7 +24847,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires a current team owner/admin session without Authorization sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires a current team owner/admin session without Authorization. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23534,7 +24927,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires a current team owner/admin session without Authorization sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires a current team owner/admin session without Authorization. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23619,7 +25012,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires a current team owner/admin session without Authorization; forbidden: cookie writes require same-origin Origin or Referer sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires a current team owner/admin session without Authorization; forbidden: cookie writes require same-origin Origin or Referer. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23715,7 +25108,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A verified team owner or admin browser session is required. Authorization headers are denied. sso_required: This team requires a current SSO proof. */
+            /** @description A verified team owner or admin browser session is required. Authorization headers are denied.. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23742,7 +25135,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -23803,7 +25196,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A verified team owner or admin browser session is required. Authorization headers are denied. sso_required: This team requires a current SSO proof. */
+            /** @description A verified team owner or admin browser session is required. Authorization headers are denied.. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23830,7 +25223,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -23898,7 +25291,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A verified team owner or admin browser session is required. Authorization headers are denied. sso_required: This team requires a current SSO proof. */
+            /** @description A verified team owner or admin browser session is required. Authorization headers are denied.. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23925,7 +25318,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -23936,6 +25329,451 @@ export interface operations {
             };
             /** @description The handoff queue is temporarily unavailable. */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewTeamDeletion: {
+        parameters: {
+            query: {
+                organizationId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Confirm this exact slug and revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        bookings: number;
+                        estimated: {
+                            /** Format: date-time */
+                            cancelBefore: string;
+                            /** Format: date-time */
+                            purgeBefore: string;
+                        };
+                        exportPath: string;
+                        integrations: number;
+                        members: number;
+                        /** Format: uuid */
+                        organizationId: string;
+                        revision: string;
+                        slug: string;
+                        warning: {
+                            en: string;
+                            "zh-CN": string;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Access denied or fresh proof required in this browser */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"] & {
+                        /** Format: uuid */
+                        attemptId?: string;
+                        /** Format: date-time */
+                        expiresAt?: string;
+                        proofMethods?: string[];
+                        providerIds?: string[];
+                    };
+                };
+            };
+            /** @description Deletion or required protocol disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Review changed team, ownership or impact. Detach active directory mappings before deletion. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    requestTeamDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {boolean} */
+                    confirm: true;
+                    /** Format: uuid */
+                    organizationId: string;
+                    /** Format: uuid */
+                    proofAttemptId: string;
+                    revision: string;
+                    slug: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Receipt with exact UTC deadlines */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: date-time */
+                        cancelBefore: string;
+                        /** Format: date-time */
+                        purgeBefore: string;
+                        /** Format: uuid */
+                        receipt: string;
+                        /** Format: date-time */
+                        requestedAt: string;
+                        state: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Access denied or fresh proof required in this browser */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"] & {
+                        /** Format: uuid */
+                        attemptId?: string;
+                        /** Format: date-time */
+                        expiresAt?: string;
+                        proofMethods?: string[];
+                        providerIds?: string[];
+                    };
+                };
+            };
+            /** @description Deletion or required protocol disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Review changed team, ownership or impact. Detach active directory mappings before deletion. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cancelTeamDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {boolean} */
+                    confirm: true;
+                    /** Format: uuid */
+                    proofAttemptId?: string;
+                    /** Format: uuid */
+                    receipt: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Receipt with exact UTC deadlines */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: date-time */
+                        cancelBefore: string;
+                        /** Format: date-time */
+                        purgeBefore: string;
+                        /** Format: uuid */
+                        receipt: string;
+                        /** Format: date-time */
+                        requestedAt: string;
+                        state: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Access denied or fresh proof required in this browser */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"] & {
+                        /** Format: uuid */
+                        attemptId?: string;
+                        /** Format: date-time */
+                        expiresAt?: string;
+                        proofMethods?: string[];
+                        providerIds?: string[];
+                    };
+                };
+            };
+            /** @description Deletion or required protocol disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Review changed team, ownership or impact. Detach active directory mappings before deletion. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    challengeTeamDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    organizationId: string;
+                    revision: string;
+                    slug: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Access denied or fresh proof required in this browser */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"] & {
+                        /** Format: uuid */
+                        attemptId?: string;
+                        /** Format: date-time */
+                        expiresAt?: string;
+                        proofMethods?: string[];
+                        providerIds?: string[];
+                    };
+                };
+            };
+            /** @description Deletion or required protocol disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Review changed team, ownership or impact. Detach active directory mappings before deletion. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getTeamDeletionStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    receipt: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Status and aggregate cleanup results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: date-time */
+                        cancelBefore: string;
+                        failedCancellationNotices: number;
+                        pendingExternalCopies: number;
+                        /** Format: date-time */
+                        purgeBefore: string;
+                        /** Format: uuid */
+                        receipt: string;
+                        /** Format: date-time */
+                        requestedAt: string;
+                        state: string;
+                        unresolvedExternalCopies: number;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Access denied or fresh proof required in this browser */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"] & {
+                        /** Format: uuid */
+                        attemptId?: string;
+                        /** Format: date-time */
+                        expiresAt?: string;
+                        proofMethods?: string[];
+                        providerIds?: string[];
+                    };
+                };
+            };
+            /** @description Deletion or required protocol disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Review changed team, ownership or impact. Detach active directory mappings before deletion. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -23980,7 +25818,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24039,7 +25877,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires a current team owner/admin session without Authorization and an accessible allowed member target; forbidden: cookie writes require same-origin Origin or Referer sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires a current team owner/admin session without Authorization and an accessible allowed member target; forbidden: cookie writes require same-origin Origin or Referer. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24064,7 +25902,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -24131,7 +25969,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied or sso_reauthentication_required sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied or sso_reauthentication_required. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24158,7 +25996,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -24235,7 +26073,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -24305,7 +26143,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied or sso_reauthentication_required; retry the exact input after completing fresh proof sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied or sso_reauthentication_required; retry the exact input after completing fresh proof. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24332,7 +26170,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -24394,7 +26232,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied or sso_reauthentication_required; retry the exact input after completing fresh proof sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied or sso_reauthentication_required; retry the exact input after completing fresh proof. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24421,7 +26259,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -24495,7 +26333,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied or sso_reauthentication_required; retry the exact input after completing fresh proof sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied or sso_reauthentication_required; retry the exact input after completing fresh proof. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24522,7 +26360,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -24572,7 +26410,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24599,7 +26437,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -24660,7 +26498,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied or sso_reauthentication_required sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied or sso_reauthentication_required. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24687,7 +26525,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -24740,7 +26578,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24767,7 +26605,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -24856,7 +26694,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied or sso_reauthentication_required; retry the exact input after completing fresh proof sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied or sso_reauthentication_required; retry the exact input after completing fresh proof. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24892,7 +26730,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -24954,7 +26792,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied or sso_reauthentication_required; retry the exact input after completing fresh proof sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied or sso_reauthentication_required; retry the exact input after completing fresh proof. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24981,7 +26819,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -25071,7 +26909,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied or sso_reauthentication_required; retry the exact input after completing fresh proof sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied or sso_reauthentication_required; retry the exact input after completing fresh proof. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -25107,7 +26945,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -25170,7 +27008,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied or sso_reauthentication_required; retry the exact input after completing fresh proof sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied or sso_reauthentication_required; retry the exact input after completing fresh proof. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -25197,7 +27035,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -25292,7 +27130,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -25379,7 +27217,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -25438,7 +27276,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied, sso_required or sso_reauthentication_required; retry a proof challenge with the exact input after completing fresh proof sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied, sso_required or sso_reauthentication_required; retry a proof challenge with the exact input after completing fresh proof. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -25465,7 +27303,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -25530,7 +27368,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied or sso_reauthentication_required; retry the exact input after completing fresh proof sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied or sso_reauthentication_required; retry the exact input after completing fresh proof. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -25557,7 +27395,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -25623,7 +27461,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied or sso_reauthentication_required sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied or sso_reauthentication_required. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -25650,7 +27488,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -25735,7 +27573,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -25818,7 +27656,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -25867,7 +27705,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description team_management_access_denied: requires a current team session without Authorization sso_required: This team requires a current SSO proof. */
+            /** @description team_management_access_denied: requires a current team session without Authorization. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -25934,7 +27772,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Team management access denied sso_required: This team requires a current SSO proof. */
+            /** @description Team management access denied. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26010,7 +27848,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Team management access denied or fresh verification required sso_required: This team requires a current SSO proof. */
+            /** @description Team management access denied or fresh verification required. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26460,7 +28298,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Team management access denied sso_required: This team requires a current SSO proof. */
+            /** @description Team management access denied. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26532,7 +28370,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Team management access denied sso_required: This team requires a current SSO proof. */
+            /** @description Team management access denied. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26614,7 +28452,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Team management access denied or fresh verification required sso_required: This team requires a current SSO proof. */
+            /** @description Team management access denied or fresh verification required. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26688,7 +28526,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Team management access denied or fresh verification required sso_required: This team requires a current SSO proof. */
+            /** @description Team management access denied or fresh verification required. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26752,7 +28590,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Team management access denied sso_required: This team requires a current SSO proof. */
+            /** @description Team management access denied. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26825,7 +28663,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Team management access denied or fresh verification required sso_required: This team requires a current SSO proof. */
+            /** @description Team management access denied or fresh verification required. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26887,7 +28725,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Team management access denied sso_required: This team requires a current SSO proof. */
+            /** @description Team management access denied. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26960,7 +28798,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Team management access denied or fresh verification required sso_required: This team requires a current SSO proof. */
+            /** @description Team management access denied or fresh verification required. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27035,7 +28873,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Team management access denied or fresh verification required sso_required: This team requires a current SSO proof. */
+            /** @description Team management access denied or fresh verification required. entitlement_denied: The organization lacks the requested feature or capacity (key). sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27103,7 +28941,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27130,7 +28968,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -27192,7 +29030,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27219,7 +29057,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -27269,7 +29107,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27296,7 +29134,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -27355,7 +29193,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27382,7 +29220,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -27440,7 +29278,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27467,7 +29305,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -27517,7 +29355,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27544,7 +29382,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -27611,7 +29449,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role for API keys or session reads without the context header; team_management_access_denied for session context checks, including ordinary-member writes; forbidden: a cookie-authenticated write from another origin. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27638,7 +29476,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -27693,7 +29531,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_role: the owner is not the personal owner or a team the caller owns or administers in the organization it acts in. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_role: the owner is not the personal owner or a team the caller owns or administers in the organization it acts in. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27711,7 +29549,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -27765,7 +29603,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_scope or cross-origin session write. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_scope, cross-origin session write or entitlement_denied with the denied key. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27792,8 +29630,17 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description service_unavailable when policy cannot be verified */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -27832,7 +29679,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27850,7 +29697,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -27904,7 +29751,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_scope or cross-origin session write. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_scope or cross-origin session write. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27931,7 +29778,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -27987,7 +29834,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_scope or cross-origin session write. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_scope, cross-origin session write or entitlement_denied with the denied key. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -28014,8 +29861,17 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description service_unavailable when policy cannot be verified */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28067,7 +29923,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Forbidden. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description Forbidden. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -28085,7 +29941,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -28272,7 +30128,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description insufficient_scope or cross-origin session write. insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
+            /** @description insufficient_scope, cross-origin session write or entitlement_denied with the denied key. entitlement_denied: The organization lacks the requested feature or capacity (key). insufficient_scope: This API key does not allow this operation. sso_required: This team requires a current SSO proof. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -28299,8 +30155,17 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The API key's rate limit is used up */
+            /** @description API key or organization limit reached. Retry-After gives the delay in seconds. */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description service_unavailable when policy cannot be verified */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

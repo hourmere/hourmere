@@ -263,8 +263,8 @@ describe.each(['en', 'zh-CN'] as const)('editor feedback in %s', (language) => {
     const hint = document.getElementById('bookingWindowDays-hint')?.textContent
     expect(hint).toContain(
       language === 'en'
-        ? 'How far into the future invitees can book, in calendar days.'
-        : '受邀人可以提前多少个日历日预约。',
+        ? 'How many days ahead people can book. Leave empty for no limit.'
+        : '最早可以提前多少天预约。留空不限。',
     )
     expect(hint).not.toContain('。 ')
     await user.click(save)

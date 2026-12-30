@@ -1,3 +1,4 @@
+import type { EntitlementPlan } from '@hourmere/core/entitlements'
 import { type InterfaceLanguage, resolveAdminLanguage } from '@hourmere/core/language'
 import {
   clearMailSuppression,
@@ -7,6 +8,7 @@ import {
   type PoolOptions,
   poolTimeouts,
 } from '@hourmere/db'
+import { inheritEntitlements } from '@hourmere/db/entitlements'
 import { type Mailer, magicLinkEmail } from '@hourmere/mail'
 import { betterAuth } from 'better-auth'
 import type { DBTransactionAdapter } from 'better-auth/adapters'
@@ -16,6 +18,7 @@ import { organization } from 'better-auth/plugins/organization'
 import type { GoogleOptions, MicrosoftOptions } from 'better-auth/social-providers'
 import pg from 'pg'
 import { parse } from 'pg-connection-string'
+import { activePersonalOrganization } from './account-access.ts'
 import { API_KEY_RATE_LIMIT, apiKeyDelegationSummaries, nativeApiKey } from './api-keys.ts'
 import { authAuditRecords } from './audit.ts'
 import { AUTH_SESSION_LIFETIME_SECONDS } from './browser-session.ts'
@@ -40,6 +43,7 @@ import { createTeamRolePolicy, teamMembershipLimit } from './team-role-policy.ts
 import { ssoHardOff, ssoRetained, type TeamSsoCapabilities, withScimResources } from './team-sso.ts'
 import { nativeTeamSso } from './team-sso-native.ts'
 
+export { revokeAccountAccess } from './account-access.ts'
 export { type ApiKeyScope, parsePersistedApiKeyMetadata } from './api-key-metadata.ts'
 export {
   API_KEY_CLI_OPERATIONS,
@@ -149,6 +153,7 @@ export {
   MemberDepartureOwnerRequiredError,
 } from './member-departure.ts'
 export { canReadPrivateTeamRoster } from './member-read-privacy.ts'
+export { writeEntitlementPolicy } from './organization-entitlements.ts'
 export { ensurePersonalOrganization } from './organizations.ts'
 export {
   assertSignupEnforced,
@@ -176,6 +181,8 @@ export {
   liveSsoDelegationSummaries,
   type SsoDelegationSummary,
 } from './sso-delegation-summaries.ts'
+export { requireTeamSeats } from './team-entitlements.ts'
+export { freezeTeamAccess, TeamMappingDetachRequiredError } from './team-freeze.ts'
 export {
   checkTeamManagementAccess,
   checkTeamManagementMembership,
@@ -189,6 +196,7 @@ export {
   type TeamMemberRemoval,
   type TeamMemberRemovalInput,
 } from './team-member-removal.ts'
+export { assertTeamOwnerRemains } from './team-owner-continuity.ts'
 export {
   lockTeamInvitationAcceptance,
   teamMembershipLimit,
@@ -271,6 +279,8 @@ export interface OAuthClient {
 }
 
 export interface AuthConfig {
+  /** Trusted operator selection for new Cloud spaces only. */
+  cloudDefaultPlan?: EntitlementPlan | undefined
   customRolesEnabled?: boolean | undefined
   /** Better Auth's own pool, from createAuthPool. */
   pool: pg.Pool
@@ -349,6 +359,7 @@ export {
 } from './browser-session.ts'
 
 export function createAuth({
+  cloudDefaultPlan,
   pool,
   db,
   baseURL,
@@ -384,7 +395,10 @@ export function createAuth({
   )
   const teamSso = nativeTeamSso(db, ssoCapabilities)
   const auth = betterAuth({
-    database: teamTransactionAdapter(createDb(pool), teamRolePolicy.withTransaction),
+    database: teamTransactionAdapter(
+      inheritEntitlements(createDb(pool), db),
+      teamRolePolicy.withTransaction,
+    ),
     disabledPaths: [
       // Hourmere uses social providers only for sign-in. Browser sessions must not read
       // or refresh their credentials or manage linked accounts through unused endpoints.
@@ -541,7 +555,7 @@ export function createAuth({
           },
           // Runs after the user row is committed.
           after: async (user) => {
-            await ensurePersonalOrganization(db, user.id)
+            await ensurePersonalOrganization(db, user.id, cloudDefaultPlan)
           },
         },
       },
@@ -559,11 +573,14 @@ export function createAuth({
                   ? provider
                   : 'unknown'
             const organizationId = session.activeOrganizationId
+            const sessionDb = teamRolePolicy.transaction() ?? db
+            if (organizationId) await activePersonalOrganization(sessionDb, session.userId)
             return {
               data: {
                 signInSource,
                 activeOrganizationId:
-                  organizationId || (await ensurePersonalOrganization(db, session.userId)),
+                  organizationId ||
+                  (await ensurePersonalOrganization(sessionDb, session.userId, cloudDefaultPlan)),
               },
             }
           },
@@ -579,6 +596,7 @@ export function createAuth({
         ssoCapabilities,
         teamSso.before,
         scimResourcesEnabled,
+        cloudDefaultPlan,
       ),
     },
     plugins: [
@@ -638,7 +656,7 @@ export function createAuth({
           // An invitation is accepted only by someone who proved they own the invited address.
           requireEmailVerificationOnInvitation: true,
           membershipLimit: teamMembershipLimit,
-          organizationHooks: organizationGuards(db, teamRolePolicy.transaction),
+          organizationHooks: organizationGuards(db, teamRolePolicy.transaction, cloudDefaultPlan),
         }),
         teamRolePolicy.transaction,
       ),
@@ -746,6 +764,7 @@ export {
 export {
   advanceSsoRecoveryRevision,
   currentSsoRecoveryOwner,
+  hasOtherSsoRecoveryOwner,
   removeSsoRecoveryOwner,
   SsoRecoveryRequiredError,
   type SsoRecoveryTeam,

@@ -1,5 +1,6 @@
 import type { Principal } from '@hourmere/auth'
 import { createDb, type Db } from '@hourmere/db'
+import { configureEntitlements, enableCloudEntitlements } from '@hourmere/db/entitlements'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import {
   cancelManagedBooking,
@@ -2022,6 +2023,46 @@ describe.skipIf(!process.env.DATABASE_URL)(
         expect(await state(bookingId)).toMatchObject({ status: 'succeeded', attempts: 2 })
         if (teams)
           expect(await state(bookingId)).toMatchObject({ teamsStatus: 'ready', teamsJoinUrl })
+      },
+    )
+
+    it.each([true, false])(
+      'rechecks Teams before creation, preserving existing joins (created: %s)',
+      async (createdBeforeDowngrade) => {
+        await chooseTeams()
+        const created = await create()
+        const bookingId = created.booking.id
+        if (createdBeforeDowngrade) await work({ bookingId })
+        await db
+          .insertInto('organization_entitlements')
+          .values({
+            organization_id: host.organizationId,
+            plan: 'team',
+            overrides: JSON.stringify({ 'meetings.microsoftTeams': false }),
+          })
+          .execute()
+        enableCloudEntitlements(db)
+        try {
+          if (createdBeforeDowngrade)
+            await rescheduleManagedBooking(context(), requireToken(created.manageToken), {
+              start: NEXT,
+            })
+          await work({ bookingId })
+          expect(provider.posts()).toHaveLength(1)
+          expect(provider.posts()[0]?.body).toMatchObject({
+            isOnlineMeeting: createdBeforeDowngrade,
+          })
+          expect(provider.capabilityReads).toEqual(
+            createdBeforeDowngrade ? ['outlook-selected'] : [],
+          )
+          expect(await state(bookingId)).toMatchObject(
+            createdBeforeDowngrade
+              ? { teamsStatus: 'ready', teamsJoinUrl }
+              : { teamsStatus: 'teams_unavailable' },
+          )
+        } finally {
+          configureEntitlements(db)
+        }
       },
     )
 

@@ -115,7 +115,8 @@ form admission with a per-organization transaction advisory lock, without upgrad
 organization share lock; version admission writes the form row. Form creation and
 unarchiving require READ COMMITTED isolation; other isolation modes fail closed with
 40001, and must restart at READ COMMITTED. Concurrent writers cannot exceed these quotas.
-These limits apply equally to self-hosted and Cloud installations. Public
+In Cloud, [organization limits](entitlements.md#key-register) can further restrict
+forms, retained versions and pending booking links. Public
 submissions and continuations use the named rate-limit buckets and admission ceilings in
 [Ownership, permissions and public security](#ownership-permissions-and-public-security).
 
@@ -902,9 +903,9 @@ Compose passes unset variables as empty strings) means the default, `false`; any
 fails configuration validation at startup. e4c adds `${ROUTING_FORMS_ENABLED:-}` to
 `docker-compose.yml` and an empty `ROUTING_FORMS_ENABLED=` to `.env.example`, with a comment
 that empty means the server default, so installs that copy either file follow the default.
-**Default on from e5.** An unset or empty setting defaults to `true`. Self-hosted and Cloud
-instances get the full feature by default, including those whose `.env` was copied from the
-e4c `.env.example`. Explicit `false` opts out, and invalid values still fail startup.
+**Default on from e5.** An unset or empty setting defaults to `true`. This instance default
+also applies to installations using the e4c `.env.example`. In Cloud, the owning
+organization must also have the `routing.forms` grant. Explicit `false` opts out, and invalid values still fail startup.
 
 **Effective state.** Before e4c, routing is always off outside tests. From e4c, routing is
 effectively on only when the setting is `true` and no stored personal handle `route` exists

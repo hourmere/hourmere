@@ -9,6 +9,7 @@ import {
 } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
 import { auditActor, writeSsoAuditEvent } from '@hourmere/db/audit'
+import { admission } from '@hourmere/db/entitlements'
 import { DomainError } from '@hourmere/scheduling'
 import { HTTPException } from 'hono/http-exception'
 import { sql } from 'kysely'
@@ -267,6 +268,11 @@ export async function bindSsoDelegation(
           )
             throw invalidProof()
 
+          await admission(
+            trx,
+            organizationId,
+            link.protocol === 'saml' ? 'identity.saml' : 'identity.oidc',
+          )
           // Revokes still name the old ID when a fresh lease replaces it.
           const replaced = await trx
             .deleteFrom('sso_delegation_bindings')

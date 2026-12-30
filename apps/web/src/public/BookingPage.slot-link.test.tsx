@@ -336,6 +336,28 @@ describe('public direct slot links', () => {
     },
   )
 
+  it('does not restore a stale footer grant when a failed metadata refresh is dismissed', async () => {
+    const user = userEvent.setup()
+    const mark = { name: 'Powered by Hourmere' }
+    let reads = 0
+    fakeApi({
+      ...eventRoutes(EVENT, [START]),
+      [`GET ${API}`]: () =>
+        ++reads === 1
+          ? json(200, { ...EVENT, hideAttribution: true })
+          : json(503, { error: 'unavailable' }),
+    })
+    navigateApp('/ada/intro')
+    await picker()
+    expect(screen.queryByRole('link', mark)).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Next link' }))
+    await screen.findByText(UNKNOWN)
+    expect(screen.getByRole('link', mark)).toBeDefined()
+    await user.click(screen.getByRole('button', { name: 'Change time' }))
+    await picker()
+    expect(screen.getByRole('link', mark)).toBeDefined()
+  })
+
   it.each(['slots', 'metadata'])(
     'cancels delayed %s validation without late reselection, even after manual duration changes',
     async (stage) => {

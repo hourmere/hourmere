@@ -216,7 +216,7 @@ describe('slot link elapsed duration', () => {
 })
 
 function sourceCopy(before?: string, after = ''): typeof parseSlotLink {
-  let source = readFileSync('apps/web/src/public/slot-link.ts', 'utf8')
+  let source = readFileSync('packages/core/src/slot-link.ts', 'utf8')
   if (before) {
     expect(source.includes(before), 'source-copy mutation must match').toBe(true)
     source = source.replace(before, after)

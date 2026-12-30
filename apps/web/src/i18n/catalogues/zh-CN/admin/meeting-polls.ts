@@ -105,8 +105,6 @@ export const meetingPolls = {
     '当前空间没有可用于创建投票的已启用非团体活动类型。',
   'Choose 2–20 available times. Proposing times does not reserve them.':
     '请选择 2 至 20 个可用时间。投票期间不会预留这些时间。',
-  'Set the deadline 1 hour to 30 days from now. Leave the event’s minimum notice before the earliest candidate.':
-    '请将截止时间设在 1 小时至 30 天后，并在最早候选时间之前留出活动要求的最短提前预约时间。',
   'Voting deadline': '投票截止时间',
   'Choose a valid deadline in the display time zone.': '请按显示时区选择有效的截止时间。',
   'This local time occurs twice. Choose its UTC offset.':
@@ -202,4 +200,7 @@ export const meetingPolls = {
   'Could not update the invitation roster. Try again.': '无法更新邀请名单。请重试。',
   'This poll has 40 places.': '此投票最多容纳 40 人。',
   'Remove time {time}': '移除时间：{time}',
+  // Shorter help text
+  'Leave the event’s minimum notice before the earliest candidate.':
+    '请在最早的候选时间之前留出活动要求的最短提前预约时间。',
 } as const

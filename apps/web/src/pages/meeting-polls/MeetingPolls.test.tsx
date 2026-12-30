@@ -98,6 +98,32 @@ describe('Meeting polls in the admin app', () => {
     },
   )
 
+  it('explains a poll restriction and keeps saved polls available for cleanup', async () => {
+    fakeApi({
+      ...signedIn,
+      'GET /api/v1/me': () =>
+        json(200, {
+          ...ME,
+          organization: {
+            ...ME.organization,
+            entitlements: {
+              plan: 'team',
+              revision: 3,
+              features: { 'booking.polls': false },
+              limits: {},
+            },
+          },
+        }),
+      [list]: () => json(200, { data: [poll], nextAfter: null }),
+    })
+    renderApp(PATHS.meetingPolls)
+    await screen.findByRole('link', { name: poll.title })
+    expect(screen.queryByRole('link', { name: 'Create meeting poll' })).toBeNull()
+    expect(document.querySelector('[data-entitlement="booking.polls"]')?.textContent).toContain(
+      'Meeting polls',
+    )
+  })
+
   it('keeps loading, forbidden, and failed reads distinct from an empty list', async () => {
     const pending = later()
     fakeApi({ ...signedIn, [list]: () => pending.response })

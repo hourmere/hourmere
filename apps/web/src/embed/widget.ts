@@ -3,7 +3,7 @@ import type { EmbedThemeOptions } from '@hourmere/core/embed-theme'
 import { explicitLanguage, type InterfaceLanguage } from '@hourmere/core/language'
 import { spacing } from '@hourmere/design-tokens'
 import { randomHex } from '../random.ts'
-import { widgetLanguage, widgetMessages, withWidgetMessages } from './language.ts'
+import { widgetLanguage, widgetMessages, widgetOrigin, withWidgetMessages } from './language.ts'
 import { applyWidgetTheme } from './theme.ts'
 
 interface PopupOptions {
@@ -160,7 +160,7 @@ export function iframeUrl(
   const path = publicBookingPath(url.pathname)
   if (
     !path ||
-    !embedOrigin(url.origin) ||
+    url.origin !== widgetOrigin ||
     url.username ||
     url.password ||
     url.search ||

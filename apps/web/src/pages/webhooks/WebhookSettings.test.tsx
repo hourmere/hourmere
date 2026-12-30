@@ -201,6 +201,20 @@ async function openHistory(user: User, endpointId = ENDPOINT.id) {
 }
 
 describe('webhook list and edits', () => {
+  it('refreshes entitlements without treating a capacity denial as revoked management access', async () => {
+    const { api, user, onAccessDenied } = open({
+      [CREATE]: () => endpointError(403, 'entitlement_denied'),
+    })
+    await startCreate(user)
+    await user.click(button('Create webhook'))
+    const notice = await screen.findByText(/Check its features and limits/)
+    expect(notice.textContent?.includes(PRIVATE_URL)).toBe(false)
+    expect(destination().value === PRIVATE_URL).toBe(true)
+    expect(onAccessDenied).not.toHaveBeenCalled()
+    expect(api.to(ME_ROUTE)).toHaveLength(2)
+    expect(api.to(CREATE)).toHaveLength(1)
+  })
+
   it('announces loading, offers a read retry and shows empty only after success', async () => {
     const first = later()
     let reads = 0
@@ -312,6 +326,24 @@ describe('webhook list and edits', () => {
       },
       { events: ['booking.created', 'booking.rescheduled'] },
     ])
+  })
+
+  it('does not offer workflow subscriptions above the space ceiling', async () => {
+    const { user } = open({
+      [INSTANCE]: () => json(200, { workflowsEnabled: true }),
+      [ME_ROUTE]: () =>
+        json(200, {
+          ...ME,
+          organization: {
+            ...ME.organization,
+            entitlements: { plan: 'team', features: { workflows: false }, limits: {}, revision: 2 },
+          },
+        }),
+    })
+    await startCreate(user)
+    expect(await screen.findByText('Unavailable in this space — Workflows.')).toBeTruthy()
+    expect(screen.queryByRole('checkbox', { name: 'Workflow executed' })).toBeNull()
+    expect(checkbox('Booking created').checked).toBe(true)
   })
 
   it('refreshes workflow availability after rejection and keeps the destination and booking choices', async () => {

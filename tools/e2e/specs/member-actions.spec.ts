@@ -17,6 +17,35 @@ async function auditActions(page: Page) {
   ).toEqual([])
 }
 
+test('a member can inspect leave blockers and return to the trigger from an old roster link', async ({
+  page,
+  app,
+}) => {
+  await app.authorizeTeamSession('member')
+  await page.goto(`${app.url}/app/settings#team-members`)
+  await expect(page).toHaveURL(`${app.url}/app/team/members#team-members`)
+  const members = page.getByRole('region', { name: 'Team members', exact: true })
+  await expect(members.getByRole('heading', { name: 'Team members', exact: true })).toBeFocused()
+  const leave = page.getByRole('button', { name: 'Leave team', exact: true })
+  await leave.press('Enter')
+  const review = page.getByRole('dialog', { name: 'Review leaving this team' })
+  const heading = review.getByRole('heading', { level: 2 })
+  await expect(heading).toBeFocused()
+  await expect(heading).toBeInViewport()
+  await expect(
+    review.getByText('You are a required host for this collective event type.'),
+  ).toBeVisible()
+  await expect(review.getByRole('link', { name: 'Manage event type' })).toHaveCount(0)
+  await review.getByRole('button', { name: 'Leave this team', exact: true }).press('Enter')
+  await expect(review.getByRole('alert')).toContainText(
+    'You cannot leave while team events or bookings still need handling.',
+  )
+  await review.getByRole('button', { name: 'Cancel', exact: true }).press('Enter')
+  await expect(review).toHaveCount(0)
+  await expect(leave).toBeFocused()
+  await expect(page.getByRole('region', { name: 'Invite member' })).toHaveCount(0)
+})
+
 for (const language of ['en', 'zh-CN'] as const) {
   test(`member removal preserves a booking and its handling list in ${language}`, async ({
     page,
@@ -45,15 +74,17 @@ for (const language of ['en', 'zh-CN'] as const) {
     await app.auditSignIn(true, language, 'team')
     const width = testInfo.project.name === 'mobile' ? 320 : 1280
     await page.setViewportSize({ width, height: 1000 })
-    await page.goto(`${app.url}/app/settings`)
+    await page.goto(`${app.url}/app/team/members`)
     const remove = page.getByRole('button', {
       name: /^(Remove member: |移除成员：)Second Required Host$/,
     })
     await expect(remove).toBeVisible()
     await remove.focus()
     await page.keyboard.press('Enter')
-    const preview = page.getByRole('region', { name: /^(Remove team member|移除团队成员)$/ })
-    await expect(preview.getByRole('heading', { level: 3 })).toBeFocused()
+    const preview = page.getByRole('dialog', { name: /^(Remove team member|移除团队成员)$/ })
+    const heading = preview.getByRole('heading', { level: 2 })
+    await expect(heading).toBeFocused()
+    await expect(heading).toBeInViewport()
     await expect(preview.getByText(title, { exact: true }).first()).toBeVisible()
     await expect(
       preview.getByText(/^(1 future or in-progress bookings|1 个未来或进行中的预约)$/),

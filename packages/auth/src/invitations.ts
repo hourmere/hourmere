@@ -1,5 +1,6 @@
 import type { Db } from '@hourmere/db'
 import { type AuditEvent, writeAuditEvent } from '@hourmere/db/audit'
+import { EntitlementDenied } from '@hourmere/db/entitlements'
 import { checkTeamWriteDeadline } from '@hourmere/db/team-write'
 import { APIError, getSessionFromCtx } from 'better-auth/api'
 import { sql } from 'kysely'
@@ -12,6 +13,7 @@ import {
   invitationResendDeliveryDenial,
 } from './invitation-resend.ts'
 import { isUuid } from './organizations.ts'
+import { nativeEntitlementError, requireTeamSeats } from './team-entitlements.ts'
 import { checkTeamManagementAccess, TeamManagementError } from './team-management.ts'
 import { fixedTeamRole, recipientAlreadyMember, teamRoleDenied } from './team-role-policy.ts'
 import {
@@ -455,6 +457,7 @@ export async function admitInvitation(
   actor.current?.(now)
   const admissionDenial = invitation ? eligibilityDenial(invitation, now) : null
   if (admissionDenial === 'INVITATION_INELIGIBLE') throw ineligible()
+  let pendingCount: number | undefined
   if (!invitation || (resend && invitation.expiresAt <= now)) {
     if (invitation) {
       const otherPending = await trx
@@ -475,12 +478,16 @@ export async function admitInvitation(
       .where('status', '=', 'pending')
       .where('expiresAt', '>', now)
       .executeTakeFirstOrThrow()
+    pendingCount = Number(pending.count)
     if (Number(pending.count) >= 100)
       throw new APIError('CONFLICT', {
         code: 'INVITATION_PENDING_LIMIT',
         message: 'This team has reached its pending invitation limit.',
       })
   }
+  const policy = await requireTeamSeats(trx, organizationId, 1, scimIssued)
+  if (policy && pendingCount !== undefined && pendingCount >= policy.limits['team.pendingInvites'])
+    throw new EntitlementDenied('team.pendingInvites')
   const replacingExpired = Boolean(resend && invitation && invitation.expiresAt <= now)
   if (!invitation || replacingExpired) {
     // Both the row action and the invite form use this atomic replacement path.
@@ -621,6 +628,7 @@ export async function invitationRules(
     )
   } catch (error) {
     if (error instanceof APIError) throw error
+    nativeEntitlementError(error)
     // SQL/adapter failures may include request addresses. Retain only a fixed code.
     throw new APIError('INTERNAL_SERVER_ERROR', {
       code: 'INVITATION_REQUEST_FAILED',

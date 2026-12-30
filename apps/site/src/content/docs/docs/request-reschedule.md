@@ -55,8 +55,9 @@ explains that the booking was moved and that the new booking has its own link.
 
 Notes are plain text, at most 2000 UTF-16 code units (some characters use two units).
 Line breaks are allowed; tabs and unsupported controls are rejected. Line endings and
-bidirectional formatting controls are normalized like follow-up notes. The note appears
-only in the email body, never its subject. Formatting, links and placeholders are not
+bidirectional formatting controls are normalized like follow-up notes. Self-hosted instances include
+the note only in the email body, never its subject. Hourmere Cloud omits the note
+from email, including replacements and retries. The private management link still works. Formatting, links and placeholders are not
 generated from the note. Request emails are translated into English, Simplified Chinese,
 German, French, Spanish and Brazilian Portuguese using the invitee's saved locale.
 

@@ -140,6 +140,12 @@ check(
   ({ interfaceParityErrors }) => {
     for (const [operationId, path, tool, command] of [
       [
+        'getOrganizationEntitlements',
+        '/api/v1/organizations/{organizationId}/entitlements',
+        'get_organization_entitlements',
+        'entitlements',
+      ],
+      [
         'listSsoProviders',
         '/api/v1/team/sso/providers',
         'list_sso_providers',
@@ -321,6 +327,29 @@ check('rejects an unregistered MCP tool', ({ interfaceParityErrors }) => {
       createBooking: { mcp: 'nonexistent_tool', cli: 'book' },
     }),
   ).toContain('createBooking: MCP tool "nonexistent_tool" is not registered.')
+})
+
+it('restricts browser recovery to the exact post-revocation routes without bearer security', () => {
+  const operation = {
+    method: 'post' as const,
+    path: '/api/v1/account/deletion/cancel',
+    operationId: 'cancelAccountDeletion',
+    security: [],
+  }
+  const check = (rest: InterfaceInventory['rest']) =>
+    interfaceParityErrors(
+      { ...baseline, rest },
+      {
+        cancelAccountDeletion: {
+          exemption: 'browser-recovery-only',
+          reason: 'The session has been revoked.',
+        },
+      },
+    )
+  expect(check([operation])).toEqual([])
+  expect(check([{ ...operation, path: '/api/v1/bookings' }])).toHaveLength(1)
+  expect(check([{ ...operation, security: [{ apiKey: [] }] }])).toHaveLength(1)
+  expect(check([{ ...operation, operationId: 'createBooking' }])).not.toEqual([])
 })
 
 it('limits the invitee checkout exemption to the published Stripe flow', () => {

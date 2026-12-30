@@ -34,6 +34,7 @@ export function analyticsRoutes(deps: ServiceDeps): RouteModule {
       createRoute({
         method: 'get',
         path: '/api/v1/analytics/bookings',
+        operationId: 'getBookingActivity',
         summary: 'Daily booking activity of the acting organization',
         description:
           'Counts initial creations, reschedule operations and actual cancellations by their stored operation dates in an IANA time zone. Both dates inclusive, at most 90 local dates. Reschedule withdrawals are excluded from cancellations. noShows counts currently marked attendees on still-confirmed bookings by the scheduled start date instead. Based on currently retained rows; deletion can alter history. No traffic or conversion metrics. Also available as MCP get_booking_activity and CLI booking-activity.',

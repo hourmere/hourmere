@@ -109,7 +109,11 @@ function showSettings({
   })
   const user = userEvent.setup()
   render(
-    <MemoryRouter initialEntries={[`${PATHS.settings}${hash}`]}>
+    <MemoryRouter
+      initialEntries={[
+        hash ? `${PATHS.settings}${hash}` : `${PATHS.teamSettings}#sso-member-heading`,
+      ]}
+    >
       <App />
       <CurrentHash />
     </MemoryRouter>,
@@ -531,10 +535,12 @@ describe('Member SSO settings', () => {
         hash: `#sso-link=${callbackId}`,
         routes: { 'GET /api/v1/instance': () => instance.response },
       })
-      await screen.findByRole('heading', { name: 'Account' })
+      await screen.findByRole('heading', {
+        name: viewer.organization.personal ? 'Account' : 'Team settings',
+      })
       expect(screen.queryByRole('heading', { name: memberHeading })).toBeNull()
       await instance.answer(json(200, { ssoOidcEnabled: enabled, ssoSamlEnabled: false }))
-      expect(screen.getByRole('button', { name: 'Save display name' })).toBeDefined()
+      expect(screen.getByRole('link', { name: 'Personal settings' })).toBeDefined()
       expect(screen.queryByRole('heading', { name: memberHeading })).toBeNull()
       expect(screen.getByTestId('current-hash').textContent).toBe('')
       expect(requests.calls.filter(({ path }) => path.includes('/sso/'))).toEqual([])

@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { teamMembershipLimit } from '@hourmere/auth'
+import { requireTeamSeats, teamMembershipLimit } from '@hourmere/auth'
 import type { Database, Db } from '@hourmere/db'
 import { writeAuditEvent } from '@hourmere/db/audit'
+import { admission } from '@hourmere/db/entitlements'
 import { sql, type Transaction } from 'kysely'
 import type { ScimReply, ScimResourceHandler, ScimResourceRequest } from './scim.ts'
 import { recordScimChildMembership } from './scim-child-journal.ts'
@@ -403,6 +404,7 @@ async function insertRoster(
     .executeTakeFirst()
   if (blocked) throw refuse(403, 'A supplied User cannot be admitted to the mapped team.')
 
+  await requireTeamSeats(trx, childId, users.length, true)
   const sourced = users.map((user) => ({
     member_id: randomUUID(),
     mapping_id: mappingId,
@@ -473,6 +475,8 @@ async function createGroup(db: Db, request: ScimResourceRequest): Promise<ScimRe
         if (current.some((user, index) => user.linked_user_id !== accounts[index]))
           throw invalidMember()
 
+        await admission(trx, organizationId, 'identity.scim')
+        await admission(trx, childId, 'identity.scim')
         await trx
           .updateTable('auth.organization')
           .set({ name: displayName })
@@ -593,6 +597,10 @@ async function updateGroup(
           throw invalidValue('The members attribute is not a valid value.')
         const removed = row.member_ids.filter((member) => !members.includes(member))
         const added = members.filter((member) => !row.member_ids.includes(member))
+        if (name !== row.name || added.length > 0) {
+          await admission(trx, organizationId, 'identity.scim')
+          await admission(trx, childId, 'identity.scim')
+        }
         if (removed.length > 0)
           await removeManagedChildMemberships(
             trx,

@@ -16,7 +16,9 @@ export default defineConfig({
   testIgnore: measurementSpecs,
   fullyParallel: true,
   workers: 2,
-  retries: 0,
+  // Hosted CI must pass twice (pull request and merge queue). Its required shards retry a
+  // failed test once, as the merge gate does; Playwright lists it as flaky in the shard log.
+  retries: process.env.HOURMERE_E2E_SHARD ? 1 : 0,
   forbidOnly: Boolean(process.env.CI),
   timeout: 45000,
   expect: { timeout: 8000 },

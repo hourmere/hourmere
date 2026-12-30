@@ -109,6 +109,11 @@ const forms = [
   { name: 'duplicate worker', value: `${base}:${worker}:${worker}`, selected: base },
   { name: 'relative worker alias', value: `${base}:./${worker}`, selected: base },
   { name: 'custom overlay', value: `${base}:custom.yml`, selected: `${base}:custom.yml` },
+  {
+    name: 'custom-domain proxy',
+    value: `'${base}:${proxy}:docker-compose.custom-domains.yml'`,
+    selected: `${base}:${proxy}:docker-compose.custom-domains.yml`,
+  },
   { name: 'published image', value: `'${base}:${image}'`, selected: `${base}:${image}` },
   {
     name: 'published image with proxy',

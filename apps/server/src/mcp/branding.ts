@@ -5,10 +5,17 @@ import { BrandingUpdate, BrandingView } from '../routes/branding.ts'
 import { defineTool, type McpCaller, type Tool } from './tools.ts'
 
 /** Shares validation and authorization with REST; binary images use REST upload. */
-export function brandingTools({ db }: { db: Db }): Tool[] {
+export function brandingTools({
+  db,
+  hideBookingAttribution,
+}: {
+  db: Db
+  hideBookingAttribution?: ServiceContext['hideBookingAttribution']
+}): Tool[] {
   const context = (principal: McpCaller): ServiceContext => ({
     db,
     principal,
+    hideBookingAttribution,
     ...(principal.scimResourcesEnabled && { scimResourcesEnabled: true }),
     now: () => Temporal.Now.instant(),
   })
@@ -23,7 +30,7 @@ export function brandingTools({ db }: { db: Db }): Tool[] {
       name: 'get_branding',
       title: 'Get organization branding',
       description:
-        'Reads the current organization’s stored logo reference, primary color and contrast results. Requires full or read API key scope and personal owner or team owner/admin permission. Themes are not yet applied to public pages or emails.',
+        'Reads the current organization’s stored logo reference, primary color, contrast results and booking footer preview. Requires full or read API key scope and personal owner or team owner/admin permission.',
       input: z.strictObject({}),
       output: BrandingView,
       annotations: read,

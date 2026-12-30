@@ -105,8 +105,8 @@ describe.each(['en', 'zh-CN'] as const)('linked admin sentences in %s', (languag
     const hint = document.getElementById('slug-hint')
     expect(hint?.textContent).toBe(
       language === 'en'
-        ? 'Lowercase letters, digits and hyphens. You can change this link.'
-        : '使用小写字母、数字和连字符。你可以修改此链接。',
+        ? 'Use only lowercase letters, digits and hyphens.'
+        : '只能用小写字母、数字和连字符。',
     )
     const status = document.getElementById('booking-link-status')
     expect(status?.textContent).toMatch(/^\/ada\//)

@@ -363,7 +363,7 @@ describe.skipIf(!serverUrl)('invitation generation recovery with PostgreSQL', ()
   it('detects a removed preclaim authority check through real attempt and budget assertions', async () => {
     const copy = await sourceCopy(
       new URL('./invitation-sender.ts', import.meta.url),
-      '      (await invitationAuthorizationIsCurrent(trx, deps, invitation, authorizedByUserId)) &&\n',
+      '      (await invitationAuthorizationIsCurrent(\n        trx,\n        deps,\n        invitation,\n        authorizedByUserId,\n        delivery.scim_issued,\n      )) &&\n',
       '',
     )
     await expectKilled(copy, (module) =>
@@ -374,7 +374,7 @@ describe.skipIf(!serverUrl)('invitation generation recovery with PostgreSQL', ()
   it('detects a removed pre-SMTP authority check through a real mailer assertion', async () => {
     const copy = await sourceCopy(
       new URL('./invitation-sender.ts', import.meta.url),
-      'if (!(await invitationAuthorizationIsCurrent(trx, deps, invitation, authorizedByUserId))) {',
+      'if (\n      !(await invitationAuthorizationIsCurrent(\n        trx,\n        deps,\n        invitation,\n        authorizedByUserId,\n        delivery.scim_issued,\n      ))\n    ) {',
       'if (false) {',
     )
     await expectKilled(copy, (module) =>

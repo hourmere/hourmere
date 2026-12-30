@@ -192,16 +192,11 @@ describe.skipIf(!databaseUrl)('directory-managed child suspension in auth checks
 
   it('detects a source copy that drops an existing child suspension on rollback', async () => {
     const modulePath = new URL(import.meta.resolve('@hourmere/db/scim-suspension'))
-    const readChildSuspension = `  return sql<boolean>\`(\${suspended} OR EXISTS (`
+    const readChildSuspension = 'managed_source.suspended_at IS NOT NULL'
     const source = readFileSync(modulePath, 'utf8')
     expect(source).toContain(readChildSuspension)
     const require = createRequire(modulePath)
-    const copy = stripTypeScriptTypes(
-      source.replace(
-        readChildSuspension,
-        `  if (!_managedChildren) return suspended\n${readChildSuspension}`,
-      ),
-    ).replace(
+    const copy = stripTypeScriptTypes(source.replace(readChildSuspension, 'false')).replace(
       /from '([^']+)'/g,
       (_, specifier: string) =>
         `from '${specifier.startsWith('.') ? new URL(specifier, modulePath).href : pathToFileURL(require.resolve(specifier)).href}'`,

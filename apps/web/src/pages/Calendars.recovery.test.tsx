@@ -529,6 +529,82 @@ describe('calendar recovery actions', () => {
     {
       locale: 'en',
       message:
+        'This Google calendar is no longer available. Booking times stay unavailable while it is selected. Refresh the calendar list. If the calendar is still missing, clear this selection and choose a calendar again.',
+      error:
+        'This Google calendar is no longer available. Refresh the calendar list and choose a calendar again.',
+      sync: 'Sync now',
+      refresh: 'Refresh calendar list',
+      primary: 'New calendar (primary)',
+    },
+    {
+      locale: 'zh-CN',
+      message:
+        '此 Google 日历已不可用。只要它仍被选中，就无法提供可预约时段。请刷新日历列表。如果仍找不到此日历，请取消选中它并重新选择日历。',
+      error: '此 Google 日历已不可用。请刷新日历列表并重新选择日历。',
+      sync: '立即同步',
+      refresh: '刷新日历列表',
+      primary: 'New calendar（主日历）',
+    },
+  ] as const)(
+    'guides the owner from a removed Google calendar to the new primary in $locale',
+    async ({ locale, message, error, sync, refresh, primary }) => {
+      const user = userEvent.setup()
+      const syncPath = `POST /api/v1/calendars/${calendar.id}/sync`
+      const selectionPath = `PATCH /api/v1/calendars/${calendar.id}`
+      const replacement = {
+        ...calendar,
+        id: 'c0000000-0000-7000-8000-000000000002',
+        name: 'New calendar',
+        isPrimary: true,
+        checkConflicts: false,
+        lastSyncedAt: null,
+      }
+      let current = calendar
+      let refreshed = false
+      const requests = fakeApi({
+        ...signedIn,
+        ...profile({ ...PROFILE, locale }),
+        'GET /api/v1/calendar-connections': () =>
+          json(200, {
+            googleEnabled: true,
+            microsoftEnabled: false,
+            destinationCalendarId: null,
+            data: [{ ...connection, calendars: refreshed ? [current, replacement] : [current] }],
+          }),
+        [syncPath]: () => {
+          current = { ...calendar, available: false, syncError: 'calendar_removed' }
+          return json(409, { error: 'google_calendar_removed' })
+        },
+        [`POST /api/v1/calendar-connections/${connection.id}/refresh`]: () => {
+          refreshed = true
+          return new Response(null, { status: 204 })
+        },
+        [selectionPath]: () => {
+          current = { ...current, checkConflicts: false }
+          return new Response(null, { status: 204 })
+        },
+      })
+      renderApp('/app/calendars')
+      await user.click(await screen.findByRole('button', { name: sync }))
+      expect((await screen.findByRole('alert')).textContent).toBe(error)
+      const removed = (await screen.findByText(message)).closest('fieldset') as HTMLElement
+      expect(within(removed).getByRole('button').matches(':disabled')).toBe(true)
+      await user.click(screen.getByRole('button', { name: refresh }))
+      const next = await screen.findByRole('group', { name: primary })
+      expect(within(next).getByRole('checkbox').matches(':enabled:not(:checked)')).toBe(true)
+      expect(within(next).getByRole('button').matches(':enabled')).toBe(true)
+      await user.click(within(removed).getByRole('checkbox'))
+      expect(requests.to(selectionPath)[0]?.body).toEqual({ checkConflicts: false })
+      expect(await within(removed).findByText(error)).toBeDefined()
+      expect(within(removed).getByRole('checkbox').matches(':disabled:not(:checked)')).toBe(true)
+      expect(requests.to(syncPath)).toHaveLength(1)
+    },
+  )
+
+  it.each([
+    {
+      locale: 'en',
+      message:
         'Microsoft no longer lists this calendar. Booking times stay unavailable while it is selected. Refresh the calendar list or clear the selection.',
       refresh: 'Refresh calendar list',
       sync: 'Sync now',

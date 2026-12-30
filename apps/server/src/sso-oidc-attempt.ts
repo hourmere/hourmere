@@ -5,6 +5,7 @@ import type { Db } from '@hourmere/db'
 import { scimSuspended } from '@hourmere/db/scim-suspension'
 import { sql } from 'kysely'
 import { z } from 'zod'
+import { CANCEL_TEAM_DELETION } from './sso.ts'
 import { type SsoProviderRevision, ssoProviderConfigurationAad } from './sso-configuration.ts'
 import { databaseInstantText } from './sso-database-clock.ts'
 import { BIND_SSO_DELEGATION } from './sso-delegation-proof.ts'
@@ -12,6 +13,7 @@ import { browserBindingDigest, MAILBOX_PROOF_LIMITS, sha256 } from './sso-mailbo
 import { authenticationAttemptLifetime, oidcClockSkew } from './sso-oidc-limits.ts'
 import { samlClockSkew } from './sso-saml-limits.ts'
 import { scimClaimBinding } from './sso-scim-claim.ts'
+import { teamBlocked, teamRecoveryReceipt } from './team-deletion-sso.ts'
 
 export const TEST_SSO_PROVIDER = 'testSsoProvider'
 export const LINK_SSO_ACCOUNT = 'linkSsoAccount'
@@ -150,6 +152,7 @@ export async function lockOidcProvider(
   browser: SsoProviderRevision,
   enabled = true,
   protocol: 'oidc' | 'saml' = 'oidc',
+  stepUp = false,
 ) {
   // Match the team-write order. Hold the provider revision stable until the attempt commits.
   const organization = await trx
@@ -161,7 +164,7 @@ export async function lockOidcProvider(
   if (!organization) throw refused()
   const provider = await trx
     .selectFrom('sso_providers')
-    .select('issuer')
+    .select(['issuer', teamBlocked(browser.organizationId).as('blocked')])
     .where('id', '=', browser.providerId)
     .where('organization_id', '=', browser.organizationId)
     .where('revision', '=', browser.revision)
@@ -170,7 +173,7 @@ export async function lockOidcProvider(
     .where('retired_at', 'is', null)
     .forShare()
     .executeTakeFirst()
-  if (!provider) throw refused()
+  if (!provider || (provider.blocked && !stepUp)) throw refused()
   return provider
 }
 
@@ -252,13 +255,12 @@ export async function lockSsoStepUpTarget(
     .forShare()
     .executeTakeFirst()
   if (!user) throw refused()
-  const { issuer } = await lockOidcProvider(trx, provider, true, protocol)
+  const { issuer, blocked } = await lockOidcProvider(trx, provider, true, protocol, true)
   const session = await trx
     .selectFrom('auth.session')
-    .select('expiresAt')
+    .select(['expiresAt', 'activeOrganizationId'])
     .where('id', '=', actor.id)
     .where('userId', '=', actor.userId)
-    .where(sql<string>`lower("activeOrganizationId")`, '=', provider.organizationId)
     .forShare()
     .executeTakeFirst()
   if (!session) throw refused()
@@ -270,6 +272,7 @@ export async function lockSsoStepUpTarget(
       'expires_at',
       'mailbox',
       'operation',
+      'input_digest',
       databaseInstantText(sql.ref('created_at')).as('createdAt'),
     ])
     .where('id', '=', attemptId)
@@ -284,6 +287,13 @@ export async function lockSsoStepUpTarget(
     .forUpdate()
     .executeTakeFirst()
   if (!attempt) throw refused()
+  const recovery = attempt.operation === CANCEL_TEAM_DELETION
+  if (recovery) {
+    const receipt = await teamRecoveryReceipt(trx, provider.organizationId, actor.userId)
+    if (!receipt || attempt.input_digest !== sha256(JSON.stringify({ receipt }))) throw refused()
+  } else if (blocked || session.activeOrganizationId?.toLowerCase() !== provider.organizationId) {
+    throw refused()
+  }
   const policy = await trx
     .selectFrom('sso_policies')
     .select(['trust_generation', 'require_sso'])
@@ -303,7 +313,7 @@ export async function lockSsoStepUpTarget(
     .where('l.retired_at', 'is', null)
   // SAML checks SCIM suspension before starting the ceremony and recording proof.
   // The shared helper preserves the existing OIDC membership check.
-  const link = await (protocol === 'saml'
+  const link = await (protocol === 'saml' && !recovery
     ? linkedMember.where((eb) =>
         eb.not(scimSuspended(provider.organizationId, actor.userId, scimResourcesEnabled)),
       )

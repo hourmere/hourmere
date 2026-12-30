@@ -1,6 +1,7 @@
 // Capability-only reads shared by REST, MCP and CLI. Reads never verify a mailbox or
 // submit consent, and every projection is explicit: no host metadata or roster escapes.
 import type { Db } from '@hourmere/db'
+import { optionalAdmission } from '@hourmere/db/entitlements'
 import { sql } from 'kysely'
 import {
   type LocationOption,
@@ -126,6 +127,8 @@ export async function readMeetingPoll(
           .executeTakeFirst()
       : undefined
     if (credential && !voter) throw pollNotFound()
+    if ((await optionalAdmission(trx, poll.organizationId, 'booking.polls')) === false)
+      throw pollNotFound()
     const row = await trx
       .selectFrom('meeting_polls')
       .select([

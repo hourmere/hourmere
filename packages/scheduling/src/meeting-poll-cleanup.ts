@@ -103,6 +103,8 @@ export async function persistMeetingPollDeadlines(
         JOIN auth.member AS member ON member."organizationId" = poll.organization_id
           AND member."userId" = creator.id
         JOIN event_types AS event ON event.id = poll.event_type_id
+          AND NOT EXISTS (SELECT FROM deletion_work WHERE kind='poll_disabled' AND target_id=poll.id::text)
+          AND NOT EXISTS (SELECT FROM deletion_barriers WHERE scope='account' AND subject_id=creator.id::text)
           AND event.organization_id = poll.organization_id AND event.deleted_at IS NULL
         LEFT JOIN personal_organizations AS personal ON personal.organization_id = poll.organization_id
         WHERE (personal.user_id = creator.id AND event.owner_user_id = creator.id)

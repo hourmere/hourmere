@@ -15,6 +15,7 @@ import { compileSourceCopy } from '../../test/compile-source-copy.ts'
 import { ME, PROFILE } from '../../test/fake-api.tsx'
 import { eventType } from '../../test/fixtures.ts'
 import { validSchedule } from '../availability/valid-default.ts'
+import { useBookingLink } from '../booking-links.ts'
 import { teamReadinessBlocksSharing } from './event-readiness.ts'
 import {
   draftFromEventType,
@@ -278,6 +279,7 @@ describe('first-run editor production-source negative controls', () => {
         HostSlotPicker: EmptySlotPicker,
         verifySlotPickerAccess: async () => {},
         ...paths,
+        useBookingLink,
         useEffect,
         useRef,
         useState,
@@ -342,7 +344,7 @@ describe('first-run editor production-source negative controls', () => {
 
 it('detects hiding configured location options in a closed group', () => {
   const start = editor.indexOf('label="Location options and conferencing"')
-  const opening = editor.slice(start, editor.indexOf('<h2 id="location-heading"', start))
+  const opening = editor.slice(start, editor.indexOf('id="location-heading"', start))
   const expression = opening.slice(
     opening.indexOf('initiallyOpen={') + 'initiallyOpen={'.length,
     opening.lastIndexOf('}'),

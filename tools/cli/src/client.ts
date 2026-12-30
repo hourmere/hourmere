@@ -32,6 +32,7 @@ export class CliError extends Error {
   readonly retryAfterSeconds?: number
   readonly detail?: string
   readonly field?: string
+  readonly key?: string
   readonly meetingPoll?: MeetingPollErrorDetails
 
   constructor(
@@ -41,6 +42,7 @@ export class CliError extends Error {
     detail?: string,
     field?: string,
     meetingPoll?: MeetingPollErrorDetails,
+    key?: string,
   ) {
     super(code)
     this.code = code
@@ -49,6 +51,7 @@ export class CliError extends Error {
     this.detail = detail
     this.field = field
     this.meetingPoll = meetingPoll
+    this.key = key
   }
 }
 
@@ -121,6 +124,71 @@ function notificationDetail(code: string, value: unknown): string | undefined {
   }
   if (field === 'hostNote' && category !== 'followUps') return undefined
   return field && constraint && constraints[field]?.includes(constraint) ? value : undefined
+}
+
+// A hostile endpoint must not be able to echo an arbitrary capability as a key.
+// The CLI ships standalone, so the server parity test checks this list against core.
+export const entitlementKeys = new Set([
+  'embed.widget',
+  'meetings.zoom',
+  'meetings.googleMeet',
+  'meetings.microsoftTeams',
+  'webhooks',
+  'slack',
+  'routing.forms',
+  'workflows',
+  'booking.recurring',
+  'booking.slotSnippets',
+  'mail.hostNotes',
+  'booking.group',
+  'booking.waitlist',
+  'booking.polls',
+  'booking.oneTimeLinks',
+  'team.roundRobin',
+  'team.collective',
+  'team.analytics',
+  'team.publicHome',
+  'team.transfer',
+  'team.bulkCancel',
+  'team.handoffs',
+  'identity.scim',
+  'identity.oidc',
+  'identity.saml',
+  'api.mcpOAuth',
+  'booking.paid',
+  'mail.sms',
+  'team.customRoles',
+  'branding',
+  'branding.hideAttribution',
+  'domain.custom',
+  'mail.templates',
+  'embed.maxOrigins',
+  'team.members',
+  'team.pendingInvites',
+  'workflows.retained',
+  'workflows.enabledPerEvent',
+  'workflows.mailPerHour',
+  'routing.unarchived',
+  'routing.total',
+  'routing.versionsPerForm',
+  'routing.liveReceiptsPerForm',
+  'links.active',
+  'links.activePerMember',
+  'webhooks.destinations',
+  'slack.destinations',
+  'identity.scimTokens',
+  'waitlist.livePerEvent',
+  'booking.inviteeReschedules',
+  'api.requestsPerMinute',
+])
+function denialKey(body: unknown) {
+  if (
+    isObject(body) &&
+    body.error === 'entitlement_denied' &&
+    typeof body.key === 'string' &&
+    entitlementKeys.has(body.key)
+  )
+    return body.key
 }
 
 function retrySeconds(value: unknown): number | undefined {
@@ -298,6 +366,10 @@ export async function callTool(options: {
         safeCode(isObject(reply) ? reply.error : undefined, 'http_error', tool),
         response.status,
         retry && /^\d{1,9}$/.test(retry) ? retrySeconds(Number(retry)) : undefined,
+        undefined,
+        undefined,
+        undefined,
+        denialKey(reply),
       )
     }
     // Disabled snippets are deliberately hidden from MCP discovery. Translate only
@@ -340,6 +412,7 @@ export async function callTool(options: {
             ? bookingAnswerField(code, field)
             : undefined),
         meetingPollErrorDetails(tool, code, detail),
+        denialKey(detail),
       )
     }
     if (result.isError !== undefined && result.isError !== false)
@@ -409,6 +482,11 @@ export async function uploadLogo(options: {
       throw new CliError(
         safeCode(isObject(result) ? result.error : undefined, 'http_error'),
         response.status,
+        retrySeconds(Number(response.headers.get('retry-after') ?? NaN)),
+        undefined,
+        undefined,
+        undefined,
+        denialKey(result),
       )
     if (!isObject(result)) throw new CliError('invalid_response')
     return result
@@ -447,6 +525,11 @@ export async function downloadCsv(options: {
       throw new CliError(
         safeCode(isObject(reply) ? reply.error : undefined, 'http_error'),
         response.status,
+        retrySeconds(Number(response.headers.get('retry-after') ?? NaN)),
+        undefined,
+        undefined,
+        undefined,
+        denialKey(reply),
       )
     }
     if (response.headers.get('content-type')?.split(';')[0]?.trim() !== 'text/csv') {

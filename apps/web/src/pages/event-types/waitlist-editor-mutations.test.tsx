@@ -154,6 +154,7 @@ async function assertEditor(
     useAdminTimePreferences,
     dateTimeFormatter,
     teamPageAllows,
+    useEntitlementDenied: () => false,
     useMe: () => ({
       ...ME,
       organization: { ...ME.organization, personal: options.personal ?? true },
@@ -359,7 +360,7 @@ describe('waitlist editor production-source mutation controls', () => {
   })
   it('detects enabling an unsupported type through the switch', async () => {
     await detectsEditor(
-      'disabled || (!supported && !enabled)',
+      'disabled || ((!supported || denied) && !enabled)',
       'disabled',
       async () => {
         expect(screen.getByRole<HTMLInputElement>('checkbox').disabled).toBe(true)

@@ -33,7 +33,6 @@ export const teamInvitations = {
   'The invitation request could not be queued. Try again later.':
     '无法将邀请请求加入队列。请稍后再试。',
   'Invite member': '邀请成员',
-  'Invitations always use the member role.': '邀请的角色固定为普通成员。',
   'Invitation queued for delivery.': '邀请已加入投递队列。',
   'Queueing invitation…': '正在将邀请加入队列…',
   'Waiting to send': '等待发送',
@@ -56,8 +55,6 @@ export const teamInvitations = {
   'Invitation requests are temporarily limited. Try again later.':
     '邀请请求暂时受到限制。请稍后再试。',
   'Try again in {0} seconds.': '请在{0}秒后重试。',
-  'On a restricted instance, an invitation permits sign-up only when the inviter is the instance’s earliest user or has a currently allowed email domain. The recipient must verify this exact address and accept the invitation separately to join.':
-    '在限制注册的实例上，仅当邀请者为实例首位用户，或其当前邮箱域名在允许名单中时，邀请才允许注册。受邀者须验证该确切邮箱地址，并另行接受邀请才能加入团队。',
   'Join team': '加入团队',
   'Go to team': '前往团队',
   'Invited email': '受邀邮箱',
@@ -65,8 +62,6 @@ export const teamInvitations = {
   'If you cannot sign in with the invited email, ask the team owner to check the invitation or contact this instance’s administrator about registration access.':
     '如果无法使用受邀邮箱登录，请联系团队所有者检查邀请，或联系此实例的管理员咨询注册权限。',
   'Pending invitations': '待接受的邀请',
-  'Mail server acceptance does not confirm receipt in the inbox.':
-    '邮件服务器接受邮件并不代表邮件已到达收件箱。',
   'Loading pending invitations…': '正在加载待接受的邀请…',
   'Could not load pending invitations.': '无法加载待接受的邀请。',
   'You do not have permission to view pending invitations.': '你没有查看待接受邀请的权限。',
@@ -91,8 +86,8 @@ export const teamInvitations = {
     '此邀请已失效，因为发送邀请的人已不再是团队成员。请联系团队获取新邀请。',
   'Accept invitation': '接受邀请',
   'Checking invitation…': '正在检查邀请…',
-  'This invitation is unavailable. Ask a team owner or admin to open Settings → Team members, check Pending invitations, and resend it. If it expired, select Expired and send a new invitation.':
-    '此邀请不可用。请团队所有者或管理员打开“设置 → 团队成员”，检查待接受的邀请并重新发送。如果邀请已过期，请选择“已过期”并发送新邀请。',
+  'This invitation is unavailable. Ask a team owner or admin to open Team members, check Pending invitations, and resend it. If it expired, select Expired and send a new invitation.':
+    '此邀请不可用。请团队所有者或管理员打开“团队成员”，检查待接受的邀请并重新发送。如果邀请已过期，请选择“已过期”并发送新邀请。',
   'Use the exact email address that received this invitation. Change accounts if you signed in with another address.':
     '请使用收到此邀请的完整邮箱地址。如果你使用了其他邮箱登录，请切换账号。',
   'Confirm your email address by signing in with an email link, then return to this invitation.':
@@ -109,4 +104,12 @@ export const teamInvitations = {
   'Check invitation status': '检查邀请状态',
   'Could not confirm acceptance. Check the invitation status before trying again.':
     '无法确认是否已接受。请先检查邀请状态，再决定是否重试。',
+  // Shorter help text
+  'People you invite join as members. They can be made an admin later.':
+    '受邀人以普通成员身份加入，之后可以改为管理员。',
+  'They must sign in with this email address and select “Join team” to join. If they don’t have an account yet, whether they can sign up depends on this instance’s registration settings.':
+    '对方需要用这个邮箱登录，并点“加入团队”才算加入。如果对方还没有账号，能否注册取决于此实例的注册设置。',
+  'Pending invitations don’t count as members. No email? Ask them to check their spam folder, or resend it.':
+    '待接受的邀请不算成员。没收到邮件？让对方查看垃圾邮件，或重新发送。',
+  'Team created. Next, invite your members.': '团队已创建，接下来可以邀请成员。',
 } as const

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { createDb, type Db } from '@hourmere/db'
+import { cloudEnabled, EntitlementDenied, entitlements } from '@hourmere/db/entitlements'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -8,6 +9,7 @@ import { groupFixture, occupiedSlot } from '../../db/src/group-seats-fixtures.ts
 import { activityRange, getBookingActivity } from './analytics.ts'
 import { DomainError } from './errors.ts'
 import { setAttendeeNoShow } from './no-show.ts'
+import { allowsManagedTeamOperations } from './team-permission.ts'
 import {
   createFixtures,
   createTestTeam,
@@ -30,11 +32,24 @@ function activityCopy(before: string, after: string): typeof getBookingActivity 
   )
   return new Function(
     'sql',
+    'cloudEnabled',
+    'EntitlementDenied',
+    'entitlements',
+    'allowsManagedTeamOperations',
     'activityRange',
     'DomainError',
     'count',
     `${mutant}; return getBookingActivity`,
-  )(sql, activityRange, DomainError, (value: string) => Number(value)) as typeof getBookingActivity
+  )(
+    sql,
+    cloudEnabled,
+    EntitlementDenied,
+    entitlements,
+    allowsManagedTeamOperations,
+    activityRange,
+    DomainError,
+    (value: string) => Number(value),
+  ) as typeof getBookingActivity
 }
 
 describe.skipIf(!serverUrl)('no-show activity count with PostgreSQL', () => {

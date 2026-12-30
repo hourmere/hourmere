@@ -25,22 +25,22 @@
     "nock": "15.0.6",
     "typescript": "7.0.2",
     "vitest": "5.1.0",
-    "zapier-platform-cli": "19.3.0"
+    "zapier-platform-cli": "19.4.0"
   },
   "license": "AGPL-3.0-only",
   "overrides": {
     "@babel/core": {
       ".": "7.29.7",
-      "semver": "6.3.1"
+      "semver": "6.3.2"
     },
     "@babel/generator": "7.29.8",
     "@babel/helper-compilation-targets": {
       ".": "7.29.7",
-      "semver": "6.3.1"
+      "semver": "6.3.2"
     },
     "@babel/helper-create-class-features-plugin": {
       ".": "7.29.7",
-      "semver": "6.3.1"
+      "semver": "6.3.2"
     },
     "@babel/helper-module-transforms": "7.29.7",
     "@babel/helper-skip-transparent-expression-wrappers": "7.29.7",
@@ -62,24 +62,18 @@
     "flow-estree": "0.337.0",
     "flow-parser": "0.337.0",
     "glob": "14.0.6",
-    "ip-address": "10.7.4",
     "magic-string": "1.4.3",
     "make-dir": {
-      "semver": "5.7.2"
+      "semver": "5.7.3"
     },
     "node-releases": "2.0.60",
     "postcss": "8.5.31",
     "rolldown": "1.2.15",
+    "semver@^7": "7.8.6",
     "tinybench": "6.2.2",
     "tslib": "2.8.1",
-    "vite": "8.3.5",
-    "yeoman-environment": {
-      ".": "6.0.1",
-      "minimatch": "11.0.8"
-    },
-    "simple-git": "4.0.2",
+    "vite": "8.3.8",
     "tmp": "0.2.7",
-    "minimatch@^9": "11.0.8",
-    "minimatch@^10": "11.0.8"
+    "minimatch": "11.0.10"
   }
 }

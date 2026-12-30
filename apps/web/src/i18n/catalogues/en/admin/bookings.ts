@@ -185,4 +185,14 @@ export const bookings = {
   Tentative: 'Tentative',
   'Calendar reply: {status} ({time})': 'Calendar reply: {status} ({time})',
   'Calendar reply: no response recorded': 'Calendar reply: no response recorded',
+  // Host cancellation guidance and team bookings shortcut
+  'Only meetings you host are listed here.': 'Only meetings you host are listed here.',
+  'View all team bookings': 'View all team bookings',
+  'Only changing the time? Reschedule above or ask the invitee to choose a new time.':
+    'Only changing the time? Reschedule above or ask the invitee to choose a new time.',
+  'Only changing the time? Reschedule above.': 'Only changing the time? Reschedule above.',
+  'This time is free again. The invitee won’t be moved automatically and needs to book again.':
+    'This time is free again. The invitee won’t be moved automatically and needs to book again.',
+  'This seat is free again. The invitee won’t be moved automatically and needs to book again.':
+    'This seat is free again. The invitee won’t be moved automatically and needs to book again.',
 } as const

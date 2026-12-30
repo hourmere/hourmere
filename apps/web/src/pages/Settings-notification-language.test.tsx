@@ -13,11 +13,11 @@ it('follows the account notification language until a top-bar interface language
     name: '通知语言',
   })
   expect(notificationLanguage.value).toBe('zh-CN')
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('设置')
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('个人设置')
   expect(localStorage.getItem('hourmere-language')).toBeNull()
 
   await selectAdminLanguage(user, 'en')
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Settings')
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Personal settings')
   expect(
     screen.getByRole<HTMLSelectElement>('combobox', { name: 'Notification language' }).value,
   ).toBe('zh-CN')

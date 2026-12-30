@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { createDb, type Db } from '@hourmere/db'
+import { configureEntitlements, enableCloudEntitlements } from '@hourmere/db/entitlements'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -162,6 +163,35 @@ describe.skipIf(!serverUrl)('series member lifecycle on PostgreSQL', () => {
       events,
     }
   }
+
+  it('keeps committed series management readable in its read-only snapshot after downgrade', async () => {
+    const f = await fixture()
+    const range = { start: later, end: later.add({ hours: 1 }) }
+    const original = await listManagedSlots(f.publicCtx, f.selector('1'), range)
+    expect(original).not.toHaveLength(0)
+    await db
+      .insertInto('organization_entitlements')
+      .values({
+        organization_id: f.host.organizationId,
+        plan: 'free',
+        overrides: JSON.stringify({ 'booking.recurring': false }),
+      })
+      .execute()
+    enableCloudEntitlements(db)
+    try {
+      expect(await listManagedSlots(f.publicCtx, f.selector('1'), range)).toEqual(original)
+      await db
+        .updateTable('organization_entitlements')
+        .set({ overrides: JSON.stringify({ 'booking.inviteeReschedules': 0 }), revision: 2 })
+        .where('organization_id', '=', f.host.organizationId)
+        .execute()
+      await expect(listManagedSlots(f.publicCtx, f.selector('1'), range)).rejects.toMatchObject({
+        code: 'booking_reschedule_limit',
+      })
+    } finally {
+      configureEntitlements(db)
+    }
+  })
 
   it('retains ordinal, invitee move limits and ordinary notification events across member moves', async () => {
     const f = await fixture()

@@ -7,11 +7,7 @@ export const team = {
     'Enter a team name on one line, up to 200 characters.',
   'Choose a name and public address for your team.':
     'Choose a name and public address for your team.',
-  'Use a name your teammates will recognize, up to 200 characters.':
-    'Use a name your teammates will recognize, up to 200 characters.',
   'Team booking URL preview': 'Team booking URL preview',
-  'Each team event gets its own address at the end of this URL. Creating a team does not publish a booking page.':
-    'Each team event gets its own address at the end of this URL. Creating a team does not publish a booking page.',
   'A team with this address is in your teams. Open it to continue.':
     'A team with this address is in your teams. Open it to continue.',
   'No team was found at this address. You can try creating it again.':
@@ -57,6 +53,7 @@ export const team = {
     'Old booking links, embeds, routing links and booking links in sent waitlist emails will stop working. Replace shared links and embeds after saving. For 90 days, only this team can reclaim the old address.',
   'Choose a non-reserved team slug of 1–64 ASCII letters, digits or hyphens. Start and end with a letter or digit. New slugs are saved in lowercase.':
     'Choose a non-reserved team slug of 1–64 ASCII letters, digits or hyphens. Start and end with a letter or digit. New slugs are saved in lowercase.',
-  'Team addresses are separate from personal handles.':
-    'Team addresses are separate from personal handles.',
+  // Shorter help text
+  'Use only letters A–Z, digits and hyphens. This appears in your team’s booking links.':
+    'Use only letters A–Z, digits and hyphens. This appears in your team’s booking links.',
 } as const

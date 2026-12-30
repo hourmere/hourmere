@@ -311,11 +311,22 @@ describe('serverErrors', () => {
     },
   )
 
+  it.each([
+    ['collective', 1, 'Choose two to eight required hosts.'],
+    ['collective', 9, 'Choose two to eight required hosts.'],
+    ['round_robin', 0, 'Choose one to eight pool members.'],
+    ['round_robin', 9, 'Choose one to eight pool members.'],
+    ['round_robin', 8, undefined],
+  ] as const)('names the host limits for %s with %i hosts', (schedulingType, count, problem) => {
+    const hostUserIds = Array.from({ length: count }, (_, index) => `host-${index}`)
+    expect(validateDraft({ ...draft, schedulingType, hostUserIds }).hosts).toBe(problem)
+  })
+
   it('puts a known host refusal on its field without translating arbitrary server detail', () => {
     expect(serverErrors(refused('invalid_hosts', 'Server policy detail'), draft)).toEqual({
       fields: {
         hosts:
-          'Choose one individual host, two to eight collective hosts, or one to eight round-robin pool members. Changes affect new bookings; existing meetings retain their original hosts.',
+          'Choose one host for an individual event, two to eight for a collective event, or one to eight for round robin.',
       },
       message: null,
     })

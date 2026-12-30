@@ -25,7 +25,7 @@
     "@hourmere/workflows": "*",
     "@modelcontextprotocol/server": "2.4.0",
     "@xmldom/xmldom": "0.9.12",
-    "hono": "4.13.19",
+    "hono": "4.13.26",
     "jose": "6.2.17",
     "kysely": "0.29.9",
     "samlify": "2.15.1",
