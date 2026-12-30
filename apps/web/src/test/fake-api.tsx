@@ -45,6 +45,9 @@ export function fakeApi(routes: Routes) {
     'GET /api/auth/organization/get-active-member': () => json(404, { code: 'MEMBER_NOT_FOUND' }),
     // Editor scenarios opt into branding fixtures when they need a branded preview.
     'GET /api/v1/branding': () => json(403, { code: 'forbidden' }),
+    // Settings defaults to an instance-managed list, without an organization editor.
+    'GET /api/v1/instance/embed': () =>
+      json(200, { publicUrl: location.origin, embedAllowedOrigins: [] }),
     // The Bookings page checks whether the host has any series in this space.
     'GET /api/v1/booking-series': () => json(200, { data: [], nextAfter: null }),
     ...routes,

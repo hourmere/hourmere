@@ -23,14 +23,7 @@
   overflow-wrap: anywhere;
 }
 
-.team-member-role-review {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: clamp(0.75rem, 3vw, 1.25rem);
-  margin-block-start: 0.75rem;
-}
-
-.team-member-role-review h3 {
+.team-member-role-review h2 {
   margin-block-start: 0;
 }
 

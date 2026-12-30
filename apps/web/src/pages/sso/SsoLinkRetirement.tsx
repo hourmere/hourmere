@@ -77,7 +77,7 @@ export function SsoLinkRetirement({
           <p>{t(denied)}</p>
           <p>
             {t(
-              'For your own link, use Your team sign-in in Settings. To link again after retirement, sign in with your usual method and choose the provider there.',
+              'For your own link, use Your team sign-in in Team settings. To link again after retirement, sign in with your usual method and choose the provider there.',
             )}
           </p>
           {links.length === 0 ? (

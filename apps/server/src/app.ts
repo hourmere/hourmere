@@ -4,6 +4,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { createRoute, type Hook, OpenAPIHono, z } from '@hono/zod-openapi'
 import {
   ApiKeyScopeError,
+  apiKeyAllows,
   type CallerResolver,
   escapeControlCharacters,
   InvalidApiKeyError,
@@ -18,6 +19,7 @@ import {
 import { embedParent } from '@hourmere/core/embed'
 import { type Db, isConnectionTimeout } from '@hourmere/db'
 import { withAuditRequest } from '@hourmere/db/audit'
+import { EntitlementDenied, EntitlementUnavailable } from '@hourmere/db/entitlements'
 import {
   BookingSeriesRateLimitError,
   DomainError,
@@ -36,10 +38,17 @@ import { HTTPException } from 'hono/http-exception'
 import { logger } from 'hono/logger'
 import { matchedRoutes, routePath } from 'hono/route'
 import { apiBodyLimit, checkBodyAsRead } from './body-limit.ts'
-import { requireCaller } from './caller.ts'
+import { type CallerEnv, requireCaller } from './caller.ts'
 import { clientIp, withClientIp } from './client-ip.ts'
+import {
+  bookingFrameError,
+  customDomainRouting,
+  type DomainRouting,
+} from './custom-domain-routing.ts'
+import { type DiscoverEntitlements, OrganizationEntitlements } from './entitlement-discovery.ts'
 import { errorAliasFor } from './error-aliases.ts'
 import { bookingPreviewMetadata, mountEventOgImages, OG_IMAGE_PREFIX } from './event-og-preview.ts'
+import { registerHostMailControls } from './host-mail-controls.ts'
 import type { McpModule } from './mcp/endpoint.ts'
 import { describeCaller, describeTeamManagementPermissions, Me } from './me.ts'
 import {
@@ -47,7 +56,9 @@ import {
   isOneTimeLinkPath,
   redactOneTimeLogDetails,
 } from './one-time-link-privacy.ts'
-import { authenticated, ErrorBody, json, type RouteModule } from './openapi.ts'
+import { authenticated, ErrorBody, errorResponses, json, type RouteModule } from './openapi.ts'
+import { budgetedResolver } from './organization-budget.ts'
+import { allowsCloudEmbed, type CloudEmbed } from './organization-embed.ts'
 import { OwnershipTransferRateLimitError } from './ownership-transfer.ts'
 import { pwaStatic } from './pwa-static.ts'
 import { createRateLimiter, rateLimit, routeRateLimits } from './rate-limit.ts'
@@ -95,6 +106,7 @@ export interface AppDeps {
   stripeWebhook?: StripeWebhookDeps | undefined
   mailFeedback?: MailFeedbackDeps | undefined
   calendarReplyIngress?: CalendarReplyIngressDeps | undefined
+  hostMailControls?: { db: Db; key: string }
   /** Minimal confirmation transports for emailed waitlist capabilities. */
   waitlist?:
     | {
@@ -108,10 +120,13 @@ export interface AppDeps {
   resolveCaller: CallerResolver
   /** Database for the browser caller's versioned team permission summary. */
   teamPermissionsDb?: Db
+  discoverEntitlements?: DiscoverEntitlements
   /** PUBLIC_URL: cookie-authenticated writes must come from its origin. */
   publicUrl: string
   /** Exact parent origins allowed to embed dedicated public booking pages. */
   embedOrigins?: readonly string[] | undefined
+  cloudEmbed?: CloudEmbed | undefined
+  domainRouting?: DomainRouting | undefined
   /**
    * HSTS_MAX_AGE in seconds (default DEFAULT_HSTS_MAX_AGE); Strict-Transport-Security is only
    * sent when publicUrl is https on a real host name.
@@ -204,6 +219,7 @@ function isSsoTrustPath(path: string, method: string): boolean {
     /^\/api\/v1\/scim\/team-mappings(?:\/|$)/i.test(path) ||
     /^\/api\/v1\/organizations\/[^/]+\/provisioning\/sso-binding\/?$/i.test(path) ||
     /^\/api\/v1\/organizations\/[^/]+\/provisioning\/users\/[^/]+\/renew-claim\/?$/i.test(path) ||
+    /^\/api\/v1\/account\/deletion(?:\/|$)/i.test(path) ||
     /^\/api\/v1\/teams\/[^/]+\/ownership-transfer(?:\/|$)/i.test(path) ||
     /^\/api\/auth\/(?:sign-in\/sso|sso\/(?:callback|oidc\/complete|saml2\/(?:complete|sp\/(?:acs|metadata))))(?:\/|$)/i.test(
       path,
@@ -480,10 +496,13 @@ export function createApp({
   mailFeedback,
   calendarReplyIngress,
   authHandler,
-  resolveCaller,
+  resolveCaller: rawResolver,
   teamPermissionsDb,
+  discoverEntitlements,
   publicUrl,
   embedOrigins = [],
+  cloudEmbed,
+  domainRouting,
   hstsMaxAge = DEFAULT_HSTS_MAX_AGE,
   trustedProxies = [],
   webDist,
@@ -493,18 +512,24 @@ export function createApp({
   routes = [],
   mcp,
   waitlist,
+  hostMailControls,
   ssoMailboxProof,
   ssoOidcSignIn,
   ssoSamlSignIn,
   ssoTeamReads: ssoTeamReadOptions,
 }: AppDeps) {
   const app = new OpenAPIHono({ defaultHook: validationHook })
+  const resolveCaller = budgetedResolver(rawResolver, teamPermissionsDb ?? ssoTeamReadOptions?.db)
   const scimResourcesEnabled = Boolean(scim?.enabled && scim.resources)
   const ssoTeamReads = ssoTeamReadOptions && {
     ...ssoTeamReadOptions,
     capabilities: withScimResources(ssoTeamReadOptions.capabilities, scimResourcesEnabled),
     scimResourcesEnabled,
   }
+  app.use(
+    '*',
+    customDomainRouting(publicUrl, trustedProxies, webDist, scimResourcesEnabled, domainRouting),
+  )
   // Generate correlation IDs locally; caller headers may contain private or forged values.
   app.use('*', async (_c, next) => withAuditRequest(randomUUID(), next))
   app.use('/api/v1/public/meeting-polls/*', async (c, next) => {
@@ -642,6 +667,20 @@ export function createApp({
         err.status,
       )
     }
+    if (c.var.bookingBinding) {
+      if (err instanceof EntitlementUnavailable || isConnectionTimeout(err))
+        return bookingFrameError(503, err)
+      if (
+        err instanceof EntitlementDenied ||
+        (err instanceof DomainError && err.kind === 'not_found')
+      )
+        return bookingFrameError(404, err)
+    }
+    if (err instanceof EntitlementUnavailable) return c.json({ error: 'service_unavailable' }, 503)
+    if (err instanceof EntitlementDenied) {
+      if (c.req.path.startsWith('/api/v1/public/')) return c.json({ error: 'not_found' }, 404)
+      return c.json({ error: 'entitlement_denied', key: err.key }, 403)
+    }
     if (err instanceof MeetingPollRateLimitError) {
       if (err.retryAfterSeconds !== undefined)
         c.header('Retry-After', String(err.retryAfterSeconds))
@@ -725,10 +764,11 @@ export function createApp({
     '*',
     securityHeaders({
       hsts: strictTransportSecurity(publicUrl, hstsMaxAge),
-      embedOrigins,
       routingFormsEnabled,
     }),
   )
+  // The private TLS listener is never reachable through public routing or the SPA.
+  app.all('/internal/tls/ask/*', (c) => c.body(null, 403, { 'Cache-Control': 'no-store' }))
   const resolveClientIp = clientIp(trustedProxies)
   mountMailFeedback(app, resolveClientIp, mailFeedback)
   mountCalendarReplies(app, resolveClientIp, calendarReplyIngress)
@@ -768,8 +808,14 @@ export function createApp({
   app.use('/embed/*', async (c, next) => {
     c.header('Cache-Control', 'no-store')
     c.header('Referrer-Policy', 'no-referrer')
-    if (!embedParent(new URL(c.req.url), embedOrigins))
+    const url = new URL(c.req.url)
+    const parent = embedParent(url, embedOrigins)
+    if (
+      !parent ||
+      (cloudEmbed && !(await allowsCloudEmbed(cloudEmbed, url, parent, scimResourcesEnabled)))
+    )
       return c.json({ error: 'embedding_not_allowed' }, 403)
+    c.set('approvedEmbedParent', parent)
     await next()
   })
   app.use('/oauth/*', async (c, next) => {
@@ -881,12 +927,51 @@ export function createApp({
       ? requireCaller(resolveCaller, { allowedOrigin, includeSsoRecoveryTeams: true })
       : caller
 
+  const privateDiscovery = createMiddleware<CallerEnv>(async (c, next) => {
+    c.header('Cache-Control', 'private, no-store')
+    c.header('Vary', 'Cookie, Authorization')
+    await next()
+  })
+  const entitlementPath = '/api/v1/organizations/{organizationId}/entitlements'
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: entitlementPath,
+      operationId: 'getOrganizationEntitlements',
+      summary: 'Read the current organization’s effective features and limits',
+      description:
+        'The path must match the active session organization or the organization bound to a read or full API key. Unavailable discovery means unknown.',
+      security: authenticated,
+      middleware: [privateDiscovery, caller] as [typeof privateDiscovery, typeof caller],
+      request: { params: z.object({ organizationId: z.uuid() }) },
+      responses: {
+        200: {
+          description: 'Effective organization entitlements',
+          content: json(OrganizationEntitlements),
+        },
+        ...errorResponses({
+          400: 'invalid_request',
+          403: 'sso_required or team_management_access_denied',
+          404: 'organization_not_found',
+        }),
+        503: { description: 'service_unavailable', content: json(ErrorBody) },
+      },
+    }),
+    async (c) => {
+      const { organization } = c.var.principal
+      if (c.req.valid('param').organizationId.toLowerCase() !== organization.id)
+        return c.json({ error: 'organization_not_found' }, 404)
+      if (!discoverEntitlements) throw new EntitlementUnavailable()
+      return c.json(await discoverEntitlements(organization), 200)
+    },
+  )
+
   const meRoute = createRoute({
     method: 'get',
     path: '/api/v1/me',
     summary: 'The caller and the organization they act in',
     security: authenticated,
-    middleware: meCaller,
+    middleware: [privateDiscovery, meCaller] as [typeof privateDiscovery, typeof meCaller],
     responses: {
       200: { description: 'The signed-in caller', content: json(Me) },
       401: { description: 'No valid session or API key', content: json(ErrorBody) },
@@ -895,11 +980,19 @@ export function createApp({
   })
   app.openapi(meRoute, async (c) => {
     const principal = c.var.principal
-    const identity = describeCaller(principal)
+    const identity: z.infer<typeof Me> = describeCaller(principal)
     const access = await restTeamReadAccess(c)?.()
     if (access?.allowed === false) {
       // Keep the active context ID needed for enrollment, without exposing team metadata.
       identity.organization = { ...identity.organization, name: '', slug: '' }
+    } else if (discoverEntitlements && apiKeyAllows(principal, `GET ${entitlementPath}`)) {
+      try {
+        const entitlements = await discoverEntitlements(principal.organization)
+        identity.organization = { ...identity.organization, entitlements }
+      } catch (error) {
+        // Keep identity and recovery accessible when the organization policy cannot be read.
+        if (!(error instanceof EntitlementUnavailable)) throw error
+      }
     }
     const sso =
       ssoTeamReads &&
@@ -937,7 +1030,8 @@ export function createApp({
   mappingAdministration?.route(routeContext)
   mcp?.mount({
     app,
-    resolveCaller,
+    resolveCaller: rawResolver,
+    budgetDb: teamPermissionsDb,
     publicUrl,
     ssoTeamReads,
     ...(mappingAdministration && { additionalTools: mappingAdministration.tools }),
@@ -957,6 +1051,8 @@ export function createApp({
 
   // Where emailed sign-in links lead; served here, ahead of the web app.
   app.get(MAGIC_LINK_CONFIRM_PATH, signInConfirmPage)
+  if (hostMailControls)
+    registerHostMailControls(app, { publicUrl, trustedProxies, ...hostMailControls })
   if (waitlist) registerWaitlistConfirmation(app, { publicUrl, trustedProxies, ...waitlist })
 
   // Explicit discovery routes are mounted above. Unknown well-known resources must never
@@ -997,7 +1093,15 @@ export function createApp({
       }
     })
     app.use('*', serveStatic({ root }))
-    if (eventOgImageDb) app.get('*', bookingPreviewMetadata(webDist, publicUrl))
+    if (eventOgImageDb)
+      app.get(
+        '*',
+        bookingPreviewMetadata(
+          webDist,
+          publicUrl,
+          domainRouting?.policy && { db: eventOgImageDb, scimResourcesEnabled },
+        ),
+      )
     app.get(
       '*',
       (c, next) => {

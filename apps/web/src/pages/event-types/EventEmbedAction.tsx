@@ -1,24 +1,24 @@
 import './EventEmbedAction.css'
 import { embedOrigin, publicBookingPath } from '@hourmere/core/embed'
 import { embedSnippet } from '@hourmere/core/embed-snippet'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { api, unwrap } from '../../api/client.ts'
 import { errorMessage } from '../../api/errors.ts'
 import type { EventType } from '../../api/resources.ts'
 import { CopyButton } from '../../components/CopyButton.tsx'
 import { UserContentMessage } from '../../components/UserContent.tsx'
-import { useLoad } from '../../hooks.ts'
+import { EntitlementHint, useEntitlementDenied } from '../../EntitlementHint.tsx'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { UiText } from '../../i18n/translate.ts'
-
-const loadInstance = (signal: AbortSignal) => unwrap(api.GET('/api/v1/instance/embed', { signal }))
+import { useEmbedConfiguration } from '../use-embed-configuration.ts'
 
 export interface EventEmbedProps {
   event: EventType
   /** Only the saved, reusable public address. Never a one-time link or draft. */
   bookingPath: string | null
   disabled?: boolean
+  /** The dialog describes the saved event; it says so while the editor differs from it. */
+  unsavedChanges?: boolean
 }
 
 /** Saved-event actions share a keyboard-operable menu. */
@@ -26,6 +26,7 @@ export function EventEmbedAction({
   event,
   bookingPath,
   disabled = false,
+  unsavedChanges = false,
   inMenu = false,
   onDuplicate,
   onDelete,
@@ -40,24 +41,63 @@ export function EventEmbedAction({
   const [deleting, setDeleting] = useState(false)
   const initialItem = useRef<'first' | 'last'>('first')
   const [menu, setMenu] = useState(false)
+  const menuOpenOnPress = useRef(false)
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
-  const item = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLSpanElement>(null)
   const container = useRef<HTMLSpanElement>(null)
   const menuId = useId()
 
+  useLayoutEffect(() => {
+    const popup = panel.current
+    const anchor = container.current
+    if (!menu || !popup || !anchor) return
+
+    // Place before focusing. The last row may have no scroll range left below it.
+    const viewport = window.visualViewport
+    const place = () => {
+      const top = viewport?.offsetTop ?? 0
+      const bottom = top + (viewport?.height ?? window.innerHeight)
+      const rect = anchor.getBoundingClientRect()
+      if (rect.bottom < top || rect.top > bottom) return false
+      const margin = Number.parseFloat(getComputedStyle(popup).scrollMarginBottom) || 0
+      const { height } = popup.getBoundingClientRect()
+      const lastTop = bottom - margin - height
+      // Prefer below, then above. In a short viewport the menu can overlap the trigger.
+      const preferred = rect.bottom <= lastTop ? rect.bottom : rect.top - height
+      popup.style.top = `${Math.max(top, Math.min(preferred, lastTop)) - rect.top}px`
+      return true
+    }
+    if (!place()) {
+      // The focused trigger may have scrolled away before an arrow key opened it.
+      anchor.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+      place()
+    }
+    const items = popup.querySelectorAll<HTMLButtonElement>('[role=menuitem]')
+    items[initialItem.current === 'last' ? items.length - 1 : 0]?.focus({ preventScroll: true })
+    window.addEventListener('resize', place)
+    viewport?.addEventListener('resize', place)
+    return () => {
+      window.removeEventListener('resize', place)
+      viewport?.removeEventListener('resize', place)
+    }
+  }, [menu])
+
   useEffect(() => {
     if (!menu) return
-    const items = container.current?.querySelectorAll<HTMLButtonElement>('[role=menuitem]')
-    if (initialItem.current === 'last') items?.[items.length - 1]?.focus()
-    else items?.[0]?.focus()
     const outside = (event: Event) => {
       if (event.target instanceof Node && !container.current?.contains(event.target)) setMenu(false)
     }
-    document.addEventListener('pointerdown', outside)
+    // Scrolling cancels a touch after pointerdown. Only a completed tap sends a click.
+    const press = (event: PointerEvent) => {
+      if (event.pointerType !== 'touch') outside(event)
+    }
+    document.addEventListener('pointerdown', press)
+    document.addEventListener('click', outside)
     document.addEventListener('focusin', outside)
     return () => {
-      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('pointerdown', press)
+      document.removeEventListener('click', outside)
       document.removeEventListener('focusin', outside)
     }
   }, [menu])
@@ -93,9 +133,20 @@ export function EventEmbedAction({
         aria-haspopup={inMenu ? 'menu' : 'dialog'}
         aria-expanded={inMenu ? menu : undefined}
         aria-controls={menu ? menuId : undefined}
-        onClick={() => {
+        onPointerDown={() => {
+          // Safari can focus an ancestor and dismiss the menu before click, even after touch up.
+          if (inMenu) menuOpenOnPress.current = menu
+        }}
+        onPointerCancel={() => {
+          menuOpenOnPress.current = false
+        }}
+        onClick={(event) => {
           initialItem.current = 'first'
-          inMenu ? setMenu(!menu) : setOpen(true)
+          if (!inMenu) return setOpen(true)
+          // Keyboard clicks have no preceding pointerdown and must ignore abandoned presses.
+          const closingPress = event.detail > 0 && menuOpenOnPress.current
+          menuOpenOnPress.current = false
+          setMenu(!menu && !closingPress)
         }}
         onKeyDown={(event) => {
           if (inMenu && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
@@ -109,6 +160,7 @@ export function EventEmbedAction({
       </button>
       {menu && (
         <span
+          ref={panel}
           id={menuId}
           className="event-actions-menu"
           role="menu"
@@ -146,7 +198,6 @@ export function EventEmbedAction({
           <button
             type="button"
             role="menuitem"
-            ref={item}
             tabIndex={-1}
             onClick={() => {
               setMenu(false)
@@ -182,7 +233,13 @@ export function EventEmbedAction({
         />
       )}
       {open && !disabled && (
-        <EventEmbedDialog event={event} bookingPath={bookingPath} onClose={close} />
+        <EventEmbedDialog
+          key={event.organizationId}
+          event={event}
+          bookingPath={bookingPath}
+          unsavedChanges={unsavedChanges}
+          onClose={close}
+        />
       )}
     </span>
   )
@@ -260,12 +317,15 @@ function DeleteEventDialog({
 function EventEmbedDialog({
   event,
   bookingPath,
+  unsavedChanges = false,
   onClose,
 }: EventEmbedProps & { onClose: () => void }) {
   const { t } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
   const id = useId()
-  const [instance, retry] = useLoad(loadInstance)
+  const widgetDenied = useEntitlementDenied(['embed.widget'])
+  const denied = useEntitlementDenied(['embed.maxOrigins']) || widgetDenied
+  const [instance, retry] = useEmbedConfiguration(event.organizationId)
   const [mode, setMode] = useState<'inline' | 'popup'>('inline')
   const [height, setHeight] = useState('720')
   const [buttonLabel, setButtonLabel] = useState(t('Book a meeting'))
@@ -310,7 +370,7 @@ function EventEmbedDialog({
       ref={dialog}
       className="embed-dialog"
       aria-labelledby={`${id}-title`}
-      aria-describedby={`${id}-description`}
+      aria-describedby={unsavedChanges ? `${id}-description` : undefined}
       onCancel={(event) => {
         event.preventDefault()
         closeDialog()
@@ -324,10 +384,14 @@ function EventEmbedDialog({
           {t('Close')}
         </button>
       </div>
-      <p id={`${id}-description`}>
-        {t('This booking link uses the saved version. Unsaved changes are not included.')}
-      </p>
-      {instance.status === 'loading' ? (
+      {unsavedChanges && (
+        <p id={`${id}-description`}>
+          {t('This booking link uses the saved version. Unsaved changes are not included.')}
+        </p>
+      )}
+      {denied ? (
+        <EntitlementHint keys={widgetDenied ? ['embed.widget'] : ['embed.maxOrigins']} />
+      ) : instance.status === 'loading' ? (
         <p role="status">{t('Loading instance settings…')}</p>
       ) : origins === undefined ? (
         <p role="status">
@@ -336,20 +400,28 @@ function EventEmbedDialog({
           )}
         </p>
       ) : origins.length === 0 ? (
-        <div className="alert alert-info">
-          <p>
+        instance.status === 'ready' && instance.data.embedMaxOrigins !== undefined ? (
+          <p className="alert alert-info">
             {t(
-              'Embedding is disabled. The instance operator must set EMBED_ALLOWED_ORIGINS and restart the web process. For example:',
+              'No websites can embed bookings for this space. Owners and admins can review the list in Settings.',
             )}
           </p>
-          <pre className="embed-config">
-            <code>
-              {
-                'PUBLIC_URL=https://hourmere.example.com\nEMBED_ALLOWED_ORIGINS=https://www.example.com,https://blog.example.com'
-              }
-            </code>
-          </pre>
-        </div>
+        ) : (
+          <div className="alert alert-info">
+            <p>
+              {t(
+                'Embedding is disabled. The instance operator must set EMBED_ALLOWED_ORIGINS and restart the web process. For example:',
+              )}
+            </p>
+            <pre className="embed-config">
+              <code>
+                {
+                  'PUBLIC_URL=https://hourmere.example.com\nEMBED_ALLOWED_ORIGINS=https://www.example.com,https://blog.example.com'
+                }
+              </code>
+            </pre>
+          </div>
+        )
       ) : (
         <div>
           <p>{t('Allowed website origins')}</p>
@@ -367,7 +439,7 @@ function EventEmbedDialog({
           {t('Try again')}
         </button>
       )}
-      {!event.isActive ? (
+      {denied ? null : !event.isActive ? (
         <p>{t('This event type is inactive. Enable it and save before generating embed code.')}</p>
       ) : !bookingPath ? (
         <p>{t('Complete the saved event setup before generating embed code.')}</p>

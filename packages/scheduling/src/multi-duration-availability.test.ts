@@ -90,6 +90,7 @@ describe.skipIf(!serverUrl)('selected duration availability in Postgres', () => 
       await listPublicSlots(s.ctx, { ...s.page, ...range, durationMinutes: 30 }),
     )
     expect(await getPublicEventType(s.ctx, s.page)).toEqual({
+      hideAttribution: false,
       ...s.page,
       title: 'Intro call',
       description: null,

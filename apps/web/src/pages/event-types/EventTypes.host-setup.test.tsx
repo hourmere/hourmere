@@ -335,7 +335,7 @@ describe('team host setup navigation', () => {
         ),
       ).toBeDefined()
       expect(screen.getByRole('link', { name: 'Review member setup' }).getAttribute('href')).toBe(
-        '/app/settings#team-members',
+        '/app/team/members#team-members',
       )
       expect(calls.to('GET /api/v1/schedules')).toHaveLength(1)
       expect(calls.calls.some((call) => /schedules.*(?:userId|owner)/.test(call.path))).toBe(false)

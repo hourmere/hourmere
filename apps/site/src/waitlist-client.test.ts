@@ -303,7 +303,7 @@ describe('waitlist layout protections', () => {
     expect(home).not.toContain('Cloud has not launched')
     expect(home.match(/Sign-ups are currently closed\./g)).toHaveLength(3)
     expect(home).toContain(
-      'The open-source release for self-hosting is planned for November 30, 2026.',
+      'There is no stable open-source release yet, and no release date has been set.',
     )
   })
 

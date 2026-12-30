@@ -57,6 +57,9 @@ async function openPaymentSettings(
   label: string = words.en.group,
 ) {
   const summary = await screen.findByText(label, { selector: 'summary' })
+  const outer = summary.parentElement?.parentElement?.closest('details')
+  if (outer && !outer.open)
+    await user.click(within(outer).getByText(/^(More settings|更多设置)$/, { selector: 'summary' }))
   const group = summary.parentElement as HTMLDetailsElement
   if (!group.open) await user.click(summary)
   return within(group)

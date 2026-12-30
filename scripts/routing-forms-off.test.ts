@@ -187,6 +187,9 @@ const CONTINUATION_SERVICE = 'packages/scheduling/src/routing-continuation.ts'
 const ROUTED_BOOKING_SERVICE = 'packages/scheduling/src/routing-booking.ts'
 const SHARED_SERVICES = [...CONFIGURATION_SERVICES, CONTINUATION_SERVICE, ROUTED_BOOKING_SERVICE]
 const STORAGE_SERVICES = [
+  'packages/db/src/deletion-erasure.ts',
+  'packages/db/src/deletion-erasure-assertions.ts',
+  'apps/server/src/team-deletion-unpublish.ts',
   'packages/db/src/routing-lifecycle.ts',
   'packages/scheduling/src/booking-export.ts',
   ...SHARED_SERVICES,
@@ -790,6 +793,11 @@ describe('routing forms remain hard-off with configuration and public metadata i
       'HostBooking.routing',
       INSTANCE_CAPABILITY,
       'ManagedBooking.routingAnswers',
+      'OrganizationEntitlements.routing.forms',
+      'OrganizationEntitlements.routing.liveReceiptsPerForm',
+      'OrganizationEntitlements.routing.total',
+      'OrganizationEntitlements.routing.unarchived',
+      'OrganizationEntitlements.routing.versionsPerForm',
       'RoutedBookingInput.routeToken',
       'RoutingContinuationInput.routeToken',
       'RoutingContinuationSlotsInput.routeToken',

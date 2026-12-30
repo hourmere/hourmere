@@ -8,8 +8,6 @@ export const signIn = {
   Key: 'Clé',
   'Sign in': 'Se connecter',
   'API keys': 'Clés API',
-  'MCP OAuth is disabled on this Hourmere instance.':
-    'MCP OAuth est désactivé sur cette instance Hourmere.',
   'This connection attempt expired or was already used. Restart it from your AI app.':
     'Cette tentative de connexion a expiré ou a déjà été utilisée. Relancez-la depuis votre application d’IA.',
   'This connection request is invalid or expired. Restart it from your AI app.':
@@ -34,4 +32,7 @@ export const signIn = {
     'Pour continuer, revenez à l’onglet dans lequel vous avez demandé la vérification.',
   'Copy the link from your email and paste it into the tab where you requested verification.':
     'Copiez le lien de votre e-mail et collez-le dans l’onglet où vous avez demandé la vérification.',
+  // Shorter help text
+  'You can’t connect AI apps here right now.':
+    'La connexion d’applications d’IA n’est pas possible ici pour le moment.',
 } as const

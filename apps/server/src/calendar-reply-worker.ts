@@ -19,13 +19,16 @@ import { z } from 'zod'
 import { readCalendarReplySpoolPayload } from './calendar-reply-spool-codec.ts'
 
 export const CALENDAR_REPLY_WORKER_JOB = 'calendar-reply-spool-v1'
-const BATCH_SIZE = 20
+// Stop taking new work before the next minute tick, allowing an in-flight attempt to finish.
+const CLAIM_BUDGET_MS = 45_000
 
 interface CalendarReplyWorkerDeps extends CalendarReplyRoute {
   db: Db
+  generation: string
   trustedAuthservId: string
   encryptionKey: Buffer
   now?: () => Date
+  monotonicNow?: (() => number) | undefined
   captureTransition?: CaptureCalendarReplyTransition | undefined
 }
 
@@ -81,10 +84,12 @@ export function calendarReplyWorkerJob(deps?: CalendarReplyWorkerDeps) {
     handler: async (_, { signal }) => {
       if (!deps) return
       try {
-        for (let i = 0; i < BATCH_SIZE; i++) {
+        const monotonicNow = deps.monotonicNow ?? (() => performance.now())
+        const deadline = monotonicNow() + CLAIM_BUDGET_MS
+        while (monotonicNow() < deadline) {
           signal.throwIfAborted()
           const now = deps.now?.() ?? new Date()
-          const claim = await claimCalendarReplySpool(deps.db, now)
+          const claim = await claimCalendarReplySpool(deps.db, now, deps.generation)
           if (claim === undefined) return
           if (claim === null) continue
           try {

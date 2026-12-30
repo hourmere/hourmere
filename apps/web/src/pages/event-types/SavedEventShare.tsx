@@ -4,13 +4,14 @@ import { Link } from 'react-router'
 import { api, unwrap } from '../../api/client.ts'
 import type { EventType, Profile, Schedule } from '../../api/resources.ts'
 import { CopyButton } from '../../components/CopyButton.tsx'
+import { EntitlementHint, entitlementDenied } from '../../EntitlementHint.tsx'
 import { useLoad } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import { PROFILE } from '../../limits.ts'
 import {
   PATHS,
-  publicPageUrl,
-  publicTeamPageUrl,
+  publicPagePath,
+  publicTeamEventPath,
   schedulePath,
   TEAM_LINK_SLUG_HINT,
 } from '../../paths.ts'
@@ -18,6 +19,7 @@ import type { Me } from '../../session.tsx'
 import { useTeamManagementAccess } from '../../team-management.tsx'
 import { teamPageAllows } from '../../team-page-permissions.ts'
 import { validSchedule } from '../availability/valid-default.ts'
+import { resolveBookingUrl, useBookingLink } from '../booking-links.ts'
 import { EventEmbedAction } from './EventEmbedAction.tsx'
 import type { EditorReadiness } from './editor-readiness.ts'
 import { teamReadinessBlocksSharing } from './event-readiness.ts'
@@ -35,6 +37,7 @@ export function SavedEventShare({
   readiness,
   retryReadiness,
   disabled = false,
+  unsavedChanges = false,
   focusVersion = 0,
 }: {
   event: EventType
@@ -44,6 +47,7 @@ export function SavedEventShare({
   readiness: EditorReadiness
   retryReadiness: () => void
   disabled?: boolean
+  unsavedChanges?: boolean
   focusVersion?: number
 }) {
   const { t } = useI18n()
@@ -120,16 +124,12 @@ export function SavedEventShare({
     !checksBlocked &&
     !needsActivation
   const shareable = configured && !inactive && !event.isHidden
-  const url = shareable
-    ? personal && profile
-      ? publicPageUrl(profile.handle, event.slug)
-      : publicTeamPageUrl(me.organization.slug, event.slug)
-    : null
-  const embedPath = configured
-    ? personal && profile
-      ? `/${encodeURIComponent(profile.handle)}/${encodeURIComponent(event.slug)}`
-      : `/team/${encodeURIComponent(me.organization.slug)}/${encodeURIComponent(event.slug)}`
-    : null
+  const path =
+    personal && profile
+      ? publicPagePath(profile.handle, event.slug)
+      : publicTeamEventPath(me.organization.slug, event.slug)
+  const { url, href, resolveText } = useBookingLink(shareable ? path : null, event)
+  const embedPath = configured ? path : null
   const canPick =
     instance.status === 'ready' &&
     instance.data.slotSnippetsEnabled === true &&
@@ -176,14 +176,18 @@ export function SavedEventShare({
         <p>{t('Your team context changed. Reload before making changes.')}</p>
       ) : url ? (
         <>
-          <p>{t('This booking link uses the saved version. Unsaved changes are not included.')}</p>
+          {unsavedChanges && (
+            <p>
+              {t('This booking link uses the saved version. Unsaved changes are not included.')}
+            </p>
+          )}
           <p>
             {t('Open your booking page to check the available times, then copy its link to share.')}
           </p>
           <p className="mono user-content">{url}</p>
           <div className="form-actions">
             <a
-              href={url}
+              href={href}
               target="_blank"
               rel="noopener noreferrer"
               className="button button-primary"
@@ -191,7 +195,7 @@ export function SavedEventShare({
               {t('View booking page')}
               <span className="visually-hidden"> {t('(opens in a new tab)')}</span>
             </a>
-            <CopyButton text={url} label={t('Copy booking link')} />
+            <CopyButton text={url} resolveText={resolveText} label={t('Copy booking link')} />
           </div>
         </>
       ) : (
@@ -282,7 +286,7 @@ export function SavedEventShare({
           )}
           {invalidTeamSlug && (
             <li>
-              {t(TEAM_LINK_SLUG_HINT)} <Link to={PATHS.settings}>{t('Settings')}</Link>
+              {t(TEAM_LINK_SLUG_HINT)} <Link to={PATHS.teamSettings}>{t('Team settings')}</Link>
             </li>
           )}
           {invalidHosts && (
@@ -302,15 +306,32 @@ export function SavedEventShare({
         event={{ ...event, isActive: !inactive }}
         bookingPath={embedPath}
         disabled={disabled}
+        unsavedChanges={unsavedChanges}
       />
       {canPick &&
         instance.status === 'ready' &&
-        (pickerOpen ? (
+        (entitlementDenied(me.organization.entitlements, ['booking.slotSnippets']) ? (
+          <EntitlementHint keys={['booking.slotSnippets']} />
+        ) : pickerOpen ? (
           <HostSlotPicker
             key={`${me.organization.id}:${event.id}:${event.updatedAt}`}
             event={event}
             profile={profile}
             publicUrl={instance.data.publicUrl}
+            resolveOrigin={
+              instance.data.customDomainsEnabled
+                ? async (signal) =>
+                    new URL(
+                      await resolveBookingUrl(
+                        instance.data.publicUrl,
+                        path,
+                        event.id,
+                        'slot',
+                        signal,
+                      ),
+                    ).origin
+                : undefined
+            }
             address={
               personal && profile
                 ? { kind: 'personal', handle: profile.handle, slug: event.slug }

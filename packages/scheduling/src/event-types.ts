@@ -9,6 +9,7 @@ import { PHONE_NUMBER_PATTERN, validateEventTypeRules } from '@hourmere/core'
 import type { EventPayment, EventPaymentAvailability } from '@hourmere/core/payment'
 import type { Db, Json } from '@hourmere/db'
 import { auditActor, writeAuditEvent } from '@hourmere/db/audit'
+import { admission } from '@hourmere/db/entitlements'
 import { teamWriteTransaction } from '@hourmere/db/team-write'
 import { sql } from 'kysely'
 import { z } from 'zod'
@@ -29,6 +30,7 @@ import {
 } from './conferences.ts'
 import type { ServiceContext } from './context.ts'
 import { DomainError } from './errors.ts'
+import { eventFeatures } from './event-admission.ts'
 import {
   assertPaidEventSupported,
   paymentAvailability,
@@ -370,6 +372,11 @@ export async function setEventTypeNotifications(
     const row = await visibleRow(trx, ctx, id, { lock: true })
     await assertCanWrite(trx, ctx, row, true, ['event_notifications.update'])
     if (JSON.stringify(parseNotifications(row.notifications)) !== JSON.stringify(notifications)) {
+      await admission(
+        trx,
+        row.organization_id,
+        ...eventFeatures(row.scheduling_type, row.booking_mode, row.locations),
+      )
       await trx
         .updateTable('event_types')
         .set({ notifications: jsonb(notifications), recurrence_revision: nextRecurrenceRevision })
@@ -463,6 +470,7 @@ async function writeWaitlistSettings(
       if (error instanceof DomainError) throw new DomainError('invalid', 'waitlist_unsupported')
       throw error
     }
+    await admission(db, row.organization_id, 'booking.waitlist')
   }
   if (row.waitlist_enabled !== settings.enabled)
     await db
@@ -829,6 +837,11 @@ async function createEventTypeWrite(
         { zoomConnectionId: zoomConnection },
       )
 
+      const required = eventFeatures(schedulingType, fields.bookingMode, fields.locations)
+      if (recurrence) required.push('booking.recurring')
+      if (fields.smsRemindersEnabled) required.push('mail.sms')
+      if (payment) required.push('booking.paid')
+      await admission(trx, ctx.principal.organization.id, ...required)
       const { id } = await trx
         .insertInto('event_types')
         .values({
@@ -1061,6 +1074,25 @@ export async function updateEventType(
                 reauthorizingHost || !previousFields.locations?.some(microsoftTeamsLocation),
             },
           )
+        }
+        // A pure disable remains available after downgrade, including while over seats.
+        const disabling = Object.entries(input).every(
+          ([key, value]) =>
+            value === undefined ||
+            (key === 'isActive' && value === false) ||
+            (key === 'waitlist' && waitlist?.enabled === false) ||
+            (key === 'smsRemindersEnabled' && value === false) ||
+            ((key === 'recurrence' || key === 'payment') && value === null),
+        )
+        if (!disabling) {
+          const required = eventFeatures(schedulingType, fields.bookingMode, fields.locations)
+          if (recurrence || (input.isActive === true && recurrence === undefined && row.recurrence))
+            required.push('booking.recurring')
+          if (input.isActive === true && (waitlist?.enabled ?? row.waitlist_enabled))
+            required.push('booking.waitlist')
+          if (fields.smsRemindersEnabled) required.push('mail.sms')
+          if (payment) required.push('booking.paid')
+          await admission(trx, row.organization_id, ...required)
         }
         const invalidateSeriesPreview =
           recurrence !== undefined ||
@@ -1813,6 +1845,7 @@ export async function activateRoundRobin(ctx: ServiceContext, id: string): Promi
     )
     if (hosts.some((host) => host.schedule_id !== null)) throw invalidScheduleId()
     await assertHosts(trx, row.organization_id, ids, true, ctx.scimResourcesEnabled === true)
+    await admission(trx, row.organization_id, 'team.roundRobin')
     const activated = await trx
       .insertInto('round_robin_state')
       .values({ event_type_id: row.id, enabled: true })

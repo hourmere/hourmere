@@ -21,8 +21,6 @@ export const teamBookings = {
   Order: 'Order',
   'Oldest first': 'Oldest first',
   'Newest first': 'Newest first',
-  'Upcoming includes meetings in progress. Custom end-time filters replace the tab’s time range.':
-    'Upcoming includes meetings in progress. Custom end-time filters replace the tab’s time range.',
   'Apply filters': 'Apply filters',
   'Clear filters': 'Clear filters',
   'Could not load team bookings.': 'Could not load team bookings.',

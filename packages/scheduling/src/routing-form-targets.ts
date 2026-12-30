@@ -35,6 +35,7 @@ export interface RoutingTargetEvent {
   deleted: boolean
   bookingMode: string
   schedulingType: string
+  locations?: unknown
   /** `none` when booking needs no payment; any other value is a payment requirement. */
   payment: string
   /** The event's current booking-form questions. */
@@ -184,6 +185,7 @@ export async function loadRoutingTargetEvents(
       'e.deleted_at',
       'e.booking_mode',
       'e.scheduling_type',
+      'e.locations',
       'e.questions',
       'e.payment',
     ])
@@ -201,6 +203,7 @@ export async function loadRoutingTargetEvents(
         deleted: row.deleted_at !== null,
         bookingMode: row.booking_mode,
         schedulingType: row.scheduling_type,
+        locations: row.locations,
         payment: row.payment === null ? 'none' : 'required',
         questions: parseQuestions(row.questions),
       },

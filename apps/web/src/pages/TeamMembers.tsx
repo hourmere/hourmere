@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { type ListedOrganizationMember, listOrganizationMembers } from '../api/auth.ts'
 import type { CustomTeamRole } from '../api/custom-roles.ts'
@@ -26,6 +26,7 @@ import {
   useTeamOwnershipTransfer,
 } from '../components/team-members/TeamOwnershipTransfer.tsx'
 import { UserContentMessage } from '../components/UserContent.tsx'
+import { EntitlementHint } from '../EntitlementHint.tsx'
 import { useI18n } from '../i18n/runtime.tsx'
 import type { MessageKey, UiText } from '../i18n/translate.ts'
 import { PATHS } from '../paths.ts'
@@ -116,6 +117,7 @@ function PageFeedback<T>({
 export function TeamMembers({
   organizationId,
   role,
+  roleSummary,
   currentUserId,
   onLeft = () => {},
   onReload = () => {},
@@ -127,6 +129,7 @@ export function TeamMembers({
 }: {
   organizationId: string
   role: string | null
+  roleSummary?: ReactNode
   currentUserId?: string
   onLeft?: () => void
   onReload?: () => void
@@ -206,6 +209,13 @@ export function TeamMembers({
     transfer.snapshot.status === 'ready' &&
     transfer.offer?.state !== 'pending' &&
     !isOrganizationContextChanged(transfer.issue)
+  // A team can have several owners; the note about ownership is said once.
+  const firstOwner =
+    state.status === 'ready'
+      ? state.data.members.find((member) =>
+          member.role.split(',').some((value) => value.trim() === 'owner'),
+        )
+      : undefined
   const labels: Record<string, string> = {
     owner: t('Owner'),
     admin: t('Admin'),
@@ -220,17 +230,11 @@ export function TeamMembers({
         aria-labelledby="team-members-heading"
         ref={section}
       >
-        <h2 id="team-members-heading" ref={heading} tabIndex={-1}>
+        <h1 id="team-members-heading" ref={heading} tabIndex={-1}>
           {t('Team members')}
-        </h2>
-        <p className="hint">{t('Pending invitations are not members or hosts.')}</p>
-        <p className="hint">
-          {t(
-            'Configuration checks do not guarantee available times. Check the booking page for current availability.',
-          )}{' '}
-          {t('A missing default schedule is a configuration gap, not a report of no free time.')}{' '}
-          {t('An external calendar is optional for basic bookings.')}
-        </p>
+        </h1>
+        {roleSummary}
+        <EntitlementHint keys={['team.members']} />
         <RoleManagementNotice ownershipTransferEnabled={ownershipTransferEnabled} />
         {ownershipTransferEnabled && (
           <TeamOwnershipTransfer
@@ -310,6 +314,7 @@ export function TeamMembers({
                 const own = member.userId === currentUserId
                 const memberName = member.user.name.trim()
                 const memberRoles = member.role.split(',').map((value) => value.trim())
+                const showTransferNote = !ownershipTransferEnabled && member.id === firstOwner?.id
                 const managedMembership =
                   (own || canManage) && readiness.status === 'ready'
                     ? readiness.managedMemberships.get(member.id)
@@ -357,6 +362,9 @@ export function TeamMembers({
                       <div className="hint user-content" dir="ltr" data-l10n-value="identifier">
                         <BreakableText>{member.user.email}</BreakableText>
                       </div>
+                    )}
+                    {showTransferNote && (
+                      <p className="hint">{t('Ownership transfer is not available yet.')}</p>
                     )}
                     {blockers.length > 0 && (
                       <ul className="hint">

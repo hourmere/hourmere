@@ -5,6 +5,7 @@ import { EmptyState } from '../../components/EmptyState.tsx'
 import { OrganizationContextConflict } from '../../components/OrganizationContextConflict.tsx'
 import { PageHeader } from '../../components/PageHeader.tsx'
 import { PageSkeleton } from '../../components/PageSkeleton.tsx'
+import { EntitlementHint } from '../../EntitlementHint.tsx'
 import { useLoad, usePageTitle } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import { PATHS, routingFormPath } from '../../paths.ts'
@@ -28,6 +29,7 @@ export function RoutingFormsPage() {
   return (
     <>
       <PageHeader title={t('Routing forms')} />
+      <EntitlementHint keys={['routing.forms', 'routing.unarchived', 'routing.total']} />
       {createOnly ? (
         <NewRoutingFormLink />
       ) : (
@@ -50,6 +52,7 @@ export function NewRoutingFormPage() {
     <div data-testid="routing-form-new">
       <BackToList />
       <PageHeader title={t('New routing form')} />
+      <EntitlementHint keys={['routing.forms', 'routing.unarchived', 'routing.total']} />
       <RoutingAccess operation={routingFormPermissions.create}>
         <RoutingFormEditor
           key={`${me.user.id}:${me.organization.id}`}
@@ -78,6 +81,9 @@ export function EditRoutingFormPage() {
     <>
       <BackToList />
       <PageHeader title={t(title)} />
+      <EntitlementHint
+        keys={['routing.forms', 'routing.versionsPerForm', 'routing.liveReceiptsPerForm']}
+      />
       <RoutingAccess operation={routingFormPermissions.read}>
         {formId.test(id) &&
         (spaces.length === 0 || (spaces.length === 1 && spaces[0] === organizationId)) ? (

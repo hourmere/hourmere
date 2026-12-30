@@ -1,5 +1,6 @@
 import type { Db } from '@hourmere/db'
 import { writeAuditEvent } from '@hourmere/db/audit'
+import { admission } from '@hourmere/db/entitlements'
 import { sql } from 'kysely'
 import {
   type ScimReply,
@@ -69,6 +70,12 @@ async function replace(
       const fields = Object.keys(profile) as (keyof typeof profile)[]
       const profileChanged = fields.some((field) => profile[field] !== entry[field])
       const activeChanged = active !== entry.active
+      // Always allow the IdP to deactivate a User and revoke access.
+      if (
+        (profileChanged || activeChanged) &&
+        !(active === false && normalized.deactivationRequested)
+      )
+        await admission(trx, organizationId, 'identity.scim')
       if (profileChanged || activeChanged) {
         if (profile.work_email?.toLowerCase() !== entry.work_email?.trim().toLowerCase()) {
           // The old proof cannot claim the new mailbox. Keep the invitation under its own

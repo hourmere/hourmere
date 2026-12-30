@@ -13,6 +13,7 @@ import { teamPageAllows } from '../../team-page-permissions.ts'
 import { compileSourceCopy } from '../../test/compile-source-copy.ts'
 import { ME } from '../../test/fake-api.tsx'
 import { eventType } from '../../test/fixtures.ts'
+import { useBookingLink } from '../booking-links.ts'
 import type { EditorReadiness } from './editor-readiness.ts'
 import { type TeamEventReadiness, teamReadinessBlocksSharing } from './event-readiness.ts'
 import type { SavedEventShare } from './SavedEventShare.tsx'
@@ -63,6 +64,7 @@ const common = {
   HostSlotPicker: () => null,
   verifySlotPickerAccess: async () => {},
   ...paths,
+  useBookingLink,
   Link,
   CopyButton,
   isPublicTeamSlug,
@@ -213,7 +215,10 @@ describe('team sharing production-source negative controls', () => {
             ...common,
             me: TEAM,
             profile: null,
+            main: window.location.origin,
             saved: EVENT,
+            offerActivation: false,
+            activateOnCreate: true,
             draft: { ...EVENT, hostUserIds: EVENT.hosts.map((host) => host.userId) },
             shareReadiness: { status: 'ready', item },
           },
@@ -311,7 +316,7 @@ describe('team sharing production-source negative controls', () => {
   it('detects moving readiness status into the slug format hint', () => {
     const editor = readFileSync('apps/web/src/pages/event-types/EventTypeEditor.tsx', 'utf8')
     const fragment = editor.slice(
-      editor.indexOf('<Field\n                id="slug"'),
+      editor.search(/<Field\s+id="slug"/),
       editor.indexOf('<fieldset className="duration-presets">'),
     )
     function assertion(source: string) {
@@ -337,7 +342,7 @@ describe('team sharing production-source negative controls', () => {
       const view = render(<Preview />)
       try {
         expect(view.container.querySelector('#slug-hint')?.textContent).toBe(
-          'Lowercase letters, digits and hyphens. You can change this link.',
+          'Use only lowercase letters, digits and hyphens.',
         )
         const status = view.container.querySelector('#booking-link-status')
         expect(status?.textContent).toContain('Configuration check failed')
@@ -352,8 +357,8 @@ describe('team sharing production-source negative controls', () => {
     assertion(fragment)
     const mutant = mutate(
       fragment,
-      "hint={t('Lowercase letters, digits and hyphens. You can change this link.')}",
-      "hint={<>{t('Lowercase letters, digits and hyphens. You can change this link.')} {t(previewReadinessMessage)}</>}",
+      "hint={t('Use only lowercase letters, digits and hyphens.')}",
+      "hint={<>{t('Use only lowercase letters, digits and hyphens.')} {t(previewReadinessMessage)}</>}",
     )
     expect(() => assertion(mutant)).toThrowError(
       expect.objectContaining({ name: 'AssertionError' }),
@@ -363,13 +368,9 @@ describe('team sharing production-source negative controls', () => {
 
   it('detects an unconditional booking promise in the team editor visibility hint', () => {
     const source = readFileSync('apps/web/src/pages/event-types/EventTypeEditor.tsx', 'utf8')
-    const start = source.indexOf(
-      "me.organization.personal\n                    ? 'Anyone who knows",
-    )
-    expect(start).toBeGreaterThan(-1)
-    const end = source.indexOf(',\n                )', start)
-    expect(end).toBeGreaterThan(start)
-    const expression = source.slice(start, end)
+    const expression =
+      /me\.organization\.personal\s+\? 'Anyone who knows[^']+'\s+: '[^']+'/.exec(source)?.[0] ?? ''
+    expect(expression).toContain('Unlisted is not access control.')
     function assertion(value: string) {
       const hint = copy<(me: typeof TEAM) => string>(
         `function hint(me) { return (${value}) }`,

@@ -66,51 +66,56 @@ const activationControl =
 const ssoPath = /(?:^|\/)sso(?:\/|\?|$)/
 
 describe('SSO setup while hard-off', () => {
-  it.each([PATHS.settings, PATHS.eventTypes, PATHS.sso, PATHS.ssoDomainSettings, PATHS.signIn])(
-    'never enters the SSO network path from %s',
-    async (path) => {
-      vi.stubEnv('SSO_OIDC_ENABLED', 'true')
-      vi.stubEnv('SSO_SAML_ENABLED', 'true')
-      const instance = later()
-      const api = fakeApi({
-        ...emptyAccount,
-        ...emptyTeamLists,
-        ...(path === PATHS.signIn ? signedOut : signedInAs(TEAM)),
-        'GET /api/v1/instance': () => instance.response.then((response) => response.clone()),
-      })
-      renderApp(path)
-      await waitFor(() => expect(api.to('GET /api/v1/instance').length).toBeGreaterThan(0))
-      const ssoCalls = () => api.calls.filter(({ path }) => ssoPath.test(path))
-      expect(screen.queryByRole('button', { name: activationControl })).toBeNull()
-      expect(ssoCalls()).toEqual([])
-      await instance.answer(
-        json(200, {
-          ssoOidcEnabled: false,
-          ssoSamlEnabled: false,
-          termsUrl: TERMS,
-          signIn: { email: true, google: false, microsoft: false },
-        }),
-      )
-      await screen.findByRole('link', { name: 'Terms of service' })
-      const heading = {
-        [PATHS.settings]: 'Settings',
-        [PATHS.eventTypes]: 'Event types',
-        [PATHS.sso]: 'Page not found',
-        [PATHS.ssoDomainSettings]: 'Page not found',
-        [PATHS.signIn]: 'Sign in to Hourmere',
-      }[path]
-      await screen.findByRole('heading', { name: heading, level: 1 })
-      expect(
-        screen.queryByRole('link', { name: /single sign-on|identity providers|sso domains/i }),
-      ).toBeNull()
-      expect(screen.queryByRole('button', { name: /single sign-on|sso/i })).toBeNull()
-      expect(screen.queryByRole('button', { name: activationControl })).toBeNull()
-      expect(screen.queryByRole('heading', { name: 'SSO enforcement' })).toBeNull()
-      expect(screen.queryByLabelText('Admission policy')).toBeNull()
-      expect(screen.queryByLabelText('Identity link')).toBeNull()
-      expect(ssoCalls()).toEqual([])
-    },
-  )
+  it.each([
+    PATHS.settings,
+    PATHS.teamSettings,
+    PATHS.eventTypes,
+    PATHS.sso,
+    PATHS.ssoDomainSettings,
+    PATHS.signIn,
+  ])('never enters the SSO network path from %s', async (path) => {
+    vi.stubEnv('SSO_OIDC_ENABLED', 'true')
+    vi.stubEnv('SSO_SAML_ENABLED', 'true')
+    const instance = later()
+    const api = fakeApi({
+      ...emptyAccount,
+      ...emptyTeamLists,
+      ...(path === PATHS.signIn ? signedOut : signedInAs(TEAM)),
+      'GET /api/v1/instance': () => instance.response.then((response) => response.clone()),
+    })
+    renderApp(path)
+    await waitFor(() => expect(api.to('GET /api/v1/instance').length).toBeGreaterThan(0))
+    const ssoCalls = () => api.calls.filter(({ path }) => ssoPath.test(path))
+    expect(screen.queryByRole('button', { name: activationControl })).toBeNull()
+    expect(ssoCalls()).toEqual([])
+    await instance.answer(
+      json(200, {
+        ssoOidcEnabled: false,
+        ssoSamlEnabled: false,
+        termsUrl: TERMS,
+        signIn: { email: true, google: false, microsoft: false },
+      }),
+    )
+    await screen.findByRole('link', { name: 'Terms of service' })
+    const heading = {
+      [PATHS.settings]: 'Personal settings',
+      [PATHS.teamSettings]: 'Team settings',
+      [PATHS.eventTypes]: 'Event types',
+      [PATHS.sso]: 'Page not found',
+      [PATHS.ssoDomainSettings]: 'Page not found',
+      [PATHS.signIn]: 'Sign in to Hourmere',
+    }[path]
+    await screen.findByRole('heading', { name: heading, level: 1 })
+    expect(
+      screen.queryByRole('link', { name: /single sign-on|identity providers|sso domains/i }),
+    ).toBeNull()
+    expect(screen.queryByRole('button', { name: /single sign-on|sso/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: activationControl })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'SSO enforcement' })).toBeNull()
+    expect(screen.queryByLabelText('Admission policy')).toBeNull()
+    expect(screen.queryByLabelText('Identity link')).toBeNull()
+    expect(ssoCalls()).toEqual([])
+  })
 
   it.each([json(200, {}), json(503, { error: 'unavailable' })])(
     'fails closed when capability discovery does not confirm SSO',
@@ -168,7 +173,7 @@ describe('SSO setup while the setting is off for a team with stored SSO state', 
             trustGeneration: 1,
           } satisfies Schemas['SsoPolicy']),
       })
-      renderApp(PATHS.settings)
+      renderApp(PATHS.teamSettings)
       const region = await screen.findByRole('region', { name: 'Single sign-on' })
       await userEvent.click(within(region).getByRole('link', { name: 'Identity providers' }))
       await screen.findByRole('heading', { name: 'Single sign-on', level: 1 })
@@ -217,7 +222,7 @@ describe('SSO setup in an enabled test instance', () => {
       [INVENTORY]: () => json(200, EMPTY),
       [POLICY]: policy,
     })
-    renderApp(PATHS.settings)
+    renderApp(PATHS.teamSettings)
     const region = await screen.findByRole('region', { name: 'Single sign-on' })
     expect(api.to(INVENTORY)).toHaveLength(0)
     expect(api.to(POLICY)).toHaveLength(0)

@@ -15,6 +15,10 @@ const catalogue: ReadonlySet<string> = new Set([
 
 // Existing operations added after freezing the v1 catalogue remain Fixed.
 const fixedOutsideV1: ReadonlySet<string> = new Set([
+  'booking_domain.read',
+  'booking_domain.challenge',
+  'booking_domain.disconnect',
+  'embed_origins.replace',
   'permissions.read_self',
   'permissions.renew',
   'custom_roles.mode',
@@ -28,6 +32,10 @@ const fixedOutsideV1: ReadonlySet<string> = new Set([
   'ownership_transfer.confirm',
   'ownership_transfer.revoke',
   'ownership_transfer.decline',
+  'team_deletion.preview',
+  'team_deletion.challenge',
+  'team_deletion.request',
+  'team_deletion.cancel',
   'scim.read_sso_binding',
   'scim.set_sso_binding',
   'scim.renew_claim',
@@ -48,6 +56,10 @@ const fixedOutsideV1: ReadonlySet<string> = new Set([
 // These entry points have team-role checks. Mutations can perform multiple
 // operations depending on the request; each must retain its own classification.
 const teamRest = new Map<string, readonly string[]>([
+  ['GET /api/v1/team/deletion', ['team_deletion.preview']],
+  ['POST /api/v1/team/deletion/challenge', ['team_deletion.challenge']],
+  ['POST /api/v1/team/deletion', ['team_deletion.request']],
+  ['POST /api/v1/team/deletion/cancel', ['team_deletion.cancel']],
   ['POST /api/v1/meeting-polls', ['polls.create']],
   ['POST /api/v1/meeting-polls/{id}/invitations', ['polls.invite']],
   ['POST /api/v1/meeting-polls/{id}/invitations/{voterId}/resend', ['polls.resend']],
@@ -99,6 +111,13 @@ const teamRest = new Map<string, readonly string[]>([
   ['GET /api/v1/audit-events', ['audit.read']],
   ['GET /api/v1/audit-log/settings', ['audit.read_retention']],
   ['PUT /api/v1/audit-log/settings', ['audit.update_retention']],
+  ['GET /api/v1/organizations/{organizationId}/booking-domain', ['booking_domain.read']],
+  [
+    'POST /api/v1/organizations/{organizationId}/booking-domain/challenges',
+    ['booking_domain.challenge'],
+  ],
+  ['DELETE /api/v1/organizations/{organizationId}/booking-domain', ['booking_domain.disconnect']],
+  ['PUT /api/v1/organizations/{organizationId}/embed-origins', ['embed_origins.replace']],
   ['GET /api/v1/branding', ['branding.read']],
   ['GET /api/v1/branding/logo/{hash}', ['branding.read']],
   ['PATCH /api/v1/branding', ['branding.update']],
@@ -277,6 +296,13 @@ const teamRest = new Map<string, readonly string[]>([
 // A private endpoint may use an organization selector for isolation and still
 // authorize exclusively by relationship to the account or hosted booking.
 const independentRest: ReadonlySet<string> = new Set([
+  'GET /api/v1/account/deletion',
+  'POST /api/v1/account/deletion/challenge',
+  'POST /api/v1/account/deletion',
+  'POST /api/v1/account/deletion/recovery',
+  'POST /api/v1/account/deletion/cancel',
+  'POST /api/v1/account/deletion/status',
+  'POST /api/v1/team/deletion/status',
   'GET /api/v1/bookings',
   'GET /api/v1/bookings/{id}',
   'GET /api/v1/booking-series',
@@ -307,6 +333,7 @@ const independentRest: ReadonlySet<string> = new Set([
   'POST /api/v1/conference-connections/zoom/authorize-meetings',
   'GET /api/v1/instance/embed',
   'GET /api/v1/me',
+  'GET /api/v1/organizations/{organizationId}/entitlements',
   'GET /api/v1/profile',
   'PUT /api/v1/profile',
   'PATCH /api/v1/profile/name',

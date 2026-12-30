@@ -59,4 +59,6 @@ export const eventTypeLocations = {
   'Remove a location option before adding another.':
     'Remove a location option before adding another.',
   'Open host booking details': 'Open host booking details',
+  'Microsoft Teams (needs a Microsoft 365 calendar)':
+    'Microsoft Teams (needs a Microsoft 365 calendar)',
 } as const

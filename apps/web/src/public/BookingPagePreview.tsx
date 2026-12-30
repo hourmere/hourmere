@@ -110,7 +110,7 @@ function PreviewBookingFlow({ event, logoSrc, timePreferences }: BookingPagePrev
   return (
     <PublicPreviewLayout branding={event.branding} logoSrc={logoSrc}>
       <p className="alert alert-info preview-booking-notice" id={noticeId}>
-        {t('These are sample times. Booking is disabled in the preview.')}
+        {t('Preview only. You can’t book here.')}
       </p>
       <div className="booking-layout">
         <BookingEventInfo

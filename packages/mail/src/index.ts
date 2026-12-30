@@ -58,6 +58,8 @@ export interface MailMessage {
   replyTo?: { name: string; email: string } | readonly { name: string; email: string }[] | undefined
   /** An application-generated Message-ID, stable across attempts for the same intent. */
   messageId?: string
+  /** Random per-exchange reference for the dedicated Cloud mail relay only. */
+  hostMailReference?: string
   subject: string
   text: string
   html?: string
@@ -322,6 +324,7 @@ function nodemailerMessage({
   to,
   replyTo,
   messageId,
+  hostMailReference,
   subject,
   text,
   html,
@@ -346,6 +349,10 @@ function nodemailerMessage({
     to: { name: '', address: to },
     ...(safeReplyTo.length && { replyTo: safeReplyTo }),
     ...(messageId !== undefined && { messageId }),
+    ...(hostMailReference &&
+      /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(hostMailReference) && {
+        headers: { 'X-Hourmere-Reference': hostMailReference },
+      }),
     // nodemailer folds long headers but would keep a line break; a subject is one line.
     subject: subject.replace(/[\r\n]+/g, ' '),
     text,

@@ -7,6 +7,7 @@ import { selectBookableLocationOption } from './availability.ts'
 import { createOneTimeBooking, createPublicBooking, createPublicTeamBooking } from './bookings.ts'
 import { cutoffsOf } from './change-deadlines.ts'
 import { DomainError } from './errors.ts'
+import { publicEventAdmission } from './event-admission.ts'
 import {
   isPreservedSingleton,
   resolveLocationChoice,
@@ -138,6 +139,7 @@ function copiedBooking(change?: readonly [string, string]) {
   }
   const noop = async () => {}
   const bindings = {
+    publicEventAdmission,
     DomainError,
     isPreservedSingleton,
     resolveLocationChoice,

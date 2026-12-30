@@ -20,7 +20,13 @@ export type BookingEvent =
     }
   /** `bookingId` is the new booking, the one that replaced the old. */
   | { type: 'rescheduled'; bookingId: string; start: Temporal.Instant }
-  | { type: 'cancelled'; bookingId: string; seriesAction?: 'bulk_cancel'; handoff?: 'source' }
+  | {
+      type: 'cancelled'
+      bookingId: string
+      seriesAction?: 'bulk_cancel'
+      handoff?: 'source'
+      deletionGeneration?: string
+    }
   | { type: 'reschedule_requested'; bookingId: string; requestId: string }
   | { type: 'reschedule_request_expired'; bookingId: string; requestId: string }
 
@@ -49,6 +55,8 @@ export type AttendeeNoShowNotifier = (
  * build it the same way, so people and agents get exactly the same behavior.
  */
 export interface ServiceContext extends RecurringBookingAdmissionDeps {
+  /** Cloud-only presentation decision for a persisted page owner or authorized preview. */
+  hideBookingAttribution?: ((organizationId: string) => Promise<boolean>) | undefined
   notifyAttendeeNoShow?: AttendeeNoShowNotifier | undefined
   db: Db
   /** Server-generated correlation ID; never a raw header value. */
@@ -85,6 +93,22 @@ export interface ServiceContext extends RecurringBookingAdmissionDeps {
 
 /** For unauthenticated flows such as public booking pages and invitee links. */
 export interface PublicContext extends RecurringBookingAdmissionDeps {
+  /** Trusted frame admission only. Recheck the signed target on the operation's connection. */
+  bookingBinding?:
+    | {
+        organizationId: string
+        eventId: string
+        name: string
+        generation: string
+        validate: (trx: Db, lock: boolean) => Promise<void>
+        /** Check time-based expiry again after queuing with the above locks held. */
+        checkLease: (trx: Db) => Promise<void>
+      }
+    | undefined
+  /** Cloud-only presentation decision for a persisted page owner or authorized preview. */
+  hideBookingAttribution?:
+    | ((organizationId: string, connection?: Db) => Promise<boolean>)
+    | undefined
   paidCheckoutAvailable?: boolean | undefined
   /** Immutable team IDs the operator has opted into the public homepage catalog. */
   teamPublicHomeOrganizationIds?: readonly string[] | undefined

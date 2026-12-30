@@ -1,8 +1,6 @@
 export const analytics = {
   Date: '日期',
   'Booking activity': '预约统计',
-  'Booking actions by the day they were recorded, rather than the meeting date. These counts describe currently retained bookings; deleting data can change history.':
-    '按预约操作的记录日期统计，而非会议日期。统计仅反映当前保留的预约；删除数据可能改变历史统计。',
   'Loading reporting preferences…': '正在加载统计偏好…',
   'Could not load reporting preferences.': '无法加载统计偏好。',
   'Enter a valid start date.': '请输入有效的开始日期。',
@@ -20,8 +18,6 @@ export const analytics = {
   'Booking activity is available to personal account owners and team owners or admins. Your current team role does not permit this report.':
     '个人账号所有者，以及团队所有者或管理员可查看预约统计。你当前的团队角色无权查看此统计。',
   to: '至',
-  'Reporting time zone: {0}. Days can have 23 or 25 hours when the clocks change.':
-    '统计时区：{0}。夏令时切换时，一天可能有 23 或 25 小时。',
   'Bookings created': '新建预约',
   Reschedules: '改期',
   Cancellations: '取消',
@@ -31,4 +27,9 @@ export const analytics = {
     '未出席人数按会议日期统计当前被标记为未出席的每位参与者，仅包含仍为已确认状态的预约。',
   'No booking activity was recorded in this range.': '此范围内没有预约操作记录。',
   'Daily booking activity': '每日预约统计',
+  // Shorter help text
+  'Counted by the day each action happened, not by the meeting date.':
+    '按操作发生的日期统计，不是按会议日期。',
+  'How these numbers are counted': '统计口径',
+  'Reporting time zone: {0}.': '统计时区：{0}。',
 } as const

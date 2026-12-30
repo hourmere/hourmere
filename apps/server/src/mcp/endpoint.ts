@@ -15,6 +15,7 @@ import type { Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { routeBodyLimit } from '../body-limit.ts'
 import { withClientIpHeader } from '../client-ip.ts'
+import { budgetedResolver, chargeOrganization } from '../organization-budget.ts'
 import { createRateLimiter } from '../rate-limit.ts'
 import { BOOKING_BODY_LIMIT } from '../routes/public.ts'
 import { teamReadRoute } from '../sso-read-routes.ts'
@@ -72,6 +73,7 @@ export interface McpModule {
     app: OpenAPIHono
     /** The REST resolver handles API keys; optional OAuth is verified separately. */
     resolveCaller: CallerResolver
+    budgetDb?: Db | undefined
     /** PUBLIC_URL: the only origin browsers may send requests from. */
     publicUrl: string
     ssoTeamReads?: SsoTeamReadDeps | undefined
@@ -175,6 +177,7 @@ export const oauthLimits = createRateLimiter({ limit: 120, windowSeconds: 60 })
 
 function requireApiKey(
   resolveCaller: CallerResolver,
+  db: Db | undefined,
   oauth?: McpEndpointOptions['oauth'],
   publicUrl?: string,
 ) {
@@ -198,7 +201,9 @@ function requireApiKey(
         )
         return c.json({ error: result.error }, result.error === 'insufficient_scope' ? 403 : 401)
       }
-      const retry = oauthLimits.hit(result.principal.oauthConsentId)
+      const retry =
+        oauthLimits.hit(result.principal.oauthConsentId) ??
+        (await chargeOrganization(db, result.principal.organization.id))
       if (retry !== undefined) {
         c.header('Retry-After', String(retry))
         return c.json({ error: 'rate_limited' }, 429)
@@ -326,10 +331,12 @@ export function mcpEndpoint({ tools, oauth, db }: McpEndpointOptions): McpModule
   const mount: McpModule['mount'] = ({
     app,
     resolveCaller,
+    budgetDb,
     publicUrl,
     ssoTeamReads,
     additionalTools,
   }) => {
+    const counterDb = budgetDb ?? db ?? ssoTeamReads?.db
     const handler = makeHandler(
       additionalTools?.length ? prepareTools([...tools, ...additionalTools]) : prepared,
       db ?? ssoTeamReads?.db,
@@ -376,7 +383,7 @@ export function mcpEndpoint({ tools, oauth, db }: McpEndpointOptions): McpModule
             )
           }
         }),
-        requireApiKey(resolveCaller, oauth, publicUrl),
+        requireApiKey(budgetedResolver(resolveCaller, counterDb), counterDb, oauth, publicUrl),
         (c) =>
           handler.fetch(c.req.raw, {
             authInfo: toAuthInfo(c.var.mcpCaller, c.var.clientIp, ssoTeamReads),

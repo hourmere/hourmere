@@ -1,6 +1,6 @@
 import { brandColorContrast, brandPalette } from '@hourmere/core/brand-contrast'
 import { type FormEvent, useCallback, useRef, useState } from 'react'
-import { api, unwrap } from '../api/client.ts'
+import { api, type Schemas, unwrap } from '../api/client.ts'
 import { errorMessage, isOrganizationContextChanged, RequestError } from '../api/errors.ts'
 import { loadBrandLogo } from '../api/resources.ts'
 import { Field } from '../components/forms.tsx'
@@ -95,18 +95,12 @@ function BrandLoader({ organizationId, access }: { organizationId: string; acces
         organizationId={organizationId}
         hash={state.data.brandLogo}
         colour={state.data.brandPrimaryColor ?? ''}
+        hideAttribution={state.data.hideAttribution}
         file={null}
         editable={false}
       />
     )
   return <BrandForm organizationId={organizationId} initial={state.data} access={access} />
-}
-
-type Brand = {
-  brandLogo: string | null
-  brandPrimaryColor: string | null
-  buttonTextColor: string | null
-  backgroundContrast: number | null
 }
 
 function BrandForm({
@@ -115,7 +109,7 @@ function BrandForm({
   access,
 }: {
   organizationId: string
-  initial: Brand
+  initial: Schemas['Branding']
   access: BrandAccess
 }) {
   const { t, ui } = useI18n()
@@ -169,7 +163,11 @@ function BrandForm({
         )
         next = result
         if (!mounted.current) return
-        setSaved((previous) => ({ ...previous, brandLogo: result.brandLogo }))
+        setSaved((previous) => ({
+          ...previous,
+          brandLogo: result.brandLogo,
+          hideAttribution: result.hideAttribution,
+        }))
         setLogo(result.brandLogo)
         setFile(null)
         if (fileInput.current) fileInput.current.value = ''
@@ -308,7 +306,13 @@ function BrandForm({
           {busy ? t('Saving…') : t('Save branding')}
         </button>
       </fieldset>
-      <BrandPreviews organizationId={organizationId} hash={logo} file={file} colour={colour} />
+      <BrandPreviews
+        organizationId={organizationId}
+        hash={logo}
+        file={file}
+        colour={colour}
+        hideAttribution={!stale && saved.hideAttribution}
+      />
       {saved.brandPrimaryColor && (
         <p>
           {t('Saved colour: {colour}. Button text: {text}. Contrast against white: {ratio}:1.', {
@@ -328,12 +332,14 @@ function BrandPreviews({
   hash,
   file,
   colour,
+  hideAttribution,
   editable = true,
 }: {
   organizationId: string
   hash: string | null
   file: File | null
   colour: string
+  hideAttribution: boolean
   editable?: boolean
 }) {
   const { t } = useI18n()
@@ -452,7 +458,9 @@ function BrandPreviews({
                 })}
               </p>
               <p>{t('Displayed accent: {colour}', { colour: theme.accent })}</p>
-              <small>{t('Powered by {0}', { '0': 'Hourmere' })}</small>
+              {hideAttribution !== true && (
+                <small>{t('Powered by {0}', { '0': 'Hourmere' })}</small>
+              )}
             </section>
           )
         })}

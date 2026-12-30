@@ -1,7 +1,8 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { EventType } from '../../api/resources.ts'
+import { dateKeyIn } from '../../public/time.ts'
 import { resolveEventTypeEditor } from '../../test/event-type-editor.ts'
 import {
   fakeApi,
@@ -64,6 +65,29 @@ async function open() {
 }
 
 describe('saved event picker entry', () => {
+  it('explains a restricted picker even when the instance supports it', async () => {
+    setup({
+      overrides: {
+        'GET /api/v1/me': () =>
+          json(200, {
+            ...ME,
+            organization: {
+              ...ME.organization,
+              entitlements: {
+                plan: 'free',
+                revision: 2,
+                features: { 'booking.slotSnippets': false },
+                limits: {},
+              },
+            },
+          }),
+      },
+    })
+    await open()
+    await screen.findByText(/Unavailable in this space — Copy open times into an email/)
+    expect(screen.queryByRole('button', { name: 'Pick open times' })).toBeNull()
+  })
+
   it('keeps the entry off until explicitly enabled', async () => {
     setup({ enabled: false })
     await open()
@@ -143,4 +167,56 @@ describe('saved event picker entry', () => {
     await open()
     expect(screen.queryByRole('button', { name: 'Pick open times' })).toBeNull()
   })
+})
+
+it('resolves the hidden saved event for slot preview and again after a lost grant', async () => {
+  const user = userEvent.setup()
+  const main = 'https://canonical.example'
+  const alias = 'https://meet.customer.example'
+  const path = '/ada/intro-call'
+  const day = dateKeyIn(Date.now(), 'Europe/Berlin')
+  const start = `${day}T09:00:00.000Z`
+  let origin = alias
+  const api = setup({
+    event: eventType({ isHidden: true }),
+    overrides: {
+      'GET /api/v1/instance': () =>
+        json(200, {
+          publicUrl: main,
+          customDomainsEnabled: true,
+          slotSnippetsEnabled: true,
+        }),
+      'GET /api/v1/booking-link': () => json(200, { url: origin + path }),
+      'GET /api/v1/public/ada/intro-call/slots': () =>
+        json(200, { data: [{ start, end: `${day}T09:30:00.000Z` }] }),
+      'GET /api/v1/public/ada/intro-call': () =>
+        json(200, { handle: 'ada', slug: 'intro-call', title: 'Intro call', durationMinutes: 30 }),
+    },
+  })
+  await open()
+  await user.click(await screen.findByRole('button', { name: 'Pick open times' }))
+  const times = await screen.findByRole('group', { name: 'Available times' })
+  await user.click(await within(times).findByRole('checkbox'))
+  await user.click(screen.getByRole('button', { name: 'Preview email' }))
+  const preview = await screen.findByRole<HTMLTextAreaElement>('textbox', {
+    name: 'Complete plain-text email preview',
+  })
+  expect(preview.value).toContain(alias + path)
+  origin = main
+  await user.click(screen.getByRole('button', { name: 'Copy plain text' }))
+  await screen.findByText('Plain text copied.')
+  expect(preview.value).toContain(
+    `${main}${path}?start=${encodeURIComponent(start)}&durationMinutes=30`,
+  )
+  expect(preview.value).not.toContain(alias)
+  expect(await navigator.clipboard.readText()).toBe(preview.value)
+  const calls = api.to('GET /api/v1/booking-link')
+  expect(calls).toHaveLength(2)
+  for (const call of calls) {
+    expect(Object.fromEntries(new URL(call.path, main).searchParams)).toEqual({
+      path,
+      eventTypeId: EVENT_TYPE_ID,
+      purpose: 'slot',
+    })
+  }
 })

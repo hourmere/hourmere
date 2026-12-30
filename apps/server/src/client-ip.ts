@@ -26,13 +26,8 @@ export function isTrustedProxyEntry(entry: string): boolean {
   return /^\d{1,3}$/.test(prefix) && Number(prefix) <= (version === 4 ? 32 : 128)
 }
 
-/**
- * Returns the client address for a request that arrived from `peer` (the TCP peer). Only a
- * trusted proxy's X-Forwarded-For is believed: walking it from the right, the first address
- * that is not itself a trusted proxy is the client. Anything to its left was written by the
- * client and may be forged.
- */
-export function createClientIpResolver(trustedProxies: readonly string[]) {
+/** Test an actual socket peer, independently of anything in forwarded headers. */
+export function createTrustedProxyCheck(trustedProxies: readonly string[]) {
   const trusted = new BlockList()
   for (const entry of trustedProxies) {
     if (!isTrustedProxyEntry(entry)) throw new Error(`invalid trusted proxy: ${entry}`)
@@ -41,8 +36,20 @@ export function createClientIpResolver(trustedProxies: readonly string[]) {
     if (prefix === undefined) trusted.addAddress(address, type)
     else trusted.addSubnet(address, Number(prefix), type)
   }
-  const isTrusted = (ip: string) => trusted.check(ip, isIP(ip) === 6 ? 'ipv6' : 'ipv4')
+  return (peer: string | undefined) => {
+    const ip = peer && normalize(peer)
+    return !!ip && trusted.check(ip, isIP(ip) === 6 ? 'ipv6' : 'ipv4')
+  }
+}
 
+/**
+ * Returns the client address for a request that arrived from `peer` (the TCP peer). Only a
+ * trusted proxy's X-Forwarded-For is believed: walking it from the right, the first address
+ * that is not itself a trusted proxy is the client. Anything to its left was written by the
+ * client and may be forged.
+ */
+export function createClientIpResolver(trustedProxies: readonly string[]) {
+  const isTrusted = createTrustedProxyCheck(trustedProxies)
   return (peer: string | undefined, forwardedFor: string | undefined): string | undefined => {
     const peerIp = peer === undefined ? undefined : normalize(peer)
     if (!peerIp || !forwardedFor || !isTrusted(peerIp)) return peerIp

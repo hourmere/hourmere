@@ -55,6 +55,7 @@ export const COMMANDS = {
   'branding get': 'get_branding',
   'branding set': 'set_branding',
   whoami: 'whoami',
+  entitlements: 'get_organization_entitlements',
   profile: 'get_profile',
   'update-profile': 'update_profile',
   catalog: 'list_event_types',
@@ -178,7 +179,8 @@ Slack: slack create|list|update|delete|test (JSON input; list read/full, writes 
 Supply incoming-webhook URLs only through private JSON input; responses are masked.
 Slack events: booking.created, booking.rescheduled, booking.cancelled,
   booking.reschedule_requested, booking.reschedule_request_expired.
-Commands: whoami, profile, update-profile, catalog, event, create-event, duplicate-event, update-event,
+Read the current organization’s features and limits with entitlements (read/full key, no input).
+Commands: whoami, entitlements, profile, update-profile, catalog, event, create-event, duplicate-event, update-event,
           set-event-notifications, schedules, schedule, slots, open-time-snippet,
           troubleshoot-availability,
           schedule-availability, save-availability,
@@ -768,6 +770,7 @@ export async function runCli(options: {
       printable(
         {
           error: code,
+          ...(error instanceof CliError && error.key !== undefined && { key: error.key }),
           ...(error instanceof CliError && error.detail !== undefined && { message: error.detail }),
           ...(error instanceof CliError && error.field !== undefined && { field: error.field }),
           ...(error instanceof CliError && error.meetingPoll),

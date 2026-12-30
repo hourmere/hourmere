@@ -50,6 +50,15 @@ export function isOrganizationContextChanged(err: unknown): boolean {
   )
 }
 
+export const ENTITLEMENT_DENIED =
+  'This action is unavailable in this space. Check its features and limits.'
+
+export function isEntitlementDenied(error: unknown): boolean {
+  return (
+    error instanceof RequestError && error.status === 403 && error.code === 'entitlement_denied'
+  )
+}
+
 export const UNREACHABLE = "Can't reach Hourmere. Check your connection and try again."
 
 function messageForStatus(status: number): MessageKey {
@@ -81,7 +90,7 @@ export function requestError(
         ? record.code
         : undefined
   const oauthMessages: Record<string, string> = {
-    mcp_oauth_disabled: 'MCP OAuth is disabled on this Hourmere instance.',
+    mcp_oauth_disabled: 'You can’t connect AI apps here right now.',
     oauth_request_expired:
       'This connection attempt expired or was already used. Restart it from your AI app.',
     invalid_oauth_request:
@@ -103,6 +112,16 @@ export function requestError(
   const displayMessage =
     code === 'invalid_request' && typeof record.message === 'string' && record.message.trim()
       ? literal(record.message)
+      : undefined
+  const capacity =
+    status === 403 && code === 'entitlement_denied'
+      ? record.key === 'team.members'
+        ? msg('This team has reached its member limit. Ask the owner to review the member list.')
+        : record.key === 'team.pendingInvites'
+          ? msg(
+              'This team has reached its invitation limit. Resolve pending invitations before inviting more people.',
+            )
+          : undefined
       : undefined
   const bodyRetry = record.retryAfterSeconds
   const headerRetry = retryAfter?.trim()
@@ -128,7 +147,7 @@ export function requestError(
     status,
     code,
     message,
-    displayMessage,
+    capacity ?? displayMessage,
     codeAlias,
     retryAfterSeconds,
     invitationId,
@@ -145,6 +164,7 @@ export async function errorFromResponse(response: Response): Promise<RequestErro
 export function errorMessage(err: unknown): UiText {
   if (!(err instanceof RequestError)) return msg(UNREACHABLE)
   if (err.displayMessage) return err.displayMessage
+  if (isEntitlementDenied(err)) return msg(ENTITLEMENT_DENIED)
   const known: Readonly<Record<string, MessageKey>> = {
     custom_roles_disabled: 'Custom roles are unavailable.',
     role_revision_conflict: 'The role or assignment changed. Reload before saving.',
@@ -199,6 +219,8 @@ export function errorMessage(err: unknown): UiText {
       'Google Calendar is not configured on this Hourmere instance. Contact its administrator to enable it.',
     google_calendar_provider_unavailable:
       'Google Calendar could not be reached. Try again shortly.',
+    google_calendar_removed:
+      'This Google calendar is no longer available. Refresh the calendar list and choose a calendar again.',
     microsoft_calendar_disabled:
       'Microsoft Calendar is not configured on this Hourmere instance. Contact its administrator to enable it.',
     microsoft_calendar_provider_unavailable:
@@ -236,7 +258,7 @@ export function errorMessage(err: unknown): UiText {
     zoom_identity_mismatch: 'Choose the same Zoom account when reconnecting this connection.',
     zoom_refresh_incomplete: 'This Zoom refresh could not be confirmed. Reconnect the account.',
 
-    mcp_oauth_disabled: 'MCP OAuth is disabled on this Hourmere instance.',
+    mcp_oauth_disabled: 'You can’t connect AI apps here right now.',
     oauth_request_expired:
       'This connection attempt expired or was already used. Restart it from your AI app.',
     invalid_oauth_request:

@@ -8,6 +8,7 @@ import {
 } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
 import { writeAuditEvent } from '@hourmere/db/audit'
+import { cloudEnabled } from '@hourmere/db/entitlements'
 import { scimSuspended } from '@hourmere/db/scim-suspension'
 import { DomainError } from '@hourmere/scheduling'
 
@@ -29,7 +30,7 @@ export async function customRoleMode(
   })
   await requireFixedRoleOwner(db, principal, teamId)
   const master = await lockCustomRoleMaster(db)
-  if (!master?.enabled) throw customRolesDisabled()
+  if (!master?.enabled || cloudEnabled(db)) throw customRolesDisabled()
   const team = await db
     .selectFrom('team_custom_role_policies')
     .select(['enabled', 'policy_epoch'])
@@ -125,6 +126,7 @@ export async function renewTeamSession(
   principal: Session,
   facts: NonNullable<Awaited<ReturnType<typeof renewalFacts>>>['facts'],
 ) {
+  if (cloudEnabled(db)) throw customRolesDisabled()
   const replaced = await db
     .deleteFrom('team_credential_authorizations')
     .where('organization_id', '=', facts.ceiling.organization_id)

@@ -64,6 +64,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 // support modules (test files are not production sources). A new module is not exempt because
 // of its name: it must be added here by name.
 const STORAGE_SUPPORT = [
+  'packages/db/src/deletion-erasure-assertions.ts',
   'packages/db/src/workflow-storage-protections.ts',
   'packages/db/src/workflow-storage-execution-protections.ts',
   'packages/db/src/workflow-storage-creation-keys-protections.ts',
@@ -99,11 +100,15 @@ const STORAGE_NAMES = new RegExp(
 // The modules that own workflow data access, including guarded definition and history reads.
 // Deletion retires pending runs; capture writes enrollments, runs, claims and skip history.
 const DATA_ACCESS = [
+  'packages/db/src/deletion-erasure.ts',
+  'apps/server/src/team-deletion-unpublish.ts',
+  'apps/server/src/deletion-dispatch.ts',
   'packages/workflows/src/reads.ts',
   'packages/workflows/src/creates.ts',
   'packages/workflows/src/updates.ts',
   'packages/workflows/src/deletes.ts',
   'packages/workflows/src/capture.ts',
+  'packages/workflows/src/host-mail-capture.ts',
   'packages/workflows/src/dispatcher.ts',
   'packages/workflows/src/retention.ts',
   'packages/workflows/src/email-attempt.ts',
@@ -685,7 +690,29 @@ describe('booking workflow operator setting and published operations', () => {
     expect(executionNames.test('selectFrom("workflow_runs")')).toBe(true)
     for (const file of DATA_ACCESS) {
       const source = readFileSync(new URL(file, root), 'utf8')
-      if (file === 'packages/workflows/src/reads.ts') {
+      if (file === 'packages/db/src/deletion-erasure.ts') {
+        const allowed = [
+          'workflow_runs',
+          'workflow_creation_keys',
+          'workflow_recipient_claims',
+          'workflow_run_history',
+          'workflow_definitions',
+        ]
+        for (const table of STORAGE_TABLES)
+          expect(new RegExp(`\\b(?:${table}|${rowType(table)})\\b`, 'i').test(source), table).toBe(
+            allowed.includes(table),
+          )
+      } else if (
+        file === 'apps/server/src/deletion-dispatch.ts' ||
+        file === 'apps/server/src/team-deletion-unpublish.ts'
+      ) {
+        const allowed = file.endsWith('/deletion-dispatch.ts')
+          ? 'workflow_runs'
+          : 'workflow_definitions'
+        expect(source).toContain(allowed)
+        for (const table of STORAGE_TABLES.filter((name) => name !== allowed))
+          expect(source).not.toMatch(new RegExp(`\\b(?:${table}|${rowType(table)})\\b`, 'i'))
+      } else if (file === 'packages/workflows/src/reads.ts') {
         expect(source).toContain('workflow_run_history')
         for (const table of STORAGE_TABLES.filter(
           (table) => ![...DEFINITION_TABLES, 'workflow_run_history'].includes(table),
@@ -723,10 +750,11 @@ describe('booking workflow operator setting and published operations', () => {
           expect(source).not.toContain(table)
       } else if (
         file === 'packages/workflows/src/email-attempt.ts' ||
+        file === 'packages/workflows/src/host-mail-capture.ts' ||
         file === 'packages/workflows/src/execution.ts'
       ) {
         expect(source).toContain('workflow_recipient_claims')
-        if (file.endsWith('/email-attempt.ts')) expect(source).toContain('workflow_runs')
+        if (!file.endsWith('/execution.ts')) expect(source).toContain('workflow_runs')
         for (const table of STORAGE_TABLES.filter(
           (name) => name !== 'workflow_recipient_claims' && name !== 'workflow_runs',
         ))
@@ -736,7 +764,13 @@ describe('booking workflow operator setting and published operations', () => {
     // Only the package entry and definition services load definition modules. Production
     // callers outside those modules receive only the guarded operations.
     const loaders = sources.filter((file) => {
-      const source = readFileSync(new URL(file, root), 'utf8')
+      let source = readFileSync(new URL(file, root), 'utf8')
+      if (file === 'packages/workflows/src/host-mail-delivery.ts') {
+        // The authorization helper shares the locked run type, never the runtime dispatcher.
+        const typeOnly = "import type { lockedWorkflowRun } from './dispatcher.ts'"
+        expect(source).toContain(typeOnly)
+        source = source.replace(typeOnly, '')
+      }
       return (
         /['"`](?:\.\/(?:reads|creates|updates|deletes|capture|dispatcher|retention|email-attempt)|[^'"`]*workflows\/src\/(?:reads|creates|updates|deletes|preview|capture|dispatcher|retention|email-attempt))(?:\.ts)?['"`]/.test(
           source,

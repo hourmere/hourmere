@@ -14,4 +14,21 @@ export const ssoAdmin = {
   'Sign in with this team’s SSO to continue.':
     'Melden Sie sich mit der Einmalanmeldung dieses Teams an, um fortzufahren.',
   'Revision {revision}': 'Version {revision}',
+  // Account and team deletion
+  'Verify by email': 'Per E-Mail bestätigen',
+  'Verify with single sign-on': 'Mit Einmalanmeldung bestätigen',
+  'Identity provider': 'Identitätsanbieter',
+  'Start SSO verification': 'SSO-Prüfung starten',
+  'Open identity provider': 'Identitätsanbieter öffnen',
+  'This verification request expired. Start again.':
+    'Diese Anfrage zur Identitätsprüfung ist abgelaufen. Beginnen Sie erneut.',
+  'Could not confirm your SSO sign-in. Finish signing in or start SSO verification again.':
+    'Ihre SSO-Anmeldung konnte nicht bestätigt werden. Schließen Sie die Anmeldung ab oder starten Sie die SSO-Prüfung erneut.',
+  // Custom booking domain
+  'TXT name': 'TXT-Name',
+  'TXT value': 'TXT-Wert',
+  'Copy TXT name': 'TXT-Namen kopieren',
+  'Copy TXT value': 'TXT-Wert kopieren',
+  'DNS verification': 'DNS-Verifizierung',
+  'Verification unknown': 'Verifizierungsstatus unbekannt',
 } as const

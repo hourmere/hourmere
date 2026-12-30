@@ -7,6 +7,7 @@ import { resolveSsoDomainTxt, SSO_TRANSPORT_LIMITS } from '@hourmere/outbound/ss
 import { sql } from 'kysely'
 import { z } from 'zod'
 import { databaseClock } from './sso-mailbox-proof.ts'
+import { teamBlocked } from './team-deletion-sso.ts'
 
 export interface DomainRetirementDeps {
   db: Db
@@ -36,7 +37,16 @@ async function lockedClaim(db: Db, id: string) {
     db,
   )
   await lock(db, before.name)
-  return db.selectFrom('sso_domains').selectAll().where('id', '=', id).executeTakeFirstOrThrow()
+  // The organization lock may have waited behind deletion. Use a new snapshot
+  // even for an already-issued retirement challenge so the claim stays reserved.
+  const claim = await db
+    .selectFrom('sso_domains')
+    .selectAll()
+    .where('id', '=', id)
+    .where((eb) => eb.not(teamBlocked(eb.ref('organization_id'))))
+    .executeTakeFirst()
+  if (!claim) throw invalid()
+  return claim
 }
 function expired(
   row: {
@@ -184,7 +194,8 @@ export async function retireSsoDomain(deps: DomainRetirementDeps, challengeId: s
 
 /** Durable per-owner delivery; retrying may duplicate a delivery after an SMTP/commit crash. */
 export async function notifyDomainRetirement(
-  deps: DomainRetirementDeps & MailSuppressionSettings & { mailer: Mailer },
+  deps: DomainRetirementDeps &
+    MailSuppressionSettings & { mailer: Mailer; secret?: string | undefined },
   challengeId: string,
 ) {
   if (!uuid.safeParse(challengeId).success) throw invalid()

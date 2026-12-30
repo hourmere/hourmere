@@ -1,5 +1,6 @@
 import { teamRoles } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
+import { scimSuspended } from '@hourmere/db/scim-suspension'
 import { DomainError } from '@hourmere/scheduling'
 import { sql } from 'kysely'
 import { z } from 'zod'
@@ -52,6 +53,7 @@ export async function mappingMember(
     FROM auth.member m JOIN auth."user" u ON u.id = m."userId"
     WHERE m."organizationId" = ${organizationId}::uuid AND u.id = ${userId}::uuid
       AND u."emailVerified"
+      AND NOT ${scimSuspended(organizationId, userId, true)}
       AND NOT EXISTS (
         SELECT 1 FROM personal_organizations WHERE organization_id = ${organizationId}::uuid
       )

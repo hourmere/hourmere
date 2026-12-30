@@ -1,8 +1,14 @@
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { api, unwrap } from '../../api/client.ts'
-import { isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
+import {
+  ENTITLEMENT_DENIED,
+  isEntitlementDenied,
+  isOrganizationContextChanged,
+  RequestError,
+} from '../../api/errors.ts'
 import { OrganizationContextConflict } from '../../components/OrganizationContextConflict.tsx'
+import { EntitlementHint, useEntitlementDenied } from '../../EntitlementHint.tsx'
 import { useLoad } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { MessageKey } from '../../i18n/translate.ts'
@@ -109,8 +115,9 @@ export function WebhookSettings({
   const [checking, setChecking] = useState(false)
   const [instance, reloadInstance] = useLoad(readInstance)
   const [rejectedInstance, setRejectedInstance] = useState<typeof instance | null>(null)
+  const workflowsDenied = useEntitlementDenied(['workflows'])
   const workflowsEnabled =
-    instance === rejectedInstance
+    workflowsDenied || instance === rejectedInstance
       ? false
       : instance.status === 'ready'
         ? instance.data?.workflowsEnabled
@@ -386,6 +393,11 @@ export function WebhookSettings({
   }
 
   function writeError(error: unknown, action: WebhookAction) {
+    if (isEntitlementDenied(error)) {
+      if (confirmation) closeConfirmation()
+      setNotice({ key: ENTITLEMENT_DENIED })
+      return
+    }
     if (boundary(error)) return
     const code = error instanceof RequestError ? error.code : undefined
     switch (code) {
@@ -561,6 +573,9 @@ export function WebhookSettings({
               }}
             />
           </div>
+        )}
+        {(form?.type === 'create' || form?.type === 'edit') && (
+          <EntitlementHint keys={['workflows']} />
         )}
         {form?.type === 'create' && (
           <WebhookCreateForm

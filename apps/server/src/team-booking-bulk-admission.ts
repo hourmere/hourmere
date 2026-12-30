@@ -1,5 +1,6 @@
 import type { Database } from '@hourmere/db'
 import { writeAuditEvent } from '@hourmere/db/audit'
+import { admission } from '@hourmere/db/entitlements'
 import { DomainError } from '@hourmere/scheduling'
 import { type Expression, sql, type Transaction } from 'kysely'
 import { type BulkPageBinding, databaseWallTime } from './team-booking-bulk-proof.ts'
@@ -184,6 +185,7 @@ export async function confirmBulkCancellation(
   if (active.length === 100 || active.some((row) => row.organization_id === binding.organizationId))
     return { error: 'bulk_queue_full', retryAfterSeconds: 5 }
 
+  await admission(trx, binding.organizationId, 'team.bulkCancel')
   const admitted = await trx
     .with('admission_clock', (db) => db.selectNoFrom(sql<Date>`clock_timestamp()`.as('now')))
     .updateTable('team_booking_bulk_cancellations')

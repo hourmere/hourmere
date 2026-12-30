@@ -55,7 +55,7 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
           { teamId, name: longName },
         )
         expect(renamed).toBe(200)
-        await page.goto(`${app.url}/app/settings`)
+        await page.goto(`${app.url}/app/team/settings#enterprise-settings`)
         // Exercise the now-default provisioning action with larger system text metrics.
         await page
           .locator('[aria-labelledby="scim-heading"] button[type="submit"]')

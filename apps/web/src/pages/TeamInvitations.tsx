@@ -1,8 +1,14 @@
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { inviteMember, type QueuedInvitation } from '../api/auth.ts'
 import { api, type Schemas, unwrap } from '../api/client.ts'
-import { errorMessage, isOrganizationContextChanged, RequestError } from '../api/errors.ts'
+import {
+  errorMessage,
+  isEntitlementDenied,
+  isOrganizationContextChanged,
+  RequestError,
+} from '../api/errors.ts'
 import { OrganizationContextConflict } from '../components/OrganizationContextConflict.tsx'
+import { EntitlementHint } from '../EntitlementHint.tsx'
 import { useI18n } from '../i18n/runtime.tsx'
 import { type MessageKey, msg, type UiText } from '../i18n/translate.ts'
 import { useUnsavedChanges } from '../unsaved-changes.tsx'
@@ -37,7 +43,7 @@ function InvitationManagement({ organizationId }: { organizationId: string }) {
 }
 
 function invitationError(error: unknown): UiText {
-  if (!(error instanceof RequestError)) return errorMessage(error)
+  if (!(error instanceof RequestError) || isEntitlementDenied(error)) return errorMessage(error)
   const messages: Record<string, MessageKey> = {
     INVITATION_ALREADY_PENDING:
       'An invitation is already pending for this address. Review the pending invitations.',
@@ -122,13 +128,16 @@ function InviteMember({
   }
 
   return (
-    <section className="panel" aria-labelledby={`${id}-heading`}>
+    <section id="invite-member" className="panel" aria-labelledby={`${id}-heading`}>
       <h2 id={`${id}-heading`}>{t('Invite member')}</h2>
+      <EntitlementHint keys={['team.members', 'team.pendingInvites']} />
       <form className="stack" onSubmit={submit} noValidate aria-label={t('Invite member')}>
-        <p className="hint">{t('Invitations always use the member role.')}</p>
+        <p className="hint">
+          {t('People you invite join as members. They can be made an admin later.')}
+        </p>
         <p className="hint" id={`${id}-policy`}>
           {t(
-            'On a restricted instance, an invitation permits sign-up only when the inviter is the instance’s earliest user or has a currently allowed email domain. The recipient must verify this exact address and accept the invitation separately to join.',
+            'They must sign in with this email address and select “Join team” to join. If they don’t have an account yet, whether they can sign up depends on this instance’s registration settings.',
           )}
         </p>
         <div className="field">
@@ -275,7 +284,11 @@ function PendingInvitations({
   return (
     <section className="panel" aria-labelledby="pending-invitations-heading">
       <h2 id="pending-invitations-heading">{t('Pending invitations')}</h2>
-      <p className="hint">{t('Mail server acceptance does not confirm receipt in the inbox.')}</p>
+      <p className="hint">
+        {t(
+          'Pending invitations don’t count as members. No email? Ask them to check their spam folder, or resend it.',
+        )}
+      </p>
       <div className="field">
         <label htmlFor={filterId}>{t('Filter invitations')}</label>
         <select

@@ -10,7 +10,8 @@ export function mailRecipientHash(
     | 'mailbox-proof'
     | 'workflow'
     | 'mail-feedback'
-    | 'calendar-reply-notice',
+    | 'calendar-reply-notice'
+    | 'booking-domain-notice',
 ): Buffer {
   // Keep each purpose separate and derive the key independently from other uses of the auth secret.
   const key = createHmac('sha256', secret)

@@ -58,12 +58,12 @@ describe('reviewed homepage and comparison disclosures', () => {
     expect(home.match(/Plan details at launch\./g)).toHaveLength(2)
   })
 
-  it('states the invitation-only comparison preview and planned self-hosting release', () => {
+  it('distinguishes the Cloud preview from the pre-release self-hosting guide', () => {
     expect(intro).toContain(
-      'Hourmere Cloud is in an [invitation-only preview](/#faq) with sign-ups closed, and the open-source release for self-hosting is planned for November 30, 2026.',
+      'Hourmere Cloud is in an [invitation-only preview](/#faq) with sign-ups closed. Hourmere has no stable release yet.',
     )
     expect(intro).not.toMatch(
-      /in development and not yet ready to use|Hourmere Cloud has not launched/,
+      /in development and not yet ready to use|Hourmere Cloud has not launched|November 30, 2026/,
     )
   })
 

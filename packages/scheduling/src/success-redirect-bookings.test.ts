@@ -460,16 +460,24 @@ describe.skipIf(!serverUrl)('public booking success redirects', () => {
       const idempotencyKey = randomUUID()
       const first = await s.book({ idempotencyKey })
       const replayPath = (source: string) => {
-        const skippedFastReplay = source.replace(
-          'const replay = await findReplay(ctx.db, scope)',
-          'const replay = undefined',
-        )
-        return path === 'locked'
-          ? skippedFastReplay
-          : skippedFastReplay.replace(
-              'return await ctx.db.transaction().execute(async (trx) => {',
-              "throw { code: '23505', constraint: 'bookings_idempotency' }; return await ctx.db.transaction().execute(async (trx) => {",
-            )
+        const start = source.indexOf('async function publicBooking(')
+        expect(start).toBeGreaterThan(0)
+        const skippedFastReplay = source
+          .slice(start)
+          .replace(
+            'const replay = await readBookingReplay(ctx, et, (db) => findReplay(db, scope))',
+            'const replay = undefined',
+          )
+        expect(skippedFastReplay).not.toBe(source.slice(start))
+        const changed =
+          path === 'locked'
+            ? skippedFastReplay
+            : skippedFastReplay.replace(
+                'return await ctx.db.transaction().execute(async (trx) => {',
+                "throw { code: '23505', constraint: 'bookings_idempotency' }; return await ctx.db.transaction().execute(async (trx) => {",
+              )
+        if (path === 'constraint') expect(changed).not.toBe(skippedFastReplay)
+        return source.slice(0, start) + changed
       }
       const input = { ...s.target, start, invitee, idempotencyKey }
       const baseline = await sourceCopy(replayPath)

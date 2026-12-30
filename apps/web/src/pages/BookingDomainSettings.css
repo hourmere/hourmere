@@ -1,0 +1,9 @@
+.booking-domain,
+.booking-domain dialog {
+  overflow-wrap: anywhere;
+}
+
+.booking-domain .copy .button {
+  max-inline-size: 100%;
+  white-space: normal;
+}

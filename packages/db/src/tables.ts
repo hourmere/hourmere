@@ -382,6 +382,48 @@ export interface BookingConferences {
   zoom_user_id: string | null;
 }
 
+export interface BookingDomainIssuance {
+  claim_id: string;
+  expires_at: Timestamp;
+  generation: string;
+  revision: number;
+  started_at: Generated<Timestamp>;
+  token: Generated<string>;
+}
+
+export interface BookingDomainQuotas {
+  expires_at: Timestamp;
+  scope: string;
+  starts_at: Timestamp;
+  subject_hash: Buffer;
+  used: number;
+}
+
+export interface BookingDomains {
+  challenge_digest: string | null;
+  challenge_expires_at: Timestamp | null;
+  cleanup_completed_at: Timestamp | null;
+  generation: string;
+  generation_expires_at: Timestamp | null;
+  id: Generated<string>;
+  last_check_outcome: string | null;
+  last_checked_at: Timestamp | null;
+  name: string;
+  next_check_at: Timestamp;
+  organization_id: string | null;
+  proof_expires_at: Timestamp | null;
+  quarantine_until: Timestamp | null;
+  retired_at: Timestamp | null;
+  revision: Generated<number>;
+  staged_digest: string | null;
+  staged_expires_at: Timestamp | null;
+  staged_generation: string | null;
+  state: Generated<string>;
+  suspended_at: Timestamp | null;
+  tls_checked_at: Timestamp | null;
+  tls_not_after: Timestamp | null;
+}
+
 export interface BookingHosts {
   /**
    * Derived from its booking or group slot lifecycle; caller values are replaced.
@@ -661,9 +703,15 @@ export interface CalendarReplyDedupe {
   expires_at: Timestamp;
 }
 
+export interface CalendarReplyEnablement {
+  generation: string | null;
+  singleton: boolean;
+}
+
 export interface CalendarReplySpool {
   attempt_count: Generated<number>;
   delivery_key: Buffer;
+  enablement_generation: string | null;
   encrypted_payload: Buffer | null;
   expires_at: Timestamp;
   failure_reason: string | null;
@@ -755,6 +803,64 @@ export interface CustomRoles {
   organization_id: string;
 }
 
+export interface DeletionBarriers {
+  generation: string;
+  scope: string;
+  subject_id: string;
+}
+
+export interface DeletionEvents {
+  action: string;
+  actor: string;
+  affected: Generated<number>;
+  occurred_at: Generated<Timestamp>;
+  outcome: string;
+  receipt: string;
+  scope: string;
+}
+
+export interface DeletionProofs {
+  action: string;
+  browser_digest: string | null;
+  consumed_at: Timestamp | null;
+  generation: string | null;
+  id: Generated<string>;
+  issued_at: Generated<Timestamp>;
+  mailbox_digest: string;
+  revision: string;
+  session_id: string | null;
+  user_id: string;
+}
+
+export interface DeletionRequests {
+  cancel_before: Timestamp;
+  failed_notices: Generated<number>;
+  generation: Generated<string>;
+  lease_until: Timestamp | null;
+  progressed_at: Timestamp | null;
+  purge_before: Timestamp;
+  purge_cursor: string | null;
+  purge_lease: string | null;
+  purge_phase: string | null;
+  receipt: Generated<string>;
+  requested_at: Timestamp;
+  requested_by: string;
+  retry_at: Timestamp | null;
+  scope: string;
+  state: Generated<string>;
+  subject_id: string;
+  unresolved_copies: Generated<number>;
+}
+
+export interface DeletionWork {
+  completed_at: Timestamp | null;
+  generation: string;
+  kind: string;
+  linked_team_generation: Generated<string | null>;
+  payload: Generated<Json>;
+  target_id: string;
+}
+
 export interface DepartureBookingHandoffs {
   applied_at: Timestamp;
   applying_user_id: string;
@@ -841,6 +947,11 @@ export interface DepartureHandoffSendBudgets {
   organization_id: string;
   recipient_hash: string;
   source_booking_id: string;
+}
+
+export interface ErasedMailSuppressions {
+  reason: string;
+  recipient_hash: Buffer;
 }
 
 export interface EventTypeHosts {
@@ -1013,6 +1124,107 @@ export interface GroupSlots {
   title: string;
   updated_at: Generated<Timestamp>;
   zoom_connection_id: string | null;
+}
+
+export interface HostMailAttempts {
+  attempted_at: Generated<Timestamp>;
+  claim_id: string;
+  correlation_hash: Buffer | null;
+  id: Generated<string>;
+  outcome: Generated<string>;
+  scope_id: string;
+}
+
+export interface HostMailBlocks {
+  blocked_at: Generated<Timestamp>;
+  mailbox_hash: Buffer;
+  organization_id: string;
+}
+
+export interface HostMailCaptures {
+  activation_id: string;
+  booking_id: string;
+  enrollment_id: string;
+  instance_generation: number;
+  organization_generation: number;
+  organization_id: string;
+  revision: number;
+  workflow_id: string;
+}
+
+export interface HostMailChainCounts {
+  deliveries: Generated<number>;
+  mailbox_hash: Buffer;
+  organization_id: string;
+  root_booking_id: string;
+}
+
+export interface HostMailCharges {
+  activator_hash: Buffer;
+  author_hash: Buffer;
+  charged_at: Generated<Timestamp>;
+  claim_id: string;
+  mailbox_hash: Buffer;
+  organization_id: string | null;
+  scope_id: string;
+}
+
+export interface HostMailFeedback {
+  attempt_id: string | null;
+  correlation_hash: Buffer | null;
+  provider_event_id: string;
+  received_at: Generated<Timestamp>;
+  scope_id: string | null;
+}
+
+export interface HostMailJournal {
+  actor: Generated<string>;
+  affected: number | null;
+  event: string;
+  evidence_id: string | null;
+  generation: number | null;
+  id: Generated<string>;
+  occurred_at: Generated<Timestamp>;
+  reason: string | null;
+  scope_id: string;
+  suspended: boolean | null;
+  was_suspended: boolean | null;
+}
+
+export interface HostMailProvenance {
+  activated_at: Timestamp | null;
+  activation_id: string | null;
+  activator_user_id: string | null;
+  author_user_id: string;
+  instance_generation: number | null;
+  organization_generation: number | null;
+  organization_id: string;
+  revision: number;
+  workflow_id: string;
+}
+
+export interface HostMailReports {
+  claim_id: string;
+  reported_at: Generated<Timestamp>;
+  scope_id: string;
+}
+
+export interface HostMailScopes {
+  changed_at: Generated<Timestamp>;
+  generation: Generated<number>;
+  id: Generated<string>;
+  organization_id: string | null;
+  pilot_approved: Generated<boolean>;
+  suspended: Generated<boolean>;
+}
+
+export interface HostMailTokens {
+  claim_id: string;
+  issued_at: Generated<Timestamp>;
+  purpose: string;
+  scope_id: string;
+  token_hash: Buffer;
+  used_at: Timestamp | null;
 }
 
 export interface ImportItems {
@@ -1291,6 +1503,13 @@ export interface OneTimeBookingLinks {
   used_at: Timestamp | null;
 }
 
+export interface OrganizationApiMinuteCounters {
+  expires_at: Generated<Timestamp | null>;
+  minute_start: Generated<Timestamp>;
+  organization_id: string;
+  request_count: Generated<number>;
+}
+
 export interface OrganizationBranding {
   brand_logo: string | null;
   brand_primary_color: string | null;
@@ -1301,6 +1520,29 @@ export interface OrganizationBrandLogos {
   data: Buffer;
   hash: string;
   organization_id: string;
+}
+
+export interface OrganizationEmbedOrigins {
+  organization_id: string;
+  origins: string[];
+}
+
+export interface OrganizationEntitlementHistory {
+  actor: string;
+  after_policy: Json;
+  before_policy: Json;
+  created_at: Generated<Timestamp>;
+  organization_id: string;
+  reason: string;
+  revision: number;
+}
+
+export interface OrganizationEntitlements {
+  organization_id: string;
+  overrides: Generated<Json>;
+  plan: string | null;
+  revision: Generated<number>;
+  updated_at: Generated<Timestamp>;
 }
 
 export interface OrganizationOperations {
@@ -1342,12 +1584,15 @@ export interface OrganizationOwnershipTransfers {
 export interface PaymentCheckoutAttempts {
   account_id: string;
   amount_minor: number;
-  booking_id: string;
+  booking_id: string | null;
   currency: string;
   current_booking_id: string | null;
+  detached_payment_reference: string | null;
   id: string;
   idempotency_key: string;
   mode: string;
+  retention_basis: string | null;
+  retention_expires_at: Timestamp | null;
   session_id: string | null;
   started_at: Timestamp | null;
 }
@@ -1369,6 +1614,12 @@ export interface PaymentRefundObligations {
   payment_reference: string;
   state: Generated<string>;
   stripe_refund_id: string | null;
+}
+
+export interface PaymentSettlementExceptions {
+  payment_reference: string;
+  retention_basis: Generated<string>;
+  retention_expires_at: Timestamp;
 }
 
 export interface PaymentStripeEvents {
@@ -1902,6 +2153,12 @@ export interface TeamCustomRolePolicies {
   policy_epoch: Generated<number>;
 }
 
+export interface TeamDeletionOwners {
+  generation: string;
+  member_id: string;
+  user_id: string;
+}
+
 export interface TeamMemberAuthorizations {
   fixed_policy_version: Generated<number>;
   fixed_role: string | null;
@@ -2215,6 +2472,9 @@ export interface DB {
   booking_conference_mirrors: BookingConferenceMirrors;
   booking_conference_notifications: BookingConferenceNotifications;
   booking_conferences: BookingConferences;
+  booking_domain_issuance: BookingDomainIssuance;
+  booking_domain_quotas: BookingDomainQuotas;
+  booking_domains: BookingDomains;
   booking_hosts: BookingHosts;
   booking_notification_conference_context: BookingNotificationConferenceContext;
   booking_notifications: BookingNotifications;
@@ -2232,6 +2492,7 @@ export interface DB {
   calendar_microsoft_changes: CalendarMicrosoftChanges;
   calendar_oauth_states: CalendarOauthStates;
   calendar_reply_dedupe: CalendarReplyDedupe;
+  calendar_reply_enablement: CalendarReplyEnablement;
   calendar_reply_spool: CalendarReplySpool;
   calendars: Calendars;
   conference_connections: ConferenceConnections;
@@ -2241,6 +2502,11 @@ export interface DB {
   custom_role_master_policy: CustomRoleMasterPolicy;
   custom_role_revisions: CustomRoleRevisions;
   custom_roles: CustomRoles;
+  deletion_barriers: DeletionBarriers;
+  deletion_events: DeletionEvents;
+  deletion_proofs: DeletionProofs;
+  deletion_requests: DeletionRequests;
+  deletion_work: DeletionWork;
   departure_booking_handoffs: DepartureBookingHandoffs;
   departure_handoff_calendar_cleanup: DepartureHandoffCalendarCleanup;
   departure_handoff_deliveries: DepartureHandoffDeliveries;
@@ -2249,6 +2515,7 @@ export interface DB {
   departure_handoff_run_items: DepartureHandoffRunItems;
   departure_handoff_runs: DepartureHandoffRuns;
   departure_handoff_send_budgets: DepartureHandoffSendBudgets;
+  erased_mail_suppressions: ErasedMailSuppressions;
   event_type_hosts: EventTypeHosts;
   event_types: EventTypes;
   group_booking_move_receipts: GroupBookingMoveReceipts;
@@ -2258,6 +2525,17 @@ export interface DB {
   group_slot_host_mail_receipts: GroupSlotHostMailReceipts;
   group_slot_host_messages: GroupSlotHostMessages;
   group_slots: GroupSlots;
+  host_mail_attempts: HostMailAttempts;
+  host_mail_blocks: HostMailBlocks;
+  host_mail_captures: HostMailCaptures;
+  host_mail_chain_counts: HostMailChainCounts;
+  host_mail_charges: HostMailCharges;
+  host_mail_feedback: HostMailFeedback;
+  host_mail_journal: HostMailJournal;
+  host_mail_provenance: HostMailProvenance;
+  host_mail_reports: HostMailReports;
+  host_mail_scopes: HostMailScopes;
+  host_mail_tokens: HostMailTokens;
   import_items: ImportItems;
   import_sources: ImportSources;
   invitation_deliveries: InvitationDeliveries;
@@ -2280,13 +2558,18 @@ export interface DB {
   meeting_polls: MeetingPolls;
   notification_email_sends: NotificationEmailSends;
   one_time_booking_links: OneTimeBookingLinks;
+  organization_api_minute_counters: OrganizationApiMinuteCounters;
   organization_brand_logos: OrganizationBrandLogos;
   organization_branding: OrganizationBranding;
+  organization_embed_origins: OrganizationEmbedOrigins;
+  organization_entitlement_history: OrganizationEntitlementHistory;
+  organization_entitlements: OrganizationEntitlements;
   organization_operations: OrganizationOperations;
   organization_ownership_transfer_budgets: OrganizationOwnershipTransferBudgets;
   organization_ownership_transfers: OrganizationOwnershipTransfers;
   payment_checkout_attempts: PaymentCheckoutAttempts;
   payment_refund_obligations: PaymentRefundObligations;
+  payment_settlement_exceptions: PaymentSettlementExceptions;
   payment_stripe_events: PaymentStripeEvents;
   personal_organizations: PersonalOrganizations;
   profiles: Profiles;
@@ -2335,6 +2618,7 @@ export interface DB {
   team_booking_bulk_request_limits: TeamBookingBulkRequestLimits;
   team_credential_authorizations: TeamCredentialAuthorizations;
   team_custom_role_policies: TeamCustomRolePolicies;
+  team_deletion_owners: TeamDeletionOwners;
   team_member_authorizations: TeamMemberAuthorizations;
   team_slug_reservations: TeamSlugReservations;
   waitlist_candidates: WaitlistCandidates;

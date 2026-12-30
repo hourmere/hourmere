@@ -20,6 +20,7 @@ import {
   startMemberLink,
   submitKeycloakLogin,
   switchToFixtureTeam,
+  viewLinkedAccount,
 } from '../keycloak/browser.ts'
 import { expect, type KeycloakFixture, OIDC_COMPLETE_PATH, test } from '../keycloak/fixture.ts'
 
@@ -98,7 +99,7 @@ async function openOwnerSettings(page: Page, app: KeycloakFixture) {
   await signInWithEmail(page, app, app.idp.linked.email)
   await expectSession(page, app, app.linkedUserId, true)
   await switchToFixtureTeam(page, app)
-  await page.goto(`${app.url}/app/settings`)
+  await page.goto(`${app.url}/app/team/settings`)
 }
 
 async function setBinding(page: Page, app: KeycloakFixture, providerId: string) {
@@ -275,7 +276,7 @@ test('a separately signed-in member attaches their existing account through a si
 
   await app.reloadRollout(releaseOn)
   expect((await completeSamlCeremony(page, app, confirm)).status()).toBe(303)
-  await expect(button(page, 'Unlink account (Fixture Keycloak)')).toBeVisible()
+  await viewLinkedAccount(page)
   expect(await app.account(email)).toEqual({ ...before, linkedSubjects: [subject] })
   const attached = await claimState(app, entry.id)
   expect(attached).toEqual({

@@ -74,8 +74,8 @@ async function visitTeamSettings(page: Page, app: KeycloakFixture, email: string
   await signInWithEmail(page, app, email)
   await expectSession(page, app, userId, true)
   await switchToFixtureTeam(page, app)
-  await page.goto(`${app.url}/app/settings`)
-  await expect(page.getByRole('heading', { name: 'Account', exact: true })).toBeVisible()
+  await page.goto(`${app.url}/app/team/settings`)
+  await expect(page.getByRole('heading', { name: 'Team settings', exact: true })).toBeVisible()
 }
 
 async function claimState(app: KeycloakFixture, scimUserId: string) {
@@ -539,7 +539,7 @@ test('an unrelated team’s settings do not offer directory attachment or expose
   await space.click()
   await page.getByRole('menuitemradio', { name: otherName, exact: true }).click()
   await expect(space).toContainText(otherName)
-  await page.goto(`${app.url}/app/settings`)
+  await page.goto(`${app.url}/app/team/settings#enterprise-settings`)
   const me = await readFixtureApi(page, `${app.url}/api/v1/me`)
   expect(me.status()).toBe(200)
   expect((await me.json()).organization).toMatchObject({ id: otherTeam, personal: false })

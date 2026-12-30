@@ -59,45 +59,55 @@ async function seedManagedDefinitions(request: APIRequestContext, url: string, t
   return ((await workflow.json()) as Schemas['Workflow']).id
 }
 
-test.describe('legacy controls with custom roles switched off', () => {
-  test.use({ customRoleRuntime: false })
+for (const customRoleRuntime of [false, true]) {
+  test.describe(`legacy controls with custom roles switched ${customRoleRuntime ? 'on' : 'off'}`, () => {
+    test.use({ customRoleRuntime })
 
-  test('fixed Admin can still manage event types, routing forms and workflows', async ({
-    isMobile,
-    page,
-    roles,
-  }) => {
-    const copy = isMobile ? chinese : english
-    await roles.seedTeamEvent(eventTitle)
-    await roles.signIn('admin', isMobile ? 'zh-CN' : 'en')
-    await seedManagedDefinitions(page.request, roles.url, roles.teamId)
+    test('fixed Admin can still manage event types, routing forms and workflows', async ({
+      isMobile,
+      page,
+      roles,
+    }) => {
+      const copy = isMobile ? chinese : english
+      const eventId = await roles.seedTeamEvent(eventTitle)
+      if (customRoleRuntime) await roles.grantMemberPermissions(['branding.read'])
+      await roles.signIn('admin', isMobile ? 'zh-CN' : 'en')
+      await seedManagedDefinitions(page.request, roles.url, roles.teamId)
 
-    const main = page.getByRole('main')
-    const nav = page.getByRole('navigation', { name: copy.Main, exact: true })
-    const routing = nav.getByRole('link', { name: copy['Routing forms'], exact: true })
-    const workflows = nav.getByRole('link', { name: copy.Workflows, exact: true })
-    await page.goto(roles.url + PATHS.eventTypes)
-    await expect(main.getByRole('link', { name: copy['New event type'] })).toBeVisible()
-    await expect(eventSwitch(page)).toBeEnabled()
-    await expect(main.getByRole('link', { name: copy['Set your weekly hours'] })).toBeVisible()
+      const main = page.getByRole('main')
+      const nav = page.getByRole('navigation', { name: copy.Main, exact: true })
+      const routing = nav.getByRole('link', { name: copy['Routing forms'], exact: true })
+      const workflows = nav.getByRole('link', { name: copy.Workflows, exact: true })
+      await page.goto(roles.url + PATHS.eventTypes)
+      await expect(main.getByRole('link', { name: copy['New event type'] })).toBeVisible()
+      await expect(eventSwitch(page)).toBeEnabled()
+      await expect(main.getByRole('link', { name: copy['Set your weekly hours'] })).toBeVisible()
 
-    await openAdminNavigation(page)
-    await routing.click()
-    await expect(main.getByRole('link', { name: copy['New routing form'] })).toBeVisible()
-    await main.getByRole('link', { name: formTitle }).click()
-    await expect(main.getByRole('button', { name: copy['Save draft'] })).toBeVisible()
+      await expect(main.getByRole('link', { name: copy['Renew team access'] })).toHaveCount(0)
+      await page.goto(roles.url + eventTypePath(eventId))
+      await expect(main.getByRole('heading', { level: 1 })).toContainText(eventTitle)
+      await expect(
+        main.getByRole('button', { name: copy['Save changes'], exact: true }),
+      ).toBeVisible()
 
-    await openAdminNavigation(page)
-    await workflows.click()
-    await expect(main.getByRole('link', { name: copy['New workflow'] })).toBeVisible()
-    await expect(
-      main.getByRole('link', { name: copy['Edit {name}'].replace('{name}', workflowTitle) }),
-    ).toBeVisible()
-    await expect(
-      main.getByRole('button', { name: copy['Enable {name}'].replace('{name}', workflowTitle) }),
-    ).toBeEnabled()
+      await openAdminNavigation(page)
+      await routing.click()
+      await expect(main.getByRole('link', { name: copy['New routing form'] })).toBeVisible()
+      await main.getByRole('link', { name: formTitle }).click()
+      await expect(main.getByRole('button', { name: copy['Save draft'] })).toBeVisible()
+
+      await openAdminNavigation(page)
+      await workflows.click()
+      await expect(main.getByRole('link', { name: copy['New workflow'] })).toBeVisible()
+      await expect(
+        main.getByRole('link', { name: copy['Edit {name}'].replace('{name}', workflowTitle) }),
+      ).toBeVisible()
+      await expect(
+        main.getByRole('button', { name: copy['Enable {name}'].replace('{name}', workflowTitle) }),
+      ).toBeEnabled()
+    })
   })
-})
+}
 
 test('custom Member actions disappear when the same browser becomes an unrenewed Admin', async ({
   context,
@@ -125,7 +135,7 @@ test('custom Member actions disappear when the same browser becomes an unrenewed
     page.waitForResponse(
       (response) => response.url() === permissionsUrl && response.request().method() === 'GET',
     ),
-    page.goto(roles.url + PATHS.settings, { waitUntil: 'commit' }).then((settings) => {
+    page.goto(roles.url + PATHS.teamMembers, { waitUntil: 'commit' }).then((settings) => {
       expect(settings?.status(), 'Settings document').toBe(200)
     }),
   ])
@@ -236,7 +246,8 @@ for (const locale of ['en', 'zh-CN'] as const) {
     page,
     roles,
   }) => {
-    const settings = `${roles.url}/app/settings`
+    const copy = locale === 'zh-CN' ? chinese : english
+    const settings = `${roles.url}/app/team/members`
     const root = `${roles.url}/api/v1/teams/${roles.teamId}`
     const ownerProof = page.getByRole('region', {
       name: /^(Confirm your identity before changing team roles\.|更改团队角色前，请先验证身份。)$/u,
@@ -270,6 +281,20 @@ for (const locale of ['en', 'zh-CN'] as const) {
 
     await roles.signIn('owner', locale)
     await page.goto(settings)
+    await expect(
+      management.getByText(
+        copy[
+          'Fixed roles are read-only here. Custom roles keep base Member access. They cannot grant member management, private booking data or team exports.'
+        ],
+      ),
+    ).toBeVisible()
+    await expect(
+      management.getByText(
+        copy[
+          'Admin access plus fixed role changes, ownership transfer, audit retention and custom role management.'
+        ],
+      ),
+    ).toBeVisible()
     await management.getByRole('button', { name: wordings.enable }).click()
     await management.getByRole('button', { name: wordings.confirmEnable }).click()
     await prove(ownerProof, () => roles.proofLink(0))
@@ -295,6 +320,13 @@ for (const locale of ['en', 'zh-CN'] as const) {
     await expect(review.getByRole('heading')).toBeFocused()
     await review.getByLabel(wordings.select).selectOption({ label: 'Branding Reader' })
     await expect(review.getByText(wordings.brandingRead)).toBeVisible()
+    await expect(review.getByRole('listitem')).toHaveCount(1)
+    await expect(
+      review.getByRole('heading', { name: copy['Additional actions gained'] }),
+    ).toBeVisible()
+    await expect(
+      review.getByRole('heading', { name: copy['Additional actions lost'] }),
+    ).toBeVisible()
     await review.getByRole('button', { name: wordings.save }).click()
     await prove(ownerProof, () => roles.proofLink(2))
     await expect(assignment).toBeFocused()
@@ -312,6 +344,7 @@ for (const locale of ['en', 'zh-CN'] as const) {
     await page.goto(settings)
     const renewal = page.getByRole('region', { name: wordings.renewal })
     await expect(renewal.getByText(wordings.brandingRead)).toBeVisible()
+    await expect(renewal.getByRole('listitem')).toHaveCount(1)
     expect((await page.request.get(`${roles.url}/api/v1/branding`)).status()).toBe(403)
     await renewal.getByRole('button', { name: wordings.renew }).click()
     await prove(page.getByRole('region', { name: wordings.memberProof }), () => roles.proofLink(3))
@@ -319,6 +352,7 @@ for (const locale of ['en', 'zh-CN'] as const) {
       page.getByRole('region', { name: wordings.accepted }).getByText(wordings.brandingRead),
     ).toBeVisible()
     expect((await page.request.get(`${roles.url}/api/v1/branding`)).status()).toBe(200)
+    await page.goto(roles.url + PATHS.teamSettings)
     const branding = page.getByRole('region', {
       name: /^(Booking page branding|预约页面品牌设置)$/u,
     })

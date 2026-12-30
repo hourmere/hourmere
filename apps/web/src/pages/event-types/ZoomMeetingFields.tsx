@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { api, unwrap } from '../../api/client.ts'
 import { Field, type FieldErrors } from '../../components/forms.tsx'
+import { useEntitlementDenied } from '../../EntitlementHint.tsx'
 import { useLoad } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import { PATHS } from '../../paths.ts'
@@ -31,6 +32,7 @@ export function ZoomMeetingFields({
   set: <K extends keyof EventTypeDraft>(key: K, value: EventTypeDraft[K]) => void
 }) {
   const { t } = useI18n()
+  const denied = useEntitlementDenied(['meetings.zoom'])
   const ownHost =
     session &&
     draft.schedulingType === 'individual' &&
@@ -43,19 +45,21 @@ export function ZoomMeetingFields({
           checked={draft.autoCreateZoom}
           disabled={
             !canEditLocation ||
-            ((!enabled || !ownHost || !canChangeAccount) && !draft.autoCreateZoom)
+            ((!enabled || denied || !ownHost || !canChangeAccount) && !draft.autoCreateZoom)
           }
           onChange={(e) => set('autoCreateZoom', e.target.checked)}
         />
         {t('Create a unique Zoom meeting for each booking')}
       </label>
-      <p className="hint">
-        {t(
-          'Choose your own authorized meetings account. Final invitations wait for the link. A Google calendar is optional.',
-        )}
-      </p>
+      {!denied && (
+        <p className="hint">
+          {t(
+            'Choose your own authorized meetings account. Final invitations wait for the link. A Google calendar is optional.',
+          )}
+        </p>
+      )}
       {!enabled && <p>{t('Automatic Zoom meetings are disabled on this instance.')}</p>}
-      {!ownHost && (
+      {!denied && !ownHost && (
         <p>
           {t(
             draft.schedulingType === 'individual'
@@ -65,7 +69,12 @@ export function ZoomMeetingFields({
         </p>
       )}
       {draft.autoCreateZoom && enabled && ownHost && (
-        <ZoomAccounts draft={draft} errors={errors} set={set} disabled={!canChangeAccount} />
+        <ZoomAccounts
+          draft={draft}
+          errors={errors}
+          set={set}
+          disabled={denied || !canChangeAccount}
+        />
       )}
     </div>
   )

@@ -136,9 +136,9 @@ function AssignmentReview({
 
   return (
     <section className="panel stack" id={id} aria-labelledby={`${id}-title`}>
-      <h3 ref={heading} id={`${id}-title`} tabIndex={-1}>
+      <h2 ref={heading} id={`${id}-title`} tabIndex={-1}>
         <UserContentMessage message="Change custom role for {name}" values={{ name: memberName }} />
-      </h3>
+      </h2>
       {current.status === 'loading' && <p role="status">{t('Loading the current assignment…')}</p>}
       {current.status === 'ready' && !current.data && (
         <p role="alert">{t('Your access to this assignment could not be verified.')}</p>
@@ -254,9 +254,9 @@ function AssignmentForm({
             {changed && (
               <div className="stack" aria-live="polite">
                 <p>{t('The member keeps base Member access.')}</p>
-                <h4>{t('Additional actions gained')}</h4>
+                <h3>{t('Additional actions gained')}</h3>
                 <PermissionList ids={added} />
-                <h4>{t('Additional actions lost')}</h4>
+                <h3>{t('Additional actions lost')}</h3>
                 <PermissionList ids={removed} />
                 <p>
                   {t(

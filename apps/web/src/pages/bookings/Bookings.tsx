@@ -17,6 +17,7 @@ import { msg, type UiText } from '../../i18n/translate.ts'
 import { BOOKING } from '../../limits.ts'
 import { bookingPath, PATHS } from '../../paths.ts'
 import { useMe } from '../../session.tsx'
+import { useTeamManagementAccess } from '../../team-management.tsx'
 import { BookingDetailPage } from './BookingDetail.tsx'
 import { BookingExport } from './BookingExport.tsx'
 import { BookingPanel, useBookingPanel } from './BookingPanel.tsx'
@@ -63,6 +64,7 @@ function listPath(tab: Tab, search: string): string {
 
 export function BookingsPage() {
   const { t, ui } = useI18n()
+  const teamAccess = useTeamManagementAccess()
 
   usePageTitle('Bookings')
   const [params, setParams] = useSearchParams()
@@ -105,7 +107,19 @@ export function BookingsPage() {
 
   return (
     <>
-      <PageHeader title={t('Bookings')} lede={t('Review and manage the meetings you host.')}>
+      <PageHeader
+        title={t('Bookings')}
+        lede={
+          teamAccess.status === 'ready' && teamAccess.role !== null ? (
+            <>
+              {t('Only meetings you host are listed here.')}{' '}
+              <Link to={PATHS.teamBookings}>{t('View all team bookings')}</Link>
+            </>
+          ) : (
+            t('Review and manage the meetings you host.')
+          )
+        }
+      >
         <BookingSeriesEntry />
       </PageHeader>
       <nav className="tabs bookings-tabs" aria-label={t('Bookings')}>

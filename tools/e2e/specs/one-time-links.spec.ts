@@ -101,7 +101,16 @@ for (const locale of ['en', 'zh-CN'] as const) {
       name: locale === 'en' ? 'One-time links' : '一次性链接',
       exact: true,
     })
-    await manager.getByRole('button', { name: text.manage, exact: true }).click()
+    async function openManager() {
+      const more = host.locator('summary', {
+        hasText: locale === 'en' ? 'More settings' : '更多设置',
+      })
+      await expect(more).toBeVisible()
+      await expect(manager).toBeHidden()
+      await more.press('Enter')
+      await manager.getByRole('button', { name: text.manage, exact: true }).click()
+    }
+    await openManager()
 
     async function createAndCopy(name: string) {
       await manager.getByLabel(text.name).fill(name)
@@ -114,6 +123,10 @@ for (const locale of ['en', 'zh-CN'] as const) {
       expect((await creating).status()).toBe(201)
       const dialog = host.getByRole('dialog', { name: text.dialog, exact: true })
       await expect(dialog).toBeVisible()
+      await expect(dialog.locator('input')).toBeFocused()
+      expect(
+        await dialog.locator('input').evaluate((input: HTMLInputElement) => input.form === null),
+      ).toBe(true)
       await dialog.getByRole('button', { name: text.copy, exact: true }).click()
       await expect(dialog.locator('.copy-status')).toHaveText(text.copied)
       // Remember this page's successful native write, since the OS clipboard is
@@ -142,7 +155,7 @@ for (const locale of ['en', 'zh-CN'] as const) {
     const usedName = 'Concurrent one-time invitee'
     const url = await createAndCopy(usedName)
     await host.reload()
-    await manager.getByRole('button', { name: text.manage, exact: true }).click()
+    await openManager()
     await expect(
       manager.locator('.one-time-links-list > li').filter({ hasText: usedName }),
     ).toBeVisible()
@@ -237,7 +250,7 @@ for (const locale of ['en', 'zh-CN'] as const) {
       expect(await app.rows()).toEqual([{ source: 'web', status: 'confirmed' }])
 
       await host.reload()
-      await manager.getByRole('button', { name: text.manage, exact: true }).click()
+      await openManager()
       const used = manager.locator('.one-time-links-list > li').filter({ hasText: usedName })
       await expect(used.locator('.badge')).toHaveText(text.used)
       await expect(used.getByRole('button', { name: text.revoke })).toHaveCount(0)

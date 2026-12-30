@@ -60,6 +60,31 @@ const form: Schemas['RoutingForm'] = {
 }
 
 describe('Routing form management', () => {
+  it('shows restricted form capacity without losing access to saved forms', async () => {
+    fakeApi({
+      ...signedIn,
+      ...enabled,
+      'GET /api/v1/me': () =>
+        json(200, {
+          ...ME,
+          organization: {
+            ...ME.organization,
+            entitlements: {
+              plan: 'pro',
+              features: { 'routing.forms': false },
+              limits: { 'routing.unarchived': 3 },
+              revision: 1,
+            },
+          },
+        }),
+      [list]: () => json(200, { data: [form], nextCursor: null }),
+    })
+    renderApp(PATHS.routingForms)
+    expect(await screen.findByText(form.title)).toBeTruthy()
+    expect(screen.getByText(/Unavailable in this space.*Routing forms/)).toBeTruthy()
+    expect(screen.getByText(/Unarchived routing forms.*3/)).toBeTruthy()
+  })
+
   it('creates a draft, saves an edit and archives only after confirmation', async () => {
     let draft: Schemas['RoutingForm'] | null = null
     const api = fakeApi({

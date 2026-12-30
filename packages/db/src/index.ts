@@ -27,13 +27,21 @@ export {
   finishCalendarReplySpool,
   lockCalendarReplySpool,
   recordCalendarReplyReceipt,
+  setCalendarReplyEnablement,
 } from './calendar-reply-spool.ts'
+export { bookingDispatchBlocked } from './deletion-dispatch.ts'
+export { hostMailCorrelation } from './host-mail-feedback.ts'
+export { evidenceHandle, hostMailAgentTag, hostMailHealth } from './host-mail-health.ts'
+export * from './host-mail-metrics.ts'
+export * from './host-mail-operations.ts'
+export { purgeHostMailEvidence, purgeHostMailJournal } from './host-mail-retention.ts'
 export { importedBookingCondition } from './imported-booking-condition.ts'
 export { importedBookingIds, isImportedBooking } from './imported-bookings.ts'
 export {
   clearMailSuppression,
   findMailSuppression,
   listMailSuppressions,
+  lockMailRecipient,
   type MailFeedbackEvent,
   type MailSuppression,
   type MailSuppressionReason,
@@ -45,6 +53,7 @@ export {
 export { mailRecipientHash } from './mail-recipient-hash.ts'
 export type * from './meeting-poll-types.ts'
 export { runMigrations } from './migrate.ts'
+export { countOrganizationApiRequest, purgeExpiredApiMinutes } from './organization-api-counters.ts'
 export {
   deleteUnreferencedRoutingVersions,
   purgeExpiredRoutingReceipts,
@@ -130,8 +139,18 @@ export function isConnectionTimeout(error: unknown): boolean {
   return false
 }
 
-export function createPool(connectionString: string, options: PoolOptions = {}): pg.Pool {
-  const pool = new pg.Pool({ connectionString, ...poolTimeouts(options) })
+export function createPool(
+  connectionString: string,
+  options: PoolOptions & Pick<pg.PoolConfig, 'max' | 'statement_timeout' | 'query_timeout'> = {},
+): pg.Pool {
+  const { max, statement_timeout, query_timeout } = options
+  const pool = new pg.Pool({
+    connectionString,
+    ...poolTimeouts(options),
+    max,
+    statement_timeout,
+    query_timeout,
+  })
   // The pool discards a broken client and opens a new one on the next query.
   guardPoolErrors(pool)
   return pool
@@ -146,3 +165,17 @@ class AppDb extends Kysely<Database> {
 export function createDb(pool: pg.Pool): Db {
   return new AppDb({ dialect: new PostgresDialect({ pool }) })
 }
+export {
+  countDeletionData,
+  eraseBatch,
+  eraseRoots,
+  hasChildResidue,
+  hasErasureResidue,
+  type PurgeTarget,
+} from './deletion-erasure.ts'
+export {
+  expireRetention,
+  hasRetentionResidue,
+  pinDeletionCredentials,
+  retainDeletionBatch,
+} from './deletion-retention.ts'

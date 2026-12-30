@@ -74,6 +74,43 @@ export interface BookingLinkPreviewGeometry {
   documentFits: boolean
 }
 
+/** Measure the active fixture's card after its asynchronous checks have passed. */
+export function measureEventTypeCard(row: Locator) {
+  return row.evaluate((node) => {
+    const table = node.closest('table')
+    const caption = table?.caption
+    const active = node.querySelector('.event-enablement .badge-success')
+    const checks = node.querySelector('.event-checks .badge-success')
+    const edit = node.querySelector('.event-row-actions a')?.getBoundingClientRect()
+    const more = node.querySelector('.event-more-trigger')?.getBoundingClientRect()
+    if (!table?.tHead || !caption || !active || !checks || !edit || !more)
+      throw new Error('Event-type card content missing')
+
+    const badge = (element: Element) => {
+      const style = getComputedStyle(element)
+      const oneLine =
+        Number.parseFloat(style.lineHeight) +
+        Number.parseFloat(style.paddingTop) +
+        Number.parseFloat(style.paddingBottom) +
+        Number.parseFloat(style.borderTopWidth) +
+        Number.parseFloat(style.borderBottomWidth)
+      return { height: element.getBoundingClientRect().height, oneLine }
+    }
+    return {
+      cardMode: getComputedStyle(table.tHead).position === 'absolute',
+      active: badge(active),
+      checks: badge(checks),
+      hintInset:
+        caption.getBoundingClientRect().top +
+        Number.parseFloat(getComputedStyle(caption).paddingTop) -
+        table.getBoundingClientRect().top -
+        Number.parseFloat(getComputedStyle(table).borderTopWidth),
+      actionsAligned:
+        Math.abs(edit.left - more.left) < 1 || (edit.top < more.bottom && more.top < edit.bottom),
+    }
+  })
+}
+
 /** Measures the editor's booking-link preview: its handle and slug segments and their clipping. */
 export function measureBookingLinkPreview(preview: Locator): Promise<BookingLinkPreviewGeometry> {
   return preview.evaluate((node) => {

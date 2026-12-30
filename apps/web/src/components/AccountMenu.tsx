@@ -7,17 +7,20 @@ import { useShellDisclosure } from './use-shell-disclosure.ts'
 export function AccountMenu({
   user,
   compact,
+  navigationOpen,
   confirmLeave,
   onSignOut,
 }: {
   user: Me['user']
   compact: boolean
+  navigationOpen: boolean
   confirmLeave: () => boolean
   onSignOut: () => Promise<void>
 }) {
   const { t } = useI18n()
-  const menu = useShellDisclosure({ revealFocusOnClose: compact })
+  const menu = useShellDisclosure({ compact, navigationOpen })
   const buttonId = useId()
+
   const initials = (user.name.trim() || user.email)
     .split(/\s+/)
     .slice(0, 2)
@@ -35,7 +38,7 @@ export function AccountMenu({
         <ShellIcon name="chevron" />
       </button>
       <section
-        id={menu.panelId}
+        {...menu.panelProps}
         className="account-panel"
         aria-labelledby={buttonId}
         hidden={!menu.open}

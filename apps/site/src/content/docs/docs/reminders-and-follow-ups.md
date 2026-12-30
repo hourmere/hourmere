@@ -77,7 +77,8 @@ normalized, and invisible bidirectional formatting controls are removed before v
 The note appears only in the email body. HTML is escaped, text is not turned into a link,
 and placeholders such as `{inviteeName}` are sent literally. Reminders have no host note.
 
-Your instance operator can disable host notes with `FOLLOW_UP_HOST_NOTES_ENABLED=false`.
+Hourmere Cloud keeps host notes off. Self-hosted operators can disable host notes with
+`FOLLOW_UP_HOST_NOTES_ENABLED=false`.
 The editor then hides the note input and explains the restriction; built-in follow-ups
 remain available. Previously saved notes
 are retained but omitted from emails while notes are disabled. To edit notification

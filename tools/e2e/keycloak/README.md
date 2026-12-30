@@ -56,7 +56,7 @@ admission requires instance signup eligibility and is refused with closed signup
 OIDC off, the sign-in and member-link controls are hidden and the link and admission
 requests are refused.
 
-The OIDC directory-claim cases enable `SCIM_PROVISIONING_ENABLED` and use Settings to bind and
+The OIDC directory-claim cases enable `SCIM_PROVISIONING_ENABLED` and use Team settings to bind and
 clear a provider, renew an expired claim, and attach an intended User through mailbox
 proof and a real OIDC callback. The rollback drill rebuilds the app on the same origin and
 disposable database with SCIM and OIDC turned off independently. It checks that starts,

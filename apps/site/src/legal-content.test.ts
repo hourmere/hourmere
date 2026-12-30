@@ -44,7 +44,7 @@ describe('comparison review information', () => {
       expect(source.match(/\b\d{4}-\d{2}-\d{2}\b/g)).toHaveLength(1)
       expect(source).not.toMatch(/(?:checked|verified) on [A-Z][a-z]+ \d/i)
       expect(source).not.toMatch(
-        /(?:repository|project|link).{0,35}(?:remains?|is|currently) private|private[- ]repository/i,
+        /(?:repository|project|link).{0,35}(?:remains?|is|currently) private|private[- ](?:repository|production codebase)/i,
       )
     })
 
@@ -75,7 +75,7 @@ describe('comparison review information', () => {
       const source = read(`./content/docs/docs/${page}`)
       const intro = source.split(/^## /m)[0] ?? ''
       expect(intro).toMatch(/\[invitation-only preview\]\(\/#faq\) with sign-ups closed/)
-      expect(intro).toContain('planned for November 30, 2026')
+      expect(intro).toContain('no stable release yet')
       expect(intro).not.toMatch(/README/)
       expect(intro).toMatch(/no prebuilt public image is published/)
       expect(intro).toContain('](/docs/self-hosting)')
@@ -92,7 +92,7 @@ describe('comparison review information', () => {
     )
     expect(text).toContain('Sign-ups are currently closed.')
     expect(text).toContain(
-      'The open-source release for self-hosting is planned for November 30, 2026.',
+      'There is no stable open-source release yet, and no release date has been set.',
     )
     expect(home).toContain('href="https://app.hourmere.com"')
     expect(home).toContain('operated by {company.shortName}')

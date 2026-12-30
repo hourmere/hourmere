@@ -8,7 +8,7 @@ import { CalDavError } from './caldav-transport.ts'
 import { configureCalDavWriteCalendar } from './caldav-write-selection.ts'
 import { calendarEncryptionKey, encryptCredential } from './credentials.ts'
 import { GOOGLE_CALENDAR_SYNC_SCOPES, GoogleCalendarError } from './google.ts'
-import { type GoogleEvent, GoogleSyncReset } from './google-events.ts'
+import { GoogleCalendarRemoved, type GoogleEvent, GoogleSyncReset } from './google-events.ts'
 import {
   type CalendarDeps,
   lockUser,
@@ -195,13 +195,16 @@ export async function syncGoogleCalendar(
 ) {
   const owned = await deps.db
     .selectFrom('calendars')
-    .select('connection_id')
+    .select(['connection_id', 'sync_error'])
     .where('id', '=', calendarId)
     .executeTakeFirst()
   if (!owned || !deps.google) return
+  // Jobs queued before removal should not even refresh credentials.
+  if (!principal && owned.sync_error === 'calendar_removed') return
   const client = deps.google.client
+  const removed = () => new DomainError('conflict', 'google_calendar_removed')
   try {
-    await useGoogleConnection(
+    const failure = await useGoogleConnection(
       deps,
       owned.connection_id,
       signal,
@@ -213,6 +216,7 @@ export async function syncGoogleCalendar(
           .where('check_conflicts', '=', true)
           .executeTakeFirst()
         if (!calendar) return
+        if (calendar.sync_error === 'calendar_removed') return principal ? removed() : undefined
         const now = Temporal.Instant.fromEpochMilliseconds((deps.now ?? Date.now)())
         const day = now.toZonedDateTimeISO('UTC').toPlainDate().toZonedDateTime('UTC').toInstant()
         const start = day.subtract({ hours: 72 }).toString()
@@ -230,25 +234,40 @@ export async function syncGoogleCalendar(
           saved.data.end === end &&
           saved.data.timeZone === calendar.time_zone
         let page: Awaited<ReturnType<typeof client.events>>
+        let timeZone = calendar.time_zone
         try {
-          page = await client.events(
-            accessToken,
-            calendar.external_id,
-            { ...fetchWindow, token: incremental && saved.success ? saved.data.token : undefined },
-            signal,
-          )
+          page = await client
+            .events(
+              accessToken,
+              calendar.external_id,
+              {
+                ...fetchWindow,
+                token: incremental && saved.success ? saved.data.token : undefined,
+              },
+              signal,
+            )
+            .catch((error: unknown) => {
+              if (!(error instanceof GoogleSyncReset)) throw error
+              incremental = false
+              return client.events(accessToken, calendar.external_id, fetchWindow, signal)
+            })
+          // Offset-less timed events use the collection timezone, which can be newer than
+          // the list metadata. Rebuild them when it changes, even after an empty delta.
+          timeZone = page.timeZone ?? calendar.time_zone
+          if (incremental && page.timeZone !== null && page.timeZone !== calendar.time_zone) {
+            incremental = false
+            page = await client.events(accessToken, calendar.external_id, fetchWindow, signal)
+            timeZone = page.timeZone ?? timeZone
+          }
         } catch (error) {
-          if (!(error instanceof GoogleSyncReset)) throw error
-          incremental = false
-          page = await client.events(accessToken, calendar.external_id, fetchWindow, signal)
-        }
-        // Offset-less timed events use the collection timezone, which can be newer than
-        // the list metadata. Rebuild them when it changes, even after an empty delta.
-        let timeZone = page.timeZone ?? calendar.time_zone
-        if (incremental && page.timeZone !== null && page.timeZone !== calendar.time_zone) {
-          incremental = false
-          page = await client.events(accessToken, calendar.external_id, fetchWindow, signal)
-          timeZone = page.timeZone ?? timeZone
+          if (!(error instanceof GoogleCalendarRemoved)) throw error
+          // Commit the calendar-local failure under the same lock as list refresh.
+          await trx
+            .updateTable('calendars')
+            .set({ sync_error: error.code })
+            .where('id', '=', calendarId)
+            .execute()
+          return principal ? removed() : undefined
         }
         // Validate every interval before changing the snapshot; partial pages never become live.
         const events = page.items.map((event) => ({
@@ -325,6 +344,7 @@ export async function syncGoogleCalendar(
       },
       principal,
     )
+    if (failure) throw failure
   } catch (error) {
     if (error instanceof InvalidApiKeyError || error instanceof DomainError) throw error
     await deps.db
@@ -333,6 +353,7 @@ export async function syncGoogleCalendar(
         sync_error: error instanceof GoogleCalendarError ? error.code : 'provider_unavailable',
       })
       .where('id', '=', calendarId)
+      .where('sync_error', 'is distinct from', 'calendar_removed')
       .execute()
     throw error
   }
@@ -381,8 +402,8 @@ export async function configureCalendar(
       .executeTakeFirst()
     if (!row) throw new DomainError('not_found', 'calendar_not_found')
     const microsoft = row.provider === 'microsoft'
-    if (checkConflicts && microsoft && row.sync_error === 'calendar_removed')
-      throw new DomainError('conflict', 'microsoft_calendar_removed')
+    if (checkConflicts && row.sync_error === 'calendar_removed')
+      throw new DomainError('conflict', `${row.provider}_calendar_removed`)
     if (checkConflicts && microsoft && !deps.microsoft)
       throw new DomainError('conflict', 'microsoft_calendar_disabled')
     if (checkConflicts && !row.check_conflicts) {
@@ -470,7 +491,7 @@ export async function syncOwnedCalendar(deps: CalendarDeps, principal: Principal
   const calendar = await deps.db
     .selectFrom('calendars as c')
     .innerJoin('calendar_connections as cc', 'cc.id', 'c.connection_id')
-    .select(['c.check_conflicts', 'cc.provider'])
+    .select(['c.check_conflicts', 'c.sync_error', 'cc.provider'])
     .where('c.id', '=', id)
     .where('cc.user_id', '=', principal.user.id)
     .where('cc.provider', 'in', ['google', 'microsoft'])
@@ -480,6 +501,8 @@ export async function syncOwnedCalendar(deps: CalendarDeps, principal: Principal
   if (microsoft ? !deps.microsoft : !deps.google)
     throw new DomainError('conflict', `${calendar.provider}_calendar_disabled`)
   if (!calendar.check_conflicts) throw new DomainError('conflict', 'calendar_sync_disabled')
+  if (!microsoft && calendar.sync_error === 'calendar_removed')
+    throw new DomainError('conflict', 'google_calendar_removed')
   try {
     if (microsoft) await syncMicrosoftCalendar(deps, id, undefined, principal)
     else await syncGoogleCalendar(deps, id, undefined, principal)
@@ -550,7 +573,9 @@ export async function setCalendarDestination(
           throw new DomainError('conflict', 'microsoft_calendar_permissions_missing')
         if (row.access_role !== 'owner')
           throw new DomainError('conflict', 'microsoft_calendar_not_writable')
-      } else if (
+      } else if (row.sync_error === 'calendar_removed')
+        throw new DomainError('conflict', 'google_calendar_removed')
+      else if (
         row.access_role !== 'owner' ||
         row.status !== 'active' ||
         !GOOGLE_CALENDAR_SYNC_SCOPES.every((s) => row.scopes.includes(s))

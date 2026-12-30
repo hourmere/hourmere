@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fireEvent, render, screen } from '@testing-library/react'
 import * as react from 'react'
 import { useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
 import { ConfirmAction } from '../../components/ConfirmAction.tsx'
@@ -75,6 +76,7 @@ const dialogSource = source.slice(source.indexOf('function OneTimeLinkCreated(')
 type Dialog = react.ComponentType<{ url: string; onDone: () => void }>
 function dialog(code: string): Dialog {
   return copy<Dialog>(code, 'OneTimeLinkCreated', {
+    createPortal,
     useI18n: i18n,
     useRef,
     useId,
@@ -423,7 +425,7 @@ describe('one-time link UI production-source negative controls', () => {
       const calls: string[] = []
       const run = copy<() => Promise<void>>(
         `async function run() {
-        const busy=false, contextChanged=false, email='', name='', expiry='';
+        const busy=false, contextChanged=false, denied=false, email='', name='', expiry='';
         const mounted={current:false}, event={id:'event'}, headers={}; const attempt={current:null};
         const setError=()=>{},setStatus=()=>{},setBusy=()=>{},setRecent=()=>{},setName=()=>{},setEmail=()=>{},failure=()=>{};
         const setCreatedUrl=(value)=>calls.push(value); ${value}; await create({preventDefault(){}});

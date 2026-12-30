@@ -28,6 +28,9 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
     owner: chinese ? '所有者' : 'Owner',
     bookings: chinese ? '预约' : 'Bookings',
     open: chinese ? '打开团队' : 'Open team',
+    created: chinese
+      ? '团队已创建，接下来可以邀请成员。'
+      : 'Team created. Next, invite your members.',
   }
 
   test(`team creation supports keyboard, address failures and long names at 320px ${locale}`, async ({
@@ -90,7 +93,10 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
     const organization = (await response.json()) as { name: string; slug: string }
     expect(organization.name).toBe(name)
     expect(organization.slug).toBe(longSlug.toLowerCase())
-    await expect.poll(() => new URL(page.url()).pathname).toBe('/app/settings')
+    await expect.poll(() => new URL(page.url()).pathname).toBe('/app/team/members')
+    await expect(page.getByText(text.created, { exact: true })).toBeVisible()
+    await fits(page, 'Team members after creation')
+    await page.goto(`${app.url}/app/settings`)
     const account = page.getByRole('region', { name: text.account, exact: true })
     await expect(account).toContainText(name)
     await expect(account.getByText(text.owner, { exact: true })).toBeVisible()
@@ -127,7 +133,8 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
     await expect(page.getByLabel(text.slug, { exact: true })).toBeDisabled()
     await fits(page, 'Recovered creation')
     await open.press('Enter')
-    await expect.poll(() => new URL(page.url()).pathname).toBe('/app/settings')
+    await expect.poll(() => new URL(page.url()).pathname).toBe('/app/team/members')
+    await page.goto(`${app.url}/app/settings`)
     const account = page.getByRole('region', { name: text.account, exact: true })
     await expect(account).toContainText('Recovered research team')
     await expect(account.getByText(text.owner, { exact: true })).toBeVisible()
@@ -189,7 +196,9 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
     await slug.press('ControlOrMeta+A')
     await page.keyboard.insertText('Public-Research')
     await slug.press('Enter')
-    await expect.poll(() => new URL(page.url()).pathname).toBe('/app/settings')
+    await expect.poll(() => new URL(page.url()).pathname).toBe('/app/team/members')
+    await expect(page.getByText(text.created, { exact: true })).toBeVisible()
+    await page.goto(`${app.url}/app/settings`)
     const account = page.getByRole('region', { name: text.account, exact: true })
     await expect(account).toContainText('Research corrected address')
     await expect(account.getByText(text.owner, { exact: true })).toBeVisible()

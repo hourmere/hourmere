@@ -1,7 +1,7 @@
 import type { Db } from '@hourmere/db'
 import { scimSuspended } from '@hourmere/db/scim-suspension'
 import { recordTeamWriteOrganizationLock } from '@hourmere/db/team-write'
-import type { Expression } from 'kysely'
+import { type Expression, sql } from 'kysely'
 import { DomainError } from './errors.ts'
 
 const invalidHosts = () =>
@@ -186,12 +186,28 @@ export async function lockOrganization(db: Db, id: string): Promise<void> {
       .executeTakeFirst()
     if (!user) throw new DomainError('not_found', 'event_type_not_found', 'No such event type')
   }
+  // Personal deletion already serialized on the owner above. A team can be
+  // deleted while THIS statement waits, so its snapshot cannot authorize a write.
   const row = await db
     .selectFrom('auth.organization')
     .select('id')
     .where('id', '=', id)
+    .$if(!!personal, (query) =>
+      query.where(sql<boolean>`NOT EXISTS (SELECT FROM deletion_barriers
+        WHERE scope='organization' AND subject_id="auth"."organization".id::text)`),
+    )
     .forShare()
     .executeTakeFirst()
-  if (!row) throw new DomainError('not_found', 'event_type_not_found', 'No such event type')
+  const teamBlocked =
+    !personal &&
+    row &&
+    (await db
+      .selectFrom('deletion_barriers')
+      .select('subject_id')
+      .where('scope', '=', 'organization')
+      .where('subject_id', '=', row.id)
+      .executeTakeFirst())
+  if (!row || teamBlocked)
+    throw new DomainError('not_found', 'event_type_not_found', 'No such event type')
   recordTeamWriteOrganizationLock(db, id)
 }

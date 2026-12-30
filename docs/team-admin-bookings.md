@@ -116,7 +116,9 @@ While the switch is off, list responses omit page proofs and the bulk routes ret
 Team administrators can still cancel individual bookings.
 
 When enabled, an opted-in list read also returns `bulkPageToken` and `bulkPageExpiresAt`.
-The proof covers a single returned page. The preview and status interfaces return booking
+The proof covers a single returned page. The confirmation shows the applied filters.
+Custom end-time bounds replace the tab’s time range, so the confirmation shows those
+bounds and omits the tab label. The preview and status interfaces return booking
 IDs and outcome codes. The browser uses the existing list fields for recognizable labels
 in the confirmation and keeps only the submitted receipt reference for recovery in the
 current tab. See the [bulk cancellation contract](team-booking-bulk-cancellation.md) for

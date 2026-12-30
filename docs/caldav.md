@@ -4,7 +4,11 @@ Hourmere's Calendars page connects CalDAV accounts through browser-session-only 
 operations. Encrypted credentials, guarded discovery, bounded busy reads, incremental
 sync and conditional booking writes use the existing calendar services and background
 jobs. See the bilingual [setup guide](https://hourmere.com/docs/caldav).
-Automated tests use synthetic provider responses. Real iCloud acceptance is pending.
+Automated tests use synthetic provider responses. In December 2026, busy-time sync and
+booking copies also passed with a real iCloud account and a Nextcloud 35.0.3 server.
+That run did not cover shared or read-only calendars, group or collective bookings,
+conflicting host edits (`412`) or provider throttling (`429`). Fastmail has not been
+tested with a real account.
 
 ## Credentials and ownership
 
@@ -423,7 +427,7 @@ on **2026-11-06**. Automated tests use synthetic responses.
 
 | Provider | Proposed bootstrap and credentials | Limits and uncertainty |
 | --- | --- | --- |
-| iCloud | `https://caldav.icloud.com/`; Apple Account login with an app-specific password and 2FA. | Real iCloud acceptance is pending and requires an owner-provided app-specific password. |
+| iCloud | `https://caldav.icloud.com/`; Apple Account login with an app-specific password and 2FA. | Passed with a real account in December 2026, including shard discovery, incremental sync and reconnection. See the untested cases above. |
 | Fastmail | `https://caldav.fastmail.com/`, full Fastmail username and an app password with calendar access. | Basic plans do not include CalDAV. Regional/account paths and capabilities require discovery; there is no tested Hourmere compatibility claim or published request quota here. |
 | Nextcloud | `https://<host>[/installation-prefix]/remote.php/dav/`; dedicated app password recommended and required for the documented 2FA client setup. | Preserve the installation prefix. Correct well-known redirects depend on proxy configuration. Server/app versions, sharing permissions and installed Calendar app matter. Private addresses require operator exceptions; self-signed TLS is rejected unless the operator explicitly trusts its CA through process configuration. |
 
@@ -452,8 +456,8 @@ Enter the full `https://<host>[/prefix]/remote.php/dav/` URL or fix the proxy re
 加密连接记录保存发现时使用的精确分片来源，后续同步和写回只使用引导来源及已保存的
 分片来源。请求需要访问其他 Apple 分片时，Hourmere 会暂停同步和预约写回，等待本人重连。
 手动同步检测到分片变更时返回 `409 caldav_reconnect_required`，连接会显示需要重新连接。本人在浏览器会话中
-重新选择预设并重连时会再次发现。真实 iCloud 验收仍需
-账号所有者提供应用专用密码。
+重新选择预设并重连时会再次发现。2026 年 12 月已用真实
+iCloud 账号测试通过，包括分片发现、增量同步和重新连接。
 
 TLS 代理后的 Nextcloud 可能将 `/.well-known/caldav` 重定向到 HTTP 并丢失安装路径前缀。
 Hourmere 会拒绝此重定向并显示服务商不可用。请填写完整的

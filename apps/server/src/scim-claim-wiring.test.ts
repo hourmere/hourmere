@@ -161,12 +161,12 @@ it.each([
     regression: 'a startup override that enables implicit OIDC claim completion',
     before:
       '      scimClaims: config.SCIM_PROVISIONING_ENABLED ? productionScimClaims : scimClaimAdmissionOnly,\n' +
-      '      session: { secret: config.BETTER_AUTH_SECRET },',
+      '      session: { secret: config.BETTER_AUTH_SECRET, cloudDefaultPlan: config.CLOUD_DEFAULT_PLAN },',
     after:
       '      scimClaims: config.SCIM_PROVISIONING_ENABLED\n' +
       '        ? { ...productionScimClaims, link: scimClaimCompletion.link }\n' +
       '        : scimClaimAdmissionOnly,\n' +
-      '      session: { secret: config.BETTER_AUTH_SECRET },',
+      '      session: { secret: config.BETTER_AUTH_SECRET, cloudDefaultPlan: config.CLOUD_DEFAULT_PLAN },',
     assertion: 'OIDC claims',
   },
   {

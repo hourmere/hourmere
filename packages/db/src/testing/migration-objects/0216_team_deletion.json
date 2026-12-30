@@ -1,0 +1,22 @@
+{
+  "migration": "0216_team_deletion.sql",
+  "objects": {
+    "constraint public.deletion_work.deletion_work_linked_team_generation_fkey": "FOREIGN KEY (linked_team_generation) REFERENCES deletion_requests(generation)",
+    "constraint public.deletion_work.deletion_work_team_binding": "CHECK (((kind <> 'linked_team'::text) OR ((linked_team_generation IS NOT NULL) AND (linked_team_generation <> generation))))",
+    "constraint public.team_deletion_owners.team_deletion_owners_generation_fkey": "FOREIGN KEY (generation) REFERENCES deletion_requests(generation)",
+    "constraint public.team_deletion_owners.team_deletion_owners_pkey": "PRIMARY KEY (generation, user_id)",
+    "index public.deletion_work.deletion_work_team_dependency": "CREATE INDEX deletion_work_team_dependency ON public.deletion_work USING btree (linked_team_generation) WHERE (linked_team_generation IS NOT NULL)",
+    "not_null public.team_deletion_owners.member_id": "NOT NULL",
+    "trigger auth.apikey.team_access_guard": "CREATE TRIGGER team_access_guard BEFORE INSERT OR UPDATE OF metadata ON auth.apikey FOR EACH ROW EXECUTE FUNCTION reject_frozen_team_access() -- function SET search_path=public, pg_temp md5 93571a8369e1eb9073867c3d7f1d4320",
+    "trigger auth.invitation.team_access_guard": "CREATE TRIGGER team_access_guard BEFORE INSERT OR UPDATE ON auth.invitation FOR EACH ROW EXECUTE FUNCTION reject_frozen_team_access() -- function SET search_path=public, pg_temp md5 93571a8369e1eb9073867c3d7f1d4320",
+    "trigger auth.member.team_access_guard": "CREATE TRIGGER team_access_guard BEFORE INSERT OR DELETE OR UPDATE ON auth.member FOR EACH ROW EXECUTE FUNCTION reject_frozen_team_access() -- function SET search_path=public, pg_temp md5 93571a8369e1eb9073867c3d7f1d4320",
+    "trigger auth.organization.team_access_guard": "CREATE TRIGGER team_access_guard BEFORE DELETE OR UPDATE ON auth.organization FOR EACH ROW EXECUTE FUNCTION reject_frozen_team_access() -- function SET search_path=public, pg_temp md5 93571a8369e1eb9073867c3d7f1d4320",
+    "trigger auth.session.team_access_guard": "CREATE TRIGGER team_access_guard BEFORE INSERT OR UPDATE OF \"activeOrganizationId\" ON auth.session FOR EACH ROW EXECUTE FUNCTION reject_frozen_team_access() -- function SET search_path=public, pg_temp md5 93571a8369e1eb9073867c3d7f1d4320",
+    "trigger public.mcp_oauth_grants.team_access_guard": "CREATE TRIGGER team_access_guard BEFORE INSERT ON public.mcp_oauth_grants FOR EACH ROW EXECUTE FUNCTION reject_frozen_team_access() -- function SET search_path=public, pg_temp md5 93571a8369e1eb9073867c3d7f1d4320",
+    "trigger public.mcp_oauth_intents.team_access_guard": "CREATE TRIGGER team_access_guard BEFORE INSERT ON public.mcp_oauth_intents FOR EACH ROW EXECUTE FUNCTION reject_frozen_team_access() -- function SET search_path=public, pg_temp md5 93571a8369e1eb9073867c3d7f1d4320",
+    "trigger public.organization_ownership_transfers.team_access_guard": "CREATE TRIGGER team_access_guard BEFORE INSERT ON public.organization_ownership_transfers FOR EACH ROW EXECUTE FUNCTION reject_frozen_team_access() -- function SET search_path=public, pg_temp md5 93571a8369e1eb9073867c3d7f1d4320",
+    "trigger public.scim_provisioning_tokens.team_access_guard": "CREATE TRIGGER team_access_guard BEFORE INSERT ON public.scim_provisioning_tokens FOR EACH ROW EXECUTE FUNCTION reject_frozen_team_access() -- function SET search_path=public, pg_temp md5 93571a8369e1eb9073867c3d7f1d4320",
+    "trigger public.scim_team_mappings.team_access_guard": "CREATE TRIGGER team_access_guard BEFORE INSERT ON public.scim_team_mappings FOR EACH ROW EXECUTE FUNCTION reject_frozen_team_access() -- function SET search_path=public, pg_temp md5 93571a8369e1eb9073867c3d7f1d4320",
+    "trigger public.sso_attempts.sso_attempts_team_access_guard": "CREATE TRIGGER sso_attempts_team_access_guard BEFORE INSERT ON public.sso_attempts FOR EACH ROW WHEN ((NOT (((new.kind = 'fresh_proof'::text) AND (new.operation = 'cancelTeamDeletion'::text)) OR ((new.kind = 'link'::text) AND (new.operation = ANY (ARRAY['oidcStepUp'::text, 'samlStepUp'::text, 'samlCompleteStepUp'::text])))))) EXECUTE FUNCTION reject_frozen_team_access() -- function SET search_path=public, pg_temp md5 93571a8369e1eb9073867c3d7f1d4320"
+  }
+}

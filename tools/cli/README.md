@@ -589,7 +589,11 @@ for editor/REST/MCP examples, HTTPS and local-host policy, sandbox behavior and 
 
 ## Commands
 
-`whoami`, `profile`, `catalog`, `event`, `create-event`, `duplicate-event`, `update-event`,
+Use `hourmere entitlements` with a read or full key and no arguments to inspect the
+[features and limits](https://hourmere.com/docs/cloud-plans) of the key’s organization.
+A null plan uses instance settings. A failed read means the policy is unknown.
+
+`whoami`, `entitlements`, `profile`, `catalog`, `event`, `create-event`, `duplicate-event`, `update-event`,
 `set-event-notifications`, `schedules`, `schedule`, `slots`, `series preview`, `series book`,
 `series list`, `series get`, `series cancel`, `open-time-snippet`, `book`, `list`, `booking`, `reschedule`,
 `cancel`, `request-reschedule`, `booking-attendees`, `set-no-show`, `retry-meeting`,

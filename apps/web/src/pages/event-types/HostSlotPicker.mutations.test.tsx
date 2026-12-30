@@ -4,6 +4,7 @@ import * as snippet from '@hourmere/core/slot-snippet'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import * as react from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ENTITLEMENT_DENIED, isEntitlementDenied } from '../../api/errors.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import { codeOf, eventSlots, getEventType } from '../../public/api.ts'
 import { addDays, parseDateKey } from '../../public/calendar.ts'
@@ -62,6 +63,8 @@ function component(code: string, overrides: Record<string, unknown> = {}): typeo
     useRef: react.useRef,
     useState: react.useState,
     ...snippet,
+    ENTITLEMENT_DENIED,
+    isEntitlementDenied,
     registeredLocales,
     timeZoneNames: () => ['UTC', 'Europe/Berlin', 'EST5EDT'],
     useI18n,
@@ -618,7 +621,7 @@ describe('host picker production-source protections', () => {
 
   it('detects preview generation without a fresh access check', async () => {
     const before =
-      '      await verifyAccess()\n      if (!current()) return\n      setPreviewSource({ title: event.title, address })'
+      '      await verifyAccess()\n      if (!current()) return\n      const origin = resolveOrigin'
     await detects(before, before.replace('      await verifyAccess()\n', ''), async (code) => {
       server()
       const Picker = component(code)

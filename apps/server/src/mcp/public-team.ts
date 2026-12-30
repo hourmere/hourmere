@@ -1,14 +1,16 @@
 import type { Db } from '@hourmere/db'
-import { getPublicTeam } from '@hourmere/scheduling'
+import { getPublicTeam, type PublicContext } from '@hourmere/scheduling'
 import { PublicTeam, PublicTeamParams } from '../routes/public.ts'
 import { defineTool } from './tools.ts'
 
 export function publicTeamTool({
   db,
+  hideBookingAttribution,
   teamPublicHomeOrganizationIds,
   scimResourcesEnabled,
 }: {
   db: Db
+  hideBookingAttribution?: PublicContext['hideBookingAttribution']
   teamPublicHomeOrganizationIds?: readonly string[] | undefined
   scimResourcesEnabled?: boolean | undefined
 }) {
@@ -30,6 +32,7 @@ export function publicTeamTool({
         {
           db,
           now: () => Temporal.Now.instant(),
+          hideBookingAttribution,
           teamPublicHomeOrganizationIds,
           scimResourcesEnabled,
         },

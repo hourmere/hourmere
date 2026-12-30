@@ -320,6 +320,7 @@ const ListBookingsInput = z.strictObject(ListBookingsQuery.shape)
 
 export interface BookingToolsDeps extends RecurringBookingAdmissionDeps {
   db: Db
+  hideBookingAttribution?: PublicContext['hideBookingAttribution']
   calendarReplyOrganizer?: PublicContext['calendarReplyOrganizer']
   paidCheckoutAvailable?: boolean | undefined
   waitlistSecret?: string | undefined
@@ -352,6 +353,7 @@ export interface BookingToolsDeps extends RecurringBookingAdmissionDeps {
  */
 export function bookingTools({
   db,
+  hideBookingAttribution,
   calendarReplyOrganizer,
   paidCheckoutAvailable,
   waitlistSecret,
@@ -372,6 +374,7 @@ export function bookingTools({
 }: BookingToolsDeps): Tool[] {
   const publicContext = (caller: McpCaller): PublicContext => ({
     db,
+    hideBookingAttribution,
     calendarReplyOrganizer,
     paidCheckoutAvailable,
     waitlistSecret,

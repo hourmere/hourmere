@@ -169,9 +169,9 @@ export function SsoRecoveryNomination({
 
   return (
     <section className="panel stack sso-recovery-enrollment" aria-labelledby={heading}>
-      <h3 id={heading} ref={headingRef} tabIndex={-1}>
+      <h2 id={heading} ref={headingRef} tabIndex={-1}>
         {t('Nominate a recovery owner')}
-      </h3>
+      </h2>
       {expiresAt ? (
         <div className="stack">
           <p ref={status} role="status" tabIndex={-1}>

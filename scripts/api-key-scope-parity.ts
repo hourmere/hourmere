@@ -101,7 +101,8 @@ export function apiKeyScopeParityErrors(
     }
     if (
       (operation.operationClass === 'session_only') !==
-      (operation.authentication === 'session_only')
+      (operation.authentication === 'session_only' ||
+        operation.authentication === 'browser_recovery')
     ) {
       errors.push(`REST ${operation.id}: native session exemption differs from its scope class.`)
     }
@@ -109,6 +110,13 @@ export function apiKeyScopeParityErrors(
   for (const actual of productRest) {
     const id = `${actual.method.toUpperCase()} ${actual.path}`
     const row = rest.find((operation) => operation.id === id)
+    if (
+      row?.authentication === 'browser_recovery' &&
+      (!/^POST \/api\/v1\/account\/deletion\/(cancel|recovery|status)$/.test(id) ||
+        JSON.stringify(actual.security) !== '[]')
+    ) {
+      errors.push(`REST ${id}: invalid browser recovery exemption.`)
+    }
     if (row?.authentication === 'session_only') {
       if (JSON.stringify(actual.security) !== JSON.stringify([{ session: [] }])) {
         errors.push(`REST ${id}: native session exemption requires session-only OpenAPI security.`)
