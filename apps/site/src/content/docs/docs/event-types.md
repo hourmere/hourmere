@@ -172,7 +172,7 @@ The controls support keyboard navigation and screen readers.
 
 Near the bottom of the screen, **More** opens above the button to keep the actions
 in view. Swiping outside the menu scrolls the page and leaves the menu open.
-Tap outside to close it, or press Escape to return focus to **More**.
+Tap **More** again or tap outside to close the menu, or press Escape to return focus to **More**.
 
 An enabled [team home catalogue](/docs/team-public-home) can list this team's saved, active
 event types. The event's saved visibility controls whether it can appear there.
@@ -184,7 +184,7 @@ event types. The event's saved visibility controls whether it can appear there.
 更多菜单提供复制、嵌入和删除；删除必须先确认，也可取消。删除停止此链接的新预约，但不取消
 已有预约或删除其历史。
 靠近屏幕底部时，“更多”菜单会向上展开，方便查看所有操作。在菜单外滑动可滚动页面，菜单保持打开。
-轻点菜单外部即可关闭，按 Escape 键可关闭菜单并将焦点移回“更多”按钮。
+再次轻点“更多”或轻点菜单外部即可关闭菜单，按 Escape 键可关闭菜单并将焦点移回“更多”按钮。
 团队公开首页目录启用后，已保存且启用的团队活动是否可以列出，取决于该活动已保存的可见性设置。
 
 ## Duplicate an event type

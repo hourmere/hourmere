@@ -1,7 +1,7 @@
 import '../../i18n/admin.ts'
 import * as embedSnippets from '@hourmere/core/embed-snippet'
 import { embedSnippet } from '@hourmere/core/embed-snippet'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { chooseLanguage } from '../../i18n/store.ts'
@@ -314,6 +314,65 @@ describe('saved event embed dialog', () => {
 
 describe('event page entry points', () => {
   beforeAll(resolveEventTypeEditor)
+
+  function openMenuInMain() {
+    render(
+      <main tabIndex={-1}>
+        <EventEmbedAction event={eventType()} bookingPath="/ada/intro-call" inMenu />
+      </main>,
+    )
+    const trigger = screen.getByRole('button', { name: 'More actions for Intro call' })
+    fireEvent.click(trigger)
+    expect(document.activeElement).toBe(screen.getByRole('menuitem'))
+    return { trigger, main: screen.getByRole('main') }
+  }
+
+  it.each(['touch', 'mouse'])(
+    'closes on a second %s press when Safari focuses the ancestor before click',
+    (pointerType) => {
+      const { trigger, main } = openMenuInMain()
+      const pointer = { pointerType, pointerId: 1 }
+      fireEvent.pointerDown(trigger, pointer)
+      // Touch moves focus during the compatibility mousedown, after pointerup.
+      if (pointerType === 'touch') fireEvent.pointerUp(trigger, pointer)
+      act(() => main.focus())
+      if (pointerType === 'mouse') fireEvent.pointerUp(trigger, pointer)
+      fireEvent.click(trigger, { detail: 1 })
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    },
+  )
+
+  it('dismisses on focus moving to an ancestor without a press', () => {
+    const { main } = openMenuInMain()
+    act(() => main.focus())
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('dismisses on focus moving to an ancestor after a cancelled touch on the trigger', () => {
+    const { trigger, main } = openMenuInMain()
+    const pointer = { pointerType: 'touch', pointerId: 1 }
+    fireEvent.pointerDown(trigger, pointer)
+    fireEvent.pointerCancel(trigger, pointer)
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    act(() => main.focus())
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('keeps outside focus and keyboard toggling working after a press with no click', async () => {
+    const { trigger, main } = openMenuInMain()
+    const user = userEvent.setup()
+    fireEvent.pointerDown(trigger, { pointerType: 'mouse' })
+    fireEvent.pointerUp(main, { pointerType: 'mouse' })
+    act(() => main.focus())
+    expect(screen.queryByRole('menu')).toBeNull()
+    trigger.focus()
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('menu')).toBeDefined()
+    trigger.focus()
+    await user.keyboard(' ')
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
 
   it('stays open during an outside touch scroll and closes on an outside tap', async () => {
     render(<EventEmbedAction event={eventType()} bookingPath="/ada/intro-call" inMenu />)

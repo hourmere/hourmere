@@ -41,6 +41,7 @@ export function EventEmbedAction({
   const [deleting, setDeleting] = useState(false)
   const initialItem = useRef<'first' | 'last'>('first')
   const [menu, setMenu] = useState(false)
+  const menuOpenOnPress = useRef(false)
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLSpanElement>(null)
@@ -132,9 +133,20 @@ export function EventEmbedAction({
         aria-haspopup={inMenu ? 'menu' : 'dialog'}
         aria-expanded={inMenu ? menu : undefined}
         aria-controls={menu ? menuId : undefined}
-        onClick={() => {
+        onPointerDown={() => {
+          // Safari can focus an ancestor and dismiss the menu before click, even after touch up.
+          if (inMenu) menuOpenOnPress.current = menu
+        }}
+        onPointerCancel={() => {
+          menuOpenOnPress.current = false
+        }}
+        onClick={(event) => {
           initialItem.current = 'first'
-          inMenu ? setMenu(!menu) : setOpen(true)
+          if (!inMenu) return setOpen(true)
+          // Keyboard clicks have no preceding pointerdown and must ignore abandoned presses.
+          const closingPress = event.detail > 0 && menuOpenOnPress.current
+          menuOpenOnPress.current = false
+          setMenu(!menu && !closingPress)
         }}
         onKeyDown={(event) => {
           if (inMenu && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {

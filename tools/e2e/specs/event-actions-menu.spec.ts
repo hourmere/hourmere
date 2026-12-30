@@ -2,6 +2,37 @@ import type { Page } from '@playwright/test'
 import type { components } from '../../../apps/web/src/api/schema.d.ts'
 import { expect, test, waitUntilAtRest } from '../fixtures.ts'
 
+test('pressing More again closes the menu even if its ancestor takes focus', async ({
+  page,
+  app,
+  isMobile,
+}) => {
+  await app.auditSignIn(true, 'en')
+  await page.goto(`${app.url}/app/event-types`)
+  const trigger = page.locator('.event-more-trigger').first()
+  const press = () => (isMobile ? trigger.tap() : trigger.click())
+  await press()
+  await expect(page.getByRole('menuitem').first()).toBeFocused()
+  // Redirect Chromium's default button focus during the real mouse or touch press.
+  await trigger.evaluate((button) => {
+    button.addEventListener(
+      'mousedown',
+      (event) => {
+        event.preventDefault()
+        button.closest('main')?.focus({ preventScroll: true })
+      },
+      { once: true },
+    )
+  })
+  await press()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('main')).toBeFocused()
+  await press()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await press()
+  await expect(page.getByRole('menu')).toBeHidden()
+})
+
 // Drag down on the page gutter, away from both the menu and the trigger.
 async function swipeFromEnd(page: Page) {
   const before = await page.evaluate(() => scrollY)
