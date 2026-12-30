@@ -1,7 +1,7 @@
 import './EventEmbedAction.css'
 import { embedOrigin, publicBookingPath } from '@hourmere/core/embed'
 import { embedSnippet } from '@hourmere/core/embed-snippet'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { errorMessage } from '../../api/errors.ts'
 import type { EventType } from '../../api/resources.ts'
@@ -43,22 +43,60 @@ export function EventEmbedAction({
   const [menu, setMenu] = useState(false)
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
-  const item = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLSpanElement>(null)
   const container = useRef<HTMLSpanElement>(null)
   const menuId = useId()
 
+  useLayoutEffect(() => {
+    const popup = panel.current
+    const anchor = container.current
+    if (!menu || !popup || !anchor) return
+
+    // Place before focusing. The last row may have no scroll range left below it.
+    const viewport = window.visualViewport
+    const place = () => {
+      const top = viewport?.offsetTop ?? 0
+      const bottom = top + (viewport?.height ?? window.innerHeight)
+      const rect = anchor.getBoundingClientRect()
+      if (rect.bottom < top || rect.top > bottom) return false
+      const margin = Number.parseFloat(getComputedStyle(popup).scrollMarginBottom) || 0
+      const { height } = popup.getBoundingClientRect()
+      const lastTop = bottom - margin - height
+      // Prefer below, then above. In a short viewport the menu can overlap the trigger.
+      const preferred = rect.bottom <= lastTop ? rect.bottom : rect.top - height
+      popup.style.top = `${Math.max(top, Math.min(preferred, lastTop)) - rect.top}px`
+      return true
+    }
+    if (!place()) {
+      // The focused trigger may have scrolled away before an arrow key opened it.
+      anchor.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+      place()
+    }
+    const items = popup.querySelectorAll<HTMLButtonElement>('[role=menuitem]')
+    items[initialItem.current === 'last' ? items.length - 1 : 0]?.focus({ preventScroll: true })
+    window.addEventListener('resize', place)
+    viewport?.addEventListener('resize', place)
+    return () => {
+      window.removeEventListener('resize', place)
+      viewport?.removeEventListener('resize', place)
+    }
+  }, [menu])
+
   useEffect(() => {
     if (!menu) return
-    const items = container.current?.querySelectorAll<HTMLButtonElement>('[role=menuitem]')
-    if (initialItem.current === 'last') items?.[items.length - 1]?.focus()
-    else items?.[0]?.focus()
     const outside = (event: Event) => {
       if (event.target instanceof Node && !container.current?.contains(event.target)) setMenu(false)
     }
-    document.addEventListener('pointerdown', outside)
+    // Scrolling cancels a touch after pointerdown. Only a completed tap sends a click.
+    const press = (event: PointerEvent) => {
+      if (event.pointerType !== 'touch') outside(event)
+    }
+    document.addEventListener('pointerdown', press)
+    document.addEventListener('click', outside)
     document.addEventListener('focusin', outside)
     return () => {
-      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('pointerdown', press)
+      document.removeEventListener('click', outside)
       document.removeEventListener('focusin', outside)
     }
   }, [menu])
@@ -110,6 +148,7 @@ export function EventEmbedAction({
       </button>
       {menu && (
         <span
+          ref={panel}
           id={menuId}
           className="event-actions-menu"
           role="menu"
@@ -147,7 +186,6 @@ export function EventEmbedAction({
           <button
             type="button"
             role="menuitem"
-            ref={item}
             tabIndex={-1}
             onClick={() => {
               setMenu(false)

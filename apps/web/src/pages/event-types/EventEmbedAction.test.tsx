@@ -315,6 +315,34 @@ describe('saved event embed dialog', () => {
 describe('event page entry points', () => {
   beforeAll(resolveEventTypeEditor)
 
+  it('stays open during an outside touch scroll and closes on an outside tap', async () => {
+    render(<EventEmbedAction event={eventType()} bookingPath="/ada/intro-call" inMenu />)
+    const trigger = screen.getByRole('button', { name: 'More actions for Intro call' })
+    const user = userEvent.setup()
+    await user.pointer({ keys: '[TouchA]', target: trigger })
+    const menu = screen.getByRole('menu')
+    expect(document.activeElement).toBe(within(menu).getByRole('menuitem'))
+    fireEvent.pointerDown(document.body, { pointerType: 'touch' })
+    fireEvent.pointerCancel(document.body, { pointerType: 'touch' })
+    fireEvent.scroll(window)
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('menu')).toBe(menu)
+    await user.pointer({ keys: '[TouchA]', target: document.body })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(trigger.hasAttribute('aria-controls')).toBe(false)
+  })
+
+  it('dismisses on an outside mouse press before release, but not a press inside', async () => {
+    render(<EventEmbedAction event={eventType()} bookingPath="/ada/intro-call" inMenu />)
+    const trigger = screen.getByRole('button', { name: 'More actions for Intro call' })
+    await userEvent.click(trigger)
+    fireEvent.pointerDown(screen.getByRole('menuitem'), { pointerType: 'mouse' })
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.pointerDown(document.body, { pointerType: 'mouse' })
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
   it('closes the menu on Tab and Shift+Tab and continues through neighboring controls', async () => {
     render(
       <>
@@ -369,17 +397,28 @@ describe('event page entry points', () => {
       const menu = screen.getByRole('menu', { name: 'More actions for Intro call' })
       expect(menu.id).toBe(trigger.getAttribute('aria-controls'))
       const item = within(menu).getByRole('menuitem', { name: 'Embed' })
-      expect(document.activeElement).toBe(
-        within(menu).getByRole('menuitem', { name: role === 'owner' ? 'Duplicate' : 'Embed' }),
-      )
-      await user.keyboard(
-        role === 'owner' ? '{Home}{ArrowDown}' : '{End}{Home}{ArrowUp}{ArrowDown}',
-      )
+      const first = within(menu).getByRole('menuitem', {
+        name: role === 'owner' ? 'Duplicate' : 'Embed',
+      })
+      const lastName = role === 'owner' ? 'Delete' : 'Embed'
+      expect(document.activeElement).toBe(first)
+      await user.keyboard('{End}')
+      expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: lastName }))
+      await user.keyboard('{Home}')
+      expect(document.activeElement).toBe(first)
+      await user.keyboard('{ArrowDown}')
       expect(document.activeElement).toBe(item)
       await user.keyboard('{Escape}')
       expect(document.activeElement).toBe(trigger)
       expect(screen.queryByRole('menu')).toBeNull()
-      await user.keyboard(role === 'owner' ? '{ArrowUp}{ArrowUp}{Enter}' : '{ArrowUp}{Enter}')
+      expect(trigger.getAttribute('aria-expanded')).toBe('false')
+      expect(trigger.hasAttribute('aria-controls')).toBe(false)
+      await user.keyboard('{ArrowUp}')
+      expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: lastName }))
+      await user.keyboard('{ArrowUp}')
+      expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Embed' }))
+      await user.keyboard('{Enter}')
+      expect(screen.queryByRole('menu')).toBeNull()
       await screen.findByLabelText('Embed code')
       expect(code().value).toContain(`${PUBLIC_URL}/team/Design-TEAM/intro-call`)
       await user.click(screen.getByRole('button', { name: 'Close' }))

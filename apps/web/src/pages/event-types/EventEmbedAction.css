@@ -18,7 +18,8 @@
   display: grid;
   position: absolute;
   right: 0;
-  top: 100%;
+  /* The placement check reads this resolved inset, including the device safe area. */
+  scroll-margin-bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
   z-index: 20;
   padding: var(--space-1);
   border: 1px solid var(--border-strong);
