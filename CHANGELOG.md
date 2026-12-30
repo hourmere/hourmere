@@ -8,10 +8,6 @@ Release candidate notes for the first stable release.
 This section does not mean that a release or public image has been published. The owner
 must approve publication through the [release workflow](https://github.com/hourmere/hourmere/blob/main/docs/releasing.md).
 
-## [Unreleased → 1.0.0-rc.1]
-
-First release candidate for testing only. Read the [changes, limitations and upgrade notes](https://github.com/hourmere/hourmere/blob/main/CHANGELOG.md) before testing.
-
 ## [Unreleased → 1.0.0]
 
 ### Added
