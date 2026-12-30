@@ -53,7 +53,10 @@ const slotButtons = () =>
   within(screen.getByRole('list', { name: /^Times on/ }))
     .getAllByRole('button')
     .map((b) => plain(b.textContent))
-const day = (name: RegExp | string) => screen.findByRole('button', { name })
+// While the grid is busy, every day is labelled "loading". Computing all those
+// accessible names on each mutation can starve the effect that fetches slots.
+const day = (name: RegExp | string) =>
+  waitFor(() => within(screen.getByRole('grid', { busy: false })).getByRole('button', { name }))
 
 // New York falls back from EDT to EST at 02:00 on November 1, 2026.
 const DST_SLOTS = [
