@@ -5,10 +5,12 @@ import {
   ONE_TIME_LINK_PREFILL_NAME_MAX,
 } from '@hourmere/core/one-time-links'
 import type { Database, Db } from '@hourmere/db'
+import { admission, EntitlementDenied, optionalAdmission } from '@hourmere/db/entitlements'
 import { teamWriteTransaction } from '@hourmere/db/team-write'
 import { type Selectable, sql, type Transaction } from 'kysely'
 import type { PublicContext, ServiceContext } from './context.ts'
 import { DomainError } from './errors.ts'
+import { eventFeatures } from './event-admission.ts'
 import { lockOrganization } from './hosts.ts'
 import { isConstraintViolation, isUuid, SQLSTATE, timestamp } from './internal.ts'
 import { allowsManagedTeamOperations, lockVersionedTeamWrite } from './team-permission.ts'
@@ -168,6 +170,20 @@ export async function createOneTimeBookingLink(
       throw new DomainError('conflict', 'one_time_link_limit_reached')
     if (event.memberLimited && Number(creatorCount) >= ONE_TIME_BOOKING_LINK_MEMBER_LIMIT)
       throw new DomainError('conflict', 'one_time_link_limit_reached')
+    const policy = await admission(
+      trx,
+      event.organization_id,
+      'booking.oneTimeLinks',
+      ...eventFeatures(event.scheduling_type, event.booking_mode, event.locations),
+    )
+    if (policy && Number(count) >= policy.limits['links.active'])
+      throw new EntitlementDenied('links.active')
+    if (
+      policy &&
+      event.memberLimited &&
+      Number(creatorCount) >= policy.limits['links.activePerMember']
+    )
+      throw new EntitlementDenied('links.activePerMember')
     const token = randomBytes(32).toString('base64url')
     const inserted = await trx
       .insertInto('one_time_booking_links')
@@ -349,7 +365,11 @@ export async function resolveOneTimeBookingLink(
   // Resolve eligibility in the digest lookup itself: unknown, inactive and terminal
   // links all execute this one query rather than taking state-dependent read paths.
   const live = await lookupToken(ctx.db, token, true)
-  if (!live) throw linkNotFound()
+  if (
+    !live ||
+    (await optionalAdmission(ctx.db, live.organization_id, 'booking.oneTimeLinks')) === false
+  )
+    throw linkNotFound()
   return {
     id: live.id,
     organizationId: live.organization_id,
@@ -444,6 +464,8 @@ export async function claimOneTimeBookingLink(
     .forShare()
     .executeTakeFirst()
   if (!booking) throw linkNotFound()
+  if ((await optionalAdmission(trx, initial.organization_id, 'booking.oneTimeLinks')) === false)
+    throw linkNotFound()
   // Lock before reading wall time: a competing claim may have held the row past expiry.
   const locked = await trx
     .selectFrom('one_time_booking_links')
@@ -552,7 +574,17 @@ async function authorizedEvent(
   if (!membership) throw insufficientRole()
   const event = await db
     .selectFrom('event_types')
-    .select(['id', 'organization_id', 'owner_user_id', 'is_active', 'deleted_at', 'payment'])
+    .select([
+      'id',
+      'organization_id',
+      'owner_user_id',
+      'is_active',
+      'deleted_at',
+      'payment',
+      'scheduling_type',
+      'booking_mode',
+      'locations',
+    ])
     .where('id', '=', eventTypeId)
     .where('organization_id', '=', ctx.principal.organization.id)
     .forShare()

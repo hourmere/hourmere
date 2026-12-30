@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto'
 import { ApiKeyScopeError, type Principal } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
+import { cloudEnabled } from '@hourmere/db/entitlements'
 import { teamWriteTransaction } from '@hourmere/db/team-write'
 import {
   allowsManagedTeamOperations,
@@ -13,12 +14,13 @@ import { DomainError } from '@hourmere/scheduling/errors'
 import { sql } from 'kysely'
 import { z } from 'zod'
 import { type WorkflowAuditPort, workflowAuditActor, workflowAuditPort } from './audit.ts'
-import { assertWorkflowTextPolicy, WorkflowDefinitionSchema } from './definition.ts'
+import { WorkflowDefinitionSchema } from './definition.ts'
 import { WORKFLOW_MAX_DEFINITIONS_PER_OWNER, WORKFLOW_MAX_ENABLED_PER_EVENT } from './limits.ts'
 import { requireWorkflowsEnabled, type WorkflowSettings } from './operator-settings.ts'
 import { type WorkflowOwner, WorkflowOwnerSelectorSchema } from './ownership.ts'
 import { type WorkflowView, workflowView } from './reads.ts'
-import { validateWorkflowWriteDefinition } from './write-definition.ts'
+import { checkTemplateCandidate, recordTemplateRevision } from './template-policy.ts'
+import { admitWorkflowDefinition, validateWorkflowWriteDefinition } from './write-definition.ts'
 
 export const CreateWorkflowInputSchema = WorkflowDefinitionSchema.extend({
   owner: WorkflowOwnerSelectorSchema,
@@ -169,7 +171,8 @@ export async function createWorkflowDefinition(
   return teamWriteTransaction(ctx.db.transaction(), async (trx) => {
     await ctx.prepareOrganizationWrite?.(trx)
     const owner = await writableOwner(trx, ctx, request.owner)
-    assertWorkflowTextPolicy(request, ctx.followUpHostNotesEnabled)
+    const textEnabled = checkTemplateCandidate(ctx, request)
+    const { owner: _, idempotencyKey: __, ...candidate } = request
     const credential =
       ctx.principal.kind === 'api_key'
         ? ctx.principal.apiKeyId
@@ -186,6 +189,17 @@ export async function createWorkflowDefinition(
       .where('idempotency_key', '=', request.idempotencyKey)
       .executeTakeFirst()
     if (key) {
+      // Replayed custom input must still be admissible. Built-in replays
+      // retain their existing recovery semantics and do not consume quota.
+      if (
+        cloudEnabled(trx) &&
+        request.actions.some((action) => action.type === 'email' && action.content)
+      ) {
+        // The fingerprint trims whitespace. Reject raw header breaks even
+        // when normalization would make the replay look identical.
+        const definition = await validateWorkflowWriteDefinition(trx, candidate, owner, textEnabled)
+        await admitWorkflowDefinition(trx, owner, definition)
+      }
       if (!key.request_fingerprint.equals(digest))
         throw new DomainError('conflict', 'idempotency_key_reused')
       const row = await trx
@@ -201,13 +215,7 @@ export async function createWorkflowDefinition(
         .executeTakeFirstOrThrow()
       return workflowView(owner, row)
     }
-    const { owner: _, idempotencyKey: __, ...candidate } = request
-    const definition = await validateWorkflowWriteDefinition(
-      trx,
-      candidate,
-      owner,
-      ctx.followUpHostNotesEnabled,
-    )
+    const definition = await validateWorkflowWriteDefinition(trx, candidate, owner, textEnabled)
     const existing = await trx
       .selectFrom('workflow_definitions as d')
       .innerJoin('workflow_revisions as r', (join) =>
@@ -223,6 +231,7 @@ export async function createWorkflowDefinition(
       .where('d.deleted_at', 'is', null)
       .execute()
     if (existing.length >= WORKFLOW_MAX_DEFINITIONS_PER_OWNER) throw limitReached()
+    let enabledPerEvent = 0
     if (definition.enabled) {
       const scopes = existing
         .filter((row) => row.enabled)
@@ -240,7 +249,12 @@ export async function createWorkflowDefinition(
           ? all + (perEvent.get(definition.scope.eventTypeId) ?? 0)
           : all + Math.max(0, ...perEvent.values())
       if (count >= WORKFLOW_MAX_ENABLED_PER_EVENT) throw limitReached()
+      enabledPerEvent = count + 1
     }
+    const approval = await admitWorkflowDefinition(trx, owner, definition, {
+      retained: existing.length + 1,
+      enabledPerEvent,
+    })
     const row = await trx
       .insertInto('workflow_definitions')
       .values({
@@ -260,6 +274,15 @@ export async function createWorkflowDefinition(
         definition: sql`${JSON.stringify(revision)}::jsonb`,
       })
       .execute()
+    if (approval)
+      await recordTemplateRevision(
+        trx,
+        { organization_id: owner.organizationId, workflow_id: row.id, revision: row.revision },
+        ctx.principal.user.id,
+        approval,
+        true,
+        definition.enabled,
+      )
     await trx
       .insertInto('workflow_creation_keys')
       .values({

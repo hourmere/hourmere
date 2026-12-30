@@ -89,6 +89,18 @@ for (const personal of [true, false]) {
           ),
         ).toBe(true)
       }
+      await page.goto(`${app.url}/app/event-types/${event.id}`)
+      const visibility = page.locator('#event-visibility')
+      await expect(visibility).toBeAttached()
+      await expect(visibility).toBeHidden()
+      await page
+        .getByRole('link', {
+          name: language === 'en' ? 'Review visibility' : '查看可见性设置',
+          exact: true,
+        })
+        .press('Enter')
+      await expect(visibility).toBeFocused()
+      await expect(visibility).toBeChecked()
     })
   }
 }

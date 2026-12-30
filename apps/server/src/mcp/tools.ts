@@ -12,6 +12,7 @@ import {
   redactWebhookSigningSecrets,
   requireApiKeyOperation,
 } from '@hourmere/auth'
+import { EntitlementDenied, EntitlementUnavailable } from '@hourmere/db/entitlements'
 import {
   BookingSeriesRateLimitError,
   DomainError,
@@ -143,6 +144,7 @@ export function defineTool<I extends z.ZodType, O extends z.ZodType>(tool: Tool<
 
 /** The body of an error result: the REST API's error shape, plus Retry-After's value. */
 export interface ToolErrorBody {
+  key?: string
   error: string
   field?:
     | SuccessRedirectErrorField
@@ -338,6 +340,9 @@ export async function runTool(
       structuredContent: result.data as Record<string, unknown>,
     }
   } catch (err) {
+    if (err instanceof EntitlementDenied)
+      return errorResult({ error: 'entitlement_denied', key: err.key })
+    if (err instanceof EntitlementUnavailable) return errorResult({ error: 'service_unavailable' })
     if (err instanceof ApiKeyScopeError)
       return errorResult({ error: err.error, message: err.message })
     if (err instanceof InvalidApiKeyError) return errorResult({ error: 'unauthorized' })

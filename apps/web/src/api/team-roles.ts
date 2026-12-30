@@ -1,5 +1,5 @@
 import type { OrganizationMember } from './auth.ts'
-import { notifyUnauthorized } from './client.ts'
+import { checkEntitlementDenial, notifyUnauthorized } from './client.ts'
 import { errorFromResponse, RequestError } from './errors.ts'
 
 export type ManageableTeamRole = 'admin' | 'member'
@@ -21,7 +21,10 @@ export async function changeTeamMemberRole(
     ...(signal && { signal }),
   })
   if (response.status === 401) notifyUnauthorized()
-  if (!response.ok) throw await errorFromResponse(response)
+  if (!response.ok) {
+    await checkEntitlementDenial(response, signal)
+    throw await errorFromResponse(response)
+  }
   const member: unknown = await response.json().catch(() => undefined)
   // A successful status alone does not confirm which membership was changed.
   if (

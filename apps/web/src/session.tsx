@@ -14,7 +14,7 @@ import {
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { AdminTimePreferences } from './admin-time-preferences.ts'
 import { signOut as endSession } from './api/auth.ts'
-import { api, onUnauthorized, type Schemas } from './api/client.ts'
+import { api, onEntitlementDenied, onUnauthorized, type Schemas } from './api/client.ts'
 import { errorMessage, requestError } from './api/errors.ts'
 import { AdminLoading } from './components/AdminLoading.tsx'
 import { adminCatalogue } from './i18n/admin.ts'
@@ -27,8 +27,10 @@ import {
 import type { UiText } from './i18n/translate.ts'
 import { msg } from './i18n/translate.ts'
 import { signInPath } from './next-path.ts'
+import { type Handoff, ReceiptContext } from './pages/deletion/receipt.ts'
 import { parseRecoveryNomination } from './pages/sso/recovery-nomination.ts'
 import { PATHS } from './paths.ts'
+import { settingsAnchor, settingsRedirect } from './settings-links.ts'
 import { AUTO_TIME_PREFERENCES, type TimePreferences } from './time-preferences.ts'
 import {
   UnsavedChangesProvider,
@@ -111,6 +113,7 @@ async function fetchMe(signal: AbortSignal): Promise<MeResult> {
 
 /** Who is signed in, from GET /api/v1/me; the rest of the app reads it with useSession. */
 export function SessionProvider({ children }: { children: ReactNode }) {
+  const receipt = useRef<Handoff | null>(null)
   const [state, setState] = useState<SessionState>({ status: 'loading' })
   const [accountDefaults, setAccountDefaults] = useState<{
     userId: string
@@ -177,7 +180,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
               setState={setState}
               profilePending={signedInUserId !== null && defaults === null}
             >
-              {children}
+              <ReceiptContext value={receipt}>{children}</ReceiptContext>
             </SessionController>
           </UnsavedChangesProvider>
         </AdminTimePreferences>
@@ -310,6 +313,17 @@ function SessionController({
     }
   }, [])
 
+  // Keep current drafts on a failed background read, but don't keep presenting
+  // an old grant or restriction as evidence about the space.
+  const forgetEntitlements = useCallback(() => {
+    setState((current) => {
+      if (current.status !== 'signed-in' || !current.me.organization.entitlements) return current
+      const organization = { ...current.me.organization }
+      delete organization.entitlements
+      return { ...current, me: { ...current.me, organization } }
+    })
+  }, [setState])
+
   const refresh = useCallback(
     (options?: { fresh?: boolean }) => {
       if (contextSwitches.current.size) return Promise.resolve(null)
@@ -355,10 +369,13 @@ function SessionController({
               return result.me
             }
             if (result.status === 401) setState(lapsed)
+            else forgetEntitlements()
             return null
           },
-          // Offline for a moment, or cancelled: what is on screen stays.
-          () => null,
+          () => {
+            if (!controller.signal.aborted && epoch.current === started) forgetEntitlements()
+            return null
+          },
         )
         .finally(() => {
           if (refreshing.current?.promise === promise) refreshing.current = null
@@ -366,7 +383,15 @@ function SessionController({
       refreshing.current = { promise, controller }
       return promise
     },
-    [confirmLeave, explainPersonalFallback, hasUnsavedChanges, setState],
+    [confirmLeave, explainPersonalFallback, forgetEntitlements, hasUnsavedChanges, setState],
+  )
+
+  useEffect(
+    () =>
+      onEntitlementDenied(() => {
+        if (currentState.current.status === 'signed-in') void refresh({ fresh: true })
+      }),
+    [refresh],
   )
 
   // Coming back to the app (another tab, another window): check who is signed in and in
@@ -443,6 +468,11 @@ export function useSession(): Session {
   return session
 }
 
+export function useCurrentOrganization() {
+  const session = useContext(SessionContext)
+  return session?.state.status === 'signed-in' ? session.state.me.organization : undefined
+}
+
 /** The signed-in caller; only for pages behind <RequireSession>. */
 export function useMe(): Me {
   const { state } = useSession()
@@ -481,17 +511,25 @@ export function RequireSession() {
   }
   if (state.status === 'signed-out') {
     const { pathname, search, hash } = location
-    const nomination = pathname === PATHS.settings && parseRecoveryNomination(hash)
+    const settings = pathname === PATHS.settings || pathname === PATHS.teamSettings
+    const keepHash =
+      (settings && parseRecoveryNomination(hash)) ||
+      ((settings || pathname === PATHS.teamMembers) && settingsAnchor(hash))
     const to =
       state.reason === 'signed-out'
         ? PATHS.signIn
-        : signInPath(pathname + search + (nomination ? hash : ''))
+        : signInPath(pathname + search + (keepHash ? hash : ''))
     return <Navigate to={to} replace />
   }
   // Pages keep state for the account and organization they started with (a key list, a key
   // shown once). When either changes, e.g. after signing in as someone else in another tab,
   // everything below starts over rather than showing one account's data under another.
   const { user, organization } = state.me
+  const redirect = settingsRedirect(location.pathname, location.hash, organization.personal)
+  if (redirect) {
+    const { hash, search, state } = location
+    return <Navigate replace to={{ pathname: redirect, hash, search }} state={state} />
+  }
   return (
     <Fragment key={`${user.id}:${organization.id}`}>
       <CatalogueBoundary awaitingProfile={profilePending} fallback={<AdminLoading />}>

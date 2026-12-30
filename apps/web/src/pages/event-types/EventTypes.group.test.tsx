@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { RequestError } from '../../api/errors.ts'
 import { chooseLanguage } from '../../i18n/store.ts'
+import { msg } from '../../i18n/translate.ts'
 import { resolveEventTypeEditor } from '../../test/event-type-editor.ts'
 import { fakeApi, json, ME, profile, renderApp, signedInAs } from '../../test/fake-api.tsx'
 import { EVENT_TYPE_ID, eventType, schedule } from '../../test/fixtures.ts'
@@ -36,6 +37,9 @@ describe('group event editor', () => {
     renderApp('/app/event-types/new')
     const user = userEvent.setup()
     await user.type(await screen.findByLabelText(language === 'en' ? 'Title' : '标题'), 'Workshop')
+    await user.click(
+      screen.getByText(language === 'en' ? 'More settings' : '更多设置', { selector: 'summary' }),
+    )
     await user.click(screen.getByText(language === 'en' ? 'Group events' : '群组活动'))
     await user.selectOptions(
       screen.getByLabelText(language === 'en' ? 'Booking mode' : '预约模式'),
@@ -97,5 +101,33 @@ describe('group event editor', () => {
     expect(
       serverErrors(new RequestError(409, 'group_mode_has_bookings', ''), draft).fields,
     ).toHaveProperty('bookingMode')
+    // The hint names neither range, so each refusal does.
+    expect(validateDraft({ ...draft, groupCapacity: '101' }).groupCapacity).toEqual(
+      msg('Enter a number from {0} to {1}.', { '0': '2', '1': '100' }),
+    )
+  })
+
+  it('says the booking mode is locked only after a switch was refused', async () => {
+    const user = userEvent.setup()
+    const locked = 'Booking mode cannot change while upcoming confirmed bookings exist.'
+    fakeApi({
+      ...signedInAs(ME),
+      ...profile(),
+      'GET /api/v1/schedules': () => json(200, { data: [schedule()] }),
+      [`GET /api/v1/event-types/${EVENT_TYPE_ID}`]: () => json(200, eventType()),
+      [`PATCH /api/v1/event-types/${EVENT_TYPE_ID}`]: () =>
+        json(409, { error: 'group_mode_has_bookings' }),
+    })
+    renderApp(`/app/event-types/${EVENT_TYPE_ID}`)
+    const mode = await screen.findByLabelText('Booking mode')
+    const hint = 'Several people book the same session with one host. They can’t bring guests.'
+    expect(screen.queryByText(hint)).toBeNull()
+    expect(screen.queryByText(locked)).toBeNull()
+    await user.selectOptions(mode, 'group')
+    expect(screen.getByText(hint)).toBeDefined()
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() =>
+      expect(document.getElementById('bookingMode-error')?.textContent).toContain(locked),
+    )
   })
 })

@@ -59,11 +59,18 @@ const cursorOf = (requestPath: string) =>
 describe('Workflow run history', () => {
   it('opens from the workflow list and passes the opaque cursor unchanged in both directions', async () => {
     const cursor = 'next_A+b/c==%2F'
-    const workflow = {
+    const workflow: Schemas['Workflow'] = {
       id,
       owner: { kind: 'personal', id: ME.user.id },
+      revision: 3,
       name: 'Send booking follow-up',
       enabled: false,
+      scope: { type: 'all_event_types' },
+      trigger: { type: 'after_end', offsetMinutes: 30 },
+      conditions: [],
+      actions: [{ type: 'email', recipients: ['booker'] }],
+      createdAt: '2026-10-01T09:00:00.000Z',
+      updatedAt: '2026-10-02T09:00:00.000Z',
     }
     const requests = fakeApi({
       ...signedIn,

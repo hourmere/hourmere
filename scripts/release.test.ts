@@ -74,6 +74,12 @@ describe('release preparation', () => {
     expect(notes).toMatch(/host's time zone[\s\S]*?GMT offsets[\s\S]*?invitee's local time/)
     expect(notes).toContain('additive, nullable `timeZone` field')
     expect(notes).toContain('branded sign-in confirmation page')
+    const limitations = notes.split('### Known limitations')[1]?.split('### Upgrade notes')[0]
+    expect(limitations).toContain('Custom team roles are unavailable')
+    expect(limitations).toMatch(/`STRIPE_MODE=test`[\s\S]*?Live checkout is unavailable/)
+    const upgrades = notes.split('### Upgrade notes')[1]?.replace(/\s+/g, ' ')
+    expect(upgrades).toContain('Old versions treat scoped keys as full access')
+    expect(upgrades).toMatch(/\[replay current exclusions\]\([^)]+\) offline/)
     expect(notes).toMatch(
       /published GHCR release image[\s\S]*?`docker-compose.image.yml`[\s\S]*?`setup.sh --image`[\s\S]*?`--version`[\s\S]*?`HOURMERE_VERSION`[\s\S]*?refuses a mismatch/,
     )
@@ -454,6 +460,32 @@ describe('release publication checklist', () => {
         fileURLToPath(new URL('../docs/releasing.md', import.meta.url)),
       'utf8',
     ).replace(/\s+/g, ' ')
+
+  it.each([0, 1])('checks GitHub ancestry before tagging (merge-base exit %i)', (status) => {
+    const example = readFileSync(
+      process.env.HOURMERE_RELEASE_DOCS ?? new URL('../docs/releasing.md', import.meta.url),
+      'utf8',
+    )
+      .split('## Tag → checks → owner approval → image → release')[1]
+      ?.split('```sh\n')[1]
+      ?.split('```')[0]
+    expect(example).toBeDefined()
+    const sha = 'a'.repeat(40)
+    const repo = 'git@github.com:hourmere/hourmere.git'
+    const fake = 'git() { echo "$*"; if [ "$1" = merge-base ]; then return "$ANCESTRY"; fi; }\n'
+    const result = spawnSync('/bin/bash', ['-c', fake + example], {
+      encoding: 'utf8',
+      env: { PATH: '', REVIEWED_SHA: sha, ANCESTRY: String(status) },
+    })
+    expect(result.status).toBe(status)
+    expect(result.stdout.trim().split('\n')).toEqual([
+      `fetch --no-tags ${repo} refs/heads/main`,
+      `merge-base --is-ancestor ${sha} FETCH_HEAD`,
+      ...(status === 0
+        ? [`tag -a v1.0.0 ${sha} -m Release Hourmere 1.0.0`, `push ${repo} refs/tags/v1.0.0`]
+        : []),
+    ])
+  })
 
   it('rehearses anonymous native-platform pulls and attestation before image installation', () => {
     const rehearsal =

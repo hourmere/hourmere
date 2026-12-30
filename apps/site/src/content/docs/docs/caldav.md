@@ -7,7 +7,9 @@ Connect a CalDAV account from **Calendars → Connect CalDAV**. Choose which cal
 Hourmere checks for conflicts and, optionally, one writable calendar for booking copies.
 This is separate from signing in to Hourmere. Self-hosted instances have the same feature.
 
-**Real iCloud acceptance is pending.** Automated tests use synthetic CalDAV servers.
+Busy-time sync and booking copies passed tests with a real iCloud account and a Nextcloud 35
+server in December 2026. Those tests did not cover shared or read-only calendars,
+group events or bookings with several hosts. Fastmail has not been tested with a real account.
 
 ## Before connecting
 
@@ -157,7 +159,10 @@ Hourmere 加密保存服务器地址、用户名和密码，只保留忙碌时�
 同步数据，停止后续同步和写回，但保留提供商中已写入的事件；需要时自行删除，并在
 提供商处撤销应用密码。断开后 Hourmere 无法继续更新或取消那些副本。
 
-**真实 iCloud 账号验收仍待完成。** 选择 iCloud 预设并使用 `https://caldav.icloud.com/` 时，
+2026 年 12 月，忙闲同步和预约副本已用真实 iCloud 账号和 Nextcloud 35 服务器测试通过。
+测试未覆盖共享或只读日历，以及团体预约和多主持人预约。Fastmail 尚未用真实账号测试。
+
+选择 iCloud 预设并使用 `https://caldav.icloud.com/` 时，
 可以发现一个精确匹配 `p<1–3 位数字>-caldav.icloud.com` 的分片。分片必须使用 HTTPS 443
 端口，且 DNS 只返回公网地址。后续请求使用引导来源和已保存的分片来源。
 私有 Nextcloud 地址需要运营者配置例外，仍须验证 TLS 证书。仅使用首个日历

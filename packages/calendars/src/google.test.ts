@@ -101,6 +101,32 @@ describe('Google events response boundary', () => {
   const signal = () => AbortSignal.timeout(1000)
   const window = { start: '2026-10-18T00:00:00Z', end: '2026-10-19T00:00:00Z' }
 
+  it.each([
+    [401, 'needs_reauth'],
+    [403, 'permissions_missing'],
+    [404, 'calendar_removed'],
+    [429, 'provider_unavailable'],
+    [500, 'provider_unavailable'],
+    [503, 'provider_unavailable'],
+  ] as const)('maps busy collection HTTP %i to %s', async (status, code) => {
+    const client = createGoogleCalendarClient(config, async () => new Response(null, { status }))
+    await expect(client.events('fake-access', 'calendar', window, signal())).rejects.toMatchObject({
+      code,
+    })
+  })
+
+  it('does not interpret an account list or single event 404 as a missing calendar', async () => {
+    const client = createGoogleCalendarClient(
+      config,
+      async () => new Response(null, { status: 404 }),
+    )
+    const failure = { code: 'provider_unavailable', status: 404 }
+    await expect(client.calendars('fake-access', signal())).rejects.toMatchObject(failure)
+    await expect(
+      client.getConferenceEvent('fake-access', 'calendar', 'event', signal()),
+    ).rejects.toMatchObject(failure)
+  })
+
   it('refuses an invalid events-page time zone even when its events are empty', async () => {
     const client = createGoogleCalendarClient(config, async () =>
       Response.json({ items: [], timeZone: 'not/a-zone', nextSyncToken: 'next' }),

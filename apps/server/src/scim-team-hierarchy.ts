@@ -1,5 +1,6 @@
 import { ApiKeyScopeError, MCP_OAUTH_SCOPE, type Principal, teamRoles } from '@hourmere/auth'
 import type { Database, Db } from '@hourmere/db'
+import { admission } from '@hourmere/db/entitlements'
 import { checkTeamWriteDeadline } from '@hourmere/db/team-write'
 import {
   allowsManagedTeamOperations,
@@ -184,6 +185,7 @@ export async function approveScimTeamMapping(
       },
       mutate: async (trx, _input, _browserBinding, _mailboxProof, attemptId) => {
         if (!owner) throw mappingDenied()
+        if (intent.action === 'link') await admission(trx, actor.organizationId, 'identity.scim')
         const proof = await captureMappingConsentProof(trx, actor, owner, attemptId)
         await trx
           .insertInto('scim_team_mapping_intents')
@@ -517,6 +519,10 @@ export async function commitScimTeamMapping(
         .executeTakeFirst()
       if (!connection) throw mappingDenied()
 
+      if (intent.action === 'link') {
+        await admission(trx, intent.parent_organization_id, 'identity.scim')
+        await admission(trx, intent.child_organization_id, 'identity.scim')
+      }
       const mappingId =
         intent.action === 'link' ? await linkTeams(trx, intent) : await unlinkTeams(trx, intent)
       const generation = await currentLinkGeneration(trx, intent.child_organization_id)

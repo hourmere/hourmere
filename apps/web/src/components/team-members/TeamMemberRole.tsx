@@ -1,10 +1,16 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ListedOrganizationMember, OrganizationMember } from '../../api/auth.ts'
-import { errorMessage, isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
+import {
+  errorMessage,
+  isEntitlementDenied,
+  isOrganizationContextChanged,
+  RequestError,
+} from '../../api/errors.ts'
 import { changeTeamMemberRole, type ManageableTeamRole } from '../../api/team-roles.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import { BreakableText } from '../BreakableText.tsx'
 import { UserContentMessage } from '../UserContent.tsx'
+import { MemberReviewDialog } from './MemberReviewDialog.tsx'
 import './TeamMemberRole.css'
 
 function knownRoles(role: string | null) {
@@ -37,20 +43,14 @@ export function RoleManagementNotice({
   const { t } = useI18n()
   return (
     <div className="hint team-role-limits">
-      <p>
-        {t(
-          ownershipTransferEnabled
-            ? 'Only owners can manage admins.'
-            : 'Only owners can manage admins. Ownership transfer is not available yet.',
-        )}
-      </p>
-      <p>
-        {t(
-          ownershipTransferEnabled
-            ? 'Owner roles change only through a confirmed transfer. The team must retain at least one owner.'
-            : 'Owner roles cannot be changed here. The team must retain at least one owner.',
-        )}
-      </p>
+      <p>{t('Only owners can add or remove admins.')}</p>
+      {ownershipTransferEnabled && (
+        <p>
+          {t(
+            'Owner roles change only through a confirmed transfer. The team must retain at least one owner.',
+          )}
+        </p>
+      )}
     </div>
   )
 }
@@ -103,7 +103,7 @@ function RoleChangeError({ error, onReload }: { error: unknown; onReload: () => 
     message = t('This team must retain at least one recovery owner while SSO is enforced.')
   else if (isOrganizationContextChanged(error))
     message = t('Your team context changed. Reload before making changes.')
-  else if (request?.status === 403)
+  else if (request?.status === 403 && !isEntitlementDenied(request))
     message = t(
       'This role change was denied. Your permission or this member’s team membership may have changed. Reload to check.',
     )
@@ -178,9 +178,6 @@ function RoleChange({
     return () => onReviewChange?.(false)
   }, [open, onReviewChange])
   useEffect(() => {
-    if (open) heading.current?.focus()
-  }, [open])
-  useEffect(() => {
     if (!open && !disabled && restoreFocus.current) {
       restoreFocus.current = false
       button.current?.focus()
@@ -239,7 +236,7 @@ function RoleChange({
         className="button button-small"
         disabled={disabled || open || promotionBlocked}
         aria-describedby={promotionBlocked ? blockerId : undefined}
-        aria-expanded={open}
+        aria-haspopup="dialog"
         aria-controls={open ? reviewId : undefined}
         aria-label={t(nextRole === 'admin' ? 'Make admin: {0}' : 'Make member: {0}', { '0': name })}
         onClick={() => {
@@ -265,22 +262,17 @@ function RoleChange({
         </p>
       )}
       {open && (
-        <section
+        <MemberReviewDialog
           id={reviewId}
           className="team-member-role-review"
-          aria-labelledby={headingId}
-          aria-busy={pending}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              event.stopPropagation()
-              close()
-            }
-          }}
+          headingId={headingId}
+          heading={heading}
+          busy={pending}
+          onCancel={close}
         >
-          <h3 id={headingId} ref={heading} tabIndex={-1}>
+          <h2 id={headingId} ref={heading} tabIndex={-1}>
             {t('Change team role')}
-          </h3>
+          </h2>
           <p className="user-content">
             <UserContentMessage
               message="Change {name} from {oldRole} to {newRole}?"
@@ -339,7 +331,7 @@ function RoleChange({
               {t(pending ? 'Changing role…' : 'Confirm role change')}
             </button>
           </div>
-        </section>
+        </MemberReviewDialog>
       )}
     </div>
   )

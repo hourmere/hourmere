@@ -34,7 +34,7 @@ const copy = {
     newHeading: 'New event type',
     create: 'Create event type',
     checks: 'Saved event checks',
-    linkHint: 'Lowercase letters, digits and hyphens. You can change this link.',
+    linkHint: 'Use only lowercase letters, digits and hyphens.',
     questions: 'Invitees always give their name and email. You can add up to 20 extra questions.',
     share: 'View and share',
     noSchedule: 'You have no working hours yet. Use the setup guide to add a default schedule.',
@@ -48,7 +48,7 @@ const copy = {
     newHeading: '新活动类型',
     create: '创建活动类型',
     checks: '保存后的配置检查',
-    linkHint: '使用小写字母、数字和连字符。你可以修改此链接。',
+    linkHint: '只能用小写字母、数字和连字符。',
     questions: '受邀人始终需要提供姓名和邮箱。你还可以添加最多 20 个问题。',
     share: '查看与分享',
     noSchedule: '你尚未设置工作时间。请通过设置引导添加默认日程。',
@@ -115,6 +115,7 @@ describe('suggested booking links', () => {
     renderApp('/app/event-types/new')
     await screen.findByRole('heading', { name: 'New event type', level: 1 })
     await user.type(screen.getByLabelText('Title', { exact: true }), '初次沟通')
+    await user.click(screen.getByText('More settings', { selector: 'summary' }))
     await user.click(screen.getByText('Additional durations', { selector: 'summary' }))
     const link = screen.getByLabelText<HTMLInputElement>('Booking link')
     await user.click(screen.getByRole('button', { name: 'Add 45 min' }))

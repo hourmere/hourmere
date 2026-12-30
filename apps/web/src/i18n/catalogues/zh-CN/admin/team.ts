@@ -5,11 +5,7 @@ export const team = {
     '为安全重试，已保留此地址。再次创建其他团队前，请先核对已有团队。',
   'Enter a team name on one line, up to 200 characters.': '请输入单行团队名称，最多 200 个字符。',
   'Choose a name and public address for your team.': '为团队选择名称和公开地址。',
-  'Use a name your teammates will recognize, up to 200 characters.':
-    '使用团队成员熟悉的名称，最多 200 个字符。',
   'Team booking URL preview': '团队预约网址预览',
-  'Each team event gets its own address at the end of this URL. Creating a team does not publish a booking page.':
-    '每个团队活动都会在此网址末尾使用独立的活动地址。创建团队不会发布预约页面。',
   'A team with this address is in your teams. Open it to continue.':
     '你的团队列表中已有使用此地址的团队。打开该团队以继续。',
   'No team was found at this address. You can try creating it again.':
@@ -55,5 +51,7 @@ export const team = {
     '原有的预约链接、嵌入内容、路由链接以及已发送候补邮件中的预约链接将无法使用。保存后请更新已分享的链接和嵌入内容。旧地址将在 90 天内仅供此团队重新启用。',
   'Choose a non-reserved team slug of 1–64 ASCII letters, digits or hyphens. Start and end with a letter or digit. New slugs are saved in lowercase.':
     '请选择未被保留的团队标识，使用 1–64 个英文字母、数字或连字符，首尾须为字母或数字。新标识将以小写保存。',
-  'Team addresses are separate from personal handles.': '团队地址与个人用户名互相独立。',
+  // Shorter help text
+  'Use only letters A–Z, digits and hyphens. This appears in your team’s booking links.':
+    '只能用英文字母、数字和连字符。会出现在团队的预约网址里。',
 } as const

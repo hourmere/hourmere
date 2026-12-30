@@ -27,8 +27,9 @@ import {
   WORKFLOW_BOOKING_SOURCES,
   WorkflowOwnerSelectorSchema,
 } from './ownership.ts'
+import { checkTemplateCandidate } from './template-policy.ts'
 import { WORKFLOW_RECIPIENT_CLASSES } from './variables.ts'
-import { loadWorkflowDefinitionFacts } from './write-definition.ts'
+import { admitWorkflowDefinition, loadWorkflowDefinitionFacts } from './write-definition.ts'
 
 const Example = z.strictObject({
   eventTypeId: uuidSchema
@@ -106,13 +107,15 @@ export async function previewWorkflowCandidate(
   const parsed = PreviewWorkflowInputSchema.safeParse(input)
   if (!parsed.success) throw invalid('Invalid workflow preview')
   const { owner: selector, example = {}, ...candidate } = parsed.data
-  const { db, followUpHostNotesEnabled, principal } = ctx
+  const { db, principal } = ctx
   return teamWriteTransaction(db.transaction(), async (trx) => {
     await ctx.prepareOrganizationWrite?.(trx)
     const owner = await writableOwner(trx, ctx, selector, ['workflows.preview'])
-    const facts = await loadWorkflowDefinitionFacts(trx, candidate, owner, followUpHostNotesEnabled)
+    const textEnabled = checkTemplateCandidate(ctx, candidate)
+    const facts = await loadWorkflowDefinitionFacts(trx, candidate, owner, textEnabled)
     const definition = validateWorkflowDefinition(candidate, facts)
-    const preview = renderPreview(definition, facts, example, followUpHostNotesEnabled)
+    await admitWorkflowDefinition(trx, owner, definition)
+    const preview = renderPreview(definition, facts, example, textEnabled)
     await (ctx.audit ?? workflowAuditPort).record(trx, {
       event: 'workflow.previewed',
       occurredAt: ctx.now?.() ?? Temporal.Now.instant(),
@@ -187,6 +190,7 @@ function renderPreview(
           ...renderWorkflowEmail({
             action,
             trigger: definition.trigger.type,
+            ...(facts.cloud && { cloud: { preview: true } }),
             context: { owner: owner.kind, eventType: scopedEventType },
             ...(followUpHostNotesEnabled !== undefined && { followUpHostNotesEnabled }),
             recipient: {
@@ -204,6 +208,10 @@ function renderPreview(
         }))
       : [],
   )
+  // A valid source can still exceed the expanded limit or form a link after
+  // time substitution. Surface that in preview, without reflecting the input.
+  if (facts.cloud && emails.some((email) => email.fallback === 'host_text_disabled'))
+    throw invalid('Invalid host message')
   return {
     synthetic: true,
     match,

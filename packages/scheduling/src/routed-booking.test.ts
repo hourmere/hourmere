@@ -375,7 +375,8 @@ describe.skipIf(!serverUrl)('routed booking creation', () => {
     expect(ordinaryQueries.every(({ sql }) => !/booking_routing|routing_receipts/.test(sql))).toBe(
       true,
     )
-    expect(ordinaryQueries).toHaveLength(53)
+    // Team writes read the barrier again after acquiring the organization lock.
+    expect(ordinaryQueries).toHaveLength(54)
     const routedLocks = locks(routedQueries)
     expect(routedLocks.filter(([name]) => name !== 'form' && name !== 'receipt')).toEqual(
       locks(ordinaryQueries),

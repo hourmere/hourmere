@@ -753,7 +753,7 @@ assertion for that mailbox, the member selects **Link account** in the original 
 and session. The link uses the IdP- and SP-scoped persistent NameID by default. Set
 `saml.subjectAttribute` when creating a provider to use one exact, immutable attribute
 instead. It must have one nonempty value and cannot be an email address. The choice is
-fixed for that provider. The member's own Settings summary shows their SAML providers,
+fixed for that provider. The summary in **Team settings** shows the member’s SAML providers,
 pending links and opaque link IDs. Members can still see and unlink their existing links
 while the SAML setting is off.
 
@@ -784,7 +784,7 @@ The link operation returns `404 sso_disabled` for SAML when its setting is off.
 邮箱，身份提供方再返回使用同一邮箱的签名断言，成员随后在原浏览器及会话中选择**关联账号**。
 系统默认使用限定于身份提供方和服务提供方的持久 NameID。创建提供方时可用
 `saml.subjectAttribute` 固定一个不可变的属性名，该属性必须有唯一且非空的值，且该值不能是
-邮箱地址。设置页面仅显示当前成员自己的 SAML 提供方、待处理的关联和不透明的关联标识符。
+邮箱地址。**团队设置**页面仅显示当前成员自己的 SAML 提供方、待处理的关联和不透明的关联标识符。
 
 如果已关联的身份改用另一邮箱，Hourmere 会通过现有邮件流程要求验证。无论该邮箱是否已被
 其他账号使用，验证提示和邮件内容都相同。验证后才会向邮箱持有人告知冲突，原有关联保持不变。
@@ -1332,7 +1332,8 @@ The retry returns `{url, attemptId}` for use in the same browser and session.
 The callback requires the signed IdP email to match the local mailbox proven for this
 ceremony. The IdP's `email_verified` claim has no bearing on the Hourmere proof.
 The callback redirects to `/app/settings#sso-link=<attemptId>` with a new, opaque completion
-attempt ID. The browser submits that ID via an explicit same-origin POST to
+attempt ID. The app opens **Team settings → Enterprise sign-in and provisioning**
+and clears the fragment. The browser submits that ID via an explicit same-origin POST to
 `/api/auth/sso/oidc/complete`. Completion consumes the pending result once and checks the
 same browser, session, account mailbox, membership and provider revision. A conflicting
 link or expired result returns `400 sso_oidc_completion_invalid`. The provider's matching
@@ -1441,11 +1442,11 @@ current recovery ownership. Recovery use stays available when the protocol setti
 因此更新、测试和重新启用同一个提供者需要三次邮箱验证。
 授权不能用于启用即时入组或访问其他团队数据。OIDC 和 SAML 均关闭时仍可开始恢复。
 
-In the web app, a team owner nominates a current owner from **Settings → Team members**.
+In the web app, a team owner nominates a current owner from **Team members**.
 The nominee opens the email link in the nominated team, selects **Accept nomination** and
 verifies their Hourmere mailbox within 72 hours. Opening the link alone does not accept it.
 
-For an enforced team, **Settings → Single sign-on → SSO recovery** starts a mailbox
+For an enforced team, **Team settings → Enterprise sign-in and provisioning → Single sign-on → SSO recovery** starts a mailbox
 verification. The resulting grant lets the owner inspect the providers and make one change.
 When SAML is enabled on the instance, choose **Edit** on the SAML provider. Under
 **SAML configuration source**, supply the replacement settings by pasting IdP metadata XML,
@@ -1456,8 +1457,8 @@ the Hourmere entity ID and ACS URL.
 Select **Save changes**, verify again for **Test provider**, and complete the provider test in
 a new tab. Return to the recovery tab and verify again for **Enable provider**. The
 owner can also spend a grant to stop requiring SSO while keeping the team's admission mode.
-An enrolled owner can use the same Settings entry after an ordinary sign-in that lands
-in personal space. Choose a team if more than one is eligible and select **Start recovery**
+After an ordinary sign-in to a personal space, an enrolled owner can open
+**Personal settings → Single sign-on → SSO recovery**. Choose a team if more than one is eligible and select **Start recovery**
 to begin mailbox verification. The session stays in its current space throughout recovery.
 The recovery view, configuration reads and turning off enforcement stay available with
 stored SSO state even while both protocols are off. Provider edits, tests and activation
@@ -1467,18 +1468,18 @@ OIDC sign-in uses session storage in the sign-in tab to restore the return URL
 fragment. If storage is unavailable, sign-in can still finish and returns to the
 accepted path and query. The fragment is lost.
 
-在网页应用中，团队所有者可在**设置 → 团队成员**中提名当前所有者。受邀者在对应团队空间
+在网页应用中，团队所有者可在**团队成员**中提名当前所有者。受邀者在对应团队空间
 打开邮件中的链接，选择**接受提名**，并在 72 小时内验证自己的 Hourmere 邮箱。仅打开
 链接不会接受提名。
 
-在强制单点登录的团队中，可从**设置 → 单点登录 → 单点登录恢复**开始验证邮箱。验证后，
+在强制单点登录的团队中，可从**团队设置 → 企业登录与预配 → 单点登录 → 单点登录恢复**开始验证邮箱。验证后，
 所有者可查看身份提供方并进行一次更改。SAML 启用时，可在提供方的**编辑**中手动填写配置、
 粘贴元数据 XML 或从 HTTPS 网址导入。更换签名证书时，请填写提供方使用的全部证书。
 已保存的证书和元数据仅供写入，打开表单时相应字段为空。可通过**下载服务提供方元数据**
 获取 Hourmere 的实体 ID 和 ACS 网址。保存修复后，请重新验证邮箱，测试已保存的版本，
 并在新标签页完成测试。回到恢复页面，再次验证邮箱后启用通过测试的版本。所有者也可使用
 一次授权关闭强制单点登录，保留团队原有的入组方式。两种协议均关闭时，仍可查看配置并关闭
-强制单点登录。已接受提名的恢复所有者在普通登录进入个人空间后，仍可打开同一设置入口。
+强制单点登录。已接受提名的恢复所有者在普通登录进入个人空间后，仍可打开**个人设置 → 单点登录 → 单点登录恢复**。
 若有多个符合条件的团队，请选择目标团队，然后点击**开始恢复**以验证邮箱。恢复期间会话留在原空间。
 
 OIDC 登录使用登录标签页的会话存储来恢复回跳网址的片段。浏览器无法使用会话存储时，
@@ -1768,7 +1769,7 @@ for SSO. Continue using your existing sign-in method for your personal space. If
 you are already signed in, sign out before using the team's SSO link.
 
 When SAML is enabled, team owners and admins can add a SAML provider under
-**Settings → Single sign-on**.
+**Team settings → Enterprise sign-in and provisioning → Single sign-on**.
 Enter the IdP's details manually, paste its metadata XML, or import that metadata from
 a URL. The form shows the provider revision and offers the service provider metadata
 for configuring the IdP. Saved IdP metadata and certificates are write-only. To test a
@@ -1793,7 +1794,7 @@ finish after verification, the page offers the same next steps regardless of the
 account lookup result. Use your usual sign-in method or ask your team for help.
 
 To link an existing account, sign in with your usual method, switch to the
-team's space and open **Settings**. Choose the provider under **Your team sign-in**,
+team's space and open **Team settings → Enterprise sign-in and provisioning**. Choose the provider under **Your team sign-in**,
 verify your Hourmere mailbox, and continue to the identity provider.
 When you return, confirm the link to finish. To unlink, use the same section in
 that team and independently verify your Hourmere mailbox again. An expired or
@@ -1808,7 +1809,7 @@ OIDC 可用时，打开团队提供的登录链接（`/sign-in?sso=<providerId>`
 提供方。个人空间仍可使用原有方式登录。如果你已经登录，请先退出，再使用团队的单点登录链接。
 
 SAML 启用时，团队所有者和管理员可在
-**设置 → 单点登录**中添加 SAML 提供方。可以手动填写身份提供方信息、粘贴元数据 XML，
+**团队设置 → 企业登录与预配 → 单点登录**中添加 SAML 提供方。可以手动填写身份提供方信息、粘贴元数据 XML，
 或从网址导入。表单显示提供方版本，并提供配置身份提供方所需的服务提供方元数据下载。
 已保存的身份提供方元数据和证书只写。请在已停用的草稿上测试证书轮换。提交包含新旧证书的
 完整列表，测试新版本，等身份提供方切换后再保存去掉旧证书的列表。若团队强制使用单点登录，
@@ -1825,7 +1826,7 @@ SAML 启用时，团队所有者和管理员可在
 粘贴到原标签页。选择**继续**完成验证。如果验证后仍无法完成登录，无论该邮箱是否已有账号，
 页面都会提示相同的后续操作。请使用原有方式登录，或联系团队寻求帮助。
 
-如需关联已有账号，请用原有方式登录，切换到团队空间后打开**设置**。在**你的团队登录方式**
+如需关联已有账号，请用原有方式登录，切换到团队空间后打开**团队设置 → 企业登录与预配**。在**你的团队登录方式**
 下选择身份提供方，验证 Hourmere 邮箱后继续前往该提供方。返回时，确认关联以完成操作。
 解除关联也在同一团队的设置中进行，并需再次独立验证 Hourmere 邮箱。请求过期或取消后，
 请重新发起。运营者设置 `SSO_OIDC_ENABLED=false` 时，登录和关联选项会隐藏，已有关联的成员
@@ -1845,7 +1846,7 @@ fixed sign-in error page, or the exact internal SAML completion route
 ## Provider and domain setup in team settings
 
 When OIDC is enabled, a current team owner or admin can open
-**Settings → Single sign-on** to create, edit or retire an OIDC provider and manage
+**Team settings → Enterprise sign-in and provisioning → Single sign-on** to create, edit or retire an OIDC provider and manage
 its associated domains. Issuer and client ID are fixed after creation. To change the
 client secret, select **Replace client secret** and enter a new value. Saving other
 fields keeps the stored secret. If another administrator changes the revision, reload
@@ -1859,7 +1860,7 @@ linked to providers plus those added during the current visit. Associate a new d
 with a provider to find it on a later visit.
 
 OIDC 启用时，当前团队的所有者或管理员可在
-**设置 → 单点登录**中创建、编辑或停用提供方，并管理关联域名。创建后，签发者网址和客户端
+**团队设置 → 企业登录与预配 → 单点登录**中创建、编辑或停用提供方，并管理关联域名。创建后，签发者网址和客户端
 ID 固定。如需更换密钥，请选择**替换客户端密钥**并输入新值。保存其他更改时会保留现有密钥。
 如果配置版本已变更，请重新加载设置并核对当前配置，再提交更改。
 
@@ -1872,7 +1873,8 @@ ID 固定。如需更换密钥，请选择**替换客户端密钥**并输入新�
 
 In **Identity providers**, choose **Test provider** on a provider draft. After verifying
 your identity, continue to the identity provider in the same browser. When the test
-returns you to Settings, reopen **Identity providers** to see the result for the
+returns you to **Personal settings**, go to **Team settings → Enterprise sign-in and provisioning**
+and reopen **Identity providers** to see the result for the
 current revision. A team owner can enable the provider after that revision passes
 and an associated domain is verified. Editing the provider creates a new revision.
 
@@ -1892,7 +1894,7 @@ verification while your original settings tab is open and your team context stay
 the same.
 
 在**身份提供方**中，选择 OIDC 草稿上的**测试提供方**。验证身份后，在同一浏览器中前往
-身份提供方。测试完成后，浏览器会返回设置页。重新打开**身份提供方**即可查看当前版本的
+身份提供方。测试完成后，浏览器会返回**个人设置**。在**团队设置 → 企业登录与预配**中重新打开**身份提供方**即可查看当前版本的
 测试结果。当前版本通过测试，且至少有一个关联域名已验证后，团队所有者可以启用该提供方。
 编辑提供方会产生新版本。
 
@@ -1915,7 +1917,7 @@ team domain. Complete the identity verification the form requests before saving.
 
 Under a provider, **Identity links** lets an owner or administrator retire a member's
 link. Verify the request separately and match the link ID the member sees under
-**Settings → Your team sign-in**. Only another owner can retire an owner's link.
+**Team settings → Enterprise sign-in and provisioning → Your team sign-in**. Only another owner can retire an owner's link.
 Members use **Your team sign-in** to unlink their own account. To link again after
 retirement, sign in with the usual account method and choose the provider there.
 
@@ -1931,7 +1933,7 @@ SSO configuration keep the read, recovery and trust-reducing controls.
 启用即时入组前须验证团队域名。保存更改前，请按界面提示完成身份验证。
 
 在身份提供方下的**身份关联**中，所有者和管理员可以解除成员的关联。请先通过其他渠道核实请求，
-再核对成员在**设置 → 你的团队登录方式**中看到的关联 ID。只有其他所有者可以解除所有者的关联。
+再核对成员在**团队设置 → 企业登录与预配 → 你的团队登录方式**中看到的关联 ID。只有其他所有者可以解除所有者的关联。
 成员可以在**你的团队登录方式**中解除自己的关联。如需重新关联，请用原来的方式登录，再回到此处选择提供方。
 
 在凭据所属的团队空间中，打开 **API 密钥**或**已连接的应用**，管理单点登录委托。绑定需要从团队策略
@@ -2147,7 +2149,7 @@ checks that nothing else is exempt in these server surfaces. The web source chec
 `apps/web/src/App.tsx`, including nested `<Routes>`, and strings, template parts and
 identifiers in `apps/web/src/paths.ts`. Its only SSO declarations are the guarded setup
 routes and their two paths, `/app/settings/sso` and `/app/settings/sso/domains`. Browser
-component tests check that hard-off hides the Settings entry, renders not-found on both
+component tests check that hard-off hides the **Team settings** entry for provider setup, renders not-found on both
 routes and sends no SSO requests. The source check does not inspect imported route
 components, other files or route-object definitions; extend that inventory if routing
 moves to those sources. The
@@ -2202,7 +2204,7 @@ off, so verification state stays current.
 the bound provider's protocol and a usable explicit owner binding for the current team.
 The OIDC directory claim release and SAML directory claim release rows enable the flow
 in production for their respective protocols. An owner saves the provider under
-**Settings → Directory claims** with fresh verification.
+**Team settings → Enterprise sign-in and provisioning → Directory claims** with fresh verification.
 The same section lets an owner renew an eligible expired claim with separate fresh
 proof. Each renewal starts a new 48-hour claim for the same directory User. An eligible
 ordinary member starts from an independently signed-in Hourmere browser session and
@@ -2221,7 +2223,7 @@ the binding invalidates outstanding attachment attempts through its revision. Ei
 instance switch or clearing the binding preserves existing directory attachments, memberships, SSO links
 and pending claim deadlines. See the [rollback drill](scim.md#switches-and-rollback).
 
-中文：目录认领需要启用 SCIM 和所用协议，并由团队所有者在**设置 → 目录认领**中明确绑定本团队已启用的提供方，
+中文：目录认领需要启用 SCIM 和所用协议，并由团队所有者在**团队设置 → 企业登录与预配 → 目录认领**中明确绑定本团队已启用的提供方，
 再重新验证身份。符合条件的过期认领由所有者在同一位置单独验证后续期，新的认领有效期为 48 小时。普通成员须使用独立的
 Hourmere 会话，在**你的团队登录方式**中选择**关联目录账号**，验证邮箱，在身份提供方登录后回到原浏览器确认。
 会话的登录来源不会因解除关联、SCIM 暂停或域名删除而消失。来源未知的旧会话需先用邮件登录链接或 Hourmere 的 Google 或

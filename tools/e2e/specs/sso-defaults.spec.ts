@@ -66,8 +66,9 @@ test('upgrading an unconfigured team adds SSO entry points and preserves existin
     data: expect.arrayContaining([expect.objectContaining({ title: 'Team fixture call' })]),
   })
   expect(policy).toMatchObject({ requireSso: false, admission: 'invitation_only' })
-  await page.goto(`${app.url}/app/settings`)
-  await expect(page.getByRole('heading', { name: 'Account', exact: true })).toBeVisible()
+  await page.goto(`${app.url}/app/team/settings`)
+  await expect(page.getByRole('heading', { name: 'Team settings', exact: true })).toBeVisible()
+  await expect(page.locator('#sso-settings-heading')).toHaveCount(0)
   await expect(identityProviders).toHaveCount(0)
   await expect(domainSettings).toHaveCount(0)
 
@@ -84,6 +85,11 @@ test('upgrading an unconfigured team adds SSO entry points and preserves existin
   expect(await readTeam('event-types')).toEqual(events)
   expect(await readTeam('team/sso/policy')).toEqual(policy)
   await page.reload()
+  const summary = page.locator('#enterprise-settings > summary')
+  await expect(summary).toContainText('Enterprise sign-in and provisioning')
+  await expect(page.locator('#enterprise-settings')).toHaveJSProperty('open', false)
+  await expect(identityProviders).toBeHidden()
+  await summary.press('Enter')
   await expect(identityProviders).toBeVisible()
   await expect(domainSettings).toBeVisible()
   await identityProviders.click()

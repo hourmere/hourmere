@@ -1,6 +1,11 @@
 import { sendRescheduleRequestNotification } from './reschedule-request.ts'
 import { enqueueBookingSmsReminders, type SmsReminderQueue } from './sms-reminders.ts'
 
+export {
+  type BookingDomainNoticeQueue,
+  bookingDomainNoticeJob,
+  notifyBookingDomainOwner,
+} from './booking-domain-notices.ts'
 export { calendarReplyNoticeJob, captureCalendarReplyNotice } from './calendar-reply-notices.ts'
 export {
   createDepartureHandoffEmailQueue,
@@ -16,8 +21,15 @@ export { rescheduleRequestExpiryJob } from './reschedule-request.ts'
 // the booking services call inside their transactions to queue those jobs.
 
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { bookingOrigin } from '@hourmere/core/booking-origin'
 import { type InterfaceLanguage, interfaceLanguage } from '@hourmere/core/language'
-import { type Db, importedBookingCondition, isImportedBooking, type Json } from '@hourmere/db'
+import {
+  bookingDispatchBlocked,
+  type Db,
+  importedBookingCondition,
+  isImportedBooking,
+  type Json,
+} from '@hourmere/db'
 import { defineJob, type EnqueueOptions, type KyselyTransactionLike } from '@hourmere/jobs'
 import {
   type BookingEmailKind,
@@ -51,6 +63,7 @@ import { readTeamsMeetingLocations } from '@hourmere/scheduling/teams-meeting-lo
 import { sql } from 'kysely'
 import { z } from 'zod'
 import {
+  inviteeBookingProse,
   lockBookingHostMembership,
   lockVerifiedHostAddress,
   sendAndRecordBookingEmail,
@@ -156,6 +169,11 @@ export const BookingNotificationPayload = z.union([
   z.strictObject({
     bookingId: z.uuid(),
     kind: z.literal('cancelled'),
+    deletionGeneration: z.uuid(),
+  }),
+  z.strictObject({
+    bookingId: z.uuid(),
+    kind: z.literal('cancelled'),
     handoff: z.literal('source'),
   }),
   z.strictObject({
@@ -208,11 +226,28 @@ export function bookingNotificationJob(deps: NotificationDeps) {
     handler: async (payload, { attempt, signal }) => {
       if ('requestId' in payload) return sendRescheduleRequestNotification(deps, payload, signal)
       try {
+        if ('deletionGeneration' in payload) {
+          await deliverDeletionCancellation(deps, payload, signal)
+          return
+        }
         await sendBookingNotification(deps, payload.bookingId, payload.kind, {
           signal,
           handoff: 'handoff' in payload ? payload.handoff : undefined,
         })
       } catch (error) {
+        if ('deletionGeneration' in payload) {
+          // Do not retain transport details in the job or lifecycle history.
+          if (attempt > BOOKING_NOTIFICATION_RETRIES)
+            await deps.db
+              .updateTable('deletion_work')
+              .set({ payload: { outcome: 'delivery_failed' } })
+              .where('generation', '=', payload.deletionGeneration)
+              .where('kind', '=', 'booking_cancelled')
+              .where('target_id', '=', payload.bookingId)
+              .where('completed_at', 'is', null)
+              .execute()
+          throw new NotificationRetryError('Cancellation delivery failed')
+        }
         // pg-boss marks the final failed attempt terminal and keeps its error output.
         if (
           error instanceof ProtectedCalendarPrerequisiteError &&
@@ -223,6 +258,57 @@ export function bookingNotificationJob(deps: NotificationDeps) {
       }
     },
   })
+}
+
+// Cancellation is already committed. Recovery must not invalidate its delivery, and
+// an old or forged job must not be able to select recipients from another booking.
+async function deliverDeletionCancellation(
+  deps: NotificationDeps,
+  { bookingId, deletionGeneration }: { bookingId: string; deletionGeneration: string },
+  signal: AbortSignal,
+) {
+  const intent = await deps.db
+    .selectFrom('deletion_work as w')
+    .innerJoin('deletion_requests as r', 'r.generation', 'w.generation')
+    .select('w.target_id')
+    .where('w.generation', '=', deletionGeneration)
+    .where('w.kind', '=', 'booking_cancelled')
+    .where('w.target_id', '=', bookingId)
+    .where('w.completed_at', 'is', null)
+    .where('r.purge_before', '>', sql<Date>`clock_timestamp()`)
+    .executeTakeFirst()
+  if (!intent) return
+  if (deps.mailer.deliveryAvailable === false)
+    throw new NotificationRetryError('Cancellation delivery unavailable')
+  const outcome = await deliverBookingNotification(deps, bookingId, 'cancelled', {
+    signal,
+    privateCancellation: true,
+  })
+  if (outcome !== 'completed') throw new NotificationRetryError('Cancellation delivery incomplete')
+  await deps.db
+    .updateTable('deletion_work')
+    .set({
+      completed_at: sql`clock_timestamp()`,
+      payload: sql`jsonb_build_object(
+      'suppressed',counted.suppressed,'rejected',counted.rejected,'sent',counted.sent)`,
+    })
+    .from(
+      deps.db
+        .selectFrom('booking_notifications')
+        .select([
+          sql<number>`count(*) filter (where outcome = 'suppressed')`.as('suppressed'),
+          sql<number>`count(*) filter (where outcome = 'rejected')`.as('rejected'),
+          sql<number>`count(*) filter (where outcome = 'sent')`.as('sent'),
+        ])
+        .where('booking_id', '=', bookingId)
+        .where('kind', '=', 'cancelled')
+        .as('counted'),
+    )
+    .where('generation', '=', deletionGeneration)
+    .where('kind', '=', 'booking_cancelled')
+    .where('target_id', '=', bookingId)
+    .where('completed_at', 'is', null)
+    .execute()
 }
 
 // --- Queueing (called by the booking services, inside their transactions) ----------------
@@ -265,6 +351,19 @@ export async function enqueueBookingNotifications(
       { bookingId: event.bookingId, requestId: event.requestId, kind: event.type },
       { transaction, singletonKey: `${event.requestId}:${event.type}` },
     )
+    return
+  }
+  if (event.type === 'cancelled' && event.deletionGeneration) {
+    const queued = await queue.enqueue(
+      BOOKING_NOTIFICATION_JOB,
+      {
+        bookingId: event.bookingId,
+        kind: 'cancelled',
+        deletionGeneration: event.deletionGeneration,
+      },
+      { transaction, singletonKey: `${event.bookingId}:cancelled` },
+    )
+    if (!queued) throw new Error('Could not enqueue mandatory booking cancellation')
     return
   }
   await enqueueGroupHostMail(transaction as Db, event.bookingId, now)
@@ -333,13 +432,14 @@ export function bookingNotifier(queue: NotificationQueue) {
  * servers nor in Referer; the web app reads it and calls the API with `X-Manage-Token`.
  */
 export function inviteeManageLinks(publicUrl: string, token: string): ManageLinks {
-  const base = `${new URL(publicUrl).origin}/booking#token=${encodeURIComponent(token)}`
+  const base = `${bookingOrigin(publicUrl, 'manage')}/booking#token=${encodeURIComponent(token)}`
   return { details: base, reschedule: `${base}&action=reschedule`, cancel: `${base}&action=cancel` }
 }
 
 /** The booking ID alone locates the page; the server resolves authorized space access. */
 export function hostBookingUrl(publicUrl: string, bookingId: string): string {
-  return new URL(`/app/bookings/${encodeURIComponent(bookingId)}`, publicUrl).href
+  return new URL(`/app/bookings/${encodeURIComponent(bookingId)}`, bookingOrigin(publicUrl, 'host'))
+    .href
 }
 
 const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest()
@@ -757,6 +857,7 @@ export async function sendOnce(
     conferenceRevision: number | undefined
     calendarReply?: CalendarReplyIssuance | undefined
     protectedCalendar?: boolean | undefined
+    mandatoryCancellation?: boolean | undefined
   },
   withManageLink: boolean,
   message: (manageToken: string | undefined) => MailMessage,
@@ -932,6 +1033,8 @@ export async function sendOnce(
         .select(['organization_id', 'series_occurrence_id'])
         .where('id', '=', key.bookingId)
         .executeTakeFirstOrThrow()
+      if (!key.mandatoryCancellation && (await bookingDispatchBlocked(trx, key.bookingId)))
+        throw new Overtaken()
       const mail = replyMail ?? message(token)
       const sentAt = await sendAndRecordBookingEmail(
         trx,
@@ -1049,10 +1152,12 @@ async function deliverBookingNotification(
     signal,
     conferenceClaim,
     handoff: handoffIntent,
+    privateCancellation = false,
   }: {
     signal?: AbortSignal | undefined
     conferenceClaim?: ConferenceNotificationClaim | undefined
     handoff?: 'source' | 'replacement' | undefined
+    privateCancellation?: boolean
   } = {},
 ): Promise<'completed' | 'skipped'> {
   const clock = deps.now ?? (() => Temporal.Now.instant())
@@ -1135,6 +1240,7 @@ async function deliverBookingNotification(
       data.automaticConference ||
       teams ||
       handoff !== undefined ||
+      privateCancellation ||
       Boolean(protectedOrganizer && args[3]?.attachment),
     // A collective booking's invitee and guests get no host address: their replies go to
     // MAIL_FROM, and the email says so. Single-host and round-robin reply to their host.
@@ -1162,7 +1268,6 @@ async function deliverBookingNotification(
     end: booking.end,
     location: booking.location,
     previous: data.previous,
-    cancelReason: booking.cancelReason,
     payment: payment?.summary,
   }
   // Persist before any SMTP call, with a compare-and-set: concurrent jobs and a changed
@@ -1249,6 +1354,7 @@ async function deliverBookingNotification(
     language: InterfaceLanguage,
     role: 'invitee' | 'host' | 'guest',
     hostId?: string,
+    recipientId?: string,
   ) => {
     if (
       kind === 'reminder' ||
@@ -1258,6 +1364,9 @@ async function deliverBookingNotification(
         (Boolean(booking.groupSlotId) || (modern && data.calendarCopyHosts.has(hostId))))
     )
       return undefined
+    const visibleAttendees = privateCancellation
+      ? attendees.filter((a) => a.id === recipientId)
+      : attendees
     const method = kind === 'cancelled' ? 'CANCEL' : 'REQUEST'
     const location = bookingLocationForRecipient(
       booking.location,
@@ -1310,7 +1419,7 @@ async function deliverBookingNotification(
               role: id === organizer?.id ? ('CHAIR' as const) : ('REQ-PARTICIPANT' as const),
               partstat: 'ACCEPTED' as const,
             })),
-            ...attendees.map(({ name, email }) => ({
+            ...visibleAttendees.map(({ name, email }) => ({
               name,
               email,
               partstat: 'NEEDS-ACTION' as const,
@@ -1320,7 +1429,7 @@ async function deliverBookingNotification(
               people.findIndex((p) => p.email.toLowerCase() === a.email.toLowerCase()) === index,
           )
         : [
-            ...attendees.map(({ name, email }) => ({ name, email })),
+            ...visibleAttendees.map(({ name, email }) => ({ name, email })),
             ...calendarHosts(role)
               .filter((h) => h.id !== organizer?.id)
               .map(({ name, email }) => ({ name, email })),
@@ -1338,6 +1447,7 @@ async function deliverBookingNotification(
         kind,
         {
           ...meeting,
+          cancelReason: inviteeBookingProse(deps.db, booking.cancelReason),
           location: bookingLocationForRecipient(
             meeting.location,
             booking.inviteePhone,
@@ -1363,6 +1473,7 @@ async function deliverBookingNotification(
             bookingLanguage,
             attendee === invitee ? 'invitee' : 'guest',
             hosts.find((h) => h.email.toLowerCase() === attendee.email.toLowerCase())?.id,
+            attendee.id,
           ),
         },
       ),
@@ -1371,7 +1482,7 @@ async function deliverBookingNotification(
   // guests: a guest address that is slow to answer must not hold up the others.
   const recipients = [
     ...hosts
-      .filter(() => !booking.groupSlotId || kind !== 'reminder')
+      .filter(() => !privateCancellation && (!booking.groupSlotId || kind !== 'reminder'))
       .map((host) => ({
         key: `host:${host.id}`,
         email: host.email,
@@ -1383,6 +1494,7 @@ async function deliverBookingNotification(
             kind,
             {
               ...meeting,
+              cancelReason: booking.cancelReason,
               location: bookingLocationForRecipient(
                 meeting.location,
                 booking.inviteePhone,
@@ -1441,6 +1553,8 @@ async function deliverBookingNotification(
           conferenceRevision: data.conferenceRevision,
           calendarReply: r.calendarReply,
           protectedCalendar: protectedOrganizer,
+          mandatoryCancellation:
+            kind === 'cancelled' && (privateCancellation || handoff === 'source'),
         },
         r.withLinks,
         r.message,
@@ -1507,6 +1621,7 @@ export {
   type SignInEmailDeps,
   SignInEmailPayload,
   signInEmailJobs,
+  signInEmailMatches,
 } from './sign-in.ts'
 
 /** Legacy queued jobs and outbox jobs share this gate; no final invitation while unready. */

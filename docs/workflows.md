@@ -26,8 +26,9 @@ pages, and authorized callers can use the direct recovery operations described b
   takes precedence. A reschedule request or its expiry leaves scheduled work alone.
   A committed reschedule recalculates captured timers and retires delayed-created work.
 - Workflow email shares the core SMTP budget. Size the provider for
-  `1.2 × MAIL_MAX_PER_HOUR` at a positive cap. Hourmere Cloud keeps host-written text
-  off and uses the [built-in templates](#email-and-webhook-actions) in every public locale.
+  `1.2 × MAIL_MAX_PER_HOUR` at a positive cap. Hourmere Cloud defaults to
+  [built-in templates](#email-and-webhook-actions) in every public locale.
+  The disabled-by-default custom pilot requires a separate SMTP sender.
 
 中文：工作流支持网页、REST、MCP 和 CLI。未设置或留空 `WORKFLOWS_ENABLED` 时默认启用，
 自托管无需付费。紧急关停时，在所有 Web、worker 和调度进程中设置 `WORKFLOWS_ENABLED=false`，
@@ -35,7 +36,7 @@ pages, and authorized callers can use the direct recovery operations described b
 关闭时应用隐藏相关页面，有权限的调用者仍可直接使用恢复操作。
 改期请求及其到期不会改变现有执行计划。实际改期会用原有版本重新计算定时任务，
 并终止延期的创建通知。工作流邮件与核心邮件共用额度。全局上限大于零时，SMTP 容量按
-`1.2 × MAIL_MAX_PER_HOUR` 估算。Cloud 保持关闭主持人自定义文案，使用内置模板。
+`1.2 × MAIL_MAX_PER_HOUR` 估算。Cloud 默认使用内置模板。自定义邮件试点需要专用发件人。
 
 ### Pause and resume after an upgrade
 
@@ -267,37 +268,81 @@ notification policy and private per-seat data require a separate workflow contra
 all-event scopes skip them explicitly, without changing existing group mail. An event-specific
 scope targeting a group event type is refused at save and preview.
 
-Host-written subject and body text use the same `FOLLOW_UP_HOST_NOTES_ENABLED` policy as
-follow-up notes, for every workflow recipient class. When false, save/update/preview reject
-custom subject/body with `invalid_workflow`; templates permit only built-in localized text
-and safe variables. Dispatch rechecks the switch and falls back to built-in text for an
-existing custom revision when it is off. Hourmere Cloud MUST keep it false and use
-built-in text until host eligibility, recipient consent and complaint controls are
-reviewed and implemented. Self-hosted defaults retain the existing true host-notes default,
-so installations may use custom text when supplied for the recipient's locale and built-in
-text otherwise.
-Self-hosted open-signup operators should set the switch false to use built-ins only.
-The final workflow default flip does not change this independent switch or relax the
-Cloud requirement.
+**Hourmere Cloud.** Keep `FOLLOW_UP_HOST_NOTES_ENABLED=false` on all roles.
+`CLOUD_WORKFLOW_TEMPLATES_ENABLED` defaults to false. Only literal `true` permits
+editing in approved pilot spaces. The organization must have an explicit Pro or Team
+plan and both effective features `workflows` and `mail.templates`. A missing or cleared
+plan cannot grant templates. A restriction or suspension can remove access.
+Custom text requires exactly one recipient class, `booker`. There is no per-booking
+opt-in. Cloud always sends built-in text for immediate creation, cancellation and series.
+Synthetic preview uses inactive examples and sends no test mail.
 
-The internal shared renderer now bounds interpolation, escapes HTML and applies the
-host-text fallback before reading custom content. Save and ordinary updates enforce the
-same switch for bookers, guests and hosts; disabling a stored definition remains possible.
+Use plain text without links, addresses or hidden characters. The subject allows
+120 UTF-8 bytes and no variables. The body allows 2,000 bytes and 20 lines, with
+only `{{booking.start}}` and `{{booking.end}}`. Limits apply before and after
+expansion. Each custom email identifies the booking host and Hourmere and
+includes **Unsubscribe** and **Report abuse**. Either action stops custom mail
+from that organization across bookings, leaving essential notices intact.
+Links expire after 30 days. A user-activated navigation submits once. If the
+browser cannot establish that activation, press the single button on the page.
+
+Delivery checks both verified writers, active approvals, the saved booker and
+assigned hosts. Missing translation, unsafe copy, lost template permission or
+a 24-hour cooldown uses localized built-in copy. The latest account creation,
+space creation, plan change, grant restoration or reinstatement starts the clock.
+For the first seven days the rolling daily limit is five per space and five per
+responsible account across spaces. Afterward it is 40 per space and 20 per
+account. A mailbox can receive two custom messages per 24 hours across all spaces.
+A booking and all its replacements share a lifetime limit of two for one mailbox.
+A block or exhausted limit skips that send permanently. Existing shared limits
+and suppression still apply. Only a proven unsent attempt can retry. A stop
+or block committed before final authorization vetoes even a marked attempt.
+Complaints, reports, excessive bounces or an unhealthy sender can automatically
+suspend custom mail. Essential notices continue. After [operator recovery](cloud-deployment.md#sender-feedback-and-emergency-stops),
+activate a new revision for future bookings. Missed messages stay skipped.
+
+Create (including replay), update, enable and preview check custom text in every language.
+The instance stop and invalid audiences return `invalid_workflow`. Plan restrictions
+return `403 entitlement_denied` with the denied key. Authorized users can still read,
+disable or delete a workflow. To keep a workflow without its custom text, replace the
+email action with one that omits `content`. Ordinary workflow permissions still apply.
+Cloud records the verified author of a custom revision and the actor who explicitly
+enables it. Old revisions inherit no approvals. Save a new revision and explicitly
+enable it for future bookings. See the [host-text safety contract](host-text-safety.md).
+
+**Self-hosted.** The Cloud setting has no effect. Host-written subject and body text
+use the same `FOLLOW_UP_HOST_NOTES_ENABLED` policy as follow-up notes for all recipient
+classes. The default is true. When false, save/update/preview reject custom subject/body
+with `invalid_workflow`. Dispatch rechecks the switch and falls back to built-in text
+for an existing custom revision when it is off. Operators with open signup should set
+the switch to false.
+
+The shared renderer bounds interpolation, escapes HTML and applies the host-text
+fallback before reading custom content.
 Confirmation, cancellation, rescheduling, before-start and after-end each have built-in
 subject and body text in every public locale (`en`, `zh-CN`, `de`, `fr`, `es` and
 `pt-BR`). An unsupported locale uses the English built-in. If a built-in subject or
 body is unavailable in a supported locale, both use
 the next complete built-in in the mail locale fallback chain, ending in English.
 
-中文：内部共享渲染器限制变量展开长度、转义 HTML，并在读取自定义内容前应用主持人文本
-开关。保存和普通更新对预约者、嘉宾及主持人统一执行该策略；仍可停用已有定义。
-预约确认、取消、改期、开始前提醒和结束后跟进均有覆盖所有公开语言的内置邮件主题和正文。
-不支持的语言使用英文内置模板；如果支持的语言缺少主题或正文，则两者一起回退到邮件语言
-回退链中下一个完整的内置模板，最终回退到英文。自托管默认允许使用收件人语言的自定义
-文本，未提供时采用内置模板。Hourmere Cloud 将主持人文本开关设为 false，始终使用内置
-模板。
+中文：Cloud 的所有进程必须设置 `FOLLOW_UP_HOST_NOTES_ENABLED=false`。
+`CLOUD_WORKFLOW_TEMPLATES_ENABLED` 默认关闭。仅当该值为 `true`、空间已获试点批准、
+明确分配了 Pro 或 Team 套餐且同时拥有 `workflows` 和 `mail.templates` 权益时，
+才能保存和预览自定义邮件。收件人只能是预约者，无需逐次预约征得同意。
+即时创建通知、取消通知和系列预约使用内置文案。主题上限 120 字节，不能使用变量；
+正文上限 2,000 字节、20 行，只能使用 `{{booking.start}}` 和 `{{booking.end}}`，禁止链接。
+每封自定义邮件都标明来源，且提供 30 天内有效的退订和举报链接。任一操作都会阻止该组织
+向这个邮箱继续发送自定义文案，不影响必要的预约通知。浏览器无法确认点击时需按一次按钮。
+冷却期为 24 小时，首周每个组织及每个责任账号分别限发 5 封，之后分别为 40 封和 20 封，
+均按滚动 24 小时计算。每个邮箱每天最多 2 封，同一预约含改期仅限一个邮箱、累计最多 2 封。
+投诉、举报、退信超限或发送服务异常可能触发自动停发。必要通知仍会发送。
+运维人员排查并解除停发后，须重新启用新版本，且仅对未来预约生效。已跳过的邮件不会补发。
+已有版本不会继承授权。
+重新保存并明确启用后，系统会分别记录该版本的作者和启用人。仍可按权限查看、禁用或删除工作流，
+也可以移除自定义内容。自托管仍由跟进备注开关控制各类收件人的自定义文案，默认开启。
+内部渲染器限制变量展开长度并转义 HTML。内置模板覆盖所有公开语言，缺少完整翻译时最终回退到英文。
 
-Templates are plain text with a typed allowlist of variables and use the notification
+Self-hosted templates are plain text with a typed allowlist of variables and use the notification
 mail catalogues for the public locales in `packages/core/src/locales.ts`. Administrator
 screens cover English and zh-CN. Use recipient profile locale for hosts and the saved
 booker locale for attendees, following current notification behavior. When custom text
@@ -812,7 +857,8 @@ changed input returns `409 idempotency_key_reused`. The key is scoped to the cur
 organization, actor and Principal credential kind and ID (all sessions of one actor share
 the session scope). A matching replay returns the stored definition without re-validating
 the candidate against current event settings, consuming capacity or emitting another audit
-event. Current authorization and organization-context checks still apply. Creation accepts
+event. Current authorization, organization-context checks and Cloud custom text policy
+still apply. Creation accepts
 `owner`, `idempotencyKey` and the definition fields in one strict object; it rejects a
 caller-supplied `id` or any other unknown field (`invalid_request` at the transport schema;
 `invalid_workflow` for service validation). Foreign owners and
@@ -822,7 +868,8 @@ of the definition fields plus required positive integer `expectedRevision`; iden
 cannot change. Fields supplied in a patch replace that whole field, so `conditions` and
 `actions` replace their arrays. A stale expectation returns `409 workflow_revision_conflict`
 without a write. Content changes append a revision; an enable/disable-only patch retains the
-current content revision and changes only the live definition row. Existing captured revisions,
+current content revision and changes the live definition row. Explicit activation of Cloud
+custom text also records the actor and current safety generations. Existing captured revisions,
 enrollments and execution rows remain untouched, including on re-enable. Enablement checks
 the same limit as creation: up to 5 matching enabled definitions per eligible event type,
 combining all-event and event-specific scopes for the same personal owner or team.
@@ -861,13 +908,13 @@ The response marks the sample `synthetic: true` and reports `matched`, `scope_mi
 or `condition_false`. Email actions render one sample per recipient class, including when
 the example skips, and report the selected template locale and any fallback. Webhook
 actions return their per-match delivery estimate. Email estimates report the selected
-class count and published default mail caps. The only database reads authorize the owner
-and validate the candidate’s event-type and webhook configuration. A successful preview
+class count and published default mail caps. The database reads authorize the owner, check
+effective policy and validate the candidate’s event-type and webhook configuration. A successful preview
 records a [workflow audit event](audit-log.md#workflow-actions) in that transaction.
 
 中文：预览接收明确的 `owner`、候选定义字段和可选的 `example`。示例可替换预约时间、
 收件人名称、语言、时区和条件值。响应包含合成示例的匹配结果、每类收件人的纯文本与转义
-HTML、语言回退和静态额度估计。预览只读取权限及候选定义引用的配置，成功时在同一事务中
+HTML、语言回退和静态额度估计。预览读取权限、当前策略及候选定义引用的配置，成功时在同一事务中
 记录审计事件，仅包含已授权空间和固定的触发类型及原因代码等审计元数据。关闭工作流时，
 三个接口统一返回 `workflows_disabled`，MCP 工具列表隐藏预览。
 
@@ -923,8 +970,10 @@ The web app reads the optional `workflowsEnabled` field from public
 `GET /api/v1/instance` and shows workflow navigation and routes only when it is true.
 The response reflects `WORKFLOWS_ENABLED`, which defaults to true. Clients treat an absent
 field as false.
-The editor uses `followUpHostNotesEnabled` from the same response to decide whether to
-show custom subject and body fields.
+The editor checks `organization.entitlements.features` from `GET /api/v1/me` in the
+current space. It refreshes on space changes and `entitlement_denied`. Missing or
+failed discovery hides custom fields and shows a neutral status. Replacing hidden
+text with built-in text requires explicit confirmation.
 
 ### Preview the same candidate over REST, MCP or CLI
 
@@ -989,9 +1038,10 @@ Choose all event types in the current space or a single eligible event type. Set
 booking change or timing that triggers it, and add conditions that must all match.
 Choose email recipients or select an existing webhook endpoint in the same space.
 
-Where the instance allows host-written text, add a subject and body for each language
-you want to customize. Other languages use the built-in message. Preview uses a
-synthetic booking to show the rendered email, why the example would be skipped, and
+Where the space allows custom text, add a subject and body for each language you
+want to customize. In Cloud, select only **Booker** or remove all translations.
+Other languages use the built-in message. Cloud rechecks delivery eligibility for every message.
+Preview uses a synthetic booking to show the rendered email, why the example would be skipped, and
 when it uses a fallback template. Change the preview language or event type to check
 another example. Preview leaves the saved workflow as it was.
 New workflows start disabled. If another edit changes the saved revision, review the
@@ -1001,7 +1051,8 @@ current version before trying to save again.
 全部活动类型或一个符合条件的活动类型，再设置触发工作流的预约变更或时间，以及必须同时满足的
 条件。最后选择邮件收件人，或选择当前空间中已有的 webhook 端点。
 
-实例允许主持人自定义文案时，可为需要自定义的语言分别填写邮件主题和正文。其他语言使用内置文案。
+当前空间允许自定义文案时，可为各语言分别填写邮件主题和正文。Cloud 上请选择预约者作为唯一收件人，
+或移除全部译文。Cloud 每次投递前都会重新检查发送条件。
 预览使用合成预约展示邮件内容、示例被跳过的原因，以及何时使用备用模板。可切换预览语言或活动类型来检查
 其他示例。预览只展示结果，不会保存更改。
 新建的工作流默认禁用。如果其他编辑已更新版本，请先核对最新版本再尝试保存。
@@ -1108,9 +1159,8 @@ become terminally skipped as `instance_disabled` only when they are claimed whil
 runs are not eagerly swept. Runs that were not claimed while off remain eligible within their
 delivery windows after re-enabling. Disabling one definition is lazy in the same way, with
 `workflow_disabled`. Existing reminders continue. An environment copied from the opt-in
-release, or a Compose install with the empty forward, uses the enabled default. Cloud and
-self-hosting have an identical workflow feature set without paid gating. Hourmere Cloud
-runs the independent host-text switch off, as described above.
+release, or a Compose install with the empty forward, uses the enabled default. Cloud also checks
+[organization entitlements](entitlements.md). Self-hosted installations have no plan gate.
 
 中文：`GET /api/v1/instance` 的 `workflowsEnabled` 反映运营开关。`WORKFLOWS_ENABLED`
 只接受 `true`、`false` 和空值，未设置或留空时默认启用，其他值会导致启动失败。
@@ -1130,7 +1180,8 @@ chains, attendance inference, historical bulk execution, manual resend, retroact
 edits, automatic legacy conversion, triggers on reschedule requests or attendee no-show
 changes, and workflow triggers in Zapier, n8n or Make. Delayed-created
 messages are retired on reschedule, unlike the cited Cal.com example.
-Custom subject/body text is unavailable while host notes are disabled. SMTP can lose an
+Cloud delivery of custom subjects and bodies is off by default and restricted to
+[approved pilot spaces](cloud-deployment.md#workflow-template-editor). SMTP can lose an
 ambiguous message under the chosen at-most-once potentially accepted attempt policy; webhook
 receivers must deduplicate. An SMTP outage longer than 60 minutes expires pending workflow
 email whose delivery window closes during the outage, while core mail retries for about

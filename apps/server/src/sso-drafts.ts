@@ -1,6 +1,7 @@
 import { type Principal, teamRoles } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
 import { auditActor, writeSsoAuditEvent } from '@hourmere/db/audit'
+import { admission } from '@hourmere/db/entitlements'
 import type { SsoRequest, sendSsoRequest } from '@hourmere/outbound/sso'
 import { DomainError } from '@hourmere/scheduling'
 import { HTTPException } from 'hono/http-exception'
@@ -248,6 +249,11 @@ export async function createSsoProvider(
           throw invalid()
         }
         await checkDomains(db, p.organization.id, parsed.domainIds)
+        await admission(
+          db,
+          p.organization.id,
+          parsed.protocol === 'saml' ? 'identity.saml' : 'identity.oidc',
+        )
       },
       ...(protocol === 'saml' && {
         prepare: async () => {
@@ -420,6 +426,12 @@ export async function activateSsoProvider(
           for (const { name } of linked) await lockSsoDomain(db, name)
         }
         await checkActivation(db, deps.capabilities, row, input.enabled, testStatus)
+        if (input.enabled && !row.enabled)
+          await admission(
+            db,
+            organizationId,
+            row.protocol === 'saml' ? 'identity.saml' : 'identity.oidc',
+          )
         target = { row, testStatus }
       },
       mutate: async (db) => {
@@ -492,6 +504,11 @@ export async function updateSsoProvider(
         )
           throw invalid()
         await checkDomains(db, p.organization.id, value.domainIds)
+        await admission(
+          db,
+          p.organization.id,
+          row.protocol === 'saml' ? 'identity.saml' : 'identity.oidc',
+        )
         old = row
         saml = value.saml
       },

@@ -179,20 +179,27 @@ describe.each(['en', 'zh-CN'] as const)('time field feedback in %s', (language) 
       expect(input.value).toBe('not a number')
       expect(input.getAttribute('aria-invalid')).toBe('true')
       expect(screen.getByTestId('stored').textContent).toBe('invalid')
-      expect(document.getElementById('minimumNoticeMinutes-hint')?.textContent).not.toMatch(
-        /Current value|当前值|NaN/,
-      )
+      expect(document.getElementById('minimumNoticeMinutes-hint')).toBeNull()
+      expect(document.getElementById('minimumNoticeMinutes-error')?.textContent).not.toMatch(/NaN/)
     }
   })
 
-  it('labels the current draft and joins Chinese sentences without half-width spaces', () => {
+  it('names the range only while the value is outside it', () => {
     chooseLanguage(language)
     render(<Harness field="bookingWindowDays" initial="30" />)
     const input = document.getElementById('bookingWindowDays') as HTMLInputElement
     fireEvent.change(input, { target: { value: '60' } })
-    const hint = document.getElementById('bookingWindowDays-hint')?.textContent
-    expect(hint).toContain(language === 'en' ? 'Current value: 60 days.' : '当前值：60 天。')
-    expect(hint).not.toMatch(/Stored value|存储值|。 /)
-    if (language === 'en') expect(hint).toContain('Enter 1–3650 days, in whole days.')
+    const hint = document.getElementById('bookingWindowDays-hint')
+    expect(hint?.textContent).toBe(language === 'en' ? 'Leave empty for no limit.' : '留空不限。')
+    expect(document.getElementById('bookingWindowDays-error')).toBeNull()
+    fireEvent.change(input, { target: { value: '3651' } })
+    expect(document.getElementById('bookingWindowDays-error')?.textContent).toContain(
+      language === 'en'
+        ? 'Enter 1–3650 days, in whole days.'
+        : '请输入 1–3650 天，且必须为整数天。',
+    )
+    expect(input.getAttribute('aria-describedby')).toBe(
+      'bookingWindowDays-hint bookingWindowDays-error',
+    )
   })
 })

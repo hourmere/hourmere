@@ -32,6 +32,7 @@ import { createApp } from './app.ts'
 import { bookingTools } from './mcp/bookings.ts'
 import { mcpEndpoint } from './mcp/endpoint.ts'
 import { whoamiTool } from './mcp/whoami.ts'
+import { notificationTestWorker } from './notification-test-worker.ts'
 import type { RateLimit } from './rate-limit.ts'
 import { bookingRoutes } from './routes/bookings.ts'
 import { publicRoutes } from './routes/public.ts'
@@ -110,9 +111,9 @@ describe.skipIf(!serverUrl)('booking notifications over REST and MCP', () => {
   const logs: string[] = []
   let consoleSpies: MockInstance[] = []
 
-  const job = () =>
+  const job = (worker = { db }) =>
     bookingNotificationJob({
-      db,
+      ...worker,
       mailer,
       secret: 'synthetic-notification-secret',
       publicUrl: PUBLIC_URL,
@@ -283,13 +284,13 @@ describe.skipIf(!serverUrl)('booking notifications over REST and MCP', () => {
    */
   async function drain(
     which: (p: { bookingId: string; kind: string }) => boolean = (p) => p.kind !== 'reminder',
+    handler = job().handler,
   ): Promise<MailMessage[]> {
     const before = sent.length
     const { rows } = await testDb.pool.query<{ id: string; data: unknown }>(
       'SELECT id, data FROM pgboss.job WHERE name = $1 ORDER BY created_on, id',
       [BOOKING_NOTIFICATION_JOB],
     )
-    const handler = job().handler
     for (const row of rows) {
       const payload = BookingNotificationPayload.parse(row.data)
       if (handled.has(row.id) || !which(payload)) continue
@@ -633,6 +634,77 @@ describe.skipIf(!serverUrl)('booking notifications over REST and MCP', () => {
     })
     expect(await drain((p) => p.bookingId === original.id && p.kind === 'reminder')).toEqual([])
   })
+
+  it.each(['cloud', 'self-hosted'])(
+    'applies the %s mail policy to queued replacement requests and host cancellations',
+    async (deployment) => {
+      const start = '2026-11-02T14:00:00.000Z'
+      const guest = 'guest@example.com'
+      const created = await book(start, { guests: [{ name: 'Guest', email: guest }] })
+      expect(created.status).toBe(201)
+      const { booking } = created.body as unknown as Booked
+      await drain((p) => p.bookingId === booking.id && p.kind === 'confirmed')
+      const headers = { authorization: `Bearer ${hostKey}` }
+      const note = 'Private replacement instructions'
+      const reason = 'Private cancellation explanation'
+      for (const text of ['Obsolete instructions', note]) {
+        const request = await rest('POST', `/api/v1/bookings/${booking.id}/request-reschedule`, {
+          headers,
+          body: { idempotencyKey: crypto.randomUUID(), note: text },
+        })
+        expect(request).toMatchObject({
+          status: 200,
+          body: { status: 'confirmed', start, pendingReschedule: { note: text } },
+        })
+      }
+      const handler = job(notificationTestWorker(testDb, deployment)).handler
+      const requests = await drain(
+        (p) => p.bookingId === booking.id && p.kind === 'reschedule_requested',
+        handler,
+      )
+      expect(requests.map((m) => m.to)).toEqual(['ada@example.com'])
+      const [request] = requests
+      for (const body of [request?.text, request?.html]) {
+        expect(body).toContain('Intro call')
+        expect(body).toContain('11:00 PM')
+        expect(body).toContain('action=reschedule')
+        expect(body).toContain('action=cancel')
+        expect(body).not.toContain('Obsolete instructions')
+        expect.soft(body?.includes(note)).toBe(deployment === 'self-hosted')
+      }
+      const [token] = tokensIn(request)
+      expect(await manage(token as string)).toMatchObject({
+        status: 200,
+        body: { status: 'confirmed', start, pendingReschedule: { note } },
+      })
+      const cancelled = await rest('POST', `/api/v1/bookings/${booking.id}/cancel`, {
+        headers,
+        body: { reason },
+      })
+      expect(cancelled).toMatchObject({
+        status: 200,
+        body: { status: 'cancelled', cancelReason: reason },
+      })
+      const cancellations = await drain(
+        (p) => p.bookingId === booking.id && p.kind === 'cancelled',
+        handler,
+      )
+      expect(cancellations.map((m) => m.to)).toEqual([hostEmail, 'ada@example.com', guest])
+      for (const message of cancellations) {
+        for (const body of [message.text, message.html]) {
+          expect(body).toContain('has been cancelled.')
+          expect
+            .soft(body?.includes(reason))
+            .toBe(deployment === 'self-hosted' || message.to === hostEmail)
+        }
+        expect(invitation(message)).toMatchObject({
+          method: 'CANCEL',
+          uid: `${booking.id}@hourmere`,
+          sequence: 1,
+        })
+      }
+    },
+  )
 
   it('emails both sides when the host cancels, over REST and MCP', async () => {
     const asHost = { authorization: `Bearer ${hostKey}` }

@@ -1,8 +1,13 @@
 import { isPublicTeamSlug } from '@hourmere/core/reserved'
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { api, type Schemas, unwrap } from '../../api/client.ts'
-import { errorMessage, isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
+import {
+  errorMessage,
+  isEntitlementDenied,
+  isOrganizationContextChanged,
+  RequestError,
+} from '../../api/errors.ts'
 import {
   type EventType,
   isNotFound,
@@ -17,6 +22,7 @@ import { PageHeader } from '../../components/PageHeader.tsx'
 import { PageSkeleton } from '../../components/PageSkeleton.tsx'
 import { StickyFormActions } from '../../components/StickyFormActions.tsx'
 import { UserContentMessage } from '../../components/UserContent.tsx'
+import { EntitlementHint, useEntitlementDenied } from '../../EntitlementHint.tsx'
 import { flash, useFlash } from '../../flash.ts'
 import { useLoad, useMounted, usePageTitle } from '../../hooks.ts'
 import { formatMinutes } from '../../i18n/duration.ts'
@@ -26,8 +32,8 @@ import { EVENT_TYPE, RULES } from '../../limits.ts'
 import {
   eventTypePath,
   PATHS,
-  publicPageUrl,
-  publicTeamPageUrl,
+  publicPagePath,
+  publicTeamEventPath,
   TEAM_LINK_SLUG_HINT,
 } from '../../paths.ts'
 import { randomHex } from '../../random.ts'
@@ -35,6 +41,7 @@ import { type Me, useMe, useSession } from '../../session.tsx'
 import { useTeamManagementAccess } from '../../team-management.tsx'
 import { teamPageAllows } from '../../team-page-permissions.ts'
 import { useUnsavedChanges } from '../../unsaved-changes.tsx'
+import { useBookingLinkConfig } from '../booking-links.ts'
 import { MissingRecord } from '../NotFound.tsx'
 import { ConfigurationChecks } from './ConfigurationChecks.tsx'
 import { DurationsEditor } from './DurationsEditor.tsx'
@@ -53,6 +60,7 @@ import {
   hasAutomaticLocation,
   LOCATION_KINDS,
   type LocationKind,
+  needsMicrosoftCalendar,
   orderedLocations,
   paidDraftSupported,
   serverErrors,
@@ -135,6 +143,11 @@ export function EventTypeEditorPage() {
 
 function EventTypeEditor({ id }: { id: string | undefined }) {
   const { t, ui } = useI18n()
+  const message = useFlash()
+  const activationError =
+    message && typeof message === 'object' && 'key' in message && message.key === activationFailure
+      ? message
+      : null
   const { organization, teamManagementPermissions } = useMe()
   const usesEffective = teamManagementPermissions !== undefined
 
@@ -198,6 +211,15 @@ function EventTypeEditor({ id }: { id: string | undefined }) {
   usePageTitle(id === undefined ? 'New event type' : 'Edit event type')
 
   if (state.status === 'loading') return <PageSkeleton />
+  if (activationError && (state.status === 'error' || state.data === 'missing')) {
+    return (
+      <>
+        <PageHeader title={t('Edit event type')} />
+        <ActivationNotice message={activationError} showReload />
+        <Link to={PATHS.eventTypes}>{t('Back to event types')}</Link>
+      </>
+    )
+  }
   if (state.status === 'error') {
     return (
       <>
@@ -222,10 +244,51 @@ function EventTypeEditor({ id }: { id: string | undefined }) {
       />
     )
   }
-  return <EventTypeForm {...state.data} />
+  return (
+    <EventTypeForm
+      {...state.data}
+      message={activationError ? null : message}
+      activationError={activationError}
+    />
+  )
+}
+
+const activationFailure = 'Event type saved. Could not activate round robin. {0}'
+
+function ActivationNotice({ message, showReload }: { message: UiText; showReload?: boolean }) {
+  const { t, uiText } = useI18n()
+  const { confirmReload } = useSession()
+  const alert = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    alert.current?.focus()
+  }, [])
+  return (
+    <div className="alert alert-error" role="alert">
+      <p tabIndex={-1} ref={alert}>
+        {uiText(message)}
+      </p>
+      {showReload && (
+        <button type="button" className="button button-small" onClick={confirmReload}>
+          {t('Reload')}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function activationReason(error: unknown): UiText {
+  if (error instanceof RequestError) {
+    if (error.code === 'invalid_hosts')
+      return msg('Choose one to eight current team members with verified email addresses.')
+    if (error.code === 'invalid_schedule_id')
+      return msg('Every host must use their default availability for round robin.')
+  }
+  return errorMessage(error)
 }
 
 function EventTypeForm({
+  message,
+  activationError,
   defaultLocation,
   eventType,
   schedules,
@@ -237,7 +300,7 @@ function EventTypeForm({
   followUpHostNotesEnabled,
   paymentAvailability,
   recurringBookingsEnabled,
-}: Loaded) {
+}: Loaded & { message: UiText | null; activationError: UiText | null }) {
   const { t, text, ui, uiText, locale: displayLocale } = useI18n()
   const noScheduleHint = t('You have no schedule yet, so no times are offered. {0}.').split('{0}')
   const scheduleHint = t('The weekly hours times are offered in. {0}').split('{0}')
@@ -263,6 +326,9 @@ function EventTypeForm({
   const canChangeHostSettings = can('event_types.assign_hosts', fixedCanAssignHosts)
   const canListCandidates = can('event_types.list_host_candidates', fixedCanAssignHosts)
   const showHostPicker = canChangeHostSettings || canListCandidates
+  const roundRobinDenied = useEntitlementDenied(['team.roundRobin'])
+  const groupDenied = useEntitlementDenied(['booking.group'])
+  const meetDenied = useEntitlementDenied(['meetings.googleMeet'])
   const canActivateRoundRobin = can('event_types.activate_round_robin', fixedCanAssignHosts)
   const canEditNotifications = can('event_notifications.update')
   const canEditRedirect = can('event_types.update_success_redirect')
@@ -273,7 +339,6 @@ function EventTypeForm({
     canEditNotifications ||
     canEditRedirect ||
     canEditWaitlist
-  const BasicsSection = canEditDetails ? 'section' : 'fieldset'
   const TimingFields = canEditDetails ? 'div' : 'fieldset'
   const canReadTeamReadiness = teamPageAllows(me, 'readiness.read_team', fixedCanAssignHosts)
   const teamRoleUnresolved = !usesEffective && !showHostPicker && access.status !== 'ready'
@@ -285,7 +350,6 @@ function EventTypeForm({
   const { confirmReload } = useSession()
   const [contextChanged, setContextChanged] = useState(false)
   const navigate = useNavigate()
-  const message = useFlash()
   const [shareFocusVersion, setShareFocusVersion] = useState(message ? 1 : 0)
   const [saved, setSaved] = useState<EventType | null>(eventType)
   const knownHosts = canListCandidates
@@ -306,6 +370,14 @@ function EventTypeForm({
         },
   )
   const [draft, setDraft] = useState(baseline)
+  const [activateOnCreate, setActivateOnCreate] = useState(true)
+  const offerActivation =
+    !saved &&
+    !me.organization.personal &&
+    draft.schedulingType === 'round_robin' &&
+    canChangeHostSettings &&
+    canActivateRoundRobin &&
+    !roundRobinDenied
   const savedPaymentUnsupported =
     saved?.paymentAvailability === 'unsupported_event' &&
     paidDraftSupported(baseline, me.organization.personal)
@@ -354,6 +426,16 @@ function EventTypeForm({
   const [status, setStatus] = useState<UiText>(message ?? '')
   const statusRef = useRef<HTMLParagraphElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
+  const { hash } = useLocation()
+  useEffect(() => {
+    if (!hash) return
+    const field = document.getElementById(hash.slice(1))
+    if (field && formRef.current?.contains(field)) {
+      revealSetting(field)
+      field.focus()
+      field.scrollIntoView?.({ block: 'center' })
+    }
+  }, [hash])
   const focusedAttempt = useRef(0)
   // Fields stay mounted in disclosures, so opening a group cannot reset its values.
   // Run after ErrorSummary's effect: a hidden invalid field takes focus once revealed.
@@ -365,11 +447,7 @@ function EventTypeForm({
     for (const id of Object.keys(errors)) {
       const field = document.getElementById(id) ?? document.getElementById(`${id}-error`)
       if (!field || !formRef.current?.contains(field)) continue
-      const group = field.closest('details')
-      if (group && !group.open) {
-        group.open = true
-        hiddenField ??= field
-      }
+      if (revealSetting(field)) hiddenField ??= field
     }
     if (hiddenField) hiddenField.focus()
   }, [attempt, errors])
@@ -434,6 +512,14 @@ function EventTypeForm({
       })
     }
     setStatus('')
+  }
+
+  function activatePool(id: string) {
+    return api.POST('/api/v1/event-types/{id}/round-robin/activate', {
+      params: { path: { id } },
+      body: {},
+      headers,
+    })
   }
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -529,10 +615,19 @@ function EventTypeForm({
         }
         // Left meanwhile: don't pull the person away from the page they are on now.
         if (!mounted.current) return
+        let notice = msg('Created “{0}”.', { '0': created.title })
+        if (offerActivation && activateOnCreate && created.schedulingType === 'round_robin') {
+          setStatus('Activating…')
+          try {
+            await unwrap(activatePool(created.id))
+          } catch (error) {
+            // Creation already committed. A retry belongs on the saved pool, never on create.
+            notice = msg(activationFailure, { '0': activationReason(error) })
+          }
+          if (!mounted.current) return
+        }
         setBaseline(draft)
-        navigate(eventTypePath(created.id), {
-          state: flash(msg('Created “{0}”.', { '0': created.title })),
-        })
+        navigate(eventTypePath(created.id), { state: flash(notice) })
         return
       }
     } catch (err) {
@@ -540,7 +635,10 @@ function EventTypeForm({
       setStatus('')
       const changed = isOrganizationContextChanged(err)
       if (changed) setContextChanged(true)
-      const mapped = changed ? { fields: {}, message: errorMessage(err) } : serverErrors(err, draft)
+      const mapped =
+        changed || isEntitlementDenied(err)
+          ? { fields: {}, message: errorMessage(err) }
+          : serverErrors(err, draft)
       setErrors(mapped.fields)
       setFormError(
         Object.keys(mapped.fields).length > 0
@@ -575,11 +673,7 @@ function EventTypeForm({
     try {
       const updated = await unwrap(
         action === 'activate'
-          ? api.POST('/api/v1/event-types/{id}/round-robin/activate', {
-              params: { path: { id: saved.id } },
-              body: {},
-              headers,
-            })
+          ? activatePool(saved.id)
           : api.PATCH('/api/v1/event-types/{id}', {
               params: { path: { id: saved.id } },
               body: { schedulingType: 'round_robin', hosts: saved.hosts, scheduleId: null },
@@ -622,6 +716,7 @@ function EventTypeForm({
     navigate(PATHS.eventTypes, { state: flash(msg('Deleted “{0}”.', { '0': saved.title })) })
   }
 
+  const { main } = useBookingLinkConfig()
   const previewItem = shareReadiness.status === 'ready' ? shareReadiness.item : undefined
   const previewReasons = previewItem && 'reasonCodes' in previewItem ? previewItem.reasonCodes : []
   const slugPreview = bookingLinkPreview(
@@ -630,13 +725,14 @@ function EventTypeForm({
     draft.slug.trim(),
     draft.schedulingType,
     draft.hostUserIds.length,
-    saved?.roundRobinActive === true && previewItem?.activation !== 'inactive',
+    (offerActivation && activateOnCreate) ||
+      (saved?.roundRobinActive === true && previewItem?.activation !== 'inactive'),
     draft.isActive && (saved?.isActive ?? true) && previewItem?.enablement !== 'disabled',
     saved !== null &&
       shareReadiness.status === 'ready' &&
       teamReadinessBlocksSharing(shareReadiness.item),
   )
-  const previewUrl = slugPreview.startsWith(`${window.location.origin}/`) ? slugPreview : null
+  const previewUrl = slugPreview.startsWith('/') ? main + slugPreview : null
   const previewPath = previewUrl ? new URL(previewUrl).pathname : ''
   const previewReadinessMessage: MessageKey | null =
     !me.organization.personal &&
@@ -666,13 +762,24 @@ function EventTypeForm({
   const changed = (...fields: (keyof EventTypeDraft)[]) =>
     editing &&
     fields.some((field) => JSON.stringify(baseline[field]) !== JSON.stringify(defaults[field]))
-  const duration = parseWhole(draft.durationMinutes)
+  const customSections = customSettingsCount(draft, defaults, showRecurrence)
   const suggestedSlug = slugSuffix
     ? `${(slugify(draft.slug) || 'event').slice(0, EVENT_TYPE.slugMaxLength - slugSuffix.length - 1).replace(/-+$/, '')}-${slugSuffix}`
     : null
 
   const settings = (
-    <>
+    <div
+      onClickCapture={(event) => {
+        const link = (event.target as HTMLElement).closest('a[href^="#"]')
+        const id = link?.getAttribute('href')?.slice(1)
+        if (!id) return
+        const field = document.getElementById(id) ?? document.getElementById(`${id}-error`)
+        if (field) revealSetting(field)
+      }}
+    >
+      {activationError && shareFocusVersion === 0 && !saved?.roundRobinActive && (
+        <ActivationNotice message={activationError} />
+      )}
       {saved && (
         <SavedEventShare
           event={saved}
@@ -680,25 +787,13 @@ function EventTypeForm({
           profile={profile}
           schedules={schedules}
           disabled={contextChanged}
+          unsavedChanges={dirty}
           focusVersion={shareFocusVersion}
           readiness={shareReadiness}
           retryReadiness={retryReadiness}
         />
       )}
-      <form
-        className="editor"
-        ref={formRef}
-        onSubmit={submit}
-        noValidate
-        onClickCapture={(event) => {
-          const link = (event.target as HTMLElement).closest('a[href^="#"]')
-          const id = link?.getAttribute('href')?.slice(1)
-          if (!id) return
-          const field = document.getElementById(id) ?? document.getElementById(`${id}-error`)
-          const group = field?.closest('details')
-          if (group) group.open = true
-        }}
-      >
+      <form className="editor" ref={formRef} onSubmit={submit} noValidate>
         <ErrorSummary
           errors={errors}
           labels={fieldLabels(draft)}
@@ -739,11 +834,6 @@ function EventTypeForm({
               </>
             ) : (
               <>
-                <p>
-                  {t(
-                    'These checks describe your saved event type. Available times are confirmed when someone books.',
-                  )}
-                </p>
                 <ConfigurationChecks
                   event={saved}
                   item={readiness.status === 'ready' ? readiness.item : undefined}
@@ -757,181 +847,243 @@ function EventTypeForm({
         )}
 
         <fieldset className="form-fieldset" disabled={saving} role="presentation">
-          <BasicsSection
-            className="panel"
-            aria-labelledby="basics-heading"
-            disabled={!canEditDetails || undefined}
-          >
+          <section className="panel event-basics" aria-labelledby="basics-heading">
             <h2 id="basics-heading">{t('Basics')}</h2>
             <p className="event-settings-summary" title={summaryText(summaries.basics)}>
               {summaryContent(summaries.basics)}
             </p>
-            <div className="stack">
-              <Field
-                id="title"
-                label={t('Title')}
-                error={errors.title}
-                hint={text('For example “Intro call”.')}
-              >
-                {(props) => (
-                  <input
-                    {...props}
-                    dir="auto"
-                    value={draft.title}
-                    autoComplete="off"
-                    onChange={(e) => {
-                      const value = e.target.value
-                      invalidateReadiness()
-                      setDraft((d) => ({
-                        ...d,
-                        title: value,
-                        ...(!slugTouched && {
-                          slug: suggestedBookingSlug(value, d.durationMinutes),
-                        }),
-                      }))
-                      setStatus('')
-                    }}
-                  />
-                )}
-              </Field>
-              <Field
-                id="slug"
-                label={t('Booking link')}
-                error={errors.slug}
-                hint={t('Lowercase letters, digits and hyphens. You can change this link.')}
-              >
-                {(props) => (
-                  <input
-                    {...props}
-                    aria-describedby={`${props['aria-describedby']} booking-link-status`}
-                    className="mono"
-                    value={draft.slug}
-                    autoComplete="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    onChange={(e) => {
-                      setSlugTouched(true)
-                      set('slug', e.target.value)
-                    }}
-                  />
-                )}
-              </Field>
-              <div id="booking-link-status" className="hint">
-                {previewUrl ? (
-                  <span className="booking-link">
-                    <span className="mono preview booking-link-path" title={previewUrl}>
-                      <span className="booking-link-handle">
-                        {previewPath.slice(0, previewPath.lastIndexOf('/'))}
-                      </span>
-                      <span className="booking-link-slug">
-                        {previewPath.slice(previewPath.lastIndexOf('/'))}
-                      </span>
-                    </span>
-                    {(dirty || !saved) && (
-                      <span>{t('Save your changes before sharing this address.')}</span>
-                    )}
-                  </span>
-                ) : (
-                  <span>{ui(slugPreview)}</span>
-                )}
-                {previewReadinessMessage && (
-                  <p>
-                    {t(previewReadinessMessage)}{' '}
-                    <a href="#saved-readiness-heading">{t('Review saved event checks')}</a>
-                  </p>
-                )}
-              </div>
-              <fieldset className="duration-presets">
-                <legend>{t('Default duration presets')}</legend>
-                {[15, 30, 45, 60].map((minutes) => (
-                  <button
-                    key={minutes}
-                    type="button"
-                    className="button button-small"
-                    aria-pressed={Number(draft.durationMinutes) === minutes}
-                    disabled={
-                      draft.allowedDurationsMinutes.length >= EVENT_TYPE.maxAllowedDurations &&
-                      !draft.allowedDurationsMinutes.includes(minutes)
-                    }
-                    onClick={() => {
-                      set('durationMinutes', String(minutes))
-                      if (draft.allowedDurationsMinutes.length <= 1)
-                        set('allowedDurationsMinutes', [minutes])
-                      else if (!draft.allowedDurationsMinutes.includes(minutes))
-                        set(
-                          'allowedDurationsMinutes',
-                          [...draft.allowedDurationsMinutes, minutes].sort((a, b) => a - b),
-                        )
-                    }}
-                  >
-                    {t('{minutes} minutes', { minutes })}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="button button-small"
-                  onClick={() => {
-                    const inputId =
-                      draft.allowedDurationsMinutes.length > 1
-                        ? 'duration-to-add'
-                        : 'durationMinutes'
-                    const input = document.getElementById(inputId)
-                    const details = input?.closest('details')
-                    if (details) details.open = true
-                    input?.focus()
-                  }}
+            <ReadOnlyFields disabled={!canEditDetails}>
+              <div className="stack">
+                <Field
+                  id="title"
+                  label={t('Title')}
+                  error={errors.title}
+                  hint={text('For example “Intro call”.')}
                 >
-                  {t('Custom duration')}
-                </button>
-              </fieldset>
-              {draft.allowedDurationsMinutes.length >= EVENT_TYPE.maxAllowedDurations && (
-                <p className="hint">
-                  {t(
-                    'All 12 lengths are in use. Remove a length in Additional durations before adding another.',
-                  )}
-                </p>
-              )}
-              <Field
-                id="durationMinutes"
-                label={t('Duration (minutes)')}
-                error={errors.durationMinutes}
-              >
-                {(props) =>
-                  draft.allowedDurationsMinutes.length > 1 ? (
-                    <select
-                      {...props}
-                      value={draft.durationMinutes}
-                      onChange={(event) => set('durationMinutes', event.target.value)}
-                    >
-                      {draft.allowedDurationsMinutes.map((minutes) => (
-                        <option key={minutes} value={minutes}>
-                          {formatMinutes(minutes, displayLocale)}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
+                  {(props) => (
                     <input
                       {...props}
-                      inputMode="numeric"
-                      value={draft.durationMinutes}
-                      onChange={(event) => {
-                        set('durationMinutes', event.target.value)
-                        const minutes = parseWhole(event.target.value)
-                        if (
-                          minutes !== null &&
-                          Number.isInteger(minutes) &&
-                          minutes >= RULES.durationMinutes.min &&
-                          minutes <= RULES.durationMinutes.max
-                        )
-                          set('allowedDurationsMinutes', [minutes])
+                      dir="auto"
+                      value={draft.title}
+                      autoComplete="off"
+                      onChange={(e) => {
+                        const value = e.target.value
+                        invalidateReadiness()
+                        setDraft((d) => ({
+                          ...d,
+                          title: value,
+                          ...(!slugTouched && {
+                            slug: suggestedBookingSlug(value, d.durationMinutes),
+                          }),
+                        }))
+                        setStatus('')
                       }}
                     />
-                  )
-                }
-              </Field>
-              <LocationFields draft={draft} errors={errors} set={set} teamsIssue={teamsIssue} />
-            </div>
-          </BasicsSection>
+                  )}
+                </Field>
+                <Field
+                  id="slug"
+                  label={t('Booking link')}
+                  error={errors.slug}
+                  hint={t('Use only lowercase letters, digits and hyphens.')}
+                >
+                  {(props) => (
+                    <input
+                      {...props}
+                      aria-describedby={`${props['aria-describedby']} booking-link-status`}
+                      className="mono"
+                      value={draft.slug}
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      onChange={(e) => {
+                        setSlugTouched(true)
+                        set('slug', e.target.value)
+                      }}
+                    />
+                  )}
+                </Field>
+                <div id="booking-link-status" className="hint">
+                  {previewUrl ? (
+                    <span className="booking-link">
+                      <span className="mono preview booking-link-path" title={previewUrl}>
+                        <span className="booking-link-handle">
+                          {previewPath.slice(0, previewPath.lastIndexOf('/'))}
+                        </span>
+                        <span className="booking-link-slug">
+                          {previewPath.slice(previewPath.lastIndexOf('/'))}
+                        </span>
+                      </span>
+                    </span>
+                  ) : (
+                    <span>{ui(slugPreview)}</span>
+                  )}
+                  {previewReadinessMessage && (
+                    <p>
+                      {t(previewReadinessMessage)}{' '}
+                      <a href="#saved-readiness-heading">{t('Review saved event checks')}</a>
+                    </p>
+                  )}
+                </div>
+                <fieldset className="duration-presets">
+                  <legend>{t('Default duration presets')}</legend>
+                  {[15, 30, 45, 60].map((minutes) => (
+                    <button
+                      key={minutes}
+                      type="button"
+                      className="button button-small"
+                      aria-pressed={Number(draft.durationMinutes) === minutes}
+                      disabled={
+                        draft.allowedDurationsMinutes.length >= EVENT_TYPE.maxAllowedDurations &&
+                        !draft.allowedDurationsMinutes.includes(minutes)
+                      }
+                      onClick={() => {
+                        set('durationMinutes', String(minutes))
+                        if (draft.allowedDurationsMinutes.length <= 1)
+                          set('allowedDurationsMinutes', [minutes])
+                        else if (!draft.allowedDurationsMinutes.includes(minutes))
+                          set(
+                            'allowedDurationsMinutes',
+                            [...draft.allowedDurationsMinutes, minutes].sort((a, b) => a - b),
+                          )
+                      }}
+                    >
+                      {t('{minutes} minutes', { minutes })}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="button button-small"
+                    onClick={() => {
+                      const inputId =
+                        draft.allowedDurationsMinutes.length > 1
+                          ? 'duration-to-add'
+                          : 'durationMinutes'
+                      const input = document.getElementById(inputId)
+                      if (input) {
+                        revealSetting(input)
+                        input.focus()
+                      }
+                    }}
+                  >
+                    {t('Custom duration')}
+                  </button>
+                </fieldset>
+                {draft.allowedDurationsMinutes.length >= EVENT_TYPE.maxAllowedDurations && (
+                  <p className="hint">
+                    {t(
+                      'All 12 lengths are in use. Remove a length in Additional durations before adding another.',
+                    )}
+                  </p>
+                )}
+                <Field
+                  id="durationMinutes"
+                  label={t('Duration (minutes)')}
+                  error={errors.durationMinutes}
+                >
+                  {(props) =>
+                    draft.allowedDurationsMinutes.length > 1 ? (
+                      <select
+                        {...props}
+                        value={draft.durationMinutes}
+                        onChange={(event) => set('durationMinutes', event.target.value)}
+                      >
+                        {draft.allowedDurationsMinutes.map((minutes) => (
+                          <option key={minutes} value={minutes}>
+                            {formatMinutes(minutes, displayLocale)}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        {...props}
+                        inputMode="numeric"
+                        value={draft.durationMinutes}
+                        onChange={(event) => {
+                          set('durationMinutes', event.target.value)
+                          const minutes = parseWhole(event.target.value)
+                          if (
+                            minutes !== null &&
+                            Number.isInteger(minutes) &&
+                            minutes >= RULES.durationMinutes.min &&
+                            minutes <= RULES.durationMinutes.max
+                          )
+                            set('allowedDurationsMinutes', [minutes])
+                        }}
+                      />
+                    )
+                  }
+                </Field>
+                <EntitlementHint keys={['meetings.microsoftTeams']} />
+                <LocationFields draft={draft} errors={errors} set={set} teamsIssue={teamsIssue} />
+              </div>
+            </ReadOnlyFields>
+            <SettingsGroup
+              label="Location options and conferencing"
+              summary={summaries.locations}
+              disabled={!canEditDetails && !canChangeHostSettings}
+              initiallyOpen={
+                editing &&
+                ((saved?.locations?.length ?? 0) > 1 ||
+                  saved?.locations?.some((option) => Boolean(option.label)) ||
+                  orderedLocations(baseline).some((option) => option.kind === 'microsoft_teams') ||
+                  baseline.autoCreateZoom ||
+                  baseline.autoCreateMeet)
+              }
+            >
+              <h3 id="location-heading" tabIndex={-1}>
+                {t('Location')}
+              </h3>
+              <EntitlementHint
+                keys={['meetings.zoom', 'meetings.googleMeet', 'meetings.microsoftTeams']}
+              />
+              <ReadOnlyFields disabled={!canEditDetails && canChangeHostSettings}>
+                <OrderedLocationsEditor
+                  draft={draft}
+                  errors={errors}
+                  set={set}
+                  teamsIssue={teamsIssue}
+                />
+              </ReadOnlyFields>
+              {orderedLocations(draft).some((option) => option.kind === 'zoom') && (
+                <ZoomMeetingFields
+                  draft={{ ...draft, autoCreateZoom: hasAutomaticLocation(draft, 'zoom') }}
+                  errors={errors}
+                  set={set}
+                  enabled={automaticZoom}
+                  userId={me.user.id}
+                  personal={me.organization.personal}
+                  session={me.principal.kind === 'session'}
+                  canEditLocation={canEditDetails}
+                  canChangeAccount={canChangeHostSettings || !usesEffective}
+                />
+              )}
+              {orderedLocations(draft).some((option) => option.kind === 'google_meet') && (
+                <div>
+                  <label className="checkbox">
+                    <input
+                      type="checkbox"
+                      checked={hasAutomaticLocation(draft, 'google_meet')}
+                      disabled={
+                        !canEditDetails ||
+                        ((!automaticGoogleMeet || meetDenied) &&
+                          !hasAutomaticLocation(draft, 'google_meet'))
+                      }
+                      onChange={(e) => set('autoCreateMeet', e.target.checked)}
+                    />
+                    {t('Create a unique Google Meet link for each booking')}
+                  </label>
+                  <p className="hint">
+                    {t(
+                      automaticGoogleMeet && !meetDenied
+                        ? 'The organizer needs an owned, Meet-capable Google calendar. Other hosts can receive invitations without connecting a calendar. Configured Google calendars get ordinary copies after the link is ready.'
+                        : 'Automatic creation is unavailable on this instance or meeting mode. You can keep the provider label or use your own meeting link.',
+                    )}
+                  </p>
+                </div>
+              )}
+            </SettingsGroup>
+          </section>
           {!editing &&
             draft.schedulingType === 'individual' &&
             ownSchedule &&
@@ -954,209 +1106,9 @@ function EventTypeForm({
                 </button>
               </div>
             ))}
-          <SettingsGroup
-            label="Description and visibility"
-            summary={summaries.visibility}
-            disabled={!canEditDetails}
-            initiallyOpen={changed('description', 'position', 'isActive', 'isHidden')}
-          >
-            <div className="stack">
-              <Field
-                id="description"
-                label={t('Description')}
-                optional
-                error={errors.description}
-                hint={t('Shown on the booking page. Line breaks are kept.')}
-              >
-                {(props) => (
-                  <textarea
-                    {...props}
-                    rows={4}
-                    dir="auto"
-                    value={draft.description}
-                    onChange={(e) => set('description', e.target.value)}
-                  />
-                )}
-              </Field>
-              <div className="field-grid">
-                <Field
-                  id="position"
-                  label={t('Position')}
-                  error={errors.position}
-                  hint={t('Lower numbers come first on your booking page.')}
-                >
-                  {(props) => (
-                    <input
-                      {...props}
-                      inputMode="numeric"
-                      value={draft.position}
-                      onChange={(e) => set('position', e.target.value)}
-                    />
-                  )}
-                </Field>
-              </div>
-              <label className="checkbox">
-                <input
-                  id="event-enablement"
-                  type="checkbox"
-                  checked={draft.isActive}
-                  onChange={(e) => set('isActive', e.target.checked)}
-                />
-                {t(
-                  me.organization.personal
-                    ? 'Active: invitees can book it'
-                    : 'Enable this event type',
-                )}
-              </label>
-              <label className="checkbox">
-                <input
-                  id="event-visibility"
-                  type="checkbox"
-                  checked={draft.isHidden}
-                  onChange={(e) => {
-                    set('isHidden', e.target.checked)
-                    if (e.target.checked) setSlugSuffix(randomHex(4))
-                    else setSlugSuffix(null)
-                  }}
-                  aria-describedby="hidden-hint"
-                />
-                {t('Hide from your booking page')}
-              </label>
-              <p className="hint" id="hidden-hint">
-                {t(
-                  me.organization.personal
-                    ? 'Anyone who knows or guesses the direct link can still book it. Unlisted is not access control.'
-                    : 'Unlisted is not access control. Once this event type is bookable, anyone who knows or guesses its direct link can book it.',
-                )}
-              </p>
-              {draft.isHidden && suggestedSlug && (
-                <div className="hint">
-                  <p>
-                    {t(
-                      'You can add a random suffix to make the link harder to guess. This is optional.',
-                    )}
-                  </p>
-                  <p className="mono">{suggestedSlug}</p>
-                  <button
-                    type="button"
-                    className="button button-small"
-                    onClick={() => {
-                      setSlugTouched(true)
-                      set('slug', suggestedSlug)
-                      setSlugSuffix(null)
-                    }}
-                  >
-                    {t('Use suggested link')}
-                  </button>
-                </div>
-              )}
-            </div>
-          </SettingsGroup>
-
-          <SettingsGroup
-            label="Group events"
-            summary={summaries.group}
-            disabled={!canEditDetails}
-            initiallyOpen={draft.bookingMode === 'group'}
-          >
-            <Field id="bookingMode" label={t('Booking mode')} error={errors.bookingMode}>
-              {(props) => (
-                <select
-                  {...props}
-                  value={draft.bookingMode}
-                  onChange={(event) =>
-                    set('bookingMode', event.target.value as 'individual' | 'group')
-                  }
-                >
-                  <option value="individual">{t('One invitee per session')}</option>
-                  <option value="group">{t('Group: multiple invitees per session')}</option>
-                </select>
-              )}
-            </Field>
-            <p className="hint">
-              {t(
-                'Group events use one host and 2–100 seats per session. Additional guests and invitee phone locations are unavailable. Booking mode cannot change while upcoming confirmed bookings exist.',
-              )}
-            </p>
-            {draft.bookingMode === 'group' && (
-              <Field id="groupCapacity" label={t('Seats per session')} error={errors.groupCapacity}>
-                {(props) => (
-                  <input
-                    {...props}
-                    type="number"
-                    min={2}
-                    max={100}
-                    step={1}
-                    value={draft.groupCapacity}
-                    onChange={(event) => set('groupCapacity', event.target.value)}
-                  />
-                )}
-              </Field>
-            )}
-          </SettingsGroup>
-
-          <SettingsGroup
-            label="Additional durations"
-            summary={summaries.durations}
-            disabled={!canEditDetails}
-            initiallyOpen={editing && baseline.allowedDurationsMinutes.length > 1}
-          >
-            <DurationsEditor
-              showDefault={false}
-              durations={draft.allowedDurationsMinutes}
-              defaultDuration={draft.durationMinutes}
-              errors={errors}
-              onChange={(durations, defaultDuration) => {
-                set('allowedDurationsMinutes', durations)
-                set('durationMinutes', defaultDuration)
-              }}
-              onDefaultChange={(value) => set('durationMinutes', value)}
-            />
-          </SettingsGroup>
-          <SettingsGroup
-            label="Payments"
-            disabled={!canEditDetails}
-            summary={t(
-              draft.payment.enabled
-                ? 'Payment required'
-                : paymentReason
-                  ? 'Unavailable'
-                  : 'Free booking',
-            )}
-            initiallyOpen={draft.payment.enabled}
-          >
-            <PaymentSettings
-              payment={draft.payment}
-              durations={draft.allowedDurationsMinutes}
-              reason={paymentReason}
-              errors={errors}
-              onChange={(payment) => set('payment', payment)}
-            />
-          </SettingsGroup>
-          {showRecurrence && (
-            <SettingsGroup
-              label={recurrenceLabels.recurrence}
-              summary={t(draft.recurrence.enabled ? 'Enabled' : 'Disabled')}
-              initiallyOpen={baseline.recurrence.enabled}
-            >
-              <RecurrenceEditor
-                draft={draft.recurrence}
-                defaultTimeZone={
-                  (ownSchedule
-                    ? schedules.find((schedule) => schedule.id === draft.scheduleId)?.timeZone
-                    : undefined) ??
-                  schedules.find((schedule) => schedule.isDefault)?.timeZone ??
-                  profile?.timeZone ??
-                  ''
-                }
-                supported={recurrenceSupported}
-                errors={errors}
-                onChange={(recurrence) => set('recurrence', recurrence)}
-              />
-            </SettingsGroup>
-          )}
           {showHosts && (
             <SettingsGroup label="Hosts" summary={summaries.hosts} initiallyOpen={editing}>
+              <EntitlementHint keys={['team.roundRobin', 'team.collective']} />
               {!me.organization.personal && showHostPicker && (
                 <HostAssignment
                   organizationId={me.organization.id}
@@ -1190,22 +1142,43 @@ function EventTypeForm({
                   (canChangeHostSettings && draft.schedulingType === 'round_robin')) && (
                   <section className="panel" aria-labelledby="round-robin-heading">
                     <h2 id="round-robin-heading">{t('Round-robin activation')}</h2>
-                    <p>
-                      {t(
-                        saved?.roundRobinActive && saved.schedulingType === 'round_robin'
-                          ? 'Active'
-                          : 'Needs activation',
+                    {offerActivation ? (
+                      <>
+                        <label className="checkbox">
+                          <input
+                            type="checkbox"
+                            checked={activateOnCreate}
+                            aria-describedby="activate-on-create-hint"
+                            onChange={(event) => setActivateOnCreate(event.target.checked)}
+                          />
+                          {t('Make this available for booking as soon as it is created')}
+                        </label>
+                        <p className="hint" id="activate-on-create-hint">
+                          {t('Uses each selected host’s default availability.')}
+                        </p>
+                      </>
+                    ) : (
+                      <p>
+                        {t(
+                          saved?.roundRobinActive && saved.schedulingType === 'round_robin'
+                            ? 'Active'
+                            : 'Needs activation',
+                        )}
+                      </p>
+                    )}
+                    {!offerActivation &&
+                      !roundRobinDenied &&
+                      canActivateRoundRobin &&
+                      !(saved?.roundRobinActive && saved.schedulingType === 'round_robin') && (
+                        <p>
+                          {t('After you save the hosts, use the button below to open bookings.')}
+                        </p>
                       )}
-                    </p>
-                    <p>
-                      {t(
-                        'Save the pool first, then activate it here. Saving changes never activates a dormant pool.',
-                      )}
-                    </p>
                     {!usesEffective && access.status === 'ready' && !showHostPicker && (
                       <p>{t('Only team owners and admins can change host assignments.')}</p>
                     )}
-                    {(canChangeHostSettings || canActivateRoundRobin) &&
+                    {!roundRobinDenied &&
+                      (canChangeHostSettings || canActivateRoundRobin) &&
                       saved?.schedulingType === 'round_robin' &&
                       !saved.roundRobinActive && (
                         <>
@@ -1243,164 +1216,6 @@ function EventTypeForm({
             </SettingsGroup>
           )}
           <SettingsGroup
-            label="Location options and conferencing"
-            summary={summaries.locations}
-            disabled={!canEditDetails && !canChangeHostSettings}
-            initiallyOpen={
-              editing &&
-              ((saved?.locations?.length ?? 0) > 1 ||
-                saved?.locations?.some((option) => Boolean(option.label)) ||
-                orderedLocations(baseline).some((option) => option.kind === 'microsoft_teams') ||
-                baseline.autoCreateZoom ||
-                baseline.autoCreateMeet)
-            }
-          >
-            <h2 id="location-heading" tabIndex={-1}>
-              {t('Location')}
-            </h2>
-            <ReadOnlyFields disabled={!canEditDetails && canChangeHostSettings}>
-              <OrderedLocationsEditor
-                draft={draft}
-                errors={errors}
-                set={set}
-                teamsIssue={teamsIssue}
-              />
-            </ReadOnlyFields>
-            {orderedLocations(draft).some((option) => option.kind === 'zoom') && (
-              <ZoomMeetingFields
-                draft={{ ...draft, autoCreateZoom: hasAutomaticLocation(draft, 'zoom') }}
-                errors={errors}
-                set={set}
-                enabled={automaticZoom}
-                userId={me.user.id}
-                personal={me.organization.personal}
-                session={me.principal.kind === 'session'}
-                canEditLocation={canEditDetails}
-                canChangeAccount={canChangeHostSettings || !usesEffective}
-              />
-            )}
-            {orderedLocations(draft).some((option) => option.kind === 'google_meet') && (
-              <div>
-                <label className="checkbox">
-                  <input
-                    type="checkbox"
-                    checked={hasAutomaticLocation(draft, 'google_meet')}
-                    disabled={
-                      !canEditDetails ||
-                      (!automaticGoogleMeet && !hasAutomaticLocation(draft, 'google_meet'))
-                    }
-                    onChange={(e) => set('autoCreateMeet', e.target.checked)}
-                  />
-                  {t('Create a unique Google Meet link for each booking')}
-                </label>
-                <p className="hint">
-                  {t(
-                    automaticGoogleMeet
-                      ? 'The organizer needs an owned, Meet-capable Google calendar. Other hosts can receive invitations without connecting a calendar. Configured Google calendars get ordinary copies after the link is ready.'
-                      : 'Automatic creation is unavailable on this instance or meeting mode. You can keep the provider label or use your own meeting link.',
-                  )}
-                </p>
-              </div>
-            )}
-          </SettingsGroup>
-
-          <SettingsGroup
-            label="Booking waitlist"
-            summary={summaries.waitlist}
-            initiallyOpen={changed('waitlistEnabled')}
-          >
-            <WaitlistEditor
-              enabled={draft.waitlistEnabled}
-              supported={
-                draft.schedulingType === 'individual' &&
-                (me.organization.personal
-                  ? draft.hostUserIds.length <= 1
-                  : draft.hostUserIds.length === 1)
-              }
-              eventTypeId={saved?.id}
-              savedVersion={shareFocusVersion}
-              errors={errors}
-              disabled={contextChanged}
-              onChange={(enabled) => set('waitlistEnabled', enabled)}
-            />
-          </SettingsGroup>
-          <SettingsGroup
-            label="Reminders and follow-ups"
-            summary={summaries.notifications}
-            disabled={!canEditNotifications}
-            initiallyOpen={changed('notifications')}
-          >
-            <label className="checkbox">
-              <input
-                type="checkbox"
-                checked={draft.smsRemindersEnabled}
-                onChange={(e) => set('smsRemindersEnabled', e.target.checked)}
-              />
-              {t('SMS reminders')}
-            </label>
-            <p className="hint">
-              {t(
-                smsRemindersAvailable === true
-                  ? 'SMS reminders are available for invitees who consent. Sender and carrier charges are managed by your operator.'
-                  : smsRemindersAvailable === false
-                    ? 'SMS reminders are not configured on this instance.'
-                    : 'SMS availability is unknown.',
-              )}
-            </p>
-            <NotificationsEditor
-              notifications={draft.notifications}
-              errors={errors}
-              hostNotesEnabled={followUpHostNotesEnabled}
-              onChange={(notifications) => {
-                set('notifications', notifications)
-                setErrors((current) => pruneNotificationErrors(current, notifications))
-              }}
-            />
-          </SettingsGroup>
-          <SettingsGroup
-            label="Booking form"
-            summary={summaries.bookingForm}
-            disabled={!canEditDetails}
-            initiallyOpen={changed('questions', 'allowGuests')}
-          >
-            <section className="panel" aria-labelledby="questions-heading">
-              <h2 id="questions-heading">{t('Booking form')}</h2>
-              <label className="checkbox">
-                <input
-                  type="checkbox"
-                  checked={draft.allowGuests}
-                  onChange={(e) => set('allowGuests', e.target.checked)}
-                  aria-describedby="guests-hint"
-                />
-                {t('Allow invitees to add guests')}
-              </label>
-              <p className="hint" id="guests-hint">
-                {t(
-                  'Guests receive confirmation emails and calendar invitations. Off by default; changing this does not remove guests from existing bookings.',
-                )}
-              </p>
-              <QuestionsEditor
-                questions={draft.questions}
-                onChange={(questions) => set('questions', questions)}
-                errors={errors}
-              />
-            </section>
-          </SettingsGroup>
-          <SettingsGroup
-            label="After booking"
-            summary={summaries.afterBooking}
-            disabled={!canEditRedirect}
-            initiallyOpen={changed(
-              'successRedirectUrl',
-              'successRedirectParameters',
-              'includeInviteePersonalData',
-              'allowEmbedParent',
-            )}
-          >
-            <SuccessRedirectEditor draft={draft} errors={errors} set={set} />
-          </SettingsGroup>
-
-          <SettingsGroup
             label="When people can book"
             summary={summaries.timing}
             initiallyOpen={changed(
@@ -1437,7 +1252,7 @@ function EventTypeForm({
                     {t(
                       'Ask this member to review their personal working hours and calendars. Only they can change their private schedule.',
                     )}{' '}
-                    <Link to={`${PATHS.settings}#team-members`}>{t('Review member setup')}</Link>
+                    <Link to={`${PATHS.teamMembers}#team-members`}>{t('Review member setup')}</Link>
                   </p>
                 ) : (
                   <Field
@@ -1500,14 +1315,7 @@ function EventTypeForm({
                     value={draft.slotStepMinutes}
                     error={errors.slotStepMinutes}
                     onChange={(v) => set('slotStepMinutes', v)}
-                    rule={RULES.slotStepMinutes}
-                    empty={
-                      duration
-                        ? t('every {0} (the duration)', {
-                            '0': formatMinutes(duration, displayLocale),
-                          })
-                        : t('the duration')
-                    }
+                    hint="Leave empty to space start times by the meeting length."
                   />
                   <TimeUnitField
                     id="minimumNoticeMinutes"
@@ -1516,7 +1324,7 @@ function EventTypeForm({
                     error={errors.minimumNoticeMinutes}
                     onChange={(v) => set('minimumNoticeMinutes', v)}
                     rule={RULES.minimumNoticeMinutes}
-                    extra={t('How far ahead a meeting must be booked.')}
+                    extra={t('How long before a meeting people must book.')}
                   />
                   <TimeUnitField
                     id="bookingWindowDays"
@@ -1527,17 +1335,14 @@ function EventTypeForm({
                     onChange={(value) => set('bookingWindowDays', value)}
                     error={errors.bookingWindowDays}
                     rule={RULES.bookingWindowDays}
-                    extra={t('How far into the future invitees can book, in calendar days.')}
+                    extra={t('How many days ahead people can book.')}
                   />
                   <Field
                     id="maxBookingsPerDay"
                     label={t('Daily limit')}
                     optional
                     error={errors.maxBookingsPerDay}
-                    hint={t('Bookings per day, {0}–{1}. Empty: no limit.', {
-                      '0': RULES.maxBookingsPerDay.min,
-                      '1': RULES.maxBookingsPerDay.max,
-                    })}
+                    hint={t('Leave empty for no limit.')}
                   >
                     {(props) => (
                       <input
@@ -1553,10 +1358,7 @@ function EventTypeForm({
                     label={t('Weekly limit')}
                     optional
                     error={errors.maxBookingsPerWeek}
-                    hint={t('Bookings per week, {0}–{1}. Empty: no limit.', {
-                      '0': RULES.maxBookingsPerWeek.min,
-                      '1': RULES.maxBookingsPerWeek.max,
-                    })}
+                    hint={t('Leave empty for no limit.')}
                   >
                     {(props) => (
                       <input
@@ -1572,10 +1374,7 @@ function EventTypeForm({
                     label={t('Monthly limit')}
                     optional
                     error={errors.maxBookingsPerMonth}
-                    hint={t('Bookings per month, {0}–{1}. Empty: no limit.', {
-                      '0': RULES.maxBookingsPerMonth.min,
-                      '1': RULES.maxBookingsPerMonth.max,
-                    })}
+                    hint={t('Leave empty for no limit.')}
                   >
                     {(props) => (
                       <input
@@ -1593,7 +1392,7 @@ function EventTypeForm({
                     error={errors.bufferBeforeMinutes}
                     onChange={(v) => set('bufferBeforeMinutes', v)}
                     rule={RULES.bufferBeforeMinutes}
-                    extra={t('Free time kept before each meeting.')}
+                    extra={t('Free time before each meeting.')}
                   />
                   <TimeUnitField
                     id="bufferAfterMinutes"
@@ -1602,7 +1401,7 @@ function EventTypeForm({
                     error={errors.bufferAfterMinutes}
                     onChange={(v) => set('bufferAfterMinutes', v)}
                     rule={RULES.bufferAfterMinutes}
-                    extra={t('Free time kept after each meeting.')}
+                    extra={t('Free time after each meeting.')}
                   />
                   <MinutesField
                     id="rescheduleCutoffMinutes"
@@ -1611,9 +1410,7 @@ function EventTypeForm({
                     value={draft.rescheduleCutoffMinutes}
                     error={errors.rescheduleCutoffMinutes}
                     onChange={(v) => set('rescheduleCutoffMinutes', v)}
-                    rule={RULES.rescheduleCutoffMinutes}
-                    empty={t('until the meeting starts')}
-                    extra="How long before the start invitees can no longer reschedule with their booking link. Each booking keeps the deadline it was booked with, and you can still change it yourself."
+                    hint="Invitees can’t reschedule in this period before the meeting starts. You still can. Leave empty for no limit."
                   />
                   <MinutesField
                     id="cancelCutoffMinutes"
@@ -1622,9 +1419,7 @@ function EventTypeForm({
                     value={draft.cancelCutoffMinutes}
                     error={errors.cancelCutoffMinutes}
                     onChange={(v) => set('cancelCutoffMinutes', v)}
-                    rule={RULES.cancelCutoffMinutes}
-                    empty={t('until the meeting starts')}
-                    extra="How long before the start invitees can no longer cancel with their booking link. Each booking keeps the deadline it was booked with, and you can still cancel it yourself."
+                    hint="Invitees can’t cancel in this period before the meeting starts. You still can. Leave empty for no limit."
                   />
                   <p className="field-hint">
                     {t('Rescheduling also closes when the cancellation deadline passes.')}
@@ -1632,6 +1427,324 @@ function EventTypeForm({
                 </TimingFields>
               </div>
             </section>
+          </SettingsGroup>
+          <SettingsGroup
+            label="Booking form"
+            summary={summaries.bookingForm}
+            disabled={!canEditDetails}
+            initiallyOpen={changed('questions', 'allowGuests')}
+          >
+            <section className="panel" aria-labelledby="questions-heading">
+              <h2 id="questions-heading">{t('Booking form')}</h2>
+              <label className="checkbox">
+                <input
+                  type="checkbox"
+                  checked={draft.allowGuests}
+                  onChange={(e) => set('allowGuests', e.target.checked)}
+                  aria-describedby="guests-hint"
+                />
+                {t('Allow invitees to add guests')}
+              </label>
+              <p className="hint" id="guests-hint">
+                {t(
+                  'Guests receive confirmation emails and calendar invitations. Off by default; changing this does not remove guests from existing bookings.',
+                )}
+              </p>
+              <QuestionsEditor
+                questions={draft.questions}
+                onChange={(questions) => set('questions', questions)}
+                errors={errors}
+              />
+            </section>
+          </SettingsGroup>
+
+          <SettingsGroup
+            label="More settings"
+            summary={t('Sections with custom settings: {count}', { count: customSections })}
+            initiallyOpen={false}
+          >
+            <SettingsGroup
+              label="Description and visibility"
+              summary={summaries.visibility}
+              disabled={!canEditDetails}
+              initiallyOpen={changed('description', 'position', 'isActive', 'isHidden')}
+            >
+              <div className="stack">
+                <Field
+                  id="description"
+                  label={t('Description')}
+                  optional
+                  error={errors.description}
+                  hint={t('Shown on the booking page. Line breaks are kept.')}
+                >
+                  {(props) => (
+                    <textarea
+                      {...props}
+                      rows={4}
+                      dir="auto"
+                      value={draft.description}
+                      onChange={(e) => set('description', e.target.value)}
+                    />
+                  )}
+                </Field>
+                <div className="field-grid">
+                  <Field
+                    id="position"
+                    label={t('Position')}
+                    error={errors.position}
+                    hint={t('Lower numbers come first on your booking page.')}
+                  >
+                    {(props) => (
+                      <input
+                        {...props}
+                        inputMode="numeric"
+                        value={draft.position}
+                        onChange={(e) => set('position', e.target.value)}
+                      />
+                    )}
+                  </Field>
+                </div>
+                <label className="checkbox">
+                  <input
+                    id="event-enablement"
+                    type="checkbox"
+                    checked={draft.isActive}
+                    onChange={(e) => set('isActive', e.target.checked)}
+                  />
+                  {t(
+                    me.organization.personal
+                      ? 'Active: invitees can book it'
+                      : 'Enable this event type',
+                  )}
+                </label>
+                <label className="checkbox">
+                  <input
+                    id="event-visibility"
+                    type="checkbox"
+                    checked={draft.isHidden}
+                    onChange={(e) => {
+                      set('isHidden', e.target.checked)
+                      if (e.target.checked) setSlugSuffix(randomHex(4))
+                      else setSlugSuffix(null)
+                    }}
+                    aria-describedby="hidden-hint"
+                  />
+                  {t('Hide from your booking page')}
+                </label>
+                <p className="hint" id="hidden-hint">
+                  {t(
+                    me.organization.personal
+                      ? 'Anyone who knows or guesses the direct link can still book it. Unlisted is not access control.'
+                      : 'Unlisted is not access control. Once this event type is bookable, anyone who knows or guesses its direct link can book it.',
+                  )}
+                </p>
+                {draft.isHidden && suggestedSlug && (
+                  <div className="hint">
+                    <p>
+                      {t(
+                        'You can add a random suffix to make the link harder to guess. This is optional.',
+                      )}
+                    </p>
+                    <p className="mono">{suggestedSlug}</p>
+                    <button
+                      type="button"
+                      className="button button-small"
+                      onClick={() => {
+                        setSlugTouched(true)
+                        set('slug', suggestedSlug)
+                        setSlugSuffix(null)
+                      }}
+                    >
+                      {t('Use suggested link')}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </SettingsGroup>
+
+            <SettingsGroup
+              label="Group events"
+              summary={summaries.group}
+              disabled={!canEditDetails}
+              initiallyOpen={draft.bookingMode === 'group'}
+            >
+              <EntitlementHint keys={['booking.group']} />
+              <Field id="bookingMode" label={t('Booking mode')} error={errors.bookingMode}>
+                {(props) => (
+                  <select
+                    {...props}
+                    value={draft.bookingMode}
+                    onChange={(event) =>
+                      set('bookingMode', event.target.value as 'individual' | 'group')
+                    }
+                  >
+                    <option value="individual">{t('One invitee per session')}</option>
+                    <option value="group" disabled={groupDenied}>
+                      {t('Group: multiple invitees per session')}
+                    </option>
+                  </select>
+                )}
+              </Field>
+              {draft.bookingMode === 'group' && (
+                <>
+                  <p className="hint">
+                    {t(
+                      'Several people book the same session with one host. They can’t bring guests.',
+                    )}
+                  </p>
+                  <Field
+                    id="groupCapacity"
+                    label={t('Seats per session')}
+                    error={errors.groupCapacity}
+                  >
+                    {(props) => (
+                      <input
+                        {...props}
+                        type="number"
+                        min={2}
+                        max={100}
+                        step={1}
+                        value={draft.groupCapacity}
+                        onChange={(event) => set('groupCapacity', event.target.value)}
+                      />
+                    )}
+                  </Field>
+                </>
+              )}
+            </SettingsGroup>
+
+            <SettingsGroup
+              label="Additional durations"
+              summary={summaries.durations}
+              disabled={!canEditDetails}
+              initiallyOpen={editing && baseline.allowedDurationsMinutes.length > 1}
+            >
+              <DurationsEditor
+                showDefault={false}
+                durations={draft.allowedDurationsMinutes}
+                defaultDuration={draft.durationMinutes}
+                errors={errors}
+                onChange={(durations, defaultDuration) => {
+                  set('allowedDurationsMinutes', durations)
+                  set('durationMinutes', defaultDuration)
+                }}
+                onDefaultChange={(value) => set('durationMinutes', value)}
+              />
+            </SettingsGroup>
+            <SettingsGroup
+              label="Payments"
+              disabled={!canEditDetails}
+              summary={t(
+                draft.payment.enabled
+                  ? 'Payment required'
+                  : paymentReason
+                    ? 'Unavailable'
+                    : 'Free booking',
+              )}
+              initiallyOpen={draft.payment.enabled}
+            >
+              <PaymentSettings
+                payment={draft.payment}
+                durations={draft.allowedDurationsMinutes}
+                reason={paymentReason}
+                errors={errors}
+                onChange={(payment) => set('payment', payment)}
+              />
+            </SettingsGroup>
+            {showRecurrence && (
+              <SettingsGroup
+                label={recurrenceLabels.recurrence}
+                summary={t(draft.recurrence.enabled ? 'Enabled' : 'Disabled')}
+                initiallyOpen={baseline.recurrence.enabled}
+              >
+                <EntitlementHint keys={['booking.recurring']} />
+                <RecurrenceEditor
+                  draft={draft.recurrence}
+                  defaultTimeZone={
+                    (ownSchedule
+                      ? schedules.find((schedule) => schedule.id === draft.scheduleId)?.timeZone
+                      : undefined) ??
+                    schedules.find((schedule) => schedule.isDefault)?.timeZone ??
+                    profile?.timeZone ??
+                    ''
+                  }
+                  supported={recurrenceSupported}
+                  errors={errors}
+                  onChange={(recurrence) => set('recurrence', recurrence)}
+                />
+              </SettingsGroup>
+            )}
+            <SettingsGroup
+              label="Booking waitlist"
+              summary={summaries.waitlist}
+              initiallyOpen={changed('waitlistEnabled')}
+            >
+              <EntitlementHint keys={['booking.waitlist', 'waitlist.livePerEvent']} />
+              <WaitlistEditor
+                enabled={draft.waitlistEnabled}
+                supported={
+                  draft.schedulingType === 'individual' &&
+                  (me.organization.personal
+                    ? draft.hostUserIds.length <= 1
+                    : draft.hostUserIds.length === 1)
+                }
+                eventTypeId={saved?.id}
+                savedVersion={shareFocusVersion}
+                errors={errors}
+                disabled={contextChanged}
+                onChange={(enabled) => set('waitlistEnabled', enabled)}
+              />
+            </SettingsGroup>
+            <SettingsGroup
+              label="Reminders and follow-ups"
+              summary={summaries.notifications}
+              disabled={!canEditNotifications}
+              initiallyOpen={changed('notifications', 'smsRemindersEnabled')}
+            >
+              <label className="checkbox">
+                <input
+                  type="checkbox"
+                  checked={draft.smsRemindersEnabled}
+                  onChange={(e) => set('smsRemindersEnabled', e.target.checked)}
+                />
+                {t('SMS reminders')}
+              </label>
+              <p className="hint">
+                {t(
+                  smsRemindersAvailable === true
+                    ? 'SMS reminders are available for invitees who consent. Sender and carrier charges are managed by your operator.'
+                    : smsRemindersAvailable === false
+                      ? 'SMS reminders are not configured on this instance.'
+                      : 'SMS availability is unknown.',
+                )}
+              </p>
+              <NotificationsEditor
+                notifications={draft.notifications}
+                errors={errors}
+                hostNotesEnabled={followUpHostNotesEnabled}
+                onChange={(notifications) => {
+                  set('notifications', notifications)
+                  setErrors((current) => pruneNotificationErrors(current, notifications))
+                }}
+              />
+            </SettingsGroup>
+            <SettingsGroup
+              label="After booking"
+              summary={summaries.afterBooking}
+              disabled={!canEditRedirect}
+              initiallyOpen={changed(
+                'successRedirectUrl',
+                'successRedirectParameters',
+                'includeInviteePersonalData',
+                'allowEmbedParent',
+              )}
+            >
+              <SuccessRedirectEditor draft={draft} errors={errors} set={set} />
+            </SettingsGroup>
+
+            {saved && can('one_time_links.read') && (
+              <OneTimeLinks event={saved} disabled={contextChanged} />
+            )}
           </SettingsGroup>
         </fieldset>
 
@@ -1661,10 +1774,6 @@ function EventTypeForm({
         )}
       </form>
 
-      {saved && can('one_time_links.read') && (
-        <OneTimeLinks event={saved} disabled={contextChanged} />
-      )}
-
       {saved && can('event_types.delete') && (
         <section className="panel panel-danger" aria-labelledby="delete-heading">
           <h2 id="delete-heading">{t('Delete this event type')}</h2>
@@ -1688,7 +1797,7 @@ function EventTypeForm({
           />
         </section>
       )}
-    </>
+    </div>
   )
 
   return (
@@ -1767,9 +1876,10 @@ function bookingLinkPreview(
   if (!me.organization.personal && configurationBlocked) return 'Configuration needs attention'
   if (!me.organization.personal && !isPublicTeamSlug(me.organization.slug))
     return TEAM_LINK_SLUG_HINT
-  if (!me.organization.personal) return publicTeamPageUrl(me.organization.slug, slug || 'your-link')
+  if (!me.organization.personal)
+    return publicTeamEventPath(me.organization.slug, slug || 'your-link')
   if (!profile) return 'Choose your handle in Settings to get booking links.'
-  return publicPageUrl(profile.handle, slug || 'your-link')
+  return publicPagePath(profile.handle, slug || 'your-link')
 }
 
 /** A whole number of minutes, with what it amounts to (e.g. "= 1 day 4 h"). */
@@ -1779,47 +1889,31 @@ function MinutesField({
   value,
   error,
   onChange,
-  rule,
   optional = false,
-  empty,
-  extra,
+  hint,
 }: {
   id: string
   label: string
   value: string
   error: UiText | undefined
   onChange: (value: string) => void
-  rule: { min: number; max: number }
   optional?: boolean
-  /** What an empty field means, for optional ones. */
-  empty?: string
-  extra?: MessageKey
+  hint: MessageKey
 }) {
-  const { t, ui, locale: displayLocale } = useI18n()
+  const { t, locale: displayLocale } = useI18n()
 
   const minutes = parseWhole(value)
   const amount =
-    minutes === null
-      ? optional && empty
-        ? msg('Empty: {0}.', { '0': empty })
-        : ''
-      : Number.isSafeInteger(minutes) && minutes >= 60
-        ? msg('= {0}.', { '0': formatMinutes(minutes, displayLocale) })
-        : ''
-  const hint = [
-    extra ? ui(extra) : '',
-    t('{0}–{1}.', { '0': String(rule.min), '1': rule.max.toLocaleString(displayLocale) }),
-    ui(amount),
-  ]
-    .filter(Boolean)
-    .join(displayLocale === 'zh-CN' ? '' : ' ')
+    minutes !== null && Number.isSafeInteger(minutes) && minutes >= 60
+      ? t('= {0}.', { '0': formatMinutes(minutes, displayLocale) })
+      : ''
   return (
     <Field
       id={id}
       label={t('{0} (minutes)', { '0': label })}
       optional={optional}
       error={error}
-      hint={hint}
+      hint={[t(hint), amount].filter(Boolean).join(displayLocale === 'zh-CN' ? '' : ' ')}
     >
       {(props) => (
         <input
@@ -1845,11 +1939,13 @@ function LocationFields({
   teamsIssue: MessageKey | undefined
 }) {
   const { t, ui } = useI18n()
-  const teamsHint =
-    teamsIssue ??
-    (draft.locationKind === 'microsoft_teams'
-      ? 'Microsoft Teams creates a meeting link for each booking on the host’s Microsoft 365 work or school calendar.'
-      : undefined)
+  const teamsDenied = useEntitlementDenied(['meetings.microsoftTeams'])
+  // A Teams requirement concerns only people who chose Teams.
+  const teamsHint: MessageKey | undefined =
+    draft.locationKind === 'microsoft_teams'
+      ? (teamsIssue ??
+        'Microsoft Teams creates a meeting link for each booking on the host’s Microsoft 365 work or school calendar.')
+      : undefined
 
   return (
     <div className="stack">
@@ -1857,7 +1953,7 @@ function LocationFields({
         id="location-kind"
         label={t('Where the meeting happens')}
         error={errors['location-kind']}
-        hint={teamsHint && t(teamsHint)}
+        hint={!teamsDenied && teamsHint && t(teamsHint)}
       >
         {(props) => (
           <select
@@ -1869,9 +1965,11 @@ function LocationFields({
               <option
                 key={k.value}
                 value={k.value}
-                disabled={k.value === 'microsoft_teams' && Boolean(teamsIssue)}
+                disabled={k.value === 'microsoft_teams' && (teamsDenied || Boolean(teamsIssue))}
               >
-                {ui(k.label)}
+                {k.value === 'microsoft_teams' && !teamsDenied && needsMicrosoftCalendar(teamsIssue)
+                  ? t('Microsoft Teams (needs a Microsoft 365 calendar)')
+                  : ui(k.label)}
               </option>
             ))}
           </select>
@@ -1970,6 +2068,55 @@ function teamsCalendarIssue(
   if (destination || !active.some((connection) => connection.writeAuthorized))
     return 'Reconnect Microsoft Calendar and allow calendar event writes to use Teams.'
   return 'The host needs a Microsoft 365 work or school calendar selected for booking write-back.'
+}
+
+// Opening only the inner disclosure still leaves its controls hidden under More settings.
+function revealSetting(field: HTMLElement) {
+  let revealed = false
+  for (
+    let group = field.closest('details');
+    group;
+    group = group.parentElement?.closest('details') ?? null
+  ) {
+    if (!group.open) {
+      group.open = true
+      revealed = true
+    }
+  }
+  return revealed
+}
+
+// Link history is private and loaded only on request. It is not an event setting.
+function customSettingsCount(
+  draft: EventTypeDraft,
+  defaults: EventTypeDraft,
+  showRecurrence: boolean,
+) {
+  const { reminders, followUps } = draft.notifications
+  const reminder = reminders[0]
+  const defaultReminder = defaults.notifications.reminders[0]
+  return [
+    draft.description.trim() ||
+      draft.position !== defaults.position ||
+      !draft.isActive ||
+      draft.isHidden,
+    draft.bookingMode === 'group',
+    draft.allowedDurationsMinutes.length > 1,
+    draft.payment.enabled,
+    showRecurrence && draft.recurrence.enabled,
+    draft.waitlistEnabled,
+    draft.smsRemindersEnabled ||
+      followUps.length > 0 ||
+      reminders.length !== 1 ||
+      reminder?.offsetMinutes !== defaultReminder?.offsetMinutes ||
+      reminder?.recipients.invitee !== defaultReminder?.recipients.invitee ||
+      reminder?.recipients.host !== defaultReminder?.recipients.host ||
+      reminder?.recipients.guests !== defaultReminder?.recipients.guests,
+    draft.successRedirectUrl.trim() ||
+      draft.successRedirectParameters.length > 0 ||
+      draft.includeInviteePersonalData ||
+      draft.allowEmbedParent,
+  ].filter(Boolean).length
 }
 
 /** Native disclosure: keyboard activation and expanded state are provided by the browser. */

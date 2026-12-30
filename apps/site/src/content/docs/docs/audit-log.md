@@ -7,9 +7,13 @@ Hourmere records audit events for sign-in session and sign-in method, team creat
 settings, membership, API-key, [SCIM provisioning](/docs/scim), OAuth, booking
 management, [no-show mark](/docs/no-shows), webhook, [Slack destination](/docs/slack),
 event-type and branding changes on every self-hosted and Cloud instance.
-There is no enterprise-plan requirement. Only those changes are recorded: personal profile
-edits (such as your display name), schedules, one-time links, waitlist entries and
-calendar connections are not.
+There is no enterprise-plan requirement. Personal profile edits (such as your display
+name), schedules, one-time links, waitlist entries and calendar connections are omitted.
+
+Replacing or clearing a space’s approved embed origins records
+`organization.embed_origins_updated` without website addresses. [Custom booking
+domain](/docs/custom-domain-setup) changes record the claim and generation IDs
+without the hostname or DNS proof.
 
 Owners and admins can read the audit log of their team, and the owner of a personal space
 can read its own, on the **Audit log** page, through the REST API, MCP and the CLI. Owners
@@ -42,7 +46,7 @@ reason code when a condition fails. Run, email and webhook execution events keep
 workflow ID, revision and trigger type, plus a fixed reason where applicable. The system
 actor identifies capture, dispatch or repair. Execution writes share the transaction of
 the recorded transition, and replays avoid duplicate events. All workflow events use the
-space's existing audit permissions and retention. Workflows remain off.
+space's existing audit permissions and retention. Workflows are on by default.
 
 ## Reading the audit log
 

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { Db } from '@hourmere/db'
 import { auditActor, writeAuditEvent } from '@hourmere/db/audit'
+import { admission, EntitlementDenied } from '@hourmere/db/entitlements'
 import { teamWriteTransaction } from '@hourmere/db/team-write'
 import { sql } from 'kysely'
 import { isUuid } from './organizations.ts'
@@ -109,6 +110,9 @@ export async function createScimToken(db: Db, input: ScimTokenActor & { name: st
         .where('revoked_at', 'is', null)
         .executeTakeFirstOrThrow()
       if (Number(count.count) >= SCIM_MAX_ACTIVE_TOKENS) throw new ScimTokenError('conflict', 409)
+      const policy = await admission(trx, input.organizationId, 'identity.scim')
+      if (policy && Number(count.count) >= policy.limits['identity.scimTokens'])
+        throw new EntitlementDenied('identity.scimTokens')
       const secret = mint()
       const token = await trx
         .insertInto('scim_provisioning_tokens')
@@ -186,6 +190,7 @@ export async function rotateScimToken(
         )
         .executeTakeFirstOrThrow()
       if (overlapping.active) throw new ScimTokenError('conflict', 409)
+      await admission(trx, input.organizationId, 'identity.scim')
       const secret = mint()
       const token = await trx
         .updateTable('scim_provisioning_tokens')

@@ -5,6 +5,7 @@ import { stripTypeScriptTypes } from 'node:module'
 import { tryGetCurrentAuthEndpointContext } from '@better-auth/core/context'
 import { createDb, type Db, setRoutingTargetHealth } from '@hourmere/db'
 import { auditActor, writeAuditEvent } from '@hourmere/db/audit'
+import { admission, cloudEnabled } from '@hourmere/db/entitlements'
 import { retirePendingOwnershipTransfer } from '@hourmere/db/ownership-transfer'
 import { scimManagedMember, scimProvisioned, scimSuspended } from '@hourmere/db/scim-suspension'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
@@ -39,6 +40,7 @@ import {
   soleOwnerDepartureFlags,
   ssoRecoveryOwner,
 } from './sso-recovery-membership.ts'
+import { nativeEntitlementError, requireTeamSeats } from './team-entitlements.ts'
 import {
   checkTeamManagementAccess,
   TeamManagementError,
@@ -117,6 +119,10 @@ function policySourceCopy(
     writeAuditEvent,
     retirePendingOwnershipTransfer,
     AsyncLocalStorage,
+    admission,
+    cloudEnabled,
+    nativeEntitlementError,
+    requireTeamSeats,
     assertTeamOwnerRemains,
     checkSsoAdmissionBlocks,
     SCIM_MANAGED_RESOURCE_CODE,

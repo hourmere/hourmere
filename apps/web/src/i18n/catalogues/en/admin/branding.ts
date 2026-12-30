@@ -50,4 +50,19 @@ export const branding = {
   // Branding.
   'Black or white button text is selected automatically for at least 4.5:1 contrast. Contrast against white (#FFFFFF) is reported separately.':
     'Black or white button text is selected automatically for at least 4.5:1 contrast. Contrast against white (#FFFFFF) is reported separately.',
+  // Organization embed origins.
+  'Booking embeds': 'Booking embeds',
+  'Could not load embedding settings.': 'Could not load embedding settings.',
+  'The instance limit for this space is {max}.': 'The instance limit for this space is {max}.',
+  'Enter one approved origin per line, such as https://example.com. Saving replaces the entire list. An empty list blocks all embeds.':
+    'Enter one approved origin per line, such as https://example.com. Saving replaces the entire list. An empty list blocks all embeds.',
+  'Enter exact HTTPS origins without paths or wildcards. HTTP is allowed only on loopback addresses.':
+    'Enter exact HTTPS origins without paths or wildcards. HTTP is allowed only on loopback addresses.',
+  'The list exceeds the limit for this space.': 'The list exceeds the limit for this space.',
+  'This instance does not allow one or more of these origins. Check with the operator.':
+    'This instance does not allow one or more of these origins. Check with the operator.',
+  'Save origins': 'Save origins',
+  'Origins saved.': 'Origins saved.',
+  'No websites can embed bookings for this space. Owners and admins can review the list in Settings.':
+    'No websites can embed bookings for this space. Owners and admins can review the list in Settings.',
 } as const

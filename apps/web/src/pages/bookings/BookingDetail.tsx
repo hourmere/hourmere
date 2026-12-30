@@ -52,6 +52,7 @@ import {
 import { CalendarCopyNotice } from './CalendarCopyNotice.tsx'
 import { GroupOccurrenceAttendees } from './GroupOccurrenceAttendees.tsx'
 import { NoShowAttendees, withNoShowChange } from './NoShowAttendees.tsx'
+import { RebookingLink } from './RebookingLink.tsx'
 import { RequestReschedule } from './RequestReschedule.tsx'
 import { RescheduleBooking } from './RescheduleBooking.tsx'
 
@@ -305,7 +306,12 @@ function BookingView({
     onChanged?.(next)
   }
   const [status, setStatus] = useState<UiText>(flash ?? '')
+  const [cancelledHere, setCancelledHere] = useState(false)
   const statusRef = useRef<HTMLParagraphElement>(null)
+  const guidanceId = useId()
+  useEffect(() => {
+    if (cancelledHere) statusRef.current?.focus()
+  }, [cancelledHere])
   const format = zoned(timeZone, displayLocale, clock)
   const zoneName = format.timeZone.replaceAll('_', ' ')
   const browserZoneHint = t('Shown in this browser’s time zone. {0}.').split('{0}')
@@ -367,20 +373,41 @@ function BookingView({
             )}
           </>
         }
-        lede={t(
-          readOnly
-            ? 'This imported booking is read-only and managed in the original system.'
-            : 'Review meeting details and manage this booking.',
-        )}
+        lede={
+          !cancelledHere &&
+          t(
+            readOnly
+              ? 'This imported booking is read-only and managed in the original system.'
+              : 'Review meeting details and manage this booking.',
+          )
+        }
       />
       {booking.series && (
         <p>
           <BookingSeriesLink series={booking.series} />
         </p>
       )}
-      <p className="flash" role="status" tabIndex={-1} ref={statusRef}>
-        {ui(status)}
+      <p
+        className="flash"
+        role="status"
+        tabIndex={-1}
+        ref={statusRef}
+        aria-describedby={cancelledHere ? guidanceId : undefined}
+      >
+        {cancelledHere ? t('The booking is cancelled.') : ui(status)}
       </p>
+      {cancelledHere && (
+        <>
+          <p id={guidanceId}>
+            {t(
+              initial.isGroupSeat
+                ? 'This seat is free again. The invitee won’t be moved automatically and needs to book again.'
+                : 'This time is free again. The invitee won’t be moved automatically and needs to book again.',
+            )}
+          </p>
+          {booking.eventTypeId && <RebookingLink eventTypeId={booking.eventTypeId} />}
+        </>
+      )}
 
       <section className="panel user-content" aria-labelledby="when-heading">
         <h2 id="when-heading">{t('When')}</h2>
@@ -524,8 +551,7 @@ function BookingView({
             updateBooking(updated)
             if (!viewMounted.current) return
             setPayment((current) => current && cancelledBookingPayment(current))
-            setStatus('The booking is cancelled.')
-            statusRef.current?.focus()
+            setCancelledHere(true)
           }}
           onAlreadyCancelled={(message) => {
             setStatus(message)
@@ -814,9 +840,19 @@ function CancelBooking({
             label={t('Reason')}
             optional
             error={reasonError}
-            hint={t('The invitee can see it. Up to {0} characters.', {
-              '0': BOOKING.cancelReasonMaxLength,
-            })}
+            hint={
+              <>
+                {t('The invitee can see it. Up to {0} characters.', {
+                  '0': BOOKING.cancelReasonMaxLength,
+                })}
+                <br />
+                {t(
+                  booking.isGroupSeat
+                    ? 'Only changing the time? Reschedule above.'
+                    : 'Only changing the time? Reschedule above or ask the invitee to choose a new time.',
+                )}
+              </>
+            }
           >
             {(props) => (
               <textarea

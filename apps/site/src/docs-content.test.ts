@@ -33,6 +33,10 @@ const ownSiteReferences: Record<string, readonly string[]> = {
     'instance must explicitly set `https://hourmere.com/privacy` and `https://hourmere.com/terms`.',
     '[security@hourmere.com](mailto:security@hourmere.com), not in a public issue. See [SECURITY.md](SECURITY.md).',
   ],
+  'docs/cloud-deployment.md': [
+    '`PRIVACY_POLICY_URL=https://hourmere.com/privacy` and',
+    '`TERMS_URL=https://hourmere.com/terms`. Serve the application at the HTTPS root.',
+  ],
   'docs/website.md': [
     '`Origin` is mandatory: only `https://hourmere.com` and',
     '`https://www.hourmere.com` are accepted in production. Loopback development is',
@@ -59,7 +63,7 @@ const ownSiteReferences: Record<string, readonly string[]> = {
     "www.hourmere.com. Application instances do not publish Hourmere's policy. Review its",
   ],
   [`${siteDocs}/configuration.md`]: [
-    '| `HOSTED_SIGNUP_URL` | `https://hourmere.com` | Hosted service destination for public attribution and confirmation links. Set the hosted sign-up page URL when available; HTTP(S), no credentials, query or fragment. Independent of this instance’s `PUBLIC_URL`; attribution cannot be disabled. |',
+    '| `HOSTED_SIGNUP_URL` | `https://hourmere.com` | Hosted service destination for public attribution and confirmation links. Set the hosted sign-up page URL when available; HTTP(S), no credentials, query or fragment. Independent of this instance’s `PUBLIC_URL`. Self-hosted installations always show attribution. |',
     'PRIVACY_POLICY_URL=https://hourmere.com/privacy',
     'TERMS_URL=https://hourmere.com/terms',
   ],
@@ -201,17 +205,28 @@ describe('self-hosting documentation links', () => {
 })
 
 describe('launch documentation disclosures', () => {
-  it('keeps the docs overview consistent with the planned release and Cloud preview', () => {
+  it('keeps the docs overview consistent with the undated release and Cloud preview', () => {
     const intro = prose(read(`${siteDocs}/index.md`).split(/^## /m)[0] ?? '')
     expect(intro).toMatch(/no stable release yet/i)
-    expect(intro).toContain('2026-11-30')
-    expect(intro).toMatch(/release.*planned|planned.*release/i)
+    expect(intro).toContain('no stable release yet, and no release date has been set')
+    expect(intro).not.toContain('2026-11-30')
     expect(intro).toMatch(/Hourmere Cloud is (?:in )?an invitation-only preview/)
     expect(intro).not.toMatch(/no.*hosted booking service|stable release is available/i)
   })
 
   it('records the comparison claims re-verification date', () => {
-    expect(read(`${siteDocs}/comparison.md`)).toMatch(/^lastVerified: '2026-10-20'$/m)
+    expect(read(`${siteDocs}/comparison.md`)).toMatch(/^lastVerified: '2026-12-27'$/m)
+  })
+
+  it('qualifies comparison claims by key scope, setup and provider acceptance', () => {
+    const comparison = prose(read(`${siteDocs}/comparison.md`))
+    expect(comparison).toContain('bookings or full key')
+    expect(comparison).toContain('A read key cannot change bookings')
+    expect(comparison).toContain('Hourmere Cloud keeps notes off')
+    expect(comparison).toContain('With SMTP configured, you can enable booking waitlists')
+    expect(comparison).toContain('Both are disabled in the Cloud preview')
+    expect(comparison).toContain('Testing with a real Microsoft 365 tenant is still pending')
+    expect(comparison).toContain('with a development-mode app')
   })
 
   const limitations = [
@@ -240,7 +255,7 @@ describe('launch documentation disclosures', () => {
     {
       topic: 'calendar RSVP and cancellation',
       claims: [
-        /Calendar RSVP replies are not processed/,
+        /Calendar RSVP replies are off by default/,
         /declining in a calendar does not cancel (?:a|an Hourmere) booking/,
       ],
     },
@@ -604,6 +619,10 @@ describe('complete public documentation', () => {
         ?.trimEnd()
       expect(seriesCancellationPolicy).toBeDefined()
       const fieldPolicy = source.match(/An optional `field` string[\s\S]*?older servers\./)?.[0]
+      const entitlements = source
+        .match(/^### Organization entitlements\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
+        ?.trimEnd()
+      expect(entitlements).toContain('organization.entitlements')
       const scopePolicy = source
         .match(/^### API key scopes\n[\s\S]*?(?=\n#{1,3} )/m)?.[0]
         ?.replace('](/docs/api-keys)', '](https://hourmere.com/docs/api-keys)')
@@ -670,6 +689,8 @@ describe('complete public documentation', () => {
           '### Validation error fields',
           '',
           fieldPolicy,
+          '',
+          entitlements,
           '',
           scopePolicy,
           '',

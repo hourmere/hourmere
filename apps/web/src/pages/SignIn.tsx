@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Navigate, useSearchParams } from 'react-router'
+import { Link, Navigate, useSearchParams } from 'react-router'
 import { type SocialProvider, sendSignInLink, startSocialSignIn } from '../api/auth.ts'
 import { api, type Schemas, unwrap } from '../api/client.ts'
 import { errorMessage, RequestError } from '../api/errors.ts'
@@ -508,6 +508,11 @@ function SignInForm({
         <p className="fine-print">
           {t('No password needed. New account registration depends on this instance’s settings.')}
         </p>
+        {instance.status === 'ready' && instance.data.accountDeletionEnabled && (
+          <p>
+            <Link to={PATHS.accountDeletion}>{t('Account deletion status')}</Link>
+          </p>
+        )}
         <LegalLinks {...(instance.status === 'ready' ? instance.data : {})} />
       </div>
     </main>

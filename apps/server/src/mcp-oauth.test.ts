@@ -1,3 +1,4 @@
+import { configureEntitlements, enableCloudEntitlements } from '@hourmere/db/entitlements'
 import '@hono/zod-openapi'
 import {
   createHash,
@@ -14,6 +15,7 @@ import {
   createCallerResolver,
   createMcpOAuthResolver,
   MCP_OAUTH_SCOPE,
+  revokeAccountAccess,
   withMcpOAuthIntent,
 } from '@hourmere/auth'
 import type { Database, Db } from '@hourmere/db'
@@ -595,6 +597,80 @@ describe.skipIf(!serverUrl)('MCP OAuth provider foundation', () => {
         expires_at: await databaseTime(client, 300),
       }),
     )
+
+  it('checks the bound Cloud policy again before consent and token rotation', async () => {
+    const s = await session()
+    const team = await createTestTeam(db, [{ user: s.user, role: 'owner' }])
+    const tokens = await connected(s, team.id)
+    const consent = await begin(s, team.id)
+    await sql`INSERT INTO organization_entitlements (organization_id, plan, overrides)
+      VALUES (${team.id}, 'team', '{"api.mcpOAuth":false}')`.execute(db)
+    enableCloudEntitlements(db)
+    try {
+      const denied = await api('consent', s, {
+        oauthQuery: consent.oauthQuery,
+        intentId: consent.intentId,
+        accept: true,
+      })
+      expect(denied.status).toBe(403)
+      expect(await denied.json()).toEqual({ error: 'entitlement_denied', key: 'api.mcpOAuth' })
+      const rotation = await refresh(tokens.refresh_token)
+      expect(rotation.status).toBe(400)
+      expect(await rotation.json()).toMatchObject({ error: 'invalid_grant' })
+    } finally {
+      configureEntitlements(db)
+    }
+  })
+
+  it('retires offline credentials, authorization codes and rotated replay on account deletion only for the subject', async () => {
+    const departing = await session()
+    const remaining = await session()
+    const team = await createTestTeam(db, [
+      { user: departing.user, role: 'member' },
+      { user: remaining.user, role: 'owner' },
+    ])
+    const tokens = await connected(departing, team.id)
+    const other = await connected(remaining, team.id)
+    const rotated = await refresh(tokens.refresh_token)
+    expect(rotated.status).toBe(200)
+    const next = (await rotated.json()) as typeof tokens
+    const pending = await begin(departing, departing.user.principal.organization.id)
+    const code = (await approved(departing, pending)).searchParams.get('code') as string
+    const userId = departing.user.id
+    await db.deleteFrom('auth.session').where('id', '=', departing.sessionId).execute()
+    const application = app()
+    const who = (token: string) => application.request(mcpRequest(token))
+    expect((await who(next.access_token)).status).toBe(200)
+    await db.transaction().execute(async (trx) => {
+      await trx.selectFrom('auth.user').select('id').where('id', '=', userId).forUpdate().execute()
+      await trx
+        .selectFrom('auth.organization')
+        .select('id')
+        .where('id', 'in', [team.id, departing.user.principal.organization.id])
+        .orderBy('id')
+        .forUpdate()
+        .execute()
+      await revokeAccountAccess(trx, userId)
+    })
+    expect((await who(next.access_token)).status).toBe(401)
+    expect((await refresh(tokens.refresh_token)).ok).toBe(false)
+    expect((await refresh(next.refresh_token)).ok).toBe(false)
+    expect((await exchange(pending, code)).ok).toBe(false)
+    expect((await who(other.access_token)).status).toBe(200)
+    expect((await refresh(other.refresh_token)).status).toBe(200)
+    for (const table of [
+      'auth.oauthConsent',
+      'auth.oauthRefreshToken',
+      'auth.oauthAccessToken',
+    ] as const)
+      expect(
+        await db.selectFrom(table).select('id').where('userId', '=', userId).execute(),
+      ).toEqual([])
+    for (const table of ['mcp_oauth_grants', 'mcp_oauth_intents'] as const)
+      expect(
+        await db.selectFrom(table).select('id').where('user_id', '=', userId).execute(),
+      ).toEqual([])
+  })
 
   it('keeps existing refresh and MCP caller query counts', async () => {
     const s = await session(),

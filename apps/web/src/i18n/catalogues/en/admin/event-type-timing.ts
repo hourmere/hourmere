@@ -1,10 +1,7 @@
 export const eventTypeTiming = {
-  'Current value: {value} {unit}.': 'Current value: {value} {unit}.',
   minutes: 'minutes',
   hours: 'hours',
   days: 'days',
-  'How far into the future invitees can book, in calendar days.':
-    'How far into the future invitees can book, in calendar days.',
   'All 12 lengths are in use. Remove a length in Additional durations before adding another.':
     'All 12 lengths are in use. Remove a length in Additional durations before adding another.',
   'All 12 lengths are in use. Remove a length before adding another.':
@@ -18,7 +15,6 @@ export const eventTypeTiming = {
   '{label} unit': '{label} unit',
   'Enter {min}–{max} {unit}, in whole {storageUnit}.':
     'Enter {min}–{max} {unit}, in whole {storageUnit}.',
-  'Empty: no limit.': 'Empty: no limit.',
   'Additional durations': 'Additional durations',
   'Duration (minutes)': 'Duration (minutes)',
   'Allowed durations': 'Allowed durations',
@@ -41,31 +37,30 @@ export const eventTypeTiming = {
     'Include the default duration in the allowed durations.',
   'Added {0}.': 'Added {0}.',
   '.': '.',
-  '{0}–{1}.': '{0}–{1}.',
   '= {0}.': '= {0}.',
   'Booking window': 'Booking window',
-  'Bookings per day, {0}–{1}. Empty: no limit.': 'Bookings per day, {0}–{1}. Empty: no limit.',
   'Buffer after': 'Buffer after',
   'Buffer before': 'Buffer before',
-  'Bookings per week, {0}–{1}. Empty: no limit.': 'Bookings per week, {0}–{1}. Empty: no limit.',
-  'Bookings per month, {0}–{1}. Empty: no limit.': 'Bookings per month, {0}–{1}. Empty: no limit.',
   'Booking limits changed elsewhere. Reload to see the current limits before saving again. Your changes have not been saved.':
     'Booking limits changed elsewhere. Reload to see the current limits before saving again. Your changes have not been saved.',
   Duration: 'Duration',
-  'Free time kept after each meeting.': 'Free time kept after each meeting.',
-  'Free time kept before each meeting.': 'Free time kept before each meeting.',
   'Minimum notice': 'Minimum notice',
-  'the duration': 'the duration',
-  'every {0} (the duration)': 'every {0} (the duration)',
   'Rescheduling also closes when the cancellation deadline passes.':
     'Rescheduling also closes when the cancellation deadline passes.',
   'Invitee reschedule deadline': 'Invitee reschedule deadline',
   'Invitee cancellation deadline': 'Invitee cancellation deadline',
-  'until the meeting starts': 'until the meeting starts',
-  'How long before the start invitees can no longer reschedule with their booking link. Each booking keeps the deadline it was booked with, and you can still change it yourself.':
-    'How long before the start invitees can no longer reschedule with their booking link. Each booking keeps the deadline it was booked with, and you can still change it yourself.',
-  'How long before the start invitees can no longer cancel with their booking link. Each booking keeps the deadline it was booked with, and you can still cancel it yourself.':
-    'How long before the start invitees can no longer cancel with their booking link. Each booking keeps the deadline it was booked with, and you can still cancel it yourself.',
   // Additional durations
   'Removed {0}. Selected length: {1}.': 'Removed {0}. Selected length: {1}.',
+  // Shorter help text
+  'Leave empty to space start times by the meeting length.':
+    'Leave empty to space start times by the meeting length.',
+  'How long before a meeting people must book.': 'How long before a meeting people must book.',
+  'How many days ahead people can book.': 'How many days ahead people can book.',
+  'Leave empty for no limit.': 'Leave empty for no limit.',
+  'Free time before each meeting.': 'Free time before each meeting.',
+  'Free time after each meeting.': 'Free time after each meeting.',
+  'Invitees can’t reschedule in this period before the meeting starts. You still can. Leave empty for no limit.':
+    'Invitees can’t reschedule in this period before the meeting starts. You still can. Leave empty for no limit.',
+  'Invitees can’t cancel in this period before the meeting starts. You still can. Leave empty for no limit.':
+    'Invitees can’t cancel in this period before the meeting starts. You still can. Leave empty for no limit.',
 } as const

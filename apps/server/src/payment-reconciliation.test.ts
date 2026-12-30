@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { createDb, type Db } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
-import { checkoutSessionExpiry } from '@hourmere/scheduling'
+import { checkoutSessionExpiry, runPaymentRefunds } from '@hourmere/scheduling'
 import { createFixtures } from '@hourmere/scheduling/testing'
 import { sql } from 'kysely'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -463,6 +463,86 @@ describe.skipIf(!databaseUrl)('Stripe reconciliation (real Postgres, stubbed Str
       findings: [{ code: 'signed_paid_checkout_binding_mismatch', eventId: 'evt_2' }],
     })
     expect(transport).toHaveBeenCalledTimes(1)
+  })
+
+  it('reconciles detached settlements and retries the original refund without recovering a booking', async () => {
+    const paid = await seed('detached', { status: 'cancelled' })
+    const obligation = await db
+      .insertInto('payment_refund_obligations')
+      .values({
+        attempt_id: paid.attemptId,
+        account_id: accountId,
+        mode: 'test',
+        payment_reference: paid.intent.id,
+        amount_minor: amount,
+        currency,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    await db
+      .updateTable('payment_checkout_attempts')
+      .set({
+        booking_id: null,
+        retention_basis: 'settlement',
+        retention_expires_at: sql`now()+interval '1 day'`,
+        detached_payment_reference: paid.intent.id,
+      })
+      .where('id', '=', paid.attemptId)
+      .execute()
+    await db.deleteFrom('bookings').where('id', '=', paid.bookingId).execute()
+    await db
+      .insertInto('payment_settlement_exceptions')
+      .values({
+        payment_reference: 'pi_unbound',
+        retention_expires_at: sql`now()+interval '1 day'`,
+      })
+      .execute()
+    const { provider, transport } = stripeStub((url) => {
+      expect(url.pathname).toBe('/v1/refunds')
+      expect(url.searchParams.get('payment_intent')).toBe(paid.intent.id)
+      return list([])
+    })
+    const page = await reconcileStripePayments(db, provider, { limit: 1 })
+    expect(page).toMatchObject({
+      checkedBookings: 0,
+      checkedSettlements: 1,
+      nextCursor: `settlement:${paid.attemptId}`,
+      findings: [
+        {
+          code: 'detached_settlement_pending',
+          obligationId: obligation.id,
+          paymentReference: paid.intent.id,
+        },
+      ],
+    })
+    expect(JSON.stringify(page)).not.toContain(paid.bookingId)
+    const next = await reconcileStripePayments(db, provider, {
+      limit: 1,
+      after: page.nextCursor ?? '',
+    })
+    expect(next).toMatchObject({
+      nextCursor: null,
+      findings: [{ code: 'unbound_settlement_pending', paymentReference: 'pi_unbound' }],
+    })
+    expect(transport).toHaveBeenCalledTimes(2)
+    const refund = vi.fn(
+      async (input: { idempotencyKey: string; canDispatch: () => Promise<boolean> }) => {
+        expect(input.idempotencyKey).toBe(`hourmere-refund-${obligation.id}`)
+        expect(await input.canDispatch()).toBe(true)
+        return {
+          id: 're_detached',
+          state: 'succeeded' as const,
+          obligationId: obligation.id,
+          paymentReference: paid.intent.id,
+          amountMinor: amount,
+          currency,
+        }
+      },
+    )
+    const fake = { mode: 'test' as const, accountId, createRefund: refund }
+    expect(await runPaymentRefunds(db, fake)).toEqual({ attempted: 1, failed: 0 })
+    expect(await runPaymentRefunds(db, fake)).toEqual({ attempted: 0, failed: 0 })
+    expect(refund).toHaveBeenCalledTimes(1)
   })
 
   it('bounds provider scans and only reports missing records after complete scans', async () => {

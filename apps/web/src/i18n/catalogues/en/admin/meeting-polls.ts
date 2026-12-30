@@ -106,8 +106,6 @@ export const meetingPolls = {
     'No active individual event types are available for polls in this space.',
   'Choose 2–20 available times. Proposing times does not reserve them.':
     'Choose 2–20 available times. Proposing times does not reserve them.',
-  'Set the deadline 1 hour to 30 days from now. Leave the event’s minimum notice before the earliest candidate.':
-    'Set the deadline 1 hour to 30 days from now. Leave the event’s minimum notice before the earliest candidate.',
   'Voting deadline': 'Voting deadline',
   'Choose a valid deadline in the display time zone.':
     'Choose a valid deadline in the display time zone.',
@@ -210,4 +208,7 @@ export const meetingPolls = {
     'Could not update the invitation roster. Try again.',
   'This poll has 40 places.': 'This poll has 40 places.',
   'Remove time {time}': 'Remove time {time}',
+  // Shorter help text
+  'Leave the event’s minimum notice before the earliest candidate.':
+    'Leave the event’s minimum notice before the earliest candidate.',
 } as const

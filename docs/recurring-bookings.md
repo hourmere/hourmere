@@ -1,8 +1,9 @@
 # Recurring bookings design
 
-Status: proposal, not shipped. This document specifies a bounded first release; it
-adds no routes, schema, configuration, or calendar behavior today. The implementation
-must ship equally on self-hosted instances. Existing single bookings remain unchanged.
+New series are available by opt-in. `RECURRING_BOOKINGS_ENABLED` defaults to `false`,
+and each event needs a saved recurrence rule. This design retains the original
+implementation plan, including a proposed change to the default that has not shipped.
+See the [current booking and operator guide](https://hourmere.com/docs/recurring-bookings).
 
 ## Evidence and motivation
 
@@ -143,10 +144,8 @@ and leap years without substituting a numbered date.
 ## Availability and interactions
 
 Reject the entire series if any occurrence fails. Preview lists every requested occurrence
-and its safe availability result. Preview holds nothing: it writes no row and creates no
-hold (Hourmere's only holds are the internal paid-booking `pending_payment` holds of the
-[paid-booking foundation](payments.md), which series never create), and available entries
-are informational, not an offer to submit a subset. Invitees may change the first start,
+and its safe availability result. Preview reserves no time and creates no payment hold.
+Available entries cannot be booked as a subset. Invitees may change the first start,
 pattern or count and preview again. No automatic skip, available-subset checkout or per-date
 alternative search. A stale checkout returns a conflict and offers a fresh preview without
 losing form data. Readiness errors, loading and unauthorized responses remain unknown, never
@@ -174,7 +173,7 @@ the confirmation or from your confirmation email if the original response was lo
 | Round-robin | One host for the entire series, chosen from hosts eligible and available for every occurrence. Never choose a different host per date. If intersections are empty, fail even if each date has some host. Apply existing fair selection once among whole-series candidates and advance fairness once on successful commit, never preview/replay. Existing least-recently-assigned rotation measures assignments, not booked minutes: a 12-date series can load one host twelve times more than a single booking. Mitigate with cumulative host limits and an owner-lowered maxOccurrences; explicitly document that equal meeting-count distribution is not guaranteed. Do not pretend repeated timestamp advances solve this skew. |
 | Collective | The same complete pinned required-host set attends every occurrence; all must pass. Missing/currently invalid membership fails closed. |
 | Waitlist | No series waitlist or redemption token initially; reject a waitlist token on series creation with `recurrence_not_supported`. Existing single-slot waitlists remain unchanged. Cancelled occurrences reach waitlists through the existing booking-change scan signals, as any cancelled booking does. |
-| Paid bookings | Unsupported. The paid-booking foundation ([design](payments.md)) has no public checkout or price setting yet and creates `pending_payment` holds only through an internal service. Series never create holds. Once paid event settings exist, series admission refuses paid events with `recurrence_not_supported` until a design defines series charging and refunds; whichever of paid event settings and series admission ships second adds that refusal and its test. Never charge once or partly refund an atomic series. |
+| Paid bookings | [Paid event types](payments.md) cannot offer a series. Preview and new series creation reject them with `recurrence_not_supported`. Series never create payment holds. |
 | Imported bookings | Continue to block availability. Never attach imported read-only rows to a new series or allow series operations to bypass `imported_booking_read_only`. No inference of imported recurrence. |
 | Cal.com importer | A source event with Cal.com `recurringEvent` keeps its existing `event_recurring` **activation blocker** (packages/import-calcom/src/events.ts), not a warning: its draft stays inactive until the owner's activation review, and the importer never writes Hourmere `recurrence`. Cal.com's yearly, 1–20 interval and 32-count rules are not partially mapped. Source bookings from a Cal.com series stay independent read-only imported bookings under the existing `recurringOccurrencesComplete` owner decision. After activation an owner may enable Hourmere recurrence explicitly. No step downgrades or removes this blocker; step 7 documents it. |
 | Guests, duration, location | Respect current opt-ins and validation; snapshot the same choices per occurrence. |
@@ -193,8 +192,7 @@ Use an organization-owned series plus ordinary booking rows. A single giant book
 would break interval exclusion, host visibility, statistics, reminders and existing exports.
 The rule is provenance; materialized occurrences are authoritative after creation.
 
-Proposed future migrations (allocate numbers when implemented, not here). Step 2a.1 adds
-the first four items, step 2a.2 the last three.
+Migration 0126 introduced the first four items and migration 0127 added the last three.
 
 - Add nullable `event_types.recurrence` JSONB with validated pattern subset, IANA zone
   and bounded maximum, plus a revision incremented on any admission-relevant setting
@@ -1066,34 +1064,13 @@ order, the interface gate and the rule that the setting arrives only with the gu
 
 ### Admission switch
 
-Releases are tagged from any commit on main, so no operator setting may enable an unfinished
-feature. Through step 6d, series admission is **hard-off** in code: a constant in the
-scheduling package, not an environment variable. `loadConfig` does not read
-`RECURRING_BOOKINGS_ENABLED`, and setting it changes nothing (a 1a config test). Unit tests
-enable unfinished paths through an injected service dependency, and the e2e fixture server
-(tools/e2e/fixture-server.ts) through a code-only `startServer` option in
-apps/server/src/server.ts, never through the environment. The production entry point
-(apps/server/src/index.ts) calls `startServer()` without that option. Step 6d adds the
-series manage page, the last missing interface once creation (5c, 6b), tail/all cancellation
-(5e) and single-occurrence move/cancel (5f.1–5f.3) exist. Step 7 then publishes the user,
-agent and owner guides, and only that step replaces the constant with the operator setting
-`RECURRING_BOOKINGS_ENABLED`, default `false`, in config. That step also passes it through
-docker-compose.yml with an empty default and adds an empty line to `.env.example`, so an
-empty value means the code default and step 8's flip reaches installs set up earlier. So no
-operator can enable series before the guides and their owner limitations exist. GET
-`/instance` reports `recurringBookingsEnabled` from 5a, first from the constant and from
-step 7 from the setting. Step 8, the final acceptance step, changes the default to `true`.
-While hard-off, the new MCP tools and CLI commands exist; their descriptions say series
-booking admission is off. Preview and new create return `recurrence_not_supported`.
-With no visible series, series list returns an empty page and series detail returns 404.
-Existing series remain readable. The same holds for the generated
-documentation. From the row that adds each operation (5b onward), the API-key scope tables
-that `scripts/api-key-scope-docs.ts` writes into docs/api-keys.md, docs/mcp.md and their
-site copies list it, as do the MCP tool list and the OpenAPI reference. Notes beside those
-tables and in the operation descriptions explain how admission affects the operation.
-The step 7 guides explain availability.
+Step 7 replaced the development constant with `RECURRING_BOOKINGS_ENABLED`.
+Unset and empty values use the current default, `false`. Setup leaves the setting
+empty and Compose forwards it. To allow new series, set it to `true`, restart with
+the new environment and check `recurringBookingsEnabled` on `GET /api/v1/instance`.
+The step 8 default change in the plan below is pending.
 
-The switch gates admission only. While admission is off, hard-off or with the setting false:
+The switch gates admission only. While admission is off:
 
 - event-type create/update with a non-null `recurrence` that differs from the saved value
   returns 400 `recurrence_not_supported` (field `recurrence`); resending the saved value

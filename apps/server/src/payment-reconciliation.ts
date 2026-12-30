@@ -24,11 +24,18 @@ export function paymentReconciliationPage(options: ReconciliationOptions) {
     .min(1)
     .max(MAX_BATCH_SIZE)
     .parse(options.limit ?? DEFAULT_BATCH_SIZE)
-  let cursor: { type: 'booking' | 'event'; id: string } | undefined
+  let cursor: { type: 'booking' | 'event' | 'settlement'; id: string } | undefined
   if (options.after?.startsWith('booking:'))
     cursor = { type: 'booking', id: z.uuid().parse(options.after.slice('booking:'.length)) }
   else if (options.after?.startsWith('event:'))
     cursor = { type: 'event', id: eventId.parse(options.after.slice('event:'.length)) }
+  else if (options.after?.startsWith('settlement:'))
+    cursor = {
+      type: 'settlement',
+      id: z
+        .union([z.uuid(), z.string().regex(/^pi_[A-Za-z0-9_]{1,200}$/)])
+        .parse(options.after.slice('settlement:'.length)),
+    }
   else if (options.after !== undefined) throw new Error('Invalid payment reconciliation cursor')
   return { limit, cursor }
 }
@@ -36,6 +43,7 @@ export function paymentReconciliationPage(options: ReconciliationOptions) {
 interface Finding {
   code: string
   bookingId?: string
+  attemptId?: string
   obligationId?: string
   eventId?: string
   sessionId?: string
@@ -169,7 +177,10 @@ async function compareCheckout(
 
 async function compareRefunds(
   provider: StripeReconciliationProvider,
-  row: LocalBooking,
+  row: Pick<
+    LocalBooking,
+    'obligation_id' | 'stripe_refund_id' | 'refund_state' | 'amount_minor' | 'currency'
+  >,
   paymentReference: string,
   report: ReportFinding,
 ) {
@@ -295,6 +306,40 @@ async function compareBooking(
   return findings
 }
 
+// The original booking and all its contact data may already be gone. Never
+// infer a merchant or authorize money movement from an unbound reference.
+async function localSettlements(
+  db: Db,
+  provider: StripeReconciliationProvider,
+  after: string,
+  limit: number,
+) {
+  const { rows } = await sql<{
+    key: string
+    attempt_id: string | null
+    session_id: string | null
+    payment_reference: string | null
+    amount_minor: number | null
+    currency: string | null
+    obligation_id: string | null
+    stripe_refund_id: string | null
+    refund_state: string | null
+  }>`SELECT * FROM (
+    SELECT a.id::text AS key,a.id AS attempt_id,a.session_id,
+      coalesce(r.payment_reference,a.detached_payment_reference) AS payment_reference,
+      a.amount_minor,a.currency,r.id AS obligation_id,r.stripe_refund_id,r.state AS refund_state
+    FROM payment_checkout_attempts a LEFT JOIN payment_refund_obligations r ON r.attempt_id=a.id
+    WHERE a.booking_id IS NULL AND a.account_id=${provider.accountId} AND a.mode=${provider.mode}
+      AND a.retention_expires_at>clock_timestamp()
+      AND (a.retention_basis='settlement' OR r.state<>'succeeded')
+    UNION ALL
+    SELECT payment_reference,NULL,NULL,payment_reference,NULL,NULL,NULL,NULL,NULL
+      FROM payment_settlement_exceptions WHERE retention_expires_at>clock_timestamp()
+      AND payment_reference ~ '^pi_[A-Za-z0-9_]{1,200}$'
+  ) settlements WHERE key>${after} ORDER BY key LIMIT ${limit}`.execute(db)
+  return rows
+}
+
 /** Operator audit. Each page releases its database connection before any Stripe calls. */
 export async function reconcileStripePayments(
   db: Db,
@@ -302,11 +347,12 @@ export async function reconcileStripePayments(
   options: ReconciliationOptions = {},
 ) {
   const { limit, cursor } = paymentReconciliationPage(options)
-  const local = cursor?.type === 'event' ? [] : await localBookings(db, cursor?.id, limit + 1)
+  const local =
+    cursor && cursor.type !== 'booking' ? [] : await localBookings(db, cursor?.id, limit + 1)
   const bookings = local.slice(0, limit)
   const eventLimit = limit - bookings.length
   const events =
-    local.length > limit
+    local.length > limit || cursor?.type === 'settlement'
       ? []
       : await db
           .selectFrom('payment_stripe_events')
@@ -319,8 +365,21 @@ export async function reconcileStripePayments(
           .limit(eventLimit + 1)
           .execute()
 
+  const settlementLimit = Math.max(0, eventLimit - events.length)
+  const remaining =
+    local.length > limit || events.length > eventLimit
+      ? []
+      : await localSettlements(
+          db,
+          provider,
+          cursor?.type === 'settlement' ? cursor.id : '',
+          settlementLimit + 1,
+        )
+  const settlements = remaining.slice(0, settlementLimit)
+
   let stripeError: string | null = null
   if (
+    settlements.some((row) => row.attempt_id && row.payment_reference) ||
     bookings.some(
       (row) =>
         row.account_id === provider.accountId &&
@@ -351,15 +410,35 @@ export async function reconcileStripePayments(
       sessionId: event.session_id ?? undefined,
       paymentReference: event.payment_reference ?? undefined,
     })
+  for (const row of settlements) {
+    const report: ReportFinding = (code, details) =>
+      findings.push({
+        code,
+        attemptId: row.attempt_id ?? undefined,
+        sessionId: row.session_id ?? undefined,
+        obligationId: row.obligation_id ?? undefined,
+        paymentReference: row.payment_reference ?? undefined,
+        refundId: row.stripe_refund_id ?? undefined,
+        ...details,
+      })
+    report(row.attempt_id ? 'detached_settlement_pending' : 'unbound_settlement_pending')
+    if (row.attempt_id && row.payment_reference && !stripeError)
+      await compareRefunds(provider, row, row.payment_reference, report)
+  }
+  const lastSettlement = settlements.at(-1)
   const lastEvent = webhookFindings.at(-1)
   const lastBooking = bookings.at(-1)
   let nextCursor: string | null = null
-  if (events.length > eventLimit && lastEvent) nextCursor = `event:${lastEvent.event_id}`
-  else if ((local.length > limit || events.length > eventLimit) && lastBooking)
+  const moreSettlements = remaining.length > settlementLimit
+  if (moreSettlements && lastSettlement) nextCursor = `settlement:${lastSettlement.key}`
+  else if ((events.length > eventLimit || moreSettlements) && lastEvent)
+    nextCursor = `event:${lastEvent.event_id}`
+  else if ((local.length > limit || events.length > eventLimit || moreSettlements) && lastBooking)
     nextCursor = `booking:${lastBooking.id}`
 
   return {
     checkedBookings: bookings.length,
+    ...(settlements.length && { checkedSettlements: settlements.length }),
     checkedWebhookFindings: webhookFindings.length,
     stripeError,
     nextCursor,

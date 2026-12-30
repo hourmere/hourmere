@@ -83,7 +83,10 @@ it('passes all read-capable scopes, input and instance options to the shared ser
   verify())
 it('kills dropped instance flag and requested options with real assertion failures', async () => {
   for (const change of [
-    ['{ publicUrl, slotSnippetsEnabled }', '{ publicUrl, slotSnippetsEnabled: false }'],
+    [
+      '{ publicUrl, slotSnippetsEnabled, resolveSlotOrigin }',
+      '{ publicUrl, slotSnippetsEnabled: false, resolveSlotOrigin }',
+    ],
     ['          args,', '          { ...args, count: 1 },'],
   ] as [string, string][]) {
     await expect(verify(change)).rejects.toMatchObject({ name: 'AssertionError' })

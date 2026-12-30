@@ -407,6 +407,77 @@ describe.skipIf(!serverUrl)('SSO team read compatibility', () => {
     }
   })
 
+  it('keeps discovery private to the current credential and omits it during SSO enrollment', async () => {
+    const { browser, teamId, teamKey, bookingsKey, personalKey, oauth } = await seedTeam()
+    const path = `/api/v1/organizations/${teamId}/entitlements`
+    const get = async (path: string, headers: CredentialHeaders) => {
+      const response = await app.request(path, { headers })
+      expect(response.headers.get('cache-control')).toBe('private, no-store')
+      expect(response.headers.get('vary')).toBe('Cookie, Authorization')
+      return { status: response.status, body: await response.json() }
+    }
+    const instance = '/api/v1/instance'
+    const common = await (await app.request(instance)).json()
+    expect(common).toHaveProperty('signIn')
+    for (const key of [
+      'entitlements',
+      'plan',
+      'features',
+      'limits',
+      'revision',
+      'overrides',
+      'usage',
+      'origins',
+      'embedAllowedOrigins',
+    ])
+      expect(common).not.toHaveProperty(key)
+    for (const headers of [browser, teamKey, personalKey])
+      expect(await (await app.request(instance, { headers })).json()).toEqual(common)
+    const expected = await get(path, browser)
+    expect(expected).toMatchObject({
+      status: 200,
+      body: { plan: null, revision: 0, limits: { 'api.requestsPerMinute': null } },
+    })
+    expect(await get(path, teamKey)).toEqual(expected)
+    expect(await get('/api/v1/me', browser)).toMatchObject({
+      body: { organization: { id: teamId, entitlements: expected.body } },
+    })
+    expect(await get(path, {})).toMatchObject({ status: 401 })
+    expect(await get(path, personalKey)).toEqual({
+      status: 404,
+      body: { error: 'organization_not_found' },
+    })
+    expect(await get(path, bookingsKey)).toMatchObject({
+      status: 403,
+      body: { error: 'insufficient_scope' },
+    })
+    expect((await get('/api/v1/me', bookingsKey)).body).not.toHaveProperty(
+      'organization.entitlements',
+    )
+    const call = async (headers: CredentialHeaders) =>
+      mcpResult(await (await mcpCall(app, headers, 'get_organization_entitlements')).text())
+    for (const headers of [teamKey, oauth])
+      expect((await call(headers)).structuredContent).toEqual(expected.body)
+    await db
+      .insertInto('sso_policies')
+      .values({ organization_id: teamId, require_sso: true })
+      .execute()
+    const redacted = await get('/api/v1/me', browser)
+    expect(redacted).toMatchObject({
+      status: 200,
+      body: { organization: { id: teamId, name: '', slug: '' } },
+    })
+    expect(redacted.body).not.toHaveProperty('organization.entitlements')
+    for (const headers of [browser, teamKey]) {
+      expect(await get(path, headers)).toEqual({ status: 403, body: { error: 'sso_required' } })
+    }
+    for (const headers of [teamKey, oauth])
+      expect(await call(headers)).toEqual({
+        isError: true,
+        content: [{ type: 'text', text: '{"error":"sso_required"}' }],
+      })
+  })
+
   it('refuses unbound API keys and MCP OAuth without a redirect, and skips personal lookups', async () => {
     const { teamId, teamKey, personalKey, personalEventTypeId, oauth } = await seedTeam()
     await db

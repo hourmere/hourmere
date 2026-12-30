@@ -10,6 +10,7 @@
 // poll lock while the deadline passed is refused. Voter writes advance the results revision
 // and never the host revision.
 import type { Db } from '@hourmere/db'
+import { optionalAdmission } from '@hourmere/db/entitlements'
 import { sql } from 'kysely'
 import { DomainError } from './errors.ts'
 import { isUuid, validTimeZone } from './internal.ts'
@@ -129,6 +130,8 @@ export async function submitMeetingPollBallot(
       const { active } = await admissionCounts(trx, poll.id, poll.at)
       if (active >= MEETING_POLL_LIMITS.maxEnrollments) throw pollFull()
     }
+    if ((await optionalAdmission(trx, poll.organizationId, 'booking.polls')) === false)
+      throw pollNotFound()
     await trx
       .updateTable('meeting_poll_voters')
       .set({

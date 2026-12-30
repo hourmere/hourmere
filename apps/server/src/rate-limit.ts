@@ -59,6 +59,8 @@ export function createRateLimiter(
 ): RateLimiter & {
   /** Returns the wait for a full window without changing the counter or starting a window. */
   peek(key: string): number | undefined
+  /** Reserve a place up front. Returns a one-shot refund, or the seconds to wait. */
+  reserve(key: string): (() => void) | number
 } {
   const windowMs = windowSeconds * 1000
   const keysAfterEviction = Math.floor(maxKeys * 0.9)
@@ -76,6 +78,24 @@ export function createRateLimiter(
     }
   }
 
+  function take(key: string) {
+    const t = now()
+    if (t >= nextSweep || windows.size >= maxKeys) {
+      sweep(t)
+      nextSweep = t + windowMs
+    }
+    let w = windows.get(key)
+    if (!w || w.resetAt <= t) {
+      w = { count: 0, resetAt: t + windowMs }
+      // Re-inserted, so the map stays ordered by window start for eviction.
+      windows.delete(key)
+      windows.set(key, w)
+    }
+    if (w.count >= limit) return retryAfter(w.resetAt, t)
+    w.count++
+    return w
+  }
+
   return {
     peek(key) {
       const t = now()
@@ -83,20 +103,18 @@ export function createRateLimiter(
       return w && w.resetAt > t && w.count >= limit ? retryAfter(w.resetAt, t) : undefined
     },
     hit(key) {
-      const t = now()
-      if (t >= nextSweep || windows.size >= maxKeys) {
-        sweep(t)
-        nextSweep = t + windowMs
+      const result = take(key)
+      return typeof result === 'number' ? result : undefined
+    },
+    reserve(key) {
+      const result = take(key)
+      if (typeof result === 'number') return result
+      // A slow verification must never refund a newer window for the same key.
+      let refunded = false
+      return () => {
+        if (!refunded) result.count--
+        refunded = true
       }
-      let w = windows.get(key)
-      if (!w || w.resetAt <= t) {
-        w = { count: 0, resetAt: t + windowMs }
-        // Re-inserted, so the map stays ordered by window start for eviction.
-        windows.delete(key)
-        windows.set(key, w)
-      }
-      w.count++
-      return w.count > limit ? retryAfter(w.resetAt, t) : undefined
     },
   }
 }

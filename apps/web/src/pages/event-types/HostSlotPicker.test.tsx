@@ -867,3 +867,46 @@ describe('host open-time picker', () => {
     expect(screen.queryByText('Email preview ready.')).toBeNull()
   })
 })
+
+it('refreshes both clipboard formats and the selectable preview after a domain disappears', async () => {
+  server()
+  const clip = promiseClipboard()
+  const alias = 'https://meet.customer.example'
+  const main = 'https://booking.example.com'
+  let origin = alias
+  renderPicker(props({ resolveOrigin: async () => origin }))
+  await choose()
+  await preview()
+  expect(textPreview().value).toContain(`${alias}/ada/intro-call?start=`)
+  for (origin of [alias, main]) {
+    fireEvent.click(screen.getByRole('button', { name: 'Copy rich text' }))
+    await screen.findByText('Rich text copied with a plain-text fallback.')
+    const item = clip.write.mock.calls.at(-1)?.[0]?.[0] as PromiseItem
+    const plain = await readClipboardBlob(await item.getType('text/plain'))
+    const html = await readClipboardBlob(await item.getType('text/html'))
+    expect(textPreview().value).toBe(plain)
+    for (const value of [plain, html]) {
+      expect(value).toContain(
+        `${origin}/ada/intro-call?start=${encodeURIComponent(slots()[0]?.start ?? '')}`,
+      )
+      expect(value).toContain('durationMinutes=30')
+      expect(value).not.toContain(origin === main ? alias : main)
+    }
+  }
+})
+
+it('requires a fresh domain check before reformatting a branded preview', async () => {
+  server()
+  let origin = 'https://meet.customer.example'
+  renderPicker(props({ resolveOrigin: async () => origin }))
+  await choose()
+  await preview()
+  expect(textPreview().value).toContain(origin)
+  origin = 'https://booking.example.com'
+  fireEvent.change(screen.getByRole('combobox', { name: 'Display time zone' }), {
+    target: { value: 'America/New_York' },
+  })
+  expect(screen.queryByRole('textbox', { name: 'Complete plain-text email preview' })).toBeNull()
+  await preview()
+  expect(textPreview().value).toContain(origin)
+})

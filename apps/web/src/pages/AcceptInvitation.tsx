@@ -9,7 +9,7 @@ import {
   setActiveOrganization,
 } from '../api/auth.ts'
 import { api, unwrap } from '../api/client.ts'
-import { errorMessage, RequestError } from '../api/errors.ts'
+import { errorMessage, isEntitlementDenied, RequestError } from '../api/errors.ts'
 import { BreakableText } from '../components/BreakableText.tsx'
 import { InstanceLegalLinks } from '../components/LegalLinks.tsx'
 import { Logo } from '../components/Logo.tsx'
@@ -21,7 +21,7 @@ import { PATHS } from '../paths.ts'
 import { type Me, PageStatus, useSession } from '../session.tsx'
 
 const UNAVAILABLE =
-  'This invitation is unavailable. Ask a team owner or admin to open Settings → Team members, check Pending invitations, and resend it. If it expired, select Expired and send a new invitation.'
+  'This invitation is unavailable. Ask a team owner or admin to open Team members, check Pending invitations, and resend it. If it expired, select Expired and send a new invitation.'
 const WRONG_ACCOUNT =
   'Use the exact email address that received this invitation. Change accounts if you signed in with another address.'
 const VERIFY_EMAIL =
@@ -219,7 +219,7 @@ function Invitation({ me, search }: { me: Me; search: string }) {
         lookup.invitation.organizationName,
       )
     } catch (err) {
-      reconcile = !mounted.current
+      reconcile = !mounted.current || isEntitlementDenied(err)
       if (mounted.current) {
         setAction('failed')
         if (err instanceof RequestError && err.code === 'INVITATION_RECIPIENT_ALREADY_MEMBER') {

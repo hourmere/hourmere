@@ -6,6 +6,11 @@ description: Pick open times in the dashboard or generate an email snippet throu
 Share a short list of times for one meeting. Each time has its own link to your
 booking page. Paste the list into your email draft and send it from your email app.
 
+If your installation supports custom domains, links use the event owner’s active
+domain when you copy or generate the snippet. Paid events and events without a
+current domain or entitlement use the main address. Generate a new snippet after
+a domain change. Hourmere cannot update links you already pasted or sent.
+
 ## Pick and copy times
 
 1. In **Event types**, open the saved event type in the personal or team space that

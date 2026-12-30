@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Link } from 'react-router'
 import { useAdminTimePreferences } from '../admin-time-preferences.ts'
 import { api, type Schemas, unwrap } from '../api/client.ts'
 import { RequestError } from '../api/errors.ts'
@@ -6,6 +7,7 @@ import { Field } from '../components/forms.tsx'
 import { PageSkeleton } from '../components/PageSkeleton.tsx'
 import { useI18n } from '../i18n/runtime.tsx'
 import type { MessageKey } from '../i18n/translate.ts'
+import { PATHS } from '../paths.ts'
 import { dateTimeFormatter } from '../time-preferences.ts'
 import { SsoFreshProof } from './sso/SsoFreshProof.tsx'
 import { type SsoProofChallenge, SsoProofRequired, unwrapSsoWrite } from './sso/setup.ts'
@@ -378,10 +380,14 @@ export function ScimDirectoryClaims({
                       )}
                     </dl>
                     {invitationStates.has(claim.status) && (
-                      <a href="#pending-invitations-heading">{t('Review team invitations')}</a>
+                      <Link to={`${PATHS.teamMembers}#pending-invitations-heading`}>
+                        {t('Review team invitations')}
+                      </Link>
                     )}
                     {claim.status === 'role_ineligible' && (
-                      <a href="#team-members">{t('Review team members')}</a>
+                      <Link to={`${PATHS.teamMembers}#team-members`}>
+                        {t('Review team members')}
+                      </Link>
                     )}
                     {claim.status === 'awaiting_member_confirmation' && (
                       <p className="hint">

@@ -235,8 +235,26 @@ export async function mockWorkflowEditorAudit(
     return route.fulfill({ json: result })
   }
 
+  // Match the synthetic instance with its private, space-specific editor policy.
+  const response = await page.request.get(`${app.url}/api/v1/me`)
+  if (!response.ok()) throw new Error('Could not read the workflow audit session')
+  const me = (await response.json()) as Schemas['Me']
+  if (me.organization.id !== organizationId) throw new Error('Unexpected workflow audit space')
+  const editorSession = {
+    ...me,
+    organization: {
+      ...me.organization,
+      entitlements: {
+        plan: null,
+        revision: 0,
+        limits: {},
+        features: { workflows: true, 'mail.templates': state !== 'workflow-edit-built-in' },
+      },
+    },
+  }
   const workflowUrl = `${app.url}/api/v1/workflows`
   const routes = new Map<string | ((url: URL) => boolean), (route: Route) => Promise<void>>([
+    [`${app.url}/api/v1/me`, (route) => route.fulfill({ json: editorSession })],
     [`${app.url}/api/v1/instance`, (route) => route.fulfill({ json: instance })],
     [(url) => `${url.origin}${url.pathname}` === workflowUrl, collection],
     [`${workflowUrl}/${workflow.id}`, detail],

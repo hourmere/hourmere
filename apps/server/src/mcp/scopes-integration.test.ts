@@ -172,6 +172,7 @@ describe.skipIf(!process.env.DATABASE_URL)('MCP persisted scope matrix', () => {
     const unknown = 'mcp-unknown-directory'
     await fixtures.organization(disabled)
     const directory = {
+      hideAttribution: false,
       team: { name: handle, slug: handle },
       eventTypes: [
         {

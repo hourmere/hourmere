@@ -337,9 +337,16 @@ it('classifies every production worker by its source of authority', () => {
     'webhookDeliveryJob',
   ]
   const lifecycle = [
+    // Proof or request generation is rechecked after dequeue.
+    'accountDeletionMailJob',
+    'deletionProviderCleanupJob',
+    // Purge rechecks the irreversible cutoff, request generation and worker lease.
+    'deletionPurgeJobs',
     'bookingCalendarJob',
     'bookingCalendarRecoveryJob',
     'bookingConferenceJob',
+    // Delivery rechecks the claim generation and verified owner after dequeue.
+    'bookingDomainNoticeJob',
     'bookingNotificationJob',
     'calDavBookingJob',
     'calDavRecoveryJob',
@@ -362,7 +369,10 @@ it('classifies every production worker by its source of authority', () => {
     'workflowJobs',
   ]
   const system = [
+    'apiMinuteCleanupJob',
     'auditLogRetentionJob',
+    // Scheduled DNS checks use the stored organization's grant and versioned claim.
+    'bookingDomainVerifierJob',
     'calDavDispatchJob',
     'calDavSyncJob',
     'calendarDispatchJob',
@@ -370,6 +380,8 @@ it('classifies every production worker by its source of authority', () => {
     'calendarReplyWorkerJob',
     'calendarSyncJob',
     'departureHandoffCleanupJob',
+    // Only the operator config selects the probe sink. No user session or tenant payload.
+    'hostMailMonitorJob',
     'invitationEmailRepairJob',
     'mailboxProofJobs',
     'mcpOAuthCleanupJob',

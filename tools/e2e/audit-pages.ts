@@ -312,7 +312,11 @@ async function verifyAuditContent(page: Page, id: AuditPageId, fixture: AuditFix
         .waitFor()
       break
     case 'conferences':
-      await page.getByText(/^(No Zoom accounts connected\.|尚未连接 Zoom 账号。)$/).waitFor()
+      await page
+        .getByText(
+          /^(No Zoom accounts connected\.|尚未连接 Zoom 账号。)$|You can’t connect Zoom here|这里暂时不能连接 Zoom/,
+        )
+        .waitFor()
       break
     case 'api-keys':
     case 'admin-integrations':

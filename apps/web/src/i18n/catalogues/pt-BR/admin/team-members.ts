@@ -1,7 +1,6 @@
 export const teamMembers = {
   // Team ownership transfer
   'Team ownership transfer': 'Transferência de propriedade da equipe',
-  'Only owners can manage admins.': 'Somente proprietários podem gerenciar administradores.',
   'Offer ownership to {name}': 'Oferecer a propriedade a {name}',
   'Choose a team member below to offer them ownership.':
     'Selecione um membro da equipe abaixo para oferecer a propriedade.',
@@ -47,4 +46,10 @@ export const teamMembers = {
   'Owner roles change only through a confirmed transfer. The team must retain at least one owner.':
     'A função de proprietário só muda após uma transferência confirmada. A equipe deve manter pelo menos um proprietário.',
   Pending: 'Pendente',
+  // Settings navigation
+  'Team members': 'Membros da equipe',
+  // Shorter help text
+  'Only owners can add or remove admins.':
+    'Só proprietários podem definir ou remover administradores.',
+  'Ownership transfer is not available yet.': 'Ainda não é possível transferir a propriedade.',
 } as const

@@ -14,7 +14,7 @@ vi.mock('./env.ts', async (importOriginal) => ({
   now: () => Date.parse('2026-11-01T04:30:00Z'),
 }))
 
-const NOTICE = 'These are sample times. Booking is disabled in the preview.'
+const NOTICE = 'Preview only. You can’t book here.'
 const BRANDING = {
   name: 'Example organization',
   primaryColor: '#5c248a',
@@ -109,11 +109,7 @@ it('uses the public language preference, scopes language changes and displays pr
   await user.click(screen.getByRole('menuitemradio', { name: 'Français' }))
   expect(preview).toHaveProperty('lang', 'fr')
   expect(screen.getByRole('heading', { name: 'Choisissez un horaire' })).toBeTruthy()
-  expect(
-    screen.getByText(
-      'Ces horaires sont donnés à titre d’exemple. Les réservations sont désactivées dans l’aperçu.',
-    ),
-  ).toBeTruthy()
+  expect(screen.getByText('Aperçu seulement. Aucune réservation n’est possible ici.')).toBeTruthy()
   expect(document.documentElement.lang).toBe(originalLanguage)
   expect(document.documentElement.dir).toBe(originalDirection)
   expect(languageChoice()).toBe('de')

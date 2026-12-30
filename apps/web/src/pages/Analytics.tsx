@@ -1,12 +1,13 @@
 import { formattingLocale, interfaceLanguage } from '@hourmere/core/language'
 import { type FormEvent, useCallback, useId, useState } from 'react'
 import { api, type Schemas, unwrap } from '../api/client.ts'
-import { RequestError } from '../api/errors.ts'
+import { ENTITLEMENT_DENIED, isEntitlementDenied, RequestError } from '../api/errors.ts'
 import { loadProfile } from '../api/resources.ts'
 import { describedBy, ErrorSummary, Field, type FieldErrors } from '../components/forms.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { PageSkeleton } from '../components/PageSkeleton.tsx'
 import { TimeZonePicker } from '../components/TimeZonePicker.tsx'
+import { EntitlementHint, useEntitlementDenied } from '../EntitlementHint.tsx'
 import { isKnownTimeZone } from '../format.ts'
 import { useLoad, usePageTitle } from '../hooks.ts'
 import { InterfaceScope, LanguageSwitcher, useI18n } from '../i18n/runtime.tsx'
@@ -65,14 +66,13 @@ function AnalyticsContent() {
   const { locale, t, ui } = useI18n()
 
   usePageTitle('Booking activity')
+  const denied = useEntitlementDenied(['team.analytics'])
   const [profile, reload] = useLoad(loadProfile)
   return (
     <div className="analytics-page" lang={locale}>
       <PageHeader
         title={t('Booking activity')}
-        lede={t(
-          'Booking actions by the day they were recorded, rather than the meeting date. These counts describe currently retained bookings; deleting data can change history.',
-        )}
+        lede={t('Counted by the day each action happened, not by the meeting date.')}
       >
         <LanguageSwitcher documentLanguage={false} />
       </PageHeader>
@@ -87,7 +87,11 @@ function AnalyticsContent() {
           </button>
         </div>
       )}
-      {profile.status === 'ready' && <ActivityForm timeZone={profile.data?.timeZone ?? 'UTC'} />}
+      {denied ? (
+        <EntitlementHint keys={['team.analytics']} />
+      ) : (
+        profile.status === 'ready' && <ActivityForm timeZone={profile.data?.timeZone ?? 'UTC'} />
+      )}
     </div>
   )
 }
@@ -177,12 +181,13 @@ function ActivityReport({ filters }: { filters: Filters }) {
   const tableId = useId()
 
   const load = useCallback(
-    async (signal: AbortSignal): Promise<Schemas['BookingActivity'] | null> => {
+    async (signal: AbortSignal): Promise<Schemas['BookingActivity'] | 'entitlement' | null> => {
       try {
         return await unwrap(
           api.GET('/api/v1/analytics/bookings', { params: { query: filters }, signal }),
         )
       } catch (error) {
+        if (isEntitlementDenied(error)) return 'entitlement'
         if (error instanceof RequestError && error.status === 403) return null
         throw error
       }
@@ -201,6 +206,12 @@ function ActivityReport({ filters }: { filters: Filters }) {
           {t('Try again')}
         </button>
       </div>
+    )
+  if (report.data === 'entitlement')
+    return (
+      <p role="status" className="hint">
+        {t(ENTITLEMENT_DENIED)}
+      </p>
     )
   if (report.data === null)
     return (
@@ -240,11 +251,7 @@ function ActivityReport({ filters }: { filters: Filters }) {
           ),
         )}
       </h2>
-      <p>
-        {t('Reporting time zone: {0}. Days can have 23 or 25 hours when the clocks change.', {
-          '0': data.timeZone,
-        })}
-      </p>
+      <p>{t('Reporting time zone: {0}.', { '0': data.timeZone })}</p>
       <dl className="metric-cards">
         <div>
           <dt>{t('Bookings created')}</dt>
@@ -263,14 +270,17 @@ function ActivityReport({ filters }: { filters: Filters }) {
           <dd>{data.totals.noShows == null ? '—' : number.format(data.totals.noShows)}</dd>
         </div>
       </dl>
-      <p className="hint">
-        {t(
-          'Creations count the initial booking once. Reschedules count each move. Cancellations exclude the old booking withdrawn during a move. These are activity counts, without visitor or conversion tracking.',
-        )}{' '}
-        {t(
-          'No-shows count each attendee currently marked as a no-show, by the meeting date, on bookings that are still confirmed.',
-        )}
-      </p>
+      <details>
+        <summary>{t('How these numbers are counted')}</summary>
+        <p className="hint">
+          {t(
+            'Creations count the initial booking once. Reschedules count each move. Cancellations exclude the old booking withdrawn during a move. These are activity counts, without visitor or conversion tracking.',
+          )}{' '}
+          {t(
+            'No-shows count each attendee currently marked as a no-show, by the meeting date, on bookings that are still confirmed.',
+          )}
+        </p>
+      </details>
       <BookingActionCharts
         report={data}
         tableId={tableId}

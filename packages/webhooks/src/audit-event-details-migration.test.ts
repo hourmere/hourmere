@@ -57,6 +57,8 @@ async function withCurrentAuthorizationStorage<T>(db: Db, write: () => Promise<T
   // The current services read later authorization storage and pin a SCIM token's
   // original directory protocol. Drop the fixture tables before applying or comparing 0080.
   await sql`
+    CREATE TABLE deletion_barriers (scope text, subject_id text, generation uuid);
+    CREATE TABLE deletion_work (kind text, target_id text);
     CREATE TABLE scim_team_managed_memberships (
       child_organization_id uuid,
       user_id uuid,
@@ -77,7 +79,7 @@ async function withCurrentAuthorizationStorage<T>(db: Db, write: () => Promise<T
     return await write()
   } finally {
     await sql`DROP TABLE scim_token_protocol_versions, team_member_authorizations,
-      scim_team_managed_memberships`.execute(db)
+      deletion_work, deletion_barriers, scim_team_managed_memberships`.execute(db)
   }
 }
 

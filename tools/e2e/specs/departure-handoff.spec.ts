@@ -280,9 +280,9 @@ test.describe('provider ambiguity after commit', () => {
 })
 
 async function removeDepartingHost(page: Page, url: string) {
-  await page.goto(`${url}/app/settings`)
+  await page.goto(`${url}/app/team/members`)
   await page.getByRole('button', { name: 'Remove member: Departing host' }).click()
-  const review = page.getByRole('region', { name: 'Remove team member' })
+  const review = page.getByRole('dialog', { name: 'Remove team member' })
   await review.getByRole('button', { name: 'Remove member', exact: true }).click()
   await expect(review.getByText('Member removed. Access was revoked immediately.')).toBeVisible()
   return review

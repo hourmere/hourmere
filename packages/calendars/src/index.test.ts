@@ -3,13 +3,17 @@ import { createDb, type Db } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { calendarEncryptionKey, decryptCredential, encryptCredential } from './credentials.ts'
+import { GOOGLE_CALENDAR_SYNC_SCOPES } from './google.ts'
 import {
   beginGoogleConnection,
   type CalendarDeps,
+  configureCalendar,
   disconnectCalendar,
   finishGoogleConnection,
   listCalendarConnections,
+  refreshCalendarList,
   refreshGoogleCalendars,
+  syncGoogleCalendar,
 } from './index.ts'
 import { calendarTestSession, fakeGoogle, TEST_CALENDAR_KEY } from './testing.ts'
 
@@ -123,6 +127,81 @@ describe.skipIf(!databaseUrl)('separate Google calendar connections (real Postgr
     await connect()
     await db.updateTable('calendars').set({ time_zone: null }).execute()
     expect((await listCalendarConnections(deps, owner)).data[0]?.calendars[0]?.timeZone).toBeNull()
+  })
+
+  it('preserves a removed selection across a Google primary ID change and rebuilds it on return', async () => {
+    provider.controls.token.scope = GOOGLE_CALENDAR_SYNC_SCOPES.join(' ')
+    const original = provider.controls.pages
+    const connection = await connect()
+    const { id } = await db.selectFrom('calendars').select('id').executeTakeFirstOrThrow()
+    await configureCalendar(deps, owner, id, true)
+    await syncGoogleCalendar(deps, id)
+    provider.controls.eventStatus = 404
+    await syncGoogleCalendar(deps, id)
+    const calendars = async () => (await listCalendarConnections(deps, owner)).data[0]?.calendars
+    expect(await calendars()).toMatchObject([{ id, syncError: 'calendar_removed' }])
+
+    provider.controls.pages = [
+      { items: [{ id: 'replacement@example.com', summary: 'Replacement', primary: true }] },
+    ]
+    const calls = provider.calls.length
+    await expect(refreshCalendarList(deps, other, connection.id)).rejects.toMatchObject({
+      code: 'calendar_connection_not_found',
+    })
+    expect(provider.calls).toHaveLength(calls)
+    await refreshCalendarList(deps, owner, connection.id)
+    expect(await calendars()).toMatchObject([
+      {
+        id,
+        isPrimary: false,
+        available: false,
+        checkConflicts: true,
+        syncError: 'calendar_removed',
+      },
+      { name: 'Replacement', isPrimary: true, available: true, checkConflicts: false },
+    ])
+
+    provider.controls.pages = original
+    await refreshCalendarList(deps, owner, connection.id)
+    expect(await calendars()).toMatchObject([
+      {
+        id,
+        isPrimary: true,
+        available: true,
+        checkConflicts: true,
+        syncError: null,
+        lastSyncedAt: null,
+      },
+    ])
+    provider.controls.eventStatus = 200
+    await syncGoogleCalendar(deps, id)
+    expect(provider.calls.at(-1)?.url.searchParams.has('syncToken')).toBe(false)
+    expect(await calendars()).toMatchObject([{ id, lastSyncedAt: new Date(now).toISOString() }])
+  })
+
+  it('limits removal and recovery of a shared Google calendar ID to the refreshed connection', async () => {
+    provider.controls.token.scope = GOOGLE_CALENDAR_SYNC_SCOPES.join(' ')
+    const connection = await connect()
+    const { state } = await start(other)
+    expect(await finishGoogleConnection(deps, other, query(state))).toBe('connected')
+    const original = provider.controls.pages
+    await db.updateTable('calendars').set({ check_conflicts: true }).execute()
+    await db
+      .updateTable('calendars')
+      .set({ sync_error: 'calendar_removed' })
+      .where('connection_id', '!=', connection.id)
+      .execute()
+
+    provider.controls.pages = [{ items: [] }]
+    await refreshCalendarList(deps, owner, connection.id)
+    expect((await listCalendarConnections(deps, owner)).data[0]?.calendars).toMatchObject([
+      { isPrimary: false, checkConflicts: true, syncError: 'calendar_removed' },
+    ])
+    provider.controls.pages = original
+    await refreshCalendarList(deps, owner, connection.id)
+    expect((await listCalendarConnections(deps, other)).data[0]?.calendars).toMatchObject([
+      { isPrimary: true, checkConflicts: true, syncError: 'calendar_removed' },
+    ])
   })
 
   it('does not consume a state used by another user or another session of its owner', async () => {

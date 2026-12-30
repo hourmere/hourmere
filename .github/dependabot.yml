@@ -34,6 +34,17 @@ updates:
 
   # Standalone packages outside the root workspaces, each with its own package-lock.json.
   - package-ecosystem: npm
+    directory: /tools/calendar-reply-email-worker
+    open-pull-requests-limit: 0
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
     directory: /tools/n8n-nodes-hourmere
     open-pull-requests-limit: 0
     schedule:

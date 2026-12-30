@@ -8,6 +8,8 @@ Routing forms are on by default. On self-hosted Hourmere, set
 the setting on Cloud. See [Routing forms](/docs/routing-forms#availability-and-the-operator-setting)
 for deployment steps and handle collision recovery.
 Use the examples below once `GET /api/v1/instance` reports `routingFormsEnabled: true`.
+In Cloud, also check the space’s `routing.forms` feature and `routing.*` limits
+through [entitlement discovery](/docs/api-conventions#organization-entitlements).
 
 ## Availability and credentials
 

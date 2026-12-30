@@ -14,10 +14,6 @@
 }
 
 .team-member-review {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: clamp(0.75rem, 3vw, 1.25rem);
-  margin-block-start: 1rem;
   overflow-wrap: anywhere;
 }
 
@@ -29,7 +25,7 @@
   gap: 0.75rem;
 }
 
-.team-member-review-header h3 {
+.team-member-review-header h2 {
   margin: 0;
 }
 
@@ -72,4 +68,11 @@
 
 .team-member-booking-people dd > span {
   display: block;
+}
+
+#team-members a:not(.button) {
+  display: inline-block;
+  max-width: 100%;
+  min-height: 24px;
+  overflow-wrap: anywhere;
 }

@@ -1,5 +1,6 @@
 import { invitationEmailAccepted, type SignupPolicy } from '@hourmere/auth'
 import type { Db } from '@hourmere/db'
+import { EntitlementDenied, EntitlementUnavailable } from '@hourmere/db/entitlements'
 import { sql } from 'kysely'
 import { type ScimReply, type ScimResourceRequest, scimError } from './scim.ts'
 import { SCIM_URN } from './scim-discovery.ts'
@@ -339,8 +340,13 @@ export function scimUserWriteError(error: unknown): ScimReply | undefined {
     return identifierTaken().reply
 }
 
-export const scimWriteRefusal = (error: unknown) =>
-  error instanceof ScimWriteRefusal ? error.reply : undefined
+export function scimWriteRefusal(error: unknown) {
+  if (error instanceof EntitlementDenied)
+    return refuse(403, 'Provisioning is unavailable for this organization.').reply
+  if (error instanceof EntitlementUnavailable)
+    return refuse(503, 'Provisioning is temporarily unavailable.').reply
+  return error instanceof ScimWriteRefusal ? error.reply : undefined
+}
 
 export async function lockScimWriteConnection(
   trx: Db,

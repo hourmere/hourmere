@@ -23,6 +23,7 @@ const intro = {
 } satisfies Schemas['PublicTeam']['eventTypes'][number]
 const catalogue: Schemas['PublicTeam'] = {
   team,
+  hideAttribution: true,
   eventTypes: [
     intro,
     {
@@ -34,7 +35,7 @@ const catalogue: Schemas['PublicTeam'] = {
     },
   ],
 }
-const empty: Schemas['PublicTeam'] = { team, eventTypes: [] }
+const empty: Schemas['PublicTeam'] = { team, eventTypes: [], hideAttribution: false }
 
 beforeAll(async () => {
   await Promise.all([import('./TeamHomePage.tsx'), import('./BookingPage.tsx')])
@@ -66,6 +67,7 @@ it('publishes the exact-case address and saved event order with working booking 
   })
   renderApp(home)
   const heading = await screen.findByRole('heading', { level: 1, name: team.name })
+  expect(screen.queryByRole('link', { name: 'Powered by Hourmere' })).toBeNull()
   const main = screen.getByRole('main')
   const list = within(main).getByRole('list')
   const links = within(list).getAllByRole('link')
@@ -90,6 +92,7 @@ it('publishes the exact-case address and saved event order with working booking 
 
   await user.click(introLink)
   expect(await screen.findByRole('heading', { level: 1, name: intro.title })).toBeDefined()
+  expect(screen.getByRole('link', { name: 'Powered by Hourmere' })).toBeDefined()
   expect(screen.getByTestId('location').textContent).toBe(`${home}/intro`)
   expect(api.to(`GET ${endpoint}/intro`)).toHaveLength(1)
 })

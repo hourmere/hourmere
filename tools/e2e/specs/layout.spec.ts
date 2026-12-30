@@ -14,6 +14,7 @@ import {
   openAuditPage,
   settleAuditLayout,
 } from '../audit-pages.ts'
+import { revealEventSetting } from '../event-settings.ts'
 import { expect, test } from '../fixtures.ts'
 import { layoutViewports, measureKeyboard, measureLayout } from '../layout.ts'
 import { scanLayoutPage } from '../layout-scan.ts'
@@ -164,8 +165,8 @@ for (const viewport of [
         const table = page.locator('.table-event-types')
         await expect(table.locator('caption')).toHaveText(
           locale === 'zh-CN'
-            ? '配置检查不保证有可约时段。当前可约时间以预约页为准。'
-            : 'Configuration checks do not guarantee available times. Check the booking page for current availability.',
+            ? '检查通过不代表一定有空档，请打开预约链接确认。'
+            : 'Passing checks don’t guarantee open times. Open the booking link to confirm.',
         )
         const widths = await table.evaluate((node) => {
           const caption = node.querySelector('caption')
@@ -181,6 +182,24 @@ for (const viewport of [
   })
 }
 
+test.describe('event types copy button beside the booking link', () => {
+  test.use({ viewport: { width: 1280, height: 860 } })
+  test('keeps its Chinese label on one line', { tag: '@layout-readiness' }, async ({
+    page,
+    app,
+  }) => {
+    await openAuditPage(page, app, 'event-types', { locale: 'zh-CN' })
+    const button = page.locator('.table-event-types .booking-link .copy .button').first()
+    await expect(button).toBeVisible()
+    const lines = await button.evaluate((node) => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size
+    })
+    expect(lines).toBe(1)
+  })
+})
+
 test.describe('notification editor at 320px', () => {
   const viewport = { width: 320, height: 568 }
   test.use({ viewport, isMobile: true, hasTouch: true, notificationEditor: true })
@@ -190,6 +209,7 @@ test.describe('notification editor at 320px', () => {
     }, async ({ page, app }) => {
       await openAuditPage(page, app, 'event-type-editor', { locale })
       const editor = page.locator('.notifications-editor')
+      await revealEventSetting(editor)
       const reminders = editor.locator('fieldset[id="notifications.reminders"]')
       const followUps = editor.locator('fieldset[id="notifications.followUps"]')
       await expect(reminders.locator('.notification-card')).toHaveCount(1)
@@ -348,15 +368,16 @@ for (const viewport of [
                 const confirm = actions.getByRole('button', {
                   name: /^(Confirm booking|确认预约)$/,
                 })
-                await expect(actions).toHaveCSS('position', phone ? 'fixed' : 'static')
+                await expect(actions).toHaveCSS('position', 'static')
                 if (phone) {
                   const bounds = await confirm.boundingBox()
                   if (!bounds) throw new Error('The confirmation control must have visible bounds')
                   expect(bounds.height).toBeGreaterThanOrEqual(44)
-                  const bottom = await actions.evaluate(
-                    (element) => element.getBoundingClientRect().bottom,
+                  const email = page.locator('.booking-form [data-field="email"]')
+                  const bottom = await email.evaluate(
+                    (field) => field.getBoundingClientRect().bottom,
                   )
-                  expect(bottom).toBeCloseTo(viewport.height, 0)
+                  expect(bounds.y).toBeGreaterThanOrEqual(bottom)
                 }
                 expect(await measureKeyboard(page)).toEqual([])
               }

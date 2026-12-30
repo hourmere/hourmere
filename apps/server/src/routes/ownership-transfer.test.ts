@@ -1,11 +1,20 @@
 import { createHmac, randomBytes, randomUUID } from 'node:crypto'
-import { type Auth, createAuth, createAuthPool, createCallerResolver } from '@hourmere/auth'
+import {
+  type Auth,
+  createAuth,
+  createAuthPool,
+  createCallerResolver,
+  createMcpOAuthResolver,
+} from '@hourmere/auth'
+import { listCalendarConnections } from '@hourmere/calendars'
+import { listConferenceConnections } from '@hourmere/conferences'
 import { createDb, type Db } from '@hourmere/db'
 import { createTestDatabase, type TestDatabase } from '@hourmere/db/testing'
 import type { MailMessage } from '@hourmere/mail'
 import { createTestTeam, createTestUser, type TestUser } from '@hourmere/scheduling/testing'
 import { sql } from 'kysely'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { signTestMcpAccessToken } from '../../../../packages/auth/src/testing.ts'
 import { createApp } from '../app.ts'
 import { productRoutes } from '../server.ts'
 import {
@@ -82,10 +91,15 @@ describe.skipIf(!serverUrl)('ownership transfer REST', () => {
       pool: authPool,
       db,
       baseURL: publicUrl,
+      mcpOAuth: true,
       secret,
       signup,
       mailer: { send: async () => expect.unreachable('Tests use the fake proof mailer') },
     })
+  })
+
+  beforeEach(() => {
+    // Each case has its own browser traffic and mailbox source-rate budget.
     mails = []
     app = application(true)
   })
@@ -431,6 +445,133 @@ describe.skipIf(!serverUrl)('ownership transfer REST', () => {
     expect(offerState.state).toBe('pending')
   })
 
+  async function transfer(f: Team) {
+    const { id } = await offer(f)
+    const proof = await mailbox(f.recipient, await confirm(f, id))
+    expect((await confirm(f, id, proof)).status).toBe(200)
+    expect(await roles(f)).toEqual(['admin', 'owner', 'owner', 'member'])
+  }
+
+  it('keeps the former owner’s personal space, calendar and Zoom connection private', async () => {
+    const f = await team()
+    const userId = f.owner.user.id
+    const google = await db
+      .insertInto('calendar_connections')
+      .values({
+        user_id: userId,
+        provider: 'google',
+        external_account_id: randomUUID(),
+        credentials: Buffer.from('synthetic'),
+        scopes: ['https://www.googleapis.com/auth/calendar.readonly'],
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    const calendar = await db
+      .insertInto('calendars')
+      .values({
+        connection_id: google.id,
+        external_id: randomUUID(),
+        name: 'Private calendar',
+        access_role: 'owner',
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    const zoom = await db
+      .insertInto('conference_connections')
+      .values({
+        user_id: userId,
+        provider: 'zoom',
+        external_user_id: randomUUID(),
+        credentials: Buffer.from('synthetic'),
+        status: 'active',
+        scopes: ['user:read:user'],
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+
+    await transfer(f)
+    const resolve = createCallerResolver({ auth, db })
+    for (const actor of [f.owner, f.recipient]) {
+      const session = await resolve(new Headers({ cookie: actor.cookie }))
+      if (!session.ok) throw new Error('Expected a live team session')
+      expect(session.principal.organization.id).toBe(f.id)
+      expect(session.principal.personalOrganizationId).toBe(actor.user.principal.organization.id)
+      const calendars = await listCalendarConnections({ db }, session.principal)
+      const conferences = await listConferenceConnections({ db }, session.principal)
+      expect(calendars.data).toMatchObject(
+        actor === f.owner ? [{ id: google.id, calendars: [calendar] }] : [],
+      )
+      expect(conferences.data).toMatchObject(actor === f.owner ? [zoom] : [])
+    }
+  })
+
+  it('resolves the same API key and MCP OAuth token to the original user and team after transfer', async () => {
+    const f = await team()
+    const userId = f.owner.user.id
+    const key = await auth.api.createApiKey({
+      body: { userId, metadata: { organizationId: f.id } },
+    })
+    const clientId = `https://transfer.example/${randomUUID()}.json`
+    const grant = await db
+      .insertInto('mcp_oauth_grants')
+      .values({ user_id: userId, organization_id: f.id, client_id: clientId })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    await db
+      .insertInto('auth.oauthClient')
+      .values({ clientId, redirectUris: JSON.stringify(['https://transfer.example/callback']) })
+      .execute()
+    const resource = `${publicUrl}/mcp`
+    const consent = await db
+      .insertInto('auth.oauthConsent')
+      .values({
+        clientId,
+        userId,
+        referenceId: grant.id,
+        scopes: JSON.stringify(['mcp:tools']),
+        resources: JSON.stringify([resource]),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    const token = await signTestMcpAccessToken(auth, {
+      sub: userId,
+      client_id: clientId,
+      scope: 'mcp:tools',
+      iat: Math.floor(Date.now() / 1000),
+      exp: Math.floor(Date.now() / 1000) + 300,
+      iss: `${publicUrl}/api/auth`,
+      aud: resource,
+      'https://hourmere.com/organization': f.id,
+      'https://hourmere.com/grant': grant.id,
+    })
+    const resolveKey = createCallerResolver({ auth, db })
+    const resolveOAuth = createMcpOAuthResolver({ auth, db, publicUrl })
+    async function checkBindings() {
+      const original = { user: { id: userId }, organization: { id: f.id } }
+      const api = await resolveKey(new Headers({ authorization: `Bearer ${key.key}` }))
+      expect(api.ok && api.principal).toMatchObject({
+        ...original,
+        kind: 'api_key',
+        apiKeyId: key.id,
+      })
+      const oauth = await resolveOAuth(
+        new Request(resource, { headers: { authorization: `Bearer ${token}` } }),
+      )
+      expect(oauth.ok && oauth.principal).toMatchObject({
+        ...original,
+        kind: 'oauth',
+        oauthGrantId: grant.id,
+        oauthConsentId: consent.id,
+        clientId,
+      })
+    }
+    await checkBindings()
+    await transfer(f)
+    await checkBindings()
+  })
+
   it('confirms once after both mailbox challenges and restricts pending and terminal projections', async () => {
     const f = await team()
     const receipt = await offer(f)
@@ -474,27 +615,58 @@ describe.skipIf(!serverUrl)('ownership transfer REST', () => {
     expect(await (await read(f.bystander, known)).json()).toEqual({ offer: null })
   })
 
-  it('serializes concurrent confirmation and owner revocation through REST', async () => {
-    const f = await team()
-    const { id } = await offer(f)
-    const proof = await mailbox(f.recipient, await confirm(f, id))
-    const [confirmed, revoked] = await Promise.all([
-      confirm(f, id, proof),
-      cancel(f, id, 'revoke', f.other),
-    ])
-    expect([confirmed.status, revoked.status].sort()).toEqual([200, 409])
-    const didConfirm = confirmed.status === 200
-    await expectError(didConfirm ? revoked : confirmed, 409, 'ownership_transfer_unavailable')
-    expect(await roles(f)).toEqual(
-      didConfirm ? ['admin', 'owner', 'owner', 'member'] : ['owner', 'member', 'owner', 'member'],
-    )
-    const { state } = await db
-      .selectFrom('organization_ownership_transfers')
-      .select('state')
-      .where('id', '=', id)
-      .executeTakeFirstOrThrow()
-    expect(state).toBe(didConfirm ? 'confirmed' : 'revoked')
-  })
+  it.each(['revoke', 'decline', 'confirm'] as const)(
+    'serializes confirmation racing %s through REST',
+    async (action) => {
+      const f = await team()
+      const { id } = await offer(f)
+      const proof = await mailbox(f.recipient, await confirm(f, id))
+      const [confirmed, competing] = await Promise.all([
+        confirm(f, id, proof),
+        action === 'confirm'
+          ? confirm(f, id, proof)
+          : cancel(f, id, action, action === 'revoke' ? f.other : f.recipient),
+      ])
+      expect([confirmed.status, competing.status].sort()).toEqual([200, 409])
+      const didConfirm = confirmed.status === 200 || action === 'confirm'
+      await expectError(
+        confirmed.status === 200 ? competing : confirmed,
+        409,
+        'ownership_transfer_unavailable',
+      )
+      expect(await roles(f)).toEqual(
+        didConfirm ? ['admin', 'owner', 'owner', 'member'] : ['owner', 'member', 'owner', 'member'],
+      )
+      const { state } = await db
+        .selectFrom('organization_ownership_transfers')
+        .select('state')
+        .where('id', '=', id)
+        .executeTakeFirstOrThrow()
+      expect(state).toBe(didConfirm ? 'confirmed' : 'revoked')
+      const attempt = await db
+        .selectFrom('sso_attempts')
+        .select('consumed_at')
+        .where('id', '=', proof)
+        .executeTakeFirstOrThrow()
+      expect(attempt.consumed_at).toEqual(didConfirm ? expect.any(Date) : null)
+      const terminal = await db
+        .selectFrom('audit_events')
+        .select('action')
+        .where('organization_id', '=', f.id)
+        .where('action', 'in', [
+          'organization.ownership_transferred',
+          'organization.ownership_transfer_revoked',
+        ])
+        .execute()
+      expect(terminal).toEqual([
+        {
+          action: didConfirm
+            ? 'organization.ownership_transferred'
+            : 'organization.ownership_transfer_revoked',
+        },
+      ])
+    },
+  )
 
   it('returns 429 with Retry-After when the owner budget is exhausted and still allows the recipient to decline', async () => {
     const f = await team()
