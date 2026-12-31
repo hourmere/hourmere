@@ -1,3 +1,4 @@
+import { watchEmbeds } from '../embed-diagnostics.ts'
 import { expect, fillInvitee, pickSlot, test, waitUntilAtRest } from '../fixtures.ts'
 
 test.describe('phone booking actions', () => {
@@ -454,6 +455,7 @@ test('a stale public form recovers from a real database booking conflict', async
 test('popup booking keeps completion data private and supports cross-frame Escape', {
   tag: '@cross-engine',
 }, async ({ page, app }) => {
+  const embeds = watchEmbeds(page)
   await page.goto(app.parentUrl)
   await page.addStyleTag({
     content: `
@@ -523,7 +525,9 @@ test('popup booking keeps completion data private and supports cross-frame Escap
     await expect(dialog).toHaveCSS('width', '776px')
     await page.setViewportSize(viewport)
   }
-  await expect(frame.getByRole('heading', { name: 'Fixture call' })).toBeVisible()
+  await embeds.explain(() =>
+    expect(frame.getByRole('heading', { name: 'Fixture call' })).toBeVisible(),
+  )
   expect(
     await dialog.evaluate((element) => {
       const bounds = element.getBoundingClientRect()

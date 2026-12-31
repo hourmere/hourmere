@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { watchEmbeds } from '../embed-diagnostics.ts'
 import { revealEventSetting } from '../event-settings.ts'
 import {
   expect,
@@ -178,12 +179,15 @@ for (const selected of ['en', 'zh-CN'] as const) {
     page.on('request', (r) => {
       if (/\/api\/v1\/(?:me|profile)$/.test(new URL(r.url()).pathname)) privateReads++
     })
+    const embeds = watchEmbeds(page)
     await page.goto(`${app.parentUrl}/round?language=${selected}`)
     await page.getByRole('button', { name: 'Book a meeting', exact: true }).click()
     const frame = page.getByRole('dialog').locator('iframe').contentFrame()
-    await expect(
-      frame.getByRole('heading', { name: 'Round-robin fixture call', exact: true }),
-    ).toBeVisible()
+    await embeds.explain(() =>
+      expect(
+        frame.getByRole('heading', { name: 'Round-robin fixture call', exact: true }),
+      ).toBeVisible(),
+    )
     for (let month = 0; month < 4; month++) {
       await expect(frame.locator('.calendar-grid[aria-busy="true"]')).toHaveCount(0)
       const days = frame.locator('button.day-available')
