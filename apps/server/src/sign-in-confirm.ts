@@ -142,8 +142,9 @@ const STYLE = `
   --accent-soft-text: ${tokens['--hm-color-accent-soft-text']};
   --focus: ${tokens['--hm-color-focus']};
   --mark: var(--cobalt);
-  --radius: ${tokens['--hm-radius']};
-  --radius-small: ${tokens['--hm-radius-small']};
+  /* The app's own radii, not the shared token: embeds keep the smaller documented ones. */
+  --radius: 14px;
+  --radius-small: 9px;
   --space-2: ${tokens['--hm-space-2']};
   --space-3: ${tokens['--hm-space-3']};
   --space-4: ${tokens['--hm-space-4']};
