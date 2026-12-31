@@ -3400,7 +3400,9 @@ describe.skipIf(!databaseUrl)('OIDC sign-in, provider tests, self-linking and ad
       await firstUserPool?.end()
       await empty.drop()
     }
-  })
+    // Builds a second migrated database: about three seconds alone, over the default
+    // five under the full suite.
+  }, 30_000)
 
   it('waits for removal and honors the mailbox tombstone after deletion of the old account', async () => {
     const f = await provider()

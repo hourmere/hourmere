@@ -371,13 +371,21 @@ describe.skipIf(!serverUrl)('auth audit review regressions', () => {
     30000,
   )
   async function spelledKeyIds(factory = createAuth) {
-    const auth = instance(factory),
+    const auth = instance(factory)
+    let actor: Awaited<ReturnType<typeof account>>
+    let key: { id: string }
+    // A random id has no letter to respell about once in a few million keys.
+    do {
       actor = await account()
-    const created = await post(auth, '/api-key/create', { name: 'Spelled key' }, actor)
-    expect(created.status).toBe(200)
-    const key = (await created.json()) as { id: string }
+      const created = await post(auth, '/api-key/create', { name: 'Spelled key' }, actor)
+      expect(created.status).toBe(200)
+      key = (await created.json()) as { id: string }
+    } while (!/[a-z]/.test(key.id))
     expect(key.id).toBe(key.id.toLowerCase())
-    const mixed = [...key.id].map((c, i) => (i % 2 ? c.toUpperCase() : c)).join('')
+    // Alternate by letter, not by position: about one id in two thousand has letters only
+    // at even positions and came back unchanged.
+    let letters = 0
+    const mixed = key.id.replace(/[a-z]/g, (c) => (letters++ % 2 ? c : c.toUpperCase()))
     expect(mixed).not.toBe(key.id)
     const stored = () =>
       db
