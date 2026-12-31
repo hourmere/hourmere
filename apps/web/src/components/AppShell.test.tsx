@@ -7,7 +7,7 @@ import { admin } from '../i18n/catalogues/zh-CN/admin.ts'
 import { InterfaceScope } from '../i18n/runtime.tsx'
 import { chooseLanguage } from '../i18n/store.ts'
 import { registerCatalog } from '../i18n/translate.ts'
-import { fakeApi, json } from '../test/fake-api.tsx'
+import { fakeApi, json, later } from '../test/fake-api.tsx'
 import { UnsavedChangesProvider, useUnsavedChanges } from '../unsaved-changes.tsx'
 import { AppShell } from './AppShell.tsx'
 
@@ -190,6 +190,24 @@ describe('admin shell layout', () => {
       ['Scheduling', scheduling],
       ['Team', ['Team bookings', 'Booking activity', 'Team members', 'Team settings', 'Audit log']],
     ])
+  })
+
+  it('keeps a team link in place and focused when the role adds destinations above it', async () => {
+    session.me.organization = { id: 'team-space', name: 'Design', slug: 'design', personal: false }
+    const membership = later()
+    fakeApi({ 'GET /api/auth/organization/get-active-member': () => membership.response })
+    shell()
+    const settings = screen.getByRole('link', { name: 'Team settings' })
+    expect(screen.queryByRole('link', { name: 'Team bookings' })).toBeNull()
+    settings.focus()
+    await membership.answer(
+      json(200, { organizationId: 'team-space', userId: 'shell-user', role: 'admin' }),
+    )
+    expect(screen.getByRole('link', { name: 'Team bookings' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Team settings' })).toBe(settings)
+    expect(document.activeElement).toBe(settings)
+    fireEvent.click(settings)
+    expect(settings.getAttribute('aria-current')).toBe('page')
   })
 
   it('exposes the current integration in the compact navigation disclosure', async () => {

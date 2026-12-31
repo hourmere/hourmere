@@ -121,8 +121,17 @@ function NavGroup({
   further?: readonly NavItem[]
 }) {
   const { t } = useI18n()
-  const lists = [items, further].filter((list) => list.length > 0)
-  if (lists.length === 0) return null
+  if (items.length === 0 && further.length === 0) return null
+  // Each list keeps its place, not a key taken from its items: a team's first item changes when
+  // the person's role arrives, and a new key would replace a link being pressed or focused.
+  const list = (entries: readonly NavItem[]) =>
+    entries.length > 0 && (
+      <ul>
+        {entries.map(({ to, label }) => (
+          <ShellNavLink key={to} to={to} label={t(label)} />
+        ))}
+      </ul>
+    )
   return (
     <div className="nav-group">
       {/*
@@ -130,13 +139,8 @@ function NavGroup({
         outline, and not a label, which would answer to the same name as a page's form field.
       */}
       <p className="nav-heading">{heading}</p>
-      {lists.map((list) => (
-        <ul key={list[0]?.to}>
-          {list.map(({ to, label }) => (
-            <ShellNavLink key={to} to={to} label={t(label)} />
-          ))}
-        </ul>
-      ))}
+      {list(items)}
+      {list(further)}
     </div>
   )
 }
