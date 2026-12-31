@@ -19,6 +19,8 @@ export type MenuAction = {
   /** For an action that a wide list row already shows as a button or link of its own. */
   narrowOnly?: boolean
   danger?: boolean
+  /** The label contains user content, so it may need several lines. */
+  long?: boolean
 } & (
   | { to: string }
   | {
@@ -189,7 +191,11 @@ export function ActionMenu({
               role: 'menuitem',
               tabIndex: -1,
               className:
-                [action.danger && 'action-menu-danger', action.narrowOnly && 'row-narrow']
+                [
+                  action.danger && 'action-menu-danger',
+                  action.long && 'action-menu-long',
+                  action.narrowOnly && 'row-narrow',
+                ]
                   .filter(Boolean)
                   .join(' ') || undefined,
               'aria-label': action.accessibleLabel,

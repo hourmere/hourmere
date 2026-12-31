@@ -131,6 +131,7 @@ export function MemberRow({
       ? [
           {
             key: 'offer-ownership',
+            long: true,
             label: <UserContentMessage message="Offer ownership to {name}" values={{ name }} />,
             ...offerOwnership,
           },
@@ -140,6 +141,7 @@ export function MemberRow({
       ? [
           {
             key: 'nominate',
+            long: true,
             label: (
               <UserContentMessage message="Nominate {name} for SSO recovery" values={{ name }} />
             ),

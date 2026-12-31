@@ -16,6 +16,10 @@
   /* The placement check reads this resolved inset, including the device safe area. */
   scroll-margin-bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
   z-index: 20;
+  /*
+   * Its positioning parent is the 44px trigger. Safari sizes the menu to that when the labels
+   * can wrap, which put a two-character Chinese label on two lines.
+   */
   width: max-content;
   max-width: min(20rem, calc(100vw - 3rem));
   padding: var(--space-1);
@@ -35,8 +39,14 @@
   font: inherit;
   text-align: start;
   text-decoration: none;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
   cursor: pointer;
+}
+
+/* A label with a member's name in it can be longer than the menu may be wide. */
+.action-menu-panel > .action-menu-long {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* No display here: `row-narrow` hides an item that a wide row already shows. */
