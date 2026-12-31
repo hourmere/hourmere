@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api, unwrap } from '../../api/client.ts'
-import { MemberReadiness } from '../../components/team-members/MemberReadiness.tsx'
+import { MemberSetup, MemberState } from '../../components/team-members/MemberState.tsx'
 import {
   type MemberHealth,
   useMemberReadiness,
@@ -146,7 +146,7 @@ export function HostAssignment({
         <p role="status">{t('Loading team members…')}</p>
       )}
       {canListCandidates && state.status === 'error' && (
-        <div role="alert">
+        <div role="alert" className="alert alert-error">
           <p>
             {t(
               effectiveReadiness === undefined
@@ -157,6 +157,7 @@ export function HostAssignment({
           </p>
           <button
             type="button"
+            className="button button-small"
             onClick={() => {
               setPrevious([])
               setAfter(undefined)
@@ -173,15 +174,15 @@ export function HostAssignment({
             <p role="status">{t('Checking member configuration…')}</p>
           )}
           {readiness.status === 'error' && (
-            <div role="alert">
+            <div role="alert" className="alert alert-error">
               <p>{t('Could not check member configuration.')}</p>
-              <button type="button" onClick={retryReadiness}>
+              <button type="button" className="button button-small" onClick={retryReadiness}>
                 {t('Retry checks')}
               </button>
             </div>
           )}
           {readiness.status === 'unavailable' && (
-            <p role="alert">
+            <p role="alert" className="alert alert-error">
               {t(
                 'Your permission or team membership changed. Reload to check before trying again.',
               )}
@@ -199,7 +200,7 @@ export function HostAssignment({
           {t(draft.schedulingType === 'round_robin' ? 'Host pool' : 'Required hosts')}
         </legend>
         {members.map((member) => (
-          <div key={member.id}>
+          <div key={member.id} className="host-option">
             <label className="checkbox">
               <input
                 type="checkbox"
@@ -220,7 +221,7 @@ export function HostAssignment({
             </label>
             {canReadTeam && canListCandidates && draft.hostUserIds.includes(member.id) && (
               <>
-                <MemberReadiness
+                <MemberState
                   health={
                     readiness.status === 'ready' ? readiness.data.get(member.memberId) : undefined
                   }
@@ -228,8 +229,10 @@ export function HostAssignment({
                   own={member.id === currentUserId}
                   canManage={canReadTeam}
                 />
-                {member.id !== currentUserId && (
-                  <p className="hint">
+                {member.id === currentUserId ? (
+                  <MemberSetup inMenu={false} />
+                ) : (
+                  <p className="row-note">
                     {t(
                       'Ask this member to review their personal working hours and calendars. Only they can change their private schedule.',
                     )}{' '}
@@ -256,6 +259,7 @@ export function HostAssignment({
               <button
                 key={id}
                 type="button"
+                className="button button-small"
                 onClick={() => {
                   set('scheduleId', '')
                   set(
@@ -324,6 +328,7 @@ export function HostAssignment({
       {canListCandidates && state.status === 'ready' && state.data.nextAfter && (
         <button
           type="button"
+          className="button button-small"
           onClick={() => {
             setPrevious(members)
             setAfter(state.data.nextAfter as string)

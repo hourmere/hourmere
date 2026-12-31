@@ -38,3 +38,39 @@
     justify-content: start;
   }
 }
+
+/* Hosts are chosen from a list of checkboxes instead of rows; the state keeps the same place. */
+.host-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  min-width: 0;
+}
+
+.host-option > .checkbox {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.host-option > .member-state {
+  max-width: 100%;
+}
+
+.host-option .member-state-list {
+  justify-content: start;
+}
+
+.host-option > .row-note {
+  flex: 1 0 100%;
+  margin: 0 0 var(--space-2);
+}
+
+fieldset > .host-option {
+  padding-inline-start: calc(1.5rem + 3px);
+}
+
+fieldset > .host-option > .checkbox {
+  margin-inline-start: calc(-1.5rem - 3px);
+}

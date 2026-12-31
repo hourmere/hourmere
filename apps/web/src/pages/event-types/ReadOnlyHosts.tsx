@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { getActiveOrganizationMember } from '../../api/auth.ts'
-import { MemberReadiness } from '../../components/team-members/MemberReadiness.tsx'
+import { MemberSetup, MemberState } from '../../components/team-members/MemberState.tsx'
 import { useMemberReadiness } from '../../components/team-members/member-readiness.ts'
 import { useLoad } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
@@ -55,17 +55,17 @@ export function ReadOnlyHosts({
       </p>
       {own && (
         <>
-          <p>{t('You are a selected host.')}</p>
           {role &&
             (member.status === 'loading' ||
               (member.status === 'ready' && readiness.status === 'loading')) && (
               <p role="status">{t('Checking member configuration…')}</p>
             )}
           {(member.status === 'error' || readiness.status === 'error') && (
-            <div role="alert">
+            <div role="alert" className="alert alert-error">
               <p>{t('Could not check member configuration.')}</p>
               <button
                 type="button"
+                className="button button-small"
                 onClick={member.status === 'error' ? retryMember : retryReadiness}
               >
                 {t('Retry checks')}
@@ -73,28 +73,32 @@ export function ReadOnlyHosts({
             </div>
           )}
           {readiness.status === 'unavailable' && (
-            <div role="alert">
+            <div role="alert" className="alert alert-error">
               <p>
                 {t(
                   'Your permission or team membership changed. Reload to check before trying again.',
                 )}
               </p>
-              <button type="button" onClick={onReload}>
+              <button type="button" className="button button-small" onClick={onReload}>
                 {t('Reload team')}
               </button>
             </div>
           )}
           {!role && <p className="hint">{t('Configuration not checked')}</p>}
-          <MemberReadiness
-            health={
-              readiness.status === 'ready' && member.status === 'ready' && member.data
-                ? readiness.data.get(member.data.id)
-                : undefined
-            }
-            status={readiness.status}
-            own
-            canManage={false}
-          />
+          <div className="host-option">
+            <span>{t('You are a selected host.')}</span>
+            <MemberState
+              health={
+                readiness.status === 'ready' && member.status === 'ready' && member.data
+                  ? readiness.data.get(member.data.id)
+                  : undefined
+              }
+              status={readiness.status}
+              own
+              canManage={false}
+            />
+            <MemberSetup inMenu={false} />
+          </div>
         </>
       )}
     </section>
