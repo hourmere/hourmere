@@ -225,8 +225,8 @@ describe('public overflow protections', () => {
       expect(scrollable).toBeDefined()
       expect(scrollable?.style.getPropertyValue('padding')).toBe('var(--space-2)')
       expect(slotRules.at(-1)).toBe(scrollable)
-      expect((scrollable?.parentRule as CSSMediaRule | undefined)?.conditionText).toBe(
-        '(min-width: 640px)',
+      expect((scrollable?.parentRule as CSSConditionRule | undefined)?.conditionText).toBe(
+        'slot-picker (min-width: 26.25rem)',
       )
     })
   })

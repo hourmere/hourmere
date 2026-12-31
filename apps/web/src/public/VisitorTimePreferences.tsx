@@ -67,7 +67,27 @@ export function VisitorTimePreferencesControl() {
 
   return (
     <details className="visitor-time-display">
-      <summary className="button">{t('visitorTimeDisplay.title')}</summary>
+      <summary className="button">
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+        </svg>
+        <span className="visually-hidden">
+          {t('visitorTimeDisplay.title')}
+          {t(': ')}
+        </span>
+        <span>{t(`visitorTimeDisplay.${preferences.clock}`)}</span>
+      </summary>
       <div className="visitor-time-display-options stack">
         <Field id={`${id}-clock`} label={t('visitorTimeDisplay.clock')}>
           {(control) => (

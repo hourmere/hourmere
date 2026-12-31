@@ -133,7 +133,7 @@ describe('public waitlist entry', () => {
     })
     renderApp('/ada/intro')
     const user = await openForm()
-    await user.click(screen.getByText('Time display', { selector: 'summary' }))
+    await user.click(screen.getByText(/^Time display/, { selector: 'summary span' }))
     await user.selectOptions(screen.getByLabelText('Time format'), '24h')
     await fill(user)
     await selectPublicLanguage(user, 'de')

@@ -13,6 +13,16 @@
   min-height: 100vh;
 }
 
+/* Rounder shapes than the shared tokens. An embed's own radius option still decides there. */
+.public:not(.public-embedded) {
+  --radius: 14px;
+  --radius-small: 9px;
+}
+
+.embed-content:not([data-embed-radius]) .public-embedded {
+  --radius-small: 9px;
+}
+
 /* Theme roles are derived from the validated brand, independently for each theme. */
 .public.public-branded {
   --accent: var(--brand-light-accent, var(--light-accent));
@@ -65,28 +75,6 @@
   margin-block: 0 var(--space-4);
 }
 
-.public.public-preview .picker {
-  container: preview-picker / inline-size;
-}
-
-/* A wide editor can have a narrow preview. Fit the calendar to its own column. */
-@container preview-picker not (min-width: 640px) {
-  .public.public-preview .picker .picker-body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .public.public-preview .picker .slots {
-    grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
-    max-height: none;
-    overflow: visible;
-    padding: 0;
-  }
-
-  .public.public-preview .picker .slots-scroll[data-more="true"]::after {
-    display: none;
-  }
-}
-
 /* Let long names, addresses and links contribute a shrinkable min-content size. */
 .public .user-content {
   overflow-wrap: anywhere;
@@ -95,6 +83,32 @@
 /* Action labels must wrap when translations or larger font metrics exceed the card width. */
 .public .button {
   white-space: normal;
+}
+
+/* Secondary buttons carry a quiet fill; only the main action is a solid colour. */
+.public .button:not(.button-primary, .button-danger) {
+  border-color: transparent;
+  background: var(--public-soft);
+}
+
+@media (hover: hover) {
+  .public .button:not(.button-primary, .button-danger):hover {
+    background: var(--public-soft-hover);
+  }
+}
+
+.public :is(.field, .guests) :is(label, legend) {
+  font-size: var(--text-sm);
+}
+
+.public .hint {
+  font-size: var(--text-xs);
+}
+
+@media not all and (pointer: coarse) {
+  .public :is(input:not([type="checkbox"], [type="radio"]), select) {
+    min-height: 40px;
+  }
 }
 
 /* Keep a zone's name together between the explicit break opportunities after slashes. */
@@ -117,7 +131,13 @@
 .public .public-language {
   width: 100%;
   max-width: 1080px;
-  padding: var(--space-4) var(--space-4) 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+@media (min-width: 640px) {
+  .public .public-language {
+    padding: var(--space-4) var(--space-4) 0;
+  }
 }
 
 .public .public-display-options {
@@ -132,12 +152,34 @@
 }
 
 .public .visitor-time-display summary {
-  display: list-item;
-  list-style-position: inside;
-  min-height: 44px;
-  padding: var(--space-2) var(--space-3);
+  list-style: none;
+}
+
+.public .visitor-time-display summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Two compact, matching header controls. Touch screens keep the shared 44px minimum. */
+.public .visitor-time-display summary,
+.public .public-language-trigger {
+  max-width: 100%;
+  min-height: 34px;
+  padding: var(--space-1) var(--space-2);
   font-size: var(--text-sm);
-  font-weight: 400;
+}
+
+@media (min-width: 640px) {
+  .public .visitor-time-display summary,
+  .public .public-language-trigger {
+    padding-inline: var(--space-3);
+  }
+}
+
+@media (pointer: coarse) {
+  .public .visitor-time-display summary,
+  .public .public-language-trigger {
+    min-height: 44px;
+  }
 }
 
 .public .visitor-time-display-options {
@@ -162,15 +204,7 @@
   max-width: 100%;
 }
 
-.public .public-language-trigger {
-  min-height: 44px;
-  max-width: 100%;
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--text-sm);
-  font-weight: 400;
-}
-
-.public .public-language-trigger svg {
+.public :is(.visitor-time-display, .public-language-switcher) .button svg {
   flex-shrink: 0;
 }
 
@@ -285,6 +319,7 @@
 
 .public .public-card {
   max-width: none;
+  box-shadow: none;
 }
 
 .public .public-card h1 {
@@ -437,7 +472,6 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  box-shadow: var(--shadow);
 }
 
 .public .event-info {
@@ -461,7 +495,6 @@
   .public:not(.public-embedded) .booking-page {
     border: 0;
     border-radius: 0;
-    box-shadow: none;
   }
 }
 
@@ -477,23 +510,30 @@
   .public:not(.public-embedded) .booking-page {
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    box-shadow: var(--shadow);
   }
 }
 
-@container public-page (min-width: 900px) {
+/* Event, calendar and times in three columns. The event column gives way first. */
+@container public-page (min-width: 43.75rem) {
   .public .booking-layout {
-    grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-columns: clamp(220px, 33%, 260px) minmax(0, 1fr);
     gap: 0;
   }
 
   .public .event-info {
-    padding: var(--space-6) var(--space-5);
+    padding: 20px;
     border-right: 1px solid var(--border);
   }
 
   .public .booking-main {
-    padding: var(--space-6) var(--space-5);
+    padding: 20px;
+  }
+}
+
+@container public-page (min-width: 900px) {
+  .public .event-info,
+  .public .booking-main {
+    padding: var(--space-5);
   }
 }
 
@@ -657,8 +697,9 @@
   min-height: 44px;
   max-width: 100%;
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--radius-small);
+  background: var(--public-soft);
   cursor: pointer;
 }
 
@@ -702,8 +743,8 @@
   gap: var(--space-2);
   margin-bottom: var(--space-3);
   padding: var(--space-2);
-  border: 1px solid var(--border);
   border-radius: var(--radius-small);
+  background: var(--public-soft);
 }
 
 .public .guest-remove {
@@ -875,6 +916,10 @@
 
 .public.public-embedded {
   min-height: 0;
+}
+/* An embed has no card, so more times fade into the page colour. */
+.public-embedded .picker .slots-scroll[data-more="true"]::after {
+  background: linear-gradient(transparent, var(--bg));
 }
 .public-embedded .public-main {
   padding-top: var(--space-4);

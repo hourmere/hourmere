@@ -183,6 +183,7 @@ export function SlotPicker({
   )
   const [focusRequested, setFocusRequested] = useState(false)
   const [retry, setRetry] = useState(0)
+  const picker = useRef<HTMLElement>(null)
   const slotsHeading = useRef<HTMLHeadingElement>(null)
   const slotsList = useRef<HTMLUListElement>(null)
   const [daySelection, setDaySelection] = useState(0)
@@ -320,6 +321,10 @@ export function SlotPicker({
   useEffect(() => {
     if (!day || !daySelection) return
     if (!window.matchMedia?.('(max-width: 639px)').matches) return
+    // Times beside the calendar are already in view; scroll only when they are below it.
+    const calendar = picker.current?.querySelector('.picker-calendar')?.getBoundingClientRect()
+    const heading = slotsHeading.current?.getBoundingClientRect()
+    if (calendar && heading && heading.top < calendar.bottom) return
     slotsHeading.current?.scrollIntoView?.({
       block: 'start',
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -360,7 +365,7 @@ export function SlotPicker({
   }
 
   return (
-    <section className="picker" aria-labelledby={headingId}>
+    <section className="picker" ref={picker} aria-labelledby={headingId}>
       <h2 id={headingId} className="picker-title" ref={heading} tabIndex={-1}>
         {uiText(title)}
       </h2>
@@ -434,7 +439,15 @@ export function SlotPicker({
             captionIcon={showTimeZoneIcon && <BookingFactIcon name="globe" />}
           />
         </div>
-        <div className="picker-slots">
+        <div
+          className={`picker-slots${
+            renderWaitlist && emptyWindow
+              ? ' picker-slots-waitlist'
+              : day
+                ? ''
+                : ' picker-slots-empty'
+          }`}
+        >
           {renderWaitlist && emptyWindow ? (
             renderWaitlist(emptyWindow)
           ) : day ? (
