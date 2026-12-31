@@ -13,6 +13,12 @@
   display: grid;
   position: absolute;
   right: 0;
+  /*
+   * Its positioning parent is the 44px trigger. Safari sizes the menu to that when the labels
+   * can wrap, which put a two-character Chinese label on two lines.
+   */
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--space-4));
   /* The placement check reads this resolved inset, including the device safe area. */
   scroll-margin-bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
   z-index: 20;
@@ -25,6 +31,8 @@
 
 .event-actions-menu button {
   min-height: 44px;
+  text-align: start;
+  white-space: nowrap;
   padding: var(--space-2) var(--space-3);
   border: 0;
   border-radius: var(--radius-small);
