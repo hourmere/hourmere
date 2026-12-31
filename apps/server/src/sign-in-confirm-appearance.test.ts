@@ -180,7 +180,7 @@ describe('branded sign-in confirmation appearance', () => {
       const card = declarations(style, '.card')
       expect(card).toMatchObject({ width: '100%', 'max-width': '420px' })
       expect(resolve(card.padding, tokens)).toBe('32px 24px')
-      expect(resolve(card['border-radius'], tokens)).toBe('10px')
+      expect(resolve(card['border-radius'], tokens)).toBe('14px')
       expect(declarations(style, 'button')).toMatchObject({
         'min-height': '42px',
         font: 'inherit',
