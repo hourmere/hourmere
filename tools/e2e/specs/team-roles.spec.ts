@@ -3,6 +3,7 @@ import { scanA11y } from '../a11y.ts'
 import { settleAuditLayout } from '../audit-pages.ts'
 import { expect, test } from '../fixtures.ts'
 import { measureLayout } from '../layout.ts'
+import { openRowMenu, rowActionNames, rowMenuTrigger } from '../row-menu.ts'
 
 async function auditRoles(page: Page) {
   await page.evaluate(settleAuditLayout)
@@ -31,17 +32,31 @@ for (const locale of ['en', 'zh-CN'] as const) {
     const members = page.getByRole('region', { name: /^(Team members|团队成员)$/ })
     const row = members.getByRole('listitem').filter({ hasText: 'Second Required Host' })
     const ownerRow = members.getByRole('listitem').filter({ hasText: 'Fixture Host' })
-    const ownerRoleActions = ownerRow.getByRole('button', {
-      name: /^(Make admin|Make member|Remove member|设为管理员|设为成员|移除成员)[:：]/,
-    })
+    const roleActions = /^(Make admin|Make member|Remove member|设为管理员|设为成员|移除成员)[:：]/
+    const ownerRoleActions = ownerRow.getByRole('button', { name: roleActions })
+    const ownerIsProtected = async () => {
+      await expect(ownerRoleActions).toHaveCount(0)
+      const names = await rowActionNames(ownerRow)
+      expect(names.length).toBeGreaterThan(0)
+      expect(names.filter((name) => roleActions.test(name))).toEqual([])
+    }
+    // A narrow row offers the role change in its menu instead of as a button.
+    const narrow = testInfo.project.name === 'mobile'
+    const opener = (name: RegExp) =>
+      narrow ? rowMenuTrigger(row) : row.getByRole('button', { name })
+    const start = async (name: RegExp) => {
+      if (!narrow) return opener(name).press('Enter')
+      await expect(row.getByRole('button', { name })).toBeHidden()
+      const menu = await openRowMenu(row)
+      await menu.getByRole('menuitem', { name }).press('Enter')
+    }
     await expect(row).toBeVisible()
-    await expect(ownerRoleActions).toHaveCount(0)
+    await ownerIsProtected()
     await expect(
       members.getByText(/Only owners can add or remove admins|只有所有者能设置或取消管理员/),
     ).toBeVisible()
-    const promote = row.getByRole('button', { name: /^(Make admin|设为管理员)[:：]/ })
-    await promote.focus()
-    await page.keyboard.press('Enter')
+    const promote = /^(Make admin|设为管理员)[:：]/
+    await start(promote)
     const review = row.getByRole('dialog', { name: /^(Change team role|更改团队角色)$/ })
     await expect(review.getByRole('heading')).toBeFocused()
     await expect(review.getByRole('heading')).toBeInViewport()
@@ -49,8 +64,8 @@ for (const locale of ['en', 'zh-CN'] as const) {
     await auditRoles(page)
     await page.keyboard.press('Escape')
     await expect(review).toHaveCount(0)
-    await expect(promote).toBeFocused()
-    await page.keyboard.press('Enter')
+    await expect(opener(promote)).toBeFocused()
+    await start(promote)
     await expect(review.getByRole('heading')).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(review.getByRole('button', { name: /^(Cancel|取消)$/ })).toBeFocused()
@@ -66,12 +81,12 @@ for (const locale of ['en', 'zh-CN'] as const) {
     const member = (await promotion.json()) as { id: string; organizationId: string }
     expect(promotion.request().headers()['x-expected-organization-id']).toBe(member.organizationId)
     await expect(row.getByText(/^(Admin|管理员)$/)).toBeVisible()
-    const demote = row.getByRole('button', { name: /^(Make member|设为成员)[:：]/ })
-    await expect(demote).toBeFocused()
+    const demote = /^(Make member|设为成员)[:：]/
+    await expect(opener(demote)).toBeFocused()
     await expect(row.getByRole('status')).toContainText(/Admin|管理员/)
     await auditRoles(page)
 
-    await demote.press('Enter')
+    await start(demote)
     await auditRoles(page)
     const demoted = page.waitForResponse((response) =>
       response.url().endsWith('/organization/update-member-role'),
@@ -79,7 +94,7 @@ for (const locale of ['en', 'zh-CN'] as const) {
     await confirm.press('Enter')
     expect((await demoted).status()).toBe(200)
     await expect(row.getByText(/^(Member|成员)$/)).toBeVisible()
-    await expect(promote).toBeFocused()
+    await expect(opener(promote)).toBeFocused()
     await auditRoles(page)
 
     const list = await page.request.get(
@@ -97,6 +112,6 @@ for (const locale of ['en', 'zh-CN'] as const) {
     expect((await denied.json()).code).toBe('TEAM_MANAGEMENT_ACCESS_DENIED')
     await page.reload()
     await expect(ownerRow.getByText(/^(Owner|所有者)$/)).toBeVisible()
-    await expect(ownerRoleActions).toHaveCount(0)
+    await ownerIsProtected()
   })
 }

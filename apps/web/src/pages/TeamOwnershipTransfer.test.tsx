@@ -7,6 +7,7 @@ import { InterfaceScope } from '../i18n/runtime.tsx'
 import { chooseLanguage } from '../i18n/store.ts'
 import { PATHS } from '../paths.ts'
 import { fakeApi, json, later, type Routes } from '../test/fake-api.tsx'
+import { openRowMenu, rowActions } from '../test/row-menu.ts'
 import { UnsavedChangesProvider } from '../unsaved-changes.tsx'
 import { TeamMembers } from './TeamMembers.tsx'
 
@@ -118,7 +119,7 @@ describe('team ownership transfer in member settings', () => {
     const { server } = openSettings(owner, {}, false)
     await screen.findByText('3 joined members')
     expect(screen.queryByRole('region', { name: 'Team ownership transfer' })).toBeNull()
-    expect(screen.queryByRole('button', { name: /Offer ownership/ })).toBeNull()
+    expect((await rowActions(recipient.user.name)).join()).not.toMatch(/Offer ownership/)
     expect(server.to(getTransfer)).toEqual([])
   })
 
@@ -141,11 +142,14 @@ describe('team ownership transfer in member settings', () => {
     })
     const user = userEvent.setup()
     const panel = await transferPanel()
-    const button = await screen.findByRole('button', {
-      name: `Offer ownership to ${recipient.user.name}`,
+    const offerName = `Offer ownership to ${recipient.user.name}`
+    await waitFor(async () => expect(await rowActions(recipient.user.name)).toContain(offerName))
+    for (const other of [owner, otherOwner])
+      expect((await rowActions(other.user.name)).join()).not.toMatch(/Offer ownership/)
+    const offer = (await openRowMenu(recipient.user.name)).getByRole('menuitem', {
+      name: offerName,
     })
-    expect(screen.getAllByRole('button', { name: /Offer ownership/ })).toEqual([button])
-    button.focus()
+    offer.focus()
     await user.keyboard('{Enter}')
     expect(document.activeElement).toBe(
       panel.getByRole('heading', { name: 'Review ownership transfer' }),
@@ -347,6 +351,6 @@ describe('team ownership transfer in member settings', () => {
     const panel = await transferPanel()
     await panel.findByText('Could not check the transfer status.')
     expect(panel.queryByText('No pending transfer offer.')).toBeNull()
-    expect(screen.queryByRole('button', { name: /Offer ownership/ })).toBeNull()
+    expect((await rowActions(recipient.user.name)).join()).not.toMatch(/Offer ownership/)
   })
 })

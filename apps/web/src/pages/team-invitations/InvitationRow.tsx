@@ -8,7 +8,7 @@ import {
   isOrganizationContextChanged,
   RequestError,
 } from '../../api/errors.ts'
-import { BreakableText } from '../../components/BreakableText.tsx'
+import { ActionMenu, type MenuAction } from '../../components/ActionMenu.tsx'
 import { OrganizationContextConflict } from '../../components/OrganizationContextConflict.tsx'
 import { browserTimeZone, zoned } from '../../format.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
@@ -213,153 +213,191 @@ export function InvitationRow({
     setBusy(false)
   }
 
+  const resendBlocked = busy || conflict || needsCheck || invalid || !invitation.resendAllowed
+  const resendLabel = busy
+    ? t('Checking invitation…')
+    : t(invitation.status === 'expired' ? 'Send a new invitation' : 'Resend invitation')
+  const resendReason =
+    actionable && (invalid || !invitation.resendAllowed) ? `${id}-reason` : undefined
+  const actions: MenuAction[] = [
+    ...(actionable
+      ? [
+          {
+            key: 'resend',
+            label: resendLabel,
+            narrowOnly: true,
+            disabled: resendBlocked,
+            describedBy: resendReason,
+            onSelect: () => void run('resend'),
+          },
+        ]
+      : []),
+    {
+      key: 'check',
+      label: t('Check invitation status'),
+      disabled: busy || conflict,
+      onSelect: () => void run('check'),
+    },
+    ...(actionable && !confirming
+      ? [
+          {
+            key: 'cancel',
+            label: t('Cancel invitation'),
+            danger: true,
+            disabled: busy || conflict || needsCheck,
+            onSelect: () => setConfirming(true),
+          },
+        ]
+      : []),
+  ]
+  const hasNotes =
+    invitation.status === 'canceled' || invalid || (actionable && !invitation.resendAllowed)
+  const problem = error && (actionable || needsCheck)
+
   return (
-    <li className="invitation-row stack" aria-busy={busy}>
-      <h3 className="user-content">
-        <BreakableText>{t('Invitation to {email}', { email: invitation.email })}</BreakableText>
-      </h3>
-      <p className="hint">
-        <time dateTime={invitation.createdAt}>
-          {t('Invited {time}', { time: fmt.dateTime(invitation.createdAt) })}
-        </time>
-      </p>
-      <dl className="details">
-        <dt>{t('Status')}</dt>
-        <dd>{t(invalid ? 'No longer valid' : statusLabels[invitation.status])}</dd>
-        <dt>{t('Mail submission')}</dt>
-        <dd>{t(deliveryLabels[invitation.delivery.state])}</dd>
-        <dt>{t('Expires')}</dt>
-        <dd>
-          <time dateTime={invitation.expiresAt}>{fmt.dateTime(invitation.expiresAt)}</time>
-        </dd>
-      </dl>
-      {invitation.status === 'canceled' && (
-        <p className="hint">
-          {t(
-            'An email already being sent may still arrive. This invitation can no longer be used.',
-          )}
-        </p>
-      )}
-      {invalid && (
-        <p className="hint" id={`${id}-reason`}>
-          {t(
-            'The inviter is no longer a team member. Cancel this invitation and send a fresh invitation in your own name.',
-          )}
-        </p>
-      )}
-      {actionable && !invalid && !invitation.resendAllowed && (
-        <p className="hint" id={`${id}-reason`}>
-          {t(
-            invitation.resendDeniedReason
-              ? denialLabels[invitation.resendDeniedReason]
-              : 'This invitation cannot be resent. Check its status again.',
-          )}
-          {remaining !== null && remaining > 0 && (
-            <> {t('Try again in {0} seconds.', { '0': remaining })}</>
-          )}
-          {remaining === 0 && (
-            <> {t('Check invitation status to see whether resending is now allowed.')}</>
-          )}
-        </p>
-      )}
-      <div ref={feedback} tabIndex={-1}>
-        {conflict ? (
-          <OrganizationContextConflict error={error} />
-        ) : error && (actionable || needsCheck) ? (
-          <div className="alert alert-error" role="alert">
-            {needsCheck && (
-              <p>
-                {t(
-                  'Could not confirm the invitation status. Check its status before trying another action.',
-                )}
-              </p>
-            )}
-            {replacementUncertain && (
-              <p>
-                {t(
-                  'A new invitation may have been saved. Review Pending invitations before trying another action.',
-                )}
-              </p>
-            )}
-            <p>{ui(actionError(error))}</p>
-            {error instanceof RequestError && error.retryAfterSeconds !== undefined && (
-              <p>{t('Try again in {0} seconds.', { '0': error.retryAfterSeconds })}</p>
-            )}
-          </div>
-        ) : notice ? (
-          <p role="status">{ui(notice)}</p>
-        ) : null}
+    <li className="invitation-row row member-row" aria-busy={busy}>
+      <div className="row-body">
+        <div className="row-title">
+          <h3
+            className="row-name user-content"
+            dir="ltr"
+            title={invitation.email}
+            aria-label={t('Invitation to {email}', { email: invitation.email })}
+          >
+            {invitation.email}
+          </h3>
+          <span className={invalid ? 'badge badge-warning' : 'badge'}>
+            {t(invalid ? 'No longer valid' : statusLabels[invitation.status])}
+          </span>
+        </div>
+        <div className="row-meta row-meta-wrap">
+          <time dateTime={invitation.createdAt}>
+            {t('Invited {time}', { time: fmt.dateTime(invitation.createdAt) })}
+          </time>
+          <span>{t(deliveryLabels[invitation.delivery.state])}</span>
+          <span>
+            {t('Expires')}{' '}
+            <time dateTime={invitation.expiresAt}>{fmt.dateTime(invitation.expiresAt)}</time>
+          </span>
+        </div>
       </div>
-      <div className="form-actions">
+      <div className="row-actions">
         {actionable && (
           <button
             type="button"
-            className="button button-small"
-            disabled={busy || conflict || needsCheck || invalid || !invitation.resendAllowed}
-            aria-describedby={invalid || !invitation.resendAllowed ? `${id}-reason` : undefined}
+            className="button button-small row-wide"
+            disabled={resendBlocked}
+            aria-describedby={resendReason}
             onClick={() => void run('resend')}
           >
-            {busy
-              ? t('Checking invitation…')
-              : t(invitation.status === 'expired' ? 'Send a new invitation' : 'Resend invitation')}
+            {resendLabel}
           </button>
         )}
-        {actionable && !confirming && (
-          <button
-            ref={start}
-            type="button"
-            className="button button-small button-quiet-danger"
-            disabled={busy || conflict || needsCheck}
-            onClick={() => setConfirming(true)}
-          >
-            {t('Cancel invitation')}
-          </button>
-        )}
-        <button
-          type="button"
-          className="button button-small"
-          disabled={busy || conflict}
-          onClick={() => void run('check')}
-        >
-          {t('Check invitation status')}
-        </button>
+        <ActionMenu name={invitation.email} actions={actions} triggerRef={start} />
       </div>
-      {actionable && confirming && (
-        <fieldset
-          className="confirm"
-          onKeyDown={(event) => {
-            if (event.key === 'Escape' && !busy) {
-              event.stopPropagation()
-              setConfirming(false)
-            }
-          }}
-        >
-          <legend>{t('Cancel this invitation?')}</legend>
-          <p>
-            {t(
-              'Cancelling only voids this invitation. It never removes a member who has already joined.',
-            )}
-          </p>
-          <div className="confirm-buttons">
-            <button
-              type="button"
-              className="button button-small button-danger"
-              disabled={busy || conflict || needsCheck}
-              onClick={() => void run('cancel')}
-            >
-              {busy ? t('Checking invitation…') : t('Confirm cancellation')}
-            </button>
-            <button
-              ref={keep}
-              type="button"
-              className="button button-small button-quiet"
-              disabled={busy}
-              onClick={() => setConfirming(false)}
-            >
-              {t('Keep invitation')}
-            </button>
+      {hasNotes && (
+        <div className="row-more">
+          {invitation.status === 'canceled' && (
+            <p className="row-note">
+              {t(
+                'An email already being sent may still arrive. This invitation can no longer be used.',
+              )}
+            </p>
+          )}
+          {invalid && (
+            <p className="row-note" id={`${id}-reason`}>
+              {t(
+                'The inviter is no longer a team member. Cancel this invitation and send a fresh invitation in your own name.',
+              )}
+            </p>
+          )}
+          {actionable && !invalid && !invitation.resendAllowed && (
+            <p className="row-note" id={`${id}-reason`}>
+              <span>
+                {t(
+                  invitation.resendDeniedReason
+                    ? denialLabels[invitation.resendDeniedReason]
+                    : 'This invitation cannot be resent. Check its status again.',
+                )}
+                {remaining !== null && remaining > 0 && (
+                  <> {t('Try again in {0} seconds.', { '0': remaining })}</>
+                )}
+                {remaining === 0 && (
+                  <> {t('Check invitation status to see whether resending is now allowed.')}</>
+                )}
+              </span>
+            </p>
+          )}
+        </div>
+      )}
+      {(conflict || problem || notice || (actionable && confirming)) && (
+        <div className="row-more">
+          <div ref={feedback} tabIndex={-1}>
+            {conflict ? (
+              <OrganizationContextConflict error={error} />
+            ) : problem ? (
+              <div className="alert alert-error" role="alert">
+                {needsCheck && (
+                  <p>
+                    {t(
+                      'Could not confirm the invitation status. Check its status before trying another action.',
+                    )}
+                  </p>
+                )}
+                {replacementUncertain && (
+                  <p>
+                    {t(
+                      'A new invitation may have been saved. Review Pending invitations before trying another action.',
+                    )}
+                  </p>
+                )}
+                <p>{ui(actionError(error))}</p>
+                {error instanceof RequestError && error.retryAfterSeconds !== undefined && (
+                  <p>{t('Try again in {0} seconds.', { '0': error.retryAfterSeconds })}</p>
+                )}
+              </div>
+            ) : notice ? (
+              <p role="status">{ui(notice)}</p>
+            ) : null}
           </div>
-        </fieldset>
+          {actionable && confirming && (
+            <fieldset
+              className="confirm"
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && !busy) {
+                  event.stopPropagation()
+                  setConfirming(false)
+                }
+              }}
+            >
+              <legend>{t('Cancel this invitation?')}</legend>
+              <p>
+                {t(
+                  'Cancelling only voids this invitation. It never removes a member who has already joined.',
+                )}
+              </p>
+              <div className="confirm-buttons">
+                <button
+                  type="button"
+                  className="button button-small button-danger"
+                  disabled={busy || conflict || needsCheck}
+                  onClick={() => void run('cancel')}
+                >
+                  {busy ? t('Checking invitation…') : t('Confirm cancellation')}
+                </button>
+                <button
+                  ref={keep}
+                  type="button"
+                  className="button button-small button-quiet"
+                  disabled={busy}
+                  onClick={() => setConfirming(false)}
+                >
+                  {t('Keep invitation')}
+                </button>
+              </div>
+            </fieldset>
+          )}
+        </div>
       )}
     </li>
   )

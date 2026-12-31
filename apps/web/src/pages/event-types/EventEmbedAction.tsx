@@ -1,10 +1,11 @@
 import './EventEmbedAction.css'
 import { embedOrigin, publicBookingPath } from '@hourmere/core/embed'
 import { embedSnippet } from '@hourmere/core/embed-snippet'
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { errorMessage } from '../../api/errors.ts'
 import type { EventType } from '../../api/resources.ts'
+import { ActionMenu } from '../../components/ActionMenu.tsx'
 import { CopyButton } from '../../components/CopyButton.tsx'
 import { UserContentMessage } from '../../components/UserContent.tsx'
 import { EntitlementHint, useEntitlementDenied } from '../../EntitlementHint.tsx'
@@ -39,72 +40,11 @@ export function EventEmbedAction({
   const [failure, setFailure] = useState<UiText | null>(null)
   const [busy, setBusy] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const initialItem = useRef<'first' | 'last'>('first')
-  const [menu, setMenu] = useState(false)
-  const menuOpenOnPress = useRef(false)
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
-  const panel = useRef<HTMLSpanElement>(null)
-  const container = useRef<HTMLSpanElement>(null)
-  const menuId = useId()
-
-  useLayoutEffect(() => {
-    const popup = panel.current
-    const anchor = container.current
-    if (!menu || !popup || !anchor) return
-
-    // Place before focusing. The last row may have no scroll range left below it.
-    const viewport = window.visualViewport
-    const place = () => {
-      const top = viewport?.offsetTop ?? 0
-      const bottom = top + (viewport?.height ?? window.innerHeight)
-      const rect = anchor.getBoundingClientRect()
-      if (rect.bottom < top || rect.top > bottom) return false
-      const margin = Number.parseFloat(getComputedStyle(popup).scrollMarginBottom) || 0
-      const { height } = popup.getBoundingClientRect()
-      const lastTop = bottom - margin - height
-      // Prefer below, then above. In a short viewport the menu can overlap the trigger.
-      const preferred = rect.bottom <= lastTop ? rect.bottom : rect.top - height
-      popup.style.top = `${Math.max(top, Math.min(preferred, lastTop)) - rect.top}px`
-      return true
-    }
-    if (!place()) {
-      // The focused trigger may have scrolled away before an arrow key opened it.
-      anchor.scrollIntoView({ block: 'nearest', behavior: 'instant' })
-      place()
-    }
-    const items = popup.querySelectorAll<HTMLButtonElement>('[role=menuitem]')
-    items[initialItem.current === 'last' ? items.length - 1 : 0]?.focus({ preventScroll: true })
-    window.addEventListener('resize', place)
-    viewport?.addEventListener('resize', place)
-    return () => {
-      window.removeEventListener('resize', place)
-      viewport?.removeEventListener('resize', place)
-    }
-  }, [menu])
-
-  useEffect(() => {
-    if (!menu) return
-    const outside = (event: Event) => {
-      if (event.target instanceof Node && !container.current?.contains(event.target)) setMenu(false)
-    }
-    // Scrolling cancels a touch after pointerdown. Only a completed tap sends a click.
-    const press = (event: PointerEvent) => {
-      if (event.pointerType !== 'touch') outside(event)
-    }
-    document.addEventListener('pointerdown', press)
-    document.addEventListener('click', outside)
-    document.addEventListener('focusin', outside)
-    return () => {
-      document.removeEventListener('pointerdown', press)
-      document.removeEventListener('click', outside)
-      document.removeEventListener('focusin', outside)
-    }
-  }, [menu])
 
   async function duplicate() {
     if (!onDuplicate) return
-    setMenu(false)
     setBusy(true)
     setFailure(null)
     try {
@@ -123,103 +63,33 @@ export function EventEmbedAction({
   }
 
   return (
-    <span className="event-embed-action" ref={container}>
-      <button
-        ref={trigger}
-        type="button"
-        className={inMenu ? 'button row-icon event-more-trigger' : 'button button-small'}
-        disabled={disabled || busy}
-        aria-label={inMenu ? t('More actions for {0}', { '0': event.title }) : undefined}
-        aria-haspopup={inMenu ? 'menu' : 'dialog'}
-        aria-expanded={inMenu ? menu : undefined}
-        aria-controls={menu ? menuId : undefined}
-        onPointerDown={() => {
-          // Safari can focus an ancestor and dismiss the menu before click, even after touch up.
-          if (inMenu) menuOpenOnPress.current = menu
-        }}
-        onPointerCancel={() => {
-          menuOpenOnPress.current = false
-        }}
-        onClick={(event) => {
-          initialItem.current = 'first'
-          if (!inMenu) return setOpen(true)
-          // Keyboard clicks have no preceding pointerdown and must ignore abandoned presses.
-          const closingPress = event.detail > 0 && menuOpenOnPress.current
-          menuOpenOnPress.current = false
-          setMenu(!menu && !closingPress)
-        }}
-        onKeyDown={(event) => {
-          if (inMenu && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-            event.preventDefault()
-            initialItem.current = event.key === 'ArrowUp' ? 'last' : 'first'
-            setMenu(true)
-          }
-        }}
-      >
-        {inMenu ? <span aria-hidden="true">…</span> : t('Embed')}
-      </button>
-      {menu && (
-        <span
-          ref={panel}
-          id={menuId}
-          className="event-actions-menu"
-          role="menu"
-          aria-label={t('More actions for {0}', { '0': event.title })}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              event.stopPropagation()
-              setMenu(false)
-              trigger.current?.focus()
-            } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-              event.preventDefault()
-              const items = Array.from(
-                event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=menuitem]'),
-              )
-              const index = items.indexOf(document.activeElement as HTMLButtonElement)
-              const next =
-                event.key === 'Home'
-                  ? 0
-                  : event.key === 'End'
-                    ? items.length - 1
-                    : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
-              items[next]?.focus()
-            } else if (event.key === 'Tab') {
-              setMenu(false)
-              trigger.current?.focus()
-            }
-          }}
+    <span className="event-embed-action">
+      {inMenu ? (
+        <ActionMenu
+          name={event.title}
+          triggerRef={trigger}
+          disabled={disabled || busy}
+          actions={[
+            ...(onDuplicate
+              ? [{ key: 'duplicate', label: t('Duplicate'), onSelect: () => void duplicate() }]
+              : []),
+            { key: 'embed', label: t('Embed'), onSelect: () => setOpen(true) },
+            ...(onDelete
+              ? [{ key: 'delete', label: t('Delete'), onSelect: () => setDeleting(true) }]
+              : []),
+          ]}
+        />
+      ) : (
+        <button
+          ref={trigger}
+          type="button"
+          className="button button-small"
+          disabled={disabled || busy}
+          aria-haspopup="dialog"
+          onClick={() => setOpen(true)}
         >
-          {onDuplicate && (
-            <button type="button" role="menuitem" tabIndex={-1} onClick={() => void duplicate()}>
-              {t('Duplicate')}
-            </button>
-          )}
-          <button
-            type="button"
-            role="menuitem"
-            tabIndex={-1}
-            onClick={() => {
-              setMenu(false)
-              setOpen(true)
-            }}
-          >
-            {t('Embed')}
-          </button>
-          {onDelete && (
-            <button
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                setMenu(false)
-                setDeleting(true)
-              }}
-            >
-              {t('Delete')}
-            </button>
-          )}
-        </span>
+          {t('Embed')}
+        </button>
       )}
       {failure && <span role="alert">{uiText(failure)}</span>}
       {deleting && onDelete && (

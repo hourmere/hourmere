@@ -13,6 +13,7 @@ import {
   renderApp,
   signedInAs,
 } from '../test/fake-api.tsx'
+import { openRowMenu, rowActions, rowMenuTrigger } from '../test/row-menu.ts'
 
 const team = {
   id: '00000000-0000-7000-8000-000000000031',
@@ -206,7 +207,7 @@ describe('custom roles in team settings', () => {
     const requests = settings({ actor: 'admin', initial: [coordinator] })
     await screen.findByText('Casey')
     expect(screen.queryByRole('region', { name: 'Roles and permissions' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Change custom role for Casey' })).toBeNull()
+    expect(await rowActions('Casey')).not.toContain('Change custom role for Casey')
     expect(requests.to(`GET ${modePath}`)).toHaveLength(0)
   })
 
@@ -303,9 +304,11 @@ describe('custom roles in team settings', () => {
   it('previews assignment changes and clears the assignment with the current revision', async () => {
     chooseLanguage('zh-CN')
     const { user, to } = settings({ initial: [coordinator, activityViewer] })
-    const open = await screen.findByRole('button', { name: /更改自定义角色（.*Casey.*）/u })
-    expect(screen.queryByRole('button', { name: /更改自定义角色（.*Other Admin.*）/u })).toBeNull()
-    await user.click(open)
+    const change = /更改自定义角色（.*Casey.*）/u
+    await screen.findByText('Casey')
+    await waitFor(async () => expect((await rowActions('Casey')).join()).toMatch(change))
+    expect((await rowActions('Other Admin')).join()).not.toMatch(/更改自定义角色/u)
+    await user.click((await openRowMenu('Casey')).getByRole('menuitem', { name: change }))
     const review = within(
       await screen.findByRole('region', { name: /更改自定义角色（.*Casey.*）/u }),
     )
@@ -316,13 +319,13 @@ describe('custom roles in team settings', () => {
     expect(review.getByText('查看团队品牌设置')).toBeDefined()
     await user.click(review.getByRole('button', { name: '保存自定义角色分配' }))
     await screen.findByText('已保存自定义角色分配。')
-    await waitFor(() => expect(document.activeElement).toBe(open))
+    await waitFor(() => expect(document.activeElement).toBe(rowMenuTrigger('Casey')))
     expect(to(`PUT ${assignmentPath}`)[0]?.body).toEqual({
       expectedGeneration: 4,
       expectedRevision: 1,
       roleId: secondRoleId,
     })
-    await user.click(open)
+    await user.click((await openRowMenu('Casey')).getByRole('menuitem', { name: change }))
     const clearReview = within(
       await screen.findByRole('region', { name: /更改自定义角色（.*Casey.*）/u }),
     )

@@ -3,6 +3,7 @@ import { closeAdminNavigation, openAdminNavigation } from '../admin-menu.ts'
 import { prepareAuditLocale, settleAuditLayout } from '../audit-pages.ts'
 import { expect, test } from '../fixtures.ts'
 import { measureLayout } from '../layout.ts'
+import { chooseRowAction, openRowMenu, rowMenuTrigger } from '../row-menu.ts'
 
 const viewport = { width: 320, height: 568 }
 
@@ -31,8 +32,10 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
       name: chinese ? '邀请成员' : 'Invite member',
       exact: true,
     })
+    await expect(form).toBeHidden()
+    await page.getByRole('button', { name: chinese ? '邀请成员' : 'Invite member' }).press('Enter')
     const email = form.getByRole('textbox', { name: chinese ? '邮箱' : 'Email', exact: true })
-    await expect(email).toBeVisible()
+    await expect(email).toBeFocused()
     await fits(page)
     await email.fill('invalid-address')
     await email.press('Enter')
@@ -84,6 +87,9 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
       pending.getByText(chinese ? '等待发送' : 'Waiting to send', { exact: true }),
     ).toBeVisible()
     await expect(pending.getByRole('heading', { level: 3 })).toHaveText(
+      'invited-member@hourmere.invalid',
+    )
+    await expect(pending.getByRole('heading', { level: 3 })).toHaveAccessibleName(
       chinese
         ? '发给 invited-member@hourmere.invalid 的邀请'
         : 'Invitation to invited-member@hourmere.invalid',
@@ -91,19 +97,18 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
     await fits(page)
 
     const row = pending.getByRole('listitem').filter({ hasText: 'invited-member@hourmere.invalid' })
+    const menu = await openRowMenu(row)
     await expect(
-      row.getByRole('button', {
+      menu.getByRole('menuitem', {
         name: chinese ? '重新发送邀请' : 'Resend invitation',
         exact: true,
       }),
     ).toBeDisabled()
+    await fits(page)
+    await page.keyboard.press('Escape')
     await expect(row).toContainText(chinese ? '秒后重试' : 'seconds.')
-    const cancel = row.getByRole('button', {
-      name: chinese ? '取消邀请' : 'Cancel invitation',
-      exact: true,
-    })
-    await cancel.focus()
-    await page.keyboard.press('Enter')
+    const cancel = chinese ? '取消邀请' : 'Cancel invitation'
+    await chooseRowAction(row, cancel)
     const keep = row.getByRole('button', {
       name: chinese ? '保留邀请' : 'Keep invitation',
       exact: true,
@@ -111,8 +116,8 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
     await expect(keep).toBeFocused()
     await fits(page)
     await page.keyboard.press('Escape')
-    await expect(cancel).toBeFocused()
-    await page.keyboard.press('Enter')
+    await expect(rowMenuTrigger(row)).toBeFocused()
+    await chooseRowAction(row, cancel)
     await expect(keep).toBeFocused()
     await page.keyboard.press('Shift+Tab')
     await expect(

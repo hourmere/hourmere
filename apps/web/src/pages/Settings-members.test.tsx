@@ -133,19 +133,24 @@ describe('joined team members and pending invitations in settings', () => {
       expect(manage.getAttribute('href')).toBe(PATHS.eventTypes)
       const invitations = await screen.findByRole('region', { name: 'Pending invitations' })
       expect(
-        await within(invitations).findByText(`Invitation to ${invitation(1).email}`),
+        await within(invitations).findByRole('heading', {
+          name: `Invitation to ${invitation(1).email}`,
+        }),
       ).toBeDefined()
-      expect(within(invitations).getByText(`Invitation to ${invitation(2).email}`)).toBeDefined()
+      expect(
+        within(invitations).getByRole('heading', { name: `Invitation to ${invitation(2).email}` }),
+      ).toBeDefined()
       const rowHeading = within(invitations).getByRole('heading', {
         name: `Invitation to ${invitation(1).email}`,
       })
       expect(rowHeading.classList.contains('user-content')).toBe(true)
-      expect(rowHeading.querySelector('wbr')).not.toBeNull()
+      expect(rowHeading.textContent).toBe(invitation(1).email)
+      expect(rowHeading.title).toBe(invitation(1).email)
       expect(invitations.textContent).not.toContain(invitation(1).id)
-      const invitedTime = rowHeading.nextElementSibling?.querySelector('time')
+      const invitedTime = rowHeading.closest('li')?.querySelector('time')
       expect(invitedTime?.getAttribute('datetime')).toBe(invitation(1).createdAt)
       expect(invitedTime?.textContent).toMatch(/^Invited /)
-      expect(within(invitations).getAllByText('Pending', { selector: 'dd' })).toHaveLength(2)
+      expect(within(invitations).getAllByText('Pending', { selector: '.badge' })).toHaveLength(2)
       expect(within(invitations).getByText('Waiting to send')).toBeDefined()
       expect(within(invitations).getByText('Accepted by the mail server')).toBeDefined()
       expect(members.contains(invitations)).toBe(false)
@@ -258,7 +263,9 @@ describe('joined team members and pending invitations in settings', () => {
     expect(await within(members).findByText('No team members found.')).toBeDefined()
     expect(within(members).getByText('0 joined members')).toBeDefined()
     const invitations = await screen.findByRole('region', { name: 'Pending invitations' })
-    await within(invitations).findByText(`Invitation to ${invitation(2).email}`)
+    await within(invitations).findByRole('heading', {
+      name: `Invitation to ${invitation(2).email}`,
+    })
     expect(within(members).getByText('0 joined members')).toBeDefined()
     expect(within(members).queryByText(ME.user.name)).toBeNull()
     expect(within(members).queryByText('2 joined members')).toBeNull()
@@ -359,7 +366,9 @@ describe('joined team members and pending invitations in settings', () => {
     expect(within(invitations).queryByText('No pending invitations on this page.')).toBeNull()
     await response.answer(json(200, { data: [invitation(1)], nextCursor: null }))
     expect(
-      await within(invitations).findByText(`Invitation to ${invitation(1).email}`),
+      await within(invitations).findByRole('heading', {
+        name: `Invitation to ${invitation(1).email}`,
+      }),
     ).toBeDefined()
     expect(within(invitations).queryByText('Loading pending invitations…')).toBeNull()
   })
@@ -385,7 +394,7 @@ describe('joined team members and pending invitations in settings', () => {
     ]) {
       expect(within(invitations).getByText(label)).toBeDefined()
     }
-    expect(within(invitations).getAllByText('Pending', { selector: 'dd' })).toHaveLength(6)
+    expect(within(invitations).getAllByText('Pending', { selector: '.badge' })).toHaveLength(6)
     expect(invitations.textContent).not.toMatch(/delivered/i)
   })
 
@@ -456,7 +465,9 @@ describe('joined team members and pending invitations in settings', () => {
     expect(within(invitations).queryByText('No pending invitations on this page.')).toBeNull()
     fail = false
     await user.click(within(invitations).getByRole('button', { name: 'Try again' }))
-    await within(invitations).findByText(`Invitation to ${invitation(1).email}`)
+    await within(invitations).findByRole('heading', {
+      name: `Invitation to ${invitation(1).email}`,
+    })
     expect(within(invitations).queryByRole('alert')).toBeNull()
     expect(within(members).getByText('2 joined members')).toBeDefined()
     expect(api.to('GET /api/v1/team/invitations')).toHaveLength(2)
@@ -559,7 +570,7 @@ describe('joined team members and pending invitations in settings', () => {
     expect(
       within(invitations).getByRole('heading', { name: '发给 invitee-1@example.com 的邀请' }),
     ).toBeDefined()
-    expect(within(invitations).getAllByText('待接受', { selector: 'dd' })).toHaveLength(2)
+    expect(within(invitations).getAllByText('待接受', { selector: '.badge' })).toHaveLength(2)
     expect(within(invitations).getByText('等待发送')).toBeDefined()
     expect(within(invitations).getByText('邮件服务器已接受')).toBeDefined()
     expect(
@@ -588,7 +599,7 @@ describe('joined team members and pending invitations in settings', () => {
         }),
     })
     renderApp(PATHS.teamMembers)
-    await screen.findByText(`Invitation to ${invitation(2).email}`)
+    await screen.findByRole('heading', { name: `Invitation to ${invitation(2).email}` })
     expect(screen.getByText('2 joined members')).toBeDefined()
     await user.click(screen.getByRole('link', { name: 'Manage team events' }))
     await screen.findByRole('heading', { name: 'Event types', level: 1 })
@@ -651,8 +662,12 @@ describe('joined team members and pending invitations in settings', () => {
     )
     expect(within(invitations).getByRole('button', { name: 'Reload' })).toBeDefined()
     expect(invitations.textContent).not.toMatch(/permission/i)
-    expect(within(invitations).queryByText(`Invitation to ${invitation(1).email}`)).toBeNull()
-    expect(within(invitations).queryByText(`Invitation to ${invitation(1).email}`)).toBeNull()
+    expect(
+      within(invitations).queryByRole('heading', { name: `Invitation to ${invitation(1).email}` }),
+    ).toBeNull()
+    expect(
+      within(invitations).queryByRole('heading', { name: `Invitation to ${invitation(1).email}` }),
+    ).toBeNull()
     expect(
       api
         .to('GET /api/v1/team/invitations')

@@ -1,6 +1,7 @@
 import type { Locator, Page, Route } from '@playwright/test'
 import { scanA11y } from '../a11y.ts'
 import { expect, ownerName, recipientName, test } from '../ownership-transfer-fixtures.ts'
+import { chooseRowAction } from '../row-menu.ts'
 
 const labels = {
   en: {
@@ -174,10 +175,13 @@ test('owner and recipient explicitly verify and see ownership change in their ex
     await owner.emulateMedia({ colorScheme: ownerScheme })
     await owner.goto(transfer.url + transfer.path)
     const ownerPanel = panel(owner, text)
-    const offer = button(owner, text.offer)
-    await expect(offer).toBeEnabled()
-    await offer.focus()
-    await owner.keyboard.press('Enter')
+    const recipientRow = owner
+      .getByRole('region', { name: text.roster, exact: true })
+      .getByRole('listitem')
+      .filter({ has: owner.getByText(recipientName, { exact: true }) })
+    // The offer appears once the current transfer status is known.
+    await expect(ownerPanel.getByRole('button', { name: text.refresh })).toBeEnabled()
+    await chooseRowAction(recipientRow, text.offer)
     await expect(ownerPanel.getByRole('heading', { name: text.review })).toBeFocused()
     await expect(ownerPanel.getByText(text.ownRole, { exact: true })).toBeVisible()
     await expect(ownerPanel.getByRole('listitem').filter({ hasText: text.newRole })).toBeVisible()

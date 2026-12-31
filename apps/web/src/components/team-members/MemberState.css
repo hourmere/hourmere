@@ -1,0 +1,40 @@
+.member-state {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.member-state .badge {
+  margin: 0;
+}
+
+.member-state-open {
+  max-width: 45%;
+}
+
+.member-state-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Problems and unknown states need more room than a tablet's row has left: they go below. */
+@container row-list not (min-width: 760px) {
+  .member-state-open {
+    flex: 1 0 100%;
+    order: 1;
+    max-width: 100%;
+  }
+
+  .member-state-open .badge {
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .member-state-list {
+    justify-content: start;
+  }
+}

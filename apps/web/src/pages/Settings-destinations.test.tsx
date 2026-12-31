@@ -54,7 +54,10 @@ describe('settings destinations', () => {
       await screen.findByText('No team members found.')
       expect(screen.getByTestId('location').textContent).toBe(PATHS.teamMembers)
       expect(screen.queryByRole('region', { name: 'Profile' })).toBeNull()
-      if (role !== 'member') await screen.findByRole('region', { name: 'Invite member' })
+      if (role !== 'member') {
+        await user.click(await screen.findByRole('button', { name: 'Invite member' }))
+        await screen.findByRole('region', { name: 'Invite member' })
+      } else expect(screen.queryByRole('button', { name: 'Invite member' })).toBeNull()
       expect(api.to(invites)).toHaveLength(role === 'member' ? 0 : 1)
       expect(api.to(tokens)).toHaveLength(0)
       await user.click(nav.getByRole('link', { name: 'Team settings' }))

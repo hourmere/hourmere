@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { type RefObject, useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { ListedOrganizationMember } from '../../api/auth.ts'
 import {
   type CustomRoleAssignment,
@@ -7,6 +7,7 @@ import {
   loadCustomRoleAssignment,
 } from '../../api/custom-roles.ts'
 import { RequestError } from '../../api/errors.ts'
+import type { MenuAction } from '../../components/ActionMenu.tsx'
 import { Field } from '../../components/forms.tsx'
 import { UserContentMessage } from '../../components/UserContent.tsx'
 import { useLoad } from '../../hooks.ts'
@@ -14,29 +15,36 @@ import { useI18n } from '../../i18n/runtime.tsx'
 import { PermissionList } from './PermissionList.tsx'
 import { type RoleProofContext, RoleWriteFeedback, useRoleWrite } from './role-write.tsx'
 
-export function CustomRoleAssignmentButton({
-  context,
+/** One member's custom role change, in the parts a list row places separately. */
+export function useCustomRoleAssignment({
+  assignments,
   member,
-  roles,
   disabled,
   onReviewChange,
-  onReload,
+  menuTrigger,
 }: {
-  context: RoleProofContext
+  /** Null when the signed-in member may not assign a custom role to this member. */
+  assignments: { roles: CustomTeamRole[]; context: RoleProofContext; reload: () => void } | null
   member: ListedOrganizationMember
-  roles: CustomTeamRole[]
   disabled: boolean
   onReviewChange: (open: boolean) => void
-  onReload: () => void
+  menuTrigger: RefObject<HTMLButtonElement | null>
 }) {
   const { t } = useI18n()
-  const [open, setOpen] = useState(false)
+  const [requested, setRequested] = useState(false)
   const [version, setVersion] = useState(0)
   const [changed, setChanged] = useState(false)
-  const opener = useRef<HTMLButtonElement>(null)
   const restoreFocus = useRef(false)
   const id = useId()
   const memberName = member.user.name.trim() || t('Unnamed team member')
+  const offered = assignments !== null
+  const open = offered && requested
+
+  useEffect(() => {
+    if (offered) return
+    setRequested(false)
+    setChanged(false)
+  }, [offered])
 
   useEffect(() => {
     onReviewChange(open)
@@ -46,55 +54,51 @@ export function CustomRoleAssignmentButton({
   useEffect(() => {
     if (!open && !disabled && restoreFocus.current) {
       restoreFocus.current = false
-      opener.current?.focus()
+      menuTrigger.current?.focus()
     }
-  }, [open, disabled])
+  }, [open, disabled, menuTrigger])
 
   function close() {
     restoreFocus.current = true
-    setOpen(false)
+    setRequested(false)
   }
 
-  return (
-    <div className="stack">
-      <div className="form-actions">
-        <button
-          ref={opener}
-          type="button"
-          className="button button-small"
-          disabled={disabled || open}
-          aria-label={t('Change custom role for {name}', { name: memberName })}
-          aria-expanded={open}
-          aria-controls={open ? id : undefined}
-          onClick={() => {
-            setChanged(false)
-            setOpen(true)
-          }}
-        >
-          {t('Change custom role')}
-        </button>
-      </div>
-      {changed && <p role="status">{t('Custom role assignment saved.')}</p>}
-      {open && (
-        <AssignmentReview
-          key={version}
-          id={id}
-          context={context}
-          member={member}
-          roles={roles}
-          onReload={() => {
-            setVersion((value) => value + 1)
-            onReload()
-          }}
-          onClose={close}
-          onSaved={() => {
-            setChanged(true)
-            close()
-          }}
-        />
-      )}
-    </div>
-  )
+  if (!assignments) return null
+  return {
+    action: {
+      key: 'custom-role',
+      label: t('Change custom role'),
+      accessibleLabel: t('Change custom role for {name}', { name: memberName }),
+      disabled: disabled || open,
+      onSelect: () => {
+        setChanged(false)
+        setRequested(true)
+      },
+    } satisfies MenuAction,
+    notes: changed && (
+      <p className="row-note" role="status">
+        {t('Custom role assignment saved.')}
+      </p>
+    ),
+    review: open && (
+      <AssignmentReview
+        key={version}
+        id={id}
+        context={assignments.context}
+        member={member}
+        roles={assignments.roles}
+        onReload={() => {
+          setVersion((value) => value + 1)
+          assignments.reload()
+        }}
+        onClose={close}
+        onSaved={() => {
+          setChanged(true)
+          close()
+        }}
+      />
+    ),
+  }
 }
 
 function AssignmentReview({

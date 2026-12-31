@@ -9,7 +9,7 @@ test('pressing More again closes the menu even if its ancestor takes focus', asy
 }) => {
   await app.auditSignIn(true, 'en')
   await page.goto(`${app.url}/app/event-types`)
-  const trigger = page.locator('.event-more-trigger').first()
+  const trigger = page.locator('.action-menu-trigger').first()
   const press = () => (isMobile ? trigger.tap() : trigger.click())
   await press()
   await expect(page.getByRole('menuitem').first()).toBeFocused()
@@ -92,7 +92,7 @@ for (const locale of ['en', 'zh-CN'] as const) {
     await expect(list.locator('.badge-success')).toHaveCount(10)
     await expect(page.locator('html')).toHaveAttribute('lang', locale)
     await page.evaluate(() => document.fonts.ready)
-    const trigger = list.locator('.event-more-trigger').last()
+    const trigger = list.locator('.action-menu-trigger').last()
     const menu = page.getByRole('menu')
     const items = menu.getByRole('menuitem')
     const sizes = isMobile

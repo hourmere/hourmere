@@ -7,6 +7,7 @@ import { eventTypePath, PATHS, workflowEditPath } from '../../../apps/web/src/pa
 import { scanA11y } from '../a11y.ts'
 import { openAdminNavigation } from '../admin-menu.ts'
 import { expect, test } from '../custom-roles-fixtures.ts'
+import { chooseRowAction, rowActionNames, rowMenuTrigger } from '../row-menu.ts'
 
 type Schemas = components['schemas']
 
@@ -314,8 +315,11 @@ for (const locale of ['en', 'zh-CN'] as const) {
     await prove(ownerProof, () => roles.proofLink(1))
 
     await expect(management.getByText('Branding Reader')).toBeVisible()
-    const assignment = page.getByRole('button', { name: wordings.assignment })
-    await assignment.press('Enter')
+    const memberRow = page
+      .getByRole('region', { name: /^(Team members|团队成员)$/u })
+      .getByRole('listitem')
+      .filter({ has: page.getByText('Fixture Member', { exact: true }) })
+    await chooseRowAction(memberRow, wordings.assignment)
     const review = page.getByRole('region', { name: wordings.assignment })
     await expect(review.getByRole('heading')).toBeFocused()
     await review.getByLabel(wordings.select).selectOption({ label: 'Branding Reader' })
@@ -329,13 +333,15 @@ for (const locale of ['en', 'zh-CN'] as const) {
     ).toBeVisible()
     await review.getByRole('button', { name: wordings.save }).click()
     await prove(ownerProof, () => roles.proofLink(2))
-    await expect(assignment).toBeFocused()
+    await expect(rowMenuTrigger(memberRow)).toBeFocused()
 
     await roles.signIn('admin', locale)
     await page.goto(settings)
     await expect(page.getByRole('region', { name: /^(Team members|团队成员)$/u })).toBeVisible()
     await expect(management).toHaveCount(0)
-    await expect(assignment).toHaveCount(0)
+    expect(
+      (await rowActionNames(memberRow)).filter((name) => wordings.assignment.test(name)),
+    ).toEqual([])
     expect((await page.request.get(`${root}/members/${roles.memberId}/custom-role`)).status()).toBe(
       403,
     )

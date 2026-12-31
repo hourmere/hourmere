@@ -1,5 +1,6 @@
 import type { Browser, Locator, Page } from '@playwright/test'
 import { expect, hasZoomJoinLink, test } from '../departure-handoff-fixtures.ts'
+import { chooseRowAction } from '../row-menu.ts'
 
 test.use({ colorScheme: 'light' })
 
@@ -281,7 +282,11 @@ test.describe('provider ambiguity after commit', () => {
 
 async function removeDepartingHost(page: Page, url: string) {
   await page.goto(`${url}/app/team/members`)
-  await page.getByRole('button', { name: 'Remove member: Departing host' }).click()
+  const row = page
+    .getByRole('region', { name: 'Team members', exact: true })
+    .getByRole('listitem')
+    .filter({ hasText: 'Departing host' })
+  await chooseRowAction(row, 'Remove member: Departing host')
   const review = page.getByRole('dialog', { name: 'Remove team member' })
   await review.getByRole('button', { name: 'Remove member', exact: true }).click()
   await expect(review.getByText('Member removed. Access was revoked immediately.')).toBeVisible()

@@ -1,0 +1,118 @@
+/* One line for the text, the state and the controls; states and reviews can add lines below. */
+.member-row {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+
+.member-row > .row-more {
+  order: 1;
+}
+
+/* A long name or address ends in an ellipsis; every confirmation shows it whole. */
+.member-row .row-name {
+  min-width: 0;
+  max-width: 100%;
+  margin-block-end: 0;
+  overflow: hidden;
+  font-size: inherit;
+  line-height: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.member-row .row-more > .panel {
+  margin: var(--space-2) 0;
+  padding: 0;
+  border: 0;
+}
+
+.member-setup {
+  column-gap: var(--space-4);
+}
+
+.member-setup a {
+  min-height: 24px;
+  align-content: center;
+}
+
+/* Members page */
+
+.member-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.member-summary :is(p, dl, dd) {
+  margin: 0;
+}
+
+.member-summary .hint {
+  font-size: inherit;
+}
+
+.member-summary .details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+}
+
+.member-checks {
+  margin-block-end: var(--space-3);
+}
+
+#invite-member .field {
+  max-width: 26rem;
+}
+
+/* Waits for a message without taking a line of the form until there is one. */
+#invite-member form > div:empty {
+  display: none;
+}
+
+.pending-invitations {
+  margin-block-start: var(--space-6);
+}
+
+.pending-invitations-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-5);
+  margin-block-end: var(--space-3);
+}
+
+.pending-invitations-header > div:first-child {
+  flex: 1 1 18rem;
+}
+
+.pending-invitations-header h2 {
+  margin-block: 0 var(--space-1);
+}
+
+.pending-invitations-header .field {
+  flex: 0 1 13rem;
+}
+
+/* The confirmation reads on from the row's text instead of sitting in a box of its own. */
+.invitation-row .confirm {
+  justify-items: start;
+  max-width: 65ch;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  text-align: start;
+}
+
+.invitation-row .confirm legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.invitation-row .confirm-buttons {
+  justify-content: start;
+}

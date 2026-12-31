@@ -60,8 +60,8 @@ it.each(['owner', 'admin', 'member'])(
     // Digests of the rendered main element. The manager one includes the switch control.
     expect(createHash('sha256').update(html).digest('hex')).toBe(
       role === 'member'
-        ? '47ae9dcc35578e1fb6c1457bd93e7987600b50df38861f38ff87bfb86dedcf60'
-        : '140ce3a2a6c16354b147fbbb0b2f90c800834de4a5bf3a8aca918b5c699255a4',
+        ? '3ac1d12d6e4dbf6f25c60ce4cdcd6ccf0aea22d098418a61593af9ba323dba3f'
+        : '57423726434ded344594da5935d7b820a2f7f8b584c45ff9edae28a0069773a4',
     )
   },
 )

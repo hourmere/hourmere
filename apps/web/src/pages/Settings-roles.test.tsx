@@ -18,6 +18,7 @@ import {
   renderApp,
   signedInAs,
 } from '../test/fake-api.tsx'
+import { openRowMenu } from '../test/row-menu.ts'
 import { UnsavedChangesProvider } from '../unsaved-changes.tsx'
 import { TeamMembers } from './TeamMembers.tsx'
 
@@ -178,9 +179,17 @@ describe('team role management in settings', () => {
     await user.click(deniedPromotion)
     expect(screen.queryByRole('heading', { name: 'Change team role' })).toBeNull()
     expect(api.to(ROLE_ROUTE)).toHaveLength(0)
+    const menu = await openRowMenu(ordinaryMember.user.name)
     expect(
-      blocked.getByRole('button', { name: 'Remove member: Team member' }).matches(':disabled'),
+      menu.getByRole('menuitem', { name: 'Remove member: Team member' }).matches(':disabled'),
     ).toBe(false)
+    // A narrow row offers the role change only here, so the refusal must hold here too.
+    const deniedItem = menu.getByRole('menuitem', { name: 'Make admin: Team member' })
+    expect(deniedItem.matches(':disabled')).toBe(true)
+    expect(
+      document.getElementById(deniedItem.getAttribute('aria-describedby') ?? '')?.textContent,
+    ).toBe(guidance)
+    await user.keyboard('{Escape}')
     expect(unblocked.getByText(managed)).toBeDefined()
     expect(unblocked.queryByText(guidance)).toBeNull()
     expect(

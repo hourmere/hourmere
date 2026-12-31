@@ -85,6 +85,7 @@ async function prepareInvitation(
   })
   app.clearMailbox()
   await page.goto(`${app.url}/app/team/members`)
+  await page.getByRole('button', { name: labels.invite, exact: true }).click()
   const form = page.getByRole('region', { name: labels.invite, exact: true })
   await form.getByRole('textbox', { name: labels.email, exact: true }).fill(app.recipientEmail)
   const queued = page.waitForResponse(

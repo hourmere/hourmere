@@ -1,5 +1,4 @@
-.team-ownership-transfer,
-.team-ownership-transfer-action {
+.team-ownership-transfer {
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
@@ -10,9 +9,17 @@
   border-radius: var(--radius);
   padding: clamp(0.75rem, 3vw, 1.25rem);
   margin-block: var(--space-4);
+  background: var(--surface);
 }
 
-.team-ownership-transfer h2,
+.team-ownership-transfer h2 {
+  margin-block: 0 var(--space-2);
+}
+
+.team-ownership-transfer .hint {
+  margin-block-end: var(--space-3);
+}
+
 .team-ownership-transfer .form-actions:last-child {
   margin-block: 0;
 }

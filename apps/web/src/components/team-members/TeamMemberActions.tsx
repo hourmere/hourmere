@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { type RefObject, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import type { ListedOrganizationMember } from '../../api/auth.ts'
@@ -38,80 +38,27 @@ function mayManage(role: string | null) {
 }
 
 /** Unknown role tokens fail closed, and owner/self targets always use safe departure. */
-export function RemoveMemberButton({
-  member,
-  role,
-  currentUserId,
-  onSelect,
-  disabled = false,
-}: {
-  member: ListedOrganizationMember
-  role: string | null
-  currentUserId: string | undefined
-  onSelect: (member: ListedOrganizationMember, opener: HTMLButtonElement) => void
-  disabled?: boolean
-}) {
-  const { t } = useI18n()
+export function mayRemoveMember(
+  member: ListedOrganizationMember,
+  role: string | null,
+  currentUserId: string | undefined,
+) {
   const actor = rolesFor(role)
   const target = rolesFor(member.role)
-  if (
-    !currentUserId ||
-    currentUserId.toLowerCase() === member.userId.toLowerCase() ||
-    target.length === 0 ||
-    target.includes('owner') ||
-    (!actor.includes('owner') && !(actor.includes('admin') && !target.includes('admin')))
-  )
-    return null
   return (
-    <button
-      type="button"
-      className="button button-small button-quiet-danger team-member-remove"
-      aria-haspopup="dialog"
-      disabled={disabled}
-      aria-label={t('Remove member: {0}', {
-        '0': member.user.name.trim() || t('Unnamed team member'),
-      })}
-      onClick={(event) => onSelect(member, event.currentTarget)}
-    >
-      {t('Remove member')}
-    </button>
+    currentUserId !== undefined &&
+    currentUserId.toLowerCase() !== member.userId.toLowerCase() &&
+    target.length > 0 &&
+    !target.includes('owner') &&
+    (actor.includes('owner') || (actor.includes('admin') && !target.includes('admin')))
   )
 }
 
-export function TeamMemberActions({
-  organizationId,
-  currentUserId,
-  role,
-  selectedMember,
-  onClose,
-  onRemoved,
-  onLeft,
-  onReload,
-  onReviewChange,
-  removalOpener,
-  disabled = false,
-}: {
-  organizationId: string
-  currentUserId?: string
-  role: string | null
-  selectedMember: ListedOrganizationMember | null
-  onClose: () => void
-  onRemoved: () => void
-  onLeft: () => void
-  onReload: () => void
-  onReviewChange?: (open: boolean) => void
-  removalOpener?: HTMLElement | null
-  disabled?: boolean
-}) {
-  const { t } = useI18n()
+/** Leaving starts in the signed-in member's own row, or below a list page without that row. */
+export function useLeaveTeam(organizationId: string) {
   const [leavingOrganization, setLeavingOrganization] = useState<string | null>(null)
   const [leftOrganization, setLeftOrganization] = useState<string | null>(null)
   const previousOrganization = useRef(organizationId)
-  const leaveButton = useRef<HTMLButtonElement>(null)
-  const leftFeedback = useRef<HTMLDivElement>(null)
-  const mode = selectedMember ? 'remove' : leavingOrganization === organizationId ? 'leave' : null
-  const memberUserId = selectedMember?.userId ?? currentUserId
-
   useEffect(() => {
     if (previousOrganization.current !== organizationId) {
       previousOrganization.current = organizationId
@@ -119,6 +66,53 @@ export function TeamMemberActions({
       setLeftOrganization(null)
     }
   }, [organizationId])
+  return {
+    leaving: leavingOrganization === organizationId,
+    left: leftOrganization === organizationId,
+    start: () => setLeavingOrganization(organizationId),
+    stop: () => setLeavingOrganization(null),
+    finish: () => setLeftOrganization(organizationId),
+  }
+}
+
+export function TeamMemberActions({
+  organizationId,
+  currentUserId,
+  role,
+  selectedMember,
+  leave,
+  leaveInRow,
+  onClose,
+  onRemoved,
+  onLeft,
+  onReload,
+  onReviewChange,
+  opener,
+  fallbackFocus,
+  disabled = false,
+}: {
+  organizationId: string
+  currentUserId?: string
+  role: string | null
+  selectedMember: ListedOrganizationMember | null
+  leave: ReturnType<typeof useLeaveTeam>
+  leaveInRow: boolean
+  onClose: () => void
+  onRemoved: () => void
+  onLeft: () => void
+  onReload: () => void
+  onReviewChange?: (open: boolean) => void
+  /** The control in a member's row that opened the review. */
+  opener: RefObject<HTMLElement | null>
+  /** Removing a member reloads the list, which takes the opener away. */
+  fallbackFocus: RefObject<HTMLElement | null>
+  disabled?: boolean
+}) {
+  const { t } = useI18n()
+  const leaveButton = useRef<HTMLButtonElement>(null)
+  const leftFeedback = useRef<HTMLDivElement>(null)
+  const mode = selectedMember ? 'remove' : leave.leaving ? 'leave' : null
+  const memberUserId = selectedMember?.userId ?? currentUserId
 
   useEffect(() => {
     onReviewChange?.(mode !== null)
@@ -126,30 +120,35 @@ export function TeamMemberActions({
   }, [mode, onReviewChange])
 
   function close() {
-    setLeavingOrganization(null)
+    leave.stop()
     onClose()
     queueMicrotask(() => {
-      if (selectedMember && removalOpener?.isConnected) removalOpener.focus()
-      else if (leftFeedback.current) leftFeedback.current.focus()
-      else leaveButton.current?.focus()
+      const target = [leftFeedback.current, opener.current, leaveButton.current].find(
+        (element) => element?.isConnected,
+      )
+      const next = target ?? fallbackFocus.current
+      next?.focus()
     })
   }
 
   return (
     <div className="team-member-actions">
-      {currentUserId && leftOrganization !== organizationId && (
+      {currentUserId && !leaveInRow && !leave.left && (
         <button
           ref={leaveButton}
           type="button"
-          className="button button-small"
+          className="button button-small button-quiet-danger"
           disabled={mode !== null || disabled}
           aria-haspopup="dialog"
-          onClick={() => setLeavingOrganization(organizationId)}
+          onClick={() => {
+            opener.current = null
+            leave.start()
+          }}
         >
           {t('Leave team')}
         </button>
       )}
-      {leftOrganization === organizationId && mode === null && (
+      {leave.left && mode === null && (
         <div ref={leftFeedback} tabIndex={-1}>
           <LeftTeamNotice onReload={onReload} />
         </div>
@@ -167,7 +166,7 @@ export function TeamMemberActions({
           onClose={close}
           onRemoved={onRemoved}
           onLeft={() => {
-            setLeftOrganization(organizationId)
+            leave.finish()
             onLeft()
           }}
           onReload={onReload}

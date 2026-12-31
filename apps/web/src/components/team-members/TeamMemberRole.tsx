@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { type RefObject, useEffect, useId, useRef, useState } from 'react'
 import type { ListedOrganizationMember, OrganizationMember } from '../../api/auth.ts'
 import {
   errorMessage,
@@ -8,6 +8,7 @@ import {
 } from '../../api/errors.ts'
 import { changeTeamMemberRole, type ManageableTeamRole } from '../../api/team-roles.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
+import type { MenuAction } from '../ActionMenu.tsx'
 import { BreakableText } from '../BreakableText.tsx'
 import { UserContentMessage } from '../UserContent.tsx'
 import { MemberReviewDialog } from './MemberReviewDialog.tsx'
@@ -20,7 +21,7 @@ function knownRoles(role: string | null) {
     : []
 }
 
-type RoleButtonProps = {
+type RoleChangeProps = {
   organizationId: string
   member: ListedOrganizationMember
   role: string | null
@@ -30,6 +31,8 @@ type RoleButtonProps = {
   onChanged: (member: OrganizationMember) => void
   onReload: () => void
   onReviewChange?: (open: boolean) => void
+  /** Takes the focus back where a narrow row offers the change only in its menu. */
+  menuTrigger: RefObject<HTMLButtonElement | null>
 }
 
 const SCIM_PROMOTION_BLOCKED =
@@ -56,7 +59,7 @@ export function RoleManagementNotice({
 }
 
 /** Exact known tokens support legacy memberships without exposing owner controls. */
-export function TeamMemberRoleButton(props: RoleButtonProps) {
+function nextRoleFor(props: RoleChangeProps): ManageableTeamRole | null {
   const actor = knownRoles(props.role)
   const target = knownRoles(props.member.role)
   if (
@@ -68,13 +71,7 @@ export function TeamMemberRoleButton(props: RoleButtonProps) {
     target.includes('owner')
   )
     return null
-  return (
-    <RoleChange
-      key={`${props.organizationId}:${props.member.id}:${props.member.userId}:${props.currentUserId}:${props.role}`}
-      {...props}
-      nextRole={target.includes('admin') ? 'member' : 'admin'}
-    />
-  )
+  return target.includes('admin') ? 'member' : 'admin'
 }
 
 function requiresReload(error: unknown) {
@@ -132,16 +129,22 @@ function RoleChangeError({ error, onReload }: { error: unknown; onReload: () => 
   )
 }
 
-function RoleChange({
-  organizationId,
-  member,
-  nextRole,
-  disabled = false,
-  scimSuspended = false,
-  onChanged,
-  onReload,
-  onReviewChange,
-}: RoleButtonProps & { nextRole: ManageableTeamRole }) {
+/**
+ * One member's role change, in the parts a list row places separately. The parts are absent when
+ * the signed-in member may not change this role. Remount the row when either identity changes.
+ */
+export function useTeamMemberRole(props: RoleChangeProps) {
+  const {
+    organizationId,
+    member,
+    disabled = false,
+    scimSuspended = false,
+    onChanged,
+    onReload,
+    onReviewChange,
+    menuTrigger,
+  } = props
+  const nextRole = nextRoleFor(props)
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
@@ -181,8 +184,10 @@ function RoleChange({
     if (!open && !disabled && restoreFocus.current) {
       restoreFocus.current = false
       button.current?.focus()
+      // The button gives no focus when a narrow row hides it.
+      if (document.activeElement !== button.current) menuTrigger.current?.focus()
     }
-  }, [open, disabled])
+  }, [open, disabled, menuTrigger])
   useEffect(() => {
     if (error) feedback.current?.focus()
   }, [error])
@@ -195,7 +200,7 @@ function RoleChange({
   }
 
   async function confirm() {
-    if (promotionBlocked || pending || active.current || requiresReload(error)) return
+    if (!nextRole || promotionBlocked || pending || active.current || requiresReload(error)) return
     const controller = new AbortController()
     const openingRole = member.role
     active.current = controller
@@ -228,111 +233,135 @@ function RoleChange({
     }
   }
 
-  return (
-    <div className="team-member-role">
+  function start() {
+    setError((previous: unknown) => (requiresReload(previous) ? previous : null))
+    setSavedRole(null)
+    setOpen(true)
+  }
+
+  if (!nextRole) return null
+  const label = t(nextRole === 'admin' ? 'Make admin' : 'Make member')
+  const accessibleLabel = t(nextRole === 'admin' ? 'Make admin: {0}' : 'Make member: {0}', {
+    '0': name,
+  })
+  const unavailable = disabled || open || promotionBlocked
+  const describedBy = promotionBlocked ? blockerId : undefined
+  return {
+    action: {
+      key: 'role',
+      label,
+      accessibleLabel,
+      narrowOnly: true,
+      disabled: unavailable,
+      describedBy,
+      onSelect: start,
+    } satisfies MenuAction,
+    button: (
       <button
         ref={button}
         type="button"
-        className="button button-small"
-        disabled={disabled || open || promotionBlocked}
-        aria-describedby={promotionBlocked ? blockerId : undefined}
+        className="button button-small row-wide"
+        disabled={unavailable}
+        aria-describedby={describedBy}
         aria-haspopup="dialog"
         aria-controls={open ? reviewId : undefined}
-        aria-label={t(nextRole === 'admin' ? 'Make admin: {0}' : 'Make member: {0}', { '0': name })}
-        onClick={() => {
-          setError((previous: unknown) => (requiresReload(previous) ? previous : null))
-          setSavedRole(null)
-          setOpen(true)
-        }}
+        aria-label={accessibleLabel}
+        onClick={start}
       >
-        {t(nextRole === 'admin' ? 'Make admin' : 'Make member')}
+        {label}
       </button>
-      {promotionBlocked && (
-        <p className="hint" id={blockerId}>
-          {t(SCIM_PROMOTION_BLOCKED)}
-        </p>
-      )}
-      {savedRole && (
-        <p role="status">
+    ),
+    notes: (promotionBlocked || savedRole) && (
+      <>
+        {promotionBlocked && (
+          <p className="row-note" id={blockerId}>
+            {t(SCIM_PROMOTION_BLOCKED)}
+          </p>
+        )}
+        {savedRole && (
+          <p className="row-note" role="status">
+            <span>
+              <UserContentMessage
+                message="{name} is now {role}."
+                values={{ name }}
+                otherValues={{ role: savedRole === 'admin' ? t('Admin') : t('Member') }}
+              />
+            </span>
+          </p>
+        )}
+      </>
+    ),
+    review: open && (
+      <MemberReviewDialog
+        id={reviewId}
+        className="team-member-role-review"
+        headingId={headingId}
+        heading={heading}
+        busy={pending}
+        onCancel={close}
+      >
+        <h2 id={headingId} ref={heading} tabIndex={-1}>
+          {t('Change team role')}
+        </h2>
+        <p className="user-content">
           <UserContentMessage
-            message="{name} is now {role}."
+            message="Change {name} from {oldRole} to {newRole}?"
             values={{ name }}
-            otherValues={{ role: savedRole === 'admin' ? t('Admin') : t('Member') }}
+            otherValues={{ oldRole, newRole }}
+            renderValues={{
+              name: (
+                <bdi>
+                  <BreakableText>{name}</BreakableText>
+                </bdi>
+              ),
+            }}
           />
         </p>
-      )}
-      {open && (
-        <MemberReviewDialog
-          id={reviewId}
-          className="team-member-role-review"
-          headingId={headingId}
-          heading={heading}
-          busy={pending}
-          onCancel={close}
-        >
-          <h2 id={headingId} ref={heading} tabIndex={-1}>
-            {t('Change team role')}
-          </h2>
-          <p className="user-content">
-            <UserContentMessage
-              message="Change {name} from {oldRole} to {newRole}?"
-              values={{ name }}
-              otherValues={{ oldRole, newRole }}
-              renderValues={{
-                name: (
-                  <bdi>
-                    <BreakableText>{name}</BreakableText>
-                  </bdi>
-                ),
-              }}
-            />
+        {member.user.email && (
+          <p className="user-content" dir="ltr">
+            <BreakableText>{member.user.email}</BreakableText>
           </p>
-          {member.user.email && (
-            <p className="user-content" dir="ltr">
-              <BreakableText>{member.user.email}</BreakableText>
-            </p>
+        )}
+        <p>
+          {t(
+            nextRole === 'admin'
+              ? 'They will gain admin permissions.'
+              : 'They will lose admin permissions and keep member access.',
           )}
-          <p>
-            {t(
-              nextRole === 'admin'
-                ? 'They will gain admin permissions.'
-                : 'They will lose admin permissions and keep member access.',
-            )}
-          </p>
-          <p>
-            {t(
-              'Admins can invite and remove ordinary members, manage team events, and view team bookings and cancel them before they start.',
-            )}
-          </p>
-          <p>
-            {t(
-              'Members can view team members and manage their own availability, calendars and hosted bookings.',
-            )}
-          </p>
-          <div ref={feedback} tabIndex={-1}>
-            {error != null && <RoleChangeError error={error} onReload={onReload} />}
-          </div>
-          <div className="team-member-role-controls">
-            <button
-              type="button"
-              className="button button-small button-quiet"
-              disabled={pending}
-              onClick={close}
-            >
-              {t('Cancel')}
-            </button>
-            <button
-              type="button"
-              className="button button-small button-primary"
-              disabled={pending || promotionBlocked || requiresReload(error)}
-              aria-describedby={promotionBlocked ? blockerId : undefined}
-              onClick={() => void confirm()}
-            >
-              {t(pending ? 'Changing role…' : 'Confirm role change')}
-            </button>
-          </div>
-        </MemberReviewDialog>
-      )}
-    </div>
-  )
+        </p>
+        <p>
+          {t(
+            'Admins can invite and remove ordinary members, manage team events, and view team bookings and cancel them before they start.',
+          )}
+        </p>
+        <p>
+          {t(
+            'Members can view team members and manage their own availability, calendars and hosted bookings.',
+          )}
+        </p>
+        <div ref={feedback} tabIndex={-1}>
+          {error != null && <RoleChangeError error={error} onReload={onReload} />}
+        </div>
+        <div className="team-member-role-controls">
+          <button
+            type="button"
+            className="button button-small button-quiet"
+            disabled={pending}
+            onClick={close}
+          >
+            {t('Cancel')}
+          </button>
+          <button
+            type="button"
+            className="button button-small button-primary"
+            disabled={pending || promotionBlocked || requiresReload(error)}
+            aria-describedby={promotionBlocked ? blockerId : undefined}
+            onClick={() => void confirm()}
+          >
+            {t(pending ? 'Changing role…' : 'Confirm role change')}
+          </button>
+        </div>
+      </MemberReviewDialog>
+    ),
+  }
 }
