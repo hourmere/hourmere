@@ -382,7 +382,7 @@ export function PollRoster({
         {canBulkRemove && (
           <button
             type="button"
-            className="button button-small"
+            className="button button-small button-quiet-danger"
             disabled={disabled || locked}
             data-testid="meeting-poll-remove-unverified"
             onClick={(event) =>
@@ -462,7 +462,7 @@ export function PollRoster({
                   {canRemove && (
                     <button
                       type="button"
-                      className="button button-small"
+                      className="button button-small button-quiet-danger"
                       aria-describedby={nameId}
                       disabled={disabled || locked}
                       data-testid="meeting-poll-remove-voter"

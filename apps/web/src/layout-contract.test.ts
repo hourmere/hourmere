@@ -190,11 +190,17 @@ describe('responsive shell and shared CSS contract', () => {
   it('gives compact buttons, checkbox labels and small links 44px touch targets', () => {
     const coarse = '@media (pointer: coarse)'
     const controls = rule(
-      '.button,\n  .button-small,\n  input:not([type="checkbox"]):not([type="radio"]),\n  select,\n  .sidenav a,\n  .tabs a,\n  .topbar .brand,\n  .checkbox,\n  label.choice',
+      'input:not([type="checkbox"]):not([type="radio"]),\n  select,\n  .sidenav a,\n  .tabs a,\n  .topbar .brand,\n  .checkbox,\n  label.choice',
       coarse,
     )
     expect(controls).toContain('min-height: 44px;')
     expect(controls).toContain('min-width: 44px;')
+    // Buttons are drawn at 38 or 32px; a transparent layer extends the target to 44px.
+    expect(rule('.button')).toContain('position: relative;')
+    expect(rule('.button', coarse)).toContain('min-width: 44px;')
+    expect(rule('.button::after', coarse)).toContain(
+      'inset-block: min(0px, calc((100% - 44px) / 2));',
+    )
     const links = rule(
       '.breadcrumb a,\n  .fine-print a,\n  .public-footer a,\n  .public-signup a,\n  .legal-links a',
       coarse,

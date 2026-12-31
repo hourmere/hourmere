@@ -1508,6 +1508,7 @@ function EventTypeForm({
                   <input
                     id="event-enablement"
                     type="checkbox"
+                    className="switch"
                     checked={draft.isActive}
                     onChange={(e) => set('isActive', e.target.checked)}
                   />
@@ -1750,7 +1751,7 @@ function EventTypeForm({
 
         {!editing && (
           <div className="form-actions">
-            <Link to={PATHS.eventTypes} className="button">
+            <Link to={PATHS.eventTypes} className="button button-quiet">
               {t('Cancel')}
             </Link>
           </div>
@@ -1784,6 +1785,7 @@ function EventTypeForm({
           </p>
           <ConfirmAction
             label={t('Delete event type')}
+            className="button-quiet-danger"
             prompt={
               <UserContentMessage
                 message="Delete “{0}”? This cannot be undone."

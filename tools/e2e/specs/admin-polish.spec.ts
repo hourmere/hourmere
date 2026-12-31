@@ -84,26 +84,27 @@ test('loading navigation pills stay visible and contained at narrow and wide wid
   await expect(page.getByRole('heading', { name: 'Event types', exact: true })).toBeVisible()
 })
 
-test('dark success badge borders contrast with both surfaces at 1280px', async ({ app, page }) => {
+test('success dots contrast with the card and their words stay readable', async ({ app, page }) => {
   await page.setViewportSize({ width: 1280, height: 700 })
-  await page.emulateMedia({ colorScheme: 'dark' })
   await openAuditPage(page, app, 'event-types')
   const badge = page.locator('.badge-success').first()
   await expect(badge).toBeVisible()
-  const colors = await badge.evaluate((node) => {
-    const style = getComputedStyle(node)
-    let adjacent = node.parentElement
-    while (adjacent && getComputedStyle(adjacent).backgroundColor === 'rgba(0, 0, 0, 0)')
-      adjacent = adjacent.parentElement
-    if (!adjacent) throw new Error('Expected a surface beside the badge')
-    return {
-      border: style.borderLeftColor,
-      fill: style.backgroundColor,
-      beside: getComputedStyle(adjacent).backgroundColor,
-    }
-  })
-  expect(contrast(colors.border, colors.fill)).toBeGreaterThanOrEqual(3)
-  expect(contrast(colors.border, colors.beside)).toBeGreaterThanOrEqual(3)
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    const colors = await badge.evaluate((node) => {
+      let adjacent: Element | null = node
+      while (adjacent && getComputedStyle(adjacent).backgroundColor === 'rgba(0, 0, 0, 0)')
+        adjacent = adjacent.parentElement
+      if (!adjacent) throw new Error('Expected a surface beside the badge')
+      return {
+        dot: getComputedStyle(node, '::before').borderTopColor,
+        text: getComputedStyle(node).color,
+        beside: getComputedStyle(adjacent).backgroundColor,
+      }
+    })
+    expect(contrast(colors.dot, colors.beside), colorScheme).toBeGreaterThanOrEqual(3)
+    expect(contrast(colors.text, colors.beside), colorScheme).toBeGreaterThanOrEqual(4.5)
+  }
 })
 
 test('bottom scroll padding follows the save bar across sizes and static states', async ({

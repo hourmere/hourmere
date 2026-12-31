@@ -822,7 +822,7 @@ function CancelBooking({
           <button
             ref={openButton}
             type="button"
-            className="button"
+            className="button button-quiet-danger"
             onClick={() => {
               setOpen(true)
               setTimeout(() => document.getElementById('cancel-reason')?.focus())
@@ -874,7 +874,7 @@ function CancelBooking({
             <button type="submit" className="button button-danger" disabled={busy || !!conflict}>
               {busy ? t('Cancelling…') : t('Cancel booking')}
             </button>
-            <button type="button" className="button" onClick={close} disabled={busy}>
+            <button type="button" className="button button-quiet" onClick={close} disabled={busy}>
               {t('Keep booking')}
             </button>
           </div>

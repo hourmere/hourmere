@@ -211,7 +211,7 @@ export function RescheduleBooking({
           {!blocked && (
             <button
               type="button"
-              className="button"
+              className="button button-quiet"
               disabled={busy}
               onClick={() => {
                 setOpen(false)

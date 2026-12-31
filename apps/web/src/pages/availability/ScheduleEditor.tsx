@@ -576,6 +576,7 @@ function DeleteSchedule({
           </p>
           <ConfirmAction
             label={t('Delete schedule')}
+            className="button-quiet-danger"
             prompt={t('Delete “{0}”? This cannot be undone.', { '0': schedule.name })}
             confirmLabel={t('Delete schedule')}
             busyLabel={t('Deleting…')}

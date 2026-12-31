@@ -1554,7 +1554,7 @@ function CancelBooking({
           <button
             ref={button}
             type="button"
-            className="button"
+            className="button button-quiet-danger"
             aria-controls={formId}
             aria-expanded={false}
             disabled={!!conflict}
@@ -1609,7 +1609,7 @@ function CancelBooking({
             </button>
             <button
               type="button"
-              className="button"
+              className="button button-quiet"
               disabled={busy}
               onClick={() => {
                 setOpen(false)

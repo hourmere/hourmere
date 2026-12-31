@@ -193,7 +193,7 @@ function SlackSettings({
                 </button>
                 <button
                   type="button"
-                  className="button button-danger"
+                  className="button button-quiet-danger"
                   disabled={busy}
                   onClick={() => {
                     if (
@@ -323,7 +323,7 @@ function SlackForm({
         <fieldset className="form-fieldset">
           <legend>{t('Events to post')}</legend>
           {EVENTS.map((event) => (
-            <label key={event}>
+            <label key={event} className="checkbox">
               <input
                 type="checkbox"
                 checked={events.includes(event)}
@@ -368,9 +368,10 @@ function SlackForm({
             </button>
           </div>
         )}
-        <label>
+        <label className="checkbox">
           <input
             type="checkbox"
+            className="switch"
             checked={active}
             onChange={(event) => setActive(event.target.checked)}
           />

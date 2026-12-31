@@ -179,7 +179,7 @@ export function WorkflowTranslations({
             </label>
             <div>
               <button
-                className="button button-small button-wrap"
+                className="button button-small button-wrap button-quiet-danger"
                 type="button"
                 aria-label={t('Remove translation for {language}', { language: label })}
                 onClick={() => {

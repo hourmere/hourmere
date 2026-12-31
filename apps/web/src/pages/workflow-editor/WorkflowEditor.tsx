@@ -345,7 +345,7 @@ export function WorkflowEditor({
               {t(workflow ? 'Save changes' : 'Create workflow')}
             </button>
           )}
-          <Link className="button" to={PATHS.workflows}>
+          <Link className="button button-quiet" to={PATHS.workflows}>
             {t('Cancel')}
           </Link>
         </div>

@@ -65,7 +65,7 @@ export function RemoveMemberButton({
   return (
     <button
       type="button"
-      className="button button-small team-member-remove"
+      className="button button-small button-quiet-danger team-member-remove"
       aria-haspopup="dialog"
       disabled={disabled}
       aria-label={t('Remove member: {0}', {
@@ -460,7 +460,7 @@ function DepartureReview({
         </h2>
         <button
           type="button"
-          className="button button-small"
+          className="button button-small button-quiet"
           disabled={pending === 'write'}
           onClick={close}
         >

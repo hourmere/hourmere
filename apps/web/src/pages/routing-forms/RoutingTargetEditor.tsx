@@ -442,7 +442,7 @@ function MappingRow({
         <div>
           <button
             type="button"
-            className="button button-small"
+            className="button button-small button-quiet-danger"
             onClick={() => {
               onChange({ ...mapping, options: currentCrosswalk(source.options, mapping.options) })
               document.getElementById(sourceControl)?.focus()
@@ -504,7 +504,7 @@ function MappingRow({
       <div className="question-actions">
         <button
           type="button"
-          className="button button-small"
+          className="button button-small button-quiet-danger"
           aria-label={t('Remove mapping {number}', { number })}
           onClick={onRemove}
         >

@@ -276,6 +276,7 @@ export function SsoMemberSettings({
     return (
       <ConfirmAction
         label={link ? 'Link account' : 'Unlink account'}
+        className={link ? '' : 'button-quiet-danger'}
         accessibleLabel={t(link ? 'Link account ({name})' : 'Unlink account ({name})', { name })}
         prompt={link ? 'Link this sign-in method?' : 'Unlink this sign-in method?'}
         confirmLabel={link ? 'Link account' : 'Unlink account'}
@@ -347,7 +348,7 @@ export function SsoMemberSettings({
                   </button>
                 )}
                 <button
-                  className="button"
+                  className="button button-quiet"
                   type="button"
                   disabled={busy}
                   onClick={onDismissCallback}
@@ -382,7 +383,11 @@ export function SsoMemberSettings({
               >
                 {t('Continue to identity provider')}
               </a>
-              <button className="button" type="button" onClick={() => setAuthorization(null)}>
+              <button
+                className="button button-quiet"
+                type="button"
+                onClick={() => setAuthorization(null)}
+              >
                 {t('Cancel')}
               </button>
             </div>
@@ -481,7 +486,7 @@ export function SsoMemberSettings({
                   </button>
                   <button
                     type="button"
-                    className="button"
+                    className="button button-quiet"
                     onClick={() => {
                       setReviewClaim(false)
                       setDirectoryUserId('')

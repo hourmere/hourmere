@@ -492,7 +492,7 @@ function PollCreateForm({
                       )}
                     </span>
                     <button
-                      className="button button-small"
+                      className="button button-small button-quiet-danger"
                       type="button"
                       aria-label={t('Remove time {time}', { time: label })}
                       onClick={() => toggle(slot)}

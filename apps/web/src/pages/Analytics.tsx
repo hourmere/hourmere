@@ -270,7 +270,7 @@ function ActivityReport({ filters }: { filters: Filters }) {
           <dd>{data.totals.noShows == null ? '—' : number.format(data.totals.noShows)}</dd>
         </div>
       </dl>
-      <details>
+      <details className="disclosure">
         <summary>{t('How these numbers are counted')}</summary>
         <p className="hint">
           {t(

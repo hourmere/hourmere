@@ -161,7 +161,11 @@ export function ConfigurationChecks({
   }
   return (
     <div className="table-value event-checks">
-      <span className={`badge${result.passed ? ' badge-success' : ''}`}>{t(result.label)}</span>
+      <span
+        className={`badge${result.passed ? ' badge-success' : result.unknown ? '' : ' badge-warning'}`}
+      >
+        {t(result.label)}
+      </span>
       {editor && item?.enablement === 'disabled' && (
         <>
           <span>{t('Disabled')}</span>

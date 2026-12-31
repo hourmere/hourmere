@@ -143,6 +143,7 @@ export function SsoProviderSetup({
                 )}
                 <ConfirmAction
                   label="Retire provider"
+                  className="button-quiet-danger"
                   accessibleLabel={t('Retire provider {name}', { name: provider.displayName })}
                   prompt="Retire this provider? This action is permanent."
                   confirmLabel="Retire provider"
@@ -600,7 +601,7 @@ export function ProviderForm({
           <button type="submit" className="button button-primary">
             {t(busy ? 'Saving…' : 'Save changes')}
           </button>
-          <button type="button" className="button" onClick={onClose}>
+          <button type="button" className="button button-quiet" onClick={onClose}>
             {t('Cancel')}
           </button>
         </div>

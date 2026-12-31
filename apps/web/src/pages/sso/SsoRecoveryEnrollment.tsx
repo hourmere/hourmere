@@ -228,7 +228,7 @@ export function SsoRecoveryNomination({
               {t('Reload team')}
             </button>
           )}
-          <button type="button" className="button" onClick={onClose} disabled={busy}>
+          <button type="button" className="button button-quiet" onClick={onClose} disabled={busy}>
             {t(expiresAt || failure?.blocked ? 'Close' : 'Cancel')}
           </button>
         </div>

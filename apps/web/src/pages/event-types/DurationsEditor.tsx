@@ -98,7 +98,7 @@ export function DurationsEditor({
             <span>{length(minutes)}</span>
             <button
               type="button"
-              className="button button-small"
+              className="button button-small button-quiet-danger"
               aria-label={t('Remove {0}', { '0': length(minutes) })}
               disabled={durations.length <= 1}
               onClick={() => remove(minutes)}

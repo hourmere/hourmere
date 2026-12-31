@@ -410,7 +410,7 @@ export function CreateTeamPage() {
               {busy ? t('Creating team…') : t('Create team')}
             </button>
           )}
-          <Link to={PATHS.settings} className="button">
+          <Link to={PATHS.settings} className="button button-quiet">
             {t('Cancel')}
           </Link>
           <p className="form-status" role="status">

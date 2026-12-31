@@ -621,7 +621,7 @@ export function RoutingFormEditor({
           data-testid="routing-form-archive"
         >
           <ConfirmAction
-            className="button-danger"
+            className="button-quiet-danger"
             label="Archive routing form"
             prompt="Archive this routing form? Its public link will stop accepting submissions, and unsaved edits will be lost."
             confirmLabel="Archive form"

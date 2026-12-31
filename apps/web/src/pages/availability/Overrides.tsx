@@ -196,7 +196,7 @@ export function Overrides({
           )}
           <button
             type="button"
-            className="button button-small"
+            className={`button button-small${d.removed ? '' : ' button-quiet-danger'}`}
             aria-label={t(d.removed ? 'Undo removal: {0}' : 'Remove override: {0}', {
               '0': dateLabel(d.date) || n + 1,
             })}
@@ -207,7 +207,7 @@ export function Overrides({
         </fieldset>
       ))}
       {past.length > 0 && (
-        <details className="past-overrides">
+        <details className="disclosure past-overrides">
           <summary>{t('Past date overrides ({0})', { '0': past.length })}</summary>
           <ul>
             {past.map((d) => (

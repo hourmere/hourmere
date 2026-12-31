@@ -162,7 +162,7 @@ function AssignmentReview({
         />
       ) : (
         <div className="form-actions">
-          <button type="button" className="button" onClick={onClose}>
+          <button type="button" className="button button-quiet" onClick={onClose}>
             {t('Cancel')}
           </button>
         </div>
@@ -268,7 +268,12 @@ function AssignmentForm({
           </>
         )}
         <div className="form-actions">
-          <button type="button" className="button" onClick={onClose} disabled={action.busy}>
+          <button
+            type="button"
+            className="button button-quiet"
+            onClick={onClose}
+            disabled={action.busy}
+          >
             {t('Cancel')}
           </button>
           <button

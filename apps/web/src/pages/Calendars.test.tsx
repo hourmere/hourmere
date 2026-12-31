@@ -1029,7 +1029,7 @@ describe('the calendars page', () => {
     },
   )
 
-  it('separates calendars within one connected account with individual borders', async () => {
+  it('separates calendars within one connected account with a divider, not boxes', async () => {
     const first = connection.calendars[0] as NonNullable<(typeof connection.calendars)[0]>
     fakeApi({
       ...signedIn,
@@ -1055,11 +1055,11 @@ describe('the calendars page', () => {
         .getByRole('heading', { name: 'Work calendar (primary)' })
         .closest('ul') as HTMLUListElement
       expect(within(items).getAllByRole('listitem')).toHaveLength(2)
-      for (const item of within(items).getAllByRole('listitem')) {
-        const style = getComputedStyle(item)
-        expect(style.borderTopStyle).toBe('solid')
-        expect(style.borderTopWidth).toBe('1px')
-      }
+      const [top, next] = within(items).getAllByRole('listitem') as [HTMLElement, HTMLElement]
+      expect(getComputedStyle(top).borderTopStyle).toBe('none')
+      expect(getComputedStyle(next).borderTopStyle).toBe('solid')
+      expect(getComputedStyle(next).borderTopWidth).toBe('1px')
+      expect(getComputedStyle(next).borderBottomStyle).toBe('none')
     } finally {
       sheet.remove()
     }
