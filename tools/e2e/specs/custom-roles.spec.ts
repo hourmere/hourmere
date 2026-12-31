@@ -26,8 +26,8 @@ const workflowTitle = 'Coordinator reminder'
 
 function eventSwitch(page: Page) {
   return page
-    .getByRole('row')
-    .filter({ has: page.getByRole('rowheader', { name: eventTitle, exact: true }) })
+    .getByRole('listitem')
+    .filter({ has: page.locator('.row-title').getByText(eventTitle, { exact: true }) })
     .getByRole('switch')
 }
 
