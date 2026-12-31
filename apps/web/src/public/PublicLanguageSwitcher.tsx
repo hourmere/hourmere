@@ -98,8 +98,8 @@ export function PublicLanguageSwitcher({
         }}
       >
         <svg
-          width="18"
-          height="18"
+          width="16"
+          height="16"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -111,7 +111,6 @@ export function PublicLanguageSwitcher({
           <path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z" />
         </svg>
         <span lang={locale}>{localeRegistry[locale].nativeName}</span>
-        <span aria-hidden="true">⌄</span>
       </button>
       {open && (
         <div

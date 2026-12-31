@@ -14,6 +14,7 @@ import {
   formatTimeRange,
   instantOf,
   offsetLabel,
+  shownClock,
   wallTime,
 } from './time.ts'
 
@@ -109,6 +110,24 @@ describe('formatting', () => {
       expect(formatTimeRange(start, end, 'UTC', locale).startsWith(clock)).toBe(true)
     },
   )
+
+  it.each([
+    ['en-US', '12h'],
+    ['en-GB', '24h'],
+    ['zh-CN', '24h'],
+    ['es', '24h'],
+    ['de', '24h'],
+    ['fr', '24h'],
+    ['pt-BR', '24h'],
+  ] as const)('names the clock that times are written with in %s', (locale, automatic) => {
+    expect(shownClock(locale, 'auto')).toBe(automatic)
+    const afternoon = at('2026-11-02T15:00:00Z')
+    for (const clock of ['auto', '12h', '24h'] as const) {
+      const shown = shownClock(locale, clock)
+      if (clock !== 'auto') expect(shown).toBe(clock)
+      expect(formatTime(afternoon, 'UTC', locale, { clock }).includes('15')).toBe(shown === '24h')
+    }
+  })
 
   it('keeps Chinese calendar day labels small enough and unbroken in seven columns', () => {
     const css = readFileSync('apps/web/src/public/SlotPicker.css', 'utf8')

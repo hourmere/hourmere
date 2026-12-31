@@ -3,6 +3,8 @@ import { createContext, type ReactNode, useContext, useId, useState } from 'reac
 import { Field } from '../components/forms.tsx'
 import { useI18n } from '../i18n/runtime.tsx'
 import { AUTO_TIME_PREFERENCES, type TimePreferences } from '../time-preferences.ts'
+import { preferredLocale } from './env.ts'
+import { shownClock } from './time.ts'
 
 const STORAGE_KEY = 'hourmere-visitor-time-preferences'
 
@@ -60,14 +62,37 @@ export function useVisitorTimePreferences(): TimePreferences {
 
 export function VisitorTimePreferencesControl() {
   const context = useContext(VisitorPreferences)
-  const { t } = useI18n()
+  const { t, formatLocale } = useI18n()
+  const [browserLocale] = useState(preferredLocale)
   const id = useId()
   if (!context) return null
   const { preferences, change } = context
 
   return (
     <details className="visitor-time-display">
-      <summary className="button">{t('visitorTimeDisplay.title')}</summary>
+      <summary className="button">
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+        </svg>
+        <span className="visually-hidden">
+          {t('visitorTimeDisplay.title')}
+          {t(': ')}
+        </span>
+        <span>
+          {t(`visitorTimeDisplay.${shownClock(formatLocale ?? browserLocale, preferences.clock)}`)}
+        </span>
+      </summary>
       <div className="visitor-time-display-options stack">
         <Field id={`${id}-clock`} label={t('visitorTimeDisplay.clock')}>
           {(control) => (

@@ -96,6 +96,15 @@ export function instantOf(
   return offsetAt(earlier, timeZone) === wall - earlier ? earlier : later
 }
 
+const TIME = { hour: 'numeric', minute: '2-digit' } as const
+
+/** Whether formatTime writes 12 or 24 hours, read from the formatter it uses. */
+export function shownClock(locale: string, clock?: ClockPreference): '12h' | '24h' {
+  return formatter(locale, { timeZone: 'UTC', ...TIME }, clock).resolvedOptions().hour12
+    ? '12h'
+    : '24h'
+}
+
 /** `9:30 AM` or `09:30`, as the locale writes times (12 or 24 hours). */
 export function formatTime(
   ms: number,
@@ -107,8 +116,7 @@ export function formatTime(
     locale,
     {
       timeZone,
-      hour: 'numeric',
-      minute: '2-digit',
+      ...TIME,
       ...(withZone && { timeZoneName: 'short' }),
     },
     clock,
@@ -123,7 +131,7 @@ export function formatTimeRange(
   locale: string,
   clock?: ClockPreference,
 ) {
-  const format = formatter(locale, { timeZone, hour: 'numeric', minute: '2-digit' }, clock)
+  const format = formatter(locale, { timeZone, ...TIME }, clock)
   // Intl range patterns may pad a 24-hour hour even when a single time does not. Retain
   // the locale's range punctuation/day-period sharing, using the same hours as the slots.
   const hour = (instant: number) =>

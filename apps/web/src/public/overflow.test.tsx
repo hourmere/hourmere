@@ -170,7 +170,10 @@ describe('public overflow protections', () => {
       'var(--text-sm)',
       'var(--text-xl)',
       'var(--text-xs)',
+      // Weekday names use the smallest size, capped so that enlarged text keeps them whole.
+      'var(--weekday-size)',
     ])
+    expect(pickerStyles).toContain('--weekday-size: min(var(--text-xs), 5.5cqi);')
     expect(Number.parseFloat(tokens['--hm-text-xs']) * 16).toBeGreaterThanOrEqual(12.8)
   })
 
@@ -225,8 +228,8 @@ describe('public overflow protections', () => {
       expect(scrollable).toBeDefined()
       expect(scrollable?.style.getPropertyValue('padding')).toBe('var(--space-2)')
       expect(slotRules.at(-1)).toBe(scrollable)
-      expect((scrollable?.parentRule as CSSMediaRule | undefined)?.conditionText).toBe(
-        '(min-width: 640px)',
+      expect((scrollable?.parentRule as CSSConditionRule | undefined)?.conditionText).toBe(
+        'slot-picker (min-width: 26.25rem)',
       )
     })
   })

@@ -760,29 +760,40 @@ describe('slot picker browsing position', () => {
 })
 
 describe('slot picker CSS contracts', () => {
-  it('uses compact mobile slots, a bounded calendar and a single desktop slot column', () => {
+  it('uses three stacked slot columns, a bounded calendar and two columns beside it', () => {
     const css = rules(styles)
     expect(declaration(css, '.picker .day', 'border')).toBe('2px solid transparent')
-    expect(declaration(css, '.picker .slots', 'grid-template-columns')).toBe(
-      'repeat(auto-fill, minmax(88px, 1fr))',
+    const columns = (value: string | undefined) => value?.replace(/\s+/g, ' ')
+    // The measured width of the widest time bounds each column, so no font can split a time.
+    expect(declaration(css, '.picker .slots', '--slot-width')).toContain('--slot-time-width')
+    expect(declaration(css, '.picker .slot-time', 'white-space')).toBe('nowrap')
+    expect(columns(declaration(css, '.picker .slots', 'grid-template-columns'))).toBe(
+      'repeat( auto-fit, minmax(min(100%, max(var(--slot-width), (100% - 2 * var(--space-2)) / 3)), 1fr) )',
     )
-    expect(declaration(css, '.picker .picker-calendar', 'max-width')).toBe('360px')
-    const desktop = css.find((rule) => rule.selectorText === '.picker .slots' && rule.parentRule)
-    expect(desktop?.style.getPropertyValue('grid-template-columns')).toBe('minmax(0, 1fr)')
-    expect((desktop?.parentRule as CSSMediaRule | undefined)?.conditionText).toBe(
-      '(min-width: 640px)',
+    expect(declaration(css, '.picker .picker-calendar', 'max-width')).toBe('22.5rem')
+    const beside = css.find((rule) => rule.selectorText === '.picker .slots' && rule.parentRule)
+    expect(columns(beside?.style.getPropertyValue('grid-template-columns'))).toBe(
+      'repeat( auto-fit, minmax(min(100%, max(var(--slot-width), (100% - var(--space-2)) / 2)), 1fr) )',
+    )
+    // The picker's own width decides, so embeds and previews match the full page.
+    expect((beside?.parentRule as CSSConditionRule | undefined)?.conditionText).toBe(
+      'slot-picker (min-width: 26.25rem)',
     )
   })
 
-  it('marks unavailable days with a noncolour cue and uses 3:1 day and toggle borders in both themes', () => {
+  it('marks unavailable days with a noncolour cue and keeps day text and slot borders readable in both themes', () => {
     const css = rules(styles)
     expect(declaration(css, '.picker .day[aria-disabled="true"]', 'opacity')).toBe('0.6')
     expect(declaration(css, '.picker .day[aria-disabled="true"]', 'text-decoration')).toBe('')
-    expect(declaration(css, '.picker .day-available', 'border-color')).toBe('var(--border-strong)')
-    expect(declaration(css, ':is(.public, .picker) .tz-toggle', 'border')).toBe(
-      '1px solid var(--border-strong)',
-    )
+    // Available days are filled circles with bolder text instead of outlined ones.
+    expect(declaration(css, '.picker .day-available', 'background')).toBe('var(--accent-soft)')
+    expect(declaration(css, '.picker .day-available', 'color')).toBe('var(--accent-soft-text)')
+    expect(declaration(css, '.picker .day-available', 'font-weight')).toBe('700')
+    expect(declaration(css, '.picker .slot', 'border')).toBe('1px solid var(--border-strong)')
     for (const theme of [tokens, darkTokens]) {
+      expect(
+        contrast(theme['--hm-color-accent-soft-text'], theme['--hm-color-accent-soft']),
+      ).toBeGreaterThanOrEqual(4.5)
       expect(
         contrast(theme['--hm-color-border-strong'], theme['--hm-color-surface']),
       ).toBeGreaterThanOrEqual(3)

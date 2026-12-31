@@ -1,4 +1,13 @@
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import './SlotPicker.css'
 import { TimeZonePicker } from '../components/TimeZonePicker.tsx'
 import { useI18n } from '../i18n/runtime.tsx'
@@ -183,6 +192,7 @@ export function SlotPicker({
   )
   const [focusRequested, setFocusRequested] = useState(false)
   const [retry, setRetry] = useState(0)
+  const picker = useRef<HTMLElement>(null)
   const slotsHeading = useRef<HTMLHeadingElement>(null)
   const slotsList = useRef<HTMLUListElement>(null)
   const [daySelection, setDaySelection] = useState(0)
@@ -317,9 +327,29 @@ export function SlotPicker({
     if (list) observer?.observe(list)
     return () => observer?.disconnect()
   }, [day, daySlots.length, updateSlotOverflow])
+  // Size the columns from the widest time as this font draws it, so a wider font gets fewer
+  // columns rather than split times. The labels never wrap, so columns cannot affect them.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measure the labels of the chosen day
+  useLayoutEffect(() => {
+    const list = slotsList.current
+    if (!list) return
+    const times = [...list.querySelectorAll('.slot-time')]
+    const measure = () => {
+      const width = Math.ceil(Math.max(0, ...times.map((t) => t.getBoundingClientRect().width)))
+      if (width) list.style.setProperty('--slot-time-width', `${width}px`)
+    }
+    measure()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    for (const time of times) observer?.observe(time)
+    return () => observer?.disconnect()
+  }, [day, daySlots.length, timeZone, locale, clock])
   useEffect(() => {
     if (!day || !daySelection) return
     if (!window.matchMedia?.('(max-width: 639px)').matches) return
+    // Times beside the calendar are already in view; scroll only when they are below it.
+    const calendar = picker.current?.querySelector('.picker-calendar')?.getBoundingClientRect()
+    const heading = slotsHeading.current?.getBoundingClientRect()
+    if (calendar && heading && heading.top < calendar.bottom) return
     slotsHeading.current?.scrollIntoView?.({
       block: 'start',
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -360,7 +390,7 @@ export function SlotPicker({
   }
 
   return (
-    <section className="picker" aria-labelledby={headingId}>
+    <section className="picker" ref={picker} aria-labelledby={headingId}>
       <h2 id={headingId} className="picker-title" ref={heading} tabIndex={-1}>
         {uiText(title)}
       </h2>
@@ -434,7 +464,15 @@ export function SlotPicker({
             captionIcon={showTimeZoneIcon && <BookingFactIcon name="globe" />}
           />
         </div>
-        <div className="picker-slots">
+        <div
+          className={`picker-slots${
+            renderWaitlist && emptyWindow
+              ? ' picker-slots-waitlist'
+              : day
+                ? ''
+                : ' picker-slots-empty'
+          }`}
+        >
           {renderWaitlist && emptyWindow ? (
             renderWaitlist(emptyWindow)
           ) : day ? (
@@ -463,7 +501,7 @@ export function SlotPicker({
                           aria-pressed={isSelected}
                           onClick={() => onSelect(slot)}
                         >
-                          {label}
+                          <span className="slot-time">{label}</span>
                           {slot.seatsRemaining !== undefined && (
                             <span className="slot-seats">
                               {t(
