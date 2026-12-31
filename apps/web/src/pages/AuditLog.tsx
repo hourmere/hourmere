@@ -4,6 +4,7 @@ import { api, type Schemas, unwrap } from '../api/client.ts'
 import { errorMessage, isOrganizationContextChanged, RequestError } from '../api/errors.ts'
 import { loadProfile } from '../api/resources.ts'
 import { BreakableText } from '../components/BreakableText.tsx'
+import { CopyButton } from '../components/CopyButton.tsx'
 import { EmptyState } from '../components/EmptyState.tsx'
 import { ErrorSummary, Field, type FieldErrors, parseWhole } from '../components/forms.tsx'
 import { OptionalDateInput } from '../components/OptionalDateInput.tsx'
@@ -648,12 +649,19 @@ function EventResults({
   )
 }
 
-/** An identifier stays on one line; what does not fit is in its title, and copying takes it all. */
+/**
+ * An identifier stays on one line; what does not fit is in its title. Selecting by touch copies
+ * only what is drawn, so a button copies the whole of it.
+ */
 function Id({ children }: { children: string }) {
+  const { t } = useI18n()
   return (
-    <code className="audit-id" title={children}>
-      {children}
-    </code>
+    <span className="audit-copyable">
+      <code className="audit-id" title={children}>
+        {children}
+      </code>
+      <CopyButton icon text={children} accessibleLabel={`${t('Copy')} ${children}`} />
+    </span>
   )
 }
 

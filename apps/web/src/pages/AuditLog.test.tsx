@@ -152,6 +152,10 @@ describe('audit log page', () => {
     const id = within(first).getByText(LONG_ID)
     expect(id.classList.contains('audit-id')).toBe(true)
     expect(id.title).toBe(LONG_ID)
+    const user = userEvent.setup()
+    await user.click(within(first).getByRole('button', { name: `Copy ${LONG_ID}` }))
+    expect(await navigator.clipboard.readText()).toBe(LONG_ID)
+    expect(within(first).getByText('Copied')).toBeDefined()
     // An action offers breaks after its dots and underscores only.
     const action = within(second).getByText(/^future\./)
     expect([...action.childNodes].map((node) => node.textContent || node.nodeName)).toEqual([

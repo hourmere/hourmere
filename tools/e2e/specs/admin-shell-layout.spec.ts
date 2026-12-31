@@ -272,6 +272,12 @@ test('audit log headers and short values never wrap per character', async ({ pag
             .filter((cell) => !stacked || cell.querySelector('.audit-details'))
             .map((cell) => cell.getBoundingClientRect().width),
           ids: [...element.querySelectorAll('.audit-id')].map(lines),
+          // Every shortened identifier can be copied whole, by a button inside its row.
+          uncopyable: [...element.querySelectorAll('.audit-id')].filter((code) => {
+            const button = code.parentElement?.querySelector('button')?.getBoundingClientRect()
+            const row = code.closest('tr')?.getBoundingClientRect()
+            return !button || !row || button.width < 24 || button.right > row.right
+          }).length,
           untitled: [...element.querySelectorAll('.audit-id')].filter(
             (code) => code.getAttribute('title') !== code.textContent,
           ).length,
@@ -310,6 +316,7 @@ test('audit log headers and short values never wrap per character', async ({ pag
         cells.ids.every((count) => count === 1),
         `${label}: identifiers ${cells.ids}`,
       ).toBe(true)
+      expect(cells.uncopyable, `${label}: identifiers without a copy button`).toBe(0)
       expect(cells.untitled, `${label}: shortened identifiers without the whole value`).toBe(0)
       expect(cells.split, `${label}: words split`).toEqual([])
       if (cells.stacked)

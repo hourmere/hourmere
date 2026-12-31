@@ -1900,12 +1900,12 @@ input[readonly] {
 }
 
 /* Feedback floats below its button, so a row never moves when a link is copied. */
-.row-actions .copy {
+:is(.row-actions, .audit-copyable) .copy {
   position: relative;
   gap: 0;
 }
 
-.row-actions .copy-status:not(:empty) {
+:is(.row-actions, .audit-copyable) .copy-status:not(:empty) {
   position: absolute;
   top: calc(100% - 4px);
   right: 0;
@@ -3630,10 +3630,16 @@ input[aria-invalid="true"] {
 }
 
 /* Takes the width its column has without asking for more. */
-.audit-id {
-  display: block;
+.audit-copyable {
+  display: flex;
+  align-items: center;
   width: 0;
   min-width: 100%;
+}
+
+.audit-id {
+  display: block;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3646,9 +3652,28 @@ input[aria-invalid="true"] {
   white-space: nowrap;
 }
 
-.audit-labelled-id > .audit-id {
-  flex: 1 1 4rem;
-  min-width: 4rem;
+.audit-labelled-id > .audit-copyable {
+  flex: 1 1 5.5rem;
+  min-width: 5.5rem;
+}
+
+/* Small beside small text, in a target of 44px that makes neither the line nor the ID shorter. */
+.audit-copyable .row-icon {
+  width: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  margin-block: -4px;
+}
+
+.audit-copyable .row-icon::after {
+  position: absolute;
+  inset: -10px;
+  content: "";
+}
+
+.audit-copyable .row-icon svg {
+  width: 15px;
+  height: 15px;
 }
 
 /*
@@ -3761,10 +3786,10 @@ input[aria-invalid="true"] {
     margin-inline: auto calc(-1 * var(--space-2));
   }
 
-  .table-audit-log td:nth-child(3) .audit-id {
-    flex: 1 1 5rem;
+  .table-audit-log td:nth-child(3) .audit-copyable {
+    flex: 1 1 6.5rem;
     width: auto;
-    min-width: 5rem;
+    min-width: 6.5rem;
   }
 
   /* What was done, to what, with which access, and the details last. */
@@ -3850,7 +3875,7 @@ input[aria-invalid="true"] {
     display: contents;
   }
 
-  .table-audit-log td:nth-child(5) code:first-child {
+  .table-audit-log td:nth-child(5) .audit-cell > code {
     order: 5;
     flex: 1 1 3rem;
     min-width: 0;
@@ -3862,7 +3887,7 @@ input[aria-invalid="true"] {
     order: 6;
   }
 
-  .table-audit-log td:nth-child(5) code.audit-id {
+  .table-audit-log td:nth-child(5) .audit-copyable {
     order: 7;
     flex: 1 1 6rem;
     width: auto;
@@ -3881,7 +3906,7 @@ input[aria-invalid="true"] {
     flex-wrap: nowrap;
   }
 
-  .table-audit-log td:nth-child(3) .audit-id {
+  .table-audit-log td:nth-child(3) .audit-copyable {
     flex: 0 1 auto;
     min-width: 0;
   }

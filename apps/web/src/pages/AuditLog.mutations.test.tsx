@@ -10,6 +10,7 @@ import { api, unwrap } from '../api/client.ts'
 import { errorMessage, isOrganizationContextChanged, RequestError } from '../api/errors.ts'
 import { loadProfile } from '../api/resources.ts'
 import { BreakableText } from '../components/BreakableText.tsx'
+import { CopyButton } from '../components/CopyButton.tsx'
 import { EmptyState } from '../components/EmptyState.tsx'
 import { ErrorSummary, Field, parseWhole } from '../components/forms.tsx'
 import { OptionalDateInput } from '../components/OptionalDateInput.tsx'
@@ -50,6 +51,7 @@ function copy(code: string) {
     loadProfile,
     BreakableText,
     Fragment,
+    CopyButton,
     EmptyState,
     ErrorSummary,
     Field,

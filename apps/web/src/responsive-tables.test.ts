@@ -88,7 +88,9 @@ describe('responsive table CSS contract', () => {
     const id = rule(styles, '.audit-id')
     expect(id).toContain('white-space: nowrap;')
     expect(id).toContain('text-overflow: ellipsis;')
-    expect(id).toContain('min-width: 100%;')
+    const column = rule(styles, '.audit-copyable')
+    expect(column).toContain('width: 0;')
+    expect(column).toContain('min-width: 100%;')
   })
 
   it('starts captions at the same edge in table and card modes', () => {
