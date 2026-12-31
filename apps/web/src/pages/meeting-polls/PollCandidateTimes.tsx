@@ -1,11 +1,12 @@
 import { useCallback } from 'react'
 import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
+import { DateTimePieces } from '../../components/DateTimePieces.tsx'
 import { zoned } from '../../format.ts'
 import { useLoad } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import { eventSlots, type Slot } from '../../public/api.ts'
 import { AvailableHostTimes, loadHostDaySlots } from '../event-types/HostTimeSelection.tsx'
-import { pollTimeRange } from './poll-time.ts'
+import { pollTimePieces } from './poll-time.ts'
 
 export const MAX_POLL_CANDIDATES = 20
 
@@ -66,7 +67,10 @@ export function PollCandidateTimes({
                     disabled={!checked && selected.length >= MAX_POLL_CANDIDATES}
                     onChange={() => onSelect(slot)}
                   />
-                  {pollTimeRange(format, slot.start, slot.end)}
+                  <DateTimePieces
+                    dateTime={slot.start}
+                    pieces={pollTimePieces(format, slot.start, slot.end)}
+                  />
                 </label>
               )
             })}

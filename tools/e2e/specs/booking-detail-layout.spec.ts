@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { openAuditPage } from '../audit-pages.ts'
+import { brokenDateTimes } from '../date-pieces.ts'
 import { expect, test } from '../fixtures.ts'
 import { ROW_WIDTHS } from '../record-rows.ts'
 import { widenText } from '../wide-text.ts'
@@ -30,15 +31,6 @@ function panelProblems(): string[] {
     box.bottom > sidebar.top + 0.5
   )
     problems.push('the detail covers the sidebar')
-  const pieces = [...panel.querySelectorAll('.date-time > span, .when time')]
-  if (!pieces.length && panel.querySelector('.team-booking-detail'))
-    problems.push('no date or time is shown')
-  for (const piece of pieces) {
-    const range = document.createRange()
-    range.selectNodeContents(piece)
-    if (new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size > 1)
-      problems.push(`"${piece.textContent}" is broken`)
-  }
   const titles = [...panel.querySelectorAll('h1')]
   if (titles.length !== 1) problems.push(`${titles.length} titles`)
   return problems
@@ -50,6 +42,12 @@ async function expectPanelFits(page: Page, label: string) {
     await Promise.all(panel.getAnimations().map((animation) => animation.finished))
   })
   expect(await page.evaluate(panelProblems), label).toEqual([])
+  expect(
+    await page
+      .locator('.booking-detail-panel')
+      .evaluate(brokenDateTimes, '.date-time > span, .when time'),
+    label,
+  ).toEqual([])
 }
 
 for (const locale of ['en-US', 'zh-CN'] as const)

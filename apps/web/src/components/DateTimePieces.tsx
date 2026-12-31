@@ -1,5 +1,5 @@
 import { Fragment } from 'react'
-import type { zoned } from '../format.ts'
+import { dateTimeRangePieces, type zoned } from '../format.ts'
 
 /**
  * Dates and times that move to the next line whole. Text only breaks inside a piece that is
@@ -25,7 +25,7 @@ export function DateTimePieces({
   )
 }
 
-/** A booking's time as the booking lists write it: the date, then the time range. */
+/** A booking's start and end, with the date once when they share it, as the booking lists do. */
 export function DateTimeRange({
   start,
   end,
@@ -35,7 +35,5 @@ export function DateTimeRange({
   end: string
   format: ReturnType<typeof zoned>
 }) {
-  return (
-    <DateTimePieces dateTime={start} pieces={[format.date(start), format.timeRange(start, end)]} />
-  )
+  return <DateTimePieces dateTime={start} pieces={dateTimeRangePieces(format, start, end)} />
 }

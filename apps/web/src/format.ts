@@ -88,6 +88,22 @@ export function zoned(timeZone: string, locale?: string, clock?: ClockPreference
   }
 }
 
+/**
+ * A start and end in the parts that stay whole when they wrap: the date once and the time range,
+ * or, across midnight, both dates each with its time.
+ */
+export function dateTimeRangePieces(
+  format: ReturnType<typeof zoned>,
+  start: string,
+  end: string,
+): string[] {
+  const from = format.date(start)
+  const until = format.date(end)
+  return from === until
+    ? [from, format.timeRange(start, end)]
+    : [from, `${format.time(start)} –`, until, format.time(end)]
+}
+
 /** "GMT+2" for a zone at the given moment (default now), or "" if unknown. */
 export function utcOffset(timeZone: string, at = new Date()): string {
   try {

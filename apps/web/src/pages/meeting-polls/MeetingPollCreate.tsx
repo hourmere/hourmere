@@ -9,6 +9,7 @@ import {
   RequestError,
 } from '../../api/errors.ts'
 import { type EventType, loadEventTypes, loadProfile } from '../../api/resources.ts'
+import { DateTimePieces } from '../../components/DateTimePieces.tsx'
 import { EventTypeSelect } from '../../components/EventTypeSelect.tsx'
 import { ErrorSummary, Field, type FieldErrors } from '../../components/forms.tsx'
 import { OrganizationContextConflict } from '../../components/OrganizationContextConflict.tsx'
@@ -37,7 +38,7 @@ import {
   isUncertainPollWrite,
   PollCreateConflict,
 } from './poll-host-api.ts'
-import { pollTimeRange } from './poll-time.ts'
+import { pollTimePieces, pollTimeRange } from './poll-time.ts'
 import './meeting-poll-create.css'
 
 const HOUR = 60 * 60_000
@@ -492,7 +493,10 @@ function PollCreateForm({
                 return (
                   <li key={slot.start}>
                     <span>
-                      {label}{' '}
+                      <DateTimePieces
+                        dateTime={slot.start}
+                        pieces={pollTimePieces(format, slot.start, slot.end)}
+                      />{' '}
                       {stale.includes(Date.parse(slot.start)) && (
                         <strong>{t('No longer offered')}</strong>
                       )}

@@ -393,10 +393,10 @@ describe('team booking cancellation outcome', () => {
       const summary = within(screen.getByRole('region', { name: copy.summary }))
       const when = summary.getByText(copy.when, { selector: 'dt' }).nextElementSibling
       expect(when?.querySelector('time')?.dateTime).toBe(current.start)
-      const range = (timeZone: string) => {
-        const format = formatting.zoned(timeZone, copy.locale)
-        return `${format.date(current.start)} ${format.timeRange(current.start, current.end)}`
-      }
+      const range = (timeZone: string) =>
+        formatting
+          .dateTimeRangePieces(formatting.zoned(timeZone, copy.locale), current.start, current.end)
+          .join(' ')
       expect(when?.textContent).toContain(range('Asia/Shanghai'))
       expect(summary.getByText(copy.zone)).toBeDefined()
       const hosts = summary.getByText(copy.hosts, { selector: 'dt' }).nextElementSibling
