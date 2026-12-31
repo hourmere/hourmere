@@ -28,6 +28,9 @@ const FILE = 'apps/web/src/pages/AuditLog.tsx'
 const source = readFileSync(FILE, 'utf8')
 const ORG = ME.organization.id
 
+// The team line needs the admin frame, which the copy is rendered without.
+const NoTeamPageContext = () => null
+
 function copy(code: string) {
   const compiled = compileSourceCopy(
     FILE,
@@ -59,8 +62,7 @@ function copy(code: string) {
     parseWhole,
     PageHeader,
     PageSkeleton,
-    // Needs the admin frame, which the copy is rendered without.
-    TeamPageContext: () => null,
+    TeamPageContext: NoTeamPageContext,
     isKnownTimeZone,
     zoned,
     useLoad,
