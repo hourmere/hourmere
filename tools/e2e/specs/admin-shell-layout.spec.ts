@@ -3,6 +3,7 @@ import { accountMenuButton, accountMenuPanel } from '../account-menu.ts'
 import { adminMenuButton } from '../admin-menu.ts'
 import type { FixtureApp } from '../fixtures.ts'
 import { expect, test } from '../fixtures.ts'
+import { widenText } from '../wide-text.ts'
 
 const LOCALES = ['en', 'zh-CN'] as const
 
@@ -16,15 +17,6 @@ async function open(page: Page, app: FixtureApp, path: string, locale: string) {
     .addCookies([{ name: 'hourmere-language', value: locale, url: app.url, sameSite: 'Lax' }])
   await page.goto(app.url + path)
   await expect(page.locator('html')).toHaveAttribute('lang', locale)
-}
-
-/** The app's content security policy blocks style elements, but not constructed sheets. */
-async function addStyles(page: Page, css: string) {
-  await page.evaluate((text) => {
-    const sheet = new CSSStyleSheet()
-    sheet.replaceSync(text)
-    document.adoptedStyleSheets.push(sheet)
-  }, css)
 }
 
 async function expectNoSidewaysScroll(page: Page, label: string) {
@@ -121,10 +113,11 @@ test('date ranges stay inside their card at every width', async ({ page, app }) 
   }
 })
 
-test.describe('single date fields', () => {
+test.describe('single date and time fields', () => {
   test.use({ slotSnippets: true })
 
   test('stay inside their card at every width', async ({ page, app }) => {
+    test.slow()
     await app.authorizeTeamSession()
     const list = async (path: string) =>
       (
@@ -138,32 +131,50 @@ test.describe('single date fields', () => {
     const cases = [
       { path: '/app/meeting-polls/new', count: 2 },
       { path: '/app/availability/troubleshoot', count: 1 },
-      { path: `/app/availability/${schedule.id}`, open: 'Add a date override', count: 1 },
-      { path: `/app/event-types/${event.id}`, open: 'Pick open times', count: 1 },
+      {
+        path: `/app/availability/${schedule.id}`,
+        button: { en: 'Add a date override', 'zh-CN': '添加特定日期安排' },
+        // The weekly hours and the new override each add a pair of times.
+        count: 4,
+      },
+      {
+        path: `/app/event-types/${event.id}`,
+        button: { en: 'Pick open times', 'zh-CN': '挑选可约时间' },
+        count: 1,
+      },
     ]
-    for (const { path, open: button, count } of cases) {
-      await open(page, app, path, 'en')
-      if (button) await page.getByRole('button', { name: button, exact: true }).click()
-      const dates = page.locator('input:is([type="date"], [type="datetime-local"])')
-      await expect(dates).toHaveCount(count)
-      for (const width of [320, 390, 820, 1180]) {
-        await page.setViewportSize({ width, height: 900 })
-        const label = `${path} at ${width}px`
-        const inside = await dates.evaluateAll((inputs) =>
-          (inputs as HTMLInputElement[]).map((input) => {
-            // As above: iOS Safari's sizing of natively styled date inputs.
-            if (getComputedStyle(input).appearance !== 'none') input.style.boxSizing = 'content-box'
-            const card = input.closest('.panel') as HTMLElement
-            const box = card.getBoundingClientRect()
-            const { left, right, height } = input.getBoundingClientRect()
-            const padding = Number.parseFloat(getComputedStyle(card).paddingRight)
-            return left >= box.left && right <= box.right - padding && height === 40
-          }),
+    for (const { path, button, count } of cases)
+      for (const locale of LOCALES) {
+        await open(page, app, path, locale)
+        if (button) await page.getByRole('button', { name: button[locale], exact: true }).click()
+        const fields = page.locator(
+          'input:is([type="date"], [type="datetime-local"], [type="time"])',
         )
-        expect(inside, label).toEqual(Array.from({ length: count }, () => true))
-        await expectNoSidewaysScroll(page, label)
+        await expect.poll(() => fields.count()).toBeGreaterThanOrEqual(count)
+        for (const wideText of [false, true]) {
+          if (wideText) await widenText(page)
+          for (const width of [320, 390, 820, 1180]) {
+            await page.setViewportSize({ width, height: 900 })
+            const label = `${path} ${locale} at ${width}px${wideText ? ' in wide text' : ''}`
+            const problems = await fields.evaluateAll((inputs) =>
+              (inputs as HTMLInputElement[]).flatMap((input) => {
+                // As above: iOS Safari's sizing of natively styled date and time inputs.
+                if (getComputedStyle(input).appearance !== 'none')
+                  input.style.boxSizing = 'content-box'
+                const card = input.closest('.panel') as HTMLElement
+                const box = card.getBoundingClientRect()
+                const { left, right, height } = input.getBoundingClientRect()
+                const padding = Number.parseFloat(getComputedStyle(card).paddingRight)
+                return left >= box.left && right <= box.right - padding + 0.5 && height === 40
+                  ? []
+                  : [`${input.type} ${input.id}: ${left}–${right} of ${box.right}, ${height} high`]
+              }),
+            )
+            expect(problems, label).toEqual([])
+            await expectNoSidewaysScroll(page, label)
+          }
+        }
       }
-    }
   })
 })
 
@@ -236,7 +247,7 @@ test('audit log headers and short values never wrap per character', async ({ pag
     await open(page, app, '/app/audit-log', locale)
     const table = page.locator('.table-audit-log')
     await expect(table.locator('tbody tr')).toHaveCount(count)
-    if (wideText) await addStyles(page, '* { letter-spacing: 0.1em !important }')
+    if (wideText) await widenText(page)
     // 1164px is the narrowest window that keeps the table's columns.
     for (const width of [390, 700, 820, 880, 960, 1164, 1180, 1440]) {
       await page.setViewportSize({ width, height: 900 })

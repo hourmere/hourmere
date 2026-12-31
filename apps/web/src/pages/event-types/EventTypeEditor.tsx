@@ -1316,20 +1316,16 @@ function EventTypeForm({
                     )}
                   </Field>
                 )}
-                <TimingFields
-                  className={canEditDetails ? 'form-span-3' : 'form-fieldset form-span-3'}
-                  disabled={!canEditDetails || undefined}
-                >
-                  <MinutesField
-                    id="slotStepMinutes"
-                    label={t('Start times every')}
-                    optional
-                    value={draft.slotStepMinutes}
-                    error={errors.slotStepMinutes}
-                    onChange={(v) => set('slotStepMinutes', v)}
-                    hint="Leave empty to space start times by the meeting length."
-                  />
-                </TimingFields>
+                <MinutesField
+                  disabled={!canEditDetails}
+                  id="slotStepMinutes"
+                  label={t('Start times every')}
+                  optional
+                  value={draft.slotStepMinutes}
+                  error={errors.slotStepMinutes}
+                  onChange={(v) => set('slotStepMinutes', v)}
+                  hint="Leave empty to space start times by the meeting length."
+                />
                 <TimingFields
                   className={canEditDetails ? 'form-grid' : 'form-fieldset form-grid'}
                   disabled={!canEditDetails || undefined}
@@ -1359,7 +1355,7 @@ function EventTypeForm({
                     label={t('Daily limit')}
                     optional
                     error={errors.maxBookingsPerDay}
-                    className="form-span-2 form-align-end"
+                    className="form-span-2"
                     hint={t('Leave empty for no limit.')}
                   >
                     {(props) => (
@@ -1376,7 +1372,7 @@ function EventTypeForm({
                     label={t('Weekly limit')}
                     optional
                     error={errors.maxBookingsPerWeek}
-                    className="form-span-2 form-align-end"
+                    className="form-span-2"
                     hint={t('Leave empty for no limit.')}
                   >
                     {(props) => (
@@ -1393,7 +1389,7 @@ function EventTypeForm({
                     label={t('Monthly limit')}
                     optional
                     error={errors.maxBookingsPerMonth}
-                    className="form-span-2 form-align-end"
+                    className="form-span-2"
                     hint={t('Leave empty for no limit.')}
                   >
                     {(props) => (
@@ -1923,6 +1919,7 @@ function MinutesField({
   error,
   onChange,
   optional = false,
+  disabled = false,
   hint,
 }: {
   id: string
@@ -1931,6 +1928,7 @@ function MinutesField({
   error: UiText | undefined
   onChange: (value: string) => void
   optional?: boolean
+  disabled?: boolean
   hint: MessageKey
 }) {
   const { t, locale: displayLocale } = useI18n()
@@ -1952,6 +1950,7 @@ function MinutesField({
       {(props) => (
         <input
           {...props}
+          disabled={disabled}
           inputMode="numeric"
           value={value}
           onChange={(e) => onChange(e.target.value)}

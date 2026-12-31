@@ -2262,7 +2262,7 @@ input[type="checkbox"].switch::after {
   z-index: 5;
   margin-bottom: 0;
   padding: 10px var(--space-3);
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  background: var(--surface);
   border-top: 1px solid var(--border);
 }
 
@@ -2285,6 +2285,17 @@ input[type="checkbox"].switch::after {
   flex: 1 1 0;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* Translucent only where the blur leaves nothing legible of the form behind the bar. */
+@supports (backdrop-filter: blur(16px)) or (-webkit-backdrop-filter: blur(16px)) {
+  @media not (forced-colors: active) {
+    .sticky-form-actions {
+      background: color-mix(in srgb, var(--surface) 92%, transparent);
+      -webkit-backdrop-filter: blur(16px);
+      backdrop-filter: blur(16px);
+    }
+  }
 }
 
 /* The primary action sits at the end of the bar but stays first in reading order. */
@@ -3654,11 +3665,6 @@ details.panel[open] > summary {
   margin-block: 0;
 }
 
-/* Fields whose labels may wrap differently but whose help is alike line up by their ends. */
-.form-grid > .form-align-end {
-  align-self: end;
-}
-
 /* In rem, so that enlarged text returns to one column. */
 @container form-layout (min-width: 30rem) {
   .form-grid {
@@ -3680,6 +3686,58 @@ details.panel[open] > summary {
 
   .form-grid > .form-span-4 {
     grid-column: span 4;
+  }
+
+  /* Fields in a row share four tracks (label, error, control, help), so their controls line
+     up however the labels wrap. Unused tracks must take no room, so the space between rows is
+     a margin above each item instead of a gap; the grid takes back the first one. */
+  .form-grid {
+    row-gap: 0;
+    margin-top: -14px;
+  }
+
+  .form-grid > :not(legend) {
+    margin-top: 14px;
+  }
+
+  .form-grid:has(> legend),
+  .form-grid > .form-grid {
+    margin-top: 0;
+  }
+
+  .form-choices > :not(legend) {
+    margin-top: var(--space-1);
+  }
+
+  .form-grid > .field {
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+
+  .form-grid > .field > * {
+    grid-row: 3;
+  }
+
+  /* Without an error, the label sits right above its control. */
+  .form-grid > .field > label {
+    grid-row: 1 / span 2;
+    align-self: end;
+    margin-bottom: var(--space-1);
+  }
+
+  .form-grid > .field:has(> .field-error) > label {
+    grid-row: 1;
+  }
+
+  .form-grid > .field > .field-error {
+    grid-row: 2;
+    margin-bottom: var(--space-1);
+  }
+
+  .form-grid > .field > .hint {
+    grid-row: 4;
+    margin-top: var(--space-1);
   }
 }
 
@@ -3813,9 +3871,9 @@ details.panel[open] > summary {
   white-space: nowrap;
 }
 
-/* iOS Safari forces content-box sizing on natively styled date inputs, so their padding and
+/* iOS Safari forces content-box sizing on natively styled date and time inputs, so their padding and
    border would overflow the column. */
-input:is([type="date"], [type="datetime-local"]) {
+input:is([type="date"], [type="datetime-local"], [type="time"]) {
   -webkit-appearance: none;
   appearance: none;
   /* The picker icon is taller than a line of text; keep the field as tall as the others. */

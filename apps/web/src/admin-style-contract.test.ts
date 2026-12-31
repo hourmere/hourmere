@@ -92,7 +92,9 @@ describe('admin polish CSS protections', () => {
     expect(styles).toMatch(
       /@container form-layout \(min-width: 30rem\) \{\s*\.form-grid \{\s*grid-template-columns: repeat\(6, minmax\(0, 1fr\)\);/,
     )
-    expect(rule('input:is([type="date"], [type="datetime-local"])')).toContain('appearance: none;')
+    expect(rule('input:is([type="date"], [type="datetime-local"], [type="time"])')).toContain(
+      'appearance: none;',
+    )
   })
 
   it('separates analytics metrics and spaces the caption', () => {
@@ -162,8 +164,10 @@ describe('admin polish CSS protections', () => {
     )
     expect(rule('.sticky-form-actions')).toContain('position: static;')
     expect(rule('.sticky-form-actions')).toContain('bottom: 0;')
-    expect(rule('.sticky-form-actions')).toContain(
-      'background: color-mix(in srgb, var(--surface) 92%, transparent);',
+    expect(rule('.sticky-form-actions')).toContain('background: var(--surface);')
+    // Translucent only together with the blur that hides what scrolls behind.
+    expect(styles).toMatch(
+      /@supports \(backdrop-filter: blur\(16px\)\)[^{]*\{\s*@media not \(forced-colors: active\) \{\s*\.sticky-form-actions \{\s*background: color-mix\(in srgb, var\(--surface\) 92%, transparent\);\s*-webkit-backdrop-filter: blur\(16px\);\s*backdrop-filter: blur\(16px\);/,
     )
     expect(rule('.sticky-form-actions')).toContain('border-top: 1px solid var(--border);')
     expect(styles).toMatch(
