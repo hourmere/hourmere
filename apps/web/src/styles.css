@@ -499,7 +499,9 @@ pre,
 }
 
 .account-email {
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sidebar[data-compact="true"] :is(.account-panel, .integration-links) {
@@ -534,14 +536,15 @@ main {
   }
 }
 
-/* Keeping 481–639px static avoids an extra breakpoint just for sticky positioning. */
-@media (min-width: 640px) {
+/*
+ * Below this width the navigation row sits under the top bar in normal flow. A sticky bar
+ * would cut through that row as the page scrolls, so the two scroll away together.
+ */
+@media (min-width: 960px) {
   .topbar {
     position: sticky;
   }
-}
 
-@media (min-width: 960px) {
   .layout {
     grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
   }
@@ -559,6 +562,13 @@ main {
     display: flex;
     flex-direction: column;
     block-size: calc(100svh - var(--sidebar-top));
+  }
+
+  /* Follow Safari's collapsing toolbar, which the small viewport height does not. */
+  @supports (height: 100dvh) {
+    .sidebar-inner:not([hidden]) {
+      block-size: calc(100dvh - var(--sidebar-top));
+    }
   }
 
   .sidenav {
@@ -1477,12 +1487,12 @@ input[readonly] {
 /* Keep table mode at the current shell’s 896px maximum content width. */
 @container data-table (min-width: 400px) and (not (min-width: 880px)) {
   /* Hidden headers retain semantics without overflowing their clipped box. */
-  :is(.table-bookings, .table-api-keys, .table-event-types) thead th {
+  :is(.table-bookings, .table-api-keys, .table-event-types, .table-audit-log) thead th {
     overflow: hidden;
     clip-path: inset(50%);
   }
 
-  :is(.table-bookings, .table-api-keys, .table-event-types) thead {
+  :is(.table-bookings, .table-api-keys, .table-event-types, .table-audit-log) thead {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1490,70 +1500,71 @@ input[readonly] {
     clip-path: inset(50%);
   }
 
-  :is(.table-bookings, .table-api-keys, .table-event-types),
-  :is(.table-bookings, .table-api-keys, .table-event-types) tbody,
-  :is(.table-bookings, .table-api-keys, .table-event-types) tr,
-  :is(.table-bookings, .table-api-keys, .table-event-types) th,
-  :is(.table-bookings, .table-api-keys, .table-event-types) td {
+  :is(.table-bookings, .table-api-keys, .table-event-types, .table-audit-log),
+  :is(.table-bookings, .table-api-keys, .table-event-types, .table-audit-log) tbody,
+  :is(.table-bookings, .table-api-keys, .table-event-types, .table-audit-log) tr,
+  :is(.table-bookings, .table-api-keys, .table-event-types, .table-audit-log) th,
+  :is(.table-bookings, .table-api-keys, .table-event-types, .table-audit-log) td {
     display: block;
   }
 
-  :is(.table-bookings, .table-api-keys, .table-event-types) tbody tr {
+  :is(.table-bookings, .table-api-keys, .table-event-types, .table-audit-log) tbody tr {
     display: flex;
     flex-direction: column;
     padding: var(--space-3) 0;
     border-bottom: 1px solid var(--border);
   }
 
-  :is(.table-bookings, .table-api-keys, .table-event-types) tbody tr:last-child {
+  :is(.table-bookings, .table-api-keys, .table-event-types, .table-audit-log) tbody tr:last-child {
     border-bottom: 0;
   }
 
-  :is(.table-bookings, .table-api-keys, .table-event-types) th,
-  :is(.table-bookings, .table-api-keys, .table-event-types) td {
+  :is(.table-bookings, .table-api-keys, .table-event-types, .table-audit-log) th,
+  :is(.table-bookings, .table-api-keys, .table-event-types, .table-audit-log) td {
     padding: var(--space-1) var(--space-4);
     border: 0;
   }
 
-  :is(.table-bookings, .table-api-keys, .table-event-types) td[data-label] {
+  :is(.table-bookings, .table-api-keys, .table-event-types, .table-audit-log) td[data-label] {
     display: grid;
     grid-template-columns: 6.5rem minmax(0, 1fr);
     gap: var(--space-3);
   }
 
-  :is(.table-bookings, .table-api-keys, .table-event-types) td[data-label]::before {
+  :is(.table-bookings, .table-api-keys, .table-event-types, .table-audit-log)
+    td[data-label]::before {
     color: var(--muted);
     white-space: normal;
     content: attr(data-label);
   }
 
-  :is(.table-bookings, .table-api-keys, .table-event-types) :is(.fit, .actions) {
+  :is(.table-bookings, .table-api-keys, .table-event-types, .table-audit-log) :is(.fit, .actions) {
     width: auto;
   }
 
-  :is(.table-bookings, .table-api-keys, .table-event-types) th[scope="row"] {
+  :is(.table-bookings, .table-api-keys, .table-event-types, .table-audit-log) th[scope="row"] {
     order: -1;
     font-size: var(--text-md);
   }
 
-  :is(.table-bookings, .table-api-keys, .table-event-types) .actions,
-  :is(.table-bookings, .table-api-keys, .table-event-types) .confirm,
-  :is(.table-bookings, .table-api-keys, .table-event-types) .confirm-buttons {
+  :is(.table-bookings, .table-api-keys, .table-event-types, .table-audit-log) .actions,
+  :is(.table-bookings, .table-api-keys, .table-event-types, .table-audit-log) .confirm,
+  :is(.table-bookings, .table-api-keys, .table-event-types, .table-audit-log) .confirm-buttons {
     justify-content: flex-start;
     justify-items: start;
     margin-left: 0;
     text-align: left;
   }
 
-  :is(.table-bookings, .table-api-keys, .table-event-types) .actions {
+  :is(.table-bookings, .table-api-keys, .table-event-types, .table-audit-log) .actions {
     padding-top: var(--space-2);
   }
 
-  :is(.table-bookings, .table-api-keys, .table-event-types) .badge {
+  :is(.table-bookings, .table-api-keys, .table-event-types, .table-audit-log) .badge {
     margin: 0;
   }
 
-  :is(.table-bookings, .table-api-keys, .table-event-types) .confirm {
+  :is(.table-bookings, .table-api-keys, .table-event-types, .table-audit-log) .confirm {
     min-width: 0;
     max-width: 100%;
   }
@@ -2780,6 +2791,13 @@ input[aria-invalid="true"] {
   }
 }
 
+/* iOS Safari forces content-box sizing on natively styled date inputs, so their padding and
+   border would overflow the column. */
+.analytics-date-range input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .analytics-filters > .button {
   justify-self: start;
 }
@@ -2796,6 +2814,29 @@ input[aria-invalid="true"] {
 
 .audit-details dd {
   margin: 0;
+}
+
+/* IDs break anywhere, so without a minimum they leave the short columns one character wide. */
+@container data-table (min-width: 880px) {
+  .table-audit-log thead th {
+    white-space: nowrap;
+  }
+
+  .table-audit-log thead th:nth-child(4) {
+    min-width: 9rem;
+  }
+
+  .table-audit-log thead th:nth-child(6) {
+    min-width: 6rem;
+  }
+}
+
+/* The narrow caption rule would stretch this hidden caption past the page's edge. */
+@container data-table not (min-width: 640px) {
+  .table-audit-log caption {
+    width: 1px;
+    padding: 0;
+  }
 }
 
 .metric-cards {

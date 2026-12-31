@@ -117,9 +117,9 @@ describe('responsive shell and shared CSS contract', () => {
     expect(rule('.main-content-wide')).toContain('max-width: var(--content-wide);')
   })
 
-  it('keeps the compact topbar in flow on phones and in short windows', () => {
+  it('keeps the topbar in flow above the compact navigation row and in short windows', () => {
     expect(rule('.topbar')).toContain('position: static;')
-    expect(rule('.topbar', '@media (min-width: 640px)')).toContain('position: sticky;')
+    expect(rule('.topbar', '@media (min-width: 960px)')).toContain('position: sticky;')
     expect(rule('.topbar', '@media (max-height: 500px)')).toContain('position: static;')
     expect(rule('html')).not.toContain('scroll-padding-top:')
     expect(rule('html:has(:is(.app, .shell) > .topbar)')).toContain(
@@ -144,6 +144,14 @@ describe('responsive shell and shared CSS contract', () => {
       'inset-block-start: var(--sidebar-top);',
     )
     expect(rule('.sidebar-inner:not([hidden])', desktop)).toContain('flex-direction: column;')
+    expect(
+      blocks(styles).find(
+        ({ selector, parents }) =>
+          selector === '.sidebar-inner:not([hidden])' &&
+          parents.includes(desktop) &&
+          parents.includes('@supports (height: 100dvh)'),
+      )?.body,
+    ).toContain('block-size: calc(100dvh - var(--sidebar-top));')
     expect(rule('.sidenav', desktop)).toContain('flex: 1;')
     expect(rule('.sidenav', desktop)).toContain('overflow-y: auto;')
     expect(rule('.account-menu')).toContain('flex: none;')

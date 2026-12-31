@@ -43,7 +43,9 @@ export function AccountMenu({
         aria-labelledby={buttonId}
         hidden={!menu.open}
       >
-        <p className="account-email">{user.email}</p>
+        <p className="account-email" title={user.email}>
+          {user.email}
+        </p>
         <LanguageSwitcher />
         <button
           type="button"

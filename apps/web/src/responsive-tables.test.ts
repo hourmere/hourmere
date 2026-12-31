@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import styles from './styles.css?raw'
 
 function rule(source: string, selector: string) {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  // The formatter may wrap a long selector, so any whitespace matches any other.
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')
   const match = source.match(new RegExp(`(?:^|\\n)\\s*${escaped}\\s*\\{([^{}]*)\\}`))
   expect(match, `missing rule: ${selector}`).not.toBeNull()
   return match?.[1] ?? ''
@@ -76,7 +77,7 @@ describe('responsive table CSS contract', () => {
     ['not (min-width: 400px)', '.table'],
     [
       '(min-width: 400px) and (not (min-width: 880px))',
-      ':is(.table-bookings, .table-api-keys, .table-event-types)',
+      ':is(.table-bookings, .table-api-keys, .table-event-types, .table-audit-log)',
     ],
   ])('uses aligned title-first cards when %s', (condition, selector) => {
     const card = container(condition)
