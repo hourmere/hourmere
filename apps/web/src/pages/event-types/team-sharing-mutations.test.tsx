@@ -16,6 +16,7 @@ import { eventType } from '../../test/fixtures.ts'
 import { useBookingLink } from '../booking-links.ts'
 import type { EditorReadiness } from './editor-readiness.ts'
 import { type TeamEventReadiness, teamReadinessBlocksSharing } from './event-readiness.ts'
+import { schedulingLabels } from './event-settings-summaries.tsx'
 import type { SavedEventShare } from './SavedEventShare.tsx'
 
 const TEAM = { ...ME, organization: { ...ME.organization, personal: false, slug: 'Design-TEAM' } }
@@ -35,7 +36,7 @@ const CHECK: TeamEventReadiness = {
   fixKinds: [],
 }
 const listSource = readFileSync('apps/web/src/pages/event-types/EventTypes.tsx', 'utf8')
-const tableSource = listSource.slice(listSource.indexOf('function EventTypeTable('))
+const tableSource = listSource.slice(listSource.indexOf('function EventTypeList('))
 const shareSource = readFileSync('apps/web/src/pages/event-types/SavedEventShare.tsx', 'utf8')
 const shareFunction = shareSource.slice(shareSource.indexOf('export function SavedEventShare('))
 
@@ -77,7 +78,7 @@ const ConfigurationChecks = () => null
 function table(source: string, item: TeamEventReadiness | undefined = CHECK) {
   return copy<ComponentType<{ eventTypes: EventType[]; me: typeof TEAM; profile: null }>>(
     source,
-    'EventTypeTable',
+    'EventTypeList',
     {
       ...common,
       useState,
@@ -90,6 +91,8 @@ function table(source: string, item: TeamEventReadiness | undefined = CHECK) {
       ],
       formatMinutes: () => '30 min',
       ConfigurationChecks,
+      ConfigurationStatus: ConfigurationChecks,
+      schedulingLabels,
     },
   )
 }

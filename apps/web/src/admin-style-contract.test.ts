@@ -114,8 +114,7 @@ describe('admin polish CSS protections', () => {
       'border: 3.5px solid var(--success-strong);',
     )
     expect(rule('.badge-warning')).toContain('border-color: var(--warning-border);')
-    expect(rule('.event-type-inactive th[scope="row"] a')).toContain('color: var(--muted);')
-    expect(rule('.event-type-inactive')).toContain('background: var(--bg);')
+    expect(rule('.row-inactive .row-name')).toContain('color: var(--muted);')
   })
 
   it('keeps commands on scrollable lines and booking paths truncated beside copying', () => {

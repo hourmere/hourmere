@@ -482,9 +482,10 @@ for (const selected of ['en', 'zh-CN'] as const) {
         exact: true,
       }),
     ).toBeVisible()
-    const savedEventLink = (language: Language) =>
-      page.getByRole('link', {
-        name: language === 'en' ? 'Edit Settings' : '编辑 Settings',
+    // Narrow rows have no Edit button, so the menu's name shows the row in each language.
+    const savedEventMenu = (language: Language) =>
+      page.getByRole('button', {
+        name: language === 'en' ? 'More actions for Settings' : 'Settings 的更多操作',
         exact: true,
       })
     await test.step('Switch back after the saved event list is ready', async () => {
@@ -497,13 +498,13 @@ for (const selected of ['en', 'zh-CN'] as const) {
       await expect(page).toHaveURL(`${app.url}/app/event-types`)
       // The shell focuses main after navigation, which closes an open account menu.
       await expect(page.getByRole('main')).toBeFocused()
-      await expect(savedEventLink(other(selected))).toBeVisible()
+      await expect(savedEventMenu(other(selected))).toBeVisible()
       await selectAdminLanguage(page, selected)
       await expect(documentElement).toHaveAttribute('lang', selected)
       await expect(accountMenuPanel(page)).toBeHidden()
-      await expect(savedEventLink(selected)).toBeVisible()
+      await expect(savedEventMenu(selected)).toBeVisible()
     })
-    await savedEventLink(selected).click()
+    await page.locator('.row-name').getByText('Settings', { exact: true }).click()
     const notice = page.locator('#minimumNoticeMinutes')
     const noticeUnit = notice.locator('..').locator('select')
     expect(await noticeUnit.evaluate((select) => select.getBoundingClientRect().height)).toBe(0)
@@ -588,7 +589,7 @@ for (const selected of ['en', 'zh-CN'] as const) {
     )
     await page.mouse.up()
     await expect(page).toHaveURL(`${app.url}/app/event-types`)
-    const row = page.locator('.table-event-types tbody tr').filter({
+    const row = page.locator('.row-list > .row').filter({
       has: page.locator(`a[href="/app/event-types/${copy.id}"]`),
     })
     const toggle = row.getByRole('switch')

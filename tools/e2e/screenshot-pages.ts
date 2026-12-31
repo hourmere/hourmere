@@ -40,7 +40,7 @@ export async function openScreenshotPage(page: Page, app: FixtureApp, id: Screen
         }
       }
     } else if (id === 'event-types') {
-      await page.locator('.table-event-types tbody tr').nth(2).waitFor()
+      await page.locator('.row-list > .row').nth(2).waitFor()
     } else if (id === 'availability') {
       await page.getByRole('heading', { name: 'Weekly hours', exact: true }).waitFor()
       await page.getByRole('heading', { name: 'Date overrides', exact: true }).waitFor()

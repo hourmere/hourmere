@@ -55,7 +55,6 @@ const readiness: Schemas['TeamReadinessPage'] = {
 }
 const labels = {
   en: {
-    checks: 'Configuration checks',
     failed: 'Configuration check failed',
     retry: 'Retry checks',
     passed: 'Configuration checks passed',
@@ -66,7 +65,6 @@ const labels = {
     noLink: 'No public booking link',
   },
   'zh-CN': {
-    checks: '配置检查',
     failed: '配置检查失败',
     retry: '重试检查',
     passed: '配置检查通过',
@@ -93,17 +91,16 @@ function server(role: string, overrides: Routes = {}) {
 
 async function open() {
   renderApp('/app/event-types')
-  await screen.findByRole('rowheader', { name: 'Intro call' })
+  await screen.findByRole('link', { name: 'Intro call' })
 }
 
 function expectChecksHidden(language: 'en' | 'zh-CN') {
   const text = labels[language]
-  expect(screen.queryByRole('columnheader', { name: text.checks })).toBeNull()
-  expect(document.querySelector(`[data-label="${text.checks}"]`)).toBeNull()
+  expect(screen.queryByText(text.passed)).toBeNull()
   expect(screen.queryByText(text.failed)).toBeNull()
-  expect(screen.queryByRole('button', { name: text.retry })).toBeNull()
-  expect(screen.getByRole('rowheader', { name: 'Intro call' })).toBeDefined()
-  expect(document.querySelector('table caption')).toBeNull()
+  expect(screen.queryByText(text.retry)).toBeNull()
+  expect(screen.getByRole('link', { name: 'Intro call' })).toBeDefined()
+  expect(document.querySelector('.row-list-note')).toBeNull()
 }
 
 describe.each([
@@ -237,10 +234,10 @@ describe('team event readiness access', () => {
     const api = server(role)
     await open()
     await screen.findByText(labels[language].passed)
-    expect(screen.getByRole('columnheader', { name: labels[language].checks })).toBeDefined()
-    const row = screen.getByRole('rowheader', { name: 'Intro call' }).closest('tr') as HTMLElement
+    expect(document.querySelector('.row-list-note')).not.toBeNull()
+    const row = screen.getByRole('link', { name: 'Intro call' }).closest('li') as HTMLElement
     expect(within(row).getByText(labels[language].passed)).toBeDefined()
-    expect(screen.queryByRole('button', { name: labels[language].retry })).toBeNull()
+    expect(screen.queryByText(labels[language].retry)).toBeNull()
     expect(api.to(MEMBER_ROUTE)).toHaveLength(2)
     expect(api.to(READINESS_ROUTE)).toHaveLength(1)
   })
@@ -250,7 +247,7 @@ describe('team event readiness access', () => {
     const pending = later()
     server('owner', { [READINESS_ROUTE]: () => pending.response })
     await open()
-    const row = screen.getByRole('rowheader', { name: 'Intro call' }).closest('tr') as HTMLElement
+    const row = screen.getByRole('link', { name: 'Intro call' }).closest('li') as HTMLElement
     expect(within(row).getByText('Checking configuration…')).toBeDefined()
     expect(within(row).queryByText('Configuration needs attention')).toBeNull()
     expect(within(row).queryByText('No public booking link')).toBeNull()
@@ -280,7 +277,7 @@ describe('team event readiness access', () => {
     expect(await navigator.clipboard.readText()).toBe(
       `${window.location.origin}/team/design-team/intro-call`,
     )
-    await user.click(screen.getByRole('button', { name: 'Retry checks' }))
+    await user.click(screen.getByRole('button', { name: 'Retry checks Intro call' }))
     await screen.findByText('Configuration checks passed')
     expect(api.to(READINESS_ROUTE)).toHaveLength(2)
   })
@@ -297,7 +294,7 @@ describe('team event readiness access', () => {
     expect(api.to(MEMBER_ROUTE)).toHaveLength(2)
     expect(api.to(READINESS_ROUTE)).toHaveLength(0)
     roleAvailable = true
-    await user.click(screen.getByRole('button', { name: 'Retry checks' }))
+    await user.click(screen.getByRole('button', { name: 'Retry checks Intro call' }))
     await screen.findByText('Configuration checks passed')
     expect(api.to(MEMBER_ROUTE)).toHaveLength(3)
     expect(api.to(READINESS_ROUTE)).toHaveLength(1)
@@ -312,7 +309,7 @@ describe('team event readiness access', () => {
       await open()
       await screen.findByText('Configuration check failed')
       expect(api.to(READINESS_ROUTE)).toHaveLength(0)
-      expect(screen.getByRole('button', { name: 'Retry checks' })).toBeDefined()
+      expect(screen.getByRole('button', { name: 'Retry checks Intro call' })).toBeDefined()
     },
   )
 })

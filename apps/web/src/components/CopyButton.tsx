@@ -12,6 +12,7 @@ export function CopyButton({
   resolveText,
   label = 'Copy',
   accessibleLabel,
+  icon = false,
 }: {
   text: string
   /** Resolve time-sensitive links within this copy action. */
@@ -19,6 +20,8 @@ export function CopyButton({
   label?: string
   /** A fuller name for screen readers, e.g. when a list has several copy buttons. */
   accessibleLabel?: string
+  /** Draw a copy icon; the label stays available as a tooltip and to assistive technology. */
+  icon?: boolean
 }) {
   const { t, ui } = useI18n()
 
@@ -52,11 +55,28 @@ export function CopyButton({
     <span className="copy">
       <button
         type="button"
-        className="button button-small"
+        className={icon ? 'button row-icon' : 'button button-small'}
+        title={icon ? ui(label) : undefined}
         onClick={copy}
         {...(accessibleLabel && { 'aria-label': ui(accessibleLabel) })}
       >
-        {ui(label)}
+        {icon && (
+          <svg
+            viewBox="0 0 20 20"
+            width="19"
+            height="19"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="7" y="7" width="9" height="9" rx="2" />
+            <path d="M13 7V5.5A1.5 1.5 0 0 0 11.5 4h-6A1.5 1.5 0 0 0 4 5.5v6A1.5 1.5 0 0 0 5.5 13H7" />
+          </svg>
+        )}
+        {icon ? <span className="visually-hidden">{ui(label)}</span> : ui(label)}
       </button>
       <span className="copy-status" role="status">
         {state === 'copied' && t('Copied')}

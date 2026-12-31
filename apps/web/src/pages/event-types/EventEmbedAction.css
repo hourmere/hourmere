@@ -3,15 +3,10 @@
   display: inline-flex;
 }
 
-.event-row-actions {
-  display: inline-grid;
-  justify-items: end;
-  gap: var(--space-1);
-}
-
-.button.event-more-trigger {
-  min-width: 44px;
-  min-height: 44px;
+/* Center the dots, which sit on the baseline, with the icons beside them. */
+.event-more-trigger > span {
+  font-size: var(--text-lg);
+  transform: translateY(-0.25em);
 }
 
 .event-actions-menu {

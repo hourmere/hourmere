@@ -4,7 +4,6 @@ import { expect, fillInvitee, pickSlot, test } from '../fixtures.ts'
 
 const copy = {
   en: {
-    edit: 'Edit Fixture call',
     manage: 'Manage one-time links',
     create: 'Create one-time link',
     name: /^Prefilled invitee name/,
@@ -24,7 +23,6 @@ const copy = {
     revokeConfirm: 'Revoke link',
   },
   'zh-CN': {
-    edit: '编辑 Fixture call',
     manage: '管理一次性链接',
     create: '创建一次性链接',
     name: /^预填受邀人姓名/,
@@ -96,7 +94,7 @@ for (const locale of ['en', 'zh-CN'] as const) {
     })
     await host.goto(`${app.url}/app/event-types`)
     await selectAdminLanguage(host, locale)
-    await host.getByRole('link', { name: text.edit, exact: true }).click()
+    await host.getByRole('link', { name: 'Fixture call', exact: true }).click()
     const manager = host.getByRole('region', {
       name: locale === 'en' ? 'One-time links' : '一次性链接',
       exact: true,

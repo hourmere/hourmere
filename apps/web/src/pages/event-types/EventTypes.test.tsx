@@ -181,10 +181,10 @@ describe('the event types list', () => {
       }),
     ])
     renderApp('/app/event-types')
-    const intro = (await screen.findByRole('rowheader', { name: 'Intro call' })).closest('tr')
+    const intro = (await screen.findByRole('link', { name: 'Intro call' })).closest('li')
     const cells = within(intro as HTMLElement)
     expect(cells.getByText('30 min')).toBeDefined()
-    expect(cells.getByText('Active')).toBeDefined()
+    expect(cells.getByRole('switch', { name: 'Enable Intro call', checked: true })).toBeDefined()
     const link = cells.getByRole('link', { name: /\/ada\/intro-call/ })
     expect(link.getAttribute('href')).toBe(`${window.location.origin}/ada/intro-call`)
     expect(link.getAttribute('target')).toBe('_blank')
@@ -192,7 +192,7 @@ describe('the event types list', () => {
     expect(await navigator.clipboard.readText()).toBe(`${window.location.origin}/ada/intro-call`)
 
     const deep = within(
-      screen.getByRole('rowheader', { name: 'Deep dive' }).closest('tr') as HTMLElement,
+      screen.getByRole('link', { name: 'Deep dive' }).closest('li') as HTMLElement,
     )
     expect(deep.getByText('1 h 30 min')).toBeDefined()
     expect(deep.getByText('Inactive')).toBeDefined()
@@ -1435,7 +1435,7 @@ describe('team booking links', () => {
     })
     renderApp('/app/event-types')
     const row = within(
-      (await screen.findByRole('rowheader', { name: 'Intro call' })).closest('tr') as HTMLElement,
+      (await screen.findByRole('link', { name: 'Intro call' })).closest('li') as HTMLElement,
     )
     const url = `${window.location.origin}/team/Cobaltmere/intro-call`
     expect(
@@ -1473,7 +1473,7 @@ describe('unavailable team booking links', () => {
     })
     renderApp('/app/event-types')
     const row = within(
-      (await screen.findByRole('rowheader', { name: 'Intro call' })).closest('tr') as HTMLElement,
+      (await screen.findByRole('link', { name: 'Intro call' })).closest('li') as HTMLElement,
     )
     expect(row.queryByRole('button', { name: 'Copy link for Intro call' })).toBeNull()
     expect(row.queryByRole('link', { name: /\/team\// })).toBeNull()

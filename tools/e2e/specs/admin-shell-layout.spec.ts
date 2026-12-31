@@ -289,7 +289,7 @@ test('phones have one top bar and wider windows only a sidebar', async ({ page, 
   for (const locale of LOCALES) {
     await page.setViewportSize({ width: 1180, height: 600 })
     await open(page, app, '/app/event-types', locale)
-    await expect(page.locator('.table-event-types')).toBeVisible()
+    await expect(page.locator('.row-list')).toBeVisible()
     for (const width of [320, 390, 759, 760, 820, 1180, 1920]) {
       const label = `${locale} at ${width}px`
       await page.setViewportSize({ width, height: 600 })

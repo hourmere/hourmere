@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { chooseLanguage } from './i18n/store.ts'
 import { fakeApi, json, ME, organizations, profile, renderApp, signedIn } from './test/fake-api.tsx'
@@ -90,40 +90,42 @@ describe.each(['en', 'zh-CN'] as const)('table card markup in %s', (language) =>
     ).toBeDefined()
   })
 
-  it('groups the event link and copy button and protects the duration', async () => {
+  it('names every control of an event row and shows its details on one line', async () => {
     chooseLanguage(language)
     fakeApi({
       ...signedIn,
       ...profile(),
       'GET /api/v1/event-types': () =>
-        json(200, { data: [eventType({ title: longName, durationMinutes: 1439 })] }),
+        json(200, {
+          data: [
+            eventType({
+              title: longName,
+              durationMinutes: 1439,
+              allowedDurationsMinutes: [30, 1439],
+            }),
+          ],
+        }),
       'GET /api/v1/schedules': () => json(200, { data: [schedule()] }),
     })
     renderApp('/app/event-types')
-    await screen.findByRole('rowheader', { name: longName })
-    const table = screen.getByRole('table')
-    expectCardMarkup(
-      table,
-      'event-types',
-      zh
-        ? ['时长', '预约链接', '状态', '配置检查']
-        : ['Duration', 'Booking link', 'Status', 'Configuration checks'],
-    )
-    // Duration, status and the edit button shrink; the title and link may break anywhere.
-    expectCellKinds(table, { userContent: [0, 2], nowrap: [1], fit: [1, 3, 5] })
-    expect(table.querySelector('td[data-label]')?.classList.contains('nowrap')).toBe(true)
-    expect(table.querySelector('td[data-label]')?.textContent).toBe(
-      zh ? '23 小时 59 分钟' : '23 h 59 min',
-    )
-    expect(table.querySelector('thead th:nth-child(2)')?.classList.contains('nowrap')).toBe(true)
-    const note = table.querySelector('caption')
+    const name = await screen.findByRole('link', { name: longName })
+    expect(name.classList.contains('user-content')).toBe(true)
+    const list = screen.getByRole('list', { name: zh ? '活动类型' : 'Event types' })
+    const row = within(list).getByRole('listitem')
+    // Without column headers, each control says which record it changes.
+    const buttons = within(row).getAllByRole('button')
+    expect(within(row).getAllByRole('button', { name: new RegExp(longName) })).toEqual(buttons)
+    expect(within(row).getByRole('switch', { name: new RegExp(longName) })).toBeDefined()
+    expect([...row.querySelectorAll('.row-actions :is(button, a)')]).toHaveLength(4)
+    const [duration, kind] = row.querySelector('.row-meta')?.children ?? []
+    expect(duration?.textContent).toBe(zh ? '30 分钟 / 23 小时 59 分钟' : '30 min / 23 h 59 min')
+    expect(kind?.textContent).toBe(zh ? '单一主持人' : 'Individual')
+    const note = document.getElementById(list.getAttribute('aria-describedby') ?? '')
     expect(note?.textContent).toBe(
       zh
         ? '检查通过不代表一定有空档，请打开预约链接确认。'
         : 'Passing checks don’t guarantee open times. Open the booking link to confirm.',
     )
-    expect(note?.parentElement).toBe(table)
-    expect(note?.nextElementSibling).toBe(table.querySelector('thead'))
   })
 
   it('labels API key metadata and keeps revocation reachable', async () => {

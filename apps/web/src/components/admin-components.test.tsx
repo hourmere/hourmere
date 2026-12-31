@@ -94,10 +94,10 @@ describe.each(['en', 'zh-CN'] as const)('admin consistency in %s', (language) =>
       'GET /api/v1/schedules': () => json(200, { data: [schedule()] }),
     })
     renderApp('/app/event-types')
-    const row = (await screen.findByRole('rowheader', { name: 'Intro call' })).closest(
-      'tr',
+    const row = (await screen.findByRole('link', { name: 'Intro call' })).closest(
+      'li',
     ) as HTMLElement
-    expect(row.classList.contains('event-type-inactive')).toBe(true)
+    expect(row.classList.contains('row-inactive')).toBe(true)
     const link = row.querySelector('.booking-link a') as HTMLAnchorElement
     expect(link.textContent).toContain(`/${handle}/${slug}`)
     expect(link.textContent).not.toContain(window.location.host)

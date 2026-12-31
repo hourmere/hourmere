@@ -154,51 +154,29 @@ for (const viewport of [
   { width: 1024, height: 768 },
   { width: 768, height: 1024 },
 ]) {
-  test.describe(`event types readiness caption at ${viewport.width}px`, () => {
+  test.describe(`event types readiness note at ${viewport.width}px`, () => {
     test.use({ viewport })
     for (const locale of ['en-US', 'zh-CN'] as const)
-      test(`uses the available table width ${locale}`, { tag: '@layout-readiness' }, async ({
+      test(`uses the available list width ${locale}`, { tag: '@layout-readiness' }, async ({
         page,
         app,
       }) => {
         await openAuditPage(page, app, 'event-types', { locale })
-        const table = page.locator('.table-event-types')
-        await expect(table.locator('caption')).toHaveText(
+        const note = page.locator('.row-list-note')
+        await expect(note).toHaveText(
           locale === 'zh-CN'
             ? '检查通过不代表一定有空档，请打开预约链接确认。'
             : 'Passing checks don’t guarantee open times. Open the booking link to confirm.',
         )
-        const widths = await table.evaluate((node) => {
-          const caption = node.querySelector('caption')
-          if (!caption) throw new Error('Event types readiness caption is missing')
-          return {
-            table: node.getBoundingClientRect().width,
-            caption: caption.getBoundingClientRect().width,
-          }
-        })
-        expect(widths.table).toBeGreaterThan(0)
-        expect(widths.caption).toBeGreaterThanOrEqual(widths.table * 0.8)
+        const widths = await note.evaluate((node) => ({
+          list: document.querySelector('.row-list')?.getBoundingClientRect().width ?? 0,
+          note: node.getBoundingClientRect().width,
+        }))
+        expect(widths.list).toBeGreaterThan(0)
+        expect(widths.note).toBeGreaterThanOrEqual(widths.list * 0.8)
       })
   })
 }
-
-test.describe('event types copy button beside the booking link', () => {
-  test.use({ viewport: { width: 1280, height: 860 } })
-  test('keeps its Chinese label on one line', { tag: '@layout-readiness' }, async ({
-    page,
-    app,
-  }) => {
-    await openAuditPage(page, app, 'event-types', { locale: 'zh-CN' })
-    const button = page.locator('.table-event-types .booking-link .copy .button').first()
-    await expect(button).toBeVisible()
-    const lines = await button.evaluate((node) => {
-      const range = document.createRange()
-      range.selectNodeContents(node)
-      return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size
-    })
-    expect(lines).toBe(1)
-  })
-})
 
 test.describe('notification editor at 320px', () => {
   const viewport = { width: 320, height: 568 }

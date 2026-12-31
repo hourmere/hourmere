@@ -17,6 +17,7 @@ import { eventType } from '../../test/fixtures.ts'
 import { useBookingLink } from '../booking-links.ts'
 import { EventEmbedAction } from './EventEmbedAction.tsx'
 import { type TeamEventReadiness, teamReadinessBlocksSharing } from './event-readiness.ts'
+import { schedulingLabels } from './event-settings-summaries.tsx'
 import type { SavedEventShare } from './SavedEventShare.tsx'
 
 const TEAM = { ...ME, organization: { ...ME.organization, personal: false, slug: 'design-team' } }
@@ -88,6 +89,8 @@ function copy<T>(source: string, exported: string): T {
     useEventReadiness: () => [{ status: 'ready', data: new Map([[EVENT.id, CHECK]]) }, () => {}],
     formatMinutes: () => '30 min',
     ConfigurationChecks,
+    ConfigurationStatus: ConfigurationChecks,
+    schedulingLabels,
   }
   return new Function(
     'reactRuntime',
@@ -107,8 +110,8 @@ async function assertDisabled(source: string, entry: 'editor' | 'row') {
   const Table =
     entry === 'row'
       ? copy<ComponentType<{ eventTypes: EventType[]; me: typeof TEAM; profile: null }>>(
-          source.slice(source.indexOf('function EventTypeTable(')),
-          'EventTypeTable',
+          source.slice(source.indexOf('function EventTypeList(')),
+          'EventTypeList',
         )
       : null
   const view = render(
