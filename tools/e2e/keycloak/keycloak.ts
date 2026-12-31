@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { randomBytes, randomInt, randomUUID } from 'node:crypto'
-import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import type { RequestListener } from 'node:http'
 import { createServer, get, request } from 'node:https'
 import { createServer as createNetServer } from 'node:net'
@@ -86,15 +86,34 @@ function loopbackPortFree(port: number): Promise<boolean> {
  * source port of an outgoing connection from Chrome, PostgreSQL clients or the app during the
  * seconds before Keycloak binds it, and Keycloak then exits at start.
  */
-async function freeLoopbackPort(): Promise<number> {
+async function freeLoopbackPort(): Promise<{ port: number; release: () => Promise<void> }> {
   const range = await readFile('/proc/sys/net/ipv4/ip_local_port_range', 'utf8').catch(() => '')
   const ephemeralLow = Number(/^\s*(\d+)/.exec(range)?.[1] ?? 32768)
   const high = Math.min(ephemeralLow, 32768)
   const low = 10_000
   if (high - low < 1000) throw new Error('The ephemeral port range leaves no room for Keycloak')
+  // The probe leaves the port unbound for the seconds the JVM takes to start. An exclusive
+  // claim file keeps every other worker and shard on this host off it until the container
+  // is removed.
+  const claims = join(tmpdir(), 'hourmere-e2e-keycloak-ports')
+  await mkdir(claims, { recursive: true })
   for (let attempt = 0; attempt < 50; attempt += 1) {
     const port = randomInt(low, high)
-    if (await loopbackPortFree(port)) return port
+    const claim = join(claims, String(port))
+    const release = () => rm(claim, { force: true })
+    // A killed worker cannot release its claim.
+    const age = await stat(claim).then(
+      (entry) => Date.now() - entry.mtimeMs,
+      () => 0,
+    )
+    if (age > 600_000) await release()
+    const claimed = await writeFile(claim, '', { flag: 'wx' }).then(
+      () => true,
+      () => false,
+    )
+    if (!claimed) continue
+    if (await loopbackPortFree(port)) return { port, release }
+    await release()
   }
   throw new Error('Unable to reserve a loopback port')
 }
@@ -612,6 +631,7 @@ export async function startKeycloak({ scim = false } = {}) {
   const adminEnvironment = join(directory, 'admin.env')
   let creating = false
   let id: string | undefined
+  const portClaims: (() => Promise<void>)[] = []
   const findOwnedContainer = async () => {
     const found = await command('docker', 'find the owned Keycloak container', [
       'container',
@@ -638,7 +658,10 @@ export async function startKeycloak({ scim = false } = {}) {
         if (ownedId)
           await command('docker', 'remove the owned Keycloak container', ['rm', '--force', ownedId])
       } finally {
-        await rm(directory, { recursive: true })
+        await Promise.all([
+          rm(directory, { recursive: true }),
+          ...portClaims.map((release) => release()),
+        ])
       }
     })()
     return closing
@@ -675,8 +698,12 @@ export async function startKeycloak({ scim = false } = {}) {
     // A bridge network adds and removes a host interface for every container. Chrome on the same
     // Linux host then aborts whatever navigation is in flight ("Your connection was interrupted"),
     // in this test or in the one running beside it. Host networking changes no interface.
-    const hostPort = process.platform === 'linux' ? await freeLoopbackPort() : undefined
-    const plainPort = hostPort ? await freeLoopbackPort() : undefined
+    const httpsClaim = process.platform === 'linux' ? await freeLoopbackPort() : undefined
+    if (httpsClaim) portClaims.push(httpsClaim.release)
+    const plainClaim = httpsClaim ? await freeLoopbackPort() : undefined
+    if (plainClaim) portClaims.push(plainClaim.release)
+    const hostPort = httpsClaim?.port
+    const plainPort = plainClaim?.port
     creating = true
     const idFromDocker = await command(
       'docker',

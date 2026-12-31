@@ -207,7 +207,10 @@ test('a blocked logo leaves a usable, keyboard-accessible series form and an out
       ),
   ).toBe(true)
   await page.keyboard.press('Tab')
-  expect(await page.evaluate(() => document.activeElement?.tagName === 'IFRAME')).toBe(true)
+  // The frame is cross-site, so its process takes focus after the key press returns.
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.tagName === 'IFRAME'))
+    .toBe(true)
   await repeat.selectOption({ label: 'Weekly' })
   await frame.getByLabel('Number of occurrences', { exact: true }).selectOption('2')
   await pickSlot(frame, page)
