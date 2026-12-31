@@ -24,7 +24,7 @@ import { BreakableText } from '../../components/BreakableText.tsx'
 import { EmptyState } from '../../components/EmptyState.tsx'
 import { Field } from '../../components/forms.tsx'
 import { OrganizationContextConflict } from '../../components/OrganizationContextConflict.tsx'
-import { PageHeader } from '../../components/PageHeader.tsx'
+import { PageContext, PageHeader } from '../../components/PageHeader.tsx'
 import { PageSkeleton } from '../../components/PageSkeleton.tsx'
 import { isKnownTimeZone, zoned } from '../../format.ts'
 import { useLoad, useMounted, usePageTitle } from '../../hooks.ts'
@@ -108,27 +108,25 @@ export function TeamBookingsPage() {
         lede={t(
           'Owners and admins can view this team’s bookings and cancel bookings before they start.',
         )}
+        context={
+          <PageContext
+            space={me.organization.personal ? t('Personal') : <bdi>{me.organization.name}</bdi>}
+            role={
+              accessRevoked
+                ? t('Access revoked')
+                : access.status === 'ready'
+                  ? access.role === 'owner'
+                    ? t('Owner')
+                    : access.role === 'admin'
+                      ? t('Admin')
+                      : t('Not available')
+                  : access.status === 'loading'
+                    ? t('Loading your team role…')
+                    : t('Could not load your team role.')
+            }
+          />
+        }
       />
-      <dl className="details team-bookings-context">
-        <dt>{t('Team')}</dt>
-        <dd className="user-content">
-          {me.organization.personal ? t('Personal') : <bdi>{me.organization.name}</bdi>}
-        </dd>
-        <dt>{t('Your role')}</dt>
-        <dd>
-          {accessRevoked
-            ? t('Access revoked')
-            : access.status === 'ready'
-              ? access.role === 'owner'
-                ? t('Owner')
-                : access.role === 'admin'
-                  ? t('Admin')
-                  : t('Not available')
-              : access.status === 'loading'
-                ? t('Loading your team role…')
-                : t('Could not load your team role.')}
-        </dd>
-      </dl>
       {openingContextError ? (
         <OrganizationContextConflict error={openingContextError} />
       ) : accessRevoked ? (

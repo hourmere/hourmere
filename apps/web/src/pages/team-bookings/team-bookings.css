@@ -4,10 +4,6 @@
   overflow-wrap: anywhere;
 }
 
-.team-bookings-context {
-  margin-block: 0 1.5rem;
-}
-
 .team-bookings-focus-target:focus {
   outline: 3px solid var(--focus);
   outline-offset: 4px;

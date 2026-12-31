@@ -6,6 +6,8 @@ import {
   type QueuedInvitation,
 } from '../api/auth.ts'
 import { errorMessage, isOrganizationContextChanged, RequestError } from '../api/errors.ts'
+import { EmptyState } from '../components/EmptyState.tsx'
+import { PageHeader } from '../components/PageHeader.tsx'
 import {
   DepartureHandoffRunForBooking,
   handoffBookingParam,
@@ -100,7 +102,7 @@ function PageFeedback<T>({
 export function TeamMembers({
   organizationId,
   role,
-  roleSummary,
+  context,
   currentUserId,
   onLeft = () => {},
   onReload = () => {},
@@ -112,7 +114,8 @@ export function TeamMembers({
 }: {
   organizationId: string
   role: string | null
-  roleSummary?: ReactNode
+  /** The team and the viewer's role, for the page header. */
+  context?: ReactNode
   currentUserId?: string
   onLeft?: () => void
   onReload?: () => void
@@ -217,32 +220,35 @@ export function TeamMembers({
   return (
     <>
       <section id="team-members" aria-labelledby="team-members-heading" ref={section}>
-        <div className="page-intro">
-          <div className="page-header">
-            <h1 id="team-members-heading" ref={heading} tabIndex={-1}>
-              {t('Team members')}
-            </h1>
-            {canManage && (
-              <button
-                type="button"
-                className={`button${invite === 'closed' ? ' button-primary' : ''}`}
-                aria-expanded={invite !== 'closed'}
-                aria-controls="invite-member"
-                onClick={() => setInvite((value) => (value === 'closed' ? 'open' : 'closed'))}
-              >
-                {t('Invite member')}
-              </button>
-            )}
-          </div>
-          <div className="member-summary">
-            {roleSummary}
-            {state.status === 'ready' && (
-              <p role="status">{t('{0} joined members', { '0': state.data.total })}</p>
-            )}
-            <RoleManagementNotice ownershipTransferEnabled={ownershipTransferEnabled} />
-            {canManage && <Link to={PATHS.eventTypes}>{t('Manage team events')}</Link>}
-          </div>
-        </div>
+        <PageHeader
+          title={t('Team members')}
+          headingId="team-members-heading"
+          headingRef={heading}
+          context={
+            <>
+              {context}
+              <div className="member-summary">
+                {state.status === 'ready' && (
+                  <p role="status">{t('{0} joined members', { '0': state.data.total })}</p>
+                )}
+                <RoleManagementNotice ownershipTransferEnabled={ownershipTransferEnabled} />
+                {canManage && <Link to={PATHS.eventTypes}>{t('Manage team events')}</Link>}
+              </div>
+            </>
+          }
+        >
+          {canManage && (
+            <button
+              type="button"
+              className={`button${invite === 'closed' ? ' button-primary' : ''}`}
+              aria-expanded={invite !== 'closed'}
+              aria-controls="invite-member"
+              onClick={() => setInvite((value) => (value === 'closed' ? 'open' : 'closed'))}
+            >
+              {t('Invite member')}
+            </button>
+          )}
+        </PageHeader>
         <EntitlementHint keys={['team.members']} />
         {canManage && (
           <InviteMember
@@ -327,7 +333,7 @@ export function TeamMembers({
               </>
             )}
             {state.data.members.length === 0 ? (
-              <p>{t('No team members found.')}</p>
+              <EmptyState title={t('No team members found.')} />
             ) : (
               <ul
                 className="row-list"

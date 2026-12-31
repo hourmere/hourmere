@@ -143,7 +143,8 @@ describe('creating a team', () => {
             : '团队已创建，接下来可以邀请成员。',
         ),
       ).toBeDefined()
-      expect(screen.getByRole('banner').textContent).toContain(team.name)
+      // The page's own header follows the shell's.
+      expect(screen.getAllByRole('banner')[0]?.textContent).toContain(team.name)
       expect(
         await within(screen.getByRole('main')).findByText(locale === 'en' ? 'Owner' : '所有者'),
       ).toBeDefined()

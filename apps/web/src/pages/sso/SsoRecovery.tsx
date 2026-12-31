@@ -4,6 +4,7 @@ import { api, type Schemas, unwrap } from '../../api/client.ts'
 import { isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
 import type { AppShellContext } from '../../components/AppShell.tsx'
 import { ConfirmAction } from '../../components/ConfirmAction.tsx'
+import { EmptyState } from '../../components/EmptyState.tsx'
 import { Field } from '../../components/forms.tsx'
 import { PageHeader } from '../../components/PageHeader.tsx'
 import { PageSkeleton } from '../../components/PageSkeleton.tsx'
@@ -643,7 +644,7 @@ function RecoveryRepair({
           )}
         </>
       )}
-      {providers.length === 0 && <p className="empty">{t('No identity providers yet.')}</p>}
+      {providers.length === 0 && <EmptyState title={t('No identity providers yet.')} />}
       {providers.map((provider) => {
         const protocol = provider.protocol === 'saml' ? 'saml' : 'oidc'
         const params = { path: { providerId: provider.id }, header }

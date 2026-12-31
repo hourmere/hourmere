@@ -4,6 +4,7 @@ import { api, type Schemas, unwrap } from '../api/client.ts'
 import { errorMessage, isOrganizationContextChanged, RequestError } from '../api/errors.ts'
 import { loadProfile } from '../api/resources.ts'
 import { BreakableText } from '../components/BreakableText.tsx'
+import { EmptyState } from '../components/EmptyState.tsx'
 import { ErrorSummary, Field, type FieldErrors, parseWhole } from '../components/forms.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { PageSkeleton } from '../components/PageSkeleton.tsx'
@@ -585,16 +586,15 @@ function EventResults({
   return (
     <section className="stack" aria-label={t('Audit events')}>
       {page.data.length === 0 ? (
-        <div>
-          <p>{t('No audit events match these filters.')}</p>
+        <EmptyState title={t('No audit events match these filters.')}>
           {typeof retentionDays === 'number' && (
-            <p className="hint">
+            <p>
               {t('Events older than {days} days may have been deleted by the retention setting.', {
                 days: retentionDays,
               })}
             </p>
           )}
-        </div>
+        </EmptyState>
       ) : (
         <div className="table-container">
           <table className="table table-audit-log">

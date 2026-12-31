@@ -70,35 +70,38 @@ test('date ranges stay inside their card at every width', async ({ page, app }) 
   await app.authorizeHost()
   for (const path of ['/app/analytics', '/app/audit-log']) {
     await open(page, app, path, 'en')
-    await expect(page.locator('.analytics-date-range')).toBeVisible()
+    await expect(page.locator('.analytics-date-range').first()).toBeVisible()
     for (const width of [320, 390, 820, 1180]) {
       await page.setViewportSize({ width, height: 900 })
-      const { card, inputs } = await page.locator('.analytics-date-range').evaluate((range) => {
-        const form = range.closest('form') as HTMLElement
-        const style = getComputedStyle(form)
-        const box = form.getBoundingClientRect()
-        const inputs = [...range.querySelectorAll<HTMLInputElement>('input[type="date"]')]
-        // iOS Safari sizes natively styled date inputs as content-box whatever the author
-        // asks for (WebKit's RenderThemeIOS). Chromium does not, so apply that rule here.
-        for (const input of inputs)
-          if (getComputedStyle(input).appearance !== 'none') input.style.boxSizing = 'content-box'
-        return {
-          card: {
-            contentLeft:
-              box.left +
-              Number.parseFloat(style.borderLeftWidth) +
-              Number.parseFloat(style.paddingLeft),
-            contentRight:
-              box.right -
-              Number.parseFloat(style.borderRightWidth) -
-              Number.parseFloat(style.paddingRight),
-          },
-          inputs: inputs.map((input) => {
-            const { left, right, top, bottom } = input.getBoundingClientRect()
-            return { left, right, top, bottom }
-          }),
-        }
-      })
+      const { card, inputs } = await page
+        .locator('.analytics-date-range')
+        .first()
+        .evaluate((range) => {
+          const form = range.closest('form') as HTMLElement
+          const style = getComputedStyle(form)
+          const box = form.getBoundingClientRect()
+          const inputs = [...range.querySelectorAll<HTMLInputElement>('input[type="date"]')]
+          // iOS Safari sizes natively styled date inputs as content-box whatever the author
+          // asks for (WebKit's RenderThemeIOS). Chromium does not, so apply that rule here.
+          for (const input of inputs)
+            if (getComputedStyle(input).appearance !== 'none') input.style.boxSizing = 'content-box'
+          return {
+            card: {
+              contentLeft:
+                box.left +
+                Number.parseFloat(style.borderLeftWidth) +
+                Number.parseFloat(style.paddingLeft),
+              contentRight:
+                box.right -
+                Number.parseFloat(style.borderRightWidth) -
+                Number.parseFloat(style.paddingRight),
+            },
+            inputs: inputs.map((input) => {
+              const { left, right, top, bottom } = input.getBoundingClientRect()
+              return { left, right, top, bottom }
+            }),
+          }
+        })
       const label = `${path} at ${width}px`
       expect(inputs, label).toHaveLength(2)
       for (const input of inputs) {

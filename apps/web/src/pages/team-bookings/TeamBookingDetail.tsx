@@ -125,10 +125,10 @@ export function TeamBookingDetailPage({
     <div className="team-bookings-page">
       {!embedded && (
         <>
-          <PageHeader title={t('Booking')} />
-          <p>
+          <p className="breadcrumb">
             <Link to={PATHS.teamBookings}>{t('Team bookings')}</Link>
           </p>
+          <PageHeader title={t('Booking')} />
         </>
       )}
       {state.status === 'loading' ? (

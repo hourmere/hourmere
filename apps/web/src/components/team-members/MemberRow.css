@@ -46,18 +46,12 @@
   font-size: var(--text-sm);
 }
 
-.member-summary :is(p, dl, dd) {
+.member-summary p {
   margin: 0;
 }
 
 .member-summary .hint {
   font-size: inherit;
-}
-
-.member-summary .details {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-2);
 }
 
 .member-checks {

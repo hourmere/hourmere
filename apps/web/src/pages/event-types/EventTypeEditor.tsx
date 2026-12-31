@@ -1841,9 +1841,8 @@ function EventTypeForm({
           )
         }
         lede={t('Set the booking details, questions and availability for this event type.')}
-      >
-        {savedChecks}
-      </PageHeader>
+        status={savedChecks}
+      />
       <EventTypeEditorLayout
         draft={draft}
         me={me}

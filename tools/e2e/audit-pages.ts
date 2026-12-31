@@ -294,7 +294,11 @@ async function verifyAuditContent(page: Page, id: AuditPageId, fixture: AuditFix
     }
     case 'team-bookings':
       await page.locator('.team-bookings-list').getByText(text.title, { exact: true }).waitFor()
-      await page.locator('main').getByText(text.teamName, { exact: true }).waitFor()
+      // Only a phone shows it; elsewhere the sidebar names the team.
+      await page
+        .locator('.page-context')
+        .getByText(text.teamName, { exact: true })
+        .waitFor({ state: 'attached' })
       break
     case 'team-booking-detail':
       await page.locator('.team-booking-detail li').filter({ hasText: text.guestName }).waitFor()

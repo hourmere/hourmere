@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { api, type Schemas, unwrap } from '../../api/client.ts'
@@ -22,6 +22,8 @@ export function MeetingPollsPage() {
 function MeetingPollList({ organizationId }: { organizationId: string }) {
   const { t } = useI18n()
   const [cursors, setCursors] = useState<string[]>([])
+  const [canManage, setCanManage] = useState(false)
+  const denied = useEntitlementDenied(['booking.polls'])
   const pageStart = useRef<HTMLDivElement>(null)
   const after = cursors.at(-1)
   usePageTitle('Meeting polls')
@@ -34,12 +36,19 @@ function MeetingPollList({ organizationId }: { organizationId: string }) {
   return (
     <>
       <div ref={pageStart} tabIndex={-1}>
-        <PageHeader title={t('Meeting polls')} />
+        <PageHeader title={t('Meeting polls')}>
+          {canManage && !denied && (
+            <Link className="button button-primary" to={PATHS.newMeetingPoll}>
+              {t('Create meeting poll')}
+            </Link>
+          )}
+        </PageHeader>
       </div>
       <MeetingPollListPage
         key={after ?? ''}
         organizationId={organizationId}
         after={after}
+        onAccess={setCanManage}
         previous={cursors.length ? () => moveTo(cursors.slice(0, -1)) : undefined}
         next={(cursor) => moveTo([...cursors, cursor])}
       />
@@ -50,16 +59,18 @@ function MeetingPollList({ organizationId }: { organizationId: string }) {
 function MeetingPollListPage({
   organizationId,
   after,
+  onAccess,
   previous,
   next,
 }: {
   organizationId: string
   after: string | undefined
+  /** Whether the server let this member manage the polls, known once a page has loaded. */
+  onAccess: (allowed: boolean) => void
   previous: (() => void) | undefined
   next: (cursor: string) => void
 }) {
   const { formatLocale, t } = useI18n()
-  const denied = useEntitlementDenied(['booking.polls'])
   const { clock } = useAdminTimePreferences()
   const load = useCallback(
     async (signal: AbortSignal): Promise<Schemas['MeetingPollHostPage'] | 'forbidden'> => {
@@ -82,6 +93,10 @@ function MeetingPollListPage({
     [after, organizationId],
   )
   const [state, reload] = useLoad(load)
+  const allowed = state.status === 'ready' ? state.data !== 'forbidden' : undefined
+  useLayoutEffect(() => {
+    if (allowed !== undefined) onAccess(allowed)
+  }, [allowed, onAccess])
 
   if (state.status === 'loading') return <PageSkeleton label="Loading meeting polls…" />
   if (state.status === 'error')
@@ -104,13 +119,6 @@ function MeetingPollListPage({
   return (
     <>
       <EntitlementHint keys={['booking.polls']} />
-      {!denied && (
-        <div className="form-actions">
-          <Link className="button button-primary" to={PATHS.newMeetingPoll}>
-            {t('Create meeting poll')}
-          </Link>
-        </div>
-      )}
       {data.length ? (
         <ul
           className="row-list"

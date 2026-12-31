@@ -121,26 +121,27 @@ function SeriesView({ series, reload }: { series: Series; reload: () => void }) 
 
   return (
     <div className="booking-series-detail">
-      <Link to={PATHS.bookingSeries}>{t('Booking series')}</Link>
+      <p className="breadcrumb">
+        <Link to={PATHS.bookingSeries}>{t('Booking series')}</Link>
+      </p>
       <PageHeader
         title={t('Booking series')}
         lede={t('Series time zone: {zone}', { zone: time.timeZone })}
-      />
-      <div className="form-actions">
+      >
         <button type="button" className="button" onClick={refresh}>
           {t('Refresh')}
         </button>
         {lastUpcoming > 0 && (
           <button
             type="button"
-            className="button button-danger"
+            className="button button-quiet-danger"
             disabled={blocked}
             onClick={() => setSelection({ revision: series.revision })}
           >
             {t('Cancel all upcoming')}
           </button>
         )}
-      </div>
+      </PageHeader>
       {result && (
         <BookingSeriesCancellationSummary result={result} count={series.count} time={time} />
       )}

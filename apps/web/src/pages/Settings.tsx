@@ -9,7 +9,7 @@ import { loadProfile, type Profile, updateDisplayName } from '../api/resources.t
 import type { AppShellContext } from '../components/AppShell.tsx'
 import { BreakableText } from '../components/BreakableText.tsx'
 import { ErrorSummary, Field, type FieldErrors } from '../components/forms.tsx'
-import { PageHeader } from '../components/PageHeader.tsx'
+import { PageContext, PageHeader } from '../components/PageHeader.tsx'
 import { PageSkeleton } from '../components/PageSkeleton.tsx'
 import { TimeZonePicker } from '../components/TimeZonePicker.tsx'
 import { browserTimeZone, isKnownTimeZone } from '../format.ts'
@@ -277,6 +277,19 @@ function SettingsDestination({ page }: { page: Destination }) {
     }
   }, [location])
 
+  const teamRole = <TeamRole role={role} reload={reloadRole} createdMember={createdMember} />
+  const teamContext = (
+    <PageContext
+      keep={role.status !== 'ready'}
+      space={
+        <bdi>
+          <BreakableText>{me.organization.name}</BreakableText>
+        </bdi>
+      }
+      role={teamRole}
+    />
+  )
+
   if (page === 'members')
     return (
       <>
@@ -287,11 +300,7 @@ function SettingsDestination({ page }: { page: Destination }) {
           </p>
         )}
         <TeamMembers
-          roleSummary={
-            <dl className="details">
-              <TeamRole role={role} reload={reloadRole} createdMember={createdMember} />
-            </dl>
-          }
+          context={teamContext}
           key={`team-members-${organizationId}`}
           organizationId={organizationId}
           role={role.status === 'ready' ? role.data : null}
@@ -412,10 +421,11 @@ function SettingsDestination({ page }: { page: Destination }) {
       <PageHeader
         headingRef={heading}
         title={t(title)}
+        context={page !== 'personal' && teamContext}
         lede={page === 'personal' ? t('Manage your profile and booking defaults.') : undefined}
       />
       <div className="form-layout">
-        {page === 'personal' ? (
+        {page === 'personal' && (
           <>
             <section className="panel" aria-labelledby="profile-heading">
               <h2 id="profile-heading">{t('Profile')}</h2>
@@ -449,7 +459,10 @@ function SettingsDestination({ page }: { page: Destination }) {
                   {me.organization.personal && <span className="muted">{t(' (personal)')}</span>}
                 </dd>
                 {!personal && (
-                  <TeamRole role={role} reload={reloadRole} createdMember={createdMember} />
+                  <>
+                    <dt>{t('Your role')}</dt>
+                    <dd className="user-content">{teamRole}</dd>
+                  </>
                 )}
               </dl>
               <p>
@@ -478,16 +491,6 @@ function SettingsDestination({ page }: { page: Destination }) {
               </section>
             )}
           </>
-        ) : (
-          <dl className="details">
-            <dt>{t('Organization')}</dt>
-            <dd className="user-content">
-              <bdi>
-                <BreakableText>{me.organization.name}</BreakableText>
-              </bdi>
-            </dd>
-            <TeamRole role={role} reload={reloadRole} createdMember={createdMember} />
-          </dl>
         )}
         {(personal || page === 'team') && (
           <>
@@ -582,32 +585,29 @@ function TeamRole({
 
   return (
     <>
-      <dt>{t('Your role')}</dt>
-      <dd className="user-content">
-        {displayedRole && (
-          <BreakableText>
-            {displayedRole
-              .split(',')
-              .map((value) => {
-                const name = value.trim()
-                return Object.hasOwn(labels, name) ? labels[name] : name
-              })
-              .join(', ')}
-          </BreakableText>
-        )}
-        {displayedRole && role.status !== 'ready' && (
-          <p className="hint">{t('Last confirmed role')}</p>
-        )}
-        {role.status === 'loading' && <span role="status">{t('Loading your team role…')}</span>}
-        {role.status === 'error' && (
-          <div>
-            <p role="alert">{t('Could not load your team role.')}</p>
-            <button type="button" className="button button-small" onClick={reload}>
-              {t('Try again')}
-            </button>
-          </div>
-        )}
-      </dd>
+      {displayedRole && (
+        <BreakableText>
+          {displayedRole
+            .split(',')
+            .map((value) => {
+              const name = value.trim()
+              return Object.hasOwn(labels, name) ? labels[name] : name
+            })
+            .join(', ')}
+        </BreakableText>
+      )}
+      {displayedRole && role.status !== 'ready' && (
+        <p className="hint">{t('Last confirmed role')}</p>
+      )}
+      {role.status === 'loading' && <span role="status">{t('Loading your team role…')}</span>}
+      {role.status === 'error' && (
+        <div>
+          <p role="alert">{t('Could not load your team role.')}</p>
+          <button type="button" className="button button-small" onClick={reload}>
+            {t('Try again')}
+          </button>
+        </div>
+      )}
     </>
   )
 }

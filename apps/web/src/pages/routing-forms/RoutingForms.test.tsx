@@ -214,8 +214,8 @@ describe('Routing form management', () => {
       [list]: () => json(200, { data: [form], nextCursor: null }),
     })
     renderApp(PATHS.routingForms)
-    const heading =
-      '<header class="page-intro"><div class="page-header"><h1>Routing forms</h1></div></header>'
+    const heading = (actions = '') =>
+      `<header class="page-intro"><div class="page-header"><h1>Routing forms</h1>${actions}</div></header>`
     if (role === 'member') {
       expect(
         await screen.findByText(
@@ -225,14 +225,14 @@ describe('Routing form management', () => {
       expect(api.to(list)).toHaveLength(0)
       expect(screen.queryByRole('link', { name: 'Routing forms' })).toBeNull()
       expect(screen.getByRole('main').innerHTML).toBe(
-        `${heading}<p class="alert alert-error" role="alert" data-testid="routing-forms-denied">Only team owners and admins can manage routing forms in this space.</p>`,
+        `${heading()}<p class="alert alert-error" role="alert" data-testid="routing-forms-denied">Only team owners and admins can manage routing forms in this space.</p>`,
       )
     } else {
       const row = await screen.findByRole('link', { name: form.title })
       expect(row.getAttribute('href')).toBe(routingFormPath(id, team.id))
       expect(api.to(list)[0]?.headers.get('X-Expected-Organization-Id')).toBe(team.id)
       expect(screen.getByRole('main').innerHTML).toBe(
-        `${heading}<div class="form-actions"><a class="button button-primary" href="${PATHS.newRoutingForm}" data-discover="true">New routing form</a></div><ul class="row-list" role="list" aria-label="Routing forms" data-testid="routing-forms-list"><li class="row"><div class="row-body"><div class="row-title"><a class="row-name user-content" href="${routingFormPath(id, team.id)}" data-discover="true">${form.title}</a></div><div class="row-meta"><code data-l10n-value="identifier">${form.slug}</code></div></div></li></ul>`,
+        `${heading(`<div class="page-actions"><a class="button button-primary" href="${PATHS.newRoutingForm}" data-discover="true">New routing form</a></div>`)}<ul class="row-list" role="list" aria-label="Routing forms" data-testid="routing-forms-list"><li class="row"><div class="row-body"><div class="row-title"><a class="row-name user-content" href="${routingFormPath(id, team.id)}" data-discover="true">${form.title}</a></div><div class="row-meta"><code data-l10n-value="identifier">${form.slug}</code></div></div></li></ul>`,
       )
     }
   })

@@ -23,18 +23,21 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
     await openAuditPage(page, app, 'analytics', { locale })
     for (const width of [320, 360, 520]) {
       await page.setViewportSize({ width, height: 844 })
-      const geometry = await page.locator('.analytics-date-range').evaluate((pair) => {
-        const [start, end] = [...pair.querySelectorAll('input')].map((input) =>
-          input.getBoundingClientRect(),
-        )
-        if (!start || !end) throw new Error('Date pair missing')
-        return {
-          startWidth: start.width,
-          endWidth: end.width,
-          stacked: end.top >= start.bottom,
-          aligned: Math.abs(start.bottom - end.bottom) < 1,
-        }
-      })
+      const geometry = await page
+        .locator('.analytics-date-range')
+        .first()
+        .evaluate((pair) => {
+          const [start, end] = [...pair.querySelectorAll('input')].map((input) =>
+            input.getBoundingClientRect(),
+          )
+          if (!start || !end) throw new Error('Date pair missing')
+          return {
+            startWidth: start.width,
+            endWidth: end.width,
+            stacked: end.top >= start.bottom,
+            aligned: Math.abs(start.bottom - end.bottom) < 1,
+          }
+        })
       expect(geometry.startWidth).toBeGreaterThanOrEqual(180)
       expect(geometry.endWidth).toBeGreaterThanOrEqual(180)
       expect(width < 520 ? geometry.stacked : geometry.aligned).toBe(true)

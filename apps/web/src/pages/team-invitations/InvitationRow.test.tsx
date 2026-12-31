@@ -10,6 +10,7 @@ import type { Schemas } from '../../api/client.ts'
 import * as client from '../../api/client.ts'
 import * as errors from '../../api/errors.ts'
 import * as actionMenu from '../../components/ActionMenu.tsx'
+import * as emptyState from '../../components/EmptyState.tsx'
 import * as conflict from '../../components/OrganizationContextConflict.tsx'
 import * as entitlementHint from '../../EntitlementHint.tsx'
 import * as format from '../../format.ts'
@@ -661,6 +662,7 @@ it('detects losing the replacement row or its feedback in production-source copi
         '../api/auth.ts': auth,
         '../api/client.ts': client,
         '../api/errors.ts': errors,
+        '../components/EmptyState.tsx': emptyState,
         '../components/OrganizationContextConflict.tsx': conflict,
         '../EntitlementHint.tsx': entitlementHint,
         '../i18n/runtime.tsx': runtime,

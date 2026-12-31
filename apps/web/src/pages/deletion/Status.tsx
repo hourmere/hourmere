@@ -5,6 +5,7 @@ import type { AppShellContext } from '../../components/AppShell.tsx'
 import { Field } from '../../components/forms.tsx'
 import { useInstance } from '../../components/LegalLinks.tsx'
 import { Logo } from '../../components/Logo.tsx'
+import { PageHeader } from '../../components/PageHeader.tsx'
 import { PageSkeleton } from '../../components/PageSkeleton.tsx'
 import { usePageTitle } from '../../hooks.ts'
 import { CatalogueBoundary, LanguageSwitcher, useI18n } from '../../i18n/runtime.tsx'
@@ -114,9 +115,7 @@ function ReceiptPage({
   }
   return (
     <div className="deletion stack">
-      <h1 ref={heading} tabIndex={-1}>
-        {t(title)}
-      </h1>
+      <PageHeader title={t(title)} headingRef={heading} />
       <form
         className="stack"
         onSubmit={(e) => {

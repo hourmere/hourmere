@@ -2188,7 +2188,6 @@ span.row-name::after {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  margin-bottom: var(--space-4);
 }
 
 .page-header h1 {
@@ -2198,11 +2197,80 @@ span.row-name::after {
 }
 
 .page-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
   margin-bottom: var(--space-5);
 }
 
 .page-intro .lede {
-  margin-bottom: 0;
+  margin: 0;
+}
+
+/* A page's actions are one group: beside the title, or below it when the row is too short. */
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.page-actions:empty {
+  display: none;
+}
+
+.page-actions > .button {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
+.page-intro:has(> .page-header > .page-actions) {
+  container: page-intro / inline-size;
+}
+
+/* Long labels wrap inside their buttons, unless enlarged text leaves no room for two buttons. */
+@container page-intro (min-width: 18rem) {
+  .page-actions {
+    flex-wrap: nowrap;
+  }
+
+  .page-actions > .button-primary {
+    flex-shrink: 0;
+  }
+}
+
+/* The space and role, which a phone's top bar does not spell out. */
+.page-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.page-context > dd {
+  min-width: 0;
+  margin: 0;
+}
+
+.page-context p {
+  margin: 0;
+}
+
+.page-context > dd ~ dd::before {
+  margin-inline: 0.4em;
+  content: "\b7" / "";
+}
+
+@media (min-width: 760px) {
+  .page-context:not(.page-context-keep) {
+    display: none;
+  }
 }
 
 .page-skeleton {
@@ -3502,16 +3570,17 @@ input[aria-invalid="true"] {
 }
 
 /* Booking activity */
-.analytics-page .language-picker {
+.analytics-filters .language-picker {
+  display: grid;
+  gap: var(--space-1);
   min-width: 0;
-  max-width: 100%;
-  flex-wrap: wrap;
   white-space: normal;
 }
 
-.analytics-page .language-picker select {
+.analytics-filters .language-picker select {
+  width: 100%;
   min-width: 0;
-  max-width: 100%;
+  font-weight: 400;
 }
 
 .analytics-filters {

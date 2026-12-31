@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import { api } from '../../api/client.ts'
 import { ConfirmAction } from '../../components/ConfirmAction.tsx'
+import { EmptyState } from '../../components/EmptyState.tsx'
 import { Field } from '../../components/forms.tsx'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { MessageKey } from '../../i18n/translate.ts'
@@ -94,7 +95,7 @@ export function SsoProviderSetup({
       )}
       {editing && <ProviderForm {...props} {...editing} onClose={() => setEditor(null)} />}
       {visibleProviders.length === 0 && !editing && (
-        <p className="empty">{t('No identity providers yet.')}</p>
+        <EmptyState title={t('No identity providers yet.')} />
       )}
       {visibleProviders.map((provider) => {
         const protocol = provider.protocol === 'saml' ? 'saml' : 'oidc'

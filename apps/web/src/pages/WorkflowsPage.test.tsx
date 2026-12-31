@@ -332,7 +332,7 @@ describe('Workflow lifecycle', () => {
     const links = `<a class="button button-small" aria-label="Run history for ${name}" href="${workflowRunHistoryPath(id)}" data-discover="true">Run history</a><a class="button button-small" aria-label="Edit ${name}" href="${workflowEditPath(id)}" data-discover="true">Edit</a>`
     const buttons = `<button id="${rowName.id}-enable" class="button button-small" type="button" aria-label="Enable ${name}">Enable</button><button id="${rowName.id}-delete" class="button button-small button-quiet-danger" type="button" aria-label="Delete ${name}">Delete</button>`
     expect(screen.getByRole('main').innerHTML).toBe(
-      `${heading}${newLink}${endHeading}${rowStart}${links}${buttons}</div></li></ul>`,
+      `${heading}<div class="page-actions">${newLink}</div>${endHeading}${rowStart}${links}${buttons}</div></li></ul>`,
     )
   })
 

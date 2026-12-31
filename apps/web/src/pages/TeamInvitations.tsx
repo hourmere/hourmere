@@ -7,6 +7,7 @@ import {
   isOrganizationContextChanged,
   RequestError,
 } from '../api/errors.ts'
+import { EmptyState } from '../components/EmptyState.tsx'
 import { OrganizationContextConflict } from '../components/OrganizationContextConflict.tsx'
 import { EntitlementHint } from '../EntitlementHint.tsx'
 import { useI18n } from '../i18n/runtime.tsx'
@@ -335,9 +336,7 @@ export function PendingInvitations({
       {state?.status === 'ready' && (
         <>
           {state.data.data.length === 0 && (
-            <div className="empty">
-              <p>{t('No pending invitations on this page.')}</p>
-            </div>
+            <EmptyState title={t('No pending invitations on this page.')} />
           )}
           <ul
             className="row-list"

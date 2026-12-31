@@ -73,9 +73,7 @@ function AnalyticsContent() {
       <PageHeader
         title={t('Booking activity')}
         lede={t('Counted by the day each action happened, not by the meeting date.')}
-      >
-        <LanguageSwitcher documentLanguage={false} />
-      </PageHeader>
+      />
       {profile.status === 'loading' && <PageSkeleton label="Loading reporting preferences…" />}
       {profile.status === 'error' && (
         <div className="alert alert-error" role="alert">
@@ -158,15 +156,18 @@ function ActivityForm({ timeZone }: { timeZone: string }) {
         <p id={datesHint} className="hint">
           {t('Both dates are included, up to 90 local days.')}
         </p>
-        <Field id="timeZone" label={t('Reporting time zone')} error={errors.timeZone}>
-          {(control) => (
-            <TimeZonePicker
-              control={control}
-              value={draft.timeZone}
-              onChange={(value) => set('timeZone', value)}
-            />
-          )}
-        </Field>
+        <div className="analytics-date-range">
+          <Field id="timeZone" label={t('Reporting time zone')} error={errors.timeZone}>
+            {(control) => (
+              <TimeZonePicker
+                control={control}
+                value={draft.timeZone}
+                onChange={(value) => set('timeZone', value)}
+              />
+            )}
+          </Field>
+          <LanguageSwitcher documentLanguage={false} />
+        </div>
         <button type="submit" className="button button-primary">
           {t('Update report')}
         </button>

@@ -192,15 +192,7 @@ export function ConferencesPage() {
     ).format(new Date(value))
   const connectActions =
     state.status === 'ready' && state.data.zoomEnabled ? (
-      <div className="form-actions">
-        <button
-          type="button"
-          className="button button-primary"
-          disabled={pending !== null || state.data.data.length >= state.data.maximumConnections}
-          onClick={() => void connect()}
-        >
-          {t(pending === 'connect' ? 'Connecting to Zoom…' : 'Connect Zoom')}
-        </button>
+      <>
         {state.data.zoomMeetingsEnabled && (
           <button
             type="button"
@@ -211,14 +203,25 @@ export function ConferencesPage() {
             {t(pending === 'meetings' ? 'Connecting to Zoom…' : 'Authorize Zoom meetings')}
           </button>
         )}
-      </div>
+        <button
+          type="button"
+          className="button button-primary"
+          disabled={pending !== null || state.data.data.length >= state.data.maximumConnections}
+          onClick={() => void connect()}
+        >
+          {t(pending === 'connect' ? 'Connecting to Zoom…' : 'Connect Zoom')}
+        </button>
+      </>
     ) : undefined
   return (
     <>
       <PageHeader
         title={t('Conference accounts')}
         lede={t('Connect your Zoom account to create meetings automatically when people book.')}
-      />
+      >
+        {/* Without an account the empty list offers them instead. */}
+        {state.status === 'ready' && state.data.data.length > 0 && connectActions}
+      </PageHeader>
       <EntitlementHint keys={['meetings.zoom']} />
       {state.status === 'ready' && state.data.zoomEnabled && (
         <p className="muted">
@@ -256,7 +259,6 @@ export function ConferencesPage() {
               <SetupGuideLink page="zoom-connections#configure-an-optional-confidential-client" />
             </p>
           )}
-          {state.data.data.length > 0 && connectActions}
           {state.data.zoomEnabled && !state.data.zoomMeetingsEnabled && (
             <p className="muted">
               {t(

@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback } from 'react'
+import { type ReactNode, useCallback, useLayoutEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
 import { EmptyState } from '../../components/EmptyState.tsx'
@@ -25,18 +25,28 @@ export function RoutingFormsPage() {
     permissions.status === 'ready' &&
     permissions.allows(routingFormPermissions.create) &&
     !permissions.allows(routingFormPermissions.read)
+  const [listed, setListed] = useState(false)
+  const canCreate =
+    createOnly ||
+    (listed &&
+      (permissions.status === 'fixed' || permissions.allows(routingFormPermissions.create)))
   usePageTitle('Routing forms')
   return (
     <>
-      <PageHeader title={t('Routing forms')} />
+      <PageHeader title={t('Routing forms')}>
+        {canCreate && (
+          <Link to={PATHS.newRoutingForm} className="button button-primary">
+            {t('New routing form')}
+          </Link>
+        )}
+      </PageHeader>
       <EntitlementHint keys={['routing.forms', 'routing.unarchived', 'routing.total']} />
-      {createOnly ? (
-        <NewRoutingFormLink />
-      ) : (
+      {!createOnly && (
         <RoutingAccess operation={routingFormPermissions.read} list>
           <RoutingFormList
             key={`${me.user.id}:${me.organization.id}`}
             organizationId={me.organization.id}
+            onListed={setListed}
           />
         </RoutingAccess>
       )}
@@ -196,25 +206,25 @@ function loadResult<T>(request: Promise<T>) {
   )
 }
 
-function NewRoutingFormLink() {
+function RoutingFormList({
+  organizationId,
+  onListed,
+}: {
+  organizationId: string
+  /** Whether the list is on the page; a refused or failed read offers no new form either. */
+  onListed: (listed: boolean) => void
+}) {
   const { t } = useI18n()
-  return (
-    <div className="form-actions">
-      <Link to={PATHS.newRoutingForm} className="button button-primary">
-        {t('New routing form')}
-      </Link>
-    </div>
-  )
-}
-
-function RoutingFormList({ organizationId }: { organizationId: string }) {
-  const { t } = useI18n()
-  const permissions = useTeamPagePermissions()
   const load = useCallback(
     (signal: AbortSignal) => loadResult(listRoutingForms(organizationId, signal)),
     [organizationId],
   )
   const [state, retry] = useLoad(load)
+  const listed = state.status === 'ready' && !('error' in state.data)
+  useLayoutEffect(() => {
+    onListed(listed)
+    return () => onListed(false)
+  }, [listed, onListed])
   if (state.status === 'loading') return <Loading list />
   if (state.status === 'error') return <LoadError list retry={retry} />
   if ('error' in state.data) return <LoadFailure list error={state.data.error} retry={retry} />
@@ -222,9 +232,6 @@ function RoutingFormList({ organizationId }: { organizationId: string }) {
   const { data } = state.data.value
   return (
     <>
-      {(permissions.status === 'fixed' || permissions.allows(routingFormPermissions.create)) && (
-        <NewRoutingFormLink />
-      )}
       {data.length ? (
         <ul
           className="row-list"
