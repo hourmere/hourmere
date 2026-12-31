@@ -25,7 +25,7 @@ const devPinsOnly =
   isDeepStrictEqual(manifest.overrides, {
     '@n8n/node-cli': { rimraf: '6.1.5' },
     axios: '1.22.0',
-    'minimatch@^10': '11.0.13',
+    'minimatch@^10': '11.0.27',
     'semver@^7': '7.8.6',
   })
 
