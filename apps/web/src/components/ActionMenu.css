@@ -1,0 +1,64 @@
+.action-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+/* Center the dots, which sit on the baseline, with the icons beside them. */
+.action-menu-trigger > span {
+  font-size: var(--text-lg);
+  transform: translateY(-0.25em);
+}
+
+.action-menu-panel {
+  display: grid;
+  position: absolute;
+  right: 0;
+  /* The placement check reads this resolved inset, including the device safe area. */
+  scroll-margin-bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
+  z-index: 20;
+  width: max-content;
+  max-width: min(20rem, calc(100vw - 3rem));
+  padding: var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.action-menu-panel > :is(a, button) {
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+/* No display here: `row-narrow` hides an item that a wide row already shows. */
+.action-menu-panel > a {
+  align-content: center;
+}
+
+.action-menu-panel > .action-menu-danger {
+  color: var(--error-text);
+}
+
+.action-menu-panel > button:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+@media (hover: hover) {
+  .action-menu-panel > :is(a, button:not(:disabled)):hover {
+    background: var(--control);
+  }
+}
+
+.action-menu-panel > :is(a, button):focus-visible {
+  outline: 3px solid var(--focus);
+}

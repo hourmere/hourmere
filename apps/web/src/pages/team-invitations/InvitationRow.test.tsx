@@ -9,7 +9,7 @@ import * as auth from '../../api/auth.ts'
 import type { Schemas } from '../../api/client.ts'
 import * as client from '../../api/client.ts'
 import * as errors from '../../api/errors.ts'
-import * as breakable from '../../components/BreakableText.tsx'
+import * as actionMenu from '../../components/ActionMenu.tsx'
 import * as conflict from '../../components/OrganizationContextConflict.tsx'
 import * as entitlementHint from '../../EntitlementHint.tsx'
 import * as format from '../../format.ts'
@@ -19,9 +19,10 @@ import { chooseLanguage } from '../../i18n/store.ts'
 import * as translate from '../../i18n/translate.ts'
 import { compileSourceCopy } from '../../test/compile-source-copy.ts'
 import { fakeApi, json, later } from '../../test/fake-api.tsx'
+import { chooseRowAction, openRowMenu, rowActions, rowMenuTrigger } from '../../test/row-menu.ts'
 import * as unsavedChanges from '../../unsaved-changes.tsx'
 import { UnsavedChangesProvider } from '../../unsaved-changes.tsx'
-import { TeamInvitations } from '../TeamInvitations.tsx'
+import { PendingInvitations } from '../TeamInvitations.tsx'
 import { InvitationRow } from './InvitationRow.tsx'
 
 const ORGANIZATION_ID = '00000000-0000-7000-8000-000000000010'
@@ -100,12 +101,9 @@ describe('invitation recovery', () => {
         true,
       )
       expect(screen.getByText(cooldown, { exact: false })).toBeDefined()
-      expect(screen.getByRole('button', { name: cancel })).toBeDefined()
-      await userEvent.click(
-        screen.getByRole('button', {
-          name: language === 'en' ? 'Check invitation status' : '检查邀请状态',
-        }),
-      )
+      const check = language === 'en' ? 'Check invitation status' : '检查邀请状态'
+      expect(await rowActions()).toEqual([resend, check, cancel])
+      await chooseRowAction(check)
       await waitFor(() =>
         expect((screen.getByRole('button', { name: resend }) as HTMLButtonElement).disabled).toBe(
           false,
@@ -154,8 +152,7 @@ describe('invitation recovery', () => {
     const api = fakeApi({ [CANCEL]: () => cancel.response, [READ]: () => json(200, joined) })
     display()
     const user = userEvent.setup()
-    const start = screen.getByRole('button', { name: 'Cancel invitation' })
-    await user.click(start)
+    await chooseRowAction('Cancel invitation')
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Keep invitation' }))
     expect(
       screen.getByText(
@@ -163,7 +160,9 @@ describe('invitation recovery', () => {
       ),
     ).toBeDefined()
     await user.keyboard('{Escape}')
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel invitation' }))
+    expect(document.activeElement).toBe(rowMenuTrigger())
+    await user.keyboard('{ArrowUp}')
+    expect(document.activeElement?.textContent).toBe('Cancel invitation')
     await user.keyboard('{Enter}')
     await user.tab({ shift: true })
     expect(document.activeElement).toBe(
@@ -177,7 +176,7 @@ describe('invitation recovery', () => {
     await screen.findByText('Joined')
     const notice = screen.getByText('The recipient has joined. Their membership was not changed.')
     expect(document.activeElement).toBe(notice.parentElement)
-    expect(screen.queryByRole('button', { name: 'Cancel invitation' })).toBeNull()
+    expect(await rowActions()).toEqual(['Check invitation status'])
     expect(api.to(CANCEL)[0]?.body).toEqual({})
     expect(api.to(CANCEL)[0]?.headers.get('X-Expected-Organization-Id')).toBe(ORGANIZATION_ID)
     expect(api.to(READ)).toHaveLength(1)
@@ -197,7 +196,7 @@ describe('invitation recovery', () => {
       resendDeniedReason: 'INVITATION_DELIVERY_BUSY',
       delivery: { ...INVITATION.delivery, state: 'sending' },
     })
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel invitation' }))
+    await chooseRowAction('Cancel invitation')
     await userEvent.click(screen.getByRole('button', { name: 'Confirm cancellation' }))
     await screen.findByText('Cancelled')
     expect(screen.getByText('Submitting to the mail server')).toBeDefined()
@@ -247,7 +246,7 @@ describe('invitation recovery', () => {
           : json(200, { ...INVITATION, status: 'canceled', resendAllowed: false }),
     })
     display()
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel invitation' }))
+    await chooseRowAction('Cancel invitation')
     await userEvent.click(screen.getByRole('button', { name: 'Confirm cancellation' }))
     await screen.findByText(
       'Could not confirm the invitation status. Check its status before trying another action.',
@@ -258,7 +257,7 @@ describe('invitation recovery', () => {
     expect(
       (screen.getByRole('button', { name: 'Confirm cancellation' }) as HTMLButtonElement).disabled,
     ).toBe(true)
-    await userEvent.click(screen.getByRole('button', { name: 'Check invitation status' }))
+    await chooseRowAction('Check invitation status')
     await screen.findByText('Cancelled')
     expect(api.to(CANCEL)).toHaveLength(1)
   })
@@ -282,26 +281,21 @@ describe('invitation recovery', () => {
     render(
       <InterfaceScope surface="admin">
         <UnsavedChangesProvider>
-          <TeamInvitations organizationId={ORGANIZATION_ID} />
+          <PendingInvitations organizationId={ORGANIZATION_ID} existingInvitation={null} />
         </UnsavedChangesProvider>
       </InterfaceScope>,
     )
     await screen.findByText('Waiting to send')
-    await userEvent.click(screen.getByRole('button', { name: 'Check invitation status' }))
+    await chooseRowAction('Check invitation status')
     await screen.findByText('Accepted by the mail server')
-    await waitFor(() =>
-      expect(
-        (screen.getByRole('button', { name: 'Check invitation status' }) as HTMLButtonElement)
-          .disabled,
-      ).toBe(false),
-    )
-    await userEvent.click(screen.getByRole('button', { name: 'Check invitation status' }))
+    await waitFor(() => expect(rowMenuTrigger().disabled).toBe(false))
+    await chooseRowAction('Check invitation status')
     await screen.findByText('Joined')
     expect(
       screen.getByText('The recipient has joined. Their membership was not changed.'),
     ).toBeDefined()
     expect(screen.queryByText('Invitation queued for delivery.')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Cancel invitation' })).toBeNull()
+    expect(await rowActions()).toEqual(['Check invitation status'])
     expect(api.to(READ)).toHaveLength(3)
     expect(api.to(LIST)).toHaveLength(3)
   })
@@ -332,7 +326,7 @@ describe('invitation recovery', () => {
       render(
         <InterfaceScope surface="admin">
           <UnsavedChangesProvider>
-            <TeamInvitations organizationId={ORGANIZATION_ID} />
+            <PendingInvitations organizationId={ORGANIZATION_ID} existingInvitation={null} />
           </UnsavedChangesProvider>
         </InterfaceScope>,
       )
@@ -358,7 +352,7 @@ describe('invitation recovery', () => {
       })
       expect(within(region).getAllByRole('listitem')).toHaveLength(1)
       expect(
-        within(region).getByText(language === 'en' ? 'Pending' : '待接受', { selector: 'dd' }),
+        within(region).getByText(language === 'en' ? 'Pending' : '待接受', { selector: '.badge' }),
       ).toBeDefined()
       expect(api.to(RESEND)[0]?.body).toMatchObject({
         resend: true,
@@ -369,11 +363,7 @@ describe('invitation recovery', () => {
       expect(api.to(RESEND)).toHaveLength(1)
       expect(api.to(READ)).toHaveLength(0)
       expect(api.to(NEW_READ).length).toBeGreaterThanOrEqual(1)
-      await userEvent.click(
-        screen.getByRole('button', {
-          name: language === 'en' ? 'Check invitation status' : '检查邀请状态',
-        }),
-      )
+      await chooseRowAction(language === 'en' ? 'Check invitation status' : '检查邀请状态')
       await waitFor(() => expect(api.to(NEW_READ).length).toBeGreaterThanOrEqual(2))
       expect(api.to(READ)).toHaveLength(0)
     },
@@ -415,7 +405,7 @@ describe('invitation recovery', () => {
     expect(
       (screen.getByRole('button', { name: 'Send a new invitation' }) as HTMLButtonElement).disabled,
     ).toBe(true)
-    await userEvent.click(screen.getByRole('button', { name: 'Check invitation status' }))
+    await chooseRowAction('Check invitation status')
     await screen.findByText('Invitation queued for delivery.')
     expect(api.to(NEW_READ)).toHaveLength(2)
     expect(api.to(READ)).toHaveLength(0)
@@ -446,14 +436,14 @@ describe('invitation recovery', () => {
         await screen.findByText(
           'The invitation was saved, but delivery could not be queued. Retry with the same email address.',
         )
-        expect(screen.getByText('Pending', { selector: 'dd' })).toBeDefined()
+        expect(screen.getByText('Pending', { selector: '.badge' })).toBeDefined()
       } else {
         await screen.findByText('The recipient has joined. Their membership was not changed.')
         expect(screen.queryByRole('alert')).toBeNull()
       }
       expect(api.to(READ)).toHaveLength(0)
       expect(api.to(NEW_READ)).toHaveLength(1)
-      await userEvent.click(screen.getByRole('button', { name: 'Check invitation status' }))
+      await chooseRowAction('Check invitation status')
       await waitFor(() => expect(api.to(NEW_READ)).toHaveLength(2))
       expect(api.to(RESEND)).toHaveLength(1)
       expect(api.to(READ)).toHaveLength(0)
@@ -469,7 +459,7 @@ function sourceCopy(source: string): typeof InvitationRow {
     '../../api/auth.ts': auth,
     '../../api/client.ts': client,
     '../../api/errors.ts': errors,
-    '../../components/BreakableText.tsx': breakable,
+    '../../components/ActionMenu.tsx': actionMenu,
     '../../components/OrganizationContextConflict.tsx': conflict,
     '../../format.ts': format,
     '../../i18n/runtime.tsx': runtime,
@@ -531,7 +521,7 @@ it.each([
       resendAllowed: false,
       resendDeniedReason: 'INVITER_IS_NO_LONGER_A_MEMBER_OF_THE_ORGANIZATION',
     })
-    expect(screen.getByText(label, { selector: 'dd' })).toBeDefined()
+    expect(screen.getByText(label, { selector: '.badge' })).toBeDefined()
     expect(screen.getByText(guidance)).toBeDefined()
     const resend = screen.getByRole<HTMLButtonElement>('button', {
       name: language === 'en' ? 'Resend invitation' : '重新发送邀请',
@@ -539,7 +529,7 @@ it.each([
     expect(resend.disabled).toBe(true)
     await userEvent.click(resend)
     expect(api.to(RESEND)).toHaveLength(0)
-    await userEvent.click(screen.getByRole('button', { name: cancel }))
+    await chooseRowAction(cancel)
     await userEvent.click(screen.getByRole('button', { name: confirm }))
     await waitFor(() => expect(api.to(CANCEL)).toHaveLength(1))
   },
@@ -558,10 +548,10 @@ async function verifyRefreshedVoidNotice(Row: typeof InvitationRow) {
   })
   const view = display(INVITATION, Row)
   try {
-    await userEvent.click(screen.getByRole('button', { name: 'Check invitation status' }))
+    await chooseRowAction('Check invitation status')
     expect((await screen.findByRole('status')).textContent).toBe('Invitation status refreshed.')
     expect(screen.queryByText('Invitation queued for delivery.')).toBeNull()
-    expect(screen.queryByText('No longer valid', { selector: 'dd' })).not.toBeNull()
+    expect(screen.queryByText('No longer valid', { selector: '.badge' })).not.toBeNull()
   } finally {
     view.unmount()
   }
@@ -591,7 +581,7 @@ it('detects removed void-state display and resend controls in production-source 
       Row,
     )
     try {
-      expect(screen.queryByText('No longer valid', { selector: 'dd' })).not.toBeNull()
+      expect(screen.queryByText('No longer valid', { selector: '.badge' })).not.toBeNull()
       expect(
         screen.getByText(
           'The inviter is no longer a team member. Cancel this invitation and send a fresh invitation in your own name.',
@@ -601,7 +591,9 @@ it('detects removed void-state display and resend controls in production-source 
         screen.getByRole<HTMLButtonElement>('button', { name: 'Resend invitation' }).disabled,
       ).toBe(true)
       expect(
-        screen.getByRole<HTMLButtonElement>('button', { name: 'Cancel invitation' }).disabled,
+        (await openRowMenu()).getByRole<HTMLButtonElement>('menuitem', {
+          name: 'Cancel invitation',
+        }).disabled,
       ).toBe(false)
     } finally {
       view.unmount()
@@ -635,7 +627,7 @@ it('detects optimistic row removal in a production-source copy while cancellatio
     })
     const view = display(INVITATION, Row)
     try {
-      await userEvent.click(screen.getByRole('button', { name: 'Cancel invitation' }))
+      await chooseRowAction('Cancel invitation')
       await userEvent.click(screen.getByRole('button', { name: 'Confirm cancellation' }))
       await waitFor(() => expect(api.to(CANCEL)).toHaveLength(1))
       expect(
@@ -649,11 +641,11 @@ it('detects optimistic row removal in a production-source copy while cancellatio
     }
   }
   await assertion(sourceCopy(rowSource))
-  const before = '  return (\n    <li className="invitation-row stack"'
+  const before = '  return (\n    <li className="invitation-row row member-row"'
   expect(rowSource.split(before)).toHaveLength(2)
   const mutant = rowSource.replace(
     before,
-    '  if (busy) return null\n  return (\n    <li className="invitation-row stack"',
+    '  if (busy) return null\n  return (\n    <li className="invitation-row row member-row"',
   )
   await expect(assertion(sourceCopy(mutant))).rejects.toMatchObject({ name: 'AssertionError' })
   await assertion(sourceCopy(rowSource))
@@ -661,7 +653,7 @@ it('detects optimistic row removal in a production-source copy while cancellatio
 
 it('detects losing the replacement row or its feedback in production-source copies', async () => {
   const source = readFileSync('apps/web/src/pages/TeamInvitations.tsx', 'utf8')
-  function managementCopy(code: string): typeof TeamInvitations {
+  function managementCopy(code: string): typeof PendingInvitations {
     return compileSource(
       code,
       {
@@ -676,10 +668,10 @@ it('detects losing the replacement row or its feedback in production-source copi
         '../unsaved-changes.tsx': unsavedChanges,
         './team-invitations/InvitationRow.tsx': { InvitationRow },
       },
-      'TeamInvitations',
+      'PendingInvitations',
     )
   }
-  async function assertion(Management: typeof TeamInvitations) {
+  async function assertion(Management: typeof PendingInvitations) {
     let replaced = false
     const refreshed = later()
     const replacement = {
@@ -712,7 +704,7 @@ it('detects losing the replacement row or its feedback in production-source copi
     const view = render(
       <InterfaceScope surface="admin">
         <UnsavedChangesProvider>
-          <Management organizationId={ORGANIZATION_ID} />
+          <Management organizationId={ORGANIZATION_ID} existingInvitation={null} />
         </UnsavedChangesProvider>
       </InterfaceScope>,
     )
@@ -728,17 +720,24 @@ it('detects losing the replacement row or its feedback in production-source copi
         expect(screen.queryByText('Invitation queued for delivery.')).not.toBeNull(),
       )
       expect(screen.getAllByRole('listitem')).toHaveLength(1)
-      expect(screen.queryByText('Expired', { selector: 'dd' })).toBeNull()
-      expect(screen.getByText('Pending', { selector: 'dd' })).toBeDefined()
+      expect(screen.queryByText('Expired', { selector: '.badge' })).toBeNull()
+      expect(screen.getByText('Pending', { selector: '.badge' })).toBeDefined()
       await refreshed.answer(json(200, { data: [], nextCursor: null }))
       await userEvent.selectOptions(
         screen.getByRole('combobox', { name: 'Filter invitations' }),
         'all',
       )
-      await screen.findByText('Cancelled', { selector: 'dd' })
+      await screen.findByText('Cancelled', { selector: '.badge' })
       expect(screen.getAllByRole('listitem')).toHaveLength(2)
-      expect(screen.getByText('Pending', { selector: 'dd' })).toBeDefined()
-      expect(screen.getAllByRole('button', { name: 'Cancel invitation' })).toHaveLength(1)
+      expect(screen.getByText('Pending', { selector: '.badge' })).toBeDefined()
+      const triggers = screen.getAllByRole('button', { name: /^More actions for / })
+      const cancellable = []
+      for (const trigger of triggers) {
+        await userEvent.click(trigger)
+        cancellable.push(screen.queryByRole('menuitem', { name: 'Cancel invitation' }) !== null)
+        await userEvent.click(trigger)
+      }
+      expect(cancellable.filter(Boolean)).toHaveLength(1)
       expect(
         consoleError.mock.calls.some(([message]) => String(message).includes('same key')),
       ).toBe(false)
@@ -833,7 +832,7 @@ it.each(['expired', 'pending', 'gateway'] as const)(
         expect((screen.getByRole('button', { name: button }) as HTMLButtonElement).disabled).toBe(
           true,
         )
-        await userEvent.click(screen.getByRole('button', { name: 'Check invitation status' }))
+        await chooseRowAction('Check invitation status')
         await waitFor(() => expect(api.to(READ)).toHaveLength(2))
         expect(
           screen.queryByText('Invitation cancelled. Its link can no longer be used.'),

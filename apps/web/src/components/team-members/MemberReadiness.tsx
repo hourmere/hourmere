@@ -30,7 +30,7 @@ const conferenceLabels: Record<MemberHealth['conferenceAccounts'], MessageKey | 
   check_failed: 'Conference account check failed',
 }
 
-function healthNotes(health: MemberHealth): MessageKey[] {
+export function healthNotes(health: MemberHealth): MessageKey[] {
   // Undefined means a state this client does not know, never a passed check.
   const label = <State extends string>(
     labels: Record<State, MessageKey | null>,

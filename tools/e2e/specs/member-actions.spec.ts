@@ -4,6 +4,7 @@ import { scanA11y } from '../a11y.ts'
 import { settleAuditLayout } from '../audit-pages.ts'
 import { expect, fillInvitee, pickSlot, test } from '../fixtures.ts'
 import { measureLayout } from '../layout.ts'
+import { chooseRowAction, rowMenuTrigger } from '../row-menu.ts'
 
 async function auditActions(page: Page) {
   await page.evaluate(settleAuditLayout)
@@ -26,8 +27,8 @@ test('a member can inspect leave blockers and return to the trigger from an old 
   await expect(page).toHaveURL(`${app.url}/app/team/members#team-members`)
   const members = page.getByRole('region', { name: 'Team members', exact: true })
   await expect(members.getByRole('heading', { name: 'Team members', exact: true })).toBeFocused()
-  const leave = page.getByRole('button', { name: 'Leave team', exact: true })
-  await leave.press('Enter')
+  const own = members.getByRole('listitem').filter({ hasText: 'You' })
+  await chooseRowAction(own, 'Leave team')
   const review = page.getByRole('dialog', { name: 'Review leaving this team' })
   const heading = review.getByRole('heading', { level: 2 })
   await expect(heading).toBeFocused()
@@ -42,8 +43,9 @@ test('a member can inspect leave blockers and return to the trigger from an old 
   )
   await review.getByRole('button', { name: 'Cancel', exact: true }).press('Enter')
   await expect(review).toHaveCount(0)
-  await expect(leave).toBeFocused()
-  await expect(page.getByRole('region', { name: 'Invite member' })).toHaveCount(0)
+  await expect(rowMenuTrigger(own)).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Invite member' })).toHaveCount(0)
+  await expect(page.locator('#invite-member')).toHaveCount(0)
 })
 
 for (const language of ['en', 'zh-CN'] as const) {
@@ -75,12 +77,12 @@ for (const language of ['en', 'zh-CN'] as const) {
     const width = testInfo.project.name === 'mobile' ? 320 : 1280
     await page.setViewportSize({ width, height: 1000 })
     await page.goto(`${app.url}/app/team/members`)
-    const remove = page.getByRole('button', {
-      name: /^(Remove member: |移除成员：)Second Required Host$/,
-    })
-    await expect(remove).toBeVisible()
-    await remove.focus()
-    await page.keyboard.press('Enter')
+    const row = page
+      .getByRole('region', { name: /^(Team members|团队成员)$/ })
+      .getByRole('listitem')
+      .filter({ hasText: 'Second Required Host' })
+    const remove = /^(Remove member: |移除成员：)Second Required Host$/
+    await chooseRowAction(row, remove)
     const preview = page.getByRole('dialog', { name: /^(Remove team member|移除团队成员)$/ })
     const heading = preview.getByRole('heading', { level: 2 })
     await expect(heading).toBeFocused()
@@ -92,8 +94,8 @@ for (const language of ['en', 'zh-CN'] as const) {
     await auditActions(page)
     await page.keyboard.press('Escape')
     await expect(preview).toHaveCount(0)
-    await expect(remove).toBeFocused()
-    await page.keyboard.press('Enter')
+    await expect(rowMenuTrigger(row)).toBeFocused()
+    await chooseRowAction(row, remove)
     await expect(preview.getByText(title, { exact: true }).first()).toBeVisible()
     const removed = page.waitForResponse(
       (response) => response.url().endsWith('/removal') && response.request().method() === 'POST',

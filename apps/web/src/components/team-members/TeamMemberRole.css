@@ -1,25 +1,7 @@
 .team-role-limits,
-.team-member-role,
 .team-member-role-review {
   min-width: 0;
   max-width: 100%;
-  overflow-wrap: anywhere;
-}
-
-.team-role-limits p {
-  margin-block: 0.5rem;
-}
-
-.team-member-role {
-  display: inline-block;
-  vertical-align: top;
-  margin-inline-start: 0.5rem;
-  max-width: calc(100% - 0.5rem);
-}
-
-.team-member-role .button {
-  max-width: 100%;
-  white-space: normal;
   overflow-wrap: anywhere;
 }
 

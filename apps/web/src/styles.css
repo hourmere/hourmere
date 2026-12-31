@@ -1856,7 +1856,14 @@ input[readonly] {
  * keeps its last part, so split it like `booking-link-path`. `row-action-slot` keeps a column for
  * a control some rows lack. `row-wide` is dropped from narrow lists, so use it only for something
  * the row offers another way. `row-extra` is hidden there too, but still read aloud; `row-spare`
- * already hides below 640px, for a detail that needs a wide row.
+ * already hides below 640px, for a detail that needs a wide row. `row-narrow` is the opposite of
+ * `row-wide`: the same action inside the row's `ActionMenu`, only where the button is dropped.
+ *
+ * `row-meta-wrap` lets whole details move to a further line instead of shrinking, for rows whose
+ * details must stay readable; a detail longer than the line still ends in an ellipsis. `row-more`
+ * after `row-actions` is a full-width line below the row, for lists and messages.
+ *
+ * A name that opens nothing is a plain element with `row-name`; only links react to a pointer.
  *
  * The name and the path extend their targets over the row's own padding, away from each other.
  * To a finger, the name answers over the whole text side of the row, except where another link or
@@ -2013,18 +2020,18 @@ input[readonly] {
   font-size: var(--text-xs);
 }
 
-:is(.row-name, .row-path a):focus-visible {
+:is(a.row-name, .row-path a):focus-visible {
   text-decoration: underline;
 }
 
 @media (hover: hover) {
-  :is(.row-name, .row-path a):hover {
+  :is(a.row-name, .row-path a):hover {
     text-decoration: underline;
   }
 }
 
 @media (pointer: coarse) {
-  .row-name::after {
+  a.row-name::after {
     position: absolute;
     inset: -9px 0 -9px -20px;
     content: "";
@@ -2101,11 +2108,17 @@ input[readonly] {
     padding-inline: var(--space-4) var(--space-1);
   }
 
-  .row-name::after {
+  a.row-name::after {
     inset-inline-start: calc(-1 * var(--space-4));
   }
 
   .row-wide {
+    display: none;
+  }
+}
+
+@container row-list (min-width: 520px) {
+  .row-narrow {
     display: none;
   }
 }
@@ -2123,6 +2136,41 @@ input[readonly] {
   .row-actions {
     margin-inline-start: auto;
   }
+}
+
+/*
+ * Every detail starts with its separator, and the line begins one separator outside the row, so
+ * that whichever detail starts a line has its separator cut off.
+ */
+.row-meta-wrap {
+  flex-wrap: wrap;
+  margin-inline-start: -1rem;
+  clip-path: inset(0 0 0 1rem);
+}
+
+.row-meta-wrap > * {
+  max-width: 100%;
+}
+
+.row-meta-wrap > :first-child::before {
+  display: inline-block;
+  flex: none;
+  width: 1rem;
+  content: "";
+}
+
+.row:has(> .row-more) {
+  flex-wrap: wrap;
+}
+
+.row-more {
+  flex: 1 0 100%;
+  min-width: 0;
+  padding-inline-end: var(--space-3);
+}
+
+.row-more > .alert {
+  margin-block: var(--space-1);
 }
 /* ===== End of compact list rows ===== */
 
@@ -3687,7 +3735,7 @@ h3:lang(zh) {
 }
 
 /* Invitation recovery controls remain readable on narrow settings pages. */
-.invitation-row .button {
+.invitation-row .row-more .button {
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;

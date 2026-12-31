@@ -16,32 +16,6 @@ import { InvitationRow } from './team-invitations/InvitationRow.tsx'
 
 const PAGE_SIZE = 20
 const EXISTING_INVITATION_PAGE_LIMIT = 5
-/** A remount discards observations and drafts belonging to the previous team. */
-export function TeamInvitations({ organizationId }: { organizationId: string }) {
-  return <InvitationManagement key={organizationId} organizationId={organizationId} />
-}
-
-function InvitationManagement({ organizationId }: { organizationId: string }) {
-  const [revision, setRevision] = useState(0)
-  const [existingInvitation, setExistingInvitation] = useState<QueuedInvitation | null>(null)
-  return (
-    <>
-      <InviteMember
-        organizationId={organizationId}
-        onQueued={(invitation) => {
-          setExistingInvitation(invitation.existing ? invitation : null)
-          setRevision((value) => value + 1)
-        }}
-      />
-      <PendingInvitations
-        key={revision}
-        organizationId={organizationId}
-        existingInvitation={existingInvitation}
-      />
-    </>
-  )
-}
-
 function invitationError(error: unknown): UiText {
   if (!(error instanceof RequestError) || isEntitlementDenied(error)) return errorMessage(error)
   const messages: Record<string, MessageKey> = {
@@ -72,13 +46,25 @@ function invitationError(error: unknown): UiText {
   return key ? msg(key) : errorMessage(error)
 }
 
-function InviteMember({
-  organizationId,
-  onQueued,
-}: {
+type InviteMemberProps = {
   organizationId: string
+  /** A closed form keeps its draft, and leaving the page still asks about it. */
+  hidden?: boolean
+  focusEmail?: boolean
   onQueued: (invitation: QueuedInvitation) => void
-}) {
+}
+
+/** A remount discards the draft belonging to the previous team. */
+export function InviteMember(props: InviteMemberProps) {
+  return <InviteForm key={props.organizationId} {...props} />
+}
+
+function InviteForm({
+  organizationId,
+  hidden = false,
+  focusEmail = false,
+  onQueued,
+}: InviteMemberProps) {
   const { t, ui } = useI18n()
   const id = useId()
   const [email, setEmail] = useState('')
@@ -90,6 +76,9 @@ function InviteMember({
   const input = useRef<HTMLInputElement>(null)
   useUnsavedChanges(email !== '')
   useEffect(() => () => request.current?.abort(), [])
+  useEffect(() => {
+    if (focusEmail) input.current?.focus()
+  }, [focusEmail])
   useEffect(() => {
     if (notice || error) feedback.current?.focus()
   }, [notice, error])
@@ -128,7 +117,7 @@ function InviteMember({
   }
 
   return (
-    <section id="invite-member" className="panel" aria-labelledby={`${id}-heading`}>
+    <section id="invite-member" className="panel" aria-labelledby={`${id}-heading`} hidden={hidden}>
       <h2 id={`${id}-heading`}>{t('Invite member')}</h2>
       <EntitlementHint keys={['team.members', 'team.pendingInvites']} />
       <form className="stack" onSubmit={submit} noValidate aria-label={t('Invite member')}>
@@ -195,7 +184,8 @@ function InviteMember({
 type InvitationPage = { data: Schemas['TeamInvitationSummary'][]; nextCursor: string | null }
 type PageState = { status: 'ready'; data: InvitationPage } | { status: 'error'; error: unknown }
 
-function PendingInvitations({
+/** Remount it after a new invitation: observations belong to one team and one request. */
+export function PendingInvitations({
   organizationId,
   existingInvitation,
 }: {
@@ -282,30 +272,34 @@ function PendingInvitations({
   const state = result?.load === load ? result.state : undefined
   const conflict = state?.status === 'error' && isOrganizationContextChanged(state.error)
   return (
-    <section className="panel" aria-labelledby="pending-invitations-heading">
-      <h2 id="pending-invitations-heading">{t('Pending invitations')}</h2>
-      <p className="hint">
-        {t(
-          'Pending invitations don’t count as members. No email? Ask them to check their spam folder, or resend it.',
-        )}
-      </p>
-      <div className="field">
-        <label htmlFor={filterId}>{t('Filter invitations')}</label>
-        <select
-          id={filterId}
-          value={filter}
-          onChange={(event) => {
-            observed.current.clear()
-            seekExistingInvitation.current = false
-            setExistingInvitationMissing(false)
-            setCursors([undefined])
-            setFilter(event.target.value as typeof filter)
-          }}
-        >
-          <option value="pending">{t('Pending')}</option>
-          <option value="expired">{t('Expired')}</option>
-          <option value="all">{t('All statuses')}</option>
-        </select>
+    <section className="pending-invitations" aria-labelledby="pending-invitations-heading">
+      <div className="pending-invitations-header">
+        <div>
+          <h2 id="pending-invitations-heading">{t('Pending invitations')}</h2>
+          <p className="hint">
+            {t(
+              'Pending invitations don’t count as members. No email? Ask them to check their spam folder, or resend it.',
+            )}
+          </p>
+        </div>
+        <div className="field">
+          <label htmlFor={filterId}>{t('Filter invitations')}</label>
+          <select
+            id={filterId}
+            value={filter}
+            onChange={(event) => {
+              observed.current.clear()
+              seekExistingInvitation.current = false
+              setExistingInvitationMissing(false)
+              setCursors([undefined])
+              setFilter(event.target.value as typeof filter)
+            }}
+          >
+            <option value="pending">{t('Pending')}</option>
+            <option value="expired">{t('Expired')}</option>
+            <option value="all">{t('All statuses')}</option>
+          </select>
+        </div>
       </div>
       {existingInvitationMissing && (
         <p role="status">{t('The invitation changed. Reload before trying again.')}</p>
@@ -340,8 +334,18 @@ function PendingInvitations({
         ))}
       {state?.status === 'ready' && (
         <>
-          {state.data.data.length === 0 && <p>{t('No pending invitations on this page.')}</p>}
-          <ul className="stack">
+          {state.data.data.length === 0 && (
+            <div className="empty">
+              <p>{t('No pending invitations on this page.')}</p>
+            </div>
+          )}
+          <ul
+            className="row-list"
+            // biome-ignore lint/a11y/noRedundantRoles: Safari drops list semantics without markers.
+            role="list"
+            aria-labelledby="pending-invitations-heading"
+            hidden={state.data.data.length === 0}
+          >
             {state.data.data.map((invitation) => (
               <InvitationRow
                 key={rowKeys.current.get(invitation.id) ?? invitation.id}

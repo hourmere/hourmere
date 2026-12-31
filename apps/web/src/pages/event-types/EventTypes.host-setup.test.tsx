@@ -16,6 +16,7 @@ import {
   signedInAs,
 } from '../../test/fake-api.tsx'
 import { EVENT_TYPE_ID, eventType, schedule } from '../../test/fixtures.ts'
+import { openRowMenu } from '../../test/row-menu.ts'
 import { UnsavedChangesProvider } from '../../unsaved-changes.tsx'
 import { TeamMembers } from '../TeamMembers.tsx'
 import { emptyDraft } from './event-type-form.ts'
@@ -469,9 +470,14 @@ describe('team host setup navigation', () => {
       )
       await screen.findByText('Grace')
       await waitFor(() => expect(screen.queryByText('Checking member configuration…')).toBeNull())
-      const link = screen.queryByRole('link', { name: 'View hosted team events' })
-      if (role === 'member') expect(link).toBeNull()
-      else expect(link?.getAttribute('href')).toBe(`/app/event-types?hostUserId=${PEER_ID}`)
+      if (role === 'member')
+        expect(screen.queryByRole('button', { name: /^More actions for / })).toBeNull()
+      else {
+        const link = (await openRowMenu('Grace')).getByRole('menuitem', {
+          name: 'View hosted team events',
+        })
+        expect(link.getAttribute('href')).toBe(`/app/event-types?hostUserId=${PEER_ID}`)
+      }
     },
   )
 })

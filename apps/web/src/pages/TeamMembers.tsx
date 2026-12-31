@@ -1,47 +1,30 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
-import { type ListedOrganizationMember, listOrganizationMembers } from '../api/auth.ts'
-import type { CustomTeamRole } from '../api/custom-roles.ts'
+import {
+  type ListedOrganizationMember,
+  listOrganizationMembers,
+  type QueuedInvitation,
+} from '../api/auth.ts'
 import { errorMessage, isOrganizationContextChanged, RequestError } from '../api/errors.ts'
-import { BreakableText } from '../components/BreakableText.tsx'
 import {
   DepartureHandoffRunForBooking,
   handoffBookingParam,
 } from '../components/team-members/DepartureHandoffRun.tsx'
-import { MemberReadiness } from '../components/team-members/MemberReadiness.tsx'
-import {
-  type ManagedMembership,
-  useMemberReadiness,
-} from '../components/team-members/member-readiness.ts'
-import {
-  RemoveMemberButton,
-  TeamMemberActions,
-} from '../components/team-members/TeamMemberActions.tsx'
-import {
-  RoleManagementNotice,
-  TeamMemberRoleButton,
-} from '../components/team-members/TeamMemberRole.tsx'
+import { type CustomRoleAssignments, MemberRow } from '../components/team-members/MemberRow.tsx'
+import { useMemberReadiness } from '../components/team-members/member-readiness.ts'
+import { TeamMemberActions, useLeaveTeam } from '../components/team-members/TeamMemberActions.tsx'
+import { RoleManagementNotice } from '../components/team-members/TeamMemberRole.tsx'
 import {
   TeamOwnershipTransfer,
   useTeamOwnershipTransfer,
 } from '../components/team-members/TeamOwnershipTransfer.tsx'
-import { UserContentMessage } from '../components/UserContent.tsx'
 import { EntitlementHint } from '../EntitlementHint.tsx'
 import { useI18n } from '../i18n/runtime.tsx'
 import type { MessageKey, UiText } from '../i18n/translate.ts'
 import { PATHS } from '../paths.ts'
-import { CustomRoleAssignmentButton } from './custom-roles/CustomRoleAssignment.tsx'
-import type { RoleProofContext } from './custom-roles/role-write.tsx'
-import { SsoRecoveryNomination } from './sso/SsoRecoveryEnrollment.tsx'
-import { TeamInvitations } from './TeamInvitations.tsx'
+import { InviteMember, PendingInvitations } from './TeamInvitations.tsx'
 
 const PAGE_SIZE = 20
-
-const membershipBlockers: Record<ManagedMembership['blockers'][number], MessageKey> = {
-  scim_suspension: 'Your identity provider suspended this membership.',
-  local_suspension: 'A team administrator suspended this membership.',
-  local_removal: 'A previous team removal is blocking readmission.',
-}
 
 type PageState<T> =
   | { status: 'loading' | 'denied' }
@@ -134,11 +117,7 @@ export function TeamMembers({
   onLeft?: () => void
   onReload?: () => void
   canNominateRecoveryOwner?: boolean
-  customRoleAssignments?: {
-    roles: CustomTeamRole[]
-    context: RoleProofContext
-    reload: () => void
-  } | null
+  customRoleAssignments?: CustomRoleAssignments | null
   ownershipTransferEnabled?: boolean
   stepUpProviders?: { id: string; displayName: string }[]
   onTransferRolesChanged?: () => void
@@ -164,7 +143,22 @@ export function TeamMembers({
   const [roleReviewOpen, setRoleReviewOpen] = useState(false)
   const [customRoleReviewOpen, setCustomRoleReviewOpen] = useState(false)
   const [nomineeId, setNomineeId] = useState<string | null>(null)
-  const removalOpener = useRef<HTMLButtonElement | null>(null)
+  const reviewOpener = useRef<HTMLElement | null>(null)
+  const leave = useLeaveTeam(organizationId)
+  // A link to the form opens it; the settings page then moves the focus to its heading.
+  const [invite, setInvite] = useState<'closed' | 'linked' | 'open'>(
+    hash === '#invite-member' ? 'linked' : 'closed',
+  )
+  // biome-ignore lint/correctness/useExhaustiveDependencies: repeat navigation to the same anchor opens it again
+  useEffect(() => {
+    if (hash === '#invite-member') setInvite('linked')
+  }, [hash, key])
+  const [invited, setInvited] = useState<{
+    organizationId: string
+    revision: number
+    existing: QueuedInvitation | null
+  }>()
+  const latestInvite = invited?.organizationId === organizationId ? invited : undefined
   const nominationOpener = useRef<HTMLButtonElement | null>(null)
   const nominating = canNominateRecoveryOwner && nomineeId !== null
   useEffect(() => {
@@ -216,26 +210,54 @@ export function TeamMembers({
           member.role.split(',').some((value) => value.trim() === 'owner'),
         )
       : undefined
-  const labels: Record<string, string> = {
-    owner: t('Owner'),
-    admin: t('Admin'),
-    member: t('Member'),
-  }
+  const ownRowShown =
+    state.status === 'loading' ||
+    (state.status === 'ready' && state.data.members.some(({ userId }) => userId === currentUserId))
 
   return (
     <>
-      <section
-        id="team-members"
-        className="panel"
-        aria-labelledby="team-members-heading"
-        ref={section}
-      >
-        <h1 id="team-members-heading" ref={heading} tabIndex={-1}>
-          {t('Team members')}
-        </h1>
-        {roleSummary}
+      <section id="team-members" aria-labelledby="team-members-heading" ref={section}>
+        <div className="page-intro">
+          <div className="page-header">
+            <h1 id="team-members-heading" ref={heading} tabIndex={-1}>
+              {t('Team members')}
+            </h1>
+            {canManage && (
+              <button
+                type="button"
+                className={`button${invite === 'closed' ? ' button-primary' : ''}`}
+                aria-expanded={invite !== 'closed'}
+                aria-controls="invite-member"
+                onClick={() => setInvite((value) => (value === 'closed' ? 'open' : 'closed'))}
+              >
+                {t('Invite member')}
+              </button>
+            )}
+          </div>
+          <div className="member-summary">
+            {roleSummary}
+            {state.status === 'ready' && (
+              <p role="status">{t('{0} joined members', { '0': state.data.total })}</p>
+            )}
+            <RoleManagementNotice ownershipTransferEnabled={ownershipTransferEnabled} />
+            {canManage && <Link to={PATHS.eventTypes}>{t('Manage team events')}</Link>}
+          </div>
+        </div>
         <EntitlementHint keys={['team.members']} />
-        <RoleManagementNotice ownershipTransferEnabled={ownershipTransferEnabled} />
+        {canManage && (
+          <InviteMember
+            organizationId={organizationId}
+            hidden={invite === 'closed'}
+            focusEmail={invite === 'open'}
+            onQueued={(invitation) =>
+              setInvited({
+                organizationId,
+                revision: (latestInvite?.revision ?? 0) + 1,
+                existing: invitation.existing ? invitation : null,
+              })
+            }
+          />
+        )}
         {ownershipTransferEnabled && (
           <TeamOwnershipTransfer
             organizationId={organizationId}
@@ -244,13 +266,6 @@ export function TeamMembers({
             transfer={transfer}
             onReload={onReload}
           />
-        )}
-        {canManage && (
-          <p>
-            <Link className="button" to={PATHS.eventTypes}>
-              {t('Manage team events')}
-            </Link>
-          </p>
         )}
         {canManage && currentUserId && handoffBooking && !selectedMember && (
           <DepartureHandoffRunForBooking
@@ -289,7 +304,11 @@ export function TeamMembers({
                       ['check_failed', 'not_checked'].includes(value),
                     ),
                   ) && (
-                    <button type="button" className="button button-small" onClick={retryReadiness}>
+                    <button
+                      type="button"
+                      className="button button-small member-checks"
+                      onClick={retryReadiness}
+                    >
                       {t('Retry checks')}
                     </button>
                   )}
@@ -307,82 +326,90 @@ export function TeamMembers({
                 )}
               </>
             )}
-            <p role="status">{t('{0} joined members', { '0': state.data.total })}</p>
-            {state.data.members.length === 0 && <p>{t('No team members found.')}</p>}
-            <ul className="stack">
-              {state.data.members.map((member) => {
-                const own = member.userId === currentUserId
-                const memberName = member.user.name.trim()
-                const memberRoles = member.role.split(',').map((value) => value.trim())
-                const showTransferNote = !ownershipTransferEnabled && member.id === firstOwner?.id
-                const managedMembership =
-                  (own || canManage) && readiness.status === 'ready'
-                    ? readiness.managedMemberships.get(member.id)
-                    : undefined
-                const blockers =
-                  managedMembership?.blockers.filter((blocker) =>
-                    Object.hasOwn(membershipBlockers, blocker),
-                  ) ?? []
-                return (
-                  <li key={member.id}>
-                    <div>
-                      <span
-                        className="user-content"
-                        dir="auto"
-                        data-l10n-value={memberName ? 'name' : undefined}
-                      >
-                        <BreakableText>{memberName || t('Unnamed team member')}</BreakableText>
-                      </span>
-                      {own && (
-                        <>
-                          {' · '}
-                          <span className="badge">{t('You')}</span>
-                        </>
-                      )}
-                      {' · '}
-                      <span className="user-content">
-                        <BreakableText>
-                          {member.role
-                            .split(',')
-                            .map((value) => {
-                              const role = value.trim()
-                              return Object.hasOwn(labels, role) ? labels[role] : role
-                            })
-                            .join(', ')}
-                        </BreakableText>
-                      </span>
-                      {managedMembership && (
-                        <>
-                          {' · '}
-                          <span className="badge">{t('Managed by your identity provider')}</span>
-                        </>
-                      )}
-                    </div>
-                    {canManage && member.user.email && (
-                      <div className="hint user-content" dir="ltr" data-l10n-value="identifier">
-                        <BreakableText>{member.user.email}</BreakableText>
-                      </div>
-                    )}
-                    {showTransferNote && (
-                      <p className="hint">{t('Ownership transfer is not available yet.')}</p>
-                    )}
-                    {blockers.length > 0 && (
-                      <ul className="hint">
-                        {blockers.map((blocker) => (
-                          <li key={blocker}>{t(membershipBlockers[blocker])}</li>
-                        ))}
-                      </ul>
-                    )}
-                    <TeamMemberRoleButton
-                      key={`${organizationId}:${member.id}:${role}:${currentUserId}`}
+            {state.data.members.length === 0 ? (
+              <p>{t('No team members found.')}</p>
+            ) : (
+              <ul
+                className="row-list"
+                // biome-ignore lint/a11y/noRedundantRoles: Safari drops list semantics without markers.
+                role="list"
+                aria-labelledby="team-members-heading"
+              >
+                {state.data.members.map((member) => {
+                  const own = member.userId === currentUserId
+                  const memberRoles = member.role.split(',').map((value) => value.trim())
+                  const health =
+                    readiness.status === 'ready' ? readiness.data.get(member.id) : undefined
+                  const managedMembership =
+                    (own || canManage) && readiness.status === 'ready'
+                      ? readiness.managedMemberships.get(member.id)
+                      : undefined
+                  const reviewing = reviewingMember || reviewingTransfer
+                  return (
+                    <MemberRow
+                      key={`${organizationId}:${member.id}:${member.userId}:${role}:${currentUserId}`}
                       organizationId={organizationId}
                       member={member}
                       role={role}
                       currentUserId={currentUserId}
-                      disabled={reviewingMember || reviewingTransfer}
-                      scimSuspended={blockers.includes('scim_suspension')}
-                      onReviewChange={setRoleReviewOpen}
-                      onChanged={(updated) =>
+                      canManage={canManage}
+                      readiness={{ status: readiness.status, ...(health && { health }) }}
+                      managedMembership={managedMembership}
+                      transferNote={!ownershipTransferEnabled && member.id === firstOwner?.id}
+                      disabled={reviewing}
+                      customRoleAssignments={customRoleAssignments ?? null}
+                      remove={{
+                        disabled: reviewing,
+                        onSelect: (trigger) => {
+                          reviewOpener.current = trigger
+                          setSelectedMember(member)
+                        },
+                      }}
+                      leave={
+                        own && !leave.left
+                          ? {
+                              disabled:
+                                reviewOpen ||
+                                selectedMember !== null ||
+                                roleReviewOpen ||
+                                reviewingTransfer,
+                              onSelect: (trigger) => {
+                                reviewOpener.current = trigger
+                                leave.start()
+                              },
+                            }
+                          : null
+                      }
+                      offerOwnership={
+                        canOfferTransfer &&
+                        currentUserId &&
+                        !own &&
+                        member.organizationId === organizationId &&
+                        !memberRoles.includes('owner') &&
+                        memberRoles.some((value) => value === 'admin' || value === 'member') &&
+                        !managedMembership
+                          ? {
+                              disabled: reviewingMember || transfer.proof !== null || transfer.busy,
+                              onSelect: (trigger) => {
+                                if (trigger) transfer.select(member, trigger)
+                              },
+                            }
+                          : null
+                      }
+                      nominate={
+                        canNominateRecoveryOwner && memberRoles.includes('owner')
+                          ? {
+                              disabled: reviewing,
+                              onSelect: (trigger) => {
+                                nominationOpener.current = trigger
+                                setNomineeId(member.userId)
+                              },
+                            }
+                          : null
+                      }
+                      nominating={nominating && nomineeId === member.userId}
+                      onNominationClose={() => setNomineeId(null)}
+                      onRoleChanged={(updated) =>
                         update((data) => ({
                           ...data,
                           members: data.members.map((item) =>
@@ -390,100 +417,14 @@ export function TeamMembers({
                           ),
                         }))
                       }
+                      onRoleReviewChange={setRoleReviewOpen}
+                      onCustomRoleReviewChange={setCustomRoleReviewOpen}
                       onReload={onReload}
                     />
-                    {role?.trim() === 'owner' &&
-                      customRoleAssignments &&
-                      !own &&
-                      member.role.trim() === 'member' &&
-                      blockers.length === 0 && (
-                        <CustomRoleAssignmentButton
-                          context={customRoleAssignments.context}
-                          roles={customRoleAssignments.roles}
-                          member={member}
-                          disabled={reviewingMember || reviewingTransfer}
-                          onReviewChange={setCustomRoleReviewOpen}
-                          onReload={customRoleAssignments.reload}
-                        />
-                      )}
-                    <RemoveMemberButton
-                      member={member}
-                      role={role}
-                      currentUserId={currentUserId}
-                      disabled={reviewingMember || reviewingTransfer}
-                      onSelect={(target, opener) => {
-                        removalOpener.current = opener
-                        setSelectedMember(target)
-                      }}
-                    />
-                    {canOfferTransfer &&
-                      currentUserId &&
-                      !own &&
-                      member.organizationId === organizationId &&
-                      !memberRoles.includes('owner') &&
-                      memberRoles.some((value) => value === 'admin' || value === 'member') &&
-                      !managedMembership && (
-                        <div className="form-actions">
-                          <button
-                            type="button"
-                            className="button button-small button-wrap team-ownership-transfer-action"
-                            disabled={reviewingMember || transfer.proof !== null || transfer.busy}
-                            onClick={(event) => transfer.select(member, event.currentTarget)}
-                          >
-                            <UserContentMessage
-                              message="Offer ownership to {name}"
-                              values={{ name: member.user.name.trim() || t('Unnamed team member') }}
-                            />
-                          </button>
-                        </div>
-                      )}
-                    {canNominateRecoveryOwner &&
-                      member.role.split(',').some((value) => value.trim() === 'owner') && (
-                        <div className="form-actions">
-                          <button
-                            type="button"
-                            className="button button-small button-wrap user-content"
-                            disabled={reviewingMember || reviewingTransfer}
-                            onClick={(event) => {
-                              nominationOpener.current = event.currentTarget
-                              setNomineeId(member.userId)
-                            }}
-                          >
-                            <UserContentMessage
-                              message="Nominate {name} for SSO recovery"
-                              values={{ name: member.user.name.trim() || t('Unnamed team member') }}
-                            />
-                          </button>
-                        </div>
-                      )}
-                    {nominating && nomineeId === member.userId && (
-                      <SsoRecoveryNomination
-                        nominee={{
-                          userId: member.userId,
-                          name: member.user.name.trim() || t('Unnamed team member'),
-                        }}
-                        onClose={() => setNomineeId(null)}
-                      />
-                    )}
-                    <MemberReadiness
-                      health={
-                        readiness.status === 'ready' ? readiness.data.get(member.id) : undefined
-                      }
-                      status={readiness.status}
-                      own={own}
-                      canManage={canManage}
-                    />
-                    {canManage && (
-                      <Link
-                        to={`${PATHS.eventTypes}?hostUserId=${encodeURIComponent(member.userId)}`}
-                      >
-                        {t('View hosted team events')}
-                      </Link>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
+                  )
+                })}
+              </ul>
+            )}
           </>
         )}
         <div className="form-actions">
@@ -525,10 +466,19 @@ export function TeamMembers({
           onLeft={onLeft}
           onReload={onReload}
           onReviewChange={setReviewOpen}
-          removalOpener={removalOpener.current}
+          leave={leave}
+          leaveInRow={ownRowShown}
+          opener={reviewOpener}
+          fallbackFocus={heading}
         />
       </section>
-      {canManage && <TeamInvitations organizationId={organizationId} />}
+      {canManage && (
+        <PendingInvitations
+          key={`${organizationId}:${latestInvite?.revision ?? 0}`}
+          organizationId={organizationId}
+          existingInvitation={latestInvite?.existing ?? null}
+        />
+      )}
     </>
   )
 }

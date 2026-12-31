@@ -1,41 +1,5 @@
 .event-embed-action {
-  position: relative;
   display: inline-flex;
-}
-
-/* Center the dots, which sit on the baseline, with the icons beside them. */
-.event-more-trigger > span {
-  font-size: var(--text-lg);
-  transform: translateY(-0.25em);
-}
-
-.event-actions-menu {
-  display: grid;
-  position: absolute;
-  right: 0;
-  /* The placement check reads this resolved inset, including the device safe area. */
-  scroll-margin-bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
-  z-index: 20;
-  padding: var(--space-1);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-small);
-  background: var(--surface);
-  box-shadow: var(--shadow);
-}
-
-.event-actions-menu button {
-  min-height: 44px;
-  padding: var(--space-2) var(--space-3);
-  border: 0;
-  border-radius: var(--radius-small);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.event-actions-menu button:focus-visible {
-  outline: 3px solid var(--focus);
 }
 
 .embed-dialog {

@@ -16,6 +16,7 @@ import {
   signedInAs,
 } from '../../test/fake-api.tsx'
 import { resolveLazy } from '../../test/resolve-lazy.ts'
+import { chooseRowAction, rowActions, rowMenuTrigger } from '../../test/row-menu.ts'
 
 beforeAll(() => resolveLazy(SessionLayout, RequireSession, AppShell, SettingsPage))
 
@@ -160,13 +161,11 @@ describe('SSO recovery enrollment in team settings', () => {
             : challenge(),
       },
     })
-    const nominate = await screen.findByRole('button', {
-      name: 'Nominate Second Owner for SSO recovery',
-    })
-    expect(
-      screen.queryByRole('button', { name: 'Nominate Team Admin for SSO recovery' }),
-    ).toBeNull()
-    await user.click(nominate)
+    const nominate = 'Nominate Second Owner for SSO recovery'
+    await screen.findByText('Second Owner')
+    await waitFor(async () => expect(await rowActions('Second Owner')).toContain(nominate))
+    expect((await rowActions('Team Admin')).join()).not.toMatch(/Nominate/)
+    await chooseRowAction(nominate, 'Second Owner')
     const form = within(screen.getByRole('region', { name: 'Nominate a recovery owner' }))
     expect(
       form.getByText('The nominee has 72 hours to accept using their Hourmere email.'),
@@ -189,7 +188,7 @@ describe('SSO recovery enrollment in team settings', () => {
     ])
     expect(requests.to(acceptPath)).toHaveLength(0)
     await user.click(form.getByRole('button', { name: 'Close' }))
-    await waitFor(() => expect(document.activeElement).toBe(nominate))
+    await waitFor(() => expect(document.activeElement).toBe(rowMenuTrigger('Second Owner')))
   })
 
   it('accepts a nomination in the enforced team only after the nominee consents and verifies their own mailbox', async () => {
@@ -284,9 +283,10 @@ describe('SSO recovery enrollment in team settings', () => {
     const { requests, user } = settings({
       routes: { [policyPath]: () => json(403, { error: 'team_management_access_denied' }) },
     })
-    await user.click(
-      await screen.findByRole('button', { name: 'Nominate Second Owner for SSO recovery' }),
-    )
+    const nominate = 'Nominate Second Owner for SSO recovery'
+    await screen.findByText('Second Owner')
+    await waitFor(async () => expect(await rowActions('Second Owner')).toContain(nominate))
+    await chooseRowAction(nominate, 'Second Owner')
     await user.click(screen.getByRole('button', { name: 'Send nomination' }))
     await screen.findByText('SSO settings are unavailable in this team.')
     expectBound(requests.to(policyPath))

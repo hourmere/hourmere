@@ -6,6 +6,7 @@ import type { ListedOrganizationMember } from '../api/auth.ts'
 import { InterfaceScope } from '../i18n/runtime.tsx'
 import { chooseLanguage } from '../i18n/store.ts'
 import { type Routes as ApiRoutes, fakeApi, json, later } from '../test/fake-api.tsx'
+import { openRowMenu } from '../test/row-menu.ts'
 import { UnsavedChangesProvider } from '../unsaved-changes.tsx'
 import { TeamMembers } from './TeamMembers.tsx'
 
@@ -167,8 +168,8 @@ describe('team member readiness privacy and batching', () => {
         within(row(peer.user.name)).getByText('Conference accounts need attention'),
       ).toBeDefined()
       expect(
-        within(row(peer.user.name))
-          .getByRole('link', { name: 'View hosted team events' })
+        (await openRowMenu(peer.user.name))
+          .getByRole('menuitem', { name: 'View hosted team events' })
           .getAttribute('href'),
       ).toBe(`/app/event-types?hostUserId=${peer.userId}`)
       expectOnlySummaryRequests(api)
@@ -381,14 +382,21 @@ describe.each(['en', 'zh-CN'] as const)(
       ]
       expect(ownRow.getByText(copy[language].reuse)).toBeDefined()
       expect(otherRow.queryByText(copy[language].reuse)).toBeNull()
-      expect(otherRow.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
-        `/app/event-types?hostUserId=${peer.userId}`,
-      ])
+      expect(otherRow.queryAllByRole('link')).toEqual([])
+      const peerMenu = await openRowMenu(peer.user.name)
+      expect(
+        peerMenu.getAllByRole('menuitem').flatMap((item) => item.getAttribute('href') ?? []),
+      ).toEqual([`/app/event-types?hostUserId=${peer.userId}`])
       for (const [label, href] of links) {
         const link = ownRow.getByRole('link', { name: label })
         expect(link.getAttribute('href')).toBe(href)
         expect(link.getAttribute('tabindex')).not.toBe('-1')
       }
+      // A narrow row drops the links and offers the same destinations in its menu.
+      const ownMenu = await openRowMenu(self.user.name)
+      for (const [label, href] of links)
+        expect(ownMenu.getByRole('menuitem', { name: label }).getAttribute('href')).toBe(href)
+      await user.keyboard('{Escape}')
       const first = ownRow.getByRole('link', { name: copy[language].scheduleLink })
       first.focus()
       expect(document.activeElement).toBe(first)
@@ -672,7 +680,7 @@ describe('member health observations', () => {
       await screen.findByText(self.user.name)
       const own = within(row(self.user.name))
       for (const label of labels) expect(await own.findByText(label)).toBeDefined()
-      const readiness = row(self.user.name).querySelector('.member-readiness')
+      const readiness = row(self.user.name).querySelector('.member-state')
       // A result that is unknown is listed as such; it never joins the passed summary.
       expect(readiness?.querySelectorAll('li')).toHaveLength(labels.length === 1 ? 0 : 3)
       if (labels.length > 1) expect(own.queryByText(copy[language].ready)).toBeNull()
@@ -760,7 +768,7 @@ describe('member readiness defensive boundaries and partial retry', () => {
     expect(other.queryByText(copy.en.missing)).toBeNull()
     expect(other.queryByText('Selected calendars need attention')).toBeNull()
     expect(other.queryByText('Conference accounts need attention')).toBeNull()
-    expect(row(peer.user.name).querySelector('.member-readiness-health')).toBeNull()
+    expect(row(peer.user.name).querySelector('.member-state-list')).toBeNull()
     expect(other.queryByRole('link')).toBeNull()
     expect(api.to(READINESS_ROUTE)).toHaveLength(1)
     expectOnlySummaryRequests(api)

@@ -22,6 +22,7 @@ import {
   signedInAs,
 } from '../test/fake-api.tsx'
 import { resolveLazy } from '../test/resolve-lazy.ts'
+import { chooseRowAction, openRowMenu, rowActions, rowMenuTrigger } from '../test/row-menu.ts'
 
 beforeAll(() => resolveLazy(SessionLayout, RequireSession, AppShell, SettingsPage))
 
@@ -139,21 +140,39 @@ function teamServer(role = 'member', routes: Routes = {}) {
   })
 }
 
+const NO_LEAVE = {
+  leaving: false,
+  left: false,
+  start: () => {},
+  stop: () => {},
+  finish: () => {},
+}
+
 async function findLeaveTrigger() {
-  const trigger = await screen.findByRole('button', { name: 'Leave team' })
-  // The review is keyed by role, which can still be loading when the trigger first appears.
+  // The review is keyed by role, which can still be loading when the row first appears.
   await screen.findByText(/^(Owner|Admin|Member)$/, { selector: 'dd' })
-  return trigger
+  await screen.findByRole('button', { name: 'More actions for Ada' })
+  return rowMenuTrigger('Ada')
 }
 
 async function openLeave(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await findLeaveTrigger())
+  await findLeaveTrigger()
+  await user.click((await openRowMenu('Ada')).getByRole('menuitem', { name: 'Leave team' }))
   await screen.findByRole('heading', { name: 'Review leaving this team' })
 }
 
 async function openRemoval(user: ReturnType<typeof userEvent.setup>, name = 'Team member') {
-  await user.click(await screen.findByRole('button', { name: `Remove member: ${name}` }))
+  await screen.findByRole('button', { name: `More actions for ${name}` })
+  await user.click(
+    (await openRowMenu(name)).getByRole('menuitem', { name: `Remove member: ${name}` }),
+  )
   await screen.findByRole('heading', { name: 'Remove team member' })
+}
+
+/** A row without any action has no menu at all. */
+async function offersRemoval(name: string) {
+  if (!screen.queryByRole('button', { name: `More actions for ${name}` })) return false
+  return (await rowActions(name)).includes(`Remove member: ${name}`)
 }
 
 function eventManagementLink(title: string) {
@@ -263,6 +282,7 @@ describe('team member leave actions', () => {
       else await user.click(screen.getByRole('button', { name: 'Close details' }))
       expect(screen.queryByRole('heading', { name: 'Review leaving this team' })).toBeNull()
       expect(screen.queryByRole('button', { name: 'Leave team' })).toBeNull()
+      expect(await rowActions('Ada')).not.toContain('Leave team')
       expect(screen.queryByRole('button', { name: 'Leave this team' })).toBeNull()
       expect(
         screen.getByText('You left the team. Reload to open your personal space.'),
@@ -616,14 +636,10 @@ describe('team member removal actions', () => {
       renderApp(PATHS.teamMembers)
       await screen.findByText('Team member', { selector: 'span' })
       await screen.findByText(roleLabel, { selector: 'dd' })
-      expect(screen.queryByRole('button', { name: 'Remove member: Other owner' })).toBeNull()
-      expect(screen.queryByRole('button', { name: 'Remove member: Ada' })).toBeNull()
-      expect(Boolean(screen.queryByRole('button', { name: 'Remove member: Team admin' }))).toBe(
-        role === 'owner',
-      )
-      expect(Boolean(screen.queryByRole('button', { name: 'Remove member: Team member' }))).toBe(
-        ['owner', 'admin'].includes(role),
-      )
+      expect(await offersRemoval('Other owner')).toBe(false)
+      expect(await offersRemoval('Ada')).toBe(false)
+      expect(await offersRemoval('Team admin')).toBe(role === 'owner')
+      expect(await offersRemoval('Team member')).toBe(['owner', 'admin'].includes(role))
     },
   )
 
@@ -635,7 +651,7 @@ describe('team member removal actions', () => {
     renderApp(PATHS.teamMembers)
     await screen.findByText('Team member', { selector: 'span' })
     await screen.findByRole('link', { name: 'Manage team events' })
-    expect(screen.queryByRole('button', { name: 'Remove member: Team member' })).toBeNull()
+    expect(await offersRemoval('Team member')).toBe(false)
   })
 
   it('shows a server denial for a crafted stale-permission removal without reporting success', async () => {
@@ -670,6 +686,10 @@ describe('team member removal actions', () => {
               currentUserId={ME.user.id}
               role={actorRole}
               selectedMember={target}
+              leave={NO_LEAVE}
+              leaveInRow={false}
+              opener={{ current: null }}
+              fallbackFocus={{ current: null }}
               onClose={() => {}}
               onRemoved={onRemoved}
               onLeft={() => {}}
@@ -726,7 +746,9 @@ describe('team member removal actions', () => {
     expect(screen.getByRole('button', { name: 'Cancel' }).hasAttribute('disabled')).toBe(true)
     await user.keyboard('{Escape}')
     expect(screen.getByRole('heading', { name: 'Remove team member' })).toBeDefined()
-    const otherTarget = screen.getByRole('button', { name: 'Remove member: Team admin' })
+    const otherTarget = (await openRowMenu('Team admin')).getByRole('menuitem', {
+      name: 'Remove member: Team admin',
+    })
     expect(otherTarget.hasAttribute('disabled')).toBe(true)
     await user.click(otherTarget)
     expect(
@@ -926,6 +948,8 @@ describe('member action recovery and accessibility', () => {
       renderApp(PATHS.teamMembers)
       const trigger = await findLeaveTrigger()
       trigger.focus()
+      await user.keyboard('{ArrowUp}')
+      expect(document.activeElement?.textContent).toBe('Leave team')
       await user.keyboard('{Enter}')
       const dialog = await screen.findByRole('dialog', { name: 'Review leaving this team' })
       expect(dialog.hasAttribute('open')).toBe(true)
@@ -949,8 +973,11 @@ describe('member action recovery and accessibility', () => {
       const user = userEvent.setup()
       teamServer('owner')
       renderApp(PATHS.teamMembers)
-      const trigger = await screen.findByRole('button', { name: 'Remove member: Team member' })
+      await screen.findByRole('button', { name: 'More actions for Team member' })
+      const trigger = rowMenuTrigger('Team member')
       trigger.focus()
+      await user.keyboard('{ArrowUp}')
+      expect(document.activeElement?.textContent).toBe('Remove member')
       await user.keyboard('{Enter}')
       const dialog = await screen.findByRole('dialog', { name: 'Remove team member' })
       expect(dialog.hasAttribute('open')).toBe(true)
@@ -1098,6 +1125,33 @@ describe('member action recovery and accessibility', () => {
     expect(api.to(removalRoute(MEMBER_ID))).toHaveLength(1)
   })
 
+  it('offers leaving below a list page that does not show your own row', async () => {
+    const user = userEvent.setup()
+    teamServer('member', {
+      'GET /api/auth/organization/list-members': () =>
+        json(200, { members: [owner, admin], total: 22 }),
+    })
+    renderApp(PATHS.teamMembers)
+    const leave = await screen.findByRole('button', { name: 'Leave team' })
+    await screen.findByText('Member', { selector: 'dd' })
+    await user.click(leave)
+    const dialog = await screen.findByRole('dialog', { name: 'Review leaving this team' })
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(document.activeElement).toBe(leave))
+  })
+
+  it('moves focus to the page heading when the removed member’s row is gone', async () => {
+    const user = userEvent.setup()
+    teamServer('owner', { [removalRoute(MEMBER_ID)]: () => json(200, removed()) })
+    renderApp(PATHS.teamMembers)
+    await openRemoval(user)
+    await user.click(await screen.findByRole('button', { name: 'Remove member' }))
+    await user.click(await screen.findByRole('button', { name: 'Close details' }))
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Team members' })),
+    )
+  })
+
   it('localizes leave review and concrete handling instructions into Simplified Chinese', async () => {
     const user = userEvent.setup()
     teamServer('member', {
@@ -1107,7 +1161,7 @@ describe('member action recovery and accessibility', () => {
     renderApp(PATHS.teamMembers)
     await findLeaveTrigger()
     await selectAdminLanguage(user, 'zh-CN')
-    await user.click(await screen.findByRole('button', { name: '退出团队' }))
+    await chooseRowAction('退出团队', 'Ada')
     await screen.findByText(eventType().title)
     expect(screen.queryByRole('heading', { name: 'Review leaving this team' })).toBeNull()
     expect(screen.getByRole('heading', { name: /退出/ })).toBeDefined()

@@ -6,6 +6,7 @@ import type { ListedOrganizationMember } from '../api/auth.ts'
 import { InterfaceScope } from '../i18n/runtime.tsx'
 import { chooseLanguage } from '../i18n/store.ts'
 import { fakeApi, json } from '../test/fake-api.tsx'
+import { rowActions, rowMenuTrigger } from '../test/row-menu.ts'
 import { UnsavedChangesProvider } from '../unsaved-changes.tsx'
 import { TeamMembers } from './TeamMembers.tsx'
 
@@ -97,10 +98,26 @@ function memberRows() {
   })
 }
 
+/** One line in the row: the whole address stays in the text and in its tooltip. */
+function expectRowEmail(element: HTMLElement, email: string) {
+  expect(element.textContent).toBe(email)
+  expect(element.title).toBe(email)
+  expect(element.classList.contains('user-content')).toBe(true)
+}
+
 function expectBreakableEmail(element: HTMLElement, email: string) {
   expect(element.textContent).toBe(email)
   expect(element.classList.contains('user-content')).toBe(true)
   expect(element.querySelector('wbr')).not.toBeNull()
+}
+
+/** Both members share a name, so find the peer's menu by its row. */
+async function openRemoval(label: string) {
+  await screen.findAllByText(NAME)
+  const peer = memberRows()[1]
+  if (!peer) throw new Error('Expected both members')
+  await userEvent.click(within(peer).getByRole('button', { name: /More actions|更多操作/ }))
+  await userEvent.click(within(peer).getByRole('menuitem', { name: label }))
 }
 
 describe.each(['en', 'zh-CN'] as const)('team member identities in %s', (locale) => {
@@ -122,11 +139,11 @@ describe.each(['en', 'zh-CN'] as const)('team member identities in %s', (locale)
       ] as const) {
         const name = within(row).getByText(NAME)
         const address = within(row).getByText(email)
-        expectBreakableEmail(address, email)
+        expectRowEmail(address, email)
         expect(name.dir).toBe('auto')
-        expect(address.tagName).toBe('DIV')
+        expect(name.title).toBe(NAME)
         expect(address.dir).toBe('ltr')
-        expect(address.previousElementSibling).toBe(name.parentElement)
+        expect(address.parentElement?.previousElementSibling).toBe(name.parentElement)
       }
       expect(api.to(MEMBERS)).toHaveLength(1)
     },
@@ -143,7 +160,8 @@ describe.each(['en', 'zh-CN'] as const)('team member identities in %s', (locale)
     expect(within(peer).queryByText(copy[locale].you)).toBeNull()
     expect(self.textContent).not.toContain('@')
     expect(peer.textContent).not.toContain('@')
-    expect(within(self).queryByRole('button')).toBeNull()
+    expect(within(self).getAllByRole('button')).toEqual([rowMenuTrigger(NAME)])
+    expect(await rowActions(NAME)).not.toContain(copy[locale].makeAdmin)
     expect(within(peer).queryByRole('button')).toBeNull()
     expect(
       api.calls.every((call) =>
@@ -185,7 +203,7 @@ describe.each(['en', 'zh-CN'] as const)('team member identities in %s', (locale)
       const user = userEvent.setup()
       const api = server(role)
       render(contents(role))
-      await user.click(await screen.findByRole('button', { name: copy[locale].remove }))
+      await openRemoval(copy[locale].remove)
       const review = screen.getByRole('dialog', { name: copy[locale].removeReview })
       expect(within(review).getByText(NAME).getAttribute('dir')).toBe('auto')
       expectBreakableEmail(within(review).getByText(PEER_EMAIL), PEER_EMAIL)
@@ -214,13 +232,11 @@ it.each(['role', 'remove'] as const)(
     const user = userEvent.setup()
     server('owner', false)
     render(contents('owner'))
-    await user.click(
-      await screen.findByRole('button', {
-        name: action === 'role' ? copy.en.makeAdmin : copy.en.remove,
-      }),
-    )
+    if (action === 'role')
+      await user.click(await screen.findByRole('button', { name: copy.en.makeAdmin }))
+    else await openRemoval(copy.en.remove)
     for (const row of memberRows()) {
-      expect(row.querySelector('.hint.user-content')).toBeNull()
+      expect(row.querySelector('.row-meta')).toBeNull()
     }
     const review = screen.getByRole('dialog', {
       name: action === 'role' ? copy.en.roleReview : copy.en.removeReview,

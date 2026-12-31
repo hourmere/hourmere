@@ -6,6 +6,7 @@ import { admin as chinese } from '../../apps/web/src/i18n/catalogues/zh-CN/admin
 import { PATHS } from '../../apps/web/src/paths.ts'
 import { AUDIT_NOW } from './audit-data.ts'
 import type { FixtureApp } from './fixtures.ts'
+import { chooseRowAction } from './row-menu.ts'
 
 export const ssoRecoveryAuditPages = [
   { id: 'sso-recovery-start', title: 'Start SSO recovery' },
@@ -364,7 +365,10 @@ export async function openSsoRecoveryAuditPage(
       }
       case 'sso-recovery-nominate':
       case 'sso-recovery-nominated':
-        await button('Nominate {name} for SSO recovery', nomineeName).press('Enter')
+        await chooseRowAction(
+          main.getByRole('listitem').filter({ has: page.getByText(nomineeName, { exact: true }) }),
+          copy('Nominate {name} for SSO recovery', nomineeName),
+        )
         await heading('Nominate a recovery owner').waitFor()
         if (id === 'sso-recovery-nominated') {
           await button('Send nomination').press('Enter')

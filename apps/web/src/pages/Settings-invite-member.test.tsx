@@ -21,7 +21,7 @@ import {
   signedInAs,
 } from '../test/fake-api.tsx'
 import { resolveLazy } from '../test/resolve-lazy.ts'
-import { TeamInvitations } from './TeamInvitations.tsx'
+import { InviteMember } from './TeamInvitations.tsx'
 
 beforeAll(() => resolveLazy(SessionLayout, RequireSession, AppShell, SettingsPage))
 
@@ -82,8 +82,12 @@ function server(routes: Routes = {}, role = 'owner') {
   })
 }
 
-async function form() {
-  return screen.findByRole('region', { name: 'Invite member' })
+async function form(name = 'Invite member') {
+  // The page's primary action opens the form in place; a form on its own is already open.
+  const open = await screen.findAllByRole('button', { name })
+  const closed = open.find((button) => button.getAttribute('aria-expanded') === 'false')
+  if (closed) await userEvent.click(closed)
+  return screen.findByRole('region', { name })
 }
 
 async function fillAndSubmit(email = EMAIL) {
@@ -458,6 +462,9 @@ describe('inviting a team member in settings', () => {
     expect(document.activeElement).toBe(
       within(invitationForm).getByRole('button', { name: 'Invite member' }),
     )
+    // This fixture lists no members, so leaving is offered below the empty list.
+    await user.tab()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Leave team' }))
     await user.tab()
     expect(document.activeElement).toBe(
       screen.getByRole('combobox', { name: 'Filter invitations' }),
@@ -549,7 +556,7 @@ describe('inviting a team member in settings', () => {
         json(200, { data: [{ ...INVITATION, resendAllowed: true }], nextCursor: null }),
     })
     renderApp(PATHS.teamMembers)
-    const invitationForm = await screen.findByRole('region', { name: '邀请成员' })
+    const invitationForm = await form('邀请成员')
     const user = userEvent.setup()
     await user.type(within(invitationForm).getByRole('textbox', { name: '邮箱' }), EMAIL)
     await user.keyboard('{Enter}')
@@ -725,11 +732,12 @@ describe('inviting a team member in settings', () => {
     const oldResponse = later()
     const otherOrganizationId = '00000000-0000-7000-8000-000000000011'
     const api = server({ [INVITE_ROUTE]: () => oldResponse.response })
+    const onQueued = vi.fn()
     const contents = (organizationId: string) => (
       <MemoryRouter>
         <InterfaceScope surface="admin">
           <SessionProvider>
-            <TeamInvitations organizationId={organizationId} />
+            <InviteMember organizationId={organizationId} onQueued={onQueued} />
           </SessionProvider>
         </InterfaceScope>
       </MemoryRouter>
@@ -756,9 +764,7 @@ describe('inviting a team member in settings', () => {
     expect(currentEmail.value).toBe('other-member@example.com')
     expect(within(currentForm).queryByRole('status')).toBeNull()
     expect(api.to(INVITE_ROUTE)).toHaveLength(1)
-    expect(
-      api.to(PENDING_ROUTE).map(({ headers }) => headers.get('X-Expected-Organization-Id')),
-    ).toEqual([TEAM_ME.organization.id, otherOrganizationId])
+    expect(onQueued).not.toHaveBeenCalled()
   })
 
   it('states the restricted sign-up policy without promising registration', async () => {
@@ -777,7 +783,7 @@ describe('inviting a team member in settings', () => {
     chooseLanguage('zh-CN')
     server()
     renderApp(PATHS.teamMembers)
-    const invitationForm = await screen.findByRole('region', { name: '邀请成员' })
+    const invitationForm = await form('邀请成员')
     expect(
       within(invitationForm).getByText('受邀人以普通成员身份加入，之后可以改为管理员。'),
     ).toBeDefined()
@@ -808,7 +814,7 @@ describe('inviting a team member in settings', () => {
           json(status, { code, ...(status === 429 && { retryAfterSeconds: 125 }) }),
       })
       renderApp(PATHS.teamMembers)
-      const invitationForm = await screen.findByRole('region', { name: '邀请成员' })
+      const invitationForm = await form('邀请成员')
       const user = userEvent.setup()
       const emailInput = within(invitationForm).getByRole('textbox', {
         name: '邮箱',
