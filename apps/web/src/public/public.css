@@ -13,16 +13,6 @@
   min-height: 100vh;
 }
 
-/* Rounder shapes than the shared tokens. An embed's own radius option still decides there. */
-.public:not(.public-embedded) {
-  --radius: 14px;
-  --radius-small: 9px;
-}
-
-.embed-content:not([data-embed-radius]) .public-embedded {
-  --radius-small: 9px;
-}
-
 /* Theme roles are derived from the validated brand, independently for each theme. */
 .public.public-branded {
   --accent: var(--brand-light-accent, var(--light-accent));
@@ -85,30 +75,9 @@
   white-space: normal;
 }
 
-/* Secondary buttons carry a quiet fill; only the main action is a solid colour. */
-.public .button:not(.button-primary, .button-danger) {
-  border-color: transparent;
-  background: var(--public-soft);
-}
-
-@media (hover: hover) {
-  .public .button:not(.button-primary, .button-danger):hover {
-    background: var(--public-soft-hover);
-  }
-}
-
-.public :is(.field, .guests) :is(label, legend) {
-  font-size: var(--text-sm);
-}
-
-.public .hint {
-  font-size: var(--text-xs);
-}
-
-@media not all and (pointer: coarse) {
-  .public :is(input:not([type="checkbox"], [type="radio"]), select) {
-    min-height: 40px;
-  }
+/* The usual soft fill would vanish inside a tinted box. */
+.public :is(.chosen-time, .guest) .button {
+  --control: var(--surface);
 }
 
 /* Keep a zone's name together between the explicit break opportunities after slashes. */
@@ -159,26 +128,18 @@
   display: none;
 }
 
-/* Two compact, matching header controls. Touch screens keep the shared 44px minimum. */
+/* Two compact, matching header controls. */
 .public .visitor-time-display summary,
 .public .public-language-trigger {
   max-width: 100%;
   min-height: 34px;
   padding: var(--space-1) var(--space-2);
-  font-size: var(--text-sm);
 }
 
 @media (min-width: 640px) {
   .public .visitor-time-display summary,
   .public .public-language-trigger {
     padding-inline: var(--space-3);
-  }
-}
-
-@media (pointer: coarse) {
-  .public .visitor-time-display summary,
-  .public .public-language-trigger {
-    min-height: 44px;
   }
 }
 
@@ -699,7 +660,7 @@
   padding: var(--space-2) var(--space-3);
   border: 1px solid transparent;
   border-radius: var(--radius-small);
-  background: var(--public-soft);
+  background: var(--control);
   cursor: pointer;
 }
 
@@ -707,14 +668,6 @@
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent-soft-text);
-}
-
-.public .duration-option input {
-  flex: none;
-  width: 20px;
-  min-height: 20px;
-  height: 20px;
-  margin: 0;
 }
 
 /* Booking form */
@@ -734,6 +687,7 @@
 .public .booking-form legend {
   padding: 0;
   margin-bottom: var(--space-2);
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
@@ -744,7 +698,7 @@
   margin-bottom: var(--space-3);
   padding: var(--space-2);
   border-radius: var(--radius-small);
-  background: var(--public-soft);
+  background: var(--control);
 }
 
 .public .guest-remove {
@@ -756,10 +710,6 @@
   gap: var(--space-1);
   /* A row partner's error message must not stretch this field's input to match. */
   align-content: start;
-}
-
-.public .guest label {
-  font-size: var(--text-sm);
 }
 
 @container booking-guests (min-width: 448px) {
@@ -799,14 +749,6 @@
   gap: var(--space-2);
   font-weight: 400;
   cursor: pointer;
-}
-
-.public .choice input {
-  width: 20px;
-  min-height: 20px;
-  height: 20px;
-  margin: 2px 0 0;
-  flex: none;
 }
 
 /* Confirmation and manage page */

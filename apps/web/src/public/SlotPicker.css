@@ -1,9 +1,3 @@
-/* Quiet fill for secondary controls. Translucent, so one value suits light, dark and embeds. */
-:is(.public, .picker) {
-  --public-soft: rgb(122 138 176 / 16%);
-  --public-soft-hover: rgb(122 138 176 / 28%);
-}
-
 /*
  * The picker follows its own width: pages, embeds, previews and admin panels all differ.
  * Its thresholds are in rem, so larger text returns to the roomier stacked layout.
@@ -94,7 +88,7 @@
 
 @media (hover: hover) {
   .picker .icon-button:hover:not(:disabled) {
-    background: var(--public-soft);
+    background: var(--control);
     color: var(--text);
   }
 }
@@ -369,7 +363,7 @@
   padding: var(--space-2) var(--space-3);
   border: 1px solid transparent;
   border-radius: var(--radius-small);
-  background: var(--public-soft);
+  background: var(--control);
   color: var(--text);
   font: inherit;
   font-size: var(--text-sm);
@@ -379,7 +373,7 @@
 
 @media (hover: hover) {
   :is(.public, .picker) .tz-toggle:hover {
-    background: var(--public-soft-hover);
+    background: var(--control-hover);
   }
 }
 
