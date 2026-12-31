@@ -76,23 +76,30 @@ function BookingSeriesPage({
       ) : state.data.data.length === 0 ? (
         <EmptyState title={t('No booking series in this space.')} />
       ) : (
-        <ul className="card-list plain-list">
+        <ul
+          className="row-list"
+          // biome-ignore lint/a11y/noRedundantRoles: Safari drops list semantics without markers.
+          role="list"
+          aria-label={t('Booking series')}
+        >
           {state.data.data.map((series) => {
             const format = zoned(series.timeZone, formatLocale, clock)
             return (
-              <li className="panel card-item" key={series.seriesId}>
-                <div className="card-main">
-                  <h2 className="card-title">
-                    <Link to={bookingSeriesPath(series.seriesId)}>
+              <li className="row" key={series.seriesId}>
+                <div className="row-body">
+                  <div className="row-title">
+                    <Link className="row-name" to={bookingSeriesPath(series.seriesId)}>
                       {t('Series created {date}', { date: format.dateTime(series.createdAt) })}
                     </Link>
-                  </h2>
-                  <p className="muted">
-                    {t('{count} occurrences ({zone})', {
-                      count: series.count,
-                      zone: format.timeZone.replaceAll('_', ' '),
-                    })}
-                  </p>
+                  </div>
+                  <div className="row-meta">
+                    <span>
+                      {t('{count} occurrences ({zone})', {
+                        count: series.count,
+                        zone: format.timeZone.replaceAll('_', ' '),
+                      })}
+                    </span>
+                  </div>
                 </div>
               </li>
             )

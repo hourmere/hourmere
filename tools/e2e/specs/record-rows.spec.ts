@@ -4,6 +4,7 @@ import {
   mockApiKeys,
   mockCalendars,
   mockHostBookings,
+  mockInnerLists,
   mockOtherLists,
   mockTeamBookings,
   openInLocale,
@@ -104,6 +105,67 @@ for (const locale of LOCALES) {
     await page.setViewportSize({ width: 1180, height: 900 })
     const settings = list.locator('.row').last().locator('.row-more')
     expect((await settings.boundingBox())?.height).toBeLessThan(64)
+  })
+
+  test(`the lists behind other pages and inside cards are rows ${locale}`, async ({
+    page,
+    app,
+  }) => {
+    test.setTimeout(120_000)
+    await app.auditSignIn(true, locale, 'team')
+    const me = await (await page.request.get(`${app.url}/api/v1/me`)).json()
+    await mockInnerLists(page, me.organization.id)
+    const label = (en: string, zh: string) => (locale === 'en' ? en : zh)
+    const check = async (
+      path: string,
+      name: string,
+      count: number,
+      heights: Record<390 | 820 | 1180, number>,
+    ) => {
+      const list = page.getByRole('list', { name, exact: true })
+      await expect(list.locator(':scope > .row'), path).toHaveCount(count)
+      await expectCompactRows(page, list, heights, `${path} ${name}`)
+    }
+    const open = async (path: string) => {
+      await page.setViewportSize({ width: 820, height: 900 })
+      await openInLocale(page, app, `/app/${path}`, locale)
+    }
+    await open('booking-series')
+    await check('booking-series', label('Booking series', '系列预约'), 2, {
+      390: 72,
+      820: 72,
+      1180: 72,
+    })
+    await open('workflows/b0000000-0000-7000-8000-000000000020/runs')
+    await check('run history', label('Run history', '执行历史'), 2, {
+      390: 176,
+      820: 132,
+      1180: 96,
+    })
+
+    for (const [name, count, heights] of [
+      [label('SCIM provisioning tokens', 'SCIM 预配令牌'), 3, { 390: 160, 820: 116, 1180: 72 }],
+      [label('Directory claims', '目录认领'), 3, { 390: 230, 820: 150, 1180: 112 }],
+      [label('SCIM team mappings', 'SCIM 团队映射'), 2, { 390: 270, 820: 170, 1180: 116 }],
+    ] as const) {
+      await open('team/settings#scim-heading')
+      await check('team settings', name, count, heights)
+    }
+
+    const { data } = await (await page.request.get(`${app.url}/api/v1/event-types`)).json()
+    await open(`event-types/${data[0].id}`)
+    await page
+      .locator('details > summary')
+      .filter({ hasText: label('More settings', '更多设置') })
+      .click()
+    await page
+      .getByRole('button', { name: label('Manage one-time links', '管理一次性链接') })
+      .click()
+    await check('event editor', label('Existing one-time links', '已有一次性链接'), 3, {
+      390: 290,
+      820: 190,
+      1180: 130,
+    })
   })
 
   test(`daily activity stays a table beside the sidebar ${locale}`, async ({ page, app }) => {

@@ -8,6 +8,7 @@ import { isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
 import { ConfirmAction } from '../../components/ConfirmAction.tsx'
 import { CopyButton } from '../../components/CopyButton.tsx'
 import { Field } from '../../components/forms.tsx'
+import { RowFact } from '../../components/RowFact.tsx'
 import { spaceCjkBoundaries } from '../../i18n/formatting.ts'
 import type { translate } from '../../i18n/translate.ts'
 import { compileSourceCopy } from '../../test/compile-source-copy.ts'
@@ -119,17 +120,19 @@ describe('one-time link UI production-source negative controls', () => {
   ] as const)(
     'detects exposing the creator UUID instead of the %s',
     async (_case, displayName, before, after, expected) => {
-      const start = source.indexOf("<dt>{t('Created by')}</dt>")
-      const code = source.slice(start, source.indexOf("<dt>{t('Link expiry')}</dt>", start))
+      const start = source.indexOf("<RowFact label={t('Created by')}")
+      const code = source.slice(start, source.indexOf("<RowFact label={t('Link expiry')}", start))
       await detects(code, before, after, (value) => {
         const Attribution = copy<react.ComponentType>(
-          `function Attribution() { const link={creatorUserId:'creator-uuid',creatorDisplayName:displayName}; const t=(text)=>text; return <dl>${value}</dl> }`,
+          `function Attribution() { const link={creatorUserId:'creator-uuid',creatorDisplayName:displayName}; const t=(text)=>text; return <p>${value}</p> }`,
           'Attribution',
-          { displayName },
+          { displayName, RowFact },
         )
         const view = render(<Attribution />)
         try {
-          expect(screen.getByText('Created by').nextElementSibling?.textContent).toBe(expected)
+          expect(screen.getByText('Created by').parentElement?.textContent).toBe(
+            `Created by ${expected}`,
+          )
           expect(view.container.textContent).not.toContain('creator-uuid')
         } finally {
           view.unmount()
@@ -446,7 +449,7 @@ describe('one-time link UI production-source negative controls', () => {
 
   it('detects re-enabling revoke for terminal link states', async () => {
     const start = source.indexOf("{link.state === 'active' && !contextChanged && (")
-    const code = source.slice(start, source.indexOf('\n          </li>', start))
+    const code = source.slice(start, source.indexOf('\n            </li>', start))
     await detects(code, "link.state === 'active'", 'true', (value) => {
       const Actions = copy<react.ComponentType>(
         `function Actions() { const link={id:'link',state:'used'}; const contextChanged=false; const t=(text)=>text; const revoke=()=>{}; return <>${value}</> }`,
@@ -466,7 +469,7 @@ describe('one-time link UI production-source negative controls', () => {
 
   it('detects bypassing revoke confirmation at its production call site', async () => {
     const start = source.indexOf("{link.state === 'active' && !contextChanged && (")
-    const code = source.slice(start, source.indexOf('\n          </li>', start))
+    const code = source.slice(start, source.indexOf('\n            </li>', start))
     await detects(code, '<ConfirmAction', '<UnsafeConfirmAction', (value) => {
       let calls = 0
       const Actions = copy<react.ComponentType>(

@@ -1669,6 +1669,8 @@ input[readonly] {
  * details must stay readable; a detail longer than the line still ends in an ellipsis. `row-more`
  * after `row-actions` is a full-width line below the row, for lists and messages.
  *
+ * `row-list-plain` on the list drops its frame and side padding, for a list inside a card.
+ *
  * A name that opens nothing is a plain element with `row-name`; only links react to a pointer.
  *
  * `row-meta-wrap` lets whole details move to a further line instead of shrinking, for rows whose
@@ -1712,6 +1714,17 @@ input[readonly] {
 
 .row + .row {
   border-top: 1px solid var(--border);
+}
+
+/* Inside a card, which already frames them, the rows need no box of their own. */
+.row-list-plain {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.row-list-plain > .row {
+  padding-inline: 0;
 }
 
 .row-body {
@@ -3107,10 +3120,6 @@ legend.options-label {
 
 .one-time-link-form {
   margin-top: var(--space-5);
-}
-
-.one-time-links-list code {
-  overflow-wrap: anywhere;
 }
 
 .one-time-link-dialog {

@@ -11,6 +11,7 @@ import type { EventType } from '../../api/resources.ts'
 import { ConfirmAction } from '../../components/ConfirmAction.tsx'
 import { CopyButton } from '../../components/CopyButton.tsx'
 import { Field } from '../../components/forms.tsx'
+import { RowFact } from '../../components/RowFact.tsx'
 import { EntitlementHint, useEntitlementDenied } from '../../EntitlementHint.tsx'
 import { useLoad, useMounted } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
@@ -436,71 +437,81 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
           {t('No one-time links yet. Create one above to share this event privately.')}
         </p>
       )}
-      <ul className="card-list one-time-links-list">
-        {visible.map((link) => (
-          <li key={link.id} className="card-item">
-            <div className="card-main">
-              <h4 className="card-title">
-                {link.prefill.name || link.prefill.email || t('One-time link')}
-                <span className={`badge${link.state === 'active' ? ' badge-success' : ''}`}>
-                  {t(STATE_LABELS[link.state])}
-                </span>
-              </h4>
-              {link.prefill.name && link.prefill.email && <p>{link.prefill.email}</p>}
-              <dl className="details">
-                <dt>{t('Link ID')}</dt>
-                <dd>
-                  <code>{link.id}</code>
-                </dd>
-                <dt>{t('Event type')}</dt>
-                <dd>{event.title}</dd>
-                <dt>{t('Created')}</dt>
-                <dd>
-                  <time dateTime={link.createdAt}>{formatDate(link.createdAt)}</time>
-                </dd>
-                <dt>{t('Created by')}</dt>
-                <dd>{link.creatorDisplayName || t('Unknown member')}</dd>
-                <dt>{t('Link expiry')}</dt>
-                <dd>
-                  {link.expiresAt ? (
-                    <time dateTime={link.expiresAt}>{formatDate(link.expiresAt)}</time>
-                  ) : (
-                    t('Never')
+      {visible.length > 0 && (
+        <ul
+          className="row-list row-list-plain one-time-links-list"
+          // biome-ignore lint/a11y/noRedundantRoles: Safari drops list semantics without markers.
+          role="list"
+          aria-label={t('Existing one-time links')}
+        >
+          {visible.map((link) => (
+            <li
+              key={link.id}
+              className={
+                link.state === 'active'
+                  ? 'row row-spread row-stack'
+                  : 'row row-spread row-stack row-inactive'
+              }
+            >
+              <div className="row-body">
+                <div className="row-title">
+                  <span className="row-name user-content">
+                    {link.prefill.name || link.prefill.email || t('One-time link')}
+                  </span>
+                  <span className={`badge${link.state === 'active' ? ' badge-success' : ''}`}>
+                    {t(STATE_LABELS[link.state])}
+                  </span>
+                </div>
+                <div className="row-meta row-meta-wrap">
+                  {link.prefill.name && link.prefill.email && (
+                    <span className="row-long">{link.prefill.email}</span>
                   )}
-                </dd>
-                {link.usedAt && (
-                  <>
-                    <dt>{t('Used at')}</dt>
-                    <dd>
+                  <RowFact label={t('Created')} showLabel>
+                    <time dateTime={link.createdAt}>{formatDate(link.createdAt)}</time>
+                  </RowFact>
+                  <RowFact label={t('Created by')} showLabel className="row-long">
+                    {link.creatorDisplayName || t('Unknown member')}
+                  </RowFact>
+                  <RowFact label={t('Link expiry')} showLabel>
+                    {link.expiresAt ? (
+                      <time dateTime={link.expiresAt}>{formatDate(link.expiresAt)}</time>
+                    ) : (
+                      t('Never')
+                    )}
+                  </RowFact>
+                  {link.usedAt && (
+                    <RowFact label={t('Used at')} showLabel>
                       <time dateTime={link.usedAt}>{formatDate(link.usedAt)}</time>
-                    </dd>
-                  </>
-                )}
-                {link.bookingId && (
-                  <>
-                    <dt>{t('Booking reference')}</dt>
-                    <dd>
+                    </RowFact>
+                  )}
+                  {link.bookingId && (
+                    <RowFact label={t('Booking reference')} showLabel className="row-long">
                       <code>{link.bookingId}</code>
-                    </dd>
-                  </>
-                )}
-              </dl>
-            </div>
-            {link.state === 'active' && !contextChanged && (
-              <ConfirmAction
-                label={t('Revoke link')}
-                className="button-quiet-danger"
-                accessibleLabel={t('Revoke one-time link {0}', { '0': link.id })}
-                prompt={t('Revoke this one-time link? It will stop accepting new bookings.')}
-                confirmLabel={t('Revoke link')}
-                busyLabel={t('Revoking…')}
-                failure={t('Could not update one-time links. Try again.')}
-                onConfirm={() => revoke(link.id)}
-              />
-            )}
-          </li>
-        ))}
-      </ul>
+                    </RowFact>
+                  )}
+                  <RowFact label={t('Link ID')} showLabel className="row-long">
+                    <code>{link.id}</code>
+                  </RowFact>
+                </div>
+              </div>
+              {link.state === 'active' && !contextChanged && (
+                <div className="row-actions">
+                  <ConfirmAction
+                    label={t('Revoke link')}
+                    className="button-quiet-danger"
+                    accessibleLabel={t('Revoke one-time link {0}', { '0': link.id })}
+                    prompt={t('Revoke this one-time link? It will stop accepting new bookings.')}
+                    confirmLabel={t('Revoke link')}
+                    busyLabel={t('Revoking…')}
+                    failure={t('Could not update one-time links. Try again.')}
+                    onConfirm={() => revoke(link.id)}
+                  />
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
       {cursor && (
         <p>
           <button type="button" className="button button-small" onClick={more} disabled={paging}>

@@ -104,7 +104,7 @@ describe('Workflow run history', () => {
     await waitFor(() =>
       expect(requests.to(endpoint).map(({ path }) => cursorOf(path))).toEqual([null, cursor]),
     )
-    expect(await screen.findByRole('heading', { name: 'Booking created' })).toBeTruthy()
+    expect(await screen.findByText('Booking created')).toBeTruthy()
     expect(document.activeElement).toBe(heading)
     expect(screen.queryByText('Mail budget limit reached')).toBeNull()
     const last = within(screen.getByRole('navigation', { name: 'Run history pages' }))
@@ -138,9 +138,11 @@ describe('Workflow run history', () => {
       expect(await screen.findByText(reason)).toBeTruthy()
       const [suppressedRun, unknownRun] = within(screen.getByRole('main')).getAllByRole('listitem')
       assert(suppressedRun && unknownRun)
-      expect(within(suppressedRun).getByText(skipped).nextElementSibling?.textContent).toBe('2')
-      expect(within(unknownRun).getByText(sent).nextElementSibling?.textContent).toBe('1')
-      expect(within(unknownRun).getByText(unknown).nextElementSibling?.textContent).toBe('3')
+      expect(within(suppressedRun).getByText(skipped).parentElement?.textContent).toBe(
+        `${skipped} 2`,
+      )
+      expect(within(unknownRun).getByText(sent).parentElement?.textContent).toBe(`${sent} 1`)
+      expect(within(unknownRun).getByText(unknown).parentElement?.textContent).toBe(`${unknown} 3`)
       expect(screen.queryByText('Synthetic private address')).toBeNull()
       expect(screen.getByRole('main').textContent).not.toMatch(/inbox|收件箱|已送达/i)
     },

@@ -58,16 +58,8 @@
   min-width: min(12rem, 100%);
 }
 
-.scim-directory-entries {
-  padding: 0;
-  list-style: none;
-}
-
-.scim-directory-entries > li {
-  padding-block: var(--space-3);
-  border-block-start: 1px solid var(--border);
-}
-
-.scim-directory-entries .details {
-  margin: 0;
+/* A directory record is known by its ID alone, which must stay readable to the last character. */
+.scim-id-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }

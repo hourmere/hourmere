@@ -406,3 +406,152 @@ export async function mockCalendars(page: Page) {
     }),
   )
 }
+
+/** The lists behind a page's own link or inside one of its cards. */
+export async function mockInnerLists(page: Page, organizationId: string) {
+  const long = 'Regional onboarding sessions for customers in several time zones'
+  const respond = (path: RegExp, json: object) =>
+    page.route(path, (route) =>
+      route.request().method() === 'GET' ? route.fulfill({ json }) : route.fallback(),
+    )
+  await respond(/\/api\/v1\/booking-series(\?|$)/, {
+    data: [4, 12].map((count, index) => ({
+      seriesId: id(100 + index),
+      count,
+      timeZone: 'America/Argentina/Buenos_Aires',
+      createdAt: '2026-11-25T22:45:00Z',
+    })),
+    nextAfter: null,
+  })
+  const run = {
+    workflowId: id(20),
+    revision: 2,
+    trigger: 'before_start',
+    dueAt: '2026-11-25T22:45:00Z',
+    finishedAt: '2026-11-25T22:46:00Z',
+    outcome: 'completed',
+    reason: null,
+    sent: 1200,
+    rejected: 1,
+    deliveryUnknown: 1,
+    skipped: 0,
+  }
+  await respond(/\/api\/v1\/workflows\/[^/]+\/runs(\?|$)/, {
+    data: [run, { ...run, outcome: 'skipped', reason: 'budget_suppressed', sent: 0 }],
+    nextCursor: null,
+  })
+  const token = {
+    createdAt: '2026-10-01T09:00:00Z',
+    lastUsedAt: '2026-11-25T22:45:00Z',
+    previousValidUntil: null,
+    revokedAt: null,
+  }
+  await respond(/\/api\/v1\/organizations\/[^/]+\/provisioning-tokens(\?|$)/, {
+    tokens: [
+      { ...token, id: id(110), name: 'Directory' },
+      { ...token, id: id(111), name: long, previousValidUntil: '2099-11-25T22:45:00Z' },
+      { ...token, id: id(112), name: 'Former directory', revokedAt: '2026-11-25T22:45:00Z' },
+    ],
+    nextCursor: null,
+  })
+  const claim = {
+    expiresAt: '2026-11-25T22:45:00Z',
+    relatedScimUserIds: [],
+    renewable: false,
+  }
+  await respond(/\/api\/v1\/organizations\/[^/]+\/provisioning\/sso-binding(\?|$)/, {
+    connectionId: id(120),
+    providerId: null,
+    revision: 7,
+    claims: {
+      items: [
+        { ...claim, scimUserId: id(121), status: 'completed' },
+        {
+          ...claim,
+          scimUserId: id(122),
+          status: 'expired',
+          renewable: true,
+          claimId: id(123),
+          expectedAdmissionRevision: 1,
+        },
+        {
+          ...claim,
+          scimUserId: id(124),
+          status: 'competing_directory_entries',
+          relatedScimUserIds: [id(121), id(122)],
+        },
+      ],
+      providerAvailable: false,
+      nextCursor: null,
+    },
+  })
+  const mapping = {
+    parentOrganizationId: organizationId,
+    childOrganizationId: id(130),
+    connectionId: id(120),
+  }
+  await respond(/\/api\/v1\/scim\/team-mappings(\?|$)/, {
+    mappings: [
+      { ...mapping, id: id(131), externalId: 'scheduling-team', state: 'suspended' },
+      { ...mapping, id: id(132), externalId: long.replaceAll(' ', '-'), state: 'pending' },
+    ],
+    connectionId: id(120),
+    linkGeneration: 0,
+  })
+  // Both directory cards need capabilities that a fixture without an identity provider lacks.
+  await page.route(/\/api\/v1\/(me|instance)$/, async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    await route.fulfill({
+      response,
+      json: route.request().url().endsWith('/me')
+        ? {
+            ...body,
+            sso: {
+              providers: [],
+              links: [],
+              attempts: [],
+              proofs: [],
+              requireSso: false,
+              ...body.sso,
+              scimClaimManagement: true,
+            },
+          }
+        : { ...body, scimResourcesEnabled: true, scimProvisioningEnabled: true },
+    })
+  })
+  const link = {
+    organizationId,
+    eventTypeId: id(1),
+    creatorUserId: id(2),
+    creatorDisplayName: 'Alexandria Montgomery-Featherstonehaugh',
+    expiresAt: '2099-11-25T22:45:00Z',
+    prefill: { name: null, email: null },
+    state: 'active',
+    bookingId: null,
+    usedAt: null,
+    revokedAt: null,
+    createdAt: '2026-10-01T09:00:00Z',
+    updatedAt: '2026-10-01T09:00:00Z',
+  }
+  await respond(/\/api\/v1\/event-types\/[^/]+\/one-time-links(\?|$)/, {
+    data: [
+      { ...link, id: id(140) },
+      {
+        ...link,
+        id: id(141),
+        prefill: { name: long, email: 'alexandria.montgomery@example.org' },
+        expiresAt: null,
+      },
+      {
+        ...link,
+        id: id(142),
+        prefill: { name: 'Mina Park', email: 'mina@example.com' },
+        state: 'used',
+        usedAt: '2026-11-25T22:45:00Z',
+        bookingId: id(143),
+      },
+    ],
+    nextAfter: null,
+  })
+}

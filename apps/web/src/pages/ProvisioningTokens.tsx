@@ -4,6 +4,7 @@ import { useAdminTimePreferences } from '../admin-time-preferences.ts'
 import { api, unwrap } from '../api/client.ts'
 import { BreakableText } from '../components/BreakableText.tsx'
 import { CopyButton } from '../components/CopyButton.tsx'
+import { EmptyState } from '../components/EmptyState.tsx'
 import { useLoad, useMounted } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import { dateTimeFormatter } from '../time-preferences.ts'
@@ -246,57 +247,86 @@ function TokenPanel({
       )}
       {tokens.status === 'ready' &&
         (tokens.data.tokens.length === 0 ? (
-          <p>{t('No provisioning tokens.')}</p>
+          <EmptyState title={t('No provisioning tokens.')} />
         ) : (
-          <ul className="stack">
-            {tokens.data.tokens.map((token) => (
-              <li key={token.id}>
-                <span className="user-content">
-                  <BreakableText>{token.name}</BreakableText>
-                </span>
-                <p className="hint">
-                  {token.revokedAt
-                    ? t('Revoked')
-                    : token.previousValidUntil &&
-                        Date.parse(token.previousValidUntil) > Math.max(now, Date.now())
-                      ? t('Previous token valid until: {date}', {
-                          date: formatDate(token.previousValidUntil),
-                        })
-                      : t('Active')}
-                </p>
-                <p className="hint">
-                  {token.lastUsedAt
-                    ? t('Last used: {date}', { date: formatDate(token.lastUsedAt) })
-                    : t('Never used')}
-                </p>
-                {!token.revokedAt && (
-                  <div className="form-actions">
-                    {canMint && (
+          <ul
+            className="row-list row-list-plain"
+            // biome-ignore lint/a11y/noRedundantRoles: Safari drops list semantics without markers.
+            role="list"
+            aria-labelledby="scim-heading"
+          >
+            {tokens.data.tokens.map((token) => {
+              const nameId = `provisioning-token-${token.id}`
+              const named = (action: string) => ({
+                id: `${nameId}-${action}`,
+                'aria-labelledby': `${nameId}-${action} ${nameId}`,
+              })
+              const overlap =
+                !token.revokedAt &&
+                token.previousValidUntil &&
+                Date.parse(token.previousValidUntil) > Math.max(now, Date.now())
+                  ? token.previousValidUntil
+                  : null
+              return (
+                <li
+                  key={token.id}
+                  className={token.revokedAt ? 'row row-stack row-inactive' : 'row row-stack'}
+                >
+                  <div className="row-body">
+                    <div className="row-title">
+                      <span id={nameId} className="row-name user-content">
+                        <BreakableText>{token.name}</BreakableText>
+                      </span>
+                      {!overlap && (
+                        <span className={token.revokedAt ? 'badge' : 'badge badge-success'}>
+                          {token.revokedAt ? t('Revoked') : t('Active')}
+                        </span>
+                      )}
+                    </div>
+                    <div className="row-meta row-meta-wrap">
+                      {overlap && (
+                        <span className="row-long">
+                          {t('Previous token valid until: {date}', { date: formatDate(overlap) })}
+                        </span>
+                      )}
+                      <span className="row-long">
+                        {token.lastUsedAt
+                          ? t('Last used: {date}', { date: formatDate(token.lastUsedAt) })
+                          : t('Never used')}
+                      </span>
+                    </div>
+                  </div>
+                  {!token.revokedAt && (
+                    <div className="row-actions">
+                      {canMint && (
+                        <button
+                          type="button"
+                          {...named('rotate')}
+                          className="button button-small"
+                          disabled={busy}
+                          onClick={() =>
+                            setConfirmation({ id: token.id, name: token.name, action: 'rotate' })
+                          }
+                        >
+                          {t('Rotate token')}
+                        </button>
+                      )}
                       <button
                         type="button"
-                        className="button button-small"
+                        {...named('revoke')}
+                        className="button button-small button-quiet-danger"
                         disabled={busy}
                         onClick={() =>
-                          setConfirmation({ id: token.id, name: token.name, action: 'rotate' })
+                          setConfirmation({ id: token.id, name: token.name, action: 'revoke' })
                         }
                       >
-                        {t('Rotate token')}
+                        {t('Revoke token')}
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      className="button button-small button-quiet-danger"
-                      disabled={busy}
-                      onClick={() =>
-                        setConfirmation({ id: token.id, name: token.name, action: 'revoke' })
-                      }
-                    >
-                      {t('Revoke token')}
-                    </button>
-                  </div>
-                )}
-              </li>
-            ))}
+                    </div>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         ))}
       <div className="form-actions">

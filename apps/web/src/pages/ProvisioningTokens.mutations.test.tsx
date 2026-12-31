@@ -10,6 +10,7 @@ import { useAdminTimePreferences } from '../admin-time-preferences.ts'
 import { api, unwrap } from '../api/client.ts'
 import { BreakableText } from '../components/BreakableText.tsx'
 import { CopyButton } from '../components/CopyButton.tsx'
+import { EmptyState } from '../components/EmptyState.tsx'
 import { useLoad, useMounted } from '../hooks.ts'
 import { AccountLanguage, InterfaceScope, useI18n } from '../i18n/runtime.tsx'
 import { compileSourceCopy } from '../test/compile-source-copy.ts'
@@ -33,6 +34,7 @@ function copy(code: string) {
     unwrap,
     BreakableText,
     CopyButton,
+    EmptyState,
     useLoad,
     useMounted,
     useI18n,
@@ -137,14 +139,14 @@ async function checkRevision(
   )
   const user = userEvent.setup()
   if (mode === 'offList') {
-    await user.click(await screen.findByRole('button', { name: '撤销令牌' }))
+    await user.click(await screen.findByRole('button', { name: /^撤销令牌 / }))
     expect(calls.to(`GET ${BASE}`).length > 0).toBe(true)
     return
   }
   await screen.findByText('Directory')
   if (mode === 'owner') {
     expect(screen.queryByRole('button', { name: '创建预配令牌' }) === null).toBe(true)
-    expect(screen.queryByRole('button', { name: '轮换令牌' }) === null).toBe(true)
+    expect(screen.queryByRole('button', { name: /^轮换令牌 / }) === null).toBe(true)
   } else if (mode === 'expiry') {
     expect(screen.queryByText('启用') !== null).toBe(true)
   } else if (mode === 'page') {
@@ -200,8 +202,8 @@ describe('SCIM UI source-copy negative controls', () => {
     ['locale', 'dateTimeFormatter(\n      formatLocale,', "dateTimeFormatter(\n      'en-US',"],
     [
       'expiry',
-      '                        Date.parse(token.previousValidUntil) > Math.max(now, Date.now())\n',
-      '                        true\n',
+      '                Date.parse(token.previousValidUntil) > Math.max(now, Date.now())\n',
+      '                true\n',
     ],
     ['page', 'query: { limit: 20, after }', 'query: { limit: 20 }'],
   ] as const

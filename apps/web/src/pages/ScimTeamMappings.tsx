@@ -12,8 +12,10 @@ import { isOrganizationContextChanged, RequestError } from '../api/errors.ts'
 import type { operations } from '../api/schema.d.ts'
 import { BreakableText } from '../components/BreakableText.tsx'
 import { CopyButton } from '../components/CopyButton.tsx'
+import { EmptyState } from '../components/EmptyState.tsx'
 import { Field } from '../components/forms.tsx'
 import { PageSkeleton } from '../components/PageSkeleton.tsx'
+import { RowFact } from '../components/RowFact.tsx'
 import { useLoad } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import type { MessageKey } from '../i18n/translate.ts'
@@ -355,42 +357,58 @@ function MappingPanel({
       {data && (
         <>
           {data.mappings.length === 0 ? (
-            <p>{t('No SCIM team mappings yet.')}</p>
+            <EmptyState title={t('No SCIM team mappings yet.')} />
           ) : (
-            <ul className="card-list plain-list">
+            <ul
+              className="row-list row-list-plain"
+              // biome-ignore lint/a11y/noRedundantRoles: Safari drops list semantics without markers.
+              role="list"
+              aria-labelledby={`${id}-heading`}
+            >
               {data.mappings.map((mapping) => (
-                <li key={mapping.id} className="panel stack">
-                  <dl className="details">
-                    <dt>{t('SCIM mapping ID')}</dt>
-                    <dd data-l10n-value="identifier">
-                      <BreakableText>{mapping.id}</BreakableText>
-                    </dd>
-                    <dt>{t('Parent team ID')}</dt>
-                    <dd data-l10n-value="identifier">
-                      <BreakableText>{mapping.parentOrganizationId}</BreakableText>
-                    </dd>
-                    <dt>{t('Child team ID')}</dt>
-                    <dd data-l10n-value="identifier">
-                      <BreakableText>{mapping.childOrganizationId}</BreakableText>
-                    </dd>
-                    <dt>{t('Group external ID')}</dt>
-                    <dd data-private data-l10n-value="identifier">
-                      <BreakableText>{mapping.externalId}</BreakableText>
-                    </dd>
-                    <dt>{t('Status')}</dt>
-                    <dd>
-                      {t(
-                        mapping.state === 'suspended'
-                          ? 'Directory authority suspended'
-                          : 'Awaiting directory Group',
-                      )}
-                    </dd>
-                  </dl>
+                <li key={mapping.id} className="row row-spread row-stack">
+                  <div className="row-body">
+                    <div className="row-title">
+                      <RowFact
+                        label={t('Group external ID')}
+                        className="row-name user-content scim-id-name"
+                      >
+                        <span id={`${id}-${mapping.id}`} data-private data-l10n-value="identifier">
+                          <BreakableText>{mapping.externalId}</BreakableText>
+                        </span>
+                      </RowFact>
+                      <span
+                        className={mapping.state === 'suspended' ? 'badge badge-warning' : 'badge'}
+                      >
+                        {t(
+                          mapping.state === 'suspended'
+                            ? 'Directory authority suspended'
+                            : 'Awaiting directory Group',
+                        )}
+                      </span>
+                    </div>
+                    <div className="row-meta row-meta-wrap">
+                      {(
+                        [
+                          ['SCIM mapping ID', mapping.id],
+                          ['Parent team ID', mapping.parentOrganizationId],
+                          ['Child team ID', mapping.childOrganizationId],
+                        ] as const
+                      ).map(([label, value]) => (
+                        <RowFact key={label} label={t(label)} showLabel className="row-long">
+                          <span data-l10n-value="identifier">
+                            <BreakableText>{value}</BreakableText>
+                          </span>
+                        </RowFact>
+                      ))}
+                    </div>
+                  </div>
                   {canApprove && !intent && !editor && (
-                    <div>
+                    <div className="row-actions">
                       <button
                         type="button"
-                        className="button button-wrap"
+                        className="button button-small"
+                        aria-describedby={`${id}-${mapping.id}`}
                         onClick={() => prepareUnlink(mapping)}
                       >
                         {t('Prepare unlink request')}

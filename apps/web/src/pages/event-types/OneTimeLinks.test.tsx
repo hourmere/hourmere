@@ -171,7 +171,7 @@ describe('one-time links in the saved event editor', () => {
       })
       await open(user)
       const attribution = await within(region()).findByText('Created by')
-      expect(attribution.nextElementSibling?.textContent).toBe(expected)
+      expect(attribution.parentElement?.textContent).toBe(`Created by ${expected}`)
       expect(region().textContent).not.toContain(creatorUserId)
     },
   )
@@ -219,8 +219,8 @@ describe('one-time links in the saved event editor', () => {
     expect(capabilityInDom()).toBe(false)
     expect(privateDialog.isConnected).toBe(false)
     expect(document.activeElement).toBe(create())
-    expect(within(region()).getByText('Created by').nextElementSibling?.textContent).toBe(
-      ME.user.name,
+    expect(within(region()).getByText('Created by').parentElement?.textContent).toBe(
+      `Created by ${ME.user.name}`,
     )
     expect(within(region()).queryByRole('button', { name: 'Copy one-time link' })).toBeNull()
     expect(storage.mock.calls.some((call) => JSON.stringify(call).includes(TOKEN_MARKER))).toBe(

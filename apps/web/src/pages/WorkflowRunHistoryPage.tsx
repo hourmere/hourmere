@@ -6,6 +6,7 @@ import { RequestError } from '../api/errors.ts'
 import { EmptyState } from '../components/EmptyState.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { PageSkeleton } from '../components/PageSkeleton.tsx'
+import { RowFact } from '../components/RowFact.tsx'
 import { useLoad, usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import type { MessageKey } from '../i18n/translate.ts'
@@ -180,53 +181,62 @@ function HistoryPage({
   return (
     <>
       {data.length ? (
-        <ul className="card-list plain-list">
+        <ul
+          className="row-list"
+          // biome-ignore lint/a11y/noRedundantRoles: Safari drops list semantics without markers.
+          role="list"
+          aria-label={t('Run history')}
+        >
           {data.map((run, index) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: history has no row IDs and this list is remounted for each page.
-            <li key={index} className="panel card-item">
-              <div className="card-main">
-                <h2 className="card-title">
-                  {t(
-                    Object.hasOwn(triggers, run.trigger)
-                      ? triggers[run.trigger]
-                      : 'Unknown trigger',
-                  )}
-                </h2>
-                <dl className="details">
-                  <dt>{t('Outcome')}</dt>
-                  <dd>
+            <li key={index} className="row">
+              <div className="row-body">
+                <div className="row-title">
+                  <span className="row-name">
+                    {t(
+                      Object.hasOwn(triggers, run.trigger)
+                        ? triggers[run.trigger]
+                        : 'Unknown trigger',
+                    )}
+                  </span>
+                  <span className={run.outcome === 'completed' ? 'badge badge-success' : 'badge'}>
+                    <span className="visually-hidden">{`${t('Outcome')} `}</span>
                     {t(Object.hasOwn(outcomes, run.outcome) ? outcomes[run.outcome] : 'Unknown')}
-                  </dd>
+                  </span>
+                </div>
+                <div className="row-meta row-meta-wrap">
                   {run.reason !== null && (
-                    <>
-                      <dt>{t('Reason')}</dt>
-                      <dd>
+                    <RowFact label={t('Reason')} className="row-long">
+                      <span>
                         {t(Object.hasOwn(reasons, run.reason) ? reasons[run.reason] : 'Unknown')}
-                      </dd>
-                    </>
+                      </span>
+                    </RowFact>
                   )}
-                  <dt>{t('Workflow revision')}</dt>
-                  <dd>{number.format(run.revision)}</dd>
-                  <dt>{t('Scheduled for')}</dt>
-                  <dd>
+                  <RowFact label={t('Scheduled for')} showLabel>
                     <time dateTime={run.dueAt}>{date.format(new Date(run.dueAt))}</time>
-                  </dd>
-                  <dt>{t('Finished at')}</dt>
-                  <dd>
+                  </RowFact>
+                  <RowFact label={t('Finished at')} showLabel>
                     <time dateTime={run.finishedAt}>{date.format(new Date(run.finishedAt))}</time>
-                  </dd>
-                </dl>
+                  </RowFact>
+                  <RowFact label={t('Workflow revision')} showLabel>
+                    {number.format(run.revision)}
+                  </RowFact>
+                </div>
+                <div className="row-meta row-meta-wrap">
+                  <RowFact label={t('Sent')} showLabel>
+                    {number.format(run.sent)}
+                  </RowFact>
+                  <RowFact label={t('Rejected')} showLabel>
+                    {number.format(run.rejected)}
+                  </RowFact>
+                  <RowFact label={t('Send outcome unknown')} showLabel>
+                    {number.format(run.deliveryUnknown)}
+                  </RowFact>
+                  <RowFact label={t('Recipients skipped')} showLabel>
+                    {number.format(run.skipped)}
+                  </RowFact>
+                </div>
               </div>
-              <dl className="details">
-                <dt>{t('Sent')}</dt>
-                <dd>{number.format(run.sent)}</dd>
-                <dt>{t('Rejected')}</dt>
-                <dd>{number.format(run.rejected)}</dd>
-                <dt>{t('Send outcome unknown')}</dt>
-                <dd>{number.format(run.deliveryUnknown)}</dd>
-                <dt>{t('Recipients skipped')}</dt>
-                <dd>{number.format(run.skipped)}</dd>
-              </dl>
             </li>
           ))}
         </ul>

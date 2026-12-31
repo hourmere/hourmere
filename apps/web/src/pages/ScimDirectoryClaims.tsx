@@ -3,8 +3,11 @@ import { Link } from 'react-router'
 import { useAdminTimePreferences } from '../admin-time-preferences.ts'
 import { api, type Schemas, unwrap } from '../api/client.ts'
 import { RequestError } from '../api/errors.ts'
+import { EmptyState } from '../components/EmptyState.tsx'
 import { Field } from '../components/forms.tsx'
 import { PageSkeleton } from '../components/PageSkeleton.tsx'
+import { RowFact } from '../components/RowFact.tsx'
+import { UserContentList } from '../components/UserContent.tsx'
 import { useI18n } from '../i18n/runtime.tsx'
 import type { MessageKey } from '../i18n/translate.ts'
 import { PATHS } from '../paths.ts'
@@ -42,6 +45,22 @@ const claimLabels = new Map<string, MessageKey>([
   ['directory_inactive', 'Directory record inactive'],
   ['pending', 'Claim pending'],
 ])
+// These wait for someone to act on them; the other states resolve on their own or are final.
+const attentionStates = new Set([
+  'role_ineligible',
+  'resolve_duplicate_invitations',
+  'replace_invitation',
+  'competing_directory_entries',
+  'expired',
+  'invalidated',
+  'directory_inactive',
+])
+const claimBadge = (status: string) =>
+  status === 'completed'
+    ? 'badge badge-success'
+    : attentionStates.has(status)
+      ? 'badge badge-warning'
+      : 'badge'
 const invitationStates = new Set([
   'awaiting_invitation_acceptance',
   'resolve_duplicate_invitations',
@@ -344,84 +363,104 @@ export function ScimDirectoryClaims({
             </form>
           )}
           {claims.items.length === 0 ? (
-            <p>{t('No directory claims on this page.')}</p>
+            <EmptyState title={t('No directory claims on this page.')} />
           ) : (
-            <ul className="stack scim-directory-entries">
+            <ul
+              className="row-list row-list-plain"
+              // biome-ignore lint/a11y/noRedundantRoles: Safari drops list semantics without markers.
+              role="list"
+              aria-labelledby="scim-directory-heading"
+            >
               {claims.items.map((claim) => {
                 const guidance = claimGuidance.get(claim.status)
+                const renewable = claim.status === 'expired' && claim.renewable
                 return (
-                  <li key={claim.scimUserId} className="stack">
-                    <dl className="details">
-                      <dt>{t('Directory User ID')}</dt>
-                      <dd>
-                        <code className="user-content" data-private>
-                          {claim.scimUserId}
-                        </code>
-                      </dd>
-                      <dt>{t('Claim status')}</dt>
-                      <dd>{t(claimLabels.get(claim.status) ?? 'Claim status unavailable')}</dd>
-                      <dt>{t('Claim expiry')}</dt>
-                      <dd>
-                        <time dateTime={claim.expiresAt}>
-                          {date.format(new Date(claim.expiresAt))}
-                        </time>
-                      </dd>
-                      {claim.relatedScimUserIds.length > 0 && (
-                        <>
-                          <dt>{t('Related directory User IDs')}</dt>
-                          <dd className="stack">
-                            {claim.relatedScimUserIds.map((id) => (
-                              <code key={id} className="user-content" data-private>
-                                {id}
-                              </code>
-                            ))}
-                          </dd>
-                        </>
+                  <li key={claim.scimUserId} className="row row-stack">
+                    <div className="row-body">
+                      <div className="row-title">
+                        <span className="row-name scim-id-name">
+                          <span className="visually-hidden">{`${t('Directory User ID')} `}</span>
+                          <code className="user-content" data-private>
+                            {claim.scimUserId}
+                          </code>
+                        </span>
+                        <span className={claimBadge(claim.status)}>
+                          {t(claimLabels.get(claim.status) ?? 'Claim status unavailable')}
+                        </span>
+                      </div>
+                      <div className="row-meta row-meta-wrap">
+                        <RowFact label={t('Claim expiry')} showLabel>
+                          <time dateTime={claim.expiresAt}>
+                            {date.format(new Date(claim.expiresAt))}
+                          </time>
+                        </RowFact>
+                        {claim.relatedScimUserIds.length > 0 && (
+                          <RowFact
+                            label={t('Related directory User IDs')}
+                            showLabel
+                            className="row-long"
+                          >
+                            <UserContentList
+                              values={claim.relatedScimUserIds}
+                              renderValue={(id) => (
+                                <code className="user-content" data-private>
+                                  {id}
+                                </code>
+                              )}
+                            />
+                          </RowFact>
+                        )}
+                      </div>
+                      {invitationStates.has(claim.status) && (
+                        <p className="row-note">
+                          <Link to={`${PATHS.teamMembers}#pending-invitations-heading`}>
+                            {t('Review team invitations')}
+                          </Link>
+                        </p>
                       )}
-                    </dl>
-                    {invitationStates.has(claim.status) && (
-                      <Link to={`${PATHS.teamMembers}#pending-invitations-heading`}>
-                        {t('Review team invitations')}
-                      </Link>
-                    )}
-                    {claim.status === 'role_ineligible' && (
-                      <Link to={`${PATHS.teamMembers}#team-members`}>
-                        {t('Review team members')}
-                      </Link>
-                    )}
-                    {claim.status === 'awaiting_member_confirmation' && (
-                      <p className="hint">
-                        {t(
-                          claims.providerAvailable
-                            ? 'Share the directory User ID with the member so they can review their team sign-in settings.'
-                            : canWrite
-                              ? 'Select an available SSO connection before sharing the directory User ID.'
-                              : 'Ask a team owner to select an available SSO connection.',
-                        )}
-                      </p>
-                    )}
-                    {claim.status === 'competing_directory_entries' && (
-                      <p className="hint">
-                        {t('Ask your directory operator to review the related entries.')}
-                      </p>
-                    )}
-                    {guidance && <p className="hint">{t(guidance)}</p>}
-                    {claim.status === 'expired' && !claim.renewable && (
-                      <p className="hint">
-                        {t(
-                          'Review the SSO connection and ask your directory operator to check this entry.',
-                        )}
-                      </p>
-                    )}
-                    {claim.status === 'expired' &&
-                      claim.renewable &&
-                      (canWrite &&
+                      {claim.status === 'role_ineligible' && (
+                        <p className="row-note">
+                          <Link to={`${PATHS.teamMembers}#team-members`}>
+                            {t('Review team members')}
+                          </Link>
+                        </p>
+                      )}
+                      {claim.status === 'awaiting_member_confirmation' && (
+                        <p className="row-note">
+                          {t(
+                            claims.providerAvailable
+                              ? 'Share the directory User ID with the member so they can review their team sign-in settings.'
+                              : canWrite
+                                ? 'Select an available SSO connection before sharing the directory User ID.'
+                                : 'Ask a team owner to select an available SSO connection.',
+                          )}
+                        </p>
+                      )}
+                      {claim.status === 'competing_directory_entries' && (
+                        <p className="row-note">
+                          {t('Ask your directory operator to review the related entries.')}
+                        </p>
+                      )}
+                      {guidance && <p className="row-note">{t(guidance)}</p>}
+                      {claim.status === 'expired' && !claim.renewable && (
+                        <p className="row-note">
+                          {t(
+                            'Review the SSO connection and ask your directory operator to check this entry.',
+                          )}
+                        </p>
+                      )}
+                      {renewable && !canWrite && (
+                        <p className="row-note">{t('Ask a team owner to renew this claim.')}</p>
+                      )}
+                    </div>
+                    {renewable &&
+                      canWrite &&
                       claim.claimId &&
-                      claim.expectedAdmissionRevision !== undefined ? (
-                        <div className="form-actions">
+                      claim.expectedAdmissionRevision !== undefined && (
+                        <div className="row-actions">
                           <button
                             type="button"
-                            className="button"
+                            className="button button-small"
                             disabled={blocked}
                             aria-label={t('Renew claim for {id}', { id: claim.scimUserId })}
                             onClick={() => {
@@ -443,9 +482,7 @@ export function ScimDirectoryClaims({
                             {t('Renew claim')}
                           </button>
                         </div>
-                      ) : !canWrite ? (
-                        <p className="hint">{t('Ask a team owner to renew this claim.')}</p>
-                      ) : null)}
+                      )}
                   </li>
                 )
               })}
