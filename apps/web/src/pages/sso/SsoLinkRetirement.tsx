@@ -89,7 +89,7 @@ export function SsoLinkRetirement({
                   'Verify the member’s request separately and match the exact link ID before retiring it.',
                 )}
               </p>
-              <fieldset className="form-fieldset" disabled={busy}>
+              <fieldset className="form-fieldset stack" disabled={busy}>
                 <Field id={field} label={t('Identity link')}>
                   {(control) => (
                     <select
@@ -108,16 +108,18 @@ export function SsoLinkRetirement({
                   )}
                 </Field>
                 {selected && (
-                  <ConfirmAction
-                    key={`${selected.id}:${selected.generation}`}
-                    label="Retire identity link"
-                    className="button-quiet-danger"
-                    prompt="Retire this identity link?"
-                    confirmLabel="Retire identity link"
-                    busyLabel="Saving…"
-                    failure="Could not retire this identity link."
-                    onConfirm={retire}
-                  />
+                  <div>
+                    <ConfirmAction
+                      key={`${selected.id}:${selected.generation}`}
+                      label="Retire identity link"
+                      className="button-quiet-danger"
+                      prompt="Retire this identity link?"
+                      confirmLabel="Retire identity link"
+                      busyLabel="Saving…"
+                      failure="Could not retire this identity link."
+                      onConfirm={retire}
+                    />
+                  </div>
                 )}
               </fieldset>
             </>

@@ -244,7 +244,7 @@ export function WorkflowEditor({
   const { action } = draft
 
   return (
-    <form className="editor workflow-editor" onSubmit={submit}>
+    <form className="editor form-layout workflow-editor" onSubmit={submit}>
       {block && (
         <div className="alert alert-error" role="alert">
           <p>
@@ -285,19 +285,33 @@ export function WorkflowEditor({
           />
         </section>
         <section className="panel workflow-fields">
-          <label className="field">
-            <span>{t('Action')}</span>
-            <select
-              value={action.type}
-              onChange={(event) => changeAction(event.target.value as WorkflowAction['type'])}
-            >
-              <option value="email">{t('Send email')}</option>
-              {(canReadWebhooks || original.action.type === 'webhook') && (
-                <option value="webhook">{t('Send webhook')}</option>
-              )}
-            </select>
-          </label>
-          {action.type === 'email' ? (
+          <div className="form-grid">
+            <label className="field form-span-3">
+              <span>{t('Action')}</span>
+              <select
+                value={action.type}
+                onChange={(event) => changeAction(event.target.value as WorkflowAction['type'])}
+              >
+                <option value="email">{t('Send email')}</option>
+                {(canReadWebhooks || original.action.type === 'webhook') && (
+                  <option value="webhook">{t('Send webhook')}</option>
+                )}
+              </select>
+            </label>
+            {action.type === 'webhook' &&
+              (canReadWebhooks ? (
+                <WorkflowWebhookField
+                  organizationId={organizationId}
+                  webhookId={action.webhookId}
+                  onChange={(webhookId) => change({ action: { ...action, webhookId } })}
+                />
+              ) : (
+                <p>
+                  {t('Webhook endpoint')} <bdi>{action.webhookId}</bdi>
+                </p>
+              ))}
+          </div>
+          {action.type === 'email' && (
             <>
               <WorkflowRecipientsField
                 recipients={action.recipients}
@@ -318,16 +332,6 @@ export function WorkflowEditor({
                 </label>
               )}
             </>
-          ) : canReadWebhooks ? (
-            <WorkflowWebhookField
-              organizationId={organizationId}
-              webhookId={action.webhookId}
-              onChange={(webhookId) => change({ action: { ...action, webhookId } })}
-            />
-          ) : (
-            <p>
-              {t('Webhook endpoint')} <bdi>{action.webhookId}</bdi>
-            </p>
           )}
         </section>
         {problem && (

@@ -54,11 +54,12 @@ export function PollCandidateTimes({
         error={times.status === 'error'}
         disabled={disabled}
       >
-        {slots.length > 0
-          ? slots.map((slot) => {
+        {slots.length > 0 ? (
+          <div className="choice-grid choice-grid-wide">
+            {slots.map((slot) => {
               const checked = selected.some((candidate) => candidate.start === slot.start)
               return (
-                <label key={slot.start} className="checkbox-row">
+                <label key={slot.start}>
                   <input
                     type="checkbox"
                     checked={checked}
@@ -68,8 +69,9 @@ export function PollCandidateTimes({
                   {pollTimeRange(format, slot.start, slot.end)}
                 </label>
               )
-            })
-          : null}
+            })}
+          </div>
+        ) : null}
       </AvailableHostTimes>
       {times.status === 'error' && (
         <button className="button button-small" type="button" onClick={reload}>

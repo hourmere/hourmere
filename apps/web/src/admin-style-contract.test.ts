@@ -177,11 +177,10 @@ describe('admin polish CSS protections', () => {
     )
   })
 
-  it('keeps a time range together in three grid columns and options beside labeled icon buttons', () => {
+  it('keeps a time range and its remove button on one line and options beside labeled icon buttons', () => {
     expect(rule('.interval-row')).toContain(
-      'grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);',
+      'grid-template-columns: minmax(0, 9rem) auto minmax(0, 9rem) auto;',
     )
-    expect(rule('.interval-row > .button')).toContain('grid-column: 3;')
     expect(rule('.time-input')).toContain('min-width: 0;')
     expect(rule('.time-input')).toContain('padding-inline: var(--space-1);')
     expect(rule('.option-row')).toContain('flex-wrap: nowrap;')

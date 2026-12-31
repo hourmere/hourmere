@@ -52,7 +52,9 @@
   .poll-roster-entry {
     grid-template-columns: minmax(0, 1fr) auto;
   }
+}
 
+@container form-layout (min-width: 30rem) {
   .poll-invite-row {
     grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
   }

@@ -237,6 +237,15 @@ test('copies two saved open times as complete plain and rich email snippets', {
   const alternatives = picker.getByRole('group', { name: 'Available times', exact: true })
   const choices = alternatives.getByRole('checkbox')
   await expect(choices.nth(1)).toBeEnabled()
+  // Times are equal chips in a grid rather than a run-on paragraph of checkboxes.
+  const chips = await alternatives.locator('label').evaluateAll((labels) =>
+    labels.map((label) => {
+      const { width, height } = label.getBoundingClientRect()
+      return { width: Math.round(width), height }
+    }),
+  )
+  expect(new Set(chips.map(({ width }) => width)).size).toBe(1)
+  expect(Math.min(...chips.map(({ height }) => height))).toBeGreaterThanOrEqual(44)
   // Choose in reverse order by keyboard: output order is chronological, not click order.
   for (const index of [1, 0]) {
     const choice = choices.nth(index)

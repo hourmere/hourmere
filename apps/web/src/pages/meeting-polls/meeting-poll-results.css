@@ -57,12 +57,6 @@
   font-weight: 600;
 }
 
-.meeting-poll-voter-options {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-  gap: var(--space-3);
-}
-
 .meeting-poll-results select {
   min-inline-size: 0;
   max-inline-size: 100%;

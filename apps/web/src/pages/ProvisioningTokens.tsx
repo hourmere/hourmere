@@ -212,16 +212,18 @@ function TokenPanel({
       )}
       {canMint && (
         <form onSubmit={(event) => void create(event)} className="stack">
-          <label htmlFor="scim-token-name">{t('Provisioning token name')}</label>
-          <input
-            id="scim-token-name"
-            autoComplete="off"
-            maxLength={100}
-            required
-            value={name}
-            disabled={busy}
-            onChange={(event) => setName(event.target.value)}
-          />
+          <div className="field">
+            <label htmlFor="scim-token-name">{t('Provisioning token name')}</label>
+            <input
+              id="scim-token-name"
+              autoComplete="off"
+              maxLength={100}
+              required
+              value={name}
+              disabled={busy}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </div>
           <div>
             <button
               className="button button-primary button-wrap"

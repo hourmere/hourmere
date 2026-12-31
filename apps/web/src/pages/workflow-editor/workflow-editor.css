@@ -5,12 +5,9 @@
   min-width: 0;
 }
 
-.workflow-fields > .form-actions {
-  align-items: end;
-}
-
-.workflow-fields > .form-actions > .field {
-  min-width: 0;
+/* The grid's gap already separates the cards and the save buttons. */
+.workflow-fields > :is(.panel, .form-actions) {
+  margin: 0;
 }
 
 .workflow-fields select {

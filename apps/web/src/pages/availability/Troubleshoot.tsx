@@ -158,40 +158,49 @@ function TroubleshootForm({ eventTypes, timeZone }: { eventTypes: EventType[]; t
   }
   return (
     <>
-      <form onSubmit={submit} noValidate className="panel stack">
+      <form onSubmit={submit} noValidate className="panel stack form-layout">
         <ErrorSummary
           errors={errors}
           attempt={attempt}
           labels={{ date: 'Date', timeZone: 'Time zone' }}
         />
-        <EventTypeSelect
-          id="eventTypeId"
-          eventTypes={eventTypes}
-          value={draft.eventTypeId}
-          onChange={(value) => set('eventTypeId', value)}
-        />
-        <Field id="date" label={t('Date')} error={errors.date}>
-          {(control) => (
-            <input
-              {...control}
-              type="date"
-              value={draft.date}
-              onChange={(event) => set('date', event.target.value)}
-            />
-          )}
-        </Field>
-        <Field id="timeZone" label={t('Time zone')} error={errors.timeZone}>
-          {(control) => (
-            <TimeZonePicker
-              control={control}
-              value={draft.timeZone}
-              onChange={(value) => set('timeZone', value)}
-            />
-          )}
-        </Field>
-        <button type="submit" className="button button-primary">
-          {t('Check this day')}
-        </button>
+        <div className="form-grid">
+          <EventTypeSelect
+            id="eventTypeId"
+            eventTypes={eventTypes}
+            value={draft.eventTypeId}
+            onChange={(value) => set('eventTypeId', value)}
+          />
+          <Field id="date" className="form-span-3" label={t('Date')} error={errors.date}>
+            {(control) => (
+              <input
+                {...control}
+                type="date"
+                value={draft.date}
+                onChange={(event) => set('date', event.target.value)}
+              />
+            )}
+          </Field>
+          <Field
+            id="timeZone"
+            className="form-span-3"
+            label={t('Time zone')}
+            error={errors.timeZone}
+          >
+            {(control) => (
+              <TimeZonePicker
+                control={control}
+                value={draft.timeZone}
+                onChange={(value) => set('timeZone', value)}
+              />
+            )}
+          </Field>
+        </div>
+        <div>
+          <button type="submit" className="button button-primary">
+            {t('Check this day')}
+          </button>
+        </div>
       </form>
       {request && <TroubleshootResult key={JSON.stringify(request)} request={request} />}
     </>

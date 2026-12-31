@@ -128,18 +128,22 @@ function CopyDialog({
           {t('All days')}
         </button>
       </div>
-      {days.map(({ day, label }) => (
-        <label key={day} className="checkbox">
-          <input
-            type="checkbox"
-            checked={selected.includes(day)}
-            onChange={(e) =>
-              setSelected(e.target.checked ? [...selected, day] : selected.filter((d) => d !== day))
-            }
-          />
-          {ui(label)}
-        </label>
-      ))}
+      <div className="choice-grid">
+        {days.map(({ day, label }) => (
+          <label key={day}>
+            <input
+              type="checkbox"
+              checked={selected.includes(day)}
+              onChange={(e) =>
+                setSelected(
+                  e.target.checked ? [...selected, day] : selected.filter((d) => d !== day),
+                )
+              }
+            />
+            {ui(label)}
+          </label>
+        ))}
+      </div>
       <div className="form-actions">
         <button
           type="button"

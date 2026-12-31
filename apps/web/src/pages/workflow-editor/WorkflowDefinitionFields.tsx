@@ -40,8 +40,8 @@ export function WorkflowDefinitionFields({
   }
 
   return (
-    <>
-      <label className="field">
+    <div className="form-grid">
+      <label className="field form-span-3">
         <span>{t('Workflow name')}</span>
         <input
           type="text"
@@ -50,7 +50,7 @@ export function WorkflowDefinitionFields({
           onChange={(event) => onChange({ name: event.target.value })}
         />
       </label>
-      <label className="field">
+      <label className="field form-span-3">
         <span>{t('Applies to')}</span>
         <select
           value={scope.type}
@@ -86,37 +86,35 @@ export function WorkflowDefinitionFields({
           </select>
         </label>
       )}
-      <div className="field-grid">
-        <label className="field">
-          <span>{t('Trigger')}</span>
-          <select
-            value={trigger.type}
-            onChange={(event) => {
-              const type = event.target.value as Trigger['type']
-              timing(type, isTimer(type) === isTimer(trigger.type) ? value : isTimer(type) ? 5 : 0)
-            }}
-          >
-            {(Object.keys(triggers) as Trigger['type'][]).map((type) => (
-              <option key={type} value={type}>
-                {t(triggers[type])}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>{t(isTimer(trigger.type) ? 'Offset (minutes)' : 'Delay (minutes)')}</span>
-          <input
-            type="number"
-            min={isTimer(trigger.type) ? 5 : 0}
-            max={43200}
-            step={1}
-            required
-            value={Number.isNaN(value) ? '' : value}
-            onChange={(event) => timing(trigger.type, event.target.valueAsNumber)}
-          />
-        </label>
-      </div>
-    </>
+      <label className="field form-span-3">
+        <span>{t('Trigger')}</span>
+        <select
+          value={trigger.type}
+          onChange={(event) => {
+            const type = event.target.value as Trigger['type']
+            timing(type, isTimer(type) === isTimer(trigger.type) ? value : isTimer(type) ? 5 : 0)
+          }}
+        >
+          {(Object.keys(triggers) as Trigger['type'][]).map((type) => (
+            <option key={type} value={type}>
+              {t(triggers[type])}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field form-span-3">
+        <span>{t(isTimer(trigger.type) ? 'Offset (minutes)' : 'Delay (minutes)')}</span>
+        <input
+          type="number"
+          min={isTimer(trigger.type) ? 5 : 0}
+          max={43200}
+          step={1}
+          required
+          value={Number.isNaN(value) ? '' : value}
+          onChange={(event) => timing(trigger.type, event.target.valueAsNumber)}
+        />
+      </label>
+    </div>
   )
 }
 
@@ -196,8 +194,8 @@ export function WorkflowTranslations({
         )
       })}
       {language && (
-        <div className="form-actions">
-          <label className="field">
+        <div className="form-grid">
+          <label className="field form-span-3">
             <span>{t('Add language')}</span>
             <select
               id={`${id}-add-language`}
@@ -211,16 +209,18 @@ export function WorkflowTranslations({
               ))}
             </select>
           </label>
-          <button
-            className="button button-small"
-            type="button"
-            onClick={() => {
-              nextFocus.current = `${id}-${language}-subject`
-              onChange({ ...content, [language]: { subject: '', body: '' } })
-            }}
-          >
-            {t('Add translation')}
-          </button>
+          <div className="form-beside form-span-3">
+            <button
+              className="button"
+              type="button"
+              onClick={() => {
+                nextFocus.current = `${id}-${language}-subject`
+                onChange({ ...content, [language]: { subject: '', body: '' } })
+              }}
+            >
+              {t('Add translation')}
+            </button>
+          </div>
         </div>
       )}
     </fieldset>
@@ -266,7 +266,7 @@ export function WorkflowWebhookField({
 
   return (
     <>
-      <label className="field">
+      <label className="field form-span-3">
         <span>{t('Webhook endpoint')}</span>
         <select
           required

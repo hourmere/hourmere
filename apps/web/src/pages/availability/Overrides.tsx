@@ -154,32 +154,37 @@ export function Overrides({
             </p>
           ) : (
             <>
-              <Field
-                id={`override-${d.key}-date`}
-                label={t('Date')}
-                error={errors[`override-${d.key}-date`]}
-              >
-                {(props) => (
-                  <input
-                    {...props}
-                    type="date"
-                    min={today}
-                    value={d.date}
-                    onChange={(e) => change(d.key, { date: e.target.value })}
-                  />
-                )}
-              </Field>
-              <label className="checkbox">
-                <input
-                  type="checkbox"
-                  id={`override-${d.key}-off`}
-                  checked={d.intervals.length === 0}
-                  onChange={(e) =>
-                    change(d.key, { intervals: e.target.checked ? [] : [intervalDraft()] })
-                  }
-                />
-                {t('Unavailable all day')}
-              </label>
+              <div className="form-grid">
+                <Field
+                  id={`override-${d.key}-date`}
+                  className="form-span-3"
+                  label={t('Date')}
+                  error={errors[`override-${d.key}-date`]}
+                >
+                  {(props) => (
+                    <input
+                      {...props}
+                      type="date"
+                      min={today}
+                      value={d.date}
+                      onChange={(e) => change(d.key, { date: e.target.value })}
+                    />
+                  )}
+                </Field>
+                <div className="form-beside form-span-3">
+                  <label className="checkbox">
+                    <input
+                      type="checkbox"
+                      id={`override-${d.key}-off`}
+                      checked={d.intervals.length === 0}
+                      onChange={(e) =>
+                        change(d.key, { intervals: e.target.checked ? [] : [intervalDraft()] })
+                      }
+                    />
+                    {t('Unavailable all day')}
+                  </label>
+                </div>
+              </div>
               {d.intervals.length > 0 && (
                 <IntervalsEditor
                   prefix={`override-${d.key}`}

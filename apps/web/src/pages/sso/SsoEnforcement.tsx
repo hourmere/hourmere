@@ -190,10 +190,11 @@ export function SsoEnforcement({
                 </>
               )}
               <form
+                className="form-layout"
                 onSubmit={saveAdmission}
                 hidden={!addsTrust && (requireSso || currentAdmission !== 'jit')}
               >
-                <fieldset className="form-fieldset" disabled={busy}>
+                <fieldset className="form-fieldset stack" disabled={busy}>
                   <Field
                     id={admissionId}
                     label={t('Admission policy')}
@@ -216,13 +217,15 @@ export function SsoEnforcement({
                       </select>
                     )}
                   </Field>
-                  <button
-                    type="submit"
-                    className="button"
-                    disabled={admission === currentAdmission}
-                  >
-                    {t('Save admission policy')}
-                  </button>
+                  <div>
+                    <button
+                      type="submit"
+                      className="button"
+                      disabled={admission === currentAdmission}
+                    >
+                      {t('Save admission policy')}
+                    </button>
+                  </div>
                 </fieldset>
               </form>
               {savedAdmission && <p role="status">{t('Admission policy saved.')}</p>}
