@@ -14,6 +14,9 @@ type State =
       managedMemberships: Map<string, ManagedMembership>
     }
 
+/** How long the check may take before it counts as failed, which offers to try again. */
+export const READINESS_LIMIT_MS = 15_000
+
 export function useMemberReadiness(
   organizationId: string,
   currentUserId: string | undefined,
@@ -33,11 +36,20 @@ export function useMemberReadiness(
     if (!currentUserId || !canRead || !memberIds) return
     let controller: AbortController | undefined
     let refreshTimer: ReturnType<typeof setTimeout> | undefined
+    let limit: ReturnType<typeof setTimeout> | undefined
     const load = () => {
       controller?.abort()
-      controller = new AbortController()
-      const { signal } = controller
+      clearTimeout(limit)
+      const current = new AbortController()
+      controller = current
+      const { signal } = current
       setResult({ context, state: { status: 'loading' } })
+      // A request that never answers must not leave the page checking for ever.
+      limit = setTimeout(() => {
+        if (signal.aborted) return
+        current.abort()
+        setResult({ context, state: { status: 'error' } })
+      }, READINESS_LIMIT_MS)
       unwrap(
         api.GET('/api/v1/teams/{teamId}/member-readiness', {
           params: {
@@ -50,6 +62,7 @@ export function useMemberReadiness(
       ).then(
         (page) => {
           if (signal.aborted) return
+          clearTimeout(limit)
           if (page.organizationId !== organizationId) {
             setResult({ context, state: { status: 'unavailable' } })
             return
@@ -74,6 +87,7 @@ export function useMemberReadiness(
         },
         (error: unknown) => {
           if (signal.aborted) return
+          clearTimeout(limit)
           setResult({
             context,
             state: {
@@ -103,6 +117,7 @@ export function useMemberReadiness(
     return () => {
       controller?.abort()
       clearTimeout(refreshTimer)
+      clearTimeout(limit)
       window.removeEventListener('focus', refresh)
       document.removeEventListener('visibilitychange', visible)
     }

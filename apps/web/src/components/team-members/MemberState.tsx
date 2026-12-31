@@ -66,7 +66,8 @@ export function MemberState({
   status: 'loading' | 'error' | 'unavailable' | 'ready'
 }) {
   const { t } = useI18n()
-  if (status !== 'ready' || (!own && !canManage)) return null
+  // Only a running check leaves a row without a state; one that failed ends in the neutral words.
+  if (status === 'loading' || (!own && !canManage)) return null
   const notes = health ? healthNotes(health) : []
   const passed = health !== undefined && notes.length === 0
   return (

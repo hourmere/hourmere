@@ -311,11 +311,14 @@ export function TeamMembers({
                   </div>
                 )}
                 {readiness.status === 'ready' &&
-                  [...readiness.data.values()].some((health) =>
-                    Object.values(health).some((value) =>
+                  state.data.members.some((member) => {
+                    const health = readiness.data.get(member.id)
+                    // A member without a summary has not been checked either.
+                    if (!health) return canManage || member.userId === currentUserId
+                    return Object.values(health).some((value) =>
                       ['check_failed', 'not_checked'].includes(value),
-                    ),
-                  ) && (
+                    )
+                  }) && (
                     <button
                       type="button"
                       className="button button-small member-checks"

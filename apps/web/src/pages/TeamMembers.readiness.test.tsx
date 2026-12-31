@@ -1,8 +1,9 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Link, MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import type { ListedOrganizationMember } from '../api/auth.ts'
+import { READINESS_LIMIT_MS } from '../components/team-members/member-readiness.ts'
 import { InterfaceScope } from '../i18n/runtime.tsx'
 import { chooseLanguage } from '../i18n/store.ts'
 import { type Routes as ApiRoutes, fakeApi, json, later } from '../test/fake-api.tsx'
@@ -299,6 +300,34 @@ describe('team member readiness privacy and batching', () => {
     expect(other.queryByText('Can accept bookings')).toBeNull()
     expect(other.queryByText('No default schedule')).toBeNull()
     expect(other.getByText('Configuration not checked')).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Retry checks' })).toBeDefined()
+  })
+
+  it('ends a check that never answers in a neutral state with a retry', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      let attempts = 0
+      const api = server({
+        [READINESS_ROUTE]: () => (++attempts === 1 ? later().response : json(200, page())),
+      })
+      render(contents())
+      await screen.findByText('Checking member configuration…')
+      expect(screen.queryByText('Configuration not checked')).toBeNull()
+      await act(() => vi.advanceTimersByTimeAsync(READINESS_LIMIT_MS))
+      expect(screen.queryByText('Checking member configuration…')).toBeNull()
+      expect(screen.getByText('Could not check member configuration.')).toBeDefined()
+      for (const name of [self.user.name, peer.user.name])
+        expect(within(row(name)).getByText('Configuration not checked')).toBeDefined()
+      fireEvent.click(screen.getByRole('button', { name: 'Retry checks' }))
+      expect(await screen.findAllByText('Can accept bookings')).toHaveLength(2)
+      expect(screen.queryByText('Configuration not checked')).toBeNull()
+      // The limit of an answered check has no effect later.
+      await act(() => vi.advanceTimersByTimeAsync(READINESS_LIMIT_MS))
+      expect(screen.getAllByText('Can accept bookings')).toHaveLength(2)
+      expect(api.to(READINESS_ROUTE)).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
