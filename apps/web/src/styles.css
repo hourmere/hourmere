@@ -3652,7 +3652,7 @@ input[aria-invalid="true"] {
 }
 
 /*
- * Six columns need 880px. Below that an event takes two or three lines: when and by whom, then
+ * Six columns need 880px. Beside a tablet's sidebar an event takes two or three lines: when and by whom, then
  * what was done to what and with which access. The details follow only when there are any.
  */
 @container data-table (min-width: 880px) {
@@ -3797,6 +3797,133 @@ input[aria-invalid="true"] {
     flex-wrap: wrap;
     gap: 0 var(--space-2);
     color: var(--muted);
+  }
+}
+
+.audit-only-actor > svg {
+  display: none;
+}
+
+/*
+ * A phone has three lines: when and who, what was done to what kind of thing, and its ID with the
+ * access that was used. What does not fit ends in an ellipsis and stays whole in its title; an API
+ * key or an OAuth client, and the details, add lines of their own.
+ */
+@container data-table not (min-width: 520px) {
+  .table-audit-log tbody tr {
+    display: flex;
+    flex-flow: row wrap;
+    gap: 0 var(--space-2);
+  }
+
+  /* The two line breaks. */
+  .table-audit-log tbody tr::before,
+  .table-audit-log tbody tr::after {
+    flex: 1 0 100%;
+    content: "";
+  }
+
+  .table-audit-log th[scope="row"] {
+    order: 1;
+    flex: none;
+  }
+
+  .table-audit-log td:nth-child(3) {
+    order: 2;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .table-audit-log tbody tr::before {
+    order: 3;
+  }
+
+  .table-audit-log td:nth-child(2) {
+    order: 4;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: calc(100% - 4rem);
+  }
+
+  .table-audit-log td:nth-child(5),
+  .table-audit-log td:nth-child(5) > .audit-cell {
+    display: contents;
+  }
+
+  .table-audit-log td:nth-child(5) code:first-child {
+    order: 5;
+    flex: 1 1 3rem;
+    min-width: 0;
+    max-width: max-content;
+    color: var(--muted);
+  }
+
+  .table-audit-log tbody tr::after {
+    order: 6;
+  }
+
+  .table-audit-log td:nth-child(5) code.audit-id {
+    order: 7;
+    flex: 1 1 6rem;
+    width: auto;
+    min-width: 0;
+    max-width: max-content;
+  }
+
+  .table-audit-log td:nth-child(4) {
+    order: 8;
+    flex: 0 1 auto;
+    max-width: 100%;
+    color: var(--muted);
+  }
+
+  .table-audit-log td:nth-child(3) .audit-cell {
+    flex-wrap: nowrap;
+  }
+
+  .table-audit-log td:nth-child(3) .audit-id {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .table-audit-log td:nth-child(4) .audit-cell {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
+  }
+
+  .table-audit-log td:nth-child(6) {
+    order: 9;
+    flex: 1 0 100%;
+  }
+
+  .table-audit-log :is(td:nth-child(2), td:nth-child(5)) code {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* A break opportunity breaks even a line that must not wrap. */
+  .table-audit-log :is(td:nth-child(2), td:nth-child(5)) wbr {
+    display: none;
+  }
+
+  .audit-only-actor > svg {
+    display: block;
+  }
+
+  .audit-only-actor > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* The button is as high as a finger needs without making its line higher. */
+  .table-audit-log .audit-only-actor {
+    margin-block: -4px;
   }
 }
 

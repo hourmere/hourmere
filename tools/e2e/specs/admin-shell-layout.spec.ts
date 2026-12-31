@@ -256,7 +256,7 @@ test('audit log headers and short values never wrap per character', async ({ pag
       await page.setViewportSize({ width, height: 900 })
       const label = `${locale} at ${width}px${withApiKey ? ' with an API key' : ''}${wideText ? ' in wide text' : ''}`
       const cells = await table.evaluate((element) => {
-        const lines = (node: Element) => {
+        const lines = (node: Node) => {
           const range = document.createRange()
           range.selectNodeContents(node)
           return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size
@@ -278,11 +278,10 @@ test('audit log headers and short values never wrap per character', async ({ pag
           // The lines of an action, which may only end where one of its words does.
           split: [...element.querySelectorAll('tbody td:nth-child(2) code')]
             .flatMap((code) =>
-              [...code.childNodes].filter((node) => {
-                const range = document.createRange()
-                range.selectNodeContents(node)
-                return node.nodeType === Node.TEXT_NODE && range.getClientRects().length > 1
-              }),
+              [...code.childNodes].filter(
+                // An ellipsis can cut a word in two on the same line.
+                (node) => node.nodeType === Node.TEXT_NODE && lines(node) > 1,
+              ),
             )
             .map((node) => node.textContent),
           tallest: Math.max(
@@ -290,6 +289,10 @@ test('audit log headers and short values never wrap per character', async ({ pag
               (row) => row.getBoundingClientRect().height,
             ),
           ),
+          // Events without a key or details, which add lines of their own.
+          plain: [...element.querySelectorAll('tbody tr')]
+            .slice(0, 2)
+            .map((row) => row.getBoundingClientRect().height),
         }
       })
       expect(
@@ -313,6 +316,9 @@ test('audit log headers and short values never wrap per character', async ({ pag
         expect(cells.tallest, `${label}: event height`).toBeLessThan(
           (withApiKey ? 290 : 190) + (wideText ? 60 : 0),
         )
+      if (width === 390)
+        for (const height of cells.plain)
+          expect(height, `${label}: more than three lines`).toBeLessThanOrEqual(100)
       await expectNoSidewaysScroll(page, label)
     }
   }

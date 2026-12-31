@@ -657,10 +657,13 @@ function Id({ children }: { children: string }) {
   )
 }
 
-/** The name of an action, a kind or a field: it may break after its dots and underscores only. */
+/**
+ * The name of an action, a kind or a field: it may break after its dots and underscores only. A
+ * phone keeps it on one line, so it has the whole of it in its title.
+ */
 function Name({ children }: { children: string }) {
   return (
-    <code>
+    <code title={children}>
       {children.split(/(?<=[._])/u).map((part, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: ordered fragments of one immutable string
         <Fragment key={index}>
@@ -728,10 +731,24 @@ function EventRow({
           {actor.id && isActorType(actor.type) && (
             <button
               type="button"
-              className="button button-small button-quiet"
+              className="button button-small button-quiet audit-only-actor"
+              title={t('Show only this actor')}
               onClick={() => actor.id && onActor(actor.type, actor.id)}
             >
-              {t('Show only this actor')}
+              {/* A phone draws the icon alone, and the text names it. */}
+              <svg
+                viewBox="0 0 20 20"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <path d="M3 5h14 M6 10h8 M9 15h2" />
+              </svg>
+              <span>{t('Show only this actor')}</span>
             </button>
           )}
         </div>
