@@ -323,9 +323,29 @@ test('audit log headers and short values never wrap per character', async ({ pag
         expect(cells.tallest, `${label}: event height`).toBeLessThan(
           (withApiKey ? 290 : 190) + (wideText ? 60 : 0),
         )
-      if (width === 390)
-        for (const height of cells.plain)
-          expect(height, `${label}: more than three lines`).toBeLessThanOrEqual(100)
+      if (width === 390) {
+        const [short = 0, long = 0] = cells.plain
+        expect(short, `${label}: more than three lines`).toBeLessThanOrEqual(100)
+        // The kind takes a line of its own where a long action leaves too little beside it.
+        expect(long, `${label}: more than four lines`).toBeLessThanOrEqual(125)
+        const cut = await table
+          .locator('td:nth-child(5) .audit-cell > code')
+          .evaluateAll((kinds) =>
+            kinds
+              .filter((kind) => kind.scrollWidth > kind.clientWidth)
+              .map((kind) => kind.textContent),
+          )
+        expect(cut, `${label}: kinds cut off`).toEqual([])
+      }
+      if (!cells.stacked) {
+        const [actor = 0, target = 0] = await table
+          .locator('thead th:nth-child(3), thead th:nth-child(5)')
+          .evaluateAll((headings) =>
+            headings.map((heading) => heading.getBoundingClientRect().width),
+          )
+        expect(actor, `${label}: actor column`).toBeGreaterThanOrEqual(128)
+        expect(target, `${label}: target column`).toBeGreaterThanOrEqual(128)
+      }
       await expectNoSidewaysScroll(page, label)
     }
   }
@@ -578,5 +598,42 @@ test('an optional date can be emptied without a keyboard', async ({ page, app })
     }
     await clear.click()
     await expect(field).toHaveValue('')
+  }
+})
+
+test('an audit identifier is copied from a finger-sized target', async ({ page, app }) => {
+  await app.authorizeTeamSession()
+  // An API key adds a second identifier right below the first, so their targets share an edge.
+  await mockAuditEvents(page, false)
+  for (const locale of LOCALES) {
+    await open(page, app, '/app/audit-log', locale)
+    const table = page.locator('.table-audit-log')
+    await expect(table.locator('tbody tr')).toHaveCount(2)
+    for (const wide of [false, true]) {
+      if (wide) await widenText(page)
+      for (const width of [390, 820]) {
+        await page.setViewportSize({ width, height: 900 })
+        const targets = await table.evaluate((element) => {
+          element.scrollIntoView({ block: 'center' })
+          return [...element.querySelectorAll('.audit-copyable button')].map((button) => {
+            const box = button.getBoundingClientRect()
+            const layer = getComputedStyle(button, '::after')
+            const x = box.left + box.width / 2
+            const y = box.top + box.height / 2
+            const hits = (at: number) => button.contains(document.elementFromPoint(at, y))
+            return {
+              drawn: box.width,
+              target: [layer.width, layer.height],
+              // Neither the actor filter nor anything else beside it covers its edges.
+              free: hits(x - 21) && hits(x + 21),
+            }
+          })
+        })
+        const label = `${locale} at ${width}px${wide ? ' in wide text' : ''}`
+        expect(targets.length, label).toBe(4)
+        for (const target of targets)
+          expect(target, label).toEqual({ drawn: 24, target: ['44px', '44px'], free: true })
+      }
+    }
   }
 })

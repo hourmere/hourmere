@@ -3666,7 +3666,7 @@ input[aria-invalid="true"] {
 
 .audit-copyable .row-icon::after {
   position: absolute;
-  inset: -10px;
+  inset: -11px;
   content: "";
 }
 
@@ -3696,6 +3696,10 @@ input[aria-invalid="true"] {
   }
 
   /* Neither shortened IDs nor details hold a column open, so theirs get a minimum. */
+  .table-audit-log thead th:nth-child(3) {
+    min-width: 8rem;
+  }
+
   .table-audit-log thead th:nth-child(5) {
     width: 24%;
     min-width: 8rem;
@@ -3785,10 +3789,12 @@ input[aria-invalid="true"] {
     margin-inline: auto calc(-1 * var(--space-2));
   }
 
+  /* The room beside it lets the copy button keep its target from the filter's. */
   .table-audit-log td:nth-child(3) .audit-copyable {
     flex: 1 1 6.5rem;
     width: auto;
     min-width: 6.5rem;
+    margin-inline-end: 12px;
   }
 
   /* What was done, to what, with which access, and the details last. */
@@ -3830,8 +3836,9 @@ input[aria-invalid="true"] {
 
 /*
  * A phone has three lines: when and who, what was done to what kind of thing, and its ID with the
- * access that was used. What does not fit ends in an ellipsis and stays whole in its title; an API
- * key or an OAuth client, and the details, add lines of their own.
+ * access that was used. What does not fit ends in an ellipsis and stays whole in its title; a kind
+ * that does not fit beside its action, an API key or an OAuth client, and the details, add lines
+ * of their own.
  */
 @container data-table not (min-width: 520px) {
   .table-audit-log tbody tr {
@@ -3866,7 +3873,7 @@ input[aria-invalid="true"] {
     order: 4;
     flex: 0 1 auto;
     min-width: 0;
-    max-width: calc(100% - 4rem);
+    max-width: 100%;
   }
 
   .table-audit-log td:nth-child(5),
@@ -3876,9 +3883,9 @@ input[aria-invalid="true"] {
 
   .table-audit-log td:nth-child(5) .audit-cell > code {
     order: 5;
-    flex: 1 1 3rem;
+    flex: 0 1 auto;
     min-width: 0;
-    max-width: max-content;
+    max-width: 100%;
     color: var(--muted);
   }
 
