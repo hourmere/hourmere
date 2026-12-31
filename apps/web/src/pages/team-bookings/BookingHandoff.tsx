@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { api, type Schemas, unwrap } from '../../api/client.ts'
 import { isOrganizationContextChanged, RequestError, requestError } from '../../api/errors.ts'
+import { DateTimeRange } from '../../components/DateTimePieces.tsx'
 import { zoned } from '../../format.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { MessageKey } from '../../i18n/translate.ts'
@@ -402,9 +403,11 @@ export function BookingHandoff({
             </dd>
             <dt>{t('Proposed time')}</dt>
             <dd>
-              <time dateTime={currentPreview.start}>
-                {format.dateTimeRange(currentPreview.start, currentPreview.end)}
-              </time>
+              <DateTimeRange
+                start={currentPreview.start}
+                end={currentPreview.end}
+                format={format}
+              />
               <br />
               {t('Your time zone: {zone}', { zone: format.timeZone.replaceAll('_', ' ') })}
             </dd>

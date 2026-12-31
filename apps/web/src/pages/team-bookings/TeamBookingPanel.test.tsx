@@ -128,6 +128,10 @@ describe('team booking panel', () => {
     const list = trigger.closest('ul') as HTMLElement
     await user.click(trigger)
     expect(await screen.findByRole('dialog', { name: /First team meeting/ })).toBeTruthy()
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'First team meeting with Grace' }),
+    ).toBeTruthy()
+    expect(document.title).toBe('Booking · Hourmere')
     expect(list.isConnected).toBe(true)
     expect(
       screen
@@ -155,6 +159,7 @@ describe('team booking panel', () => {
     expect(screen.getByTestId('team-panel-location').textContent).toBe(
       '/app/team/bookings?tab=past',
     )
+    expect(document.title).toBe('Team bookings · Hourmere')
     expect(screen.getByRole('button', { name: bookingName('First team meeting') })).toBe(trigger)
     expect(document.activeElement).toBe(trigger)
     expect(screen.getByRole('button', { name: bookingName('Second team meeting') })).toBeTruthy()

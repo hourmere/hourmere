@@ -165,8 +165,8 @@ describe('host rescheduling in the booking detail', () => {
     const section = screen.getByRole('region', { name: '为此预约改期' })
     const summary = section.querySelector('dl')
     const values = [...(summary?.querySelectorAll('dd') ?? [])].map((node) => node.textContent)
-    expect(values[0]).toBe('2026年11月2日 15:00–2026年11月2日 15:30')
-    expect(values[1]).toBe('2026年11月3日 17:00–2026年11月3日 17:30')
+    expect(values[0]).toBe('2026年11月2日周一 15:00–15:30')
+    expect(values[1]).toBe('2026年11月3日周二 17:00–17:30')
   })
 
   it('uses the shared slot picker and public host APIs, then opens the successor without an invitee token', async () => {

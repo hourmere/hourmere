@@ -64,7 +64,9 @@ function viewport(width: number) {
   vi.stubGlobal(
     'matchMedia',
     vi.fn((query: string) => ({
-      matches: query.includes('max-width') ? width <= 767 : width >= 768,
+      matches: query.includes('max-width')
+        ? width <= Number.parseInt(query.replace(/\D+/, ''), 10)
+        : width >= Number.parseInt(query.replace(/\D+/, ''), 10),
       media: query,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
@@ -211,6 +213,17 @@ describe('booking list detail navigation', () => {
     expect(screen.getByRole('searchbox', { name: 'Search bookings' })).toBeTruthy()
   })
 
+  it('names the browser tab after the open detail and gives it back to the list', async () => {
+    server()
+    open()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('link', { name: bookingName('First appointment') }))
+    await screen.findByRole('heading', { name: 'First appointment' })
+    expect(document.title).toBe('Booking · Hourmere')
+    await user.click(close())
+    await waitFor(() => expect(document.title).toBe('Bookings · Hourmere'))
+  })
+
   it('cycles Tab and Shift+Tab within the desktop panel, including its detail form', async () => {
     server()
     open()
@@ -247,29 +260,32 @@ describe('booking list detail navigation', () => {
     expect(api.to(listRoute)).toHaveLength(0)
   })
 
-  it('shows a full screen detail on a phone and still restores the list on Back', async () => {
-    viewport(390)
-    server()
-    open('/app/bookings?tab=past&q=Grace')
-    const trigger = await screen.findByRole('link', { name: bookingName('First appointment') })
-    document.documentElement.scrollTop = 240
-    await userEvent.click(trigger)
-    await screen.findByRole('heading', { name: 'First appointment' })
-    expect(screen.queryByRole('dialog', { name: /First appointment/ })).toBeNull()
-    expect(screen.queryByRole('searchbox', { name: 'Search bookings' })).toBeNull()
-    // An in-flow page: the rest of the main content is taken out of view, the page starts at the top.
-    expect(trigger.closest('[data-booking-panel-covered]')).not.toBeNull()
-    expect(document.body.style.overflow).toBe('')
-    expect(document.documentElement.scrollTop).toBe(0)
-    await act(async () => navigate(-1))
-    await waitFor(() => expect(address()).toBe('/app/bookings?tab=past&q=Grace'))
-    expect(await screen.findByRole('link', { name: bookingName('First appointment') })).toBe(
-      trigger,
-    )
-    expect(trigger.closest('[data-booking-panel-covered]')).toBeNull()
-    expect(document.documentElement.scrollTop).toBe(240)
-    document.documentElement.scrollTop = 0
-  })
+  it.each([390, 820, 1024])(
+    'shows the detail in place of the list at %ipx and restores the list on Back',
+    async (width) => {
+      viewport(width)
+      server()
+      open('/app/bookings?tab=past&q=Grace')
+      const trigger = await screen.findByRole('link', { name: bookingName('First appointment') })
+      document.documentElement.scrollTop = 240
+      await userEvent.click(trigger)
+      await screen.findByRole('heading', { name: 'First appointment' })
+      expect(screen.queryByRole('dialog', { name: /First appointment/ })).toBeNull()
+      expect(screen.queryByRole('searchbox', { name: 'Search bookings' })).toBeNull()
+      // An in-flow page: the rest of the main content is taken out of view, the page starts at the top.
+      expect(trigger.closest('[data-booking-panel-covered]')).not.toBeNull()
+      expect(document.body.style.overflow).toBe('')
+      expect(document.documentElement.scrollTop).toBe(0)
+      await act(async () => navigate(-1))
+      await waitFor(() => expect(address()).toBe('/app/bookings?tab=past&q=Grace'))
+      expect(await screen.findByRole('link', { name: bookingName('First appointment') })).toBe(
+        trigger,
+      )
+      expect(trigger.closest('[data-booking-panel-covered]')).toBeNull()
+      expect(document.documentElement.scrollTop).toBe(240)
+      document.documentElement.scrollTop = 0
+    },
+  )
 
   it('reflects a detail cancellation in the existing row without reloading the list', async () => {
     const api = server({

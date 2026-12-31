@@ -1523,6 +1523,11 @@ input[readonly] {
   white-space: nowrap;
 }
 
+/* As flex items they still wrap whole, but may break inside when wider than the line itself. */
+.date-time-fit > span {
+  white-space: normal;
+}
+
 .table-value {
   min-width: 0;
 }

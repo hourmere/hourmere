@@ -188,7 +188,7 @@ it('detects reversing previous/next order in the host list source copy', async (
 
 it('detects removing the narrow viewport switch in a rendered panel source copy', () => {
   const source = readFileSync('apps/web/src/pages/bookings/BookingPanel.tsx', 'utf8')
-  const before = "window.matchMedia?.('(max-width: 767px)').matches ?? false"
+  const before = 'window.matchMedia?.(FULL_PAGE).matches ?? false'
   expect(source.split(before)).toHaveLength(2)
   vi.stubGlobal('matchMedia', () => ({
     matches: true,

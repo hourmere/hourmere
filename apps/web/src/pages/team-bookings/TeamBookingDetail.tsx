@@ -10,6 +10,7 @@ import {
   departedHandoffHost,
   departureHandoffRunPath,
 } from '../../components/team-members/DepartureHandoffRun.tsx'
+import { UserContentMessage } from '../../components/UserContent.tsx'
 import { useLoad, usePageTitle } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import { PATHS } from '../../paths.ts'
@@ -26,6 +27,16 @@ type Detail =
   | { kind: 'booking'; booking: Schemas['TeamAdminBookingDetail']; timeZone: string }
   | { kind: 'missing' }
   | { kind: 'conflict'; error: unknown }
+
+/** The event and its invitee, as a host's own booking is headed. */
+function TeamBookingTitle({ booking }: { booking: Schemas['TeamAdminBooking'] }) {
+  const { t } = useI18n()
+  const event = booking.eventType?.title
+  const invitee = booking.attendees.find((attendee) => attendee.isBooker)
+  if (event == null) return t('Deleted event type')
+  if (!invitee) return <bdi>{event}</bdi>
+  return <UserContentMessage message="{event} with {host}" values={{ event, host: invitee.name }} />
+}
 
 async function loadTeamBookingDetail(
   id: string,
@@ -124,13 +135,11 @@ export function TeamBookingDetailPage({
   return (
     <div className="team-bookings-page">
       {!embedded && (
-        <>
-          <p className="breadcrumb">
-            <Link to={PATHS.teamBookings}>{t('Team bookings')}</Link>
-          </p>
-          <PageHeader title={t('Booking')} />
-        </>
+        <p className="breadcrumb">
+          <Link to={PATHS.teamBookings}>{t('Team bookings')}</Link>
+        </p>
       )}
+      <PageHeader title={booking ? <TeamBookingTitle booking={booking} /> : t('Booking')} />
       {state.status === 'loading' ? (
         <PageSkeleton label="Loading the booking…" />
       ) : state.status === 'error' ? (

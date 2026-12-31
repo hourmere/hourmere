@@ -1,0 +1,41 @@
+import { Fragment } from 'react'
+import type { zoned } from '../format.ts'
+
+/**
+ * Dates and times that move to the next line whole. Text only breaks inside a piece that is
+ * wider than its container.
+ */
+export function DateTimePieces({
+  pieces,
+  dateTime,
+}: {
+  pieces: readonly string[]
+  dateTime: string
+}) {
+  return (
+    <time dateTime={dateTime} className="date-time date-time-fit">
+      {pieces.map((piece, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: positions identify the parts of one time
+        <Fragment key={index}>
+          {index > 0 && ' '}
+          <span>{piece}</span>
+        </Fragment>
+      ))}
+    </time>
+  )
+}
+
+/** A booking's time as the booking lists write it: the date, then the time range. */
+export function DateTimeRange({
+  start,
+  end,
+  format,
+}: {
+  start: string
+  end: string
+  format: ReturnType<typeof zoned>
+}) {
+  return (
+    <DateTimePieces dateTime={start} pieces={[format.date(start), format.timeRange(start, end)]} />
+  )
+}

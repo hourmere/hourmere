@@ -64,7 +64,8 @@ export function BookingsPage() {
   const { t, ui } = useI18n()
   const teamAccess = useTeamManagementAccess()
 
-  usePageTitle('Bookings')
+  // An open detail names the tab; closing it gives the list its name back.
+  usePageTitle(useBookingPanel()?.active ? 'Booking' : 'Bookings')
   const [params, setParams] = useSearchParams()
   const requested = params.get('tab')
   const tab: Tab = requested === 'past' || requested === 'cancelled' ? requested : 'upcoming'

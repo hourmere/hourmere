@@ -51,7 +51,10 @@ export function BookingListReturnLink({ to, children }: { to: string; children: 
   )
 }
 
-/** The overlay is modal on desktop and a full page on phones; the retained list stays inaccessible until close. */
+/** Below this the content beside the sidebar cannot show a useful part of the list as well. */
+const FULL_PAGE = '(max-width: 1099px)'
+
+/** The overlay is modal on desktop and a full page in narrower windows; the retained list stays inaccessible until close. */
 export function BookingPanel({
   name,
   previous,
@@ -74,11 +77,9 @@ export function BookingPanel({
   const close = useRef<HTMLButtonElement>(null)
   const region = useRef<HTMLElement>(null)
   const [busy, setBusy] = useState(false)
-  const [narrow, setNarrow] = useState(
-    () => window.matchMedia?.('(max-width: 767px)').matches ?? false,
-  )
+  const [narrow, setNarrow] = useState(() => window.matchMedia?.(FULL_PAGE).matches ?? false)
   useEffect(() => {
-    const media = window.matchMedia?.('(max-width: 767px)')
+    const media = window.matchMedia?.(FULL_PAGE)
     if (!media) return
     const change = () => setNarrow(media.matches)
     media.addEventListener('change', change)
@@ -88,7 +89,7 @@ export function BookingPanel({
   // Read during the first render, before the list is covered or hidden.
   const listScroll = useRef((document.scrollingElement ?? document.documentElement).scrollTop)
   // Desktop: a modal overlay; everything outside it is inert and hidden from assistive technology.
-  // Phones: an in-flow full page; the rest of the main content is hidden, the app navigation stays.
+  // Phones and tablets: an in-flow full page; the rest of the main content is hidden, the app navigation stays.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reapply hiding when list/detail rendering adds siblings
   useEffect(() => {
     if (!region.current) return

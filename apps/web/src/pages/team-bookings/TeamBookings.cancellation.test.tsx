@@ -393,18 +393,18 @@ describe('team booking cancellation outcome', () => {
       const summary = within(screen.getByRole('region', { name: copy.summary }))
       const when = summary.getByText(copy.when, { selector: 'dt' }).nextElementSibling
       expect(when?.querySelector('time')?.dateTime).toBe(current.start)
-      expect(when?.textContent).toContain(
-        formatting.zoned('Asia/Shanghai', copy.locale).dateTimeRange(current.start, current.end),
-      )
+      const range = (timeZone: string) => {
+        const format = formatting.zoned(timeZone, copy.locale)
+        return `${format.date(current.start)} ${format.timeRange(current.start, current.end)}`
+      }
+      expect(when?.textContent).toContain(range('Asia/Shanghai'))
       expect(summary.getByText(copy.zone)).toBeDefined()
       const hosts = summary.getByText(copy.hosts, { selector: 'dt' }).nextElementSibling
       for (const host of current.hosts) {
         const row = summary.getByText(host.name, { selector: 'bdi' }).closest('li')
         if (!row) throw new Error('Expected the isolated name in a host row')
         if (host.timeZone && host.timeZone !== 'Asia/Shanghai') {
-          expect(row.textContent).toContain(
-            formatting.zoned(host.timeZone, copy.locale).dateTimeRange(current.start, current.end),
-          )
+          expect(row.textContent).toContain(range(host.timeZone))
           expect(row.textContent).toContain(`${copy.hostZone}${host.timeZone.replaceAll('_', ' ')}`)
           expect(row.querySelector('time')?.dateTime).toBe(current.start)
         } else if (host.timeZone === 'Asia/Shanghai') {

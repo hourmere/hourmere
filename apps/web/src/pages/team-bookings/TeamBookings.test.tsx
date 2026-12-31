@@ -552,7 +552,6 @@ describe('team bookings list and DTO details', () => {
     expect(values[0]?.querySelector('bdi')?.textContent).toBe(title)
     expect([...(values[1]?.querySelectorAll('time') ?? [])].map((time) => time.dateTime)).toEqual([
       dto.start,
-      dto.end,
     ])
     expect(values[2]?.textContent).toBe('Confirmed')
     expect(values[3]?.querySelector('li[dir="auto"]')?.textContent).toBe(hostName)

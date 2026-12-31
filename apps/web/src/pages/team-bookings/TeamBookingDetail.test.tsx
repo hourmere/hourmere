@@ -150,7 +150,7 @@ describe('team admin booking detail', () => {
     await screen.findByRole('alert')
     expect(screen.queryByRole('heading', { name: 'Booking not found' })).toBeNull()
     await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }))
-    await screen.findByText('Research consultation')
+    await screen.findByText('Research consultation', { selector: 'dd > bdi' })
   })
 
   it('cancels through the team action and refreshes only the limited projection', async () => {

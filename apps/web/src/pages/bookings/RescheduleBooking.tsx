@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { api, type Schemas, unwrap } from '../../api/client.ts'
 import { errorMessage, isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
+import { DateTimeRange } from '../../components/DateTimePieces.tsx'
 import { OrganizationContextConflict } from '../../components/OrganizationContextConflict.tsx'
 import { flash } from '../../flash.ts'
 import { zoned } from '../../format.ts'
@@ -156,9 +157,13 @@ export function RescheduleBooking({
             <>
               <dl className="details">
                 <dt>{t('From')}</dt>
-                <dd>{format.dateTimeRange(booking.start, booking.end)}</dd>
+                <dd>
+                  <DateTimeRange start={booking.start} end={booking.end} format={format} />
+                </dd>
                 <dt>{t('To')}</dt>
-                <dd>{format.dateTimeRange(slot.start, slot.end)}</dd>
+                <dd>
+                  <DateTimeRange start={slot.start} end={slot.end} format={format} />
+                </dd>
                 <dt>{t('Time zone')}</dt>
                 <dd>{timeZone.replaceAll('_', ' ')}</dd>
               </dl>

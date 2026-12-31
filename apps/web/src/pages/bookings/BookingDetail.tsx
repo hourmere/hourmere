@@ -11,6 +11,7 @@ import {
   useBookingPaymentItems,
 } from '../../components/booking-payment.ts'
 import { ConferenceNotice } from '../../components/ConferenceNotice.tsx'
+import { DateTimePieces } from '../../components/DateTimePieces.tsx'
 import { Field } from '../../components/forms.tsx'
 import { OrganizationContextConflict } from '../../components/OrganizationContextConflict.tsx'
 import { PageHeader } from '../../components/PageHeader.tsx'
@@ -339,7 +340,13 @@ function BookingView({
               message="Calendar reply: {status} ({time})"
               values={{ time }}
               otherValues={{ status: t(CALENDAR_REPLY_LABELS[reply.status]) }}
-              renderValues={{ time: <time dateTime={reply.repliedAt}>{time}</time> }}
+              renderValues={{
+                time: (
+                  <time className="nowrap" dateTime={reply.repliedAt}>
+                    {time}
+                  </time>
+                ),
+              }}
             />
           ) : (
             t('Calendar reply: no response recorded')
@@ -485,7 +492,14 @@ function BookingView({
             <>
               <dt>{rescheduled ? t('Rescheduled') : t('Cancelled')}</dt>
               <dd>
-                {booking.cancelledAt ? format.dateTime(booking.cancelledAt) : t('Yes')}
+                {booking.cancelledAt ? (
+                  <DateTimePieces
+                    dateTime={booking.cancelledAt}
+                    pieces={[format.dateTime(booking.cancelledAt)]}
+                  />
+                ) : (
+                  t('Yes')
+                )}
                 {rescheduled && booking.rescheduledToId && (
                   <>
                     <br />

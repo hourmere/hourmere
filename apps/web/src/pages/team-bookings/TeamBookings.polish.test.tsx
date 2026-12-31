@@ -205,7 +205,7 @@ describe('team booking acceptance polish', () => {
         selector: 'dt',
       }).nextElementSibling
       expect(when?.textContent).toBe(
-        `${format.dateTime(current.start)} – ${format.dateTime(current.end)}`,
+        `${format.date(current.start)} ${format.timeRange(current.start, current.end)}`,
       )
       await userEvent.setup().click(
         screen.getByRole('button', {
@@ -215,7 +215,9 @@ describe('team booking acceptance polish', () => {
       const summary = screen.getByRole('region', {
         name: text.locale === 'en' ? 'Cancel this booking' : '取消此预约',
       })
-      expect(summary.textContent).toContain(format.dateTimeRange(current.start, current.end))
+      expect(summary.textContent).toContain(
+        `${format.date(current.start)} ${format.timeRange(current.start, current.end)}`,
+      )
       expect(summary.textContent).toContain(
         text.locale === 'en' ? 'Your time zone: America/New York' : '你的时区：America/New York',
       )

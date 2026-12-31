@@ -21,6 +21,7 @@ import { api, type Schemas, unwrap } from '../../api/client.ts'
 import { errorMessage, isOrganizationContextChanged, RequestError } from '../../api/errors.ts'
 import { loadProfile } from '../../api/resources.ts'
 import { BreakableText } from '../../components/BreakableText.tsx'
+import { DateTimePieces, DateTimeRange } from '../../components/DateTimePieces.tsx'
 import { EmptyState } from '../../components/EmptyState.tsx'
 import { Field } from '../../components/forms.tsx'
 import { OptionalDateInput } from '../../components/OptionalDateInput.tsx'
@@ -100,7 +101,8 @@ export function TeamBookingsPage() {
     setRevoked(true)
     revoke()
   }, [revoke])
-  usePageTitle('Team bookings')
+  // An open detail names the tab; closing it gives the list its name back.
+  usePageTitle(useBookingPanel()?.active ? 'Booking' : 'Team bookings')
 
   return (
     <div className="team-bookings-page">
@@ -1246,9 +1248,7 @@ export function BookingDetail({
         </dd>
         <dt>{t('When')}</dt>
         <dd>
-          <time dateTime={booking.start}>{format.dateTime(booking.start)}</time>
-          {' – '}
-          <time dateTime={booking.end}>{format.dateTime(booking.end)}</time>
+          <DateTimeRange start={booking.start} end={booking.end} format={format} />
         </dd>
         <dt>{t('Status')}</dt>
         <dd>{t(bookingStatus(booking))}</dd>
@@ -1271,7 +1271,10 @@ export function BookingDetail({
             <dt>{t(bookingStatus(booking))}</dt>
             <dd>
               {booking.cancelledAt ? (
-                <time dateTime={booking.cancelledAt}>{format.dateTime(booking.cancelledAt)}</time>
+                <DateTimePieces
+                  dateTime={booking.cancelledAt}
+                  pieces={[format.dateTime(booking.cancelledAt)]}
+                />
               ) : (
                 t('Not set')
               )}
@@ -1594,7 +1597,7 @@ function CancellationSummary({ booking, timeZone }: { booking: Booking; timeZone
       <dl className="details">
         <dt>{t('When')}</dt>
         <dd>
-          <time dateTime={booking.start}>{format.dateTimeRange(booking.start, booking.end)}</time>
+          <DateTimeRange start={booking.start} end={booking.end} format={format} />
           <br />
           {t('Your time zone: {zone}', { zone: format.timeZone.replaceAll('_', ' ') })}
         </dd>
@@ -1609,12 +1612,11 @@ function CancellationSummary({ booking, timeZone }: { booking: Booking; timeZone
                     host.timeZone !== format.timeZone && (
                       <>
                         <br />
-                        <time dateTime={booking.start}>
-                          {zoned(host.timeZone, formatLocale, clock).dateTimeRange(
-                            booking.start,
-                            booking.end,
-                          )}
-                        </time>
+                        <DateTimeRange
+                          start={booking.start}
+                          end={booking.end}
+                          format={zoned(host.timeZone, formatLocale, clock)}
+                        />
                         <br />
                         {t('Host time zone: {zone}', {
                           zone: host.timeZone.replaceAll('_', ' '),
